@@ -1,80 +1,68 @@
-﻿import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useContext, useState, useEffect } from 'react'
 import { useAuth } from './AuthContext'
 import { supabase } from '../lib/supabase/client'
 
 const TenantContext = createContext({})
 
-export const useTenant = () => useContext(TenantContext)
+export function useTenant() {
+  return useContext(TenantContext)
+}
 
-export const TenantProvider = ({ children }) => {
-  const { profile } = useAuth()
+export function TenantProvider({ children }) {
+  const { profile, loading: authLoading } = useAuth()
   const [tenantAtual, setTenantAtual] = useState(null)
   const [unidades, setUnidades] = useState([])
   const [unidadeAtual, setUnidadeAtual] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
-    if (profile?.tenant_id) {
-      carregarTenant(profile.tenant_id)
-      carregarUnidades(profile.tenant_id)
-    }
-  }, [profile])
+    // Se já carregou ou auth está carregando, não faz nada
+    if (loaded || authLoading || !profile?.tenant_id) return
 
-  // Carregar unidade salva no localStorage
-  useEffect(() => {
-    const unidadeSalva = localStorage.getItem('unidadeAtual')
-    if (unidadeSalva && unidades.length > 0) {
-      const unidade = unidades.find(u => u.id === unidadeSalva)
-      if (unidade) {
-        setUnidadeAtual(unidade)
+    const loadData = async () => {
+      setLoading(true)
+      try {
+        // Carregar tenant
+        const { data: tenant } = await supabase
+          .from('tenants')
+          .select('*')
+          .eq('id', profile.tenant_id)
+          .single()
+
+        if (tenant) {
+          setTenantAtual(tenant)
+        }
+
+        // Carregar unidades
+        const { data: unidadesList } = await supabase
+          .from('unidades')
+          .select('*')
+          .eq('tenant_id', profile.tenant_id)
+          .eq('status', 'ativo')
+          .order('nome')
+
+        setUnidades(unidadesList || [])
+
+        // Recuperar unidade salva
+        const savedUnidadeId = localStorage.getItem('unidadeAtual')
+        if (savedUnidadeId && unidadesList?.length > 0) {
+          const saved = unidadesList.find(u => u.id === savedUnidadeId)
+          if (saved) setUnidadeAtual(saved)
+        }
+
+        setLoaded(true)
+      } catch (error) {
+        console.error('Erro ao carregar tenant:', error)
+      } finally {
+        setLoading(false)
       }
     }
-  }, [unidades])
 
-  const carregarTenant = async (tenantId) => {
-    try {
-      console.log('🏢 Carregando tenant:', tenantId)
-      
-      // Seu tenant_id é: 37cbd439-8dc6-4442-a965-d1f860b991e8
-      
-      const { data, error } = await supabase
-        .from('tenants')
-        .select(`
-          id,
-          nome,
-          cnpj,
-          email_administrativo,
-          telefone,
-          plano,
-          status,
-          data_criacao,
-          data_expiracao_trial,
-          configuracoes
-        `)
-        .eq('id', tenantId)
-        .single()
-      
-      if (error) throw error
-      
-      console.log('✅ Tenant carregado:', data)
-      setTenantAtual(data)
-    } catch (error) {
-      console.error('❌ Erro ao carregar tenant:', error)
-    }
-  }
+    loadData()
+  }, [profile, authLoading, loaded])
 
-  const carregarUnidades = async (tenantId) => {
-    const { data } = await supabase
-      .from('unidades')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .eq('status', 'ativo')
-      .order('nome')
-    
-    setUnidades(data || [])
-  }
-
-  // Função para selecionar unidade (recebe ID ou null)
-  const handleSetUnidadeAtual = (unidadeId) => {
+  const setUnidadeAtualHandler = (unidadeId) => {
     if (unidadeId === null) {
       setUnidadeAtual(null)
       localStorage.removeItem('unidadeAtual')
@@ -87,16 +75,8 @@ export const TenantProvider = ({ children }) => {
     }
   }
 
-  const value = {
-    tenantAtual,
-    unidades,
-    unidadeAtual,
-    setUnidadeAtual: handleSetUnidadeAtual,
-    carregarUnidades
-  }
-
   return (
-    <TenantContext.Provider value={value}>
+    <TenantContext.Provider value={{ tenantAtual, unidades, unidadeAtual, loading, setUnidadeAtual: setUnidadeAtualHandler }}>
       {children}
     </TenantContext.Provider>
   )
