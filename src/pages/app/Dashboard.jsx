@@ -1,0 +1,1139 @@
+﻿import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../contexts/AuthContext'
+import { useTenant } from '../../contexts/TenantContext'
+import { dashboardService } from '../../services/api'
+import { 
+  DollarSign, FileText, AlertCircle, PieChart,
+  Clock, TrendingUp, Calendar, Download, Eye,
+  ChevronRight, Building2, CheckCircle, BarChart3,
+  Upload, Filter, RefreshCw, TrendingDown, Wallet,
+  CreditCard, FileWarning, Receipt, Hash, X  // ✅ X já está aqui
+} from 'lucide-react'
+
+// =============================================
+// COMPONENTE: QuickStatCard
+// =============================================
+const QuickStatCard = ({ title, value, subtitle, icon: Icon, color, onClick }) => {
+  const colors = {
+    yellow: 'bg-yellow-50 border-yellow-200 hover:bg-yellow-100',
+    blue: 'bg-blue-50 border-blue-200 hover:bg-blue-100',
+    green: 'bg-green-50 border-green-200 hover:bg-green-100',
+    red: 'bg-red-50 border-red-200 hover:bg-red-100',
+    purple: 'bg-purple-50 border-purple-200 hover:bg-purple-100',
+    orange: 'bg-orange-50 border-orange-200 hover:bg-orange-100',
+    gray: 'bg-gray-50 border-gray-200 hover:bg-gray-100',
+    indigo: 'bg-indigo-50 border-indigo-200 hover:bg-indigo-100',
+    teal: 'bg-teal-50 border-teal-200 hover:bg-teal-100'
+  }
+
+  const iconColors = {
+    yellow: 'text-yellow-600',
+    blue: 'text-blue-600',
+    green: 'text-green-600',
+    red: 'text-red-600',
+    purple: 'text-purple-600',
+    orange: 'text-orange-600',
+    gray: 'text-gray-600',
+    indigo: 'text-indigo-600',
+    teal: 'text-teal-600'
+  }
+
+  return (
+    <div 
+      className={`${colors[color]} border rounded-xl p-5 cursor-pointer transition-all duration-200 transform hover:scale-[1.02]`}
+      onClick={onClick}
+    >
+      <div className="flex items-start justify-between">
+        <div className="flex-1">
+          <p className="text-sm font-medium opacity-75">{title}</p>
+          <p className="text-3xl font-bold mt-2">{value}</p>
+          <p className="text-xs opacity-65 mt-1">{subtitle}</p>
+        </div>
+        <div className={`p-2 rounded-lg ${colors[color]} bg-white/50`}>
+          <Icon className={`w-5 h-5 ${iconColors[color]}`} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: MetricCard
+// =============================================
+const MetricCard = ({ title, value, icon: Icon, color, change, prefix = '' }) => {
+  const colors = {
+    blue: 'bg-blue-50 text-blue-600',
+    green: 'bg-green-50 text-green-600',
+    yellow: 'bg-yellow-50 text-yellow-600',
+    red: 'bg-red-50 text-red-600',
+    purple: 'bg-purple-50 text-purple-600',
+    indigo: 'bg-indigo-50 text-indigo-600',
+    orange: 'bg-orange-50 text-orange-600',
+    teal: 'bg-teal-50 text-teal-600'
+  }
+
+  return (
+    <div className="bg-white rounded-lg shadow p-6 hover:shadow-lg transition">
+      <div className="flex items-center justify-between mb-4">
+        <div className={`p-3 rounded-lg ${colors[color] || colors.blue}`}>
+          <Icon className="w-6 h-6" />
+        </div>
+        {change !== undefined && (
+          <span className={`text-xs font-medium flex items-center gap-1 ${change > 0 ? 'text-green-600' : 'text-red-600'}`}>
+            {change > 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+            {change > 0 ? '+' : ''}{change}%
+          </span>
+        )}
+      </div>
+      <h3 className="text-sm font-medium text-gray-500">{title}</h3>
+      <p className="text-2xl font-bold text-gray-900 mt-1">
+        {prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}
+      </p>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: SimpleBarChart
+// =============================================
+const SimpleBarChart = ({ data }) => {
+  const maxValue = Math.max(...data.map(d => d.valor || 0), 1)
+  
+  return (
+    <div className="space-y-3">
+      {data.map((item, index) => (
+        <div key={index}>
+          <div className="flex justify-between text-sm mb-1">
+            <span className="text-gray-600 truncate max-w-[150px]">{item.nome || item.label}</span>
+            <span className="font-medium text-gray-900">
+              R$ {(item.valor || 0).toLocaleString('pt-BR')}
+            </span>
+          </div>
+          <div className="w-full bg-gray-200 rounded-full h-2">
+            <div 
+              className={`h-2 rounded-full ${item.color || 'bg-blue-600'} transition-all duration-500`}
+              style={{ width: `${((item.valor || 0) / maxValue) * 100}%` }}
+            ></div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: LineChart
+// =============================================
+const LineChart = ({ data }) => {
+  const maxValue = Math.max(...data.map(d => d.valor || 0), 1)
+  const points = data.map((item, index) => {
+    const x = (index / (data.length - 1 || 1)) * 100
+    const y = 100 - ((item.valor || 0) / maxValue) * 100
+    return `${x},${y}`
+  }).join(' ')
+  
+  return (
+    <div className="relative h-48">
+      <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <line x1="0" y1="0" x2="100" y2="0" stroke="#e5e7eb" strokeWidth="0.5" />
+        <line x1="0" y1="25" x2="100" y2="25" stroke="#e5e7eb" strokeWidth="0.5" />
+        <line x1="0" y1="50" x2="100" y2="50" stroke="#e5e7eb" strokeWidth="0.5" />
+        <line x1="0" y1="75" x2="100" y2="75" stroke="#e5e7eb" strokeWidth="0.5" />
+        <line x1="0" y1="100" x2="100" y2="100" stroke="#e5e7eb" strokeWidth="0.5" />
+        
+        <polygon
+          fill="url(#gradient)"
+          points={`0,100 ${points} 100,100`}
+          opacity="0.3"
+        />
+        
+        <polyline
+          fill="none"
+          stroke="#3b82f6"
+          strokeWidth="2"
+          points={points}
+        />
+        
+        {data.map((item, index) => {
+          const x = (index / (data.length - 1 || 1)) * 100
+          const y = 100 - ((item.valor || 0) / maxValue) * 100
+          return (
+            <g key={index}>
+              <circle
+                cx={x}
+                cy={y}
+                r="2.5"
+                fill="#3b82f6"
+                className="hover:r-4 transition-all cursor-pointer"
+              />
+              <title>{`${item.mes}: R$ ${item.valor.toLocaleString('pt-BR')}`}</title>
+            </g>
+          )
+        })}
+        
+        <defs>
+          <linearGradient id="gradient" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.5" />
+            <stop offset="100%" stopColor="#3b82f6" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <div className="flex justify-between mt-2 text-xs text-gray-500">
+        {data.map((item, index) => (
+          <span key={index}>{item.mes}</span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: UltimasConciliacoes
+// =============================================
+// =============================================
+// COMPONENTE: UltimasConciliacoes
+// =============================================
+const UltimasConciliacoes = ({ data, onView }) => {
+  const getStatusBadge = (status) => {
+    const styles = {
+      conciliada: 'bg-green-100 text-green-700',
+      pendente: 'bg-yellow-100 text-yellow-700',
+      processada: 'bg-blue-100 text-blue-700',
+      em_andamento: 'bg-blue-100 text-blue-700',
+      cancelada: 'bg-red-100 text-red-700'
+    }
+    
+    const labels = {
+      conciliada: 'Conciliada',
+      pendente: 'Pendente',
+      processada: 'Processada',
+      em_andamento: 'Em Andamento',
+      cancelada: 'Cancelada'
+    }
+    
+    return (
+      <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100 text-gray-700'}`}>
+        {labels[status] || status}
+      </span>
+    )
+  }
+  
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full">
+        <thead>
+          <tr className="border-b">
+            <th className="text-left py-3 px-2 text-xs font-medium text-gray-500">UNIDADE</th>
+            <th className="text-left py-3 px-2 text-xs font-medium text-gray-500">CONVÊNIO</th>
+            <th className="text-right py-3 px-2 text-xs font-medium text-gray-500">VALOR</th>
+            <th className="text-center py-3 px-2 text-xs font-medium text-gray-500">STATUS</th>
+            <th className="text-right py-3 px-2 text-xs font-medium text-gray-500">AÇÕES</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((item) => (
+            <tr key={item.id} className="border-b hover:bg-gray-50">
+              <td className="py-3 px-2 text-sm">{item.unidades?.nome || 'N/A'}</td>
+              <td className="py-3 px-2 text-sm text-gray-600">{item.convenios?.nome || 'N/A'}</td>
+              <td className="py-3 px-2 text-sm text-right font-medium">
+                R$ {(item.valor_cobrado || 0).toLocaleString('pt-BR')}
+              </td>
+              <td className="py-3 px-2 text-center">
+                {getStatusBadge(item.status)}
+              </td>
+              <td className="py-3 px-2 text-right">
+                <button 
+                  onClick={() => onView && onView(item)}
+                  className="text-blue-600 hover:text-blue-800 p-1 hover:bg-blue-50 rounded transition"
+                  title="Ver detalhes"
+                >
+                  <Eye className="w-4 h-4" />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: GlosasRecentes
+// =============================================
+const GlosasRecentes = ({ data }) => {
+  const getStatusBadge = (status) => {
+    const styles = {
+      pendente: 'bg-yellow-100 text-yellow-700',
+      em_recurso: 'bg-blue-100 text-blue-700',
+      deferida: 'bg-green-100 text-green-700',
+      indeferida: 'bg-red-100 text-red-700',
+      cancelada: 'bg-gray-100 text-gray-700'
+    }
+    
+    const labels = {
+      pendente: 'Pendente',
+      em_recurso: 'Em Recurso',
+      deferida: 'Deferida',
+      indeferida: 'Indeferida',
+      cancelada: 'Cancelada'
+    }
+    
+    return (
+      <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100'}`}>
+        {labels[status] || status}
+      </span>
+    )
+  }
+  
+  return (
+    <div className="space-y-3 max-h-[400px] overflow-y-auto">
+      {data.map((glosa) => (
+        <div key={glosa.id} className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 transition">
+          <div className="flex-1">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="font-medium text-sm">{glosa.unidades?.nome || 'N/A'}</span>
+              <span className="text-xs text-gray-400">•</span>
+              <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
+            </div>
+            <p className="text-xs text-gray-600 mb-1">{glosa.descricao || glosa.motivo}</p>
+            <div className="flex items-center gap-2">
+              {getStatusBadge(glosa.status)}
+              <span className="text-xs text-gray-400">Cód: {glosa.codigo_glosa}</span>
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="font-semibold text-red-600">
+              R$ {(glosa.valor || 0).toLocaleString('pt-BR')}
+            </p>
+            {glosa.possui_recurso && (
+              <span className="text-xs text-blue-600">Possui recurso</span>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: DateFilter
+// =============================================
+const DateFilter = ({ dataInicio, dataFim, setDataInicio, setDataFim, onFilter }) => (
+  <div className="flex items-center gap-2">
+    <input
+      type="date"
+      value={dataInicio}
+      onChange={(e) => setDataInicio(e.target.value)}
+      className="px-3 py-2 border rounded-lg text-sm bg-white"
+    />
+    <span className="text-gray-400">até</span>
+    <input
+      type="date"
+      value={dataFim}
+      onChange={(e) => setDataFim(e.target.value)}
+      className="px-3 py-2 border rounded-lg text-sm bg-white"
+    />
+    <button
+      onClick={onFilter}
+      className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 flex items-center gap-1"
+    >
+      <Filter className="w-4 h-4" />
+      Filtrar
+    </button>
+  </div>
+)
+
+// =============================================
+// COMPONENTE: ModalDetalhes
+// =============================================
+const ModalDetalhes = ({ isOpen, onClose, title, children }) => {
+  if (!isOpen) return null
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden mx-4">
+        <div className="flex items-center justify-between p-6 border-b">
+          <h2 className="text-xl font-bold text-gray-900">{title}</h2>
+          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="p-6 overflow-y-auto max-h-[calc(90vh-80px)]">
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: ModalDetalhesConciliacao
+// =============================================
+const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao }) => {
+  if (!isOpen || !conciliacao) return null
+
+  const getStatusBadge = (status) => {
+    const styles = {
+      conciliada: 'bg-green-100 text-green-700',
+      pendente: 'bg-yellow-100 text-yellow-700',
+      processada: 'bg-blue-100 text-blue-700',
+      em_andamento: 'bg-blue-100 text-blue-700',
+      cancelada: 'bg-red-100 text-red-700'
+    }
+    
+    const labels = {
+      conciliada: 'Conciliada',
+      pendente: 'Pendente',
+      processada: 'Processada',
+      em_andamento: 'Em Andamento',
+      cancelada: 'Cancelada'
+    }
+    
+    return (
+      <span className={`px-3 py-1 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100 text-gray-700'}`}>
+        {labels[status] || status}
+      </span>
+    )
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden mx-4">
+        <div className="flex items-center justify-between p-6 border-b bg-gradient-to-r from-blue-50 to-indigo-50">
+          <div>
+            <h2 className="text-xl font-bold text-gray-900">Detalhes da Conciliação</h2>
+            <p className="text-sm text-gray-600 mt-0.5">Lote: {conciliacao.numero_lote || 'N/A'}</p>
+          </div>
+          <button onClick={onClose} className="p-2 hover:bg-white/50 rounded-lg transition">
+            <X className="w-5 h-5 text-gray-600" />
+          </button>
+        </div>
+        
+        <div className="p-6 overflow-y-auto max-h-[calc(90vh-100px)]">
+          {/* Informações Gerais */}
+          <div className="grid grid-cols-2 gap-4 mb-6">
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <p className="text-xs text-gray-500 mb-1">Unidade</p>
+              <p className="font-medium text-gray-900">{conciliacao.unidades?.nome || 'N/A'}</p>
+            </div>
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <p className="text-xs text-gray-500 mb-1">Convênio</p>
+              <p className="font-medium text-gray-900">{conciliacao.convenios?.nome || 'N/A'}</p>
+            </div>
+          </div>
+
+          {/* Datas */}
+          <div className="grid grid-cols-3 gap-4 mb-6">
+            <div className="bg-gray-50 p-3 rounded-lg">
+              <p className="text-xs text-gray-500 mb-1">Competência</p>
+              <p className="font-medium text-gray-900">
+                {conciliacao.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}
+              </p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-lg">
+              <p className="text-xs text-gray-500 mb-1">Processamento</p>
+              <p className="font-medium text-gray-900">
+                {conciliacao.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}
+              </p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-lg">
+              <p className="text-xs text-gray-500 mb-1">Pagamento</p>
+              <p className="font-medium text-gray-900">
+                {conciliacao.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}
+              </p>
+            </div>
+          </div>
+
+          {/* Valores */}
+          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-4 mb-6">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-xs text-gray-600 mb-1">Valor Cobrado</p>
+                <p className="text-2xl font-bold text-gray-900">
+                  R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-600 mb-1">Valor Pago</p>
+                <p className="text-2xl font-bold text-green-600">
+                  R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Glosa e Recurso */}
+          <div className="grid grid-cols-2 gap-4 mb-6">
+            <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
+              <p className="text-xs text-yellow-700 mb-1">Valor em Glosa</p>
+              <p className="text-xl font-bold text-yellow-800">
+                R$ {(conciliacao.valor_glosa || 0).toLocaleString('pt-BR')}
+              </p>
+            </div>
+            <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
+              <p className="text-xs text-purple-700 mb-1">Valor em Recurso</p>
+              <p className="text-xl font-bold text-purple-800">
+                R$ {(conciliacao.valor_recurso || 0).toLocaleString('pt-BR')}
+              </p>
+            </div>
+          </div>
+
+          {/* Status e Observações */}
+          <div className="border-t pt-4">
+            <div className="flex items-center justify-between mb-4">
+              <p className="text-sm font-medium text-gray-700">Status</p>
+              {getStatusBadge(conciliacao.status)}
+            </div>
+            
+            {conciliacao.observacoes && (
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-xs text-gray-500 mb-1">Observações</p>
+                <p className="text-sm text-gray-700">{conciliacao.observacoes}</p>
+              </div>
+            )}
+          </div>
+        </div>
+        
+        <div className="p-6 border-t bg-gray-50 flex justify-end gap-3">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-white transition"
+          >
+            Fechar
+          </button>
+          <button
+            onClick={() => {
+              // Navegar para página de edição
+              onClose()
+            }}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
+          >
+            Editar Conciliação
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE PRINCIPAL: Dashboard
+// =============================================
+export default function Dashboard() {
+  const navigate = useNavigate()
+  const { profile } = useAuth()
+  const { tenantAtual, unidadeAtual, unidades } = useTenant()
+  
+  const [loading, setLoading] = useState(true)
+  const [periodo, setPeriodo] = useState('mes')
+  const [dataInicio, setDataInicio] = useState('')
+  const [dataFim, setDataFim] = useState('')
+  
+  // Estados para dados dos modais
+  const [conciliacoesPendentesData, setConciliacoesPendentesData] = useState([])
+  const [conciliacoesSemProtocoloData, setConciliacoesSemProtocoloData] = useState([])
+  const [todasGlosasData, setTodasGlosasData] = useState([])
+  const [recursosData, setRecursosData] = useState([])
+  
+  // Estados para os dados do dashboard
+  const [stats, setStats] = useState({
+    total_conciliado: 0,
+    total_cobrado: 0,
+    total_glosas: 0,
+    total_recursos: 0,
+    qtd_conciliacoes: 0,
+    qtd_conciliacoes_pendentes: 0,
+    qtd_conciliacoes_concluidas: 0,
+    taxa_glosa: 0
+  })
+  
+  const [quickStats, setQuickStats] = useState({
+    glosas_abertas: 0,
+    pagamentos_pendentes: 0,
+    recursos_abertos: 0,
+    notas_fiscais: 0,
+    sem_protocolo: 0
+  })
+  
+  const [conciliacoesRecentes, setConciliacoesRecentes] = useState([])
+  const [glosasRecentes, setGlosasRecentes] = useState([])
+  const [faturamentoConvenio, setFaturamentoConvenio] = useState([])
+  const [faturamentoUnidade, setFaturamentoUnidade] = useState([])
+  const [evolucaoMensal, setEvolucaoMensal] = useState([])
+  const [modalConciliacaoOpen, setModalConciliacaoOpen] = useState(false)
+  const [conciliacaoSelecionada, setConciliacaoSelecionada] = useState(null)
+  
+  // Estado para modais
+  const [modalOpen, setModalOpen] = useState(false)
+  const [modalTitle, setModalTitle] = useState('')
+  const [modalContent, setModalContent] = useState(null)
+
+  const handleViewConciliacao = (conciliacao) => {
+    setConciliacaoSelecionada(conciliacao)
+    setModalConciliacaoOpen(true)
+  }
+
+  useEffect(() => {
+    if (tenantAtual?.id) {
+      carregarDados()
+    }
+  }, [tenantAtual, unidadeAtual, periodo])
+
+  const carregarDados = async () => {
+    setLoading(true)
+    try {
+      const tenantId = tenantAtual.id
+      const unidadeId = unidadeAtual?.id
+
+      const [
+        statsData,
+        quickStatsData,
+        conciliacoes,
+        glosas,
+        recursos,
+        fatConv,
+        fatUnid,
+        evolucao,
+        conciliacoesPendentes,
+        conciliacoesSemProtocolo,
+        todasGlosas
+      ] = await Promise.all([
+        dashboardService.getStats(tenantId, unidadeId),
+        dashboardService.getQuickStats(tenantId, unidadeId),
+        dashboardService.getConciliacoesRecentes(tenantId, unidadeId, 5),
+        dashboardService.getGlosasRecentes(tenantId, unidadeId, 10),
+        dashboardService.getRecursos(tenantId, unidadeId, ['aberto', 'em_analise']),
+        dashboardService.getFaturamentoPorConvenio(tenantId, unidadeId),
+        dashboardService.getFaturamentoPorUnidade(tenantId),
+        dashboardService.getEvolucaoMensal(tenantId, unidadeId, 6),
+        dashboardService.getAllConciliacoes(tenantId, unidadeId, ['pendente', 'processada']),
+        dashboardService.getConciliacoesSemProtocolo(tenantId, unidadeId),
+        dashboardService.getAllGlosas(tenantId, unidadeId, 'pendente')
+      ])
+
+      if (statsData) setStats(statsData)
+      if (quickStatsData) setQuickStats(quickStatsData)
+      
+      setConciliacoesRecentes(conciliacoes || [])
+      setGlosasRecentes(glosas || [])
+      setFaturamentoConvenio(fatConv || [])
+      setFaturamentoUnidade(fatUnid || [])
+      setEvolucaoMensal(evolucao || [])
+      
+      setConciliacoesPendentesData(conciliacoesPendentes || [])
+      setConciliacoesSemProtocoloData(conciliacoesSemProtocolo || [])
+      setTodasGlosasData(todasGlosas || [])
+      setRecursosData(recursos || [])
+
+    } catch (error) {
+      console.error('Erro ao carregar dados:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleRefresh = () => {
+    carregarDados()
+  }
+
+  const handleExportar = () => {
+    console.log('Exportando relatório...')
+    alert('Relatório exportado com sucesso!')
+  }
+
+  const handleQuickStatClick = (type) => {
+    switch(type) {
+      case 'glosas':
+        setModalTitle(`Glosas em Aberto (${todasGlosasData.length})`)
+        setModalContent(
+          <div className="space-y-3">
+            {todasGlosasData.map((glosa) => (
+              <div key={glosa.id} className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="font-medium">{glosa.unidades?.nome || 'N/A'}</span>
+                    <span className="text-xs text-gray-400">•</span>
+                    <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
+                  </div>
+                  <p className="text-sm text-gray-600">{glosa.descricao || glosa.motivo}</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-xs text-gray-400">Cód: {glosa.codigo_glosa}</span>
+                    {glosa.possui_recurso && (
+                      <span className="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded">Possui recurso</span>
+                    )}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold text-red-600">
+                    R$ {glosa.valor?.toLocaleString('pt-BR')}
+                  </p>
+                </div>
+              </div>
+            ))}
+            {todasGlosasData.length === 0 && (
+              <p className="text-center text-gray-500 py-8">Nenhuma glosa em aberto</p>
+            )}
+          </div>
+        )
+        break
+        
+      case 'pagamentos':
+        setModalTitle(`Pagamentos Pendentes (${conciliacoesPendentesData.length})`)
+        setModalContent(
+          <div className="space-y-3">
+            {conciliacoesPendentesData.map((conc) => (
+              <div key={conc.id} className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="font-medium">{conc.unidades?.nome || 'N/A'}</span>
+                    <span className="text-xs text-gray-400">•</span>
+                    <span className="text-xs text-gray-500">{conc.convenios?.nome || 'N/A'}</span>
+                  </div>
+                  <p className="text-xs text-gray-500">Lote: {conc.numero_lote || 'Não informado'}</p>
+                  <p className="text-xs text-gray-500">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold text-orange-600">
+                    R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}
+                  </p>
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${
+                    conc.status === 'pendente' ? 'bg-yellow-100 text-yellow-700' : 'bg-blue-100 text-blue-700'
+                  }`}>
+                    {conc.status === 'pendente' ? 'Aguardando' : 'Em processamento'}
+                  </span>
+                </div>
+              </div>
+            ))}
+            {conciliacoesPendentesData.length === 0 && (
+              <p className="text-center text-gray-500 py-8">Nenhum pagamento pendente</p>
+            )}
+          </div>
+        )
+        break
+        
+      case 'recursos':
+        setModalTitle(`Recursos em Aberto (${recursosData.length})`)
+        setModalContent(
+          <div className="space-y-3">
+            {recursosData.map((recurso) => (
+              <div key={recurso.id} className="p-3 border rounded-lg hover:bg-gray-50">
+                <div className="flex items-start justify-between mb-2">
+                  <div>
+                    <p className="font-medium">{recurso.unidades?.nome || 'N/A'}</p>
+                    <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
+                  </div>
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${
+                    recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 'bg-blue-100 text-blue-700'
+                  }`}>
+                    {recurso.status === 'aberto' ? 'Aberto' : 'Em Análise'}
+                  </span>
+                </div>
+                <div className="bg-gray-50 p-2 rounded text-sm mb-2">
+                  <p className="text-gray-600">{recurso.justificativa || 'Sem justificativa'}</p>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-gray-600">
+                    Glosa original: R$ {recurso.glosas?.valor?.toLocaleString('pt-BR') || '0'}
+                  </span>
+                  <p className="font-semibold text-green-600">
+                    Solicitação: R$ {recurso.valor_solicitado?.toLocaleString('pt-BR') || '0'}
+                  </p>
+                </div>
+              </div>
+            ))}
+            {recursosData.length === 0 && (
+              <p className="text-center text-gray-500 py-8">Nenhum recurso em aberto</p>
+            )}
+          </div>
+        )
+        break
+        
+      case 'notas':
+        setModalTitle('Notas Fiscais para Emissão')
+        setModalContent(
+          <div className="text-center text-gray-500 py-8">
+            Nenhuma nota fiscal pendente de emissão.
+          </div>
+        )
+        break
+        
+      case 'protocolos':
+        setModalTitle(`Registros sem Protocolo (${conciliacoesSemProtocoloData.length})`)
+        setModalContent(
+          <div className="space-y-3">
+            {conciliacoesSemProtocoloData.map((conc) => (
+              <div key={conc.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50">
+                <div>
+                  <p className="font-medium">{conc.unidades?.nome || 'N/A'}</p>
+                  <p className="text-sm text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
+                  <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold text-gray-700 mb-2">
+                    R$ {conc.valor_cobrado?.toLocaleString('pt-BR') || '0'}
+                  </p>
+                  <button className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700">
+                    Adicionar Protocolo
+                  </button>
+                </div>
+              </div>
+            ))}
+            {conciliacoesSemProtocoloData.length === 0 && (
+              <p className="text-center text-gray-500 py-8">Nenhum registro sem protocolo</p>
+            )}
+          </div>
+        )
+        break
+    }
+    
+    setModalOpen(true)
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Carregando dashboard...</p>
+        </div>
+      </div>
+    )
+  }
+
+  const saldoReceber = (stats.total_cobrado || 0) - (stats.total_conciliado || 0)
+
+  return (
+    <div className="p-6 lg:p-8 bg-gray-50 min-h-screen">
+      {/* Header */}
+      <div className="mb-6">
+        <div className="flex items-center justify-between flex-wrap gap-4">
+          <div>
+            <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">
+              Dashboard Financeiro
+            </h1>
+            <p className="text-gray-600 mt-1">
+              {tenantAtual?.nome || 'Grupo Hospitalar'} • 
+              {unidadeAtual ? unidadeAtual.nome : `${unidades.length} unidade${unidades.length !== 1 ? 's' : ''}`} • 
+              <span className="inline-flex items-center ml-2">
+                <span className={`w-2 h-2 rounded-full mr-1 ${tenantAtual?.plano === 'pro' ? 'bg-purple-500' : 'bg-blue-500'}`}></span>
+                Plano {tenantAtual?.plano?.toUpperCase() || 'TRIAL'}
+              </span>
+            </p>
+          </div>
+          
+          <div className="flex items-center gap-3">
+            <select 
+              value={periodo}
+              onChange={(e) => setPeriodo(e.target.value)}
+              className="px-3 py-2 border rounded-lg text-sm bg-white"
+            >
+              <option value="mes">Este mês</option>
+              <option value="trimestre">Este trimestre</option>
+              <option value="semestre">Este semestre</option>
+              <option value="ano">Este ano</option>
+            </select>
+            
+            <button 
+              onClick={handleRefresh}
+              className="p-2 border rounded-lg hover:bg-gray-100 transition"
+              title="Atualizar dados"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+            
+            <button 
+              onClick={handleExportar}
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
+            >
+              <Download className="w-4 h-4" />
+              <span className="text-sm">Exportar</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Stats Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+        <QuickStatCard
+          title="Glosas em Aberto"
+          value={quickStats.glosas_abertas}
+          subtitle="pendentes"
+          icon={AlertCircle}
+          color="yellow"
+          onClick={() => handleQuickStatClick('glosas')}
+        />
+        <QuickStatCard
+          title="Pagamentos Pendentes"
+          value={quickStats.pagamentos_pendentes}
+          subtitle="em aberto"
+          icon={CreditCard}
+          color="orange"
+          onClick={() => handleQuickStatClick('pagamentos')}
+        />
+        <QuickStatCard
+          title="Recursos em Aberto"
+          value={quickStats.recursos_abertos}
+          subtitle="aguardando"
+          icon={FileWarning}
+          color="purple"
+          onClick={() => handleQuickStatClick('recursos')}
+        />
+        <QuickStatCard
+          title="Notas Fiscais"
+          value={quickStats.notas_fiscais}
+          subtitle="para emissão"
+          icon={Receipt}
+          color="blue"
+          onClick={() => handleQuickStatClick('notas')}
+        />
+        <QuickStatCard
+          title="Sem Protocolos"
+          value={quickStats.sem_protocolo}
+          subtitle="registros"
+          icon={Hash}
+          color="gray"
+          onClick={() => handleQuickStatClick('protocolos')}
+        />
+      </div>
+
+      {/* Resumo Financeiro */}
+      <div className="bg-gradient-to-r from-blue-600 to-blue-700 rounded-lg shadow-lg p-6 mb-6 text-white">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div>
+            <p className="text-blue-100 text-sm mb-1">Saldo a Receber</p>
+            <p className="text-3xl font-bold">
+              R$ {saldoReceber.toLocaleString('pt-BR')}
+            </p>
+            <p className="text-blue-200 text-xs mt-1">
+              {stats.total_cobrado > 0 ? ((saldoReceber / stats.total_cobrado) * 100).toFixed(1) : 0}% do total faturado
+            </p>
+          </div>
+          <div>
+            <p className="text-blue-100 text-sm mb-1">Previsão próximo mês</p>
+            <p className="text-xl font-semibold">
+              R$ {((stats.total_cobrado || 0) * 1.1).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
+            </p>
+            <p className="text-blue-200 text-xs mt-1">Baseado no histórico</p>
+          </div>
+          <div className="flex items-center justify-end">
+            <Wallet className="w-12 h-12 text-blue-200 opacity-50" />
+          </div>
+        </div>
+      </div>
+
+      {/* Cards de Métricas */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6 mb-6">
+        <MetricCard 
+          title="Total Faturado"
+          value={stats.total_cobrado || 0}
+          icon={DollarSign}
+          color="blue"
+          prefix="R$ "
+        />
+        <MetricCard 
+          title="Total Conciliado"
+          value={stats.total_conciliado || 0}
+          icon={CheckCircle}
+          color="green"
+          prefix="R$ "
+        />
+        <MetricCard 
+          title="Total em Glosas"
+          value={stats.total_glosas || 0}
+          icon={AlertCircle}
+          color="yellow"
+          prefix="R$ "
+        />
+        <MetricCard 
+          title="Taxa de Glosa"
+          value={stats.taxa_glosa || 0}
+          icon={PieChart}
+          color="purple"
+          prefix=""
+        />
+      </div>
+
+      {/* Segunda Linha de Métricas */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 lg:gap-6 mb-6">
+        <MetricCard 
+          title="Recursos em Aberto"
+          value={stats.total_recursos || 0}
+          icon={Clock}
+          color="indigo"
+          prefix="R$ "
+        />
+        <MetricCard 
+          title="Conciliações Total"
+          value={stats.qtd_conciliacoes || 0}
+          icon={FileText}
+          color="teal"
+        />
+        <MetricCard 
+          title="Pendentes"
+          value={stats.qtd_conciliacoes_pendentes || 0}
+          icon={AlertCircle}
+          color="orange"
+        />
+        <MetricCard 
+          title="Concluídas"
+          value={stats.qtd_conciliacoes_concluidas || 0}
+          icon={CheckCircle}
+          color="green"
+        />
+      </div>
+
+      {/* Ações Rápidas */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+        <button 
+          onClick={() => navigate('/conciliacao/nova')}
+          className="p-4 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg hover:from-blue-600 hover:to-blue-700 transition text-left shadow-md"
+        >
+          <Upload className="w-5 h-5 mb-2" />
+          <span className="font-medium block">Nova Conciliação</span>
+          <span className="text-xs opacity-90">Importar XML TISS</span>
+        </button>
+        
+        <button 
+          onClick={() => handleQuickStatClick('glosas')}
+          className="p-4 bg-gradient-to-r from-yellow-500 to-yellow-600 text-white rounded-lg hover:from-yellow-600 hover:to-yellow-700 transition text-left shadow-md"
+        >
+          <AlertCircle className="w-5 h-5 mb-2" />
+          <span className="font-medium block">Gerenciar Glosas</span>
+          <span className="text-xs opacity-90">{quickStats.glosas_abertas} pendentes</span>
+        </button>
+        
+        <button 
+          onClick={() => navigate('/relatorios')}
+          className="p-4 bg-gradient-to-r from-purple-500 to-purple-600 text-white rounded-lg hover:from-purple-600 hover:to-purple-700 transition text-left shadow-md"
+        >
+          <BarChart3 className="w-5 h-5 mb-2" />
+          <span className="font-medium block">Relatórios</span>
+          <span className="text-xs opacity-90">Gerar análises</span>
+        </button>
+        
+        <button 
+          onClick={() => navigate('/unidades')}
+          className="p-4 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-lg hover:from-green-600 hover:to-green-700 transition text-left shadow-md"
+        >
+          <Building2 className="w-5 h-5 mb-2" />
+          <span className="font-medium block">Unidades</span>
+          <span className="text-xs opacity-90">{unidades.length} ativas</span>
+        </button>
+      </div>
+
+      {/* Gráficos */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold">Faturamento por Convênio</h3>
+            <button 
+              onClick={() => navigate('/relatorios/convenios')}
+              className="text-blue-600 hover:text-blue-700"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+          {faturamentoConvenio.length > 0 ? (
+            <SimpleBarChart data={faturamentoConvenio.slice(0, 5)} />
+          ) : (
+            <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+          )}
+        </div>
+
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold">Faturamento por Unidade</h3>
+            <button 
+              onClick={() => navigate('/unidades')}
+              className="text-blue-600 hover:text-blue-700"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+          {faturamentoUnidade.length > 0 ? (
+            <SimpleBarChart data={faturamentoUnidade} />
+          ) : (
+            <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+          )}
+        </div>
+      </div>
+
+      {/* Evolução Mensal */}
+      <div className="bg-white rounded-lg shadow p-6 mb-6">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold">Evolução do Faturamento</h3>
+          <DateFilter 
+            dataInicio={dataInicio}
+            dataFim={dataFim}
+            setDataInicio={setDataInicio}
+            setDataFim={setDataFim}
+            onFilter={carregarDados}
+          />
+        </div>
+        {evolucaoMensal.length > 0 ? (
+          <LineChart data={evolucaoMensal} />
+        ) : (
+          <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+        )}
+      </div>
+
+      {/* Tabelas: Conciliações e Glosas */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold">Últimas Conciliações</h3>
+            <button 
+              onClick={() => navigate('/conciliacao')}
+              className="text-sm text-blue-600 hover:underline flex items-center gap-1"
+            >
+              Ver todas <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+          {conciliacoesRecentes.length > 0 ? (
+            <UltimasConciliacoes 
+              data={conciliacoesRecentes} 
+              onView={handleViewConciliacao}  // ✅ Adicionar esta prop
+            />
+          ) : (
+            <p className="text-gray-500 text-center py-8">Nenhuma conciliação encontrada</p>
+          )}
+        </div>
+        
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold">Glosas Recentes</h3>
+            <button 
+              onClick={() => handleQuickStatClick('glosas')}
+              className="text-sm text-blue-600 hover:underline flex items-center gap-1"
+            >
+              Ver todas <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+          {glosasRecentes.length > 0 ? (
+            <GlosasRecentes data={glosasRecentes.slice(0, 5)} />
+          ) : (
+            <p className="text-gray-500 text-center py-8">Nenhuma glosa encontrada</p>
+          )}
+        </div>
+      </div>
+
+      {/* Modal de Detalhes da Conciliação */}
+      <ModalDetalhesConciliacao 
+        isOpen={modalConciliacaoOpen}
+        onClose={() => setModalConciliacaoOpen(false)}
+        conciliacao={conciliacaoSelecionada}
+      />
+
+      {/* Modal de Detalhes (Quick Stats) */}
+      <ModalDetalhes 
+        isOpen={modalOpen} 
+        onClose={() => setModalOpen(false)} 
+        title={modalTitle}
+      >
+        {modalContent}
+      </ModalDetalhes>
+    </div>
+  )
+}

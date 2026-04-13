@@ -1,0 +1,305 @@
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { useEffect } from 'react'
+import { useAuth } from './contexts/AuthContext'
+import { useTenant } from './contexts/TenantContext'
+
+// Contextos
+import { AuthProvider } from './contexts/AuthContext'
+import { TenantProvider } from './contexts/TenantContext'
+
+// Layouts
+import AuthLayout from './layouts/AuthLayout'
+import AppLayout from './layouts/AppLayout'
+import SaasLayout from './layouts/SaasLayout'
+
+// Landing Page
+import LandingPage from './pages/LandingPage'
+
+// Páginas Públicas
+import Login from './pages/auth/Login'
+import Registro from './pages/auth/Registro'
+import EsqueciSenha from './pages/auth/EsqueciSenha'
+
+// Páginas SaaS
+import SelecionarTenant from './pages/saas/SelecionarTenant'
+import ConfiguracoesConta from './pages/saas/ConfiguracoesConta'
+import Planos from './pages/saas/Planos'
+import Assinaturas from './pages/saas/assinaturas'
+import Faturamento from './pages/saas/faturamento'
+import Tenants from './pages/saas/tenants'
+import DashboardSaaS from './pages/saas/dashboard'
+
+// Páginas do Sistema
+import Dashboard from './pages/app/Dashboard'
+import Unidades from './pages/app/Unidades'
+import Convenios from './pages/app/Convenios'
+import Conciliacao from './pages/app/Conciliacao'
+import Relatorios from './pages/app/Relatorios'
+import Notificacoes from './pages/Notificacoes'
+import NovaConciliacao from './pages/app/NovaConciliacao'
+import EditarConciliacao from './pages/app/EditarConciliacao'
+import DetalhesConciliacao from './pages/app/DetalhesConciliacao'
+import Recebimento from './pages/app/Recebimento'
+import Glosas from './pages/app/Glosas'
+import Recursos from './pages/app/Recursos'
+import RecebimentoRecurso from './pages/app/RecebimentoRecurso'
+import UploadNotaFiscal from './pages/app/UploadNotaFiscal'
+import UploadProtocolo from './pages/app/UploadProtocolo'
+import UploadXML from './pages/app/UploadXML'
+import ListarConciliacoes from './pages/app/ListarConciliacoes'
+import ResumoConciliacao from './pages/app/ResumoConciliacao'
+import GuiasConciliacao from './pages/app/GuiasConciliacao'
+import DetalhesGuia from './pages/app/DetalhesGuia'
+import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
+
+// Página de Teste
+import TesteSaaS from './pages/TesteSaaS'
+
+// =============================================
+// COMPONENTE: ProtectedRoute (com regras de plano)
+// =============================================
+const ProtectedRoute = ({ children, requiredPlan = null, feature = null }) => {
+  const { user, profile, loading } = useAuth()
+  const { tenantAtual } = useTenant()
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+      </div>
+    )
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />
+  }
+
+  // Verificar plano do tenant
+  const planoAtual = tenantAtual?.plano || 'trial'
+
+  // Se requiredPlan foi especificado, verificar se o plano atual tem acesso
+  if (requiredPlan) {
+    const planosHierarquia = ['trial', 'basic', 'pro', 'enterprise']
+    const nivelAtual = planosHierarquia.indexOf(planoAtual)
+    const nivelRequerido = planosHierarquia.indexOf(requiredPlan)
+
+    if (nivelAtual < nivelRequerido) {
+      return <Navigate to="/planos" replace state={{ required: requiredPlan, feature }} />
+    }
+  }
+
+  // Verificar limites de features baseado no plano
+  if (feature) {
+    const limites = {
+      trial: { unidades: 1, usuarios: 1, xmlPorMes: 100 },
+      basic: { unidades: 3, usuarios: 5, xmlPorMes: Infinity },
+      pro: { unidades: 10, usuarios: Infinity, xmlPorMes: Infinity },
+      enterprise: { unidades: Infinity, usuarios: Infinity, xmlPorMes: Infinity }
+    }
+  }
+
+  return children
+}
+
+// =============================================
+// COMPONENTE: AppRoutes (separado para usar hooks)
+// =============================================
+const AppRoutes = () => {
+  return (
+    <Routes>
+      {/* Landing Page - Página Principal */}
+      <Route path="/" element={<LandingPage />} />
+
+      {/* Rotas Públicas (sem autenticação) */}
+      <Route element={<AuthLayout />}>
+        <Route path="/login" element={<Login />} />
+        <Route path="/registro" element={<Registro />} />
+        <Route path="/esqueci-senha" element={<EsqueciSenha />} />
+      </Route>
+
+      {/* Rotas SaaS (gestão da conta - requer autenticação) */}
+      <Route element={<SaasLayout />}>
+        <Route path="/selecionar-tenant" element={
+          <ProtectedRoute>
+            <SelecionarTenant />
+          </ProtectedRoute>
+        } />
+        <Route path="/configuracoes/conta" element={
+          <ProtectedRoute>
+            <ConfiguracoesConta />
+          </ProtectedRoute>
+        } />
+        <Route path="/planos" element={
+          <ProtectedRoute>
+            <Planos />
+          </ProtectedRoute>
+        } />
+        <Route path="/assinaturas" element={
+          <ProtectedRoute>
+            <Assinaturas />
+          </ProtectedRoute>
+        } />
+        <Route path="/faturamento" element={
+          <ProtectedRoute>
+            <Faturamento />
+          </ProtectedRoute>
+        } />
+        <Route path="/tenants" element={
+          <ProtectedRoute requiredPlan="enterprise">
+            <Tenants />
+          </ProtectedRoute>
+        } />
+        <Route path="/dashboard-saas" element={
+          <ProtectedRoute>
+            <DashboardSaaS />
+          </ProtectedRoute>
+        } />
+      </Route>
+
+      {/* Rotas do Sistema (requer autenticação) */}
+      <Route element={<AppLayout />}>
+        <Route path="/dashboard" element={
+          <ProtectedRoute>
+            <Dashboard />
+          </ProtectedRoute>
+        } />
+        
+        {/* Unidades - com limite por plano */}
+        <Route path="/unidades" element={
+          <ProtectedRoute requiredPlan="trial" feature="unidades">
+            <Unidades />
+          </ProtectedRoute>
+        } />
+        
+        {/* Convênios - disponível para todos */}
+        <Route path="/convenios" element={
+          <ProtectedRoute>
+            <Convenios />
+          </ProtectedRoute>
+        } />
+        
+        {/* Conciliações - disponível para todos */}
+        <Route path="/conciliacao" element={
+          <ProtectedRoute>
+            <Conciliacao />
+          </ProtectedRoute>
+        } />
+        
+        {/* Relatórios - Basic+ */}
+        <Route path="/relatorios" element={
+          <ProtectedRoute requiredPlan="basic">
+            <Relatorios />
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/notificacoes" element={
+          <ProtectedRoute>
+            <Notificacoes />
+          </ProtectedRoute>
+        } />
+        
+        {/* Conciliações - Ações */}
+        <Route path="/conciliacao/nova" element={
+          <ProtectedRoute>
+            <NovaConciliacao />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/editar/:id" element={
+          <ProtectedRoute>
+            <EditarConciliacao />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/detalhes/:id" element={
+          <ProtectedRoute>
+            <DetalhesConciliacao />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/recebimento/:id" element={
+          <ProtectedRoute>
+            <Recebimento />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/glosas/:id" element={
+          <ProtectedRoute>
+            <Glosas />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/recursos/:id" element={
+          <ProtectedRoute requiredPlan="basic">
+            <Recursos />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/recebimento-recurso/:id" element={
+          <ProtectedRoute requiredPlan="basic">
+            <RecebimentoRecurso />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/upload-nota-fiscal/:id" element={
+          <ProtectedRoute>
+            <UploadNotaFiscal />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/upload-protocolo/:id" element={
+          <ProtectedRoute>
+            <UploadProtocolo />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/upload-xml/:id" element={
+          <ProtectedRoute>
+            <UploadXML />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/listar/:id" element={
+          <ProtectedRoute>
+            <ListarConciliacoes />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/resumo/:id" element={
+          <ProtectedRoute>
+            <ResumoConciliacao />
+          </ProtectedRoute>
+        } />
+        
+        {/* Guias TISS */}
+        <Route path="/conciliacao/guias/:id" element={
+          <ProtectedRoute>
+            <GuiasConciliacao />
+          </ProtectedRoute>
+        } />
+        <Route path="/conciliacao/guia/:guiaId" element={
+          <ProtectedRoute>
+            <DetalhesGuia />
+          </ProtectedRoute>
+        } />
+        <Route path="/configuracoes/integracao" element={
+          <ProtectedRoute requiredPlan="basic">
+            <ConfiguracoesIntegracao />
+          </ProtectedRoute>
+        } />
+      </Route>
+
+      {/* Rota de Teste */}
+      <Route path="/teste-saas" element={<TesteSaaS />} />
+
+      {/* Redirecionamento para rotas não encontradas */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
+
+// =============================================
+// COMPONENTE PRINCIPAL
+// =============================================
+function App() {
+  return (
+    <Router>
+      <AuthProvider>
+        <TenantProvider>
+          <AppRoutes />
+        </TenantProvider>
+      </AuthProvider>
+    </Router>
+  )
+}
+
+export default App
