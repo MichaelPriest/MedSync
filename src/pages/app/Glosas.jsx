@@ -297,13 +297,13 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       alert('Nenhuma glosa para importar')
       return
     }
-  
+
     const tolerancia = 0.01
     if (preview.totalGlosas - valorDisponivel > tolerancia) {
       alert(`Valor total das glosas (R$ ${preview.totalGlosas.toFixed(2)}) excede o valor disponível (R$ ${valorDisponivel.toFixed(2)})`)
       return
     }
-  
+
     setProcessing(true)
     try {
       let totalImportado = 0
@@ -324,7 +324,6 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
         let guiaInserida = guiaExistente
         
         if (!guiaExistente) {
-          // Preparar dados da guia (apenas colunas que existem)
           const guiaData = {
             conciliacao_id: conciliacaoId,
             tenant_id: tenantId,
@@ -354,14 +353,9 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
             status_conciliacao: guiaCompleta.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente'
           }
           
-          // Remover campos undefined
           Object.keys(guiaData).forEach(key => {
-            if (guiaData[key] === undefined) {
-              delete guiaData[key]
-            }
+            if (guiaData[key] === undefined) delete guiaData[key]
           })
-          
-          console.log('Inserindo guia:', guiaData.numero_guia_prestador)
           
           const { data: insertedGuia, error: guiaError } = await supabase
             .from('guias_tiss')
@@ -369,23 +363,18 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
             .select()
             .single()
           
-          if (guiaError) {
-            console.error('Erro ao inserir guia:', guiaError)
-            throw new Error(`Erro ao inserir guia: ${guiaError.message}`)
-          }
+          if (guiaError) throw new Error(`Erro ao inserir guia: ${guiaError.message}`)
           
           guiaInserida = insertedGuia
           guiasInseridas++
-          console.log('Guia inserida com ID:', guiaInserida?.id)
         }
         
-        // Inserir glosa se houver valor - CORRIGIDO: usar colunas corretas
         if (guiaCompleta.valor_glosa_guia > 0 && guiaInserida) {
           const glosaData = {
             tenant_id: tenantId,
             conciliacao_id: conciliacaoId,
             unidade_id: conciliacao?.unidade_id || null,
-            convenio_id: conciliacao?.convenio_id || null,  // ← usar convenio_id, não convenio
+            convenio_id: conciliacao?.convenio_id || null,
             guia_tiss_id: guiaInserida.id,
             codigo_glosa: String(guiaCompleta.codigo_glosa || 'N/A').substring(0, 50),
             descricao: String(guiaCompleta.descricao_glosa || 'Glosa importada via XML').substring(0, 255),
@@ -393,51 +382,34 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
             valor: guiaCompleta.valor_glosa_guia,
             status: 'pendente',
             data_identificacao: new Date().toISOString().split('T')[0],
-            possui_recurso: false
+            possui_recurso: false,
+            metadata: {
+              origem: 'importacao_xml',
+              protocolo: preview.numeroProtocolo
+            }
           }
           
-          // Remover campos undefined
           Object.keys(glosaData).forEach(key => {
-            if (glosaData[key] === undefined) {
-              delete glosaData[key]
-            }
+            if (glosaData[key] === undefined) delete glosaData[key]
           })
           
-          console.log('Inserindo glosa para guia:', guiaCompleta.numero_guia_prestador, 'Valor:', guiaCompleta.valor_glosa_guia)
+          const { error: glosaError } = await supabase.from('glosas').insert(glosaData)
           
-          const { data: insertedGlosa, error: glosaError } = await supabase
-            .from('glosas')
-            .insert(glosaData)
-            .select()
-          
-          if (glosaError) {
-            console.error('Erro ao inserir glosa:', glosaError)
-            throw new Error(`Erro ao inserir glosa: ${glosaError.message}`)
-          }
+          if (glosaError) throw new Error(`Erro ao inserir glosa: ${glosaError.message}`)
           
           totalImportado += guiaCompleta.valor_glosa_guia
           glosasInseridas++
-          console.log('Glosa inserida com sucesso:', insertedGlosa)
         }
       }
       
-      // Atualizar total de glosas na conciliação
       const novoTotalGlosas = (conciliacao?.valor_glosa || 0) + totalImportado
       
-      const { error: updateError } = await supabase
+      await supabase
         .from('conciliacoes')
-        .update({ 
-          valor_glosa: novoTotalGlosas,
-          status: 'pendente'
-        })
+        .update({ valor_glosa: novoTotalGlosas, status: 'pendente' })
         .eq('id', conciliacaoId)
       
-      if (updateError) {
-        console.error('Erro ao atualizar conciliação:', updateError)
-        throw new Error(`Erro ao atualizar conciliação: ${updateError.message}`)
-      }
-      
-      alert(`${guiasInseridas} guia(s) e ${glosasInseridas} glosa(s) importadas com sucesso! Total glosas: R$ ${totalImportado.toFixed(2)}`)
+      alert(`${guiasInseridas} guia(s) e ${glosasInseridas} glosa(s) importadas! Total: R$ ${totalImportado.toFixed(2)}`)
       setShowPreview(false)
       setPreview(null)
       setGlosasEncontradas([])
@@ -446,8 +418,8 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       onProcessado()
       
     } catch (error) {
-      console.error('Erro detalhado na importação:', error)
-      alert(`Erro ao importar: ${error.message || 'Erro desconhecido'}`)
+      console.error('Erro:', error)
+      alert(`Erro: ${error.message}`)
     } finally {
       setProcessing(false)
     }
@@ -507,8 +479,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
                 <div className="grid grid-cols-3 gap-3 text-sm">
                   <div><span className="text-gray-500">Operadora:</span> <span className="font-medium">{preview.nomeOperadora}</span></div>
                   <div><span className="text-gray-500">Protocolo:</span> <span className="font-medium">{preview.numeroProtocolo}</span></div>
-                  <div><span className="text-gray-500">Data Emissão:</span> <span className="font-medium">{preview.dataEmissao}</span></div>
-                  <div><span className="text-gray-500">Total de Guias:</span> <span className="font-medium">{guiasCompletas.length}</span></div>
+                  <div><span className="text-gray-500">Total Guias:</span> <span className="font-medium">{guiasCompletas.length}</span></div>
                   <div><span className="text-gray-500">Guias com Glosa:</span> <span className="font-medium">{glosasEncontradas.length}</span></div>
                   <div><span className="text-gray-500">Total Glosas:</span> <span className="font-bold text-red-600">R$ {preview.totalGlosas.toFixed(2)}</span></div>
                 </div>
@@ -522,7 +493,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
                 className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-2 text-sm"
               >
                 {processing ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                {processing ? 'Importando...' : 'Confirmar Importação'}
+                {processing ? 'Importando...' : 'Confirmar'}
               </button>
             </div>
           </div>
@@ -608,66 +579,43 @@ export default function Glosas() {
     }
     
     try {
-      console.log('Inserindo glosa manual...')
-      
       const glosaData = {
         tenant_id: conciliacao.tenant_id,
         conciliacao_id: id,
         unidade_id: conciliacao.unidade_id,
-        convenio_id: conciliacao.convenio_id,  // ← usar convenio_id, não convenio
+        convenio_id: conciliacao.convenio_id,
         codigo_glosa: formData.codigo_glosa.substring(0, 50),
         descricao: formData.descricao.substring(0, 255),
         motivo: formData.motivo?.substring(0, 500) || null,
         valor: valor,
         status: 'pendente',
         data_identificacao: new Date().toISOString().split('T')[0],
-        possui_recurso: false
+        possui_recurso: false,
+        metadata: { origem: 'manual' }
       }
       
-      // Remover campos undefined
       Object.keys(glosaData).forEach(key => {
-        if (glosaData[key] === undefined) {
-          delete glosaData[key]
-        }
+        if (glosaData[key] === undefined) delete glosaData[key]
       })
       
-      console.log('Dados da glosa a inserir:', glosaData)
+      const { error: insertError } = await supabase.from('glosas').insert(glosaData)
       
-      const { data, error: insertError } = await supabase
-        .from('glosas')
-        .insert(glosaData)
-        .select()
+      if (insertError) throw new Error(insertError.message)
       
-      if (insertError) {
-        console.error('Erro ao inserir glosa:', insertError)
-        throw new Error(insertError.message)
-      }
-      
-      console.log('Glosa inserida:', data)
-      
-      // Atualizar total de glosas na conciliação
       const novoTotal = (conciliacao.valor_glosa || 0) + valor
       
-      const { error: updateError } = await supabase
+      await supabase
         .from('conciliacoes')
-        .update({ 
-          valor_glosa: novoTotal,
-          status: 'pendente'
-        })
+        .update({ valor_glosa: novoTotal, status: 'pendente' })
         .eq('id', id)
-      
-      if (updateError) {
-        console.error('Erro ao atualizar conciliação:', updateError)
-        throw new Error(updateError.message)
-      }
       
       alert('Glosa adicionada com sucesso!')
       setFormData({ codigo_glosa: '', descricao: '', motivo: '', valor: '' })
       carregarDados()
       
     } catch (error) { 
-      console.error('Erro detalhado:', error)
-      alert(`Erro ao adicionar glosa: ${error.message}`)
+      console.error('Erro:', error)
+      alert(`Erro: ${error.message}`)
     }
   }
 
@@ -678,10 +626,7 @@ export default function Glosas() {
       const novoTotal = (conciliacao.valor_glosa || 0) - valor
       await supabase
         .from('conciliacoes')
-        .update({ 
-          valor_glosa: novoTotal,
-          status: 'pendente'
-        })
+        .update({ valor_glosa: Math.max(0, novoTotal), status: 'pendente' })
         .eq('id', id)
       carregarDados()
     } catch (error) { 
@@ -766,16 +711,28 @@ export default function Glosas() {
             <form onSubmit={handleAddGlosa} className="bg-white rounded-lg border p-4 mb-4">
               <h3 className="font-medium text-sm mb-3 flex items-center gap-2"><Plus className="w-4 h-4" /> Nova Glosa (Manual)</h3>
               <div className="grid grid-cols-2 gap-3 mb-3">
-                <div><label className="block text-xs mb-1"><Hash className="w-3.5 h-3.5 inline mr-1" />Código *</label>
-                <input type="text" value={formData.codigo_glosa} onChange={(e) => setFormData({...formData, codigo_glosa: e.target.value})} className="w-full px-3 py-1.5 border rounded text-sm" required /></div>
-                <div><label className="block text-xs mb-1"><DollarSign className="w-3.5 h-3.5 inline mr-1" />Valor *</label>
-                <input type="number" step="0.01" min="0" max={valorDisponivelCalc} value={formData.valor} onChange={(e) => setFormData({...formData, valor: e.target.value})} className="w-full px-3 py-1.5 border rounded text-sm" required /></div>
+                <div>
+                  <label className="block text-xs mb-1"><Hash className="w-3.5 h-3.5 inline mr-1" />Código *</label>
+                  <input type="text" value={formData.codigo_glosa} onChange={(e) => setFormData({...formData, codigo_glosa: e.target.value})} className="w-full px-3 py-1.5 border rounded text-sm" required />
+                </div>
+                <div>
+                  <label className="block text-xs mb-1"><DollarSign className="w-3.5 h-3.5 inline mr-1" />Valor *</label>
+                  <input type="number" step="0.01" min="0" max={valorDisponivelCalc} value={formData.valor} onChange={(e) => setFormData({...formData, valor: e.target.value})} className="w-full px-3 py-1.5 border rounded text-sm" required />
+                </div>
               </div>
-              <div className="mb-3"><label className="block text-xs mb-1">Descrição *</label>
-              <input type="text" value={formData.descricao} onChange={(e) => setFormData({...formData, descricao: e.target.value})} className="w-full px-3 py-1.5 border rounded text-sm" required /></div>
-              <div className="mb-3"><label className="block text-xs mb-1">Motivo</label>
-              <textarea rows={2} value={formData.motivo} onChange={(e) => setFormData({...formData, motivo: e.target.value})} className="w-full px-3 py-1.5 border rounded text-sm resize-none" /></div>
-              <div className="flex justify-end"><button type="submit" className="px-4 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-1.5"><Plus className="w-4 h-4" /> Adicionar</button></div>
+              <div className="mb-3">
+                <label className="block text-xs mb-1">Descrição *</label>
+                <input type="text" value={formData.descricao} onChange={(e) => setFormData({...formData, descricao: e.target.value})} className="w-full px-3 py-1.5 border rounded text-sm" required />
+              </div>
+              <div className="mb-3">
+                <label className="block text-xs mb-1">Motivo</label>
+                <textarea rows={2} value={formData.motivo} onChange={(e) => setFormData({...formData, motivo: e.target.value})} className="w-full px-3 py-1.5 border rounded text-sm resize-none" />
+              </div>
+              <div className="flex justify-end">
+                <button type="submit" className="px-4 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-1.5">
+                  <Plus className="w-4 h-4" /> Adicionar
+                </button>
+              </div>
             </form>
 
             {guias.length > 0 && (
@@ -788,10 +745,14 @@ export default function Glosas() {
                   {guias.slice(0, 3).map((guia) => (
                     <div key={guia.id} className="p-3 hover:bg-gray-50 cursor-pointer" onClick={() => handleVerGuia(guia.id)}>
                       <div className="flex items-start justify-between">
-                        <div><p className="font-medium text-sm">Guia: {guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
-                        <p className="text-xs text-gray-500">Senha: {guia.senha} | Carteira: {guia.numero_carteira}</p></div>
-                        <div className="text-right"><p className="text-sm">Informado: R$ {guia.valor_informado_guia?.toLocaleString('pt-BR')}</p>
-                        {guia.valor_glosa_guia > 0 && <p className="font-bold text-red-600">Glosa: R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR')}</p>}</div>
+                        <div>
+                          <p className="font-medium text-sm">Guia: {guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
+                          <p className="text-xs text-gray-500">Senha: {guia.senha} | Carteira: {guia.numero_carteira}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-sm">Informado: R$ {guia.valor_informado_guia?.toLocaleString('pt-BR')}</p>
+                          {guia.valor_glosa_guia > 0 && <p className="font-bold text-red-600">Glosa: R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR')}</p>}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -806,23 +767,43 @@ export default function Glosas() {
                 {glosas.length === 0 ? <p className="p-6 text-center text-gray-500 text-sm">Nenhuma glosa</p> : glosas.map((glosa) => (
                   <div key={glosa.id} className="p-3 hover:bg-gray-50">
                     <div className="flex items-start justify-between">
-                      <div className="flex-1"><p className="font-medium text-sm">{glosa.descricao}</p><p className="text-xs text-gray-500">Cód: {glosa.codigo_glosa}</p>
-                      {glosa.guia_tiss_id && <button onClick={() => handleVerGuia(glosa.guia_tiss_id)} className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 bg-blue-100 text-blue-700 text-xs rounded hover:bg-blue-200"><FileCode className="w-3 h-3" /> Ver guia</button>}</div>
-                      <div className="text-right"><p className="font-bold text-red-600">R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
-                      <button onClick={() => handleRemoverGlosa(glosa.id, glosa.valor)} className="text-xs text-red-500 hover:text-red-700 mt-1">Remover</button></div>
+                      <div className="flex-1">
+                        <p className="font-medium text-sm">{glosa.descricao}</p>
+                        <p className="text-xs text-gray-500">Cód: {glosa.codigo_glosa}</p>
+                        {glosa.guia_tiss_id && (
+                          <button onClick={() => handleVerGuia(glosa.guia_tiss_id)} className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 bg-blue-100 text-blue-700 text-xs rounded hover:bg-blue-200">
+                            <FileCode className="w-3 h-3" /> Ver guia
+                          </button>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <p className="font-bold text-red-600">R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
+                        <button onClick={() => handleRemoverGlosa(glosa.id, glosa.valor)} className="text-xs text-red-500 hover:text-red-700 mt-1">Remover</button>
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
-              {glosas.length > 0 && <div className="px-4 py-2.5 border-t bg-gray-50 flex justify-between"><span className="font-medium text-sm">Total Glosas</span><span className="font-bold text-red-600">R$ {totalGlosas.toLocaleString('pt-BR')}</span></div>}
+              {glosas.length > 0 && (
+                <div className="px-4 py-2.5 border-t bg-gray-50 flex justify-between">
+                  <span className="font-medium text-sm">Total Glosas</span>
+                  <span className="font-bold text-red-600">R$ {totalGlosas.toLocaleString('pt-BR')}</span>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 mt-4">
-              <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 flex items-center gap-1.5"><X className="w-4 h-4" /> Cancelar</Link>
+              <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 flex items-center gap-1.5">
+                <X className="w-4 h-4" /> Cancelar
+              </Link>
               {glosas.length > 0 ? (
-                <button onClick={handleIrParaRecurso} className="px-5 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 flex items-center gap-1.5"><AlertCircle className="w-4 h-4" /> Ir para Recursos</button>
+                <button onClick={handleIrParaRecurso} className="px-5 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4" /> Ir para Recursos
+                </button>
               ) : (
-                <button onClick={handleVoltar} className="px-5 py-2 bg-gray-400 text-white rounded-lg hover:bg-gray-500 flex items-center gap-1.5">Voltar</button>
+                <button onClick={handleVoltar} className="px-5 py-2 bg-gray-400 text-white rounded-lg hover:bg-gray-500 flex items-center gap-1.5">
+                  Voltar
+                </button>
               )}
             </div>
           </div>
@@ -830,7 +811,14 @@ export default function Glosas() {
 
         <div className="lg:col-span-1 bg-gray-50">
           <div className="p-4">
-            <SecaoAnexos titulo="Documentos de Glosa" categoria="glosa" anexos={anexos} conciliacaoId={id} tenantId={conciliacao?.tenant_id} onRefresh={carregarDados} />
+            <SecaoAnexos 
+              titulo="Documentos de Glosa" 
+              categoria="glosa" 
+              anexos={anexos} 
+              conciliacaoId={id} 
+              tenantId={conciliacao?.tenant_id} 
+              onRefresh={carregarDados} 
+            />
           </div>
         </div>
       </div>
