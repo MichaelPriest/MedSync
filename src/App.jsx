@@ -14,6 +14,9 @@ import SaasLayout from './layouts/SaasLayout'
 
 // Landing Page
 import LandingPage from './pages/LandingPage'
+import Termos from './pages/legal/Termos'
+import Privacidade from './pages/legal/Privacidade'
+import Lgpd from './pages/legal/Lgpd'
 
 // Páginas Públicas
 import Login from './pages/auth/Login'
@@ -50,6 +53,7 @@ import ListarConciliacoes from './pages/app/ListarConciliacoes'
 import ResumoConciliacao from './pages/app/ResumoConciliacao'
 import GuiasConciliacao from './pages/app/GuiasConciliacao'
 import DetalhesGuia from './pages/app/DetalhesGuia'
+import ConfiguracoesSistema from './pages/app/ConfiguracoesSistema'
 import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
 
 // Página de Teste
@@ -109,6 +113,9 @@ const AppRoutes = () => {
     <Routes>
       {/* Landing Page - Página Principal */}
       <Route path="/" element={<LandingPage />} />
+      <Route path="/termos" element={<Termos />} />
+      <Route path="/privacidade" element={<Privacidade />} />
+      <Route path="/lgpd" element={<Lgpd />} />
 
       {/* Rotas Públicas (sem autenticação) */}
       <Route element={<AuthLayout />}>
@@ -274,6 +281,11 @@ const AppRoutes = () => {
         <Route path="/configuracoes/integracao" element={
           <ProtectedRoute requiredPlan="basic">
             <ConfiguracoesIntegracao />
+          </ProtectedRoute>
+        } />
+        <Route path="/configuracoes/sistema" element={
+          <ProtectedRoute requiredPlan="basic">
+            <ConfiguracoesSistema />
           </ProtectedRoute>
         } />
       </Route>

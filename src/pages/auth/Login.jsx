@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../../contexts/AuthContext'
-import { Building2, Mail, Lock, Eye, EyeOff } from 'lucide-react'
+import { useTenant } from '../../contexts/TenantContext'
+import { Building2, Mail, Lock, Eye, EyeOff, Shield, Loader } from 'lucide-react'
 
 export default function Login() {
   const navigate = useNavigate()
-  const { login } = useAuth()
+  const { login, user, profile, loading: authLoading } = useAuth()
+  const { tenantAtual, loading: tenantLoading } = useTenant()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -15,21 +17,46 @@ export default function Login() {
     senha: ''
   })
 
+  // Verificar se o usuário já está logado e redirecionar
+  useEffect(() => {
+    if (!authLoading && user && profile) {
+      redirecionarPorTipoUsuario()
+    }
+  }, [user, profile, authLoading, tenantAtual, tenantLoading])
+
+  const redirecionarPorTipoUsuario = () => {
+    // Verificar se é gestor do sistema (SaaS Admin)
+    const isSystemAdmin = profile?.role === 'admin_grupo' && tenantAtual?.plano === 'enterprise'
+    
+    if (isSystemAdmin) {
+      console.log('👑 Redirecionando para Dashboard do Gestor SaaS')
+      navigate('/dashboard-saas', { replace: true })
+    } else {
+      console.log('👤 Redirecionando para Dashboard do Cliente')
+      navigate('/dashboard', { replace: true })
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)
     setError('')
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email: formData.email,
         password: formData.senha
       })
 
-      if (error) throw error
+      if (signInError) throw signInError
 
-      console.log('✅ Login realizado:', data)
-      navigate('/dashboard')
+      console.log('✅ Login realizado:', data.user?.email)
+      
+      // Aguardar o carregamento do perfil
+      setTimeout(() => {
+        redirecionarPorTipoUsuario()
+      }, 1000)
+      
     } catch (err) {
       console.error('Erro no login:', err)
       setError('Email ou senha inválidos')
@@ -38,12 +65,24 @@ export default function Login() {
     }
   }
 
+  // Se já estiver logado, mostrar loading
+  if (!authLoading && user && profile && !tenantLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Redirecionando...</p>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="flex items-center justify-center min-h-screen p-4">
+    <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
       <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
         {/* Logo e Título */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl mb-4">
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl mb-4 shadow-lg">
             <Building2 className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-gray-900">Bem-vindo de volta</h1>
@@ -52,10 +91,19 @@ export default function Login() {
 
         {/* Mensagem de Erro */}
         {error && (
-          <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-4 text-sm">
+          <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-4 text-sm border border-red-200">
             {error}
           </div>
         )}
+
+        {/* Informação sobre acesso */}
+        <div className="bg-blue-50 p-3 rounded-lg mb-4 text-sm border border-blue-200">
+          <p className="text-blue-800 font-medium mb-1">🔐 Acessos disponíveis:</p>
+          <ul className="text-xs text-blue-700 space-y-1">
+            <li>• <strong>Cliente:</strong> Acesso ao sistema de conciliação</li>
+            <li>• <strong>Gestor SaaS:</strong> Acesso para gerenciar empresas, assinaturas e planos</li>
+          </ul>
+        </div>
 
         {/* Formulário */}
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -67,11 +115,12 @@ export default function Login() {
               <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
                 type="email"
-                className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full pl-10 pr-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 placeholder="seu@email.com"
                 value={formData.email}
                 onChange={(e) => setFormData({...formData, email: e.target.value})}
                 required
+                autoComplete="email"
               />
             </div>
           </div>
@@ -84,11 +133,12 @@ export default function Login() {
               <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
                 type={showPassword ? "text" : "password"}
-                className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full pl-10 pr-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 placeholder="••••••••"
                 value={formData.senha}
                 onChange={(e) => setFormData({...formData, senha: e.target.value})}
                 required
+                autoComplete="current-password"
               />
               <button
                 type="button"
@@ -104,7 +154,11 @@ export default function Login() {
             </div>
           </div>
 
-          <div className="text-right">
+          <div className="flex items-center justify-between">
+            <label className="flex items-center">
+              <input type="checkbox" className="w-4 h-4 text-blue-600 rounded border-gray-300" />
+              <span className="ml-2 text-sm text-gray-600">Lembrar-me</span>
+            </label>
             <Link 
               to="/esqueci-senha" 
               className="text-sm text-blue-600 hover:underline"
@@ -116,14 +170,11 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-blue-600 text-white py-2.5 rounded-lg hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+            className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-2.5 rounded-lg hover:from-blue-700 hover:to-blue-800 transition disabled:opacity-50 disabled:cursor-not-allowed font-medium shadow-md"
           >
             {loading ? (
               <span className="flex items-center justify-center">
-                <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                </svg>
+                <Loader className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" />
                 Entrando...
               </span>
             ) : (
@@ -138,6 +189,11 @@ export default function Login() {
           <Link to="/registro" className="text-blue-600 hover:underline font-medium">
             Criar conta grátis
           </Link>
+        </p>
+
+        {/* Versão do Sistema */}
+        <p className="mt-4 text-center text-xs text-gray-400">
+          MedSync v2.0.0 • Sistema de Conciliação Hospitalar
         </p>
       </div>
     </div>

@@ -9,7 +9,11 @@ import {
   User,
   Building2,
   Check,
-  Loader
+  Loader,
+  Database,
+  HelpCircle,
+  LayoutDashboard,
+  Crown
 } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import NotificationDropdown from '../notificacoes/NotificationDropdown'
@@ -53,6 +57,7 @@ export default function AppHeader() {
   const handleSelectUnidade = (unidadeId) => {
     setUnidadeAtual(unidadeId)
     setShowUnidadeMenu(false)
+    // Não recarregar a página, apenas atualizar o contexto
     window.location.reload()
   }
 
@@ -96,6 +101,12 @@ export default function AppHeader() {
   // Verificar se deve mostrar avatar ou iniciais
   const showAvatar = profile?.avatar_url && !avatarError
 
+  // Verificar se é admin do sistema (gestor SaaS)
+  const isSystemAdmin = profile?.role === 'admin_grupo' && tenantAtual?.plano === 'enterprise'
+  
+  // Verificar se é admin do tenant (cliente)
+  const isTenantAdmin = profile?.role === 'admin_grupo'
+
   return (
     <header className="bg-white border-b px-4 lg:px-6 py-3 sticky top-0 z-40">
       <div className="flex items-center justify-between">
@@ -109,70 +120,72 @@ export default function AppHeader() {
         </div>
         
         <div className="flex items-center space-x-2 lg:space-x-4">
-          {/* Seletor de Unidade */}
-          <div className="relative" ref={unidadeMenuRef}>
-            <button
-              onClick={() => setShowUnidadeMenu(!showUnidadeMenu)}
-              className="flex items-center space-x-2 px-2 lg:px-3 py-2 border rounded-lg hover:bg-gray-50 transition"
-              disabled={loadingUnidades}
-            >
-              <Building2 className="w-4 h-4 text-gray-600" />
-              <span className="text-sm font-medium hidden sm:inline">
-                {loadingUnidades ? (
-                  <span className="flex items-center gap-1">
-                    <Loader className="w-3 h-3 animate-spin" />
-                    <span className="hidden lg:inline">Carregando...</span>
-                  </span>
-                ) : (
-                  unidadeAtual?.nome || 'Todas as Unidades'
-                )}
-              </span>
-              <ChevronDown className={`w-4 h-4 text-gray-600 transition-transform ${showUnidadeMenu ? 'rotate-180' : ''}`} />
-            </button>
-            
-            {showUnidadeMenu && unidades.length > 0 && (
-              <div className="absolute right-0 mt-2 w-72 bg-white rounded-lg shadow-lg border py-1 z-50">
-                <div className="px-3 py-2 text-xs font-medium text-gray-500 uppercase border-b">
-                  Selecione a Unidade
-                </div>
-                
-                <button
-                  onClick={handleSelectTodasUnidades}
-                  className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center justify-between"
-                >
-                  <div className="flex items-center space-x-2">
-                    <Building2 className="w-4 h-4 text-gray-500" />
-                    <span>Todas as Unidades</span>
-                  </div>
-                  {!unidadeAtual && (
-                    <Check className="w-4 h-4 text-blue-600" />
+          {/* Seletor de Unidade - Apenas para clientes */}
+          {!isSystemAdmin && unidades.length > 0 && (
+            <div className="relative" ref={unidadeMenuRef}>
+              <button
+                onClick={() => setShowUnidadeMenu(!showUnidadeMenu)}
+                className="flex items-center space-x-2 px-2 lg:px-3 py-2 border rounded-lg hover:bg-gray-50 transition"
+                disabled={loadingUnidades}
+              >
+                <Building2 className="w-4 h-4 text-gray-600" />
+                <span className="text-sm font-medium hidden sm:inline">
+                  {loadingUnidades ? (
+                    <span className="flex items-center gap-1">
+                      <Loader className="w-3 h-3 animate-spin" />
+                      <span className="hidden lg:inline">Carregando...</span>
+                    </span>
+                  ) : (
+                    unidadeAtual?.nome || 'Todas as Unidades'
                   )}
-                </button>
-                
-                <hr className="my-1" />
-                
-                <div className="max-h-64 overflow-y-auto">
-                  {unidades.map((unidade) => (
-                    <button
-                      key={unidade.id}
-                      onClick={() => handleSelectUnidade(unidade.id)}
-                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center justify-between"
-                    >
-                      <div>
-                        <p className="font-medium">{unidade.nome}</p>
-                        <p className="text-xs text-gray-500">{unidade.cidade}/{unidade.uf}</p>
-                      </div>
-                      {unidadeAtual?.id === unidade.id && (
-                        <Check className="w-4 h-4 text-blue-600" />
-                      )}
-                    </button>
-                  ))}
+                </span>
+                <ChevronDown className={`w-4 h-4 text-gray-600 transition-transform ${showUnidadeMenu ? 'rotate-180' : ''}`} />
+              </button>
+              
+              {showUnidadeMenu && unidades.length > 0 && (
+                <div className="absolute right-0 mt-2 w-72 bg-white rounded-lg shadow-lg border py-1 z-50">
+                  <div className="px-3 py-2 text-xs font-medium text-gray-500 uppercase border-b">
+                    Selecione a Unidade
+                  </div>
+                  
+                  <button
+                    onClick={handleSelectTodasUnidades}
+                    className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center justify-between"
+                  >
+                    <div className="flex items-center space-x-2">
+                      <Building2 className="w-4 h-4 text-gray-500" />
+                      <span>Todas as Unidades</span>
+                    </div>
+                    {!unidadeAtual && (
+                      <Check className="w-4 h-4 text-blue-600" />
+                    )}
+                  </button>
+                  
+                  <hr className="my-1" />
+                  
+                  <div className="max-h-64 overflow-y-auto">
+                    {unidades.map((unidade) => (
+                      <button
+                        key={unidade.id}
+                        onClick={() => handleSelectUnidade(unidade.id)}
+                        className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center justify-between"
+                      >
+                        <div>
+                          <p className="font-medium">{unidade.nome}</p>
+                          <p className="text-xs text-gray-500">{unidade.cidade}/{unidade.uf}</p>
+                        </div>
+                        {unidadeAtual?.id === unidade.id && (
+                          <Check className="w-4 h-4 text-blue-600" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
-          {/* Notificações - Componente Separado */}
+          {/* Notificações */}
           <NotificationDropdown />
           
           {/* Menu do Usuário */}
@@ -181,7 +194,6 @@ export default function AppHeader() {
               onClick={() => setShowUserMenu(!showUserMenu)}
               className="flex items-center space-x-2 lg:space-x-3 p-1.5 lg:p-2 hover:bg-gray-100 rounded-lg transition"
             >
-              {/* Avatar / Iniciais */}
               <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center overflow-hidden flex-shrink-0">
                 {showAvatar ? (
                   <img 
@@ -197,13 +209,12 @@ export default function AppHeader() {
                 )}
               </div>
               
-              {/* Nome do usuário - visível apenas em telas maiores */}
               <div className="hidden lg:block text-left">
                 <p className="text-sm font-medium text-gray-900 truncate max-w-[120px]">
                   {getUserFirstName()}
                 </p>
                 <p className="text-xs text-gray-500 truncate max-w-[120px]">
-                  {profile?.cargo || profile?.role === 'admin_grupo' ? 'Administrador' : 'Usuário'}
+                  {isSystemAdmin ? 'Gestor do Sistema' : (isTenantAdmin ? 'Administrador' : 'Usuário')}
                 </p>
               </div>
               
@@ -211,7 +222,7 @@ export default function AppHeader() {
             </button>
             
             {showUserMenu && (
-              <div className="absolute right-0 mt-2 w-64 bg-white rounded-lg shadow-lg border py-1 z-50">
+              <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border py-1 z-50">
                 {/* Cabeçalho do menu */}
                 <div className="px-4 py-3 border-b">
                   <div className="flex items-center gap-3">
@@ -234,63 +245,104 @@ export default function AppHeader() {
                       <p className="text-xs text-gray-500 truncate">{profile?.email || 'N/A'}</p>
                     </div>
                   </div>
-                  <div className="mt-2 flex items-center gap-2">
+                  <div className="mt-2 flex items-center gap-2 flex-wrap">
                     <span className={`px-2 py-0.5 text-xs rounded-full ${
-                      profile?.role === 'admin_grupo' 
-                        ? 'bg-purple-100 text-purple-700' 
-                        : 'bg-gray-100 text-gray-700'
+                      isSystemAdmin ? 'bg-purple-100 text-purple-700' :
+                      isTenantAdmin ? 'bg-blue-100 text-blue-700' :
+                      'bg-gray-100 text-gray-700'
                     }`}>
-                      {profile?.role === 'admin_grupo' ? 'Administrador' : 'Usuário'}
+                      {isSystemAdmin ? 'Gestor SaaS' : (isTenantAdmin ? 'Administrador' : 'Usuário')}
                     </span>
-                    {tenantAtual?.plano && (
-                      <span className="px-2 py-0.5 text-xs rounded-full bg-blue-100 text-blue-700">
+                    {tenantAtual?.plano && !isSystemAdmin && (
+                      <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-700">
                         {tenantAtual.plano.toUpperCase()}
                       </span>
                     )}
                   </div>
                 </div>
                 
-                {/* Opções do menu */}
-                <button 
-                  onClick={() => {
-                    navigate('/configuracoes/conta')
-                    setShowUserMenu(false)
-                  }}
-                  className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center"
-                >
-                  <User className="w-4 h-4 mr-3 text-gray-500" />
-                  Meu Perfil
-                </button>
+                {/* Opções do menu - CLIENTE */}
+                {!isSystemAdmin && (
+                  <>
+                    <button 
+                      onClick={() => { navigate('/dashboard'); setShowUserMenu(false) }}
+                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                    >
+                      <LayoutDashboard className="w-4 h-4 text-gray-500" />
+                      Dashboard
+                    </button>
+                    
+                    <button 
+                      onClick={() => { navigate('/configuracoes/sistema'); setShowUserMenu(false) }}
+                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                    >
+                      <Settings className="w-4 h-4 text-gray-500" />
+                      Configurações do Sistema
+                    </button>
+                  </>
+                )}
                 
-                <button 
-                  onClick={() => {
-                    navigate('/configuracoes/conta')
-                    setShowUserMenu(false)
-                  }}
-                  className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center"
-                >
-                  <Settings className="w-4 h-4 mr-3 text-gray-500" />
-                  Configurações
-                </button>
+                {/* Opções do menu - GESTOR SaaS */}
+                {isSystemAdmin && (
+                  <>
+                    <button 
+                      onClick={() => { navigate('/dashboard-saas'); setShowUserMenu(false) }}
+                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                    >
+                      <LayoutDashboard className="w-4 h-4 text-gray-500" />
+                      Dashboard do Gestor
+                    </button>
+                    
+                    <button 
+                      onClick={() => { navigate('/tenants'); setShowUserMenu(false) }}
+                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                    >
+                      <Database className="w-4 h-4 text-gray-500" />
+                      Gerenciar Empresas
+                    </button>
+                    
+                    <button 
+                      onClick={() => { navigate('/planos'); setShowUserMenu(false) }}
+                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                    >
+                      <Crown className="w-4 h-4 text-gray-500" />
+                      Planos e Assinaturas
+                    </button>
+                    
+                    <button 
+                      onClick={() => { navigate('/configuracoes/conta'); setShowUserMenu(false) }}
+                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                    >
+                      <Settings className="w-4 h-4 text-gray-500" />
+                      Configurações da Conta
+                    </button>
+                  </>
+                )}
                 
+                {/* Opções comuns */}
                 <button 
-                  onClick={() => {
-                    navigate('/notificacoes')
-                    setShowUserMenu(false)
-                  }}
-                  className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center"
+                  onClick={() => { navigate('/notificacoes'); setShowUserMenu(false) }}
+                  className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
                 >
-                  <Bell className="w-4 h-4 mr-3 text-gray-500" />
+                  <Bell className="w-4 h-4 text-gray-500" />
                   Notificações
+                </button>
+                
+                <button 
+                  onClick={() => { navigate('/ajuda'); setShowUserMenu(false) }}
+                  className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                >
+                  <HelpCircle className="w-4 h-4 text-gray-500" />
+                  Central de Ajuda
                 </button>
                 
                 <hr className="my-1" />
                 
                 <button 
                   onClick={handleLogout}
-                  className="w-full px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50 flex items-center"
+                  className="w-full px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-3"
                 >
-                  <LogOut className="w-4 h-4 mr-3 text-red-500" />
+                  <LogOut className="w-4 h-4 text-red-500" />
                   Sair
                 </button>
               </div>
