@@ -310,61 +310,83 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       let glosasInseridas = 0
       let guiasInseridas = 0
       
+      console.log('Iniciando importação de', guiasCompletas.length, 'guias...')
+      
       for (const guiaCompleta of guiasCompletas) {
-        const guiaData = {
-          tenant_id: tenantId,
-          conciliacao_id: conciliacaoId,
-          unidade_id: conciliacao?.unidade_id || null,
-          convenio_id: conciliacao?.convenio_id || null,
-          numero_demonstrativo: guiaCompleta.numero_demonstrativo,
-          registro_ans: guiaCompleta.registro_ans,
-          nome_operadora: guiaCompleta.nome_operadora,
-          cnpj_operadora: guiaCompleta.cnpj_operadora,
-          data_emissao: guiaCompleta.data_emissao || null,
-          numero_protocolo: guiaCompleta.numero_protocolo,
-          data_protocolo: guiaCompleta.data_protocolo || null,
-          situacao_protocolo: guiaCompleta.situacao_protocolo,
-          numero_guia_prestador: guiaCompleta.numero_guia_prestador,
-          numero_guia_operadora: guiaCompleta.numero_guia_operadora,
-          senha: guiaCompleta.senha,
-          numero_carteira: guiaCompleta.numero_carteira,
-          data_inicio_fat: guiaCompleta.data_inicio_fat || null,
-          situacao_guia: guiaCompleta.situacao_guia,
-          valor_informado_guia: guiaCompleta.valor_informado_guia,
-          valor_processado_guia: guiaCompleta.valor_processado_guia,
-          valor_liberado_guia: guiaCompleta.valor_liberado_guia,
-          valor_glosa_guia: guiaCompleta.valor_glosa_guia,
-          codigo_glosa: guiaCompleta.codigo_glosa,
-          descricao_glosa: guiaCompleta.descricao_glosa,
-          motivo_glosa: guiaCompleta.motivo_glosa,
-          procedimentos: guiaCompleta.procedimentos,
-          valor_informado_protocolo: guiaCompleta.valor_informado_protocolo,
-          valor_processado_protocolo: guiaCompleta.valor_processado_protocolo,
-          valor_liberado_protocolo: guiaCompleta.valor_liberado_protocolo,
-          valor_glosa_protocolo: guiaCompleta.valor_glosa_protocolo,
-          valor_informado_geral: guiaCompleta.valor_informado_geral,
-          valor_processado_geral: guiaCompleta.valor_processado_geral,
-          valor_liberado_geral: guiaCompleta.valor_liberado_geral,
-          valor_glosa_geral: guiaCompleta.valor_glosa_geral,
-          status_conciliacao: guiaCompleta.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente'
+        // Verificar se a guia já existe
+        const { data: guiaExistente } = await supabase
+          .from('guias_tiss')
+          .select('id')
+          .eq('conciliacao_id', conciliacaoId)
+          .eq('numero_guia_prestador', guiaCompleta.numero_guia_prestador)
+          .maybeSingle()
+        
+        let guiaInserida = guiaExistente
+        
+        if (!guiaExistente) {
+          // Preparar dados da guia (apenas colunas que existem)
+          const guiaData = {
+            conciliacao_id: conciliacaoId,
+            tenant_id: tenantId,
+            unidade_id: conciliacao?.unidade_id || null,
+            convenio_id: conciliacao?.convenio_id || null,
+            numero_demonstrativo: guiaCompleta.numero_demonstrativo,
+            registro_ans: guiaCompleta.registro_ans,
+            nome_operadora: guiaCompleta.nome_operadora,
+            cnpj_operadora: guiaCompleta.cnpj_operadora,
+            data_emissao: guiaCompleta.data_emissao || null,
+            numero_protocolo: guiaCompleta.numero_protocolo,
+            data_protocolo: guiaCompleta.data_protocolo || null,
+            situacao_protocolo: guiaCompleta.situacao_protocolo,
+            numero_guia_prestador: guiaCompleta.numero_guia_prestador,
+            numero_guia_operadora: guiaCompleta.numero_guia_operadora,
+            senha: guiaCompleta.senha,
+            numero_carteira: guiaCompleta.numero_carteira,
+            data_inicio_fat: guiaCompleta.data_inicio_fat || null,
+            situacao_guia: guiaCompleta.situacao_guia,
+            valor_informado_guia: guiaCompleta.valor_informado_guia,
+            valor_processado_guia: guiaCompleta.valor_processado_guia,
+            valor_liberado_guia: guiaCompleta.valor_liberado_guia,
+            valor_glosa_guia: guiaCompleta.valor_glosa_guia,
+            codigo_glosa: guiaCompleta.codigo_glosa,
+            descricao_glosa: guiaCompleta.descricao_glosa,
+            motivo_glosa: guiaCompleta.motivo_glosa,
+            status_conciliacao: guiaCompleta.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente'
+          }
+          
+          // Remover campos undefined
+          Object.keys(guiaData).forEach(key => {
+            if (guiaData[key] === undefined) {
+              delete guiaData[key]
+            }
+          })
+          
+          console.log('Inserindo guia:', guiaData.numero_guia_prestador)
+          
+          const { data: insertedGuia, error: guiaError } = await supabase
+            .from('guias_tiss')
+            .insert(guiaData)
+            .select()
+            .single()
+          
+          if (guiaError) {
+            console.error('Erro ao inserir guia:', guiaError)
+            throw new Error(`Erro ao inserir guia: ${guiaError.message}`)
+          }
+          
+          guiaInserida = insertedGuia
+          guiasInseridas++
+          console.log('Guia inserida com ID:', guiaInserida?.id)
         }
         
-        const { data: guiaInserida, error: guiaError } = await supabase
-          .from('guias_tiss')
-          .insert(guiaData)
-          .select()
-          .single()
-        
-        if (guiaError) throw guiaError
-        guiasInseridas++
-        
-        if (guiaCompleta.valor_glosa_guia > 0) {
+        // Inserir glosa se houver valor
+        if (guiaCompleta.valor_glosa_guia > 0 && guiaInserida) {
           const glosaData = {
             tenant_id: tenantId,
             conciliacao_id: conciliacaoId,
             unidade_id: conciliacao?.unidade_id || null,
             convenio_id: conciliacao?.convenio_id || null,
-            guia_tiss_id: guiaInserida?.id,
+            guia_tiss_id: guiaInserida.id,
             codigo_glosa: String(guiaCompleta.codigo_glosa || 'N/A').substring(0, 50),
             descricao: String(guiaCompleta.descricao_glosa || 'Glosa importada via XML').substring(0, 255),
             motivo: guiaCompleta.motivo_glosa?.substring(0, 500) || null,
@@ -374,32 +396,56 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
             possui_recurso: false
           }
           
-          const { error: glosaError } = await supabase.from('glosas').insert(glosaData)
-          if (!glosaError) {
-            totalImportado += guiaCompleta.valor_glosa_guia
-            glosasInseridas++
+          // Remover campos undefined
+          Object.keys(glosaData).forEach(key => {
+            if (glosaData[key] === undefined) {
+              delete glosaData[key]
+            }
+          })
+          
+          console.log('Inserindo glosa para guia:', guiaCompleta.numero_guia_prestador, 'Valor:', guiaCompleta.valor_glosa_guia)
+          
+          const { error: glosaError } = await supabase
+            .from('glosas')
+            .insert(glosaData)
+          
+          if (glosaError) {
+            console.error('Erro ao inserir glosa:', glosaError)
+            throw new Error(`Erro ao inserir glosa: ${glosaError.message}`)
           }
+          
+          totalImportado += guiaCompleta.valor_glosa_guia
+          glosasInseridas++
+          console.log('Glosa inserida com sucesso')
         }
       }
       
-      const novoTotal = (conciliacao?.valor_glosa || 0) + totalImportado
-      await supabase
+      // Atualizar total de glosas na conciliação
+      const novoTotalGlosas = (conciliacao?.valor_glosa || 0) + totalImportado
+      
+      const { error: updateError } = await supabase
         .from('conciliacoes')
         .update({ 
-          valor_glosa: novoTotal,
+          valor_glosa: novoTotalGlosas,
           status: 'pendente'
         })
         .eq('id', conciliacaoId)
       
-      alert(`${guiasInseridas} guia(s) e ${glosasInseridas} glosa(s) importadas com sucesso!`)
+      if (updateError) {
+        console.error('Erro ao atualizar conciliação:', updateError)
+        throw new Error(`Erro ao atualizar conciliação: ${updateError.message}`)
+      }
+      
+      alert(`${guiasInseridas} guia(s) e ${glosasInseridas} glosa(s) importadas com sucesso! Total glosas: R$ ${totalImportado.toFixed(2)}`)
       setShowPreview(false)
       setPreview(null)
       setGlosasEncontradas([])
       setGuiasCompletas([])
       if (fileInputRef.current) fileInputRef.current.value = ''
       onProcessado()
+      
     } catch (error) {
-      console.error('Erro ao importar:', error)
+      console.error('Erro detalhado na importação:', error)
       alert(`Erro ao importar: ${error.message || 'Erro desconhecido'}`)
     } finally {
       setProcessing(false)
@@ -536,31 +582,70 @@ export default function Glosas() {
 
   const handleAddGlosa = async (e) => {
     e.preventDefault()
+    
     const valor = parseFloat(formData.valor)
     const valorDisponivelCalc = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
+    
+    if (isNaN(valor) || valor <= 0) {
+      alert('Valor inválido')
+      return
+    }
     
     if (valor > valorDisponivelCalc) { 
       alert(`Valor excede o disponível (R$ ${valorDisponivelCalc.toFixed(2)})`)
       return 
     }
     
+    if (!formData.codigo_glosa.trim()) {
+      alert('Código da glosa é obrigatório')
+      return
+    }
+    
+    if (!formData.descricao.trim()) {
+      alert('Descrição da glosa é obrigatória')
+      return
+    }
+    
     try {
-      await supabase.from('glosas').insert({ 
-        tenant_id: conciliacao.tenant_id, 
-        conciliacao_id: id, 
-        unidade_id: conciliacao.unidade_id, 
-        convenio_id: conciliacao.convenio_id, 
-        codigo_glosa: formData.codigo_glosa, 
-        descricao: formData.descricao, 
-        motivo: formData.motivo || null, 
-        valor: valor, 
-        status: 'pendente', 
+      console.log('Inserindo glosa manual...')
+      
+      const glosaData = {
+        tenant_id: conciliacao.tenant_id,
+        conciliacao_id: id,
+        unidade_id: conciliacao.unidade_id,
+        convenio_id: conciliacao.convenio_id,
+        codigo_glosa: formData.codigo_glosa.substring(0, 50),
+        descricao: formData.descricao.substring(0, 255),
+        motivo: formData.motivo?.substring(0, 500) || null,
+        valor: valor,
+        status: 'pendente',
         data_identificacao: new Date().toISOString().split('T')[0],
         possui_recurso: false
+      }
+      
+      // Remover campos undefined
+      Object.keys(glosaData).forEach(key => {
+        if (glosaData[key] === undefined) {
+          delete glosaData[key]
+        }
       })
       
+      const { data, error: insertError } = await supabase
+        .from('glosas')
+        .insert(glosaData)
+        .select()
+      
+      if (insertError) {
+        console.error('Erro ao inserir glosa:', insertError)
+        throw new Error(insertError.message)
+      }
+      
+      console.log('Glosa inserida:', data)
+      
+      // Atualizar total de glosas na conciliação
       const novoTotal = (conciliacao.valor_glosa || 0) + valor
-      await supabase
+      
+      const { error: updateError } = await supabase
         .from('conciliacoes')
         .update({ 
           valor_glosa: novoTotal,
@@ -568,12 +653,18 @@ export default function Glosas() {
         })
         .eq('id', id)
       
-      alert('Glosa adicionada!')
+      if (updateError) {
+        console.error('Erro ao atualizar conciliação:', updateError)
+        throw new Error(updateError.message)
+      }
+      
+      alert('Glosa adicionada com sucesso!')
       setFormData({ codigo_glosa: '', descricao: '', motivo: '', valor: '' })
       carregarDados()
+      
     } catch (error) { 
-      console.error('Erro:', error)
-      alert('Erro ao adicionar glosa') 
+      console.error('Erro detalhado:', error)
+      alert(`Erro ao adicionar glosa: ${error.message}`)
     }
   }
 
