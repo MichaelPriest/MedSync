@@ -36,3 +36,4 @@ coverage/
 
 # Arquivos do Supabase
 supabase/.temp/
+node_modules
