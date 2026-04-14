@@ -4,8 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "engines": {
-    "node": "18.x",
-    "npm": "9.x"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "node node_modules/vite/bin/vite.js",
