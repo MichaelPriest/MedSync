@@ -297,13 +297,13 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       alert('Nenhuma glosa para importar')
       return
     }
-
+  
     const tolerancia = 0.01
     if (preview.totalGlosas - valorDisponivel > tolerancia) {
       alert(`Valor total das glosas (R$ ${preview.totalGlosas.toFixed(2)}) excede o valor disponível (R$ ${valorDisponivel.toFixed(2)})`)
       return
     }
-
+  
     setProcessing(true)
     try {
       let totalImportado = 0
@@ -379,13 +379,13 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           console.log('Guia inserida com ID:', guiaInserida?.id)
         }
         
-        // Inserir glosa se houver valor
+        // Inserir glosa se houver valor - CORRIGIDO: usar colunas corretas
         if (guiaCompleta.valor_glosa_guia > 0 && guiaInserida) {
           const glosaData = {
             tenant_id: tenantId,
             conciliacao_id: conciliacaoId,
             unidade_id: conciliacao?.unidade_id || null,
-            convenio_id: conciliacao?.convenio_id || null,
+            convenio_id: conciliacao?.convenio_id || null,  // ← usar convenio_id, não convenio
             guia_tiss_id: guiaInserida.id,
             codigo_glosa: String(guiaCompleta.codigo_glosa || 'N/A').substring(0, 50),
             descricao: String(guiaCompleta.descricao_glosa || 'Glosa importada via XML').substring(0, 255),
@@ -405,9 +405,10 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           
           console.log('Inserindo glosa para guia:', guiaCompleta.numero_guia_prestador, 'Valor:', guiaCompleta.valor_glosa_guia)
           
-          const { error: glosaError } = await supabase
+          const { data: insertedGlosa, error: glosaError } = await supabase
             .from('glosas')
             .insert(glosaData)
+            .select()
           
           if (glosaError) {
             console.error('Erro ao inserir glosa:', glosaError)
@@ -416,7 +417,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           
           totalImportado += guiaCompleta.valor_glosa_guia
           glosasInseridas++
-          console.log('Glosa inserida com sucesso')
+          console.log('Glosa inserida com sucesso:', insertedGlosa)
         }
       }
       
@@ -613,7 +614,7 @@ export default function Glosas() {
         tenant_id: conciliacao.tenant_id,
         conciliacao_id: id,
         unidade_id: conciliacao.unidade_id,
-        convenio_id: conciliacao.convenio_id,
+        convenio_id: conciliacao.convenio_id,  // ← usar convenio_id, não convenio
         codigo_glosa: formData.codigo_glosa.substring(0, 50),
         descricao: formData.descricao.substring(0, 255),
         motivo: formData.motivo?.substring(0, 500) || null,
@@ -629,6 +630,8 @@ export default function Glosas() {
           delete glosaData[key]
         }
       })
+      
+      console.log('Dados da glosa a inserir:', glosaData)
       
       const { data, error: insertError } = await supabase
         .from('glosas')
