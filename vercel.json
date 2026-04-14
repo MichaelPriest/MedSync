@@ -12,7 +12,7 @@
     }
   ],
   "env": {
-    "VITE_SUPABASE_URL": "@supabase_url",
-    "VITE_SUPABASE_ANON_KEY": "@supabase_anon_key"
+    "VITE_SUPABASE_URL": "https://ocgewfyozlfrelrfpcer.supabase.co",
+    "VITE_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9jZ2V3Znl6b2xmcmVscmZwY2VyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzU2MjQwMDAsImV4cCI6MjA1MTIwMDAwMH0.abc123def456"
   }
 }
