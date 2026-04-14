@@ -1,14 +1,14 @@
-﻿import { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
-import { dashboardService } from '../../services/api'
+import { supabase } from '../../lib/supabase/client'
 import { 
   DollarSign, FileText, AlertCircle, PieChart,
   Clock, TrendingUp, Calendar, Download, Eye,
   ChevronRight, Building2, CheckCircle, BarChart3,
   Upload, Filter, RefreshCw, TrendingDown, Wallet,
-  CreditCard, FileWarning, Receipt, Hash, X  // ✅ X já está aqui
+  CreditCard, FileWarning, Receipt, Hash, X
 } from 'lucide-react'
 
 // =============================================
@@ -191,9 +191,6 @@ const LineChart = ({ data }) => {
 // =============================================
 // COMPONENTE: UltimasConciliacoes
 // =============================================
-// =============================================
-// COMPONENTE: UltimasConciliacoes
-// =============================================
 const UltimasConciliacoes = ({ data, onView }) => {
   const getStatusBadge = (status) => {
     const styles = {
@@ -229,7 +226,7 @@ const UltimasConciliacoes = ({ data, onView }) => {
             <th className="text-right py-3 px-2 text-xs font-medium text-gray-500">VALOR</th>
             <th className="text-center py-3 px-2 text-xs font-medium text-gray-500">STATUS</th>
             <th className="text-right py-3 px-2 text-xs font-medium text-gray-500">AÇÕES</th>
-          </tr>
+           </tr>
         </thead>
         <tbody>
           {data.map((item) => (
@@ -412,7 +409,6 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao }) => {
         </div>
         
         <div className="p-6 overflow-y-auto max-h-[calc(90vh-100px)]">
-          {/* Informações Gerais */}
           <div className="grid grid-cols-2 gap-4 mb-6">
             <div className="bg-gray-50 p-4 rounded-lg">
               <p className="text-xs text-gray-500 mb-1">Unidade</p>
@@ -424,7 +420,6 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao }) => {
             </div>
           </div>
 
-          {/* Datas */}
           <div className="grid grid-cols-3 gap-4 mb-6">
             <div className="bg-gray-50 p-3 rounded-lg">
               <p className="text-xs text-gray-500 mb-1">Competência</p>
@@ -446,7 +441,6 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao }) => {
             </div>
           </div>
 
-          {/* Valores */}
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-4 mb-6">
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -464,7 +458,6 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao }) => {
             </div>
           </div>
 
-          {/* Glosa e Recurso */}
           <div className="grid grid-cols-2 gap-4 mb-6">
             <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
               <p className="text-xs text-yellow-700 mb-1">Valor em Glosa</p>
@@ -480,7 +473,6 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao }) => {
             </div>
           </div>
 
-          {/* Status e Observações */}
           <div className="border-t pt-4">
             <div className="flex items-center justify-between mb-4">
               <p className="text-sm font-medium text-gray-700">Status</p>
@@ -502,15 +494,6 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao }) => {
             className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-white transition"
           >
             Fechar
-          </button>
-          <button
-            onClick={() => {
-              // Navegar para página de edição
-              onClose()
-            }}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-          >
-            Editar Conciliação
           </button>
         </div>
       </div>
@@ -534,6 +517,7 @@ export default function Dashboard() {
   // Estados para dados dos modais
   const [conciliacoesPendentesData, setConciliacoesPendentesData] = useState([])
   const [conciliacoesSemProtocoloData, setConciliacoesSemProtocoloData] = useState([])
+  const [conciliacoesSemNotaData, setConciliacoesSemNotaData] = useState([])
   const [todasGlosasData, setTodasGlosasData] = useState([])
   const [recursosData, setRecursosData] = useState([])
   
@@ -575,6 +559,425 @@ export default function Dashboard() {
     setModalConciliacaoOpen(true)
   }
 
+  // =============================================
+  // FUNÇÃO: Buscar notas fiscais pendentes
+  // =============================================
+  const buscarNotasFiscaisPendentes = async (tenantId, unidadeId) => {
+    try {
+      let query = supabase
+        .from('conciliacoes')
+        .select(`
+          id,
+          numero_lote,
+          valor_cobrado,
+          data_competencia,
+          status,
+          unidades (id, nome),
+          convenios (id, nome)
+        `)
+        .eq('tenant_id', tenantId)
+        .in('status', ['processada', 'conciliada'])
+        .order('created_at', { ascending: false })
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
+      }
+      
+      const { data, error } = await query
+      
+      if (error) throw error
+      
+      // Filtrar as que não têm nota fiscal
+      const semNota = (data || []).filter(conc => {
+        return !conc.metadata?.nota_fiscal?.numero && 
+               !conc.metadata?.nota_fiscal &&
+               !conc.nota_fiscal
+      })
+      
+      return semNota
+    } catch (error) {
+      console.error('Erro ao buscar notas fiscais pendentes:', error)
+      return []
+    }
+  }
+
+  // =============================================
+  // FUNÇÃO: Buscar registros sem protocolo
+  // =============================================
+  const buscarSemProtocolo = async (tenantId, unidadeId) => {
+    try {
+      let query = supabase
+        .from('conciliacoes')
+        .select(`
+          id,
+          numero_lote,
+          valor_cobrado,
+          data_competencia,
+          status,
+          unidades (id, nome),
+          convenios (id, nome)
+        `)
+        .eq('tenant_id', tenantId)
+        .or('protocolo.is.null,protocolo.eq.,protocolo.eq.')  // protocolo vazio ou nulo
+        .order('created_at', { ascending: false })
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
+      }
+      
+      const { data, error } = await query
+      
+      if (error) throw error
+      
+      return data || []
+    } catch (error) {
+      console.error('Erro ao buscar registros sem protocolo:', error)
+      return []
+    }
+  }
+
+  // =============================================
+  // FUNÇÃO: Buscar stats (simulada - substituir pela real)
+  // =============================================
+  const buscarStats = async (tenantId, unidadeId) => {
+    try {
+      let query = supabase
+        .from('conciliacoes')
+        .select('valor_cobrado, valor_pago, valor_glosa, status')
+        .eq('tenant_id', tenantId)
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
+      }
+      
+      const { data, error } = await query
+      
+      if (error) throw error
+      
+      const total_cobrado = data.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
+      const total_conciliado = data.reduce((sum, c) => sum + (c.valor_pago || 0), 0)
+      const total_glosas = data.reduce((sum, c) => sum + (c.valor_glosa || 0), 0)
+      const qtd_conciliacoes = data.length
+      const qtd_conciliacoes_pendentes = data.filter(c => c.status === 'pendente').length
+      const qtd_conciliacoes_concluidas = data.filter(c => c.status === 'conciliada').length
+      const taxa_glosa = total_cobrado > 0 ? (total_glosas / total_cobrado) * 100 : 0
+      
+      return {
+        total_conciliado,
+        total_cobrado,
+        total_glosas,
+        total_recursos: 0,
+        qtd_conciliacoes,
+        qtd_conciliacoes_pendentes,
+        qtd_conciliacoes_concluidas,
+        taxa_glosa: taxa_glosa.toFixed(1)
+      }
+    } catch (error) {
+      console.error('Erro ao buscar stats:', error)
+      return null
+    }
+  }
+
+  // =============================================
+  // FUNÇÃO: Buscar conciliações recentes
+  // =============================================
+  const buscarConciliacoesRecentes = async (tenantId, unidadeId, limit = 5) => {
+    try {
+      let query = supabase
+        .from('conciliacoes')
+        .select(`
+          id,
+          numero_lote,
+          valor_cobrado,
+          status,
+          data_competencia,
+          unidades (id, nome),
+          convenios (id, nome)
+        `)
+        .eq('tenant_id', tenantId)
+        .order('created_at', { ascending: false })
+        .limit(limit)
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
+      }
+      
+      const { data, error } = await query
+      
+      if (error) throw error
+      
+      return data || []
+    } catch (error) {
+      console.error('Erro ao buscar conciliações recentes:', error)
+      return []
+    }
+  }
+
+  // =============================================
+  // FUNÇÃO: Buscar glosas recentes
+  // =============================================
+  const buscarGlosasRecentes = async (tenantId, unidadeId, limit = 10) => {
+    try {
+      let query = supabase
+        .from('glosas')
+        .select(`
+          id,
+          valor,
+          descricao,
+          codigo_glosa,
+          status,
+          unidades (id, nome),
+          convenios (id, nome),
+          conciliacoes (id)
+        `)
+        .eq('tenant_id', tenantId)
+        .order('created_at', { ascending: false })
+        .limit(limit)
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
+      }
+      
+      const { data, error } = await query
+      
+      if (error) throw error
+      
+      return data || []
+    } catch (error) {
+      console.error('Erro ao buscar glosas recentes:', error)
+      return []
+    }
+  }
+
+  // =============================================
+  // FUNÇÃO: Buscar recursos
+  // =============================================
+  const buscarRecursos = async (tenantId, unidadeId, statusList) => {
+    try {
+      let query = supabase
+        .from('recursos')
+        .select(`
+          id,
+          valor_solicitado,
+          status,
+          numero_protocolo,
+          justificativa,
+          unidades (id, nome),
+          glosas (valor, descricao)
+        `)
+        .eq('tenant_id', tenantId)
+        .in('status', statusList)
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
+      }
+      
+      const { data, error } = await query
+      
+      if (error) throw error
+      
+      return data || []
+    } catch (error) {
+      console.error('Erro ao buscar recursos:', error)
+      return []
+    }
+  }
+
+  // =============================================
+  // FUNÇÃO: Buscar conciliações pendentes
+  // =============================================
+  const buscarConciliacoesPendentes = async (tenantId, unidadeId, statusList) => {
+    try {
+      let query = supabase
+        .from('conciliacoes')
+        .select(`
+          id,
+          numero_lote,
+          valor_cobrado,
+          data_competencia,
+          status,
+          unidades (id, nome),
+          convenios (id, nome)
+        `)
+        .eq('tenant_id', tenantId)
+        .in('status', statusList)
+        .order('created_at', { ascending: false })
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
+      }
+      
+      const { data, error } = await query
+      
+      if (error) throw error
+      
+      return data || []
+    } catch (error) {
+      console.error('Erro ao buscar conciliações pendentes:', error)
+      return []
+    }
+  }
+
+  // =============================================
+  // FUNÇÃO: Buscar todas glosas
+  // =============================================
+  const buscarTodasGlosas = async (tenantId, unidadeId, status) => {
+    try {
+      let query = supabase
+        .from('glosas')
+        .select(`
+          id,
+          valor,
+          descricao,
+          codigo_glosa,
+          status,
+          unidades (id, nome),
+          convenios (id, nome)
+        `)
+        .eq('tenant_id', tenantId)
+        .eq('status', status)
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
+      }
+      
+      const { data, error } = await query
+      
+      if (error) throw error
+      
+      return data || []
+    } catch (error) {
+      console.error('Erro ao buscar todas glosas:', error)
+      return []
+    }
+  }
+
+  // =============================================
+  // FUNÇÃO: Buscar faturamento por convênio
+  // =============================================
+  const buscarFaturamentoPorConvenio = async (tenantId, unidadeId) => {
+    try {
+      let query = supabase
+        .from('conciliacoes')
+        .select(`
+          valor_cobrado,
+          convenios (id, nome)
+        `)
+        .eq('tenant_id', tenantId)
+        .eq('status', 'conciliada')
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
+      }
+      
+      const { data, error } = await query
+      
+      if (error) throw error
+      
+      // Agrupar por convênio
+      const conveniosMap = new Map()
+      data.forEach(item => {
+        const nome = item.convenios?.nome || 'Outros'
+        const valor = item.valor_cobrado || 0
+        conveniosMap.set(nome, (conveniosMap.get(nome) || 0) + valor)
+      })
+      
+      const resultado = Array.from(conveniosMap.entries()).map(([nome, valor]) => ({
+        nome,
+        valor
+      })).sort((a, b) => b.valor - a.valor).slice(0, 5)
+      
+      return resultado
+    } catch (error) {
+      console.error('Erro ao buscar faturamento por convênio:', error)
+      return []
+    }
+  }
+
+  // =============================================
+  // FUNÇÃO: Buscar faturamento por unidade
+  // =============================================
+  const buscarFaturamentoPorUnidade = async (tenantId) => {
+    try {
+      const { data, error } = await supabase
+        .from('conciliacoes')
+        .select(`
+          valor_cobrado,
+          unidades (id, nome)
+        `)
+        .eq('tenant_id', tenantId)
+        .eq('status', 'conciliada')
+        .not('unidade_id', 'is', null)
+      
+      if (error) throw error
+      
+      // Agrupar por unidade
+      const unidadesMap = new Map()
+      data.forEach(item => {
+        const nome = item.unidades?.nome || 'N/A'
+        const valor = item.valor_cobrado || 0
+        unidadesMap.set(nome, (unidadesMap.get(nome) || 0) + valor)
+      })
+      
+      return Array.from(unidadesMap.entries()).map(([nome, valor]) => ({
+        nome,
+        valor
+      })).sort((a, b) => b.valor - a.valor)
+    } catch (error) {
+      console.error('Erro ao buscar faturamento por unidade:', error)
+      return []
+    }
+  }
+
+  // =============================================
+  // FUNÇÃO: Buscar evolução mensal
+  // =============================================
+  const buscarEvolucaoMensal = async (tenantId, unidadeId, meses = 6) => {
+    try {
+      let query = supabase
+        .from('conciliacoes')
+        .select('valor_cobrado, data_competencia')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'conciliada')
+        .not('data_competencia', 'is', null)
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
+      }
+      
+      const { data, error } = await query
+      
+      if (error) throw error
+      
+      // Agrupar por mês
+      const mesesMap = new Map()
+      const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+      
+      data.forEach(item => {
+        if (item.data_competencia) {
+          const date = new Date(item.data_competencia)
+          const key = `${date.getFullYear()}-${date.getMonth()}`
+          const label = `${mesesNomes[date.getMonth()]}/${date.getFullYear().toString().slice(-2)}`
+          const valor = item.valor_cobrado || 0
+          
+          if (!mesesMap.has(key)) {
+            mesesMap.set(key, { mes: label, valor: 0, ordem: date.getTime() })
+          }
+          mesesMap.get(key).valor += valor
+        }
+      })
+      
+      const resultado = Array.from(mesesMap.values())
+        .sort((a, b) => a.ordem - b.ordem)
+        .slice(-meses)
+      
+      return resultado
+    } catch (error) {
+      console.error('Erro ao buscar evolução mensal:', error)
+      return []
+    }
+  }
+
   useEffect(() => {
     if (tenantAtual?.id) {
       carregarDados()
@@ -587,9 +990,9 @@ export default function Dashboard() {
       const tenantId = tenantAtual.id
       const unidadeId = unidadeAtual?.id
 
+      // Buscar dados em paralelo
       const [
         statsData,
-        quickStatsData,
         conciliacoes,
         glosas,
         recursos,
@@ -597,24 +1000,35 @@ export default function Dashboard() {
         fatUnid,
         evolucao,
         conciliacoesPendentes,
-        conciliacoesSemProtocolo,
+        notasFiscaisPendentes,
+        semProtocolo,
         todasGlosas
       ] = await Promise.all([
-        dashboardService.getStats(tenantId, unidadeId),
-        dashboardService.getQuickStats(tenantId, unidadeId),
-        dashboardService.getConciliacoesRecentes(tenantId, unidadeId, 5),
-        dashboardService.getGlosasRecentes(tenantId, unidadeId, 10),
-        dashboardService.getRecursos(tenantId, unidadeId, ['aberto', 'em_analise']),
-        dashboardService.getFaturamentoPorConvenio(tenantId, unidadeId),
-        dashboardService.getFaturamentoPorUnidade(tenantId),
-        dashboardService.getEvolucaoMensal(tenantId, unidadeId, 6),
-        dashboardService.getAllConciliacoes(tenantId, unidadeId, ['pendente', 'processada']),
-        dashboardService.getConciliacoesSemProtocolo(tenantId, unidadeId),
-        dashboardService.getAllGlosas(tenantId, unidadeId, 'pendente')
+        buscarStats(tenantId, unidadeId),
+        buscarConciliacoesRecentes(tenantId, unidadeId, 5),
+        buscarGlosasRecentes(tenantId, unidadeId, 10),
+        buscarRecursos(tenantId, unidadeId, ['aberto', 'em_analise']),
+        buscarFaturamentoPorConvenio(tenantId, unidadeId),
+        buscarFaturamentoPorUnidade(tenantId),
+        buscarEvolucaoMensal(tenantId, unidadeId, 6),
+        buscarConciliacoesPendentes(tenantId, unidadeId, ['pendente', 'processada']),
+        buscarNotasFiscaisPendentes(tenantId, unidadeId),
+        buscarSemProtocolo(tenantId, unidadeId),
+        buscarTodasGlosas(tenantId, unidadeId, 'pendente')
       ])
 
       if (statsData) setStats(statsData)
-      if (quickStatsData) setQuickStats(quickStatsData)
+      
+      // Calcular QuickStats com dados reais
+      const quickStatsCalculated = {
+        glosas_abertas: (todasGlosas || []).length,
+        pagamentos_pendentes: (conciliacoesPendentes || []).filter(c => c.status === 'pendente').length,
+        recursos_abertos: (recursos || []).filter(r => r.status === 'aberto').length,
+        notas_fiscais: (notasFiscaisPendentes || []).length,
+        sem_protocolo: (semProtocolo || []).length
+      }
+      
+      setQuickStats(quickStatsCalculated)
       
       setConciliacoesRecentes(conciliacoes || [])
       setGlosasRecentes(glosas || [])
@@ -623,7 +1037,8 @@ export default function Dashboard() {
       setEvolucaoMensal(evolucao || [])
       
       setConciliacoesPendentesData(conciliacoesPendentes || [])
-      setConciliacoesSemProtocoloData(conciliacoesSemProtocolo || [])
+      setConciliacoesSemProtocoloData(semProtocolo || [])
+      setConciliacoesSemNotaData(notasFiscaisPendentes || [])
       setTodasGlosasData(todasGlosas || [])
       setRecursosData(recursos || [])
 
@@ -660,9 +1075,6 @@ export default function Dashboard() {
                   <p className="text-sm text-gray-600">{glosa.descricao || glosa.motivo}</p>
                   <div className="flex items-center gap-2 mt-1">
                     <span className="text-xs text-gray-400">Cód: {glosa.codigo_glosa}</span>
-                    {glosa.possui_recurso && (
-                      <span className="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded">Possui recurso</span>
-                    )}
                   </div>
                 </div>
                 <div className="text-right">
@@ -751,10 +1163,36 @@ export default function Dashboard() {
         break
         
       case 'notas':
-        setModalTitle('Notas Fiscais para Emissão')
+        setModalTitle(`Notas Fiscais Pendentes (${conciliacoesSemNotaData.length})`)
         setModalContent(
-          <div className="text-center text-gray-500 py-8">
-            Nenhuma nota fiscal pendente de emissão.
+          <div className="space-y-3">
+            {conciliacoesSemNotaData.map((conc) => (
+              <div key={conc.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50">
+                <div>
+                  <p className="font-medium">{conc.unidades?.nome || 'N/A'}</p>
+                  <p className="text-sm text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
+                  <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
+                  <p className="text-xs text-gray-400">Lote: {conc.numero_lote || 'N/A'}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold text-gray-700 mb-2">
+                    R$ {conc.valor_cobrado?.toLocaleString('pt-BR') || '0'}
+                  </p>
+                  <button 
+                    onClick={() => {
+                      setModalOpen(false)
+                      navigate(`/conciliacao/upload-nota-fiscal/${conc.id}`)
+                    }}
+                    className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700"
+                  >
+                    Emitir Nota
+                  </button>
+                </div>
+              </div>
+            ))}
+            {conciliacoesSemNotaData.length === 0 && (
+              <p className="text-center text-gray-500 py-8">Nenhuma nota fiscal pendente</p>
+            )}
           </div>
         )
         break
@@ -769,12 +1207,19 @@ export default function Dashboard() {
                   <p className="font-medium">{conc.unidades?.nome || 'N/A'}</p>
                   <p className="text-sm text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
                   <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
+                  <p className="text-xs text-gray-400">Lote: {conc.numero_lote || 'N/A'}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-semibold text-gray-700 mb-2">
                     R$ {conc.valor_cobrado?.toLocaleString('pt-BR') || '0'}
                   </p>
-                  <button className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700">
+                  <button 
+                    onClick={() => {
+                      setModalOpen(false)
+                      navigate(`/conciliacao/upload-protocolo/${conc.id}`)
+                    }}
+                    className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700"
+                  >
                     Adicionar Protocolo
                   </button>
                 </div>
@@ -817,7 +1262,7 @@ export default function Dashboard() {
               {tenantAtual?.nome || 'Grupo Hospitalar'} • 
               {unidadeAtual ? unidadeAtual.nome : `${unidades.length} unidade${unidades.length !== 1 ? 's' : ''}`} • 
               <span className="inline-flex items-center ml-2">
-                <span className={`w-2 h-2 rounded-full mr-1 ${tenantAtual?.plano === 'pro' ? 'bg-purple-500' : 'bg-blue-500'}`}></span>
+                <span className={`w-2 h-2 rounded-full mr-1 ${tenantAtual?.plano === 'enterprise' ? 'bg-purple-500' : 'bg-blue-500'}`}></span>
                 Plano {tenantAtual?.plano?.toUpperCase() || 'TRIAL'}
               </span>
             </p>
@@ -952,6 +1397,7 @@ export default function Dashboard() {
           icon={PieChart}
           color="purple"
           prefix=""
+          suffix="%"
         />
       </div>
 
@@ -1094,7 +1540,7 @@ export default function Dashboard() {
           {conciliacoesRecentes.length > 0 ? (
             <UltimasConciliacoes 
               data={conciliacoesRecentes} 
-              onView={handleViewConciliacao}  // ✅ Adicionar esta prop
+              onView={handleViewConciliacao}
             />
           ) : (
             <p className="text-gray-500 text-center py-8">Nenhuma conciliação encontrada</p>
