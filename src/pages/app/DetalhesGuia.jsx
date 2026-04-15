@@ -5,31 +5,355 @@ import {
   ArrowLeft, FileCode, Save, CheckCircle, AlertCircle, 
   DollarSign, Calendar, Hash, User, Building2, CreditCard,
   FileText, Clock, ChevronDown, ChevronRight, Edit, X,
-  Plus, Trash2, Eye, Paperclip, Upload, Image, File
+  Plus, Trash2, Eye, Paperclip, Upload, Image, File,
+  Database, Search, Info, Loader, ExternalLink, HelpCircle,
+  Receipt, Check, Printer, XCircle
 } from 'lucide-react'
 
 // =============================================
 // COMPONENTE: StatusBadge
 // =============================================
-const StatusBadge = ({ status }) => {
-  const styles = {
-    pendente: 'bg-yellow-100 text-yellow-700',
-    com_glosa: 'bg-red-100 text-red-700',
-    conciliada: 'bg-green-100 text-green-700',
-    em_analise: 'bg-blue-100 text-blue-700',
-    cancelada: 'bg-gray-100 text-gray-700'
+const StatusBadge = ({ status, valorGlosa, valorPago }) => {
+  let finalStatus = status
+  let tooltip = ''
+  
+  if (status === 'conciliada' || (valorPago && valorPago > 0)) {
+    finalStatus = 'conciliada'
+    tooltip = 'Guia conciliada - pagamento confirmado'
+  } else if (valorGlosa && valorGlosa > 0) {
+    finalStatus = 'com_glosa'
+    tooltip = 'Guia com glosa - valor não pago'
+  } else if (status === 'pendente') {
+    finalStatus = 'pendente'
+    tooltip = 'Aguardando processamento'
   }
+  
+  const styles = {
+    pendente: 'bg-yellow-100 text-yellow-700 border-yellow-200',
+    com_glosa: 'bg-red-100 text-red-700 border-red-200',
+    conciliada: 'bg-green-100 text-green-700 border-green-200',
+    cancelada: 'bg-gray-100 text-gray-700 border-gray-200'
+  }
+  
   const labels = {
     pendente: 'Pendente',
     com_glosa: 'Com Glosa',
     conciliada: 'Conciliada',
-    em_analise: 'Em Análise',
     cancelada: 'Cancelada'
   }
+  
+  const icons = {
+    pendente: <Clock className="w-3 h-3" />,
+    com_glosa: <AlertCircle className="w-3 h-3" />,
+    conciliada: <CheckCircle className="w-3 h-3" />,
+    cancelada: <XCircle className="w-3 h-3" />
+  }
+  
   return (
-    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100'}`}>
-      {labels[status] || status}
+    <span 
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${styles[finalStatus] || 'bg-gray-100 text-gray-700 border-gray-200'}`}
+      title={tooltip}
+    >
+      {icons[finalStatus]}
+      {labels[finalStatus] || finalStatus}
     </span>
+  )
+}
+
+// =============================================
+// COMPONENTE: Tooltip
+// =============================================
+const Tooltip = ({ children, content }) => {
+  const [show, setShow] = useState(false)
+  
+  return (
+    <div className="relative inline-block">
+      <span
+        onMouseEnter={() => setShow(true)}
+        onMouseLeave={() => setShow(false)}
+        className="cursor-help"
+      >
+        {children}
+      </span>
+      {show && (
+        <div className="absolute z-50 px-2 py-1 text-xs text-white bg-gray-900 rounded shadow-lg -top-8 left-1/2 transform -translate-x-1/2 whitespace-nowrap">
+          {content}
+          <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -bottom-1 left-1/2 -translate-x-1/2"></div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: SecaoAnexos (CORRIGIDO)
+// =============================================
+const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
+  const [expanded, setExpanded] = useState(true)
+  const [uploading, setUploading] = useState(false)
+  const [showForm, setShowForm] = useState(false)
+  const [descricao, setDescricao] = useState('')
+  const [error, setError] = useState(null)
+
+  const handleFileSelect = async (e) => {
+    const file = e.target.files[0]
+    if (!file) return
+    
+    setUploading(true)
+    setError(null)
+    
+    try {
+      const fileName = `${tenantId}/guias/${Date.now()}_${file.name}`
+      
+      // Upload para storage
+      const { error: uploadError } = await supabase.storage.from('anexos').upload(fileName, file)
+      if (uploadError) throw uploadError
+      
+      const { data: { publicUrl } } = supabase.storage.from('anexos').getPublicUrl(fileName)
+      
+      // Inserir na tabela anexos - usando apenas as colunas que existem
+      const anexoData = {
+        tenant_id: tenantId,
+        guia_tiss_id: guiaId,
+        categoria: 'guia',
+        nome: file.name,
+        descricao: descricao || null,
+        url: publicUrl,
+        tipo: file.type,
+        tamanho: file.size,
+        created_at: new Date(),
+        updated_at: new Date()
+      }
+      
+      // Remover campos undefined
+      Object.keys(anexoData).forEach(key => {
+        if (anexoData[key] === undefined) {
+          delete anexoData[key]
+        }
+      })
+      
+      const { error: insertError } = await supabase.from('anexos').insert(anexoData)
+      
+      if (insertError) {
+        console.error('Erro detalhado ao inserir:', insertError)
+        throw new Error(insertError.message)
+      }
+      
+      setDescricao('')
+      setShowForm(false)
+      onRefresh()
+      alert('Arquivo anexado com sucesso!')
+      
+    } catch (error) { 
+      console.error('Erro ao enviar:', error)
+      setError(error.message)
+      alert(`Erro ao enviar arquivo: ${error.message}`)
+    } finally { 
+      setUploading(false) 
+    }
+  }
+
+  return (
+    <div className="bg-white rounded-lg shadow-sm">
+      <button onClick={() => setExpanded(!expanded)} className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 rounded-t-lg">
+        <div className="flex items-center gap-2">
+          <Paperclip className="w-4 h-4 text-gray-500" />
+          <span className="font-medium text-sm">Anexos da Guia</span>
+          {anexos && anexos.length > 0 && (
+            <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 text-xs rounded-full">{anexos.length}</span>
+          )}
+        </div>
+        {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+      </button>
+      {expanded && (
+        <div className="p-4">
+          {error && (
+            <div className="mb-3 p-2 bg-red-50 border border-red-200 rounded text-xs text-red-700">
+              Erro: {error}
+            </div>
+          )}
+          
+          {!anexos || anexos.length === 0 ? (
+            <div className="text-center py-6">
+              <Paperclip className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+              <p className="text-sm text-gray-500">Nenhum anexo</p>
+            </div>
+          ) : (
+            <div className="space-y-2 mb-4 max-h-64 overflow-y-auto">
+              {anexos.map((anexo) => (
+                <div key={anexo.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50">
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <div className="p-2 bg-gray-100 rounded">
+                      {anexo.tipo?.includes('image') ? <Image className="w-4 h-4 text-blue-600" /> : 
+                       anexo.tipo?.includes('pdf') ? <File className="w-4 h-4 text-red-600" /> : 
+                       <FileCode className="w-4 h-4 text-purple-600" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-sm truncate">{anexo.nome}</p>
+                      <p className="text-xs text-gray-400">{new Date(anexo.created_at).toLocaleDateString('pt-BR')}</p>
+                      {anexo.descricao && <p className="text-xs text-gray-500 truncate">{anexo.descricao}</p>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button 
+                      onClick={() => window.open(anexo.url, '_blank')} 
+                      className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded transition"
+                      title="Visualizar"
+                    >
+                      <Eye className="w-4 h-4" />
+                    </button>
+                    <button 
+                      onClick={async () => { 
+                        if (confirm('Excluir este anexo?')) { 
+                          const { error } = await supabase.from('anexos').delete().eq('id', anexo.id)
+                          if (error) {
+                            alert('Erro ao excluir: ' + error.message)
+                          } else {
+                            onRefresh()
+                          }
+                        } 
+                      }} 
+                      className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded transition"
+                      title="Excluir"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          
+          <div className="mt-3">
+            {!showForm ? (
+              <button 
+                onClick={() => setShowForm(true)} 
+                className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700 transition"
+              >
+                <Plus className="w-3.5 h-3.5" /> Adicionar anexo
+              </button>
+            ) : (
+              <div className="border rounded-lg p-3 bg-gray-50">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-medium">Novo Anexo</span>
+                  <button onClick={() => setShowForm(false)} className="hover:bg-gray-200 rounded p-1">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <input 
+                  type="text" 
+                  placeholder="Descrição (opcional)" 
+                  value={descricao} 
+                  onChange={(e) => setDescricao(e.target.value)} 
+                  className="w-full px-2.5 py-1.5 border rounded-lg mb-2 text-xs" 
+                />
+                <div className="flex items-center gap-2">
+                  <input 
+                    type="file" 
+                    onChange={handleFileSelect} 
+                    className="hidden" 
+                    id={`upload-guia-${Date.now()}`} 
+                  />
+                  <label 
+                    htmlFor={`upload-guia-${Date.now()}`} 
+                    className={`flex-1 px-3 py-1.5 border-2 border-dashed border-gray-300 rounded-lg text-center cursor-pointer text-xs transition ${
+                      uploading ? 'opacity-50 cursor-wait' : 'hover:border-blue-400 hover:bg-blue-50'
+                    }`}
+                  >
+                    <Upload className="w-3.5 h-3.5 inline mr-1" /> 
+                    {uploading ? 'Enviando...' : 'Selecionar arquivo'}
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: ModalPagamento
+// =============================================
+const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
+  const [valorPago, setValorPago] = useState('')
+  
+  if (!isOpen || !guia) return null
+  
+  const valorMaximo = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
+  
+  const handleConfirm = () => {
+    const valor = parseFloat(valorPago)
+    if (isNaN(valor) || valor <= 0) {
+      alert('Informe um valor válido')
+      return
+    }
+    if (valor > valorMaximo) {
+      alert(`Valor não pode ser maior que R$ ${valorMaximo.toLocaleString('pt-BR')}`)
+      return
+    }
+    onConfirm(guia.id, valor)
+  }
+  
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-green-50 to-emerald-50">
+          <div>
+            <h3 className="font-bold text-gray-900">Registrar Pagamento</h3>
+            <p className="text-sm text-gray-600">Guia: {guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        
+        <div className="p-4 space-y-4">
+          <div className="bg-gray-50 p-3 rounded-lg">
+            <div className="flex justify-between mb-2">
+              <span className="text-sm text-gray-600">Valor Informado:</span>
+              <span className="font-bold">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</span>
+            </div>
+            {guia.valor_glosa_guia > 0 && (
+              <div className="flex justify-between mb-2">
+                <span className="text-sm text-gray-600">Valor Glosa:</span>
+                <span className="font-bold text-red-600">R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR')}</span>
+              </div>
+            )}
+            <div className="flex justify-between pt-2 border-t">
+              <span className="text-sm text-gray-600">Valor a Pagar:</span>
+              <span className="font-bold text-green-600">R$ {valorMaximo.toLocaleString('pt-BR')}</span>
+            </div>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium mb-1">Valor Pago (R$)</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              max={valorMaximo}
+              value={valorPago}
+              onChange={(e) => setValorPago(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg"
+              placeholder="Digite o valor pago"
+              autoFocus
+            />
+          </div>
+        </div>
+        
+        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+            Cancelar
+          </button>
+          <button onClick={handleConfirm} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2">
+            {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            Registrar Pagamento
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -41,33 +365,100 @@ export default function DetalhesGuia() {
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [buscandoDescricao, setBuscandoDescricao] = useState(false)
   const [guia, setGuia] = useState(null)
   const [conciliacao, setConciliacao] = useState(null)
   const [glosa, setGlosa] = useState(null)
+  const [anexos, setAnexos] = useState([])
   const [procedimentosExpanded, setProcedimentosExpanded] = useState(true)
   const [editMode, setEditMode] = useState(false)
+  const [modalPagamentoOpen, setModalPagamentoOpen] = useState(false)
   const [formData, setFormData] = useState({
     status_conciliacao: '',
     observacoes: '',
     valor_glosa_manual: '',
     codigo_glosa_manual: '',
-    descricao_glosa_manual: ''
+    descricao_glosa_manual: '',
+    motivo_glosa: ''
   })
+  const [descricaoEncontrada, setDescricaoEncontrada] = useState(null)
 
   useEffect(() => {
     carregarDados()
   }, [guiaId])
 
+  const buscarDescricaoGlosaOnline = async (codigo) => {
+    if (!codigo || codigo.length < 2) {
+      setDescricaoEncontrada(null)
+      return null
+    }
+    
+    setBuscandoDescricao(true)
+    try {
+      const { data, error } = await supabase
+        .rpc('buscar_descricao_glosa', { codigo_glosa: codigo })
+      
+      if (error) throw error
+      
+      if (data) {
+        setDescricaoEncontrada(data)
+        setFormData(prev => ({ ...prev, descricao_glosa_manual: data }))
+        return data
+      } else {
+        setDescricaoEncontrada(null)
+        return null
+      }
+    } catch (error) {
+      console.error('Erro ao buscar descrição:', error)
+      setDescricaoEncontrada(null)
+      return null
+    } finally {
+      setBuscandoDescricao(false)
+    }
+  }
+
+  const handleCodigoGlosaChange = async (e) => {
+    const codigo = e.target.value
+    setFormData({ ...formData, codigo_glosa_manual: codigo })
+    
+    if (codigo && codigo.trim()) {
+      await buscarDescricaoGlosaOnline(codigo.trim())
+    } else {
+      setDescricaoEncontrada(null)
+    }
+  }
+
   const carregarDados = async () => {
     setLoading(true)
     try {
       // Carregar guia
-      const { data: guiaData } = await supabase
+      const { data: guiaData, error: guiaError } = await supabase
         .from('guias_tiss')
         .select('*')
         .eq('id', guiaId)
         .single()
+      
+      if (guiaError) throw guiaError
       setGuia(guiaData)
+
+      // Carregar anexos da guia - com tratamento de erro
+      try {
+        const { data: anexosData, error: anexosError } = await supabase
+          .from('anexos')
+          .select('*')
+          .eq('guia_tiss_id', guiaId)
+          .order('created_at', { ascending: false })
+        
+        if (anexosError) {
+          console.warn('Erro ao carregar anexos:', anexosError)
+          setAnexos([])
+        } else {
+          setAnexos(anexosData || [])
+        }
+      } catch (anexosErr) {
+        console.warn('Erro ao carregar anexos:', anexosErr)
+        setAnexos([])
+      }
 
       if (guiaData?.conciliacao_id) {
         // Carregar conciliação
@@ -92,7 +483,8 @@ export default function DetalhesGuia() {
             observacoes: glosaData.motivo || '',
             valor_glosa_manual: glosaData.valor?.toString() || '',
             codigo_glosa_manual: glosaData.codigo_glosa || '',
-            descricao_glosa_manual: glosaData.descricao || ''
+            descricao_glosa_manual: glosaData.descricao || '',
+            motivo_glosa: glosaData.motivo || ''
           })
         } else {
           setFormData({
@@ -100,14 +492,76 @@ export default function DetalhesGuia() {
             observacoes: '',
             valor_glosa_manual: guiaData.valor_glosa_guia?.toString() || '',
             codigo_glosa_manual: guiaData.codigo_glosa || '',
-            descricao_glosa_manual: guiaData.descricao_glosa || ''
+            descricao_glosa_manual: guiaData.descricao_glosa || '',
+            motivo_glosa: guiaData.motivo_glosa || ''
           })
+          if (guiaData.codigo_glosa) {
+            await buscarDescricaoGlosaOnline(guiaData.codigo_glosa)
+          }
         }
       }
     } catch (error) {
       console.error('Erro ao carregar:', error)
+      setError(error.message)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const recalcularTotaisConciliacao = async () => {
+    try {
+      const { data: guiasData } = await supabase
+        .from('guias_tiss')
+        .select('*')
+        .eq('conciliacao_id', guia?.conciliacao_id)
+      
+      const totalPago = guiasData?.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0) || 0
+      const totalGlosa = guiasData?.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0) || 0
+      const totalCobrado = guiasData?.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0) || 0
+      
+      let statusConciliacao = 'pendente'
+      if (totalPago >= totalCobrado) {
+        statusConciliacao = 'conciliada'
+      } else if (totalGlosa > 0) {
+        statusConciliacao = 'processada'
+      }
+      
+      await supabase
+        .from('conciliacoes')
+        .update({
+          valor_pago: totalPago,
+          valor_glosa: totalGlosa,
+          status: statusConciliacao,
+          updated_at: new Date()
+        })
+        .eq('id', guia?.conciliacao_id)
+    } catch (error) {
+      console.error('Erro ao recalcular totais:', error)
+    }
+  }
+
+  const handleRegistrarPagamento = async (guiaId, valorPago) => {
+    setSaving(true)
+    try {
+      await supabase
+        .from('guias_tiss')
+        .update({
+          valor_pago_guia: valorPago,
+          status_conciliacao: 'conciliada',
+          data_pagamento: new Date().toISOString().split('T')[0],
+          updated_at: new Date()
+        })
+        .eq('id', guiaId)
+      
+      await recalcularTotaisConciliacao()
+      await carregarDados()
+      setModalPagamentoOpen(false)
+      alert('Pagamento registrado com sucesso!')
+    } catch (error) {
+      console.error('Erro ao registrar pagamento:', error)
+      alert('Erro ao registrar pagamento')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -134,21 +588,21 @@ export default function DetalhesGuia() {
           guia_tiss_id: guiaId,
           codigo_glosa: formData.codigo_glosa_manual || guia.codigo_glosa || 'N/A',
           descricao: formData.descricao_glosa_manual || guia.descricao_glosa || 'Glosa da guia',
-          motivo: formData.observacoes || null,
+          motivo: formData.motivo_glosa || formData.observacoes || null,
           valor: valorGlosa,
           status: 'pendente',
           data_identificacao: new Date().toISOString().split('T')[0],
-          possui_recurso: false
+          possui_recurso: false,
+          metadata: {
+            origem: 'manual',
+            codigo_ans: formData.codigo_glosa_manual
+          }
         }
 
         if (glosa?.id) {
-          // Atualizar glosa existente
           await supabase.from('glosas').update(glosaData).eq('id', glosa.id)
         } else {
-          // Criar nova glosa
           await supabase.from('glosas').insert(glosaData)
-          
-          // Atualizar valor_glosa na conciliação
           const novoTotal = (conciliacao?.valor_glosa || 0) + valorGlosa
           await supabase.from('conciliacoes').update({ valor_glosa: novoTotal }).eq('id', guia.conciliacao_id)
         }
@@ -165,50 +619,8 @@ export default function DetalhesGuia() {
     }
   }
 
-  const handleCriarGlosa = async () => {
-    const valor = parseFloat(formData.valor_glosa_manual) || guia.valor_glosa_guia || 0
-    if (valor <= 0) {
-      alert('Informe um valor para a glosa')
-      return
-    }
-
-    setSaving(true)
-    try {
-      const glosaData = {
-        tenant_id: guia.tenant_id,
-        conciliacao_id: guia.conciliacao_id,
-        unidade_id: guia.unidade_id,
-        convenio_id: guia.convenio_id,
-        guia_tiss_id: guiaId,
-        codigo_glosa: formData.codigo_glosa_manual || guia.codigo_glosa || 'N/A',
-        descricao: formData.descricao_glosa_manual || guia.descricao_glosa || 'Glosa da guia',
-        motivo: formData.observacoes || guia.motivo_glosa || null,
-        valor: valor,
-        status: 'pendente',
-        data_identificacao: new Date().toISOString().split('T')[0],
-        possui_recurso: false
-      }
-
-      await supabase.from('glosas').insert(glosaData)
-
-      // Atualizar valor_glosa na conciliação
-      const novoTotal = (conciliacao?.valor_glosa || 0) + valor
-      await supabase.from('conciliacoes').update({ valor_glosa: novoTotal }).eq('id', guia.conciliacao_id)
-
-      // Atualizar status da guia
-      await supabase
-        .from('guias_tiss')
-        .update({ status_conciliacao: 'com_glosa' })
-        .eq('id', guiaId)
-
-      alert('Glosa criada com sucesso!')
-      carregarDados()
-    } catch (error) {
-      console.error('Erro ao criar glosa:', error)
-      alert('Erro ao criar glosa')
-    } finally {
-      setSaving(false)
-    }
+  const handleIrParaRecurso = () => {
+    navigate(`/conciliacao/recursos/${guia.conciliacao_id}`)
   }
 
   if (loading) {
@@ -228,11 +640,14 @@ export default function DetalhesGuia() {
     )
   }
 
+  const valorPendente = (guia.valor_informado_guia || 0) - (guia.valor_pago_guia || 0) - (guia.valor_glosa_guia || 0)
+  const isPaga = guia.valor_pago_guia > 0
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
       <div className="bg-white border-b px-4 py-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
             <Link to={`/conciliacao/guias/${guia.conciliacao_id}`} className="p-1.5 hover:bg-gray-100 rounded-lg">
               <ArrowLeft className="w-5 h-5 text-gray-600" />
@@ -248,11 +663,23 @@ export default function DetalhesGuia() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <StatusBadge status={guia.status_conciliacao || (guia.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente')} />
-            {!editMode && (
-              <button onClick={() => setEditMode(true)} className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5">
-                <Edit className="w-4 h-4" /> Editar
-              </button>
+            <StatusBadge 
+              status={guia.status_conciliacao} 
+              valorGlosa={guia.valor_glosa_guia}
+              valorPago={guia.valor_pago_guia}
+            />
+            {!editMode && !isPaga && (
+              <>
+                <button onClick={() => setEditMode(true)} className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5">
+                  <Edit className="w-4 h-4" /> Editar
+                </button>
+                <button
+                  onClick={() => setModalPagamentoOpen(true)}
+                  className="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-1.5"
+                >
+                  <DollarSign className="w-4 h-4" /> Registrar Pagamento
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -318,9 +745,11 @@ export default function DetalhesGuia() {
                     <p className="text-xs text-gray-500">Valor Processado</p>
                     <p className="text-xl font-bold">R$ {guia.valor_processado_guia?.toLocaleString('pt-BR') || '0,00'}</p>
                   </div>
-                  <div className="bg-green-50 p-3 rounded-lg border border-green-200">
-                    <p className="text-xs text-gray-500">Valor Liberado</p>
-                    <p className="text-xl font-bold text-green-600">R$ {guia.valor_liberado_guia?.toLocaleString('pt-BR') || '0,00'}</p>
+                  <div className={`p-3 rounded-lg border ${guia.valor_pago_guia > 0 ? 'bg-green-50 border-green-200' : 'bg-gray-50'}`}>
+                    <p className="text-xs text-gray-500">Valor Pago</p>
+                    <p className={`text-xl font-bold ${guia.valor_pago_guia > 0 ? 'text-green-600' : ''}`}>
+                      R$ {guia.valor_pago_guia?.toLocaleString('pt-BR') || '0,00'}
+                    </p>
                   </div>
                   <div className={`p-3 rounded-lg border ${guia.valor_glosa_guia > 0 ? 'bg-red-50 border-red-200' : 'bg-gray-50'}`}>
                     <p className="text-xs text-gray-500">Valor Glosa</p>
@@ -329,11 +758,16 @@ export default function DetalhesGuia() {
                     </p>
                   </div>
                 </div>
+                {!isPaga && valorPendente > 0 && (
+                  <div className="mt-3 p-2 bg-yellow-50 rounded-lg text-center">
+                    <p className="text-xs text-yellow-700">Valor pendente: R$ {valorPendente.toLocaleString('pt-BR')}</p>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Glosa */}
-            {guia.valor_glosa_guia > 0 && (
+            {(guia.valor_glosa_guia > 0 || guia.codigo_glosa) && (
               <div className="bg-white rounded-lg shadow-sm border border-red-200">
                 <div className="px-4 py-3 border-b bg-red-50">
                   <h2 className="font-medium text-sm flex items-center gap-2 text-red-700">
@@ -344,7 +778,7 @@ export default function DetalhesGuia() {
                 <div className="p-4">
                   <div className="mb-3">
                     <p className="text-xs text-gray-500">Código da Glosa</p>
-                    <p className="font-medium">{guia.codigo_glosa || 'N/A'}</p>
+                    <p className="font-medium font-mono">{guia.codigo_glosa || 'N/A'}</p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500">Descrição</p>
@@ -386,6 +820,14 @@ export default function DetalhesGuia() {
                 )}
               </div>
             )}
+
+            {/* Anexos */}
+            <SecaoAnexos 
+              anexos={anexos} 
+              guiaId={guiaId} 
+              tenantId={guia.tenant_id} 
+              onRefresh={carregarDados} 
+            />
           </div>
 
           {/* Coluna Direita - Ações e Conciliação */}
@@ -421,7 +863,7 @@ export default function DetalhesGuia() {
                     <p className="font-medium">{guia.nome_operadora || '-'}</p>
                   </div>
                 </div>
-                <div className="mt-4 pt-4 border-t">
+                <div className="mt-4 pt-4 border-t flex flex-col gap-2">
                   <Link 
                     to={`/conciliacao/detalhes/${guia.conciliacao_id}`}
                     className="text-blue-600 hover:underline text-sm flex items-center gap-1"
@@ -455,14 +897,32 @@ export default function DetalhesGuia() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium mb-1">Código da Glosa</label>
-                      <input
-                        type="text"
-                        value={formData.codigo_glosa_manual}
-                        onChange={(e) => setFormData({...formData, codigo_glosa_manual: e.target.value})}
-                        className="w-full px-3 py-1.5 border rounded-lg text-sm"
-                        placeholder="Ex: 1403"
-                      />
+                      <label className="block text-xs font-medium mb-1 flex items-center gap-1">
+                        <Hash className="w-3.5 h-3.5" /> Código da Glosa (ANS)
+                        <Tooltip content="Código da Tabela 38 ANS - Busca automática da descrição">
+                          <HelpCircle className="w-3 h-3 text-gray-400" />
+                        </Tooltip>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={formData.codigo_glosa_manual}
+                          onChange={handleCodigoGlosaChange}
+                          className="w-full px-3 py-1.5 border rounded-lg text-sm pr-8"
+                          placeholder="Ex: 1705"
+                        />
+                        {buscandoDescricao && (
+                          <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                            <Loader className="w-4 h-4 animate-spin text-blue-500" />
+                          </div>
+                        )}
+                      </div>
+                      {descricaoEncontrada && (
+                        <div className="mt-1 p-1.5 bg-green-50 border border-green-200 rounded text-xs text-green-700 flex items-start gap-1">
+                          <Check className="w-3 h-3 mt-0.5 flex-shrink-0" />
+                          <span>{descricaoEncontrada}</span>
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -489,12 +949,13 @@ export default function DetalhesGuia() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium mb-1">Observações</label>
+                      <label className="block text-xs font-medium mb-1">Motivo / Justificativa</label>
                       <textarea
                         rows={3}
-                        value={formData.observacoes}
-                        onChange={(e) => setFormData({...formData, observacoes: e.target.value})}
+                        value={formData.motivo_glosa}
+                        onChange={(e) => setFormData({...formData, motivo_glosa: e.target.value})}
                         className="w-full px-3 py-1.5 border rounded-lg text-sm resize-none"
+                        placeholder="Informe o motivo detalhado da glosa..."
                       />
                     </div>
 
@@ -516,27 +977,51 @@ export default function DetalhesGuia() {
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {!glosa && guia.valor_glosa_guia > 0 && (
-                      <button
-                        onClick={handleCriarGlosa}
-                        className="w-full px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm flex items-center justify-center gap-1.5"
-                      >
-                        <AlertCircle className="w-4 h-4" /> Registrar Glosa (R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR')})
-                      </button>
-                    )}
-                    
                     {glosa && (
-                      <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
-                        <p className="text-sm font-medium text-green-800 flex items-center gap-1">
-                          <CheckCircle className="w-4 h-4" /> Glosa Registrada
+                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                        <p className="text-sm font-medium text-blue-800 flex items-center gap-1">
+                          <AlertCircle className="w-4 h-4" /> Glosa Registrada
                         </p>
-                        <p className="text-xs text-green-700 mt-1">Valor: R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
-                        <p className="text-xs text-green-700">Status: {glosa.status}</p>
+                        <p className="text-xs text-blue-700 mt-1">Valor: R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
+                        <p className="text-xs text-blue-700">Código: {glosa.codigo_glosa}</p>
+                        <p className="text-xs text-blue-700">Status: {glosa.status}</p>
                       </div>
                     )}
 
+                    {!isPaga && valorPendente > 0 && (
+                      <button
+                        onClick={() => setModalPagamentoOpen(true)}
+                        className="w-full px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center justify-center gap-1.5"
+                      >
+                        <Receipt className="w-4 h-4" /> Registrar Pagamento (R$ {valorPendente.toLocaleString('pt-BR')})
+                      </button>
+                    )}
+
+                    {isPaga && (
+                      <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                        <p className="text-sm font-medium text-green-800 flex items-center gap-1">
+                          <CheckCircle className="w-4 h-4" /> Pagamento Confirmado
+                        </p>
+                        <p className="text-xs text-green-700 mt-1">Valor: R$ {guia.valor_pago_guia?.toLocaleString('pt-BR')}</p>
+                        <p className="text-xs text-green-700">Data: {guia.data_pagamento ? new Date(guia.data_pagamento).toLocaleDateString('pt-BR') : '-'}</p>
+                      </div>
+                    )}
+
+                    {glosa && glosa.status === 'pendente' && !isPaga && (
+                      <button
+                        onClick={handleIrParaRecurso}
+                        className="w-full px-3 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-sm flex items-center justify-center gap-1.5"
+                      >
+                        <AlertCircle className="w-4 h-4" /> Registrar Recurso
+                      </button>
+                    )}
+
                     <div className="text-xs text-gray-500">
-                      <p>Status atual: <StatusBadge status={guia.status_conciliacao || 'pendente'} /></p>
+                      <p>Status atual: <StatusBadge 
+                        status={guia.status_conciliacao} 
+                        valorGlosa={guia.valor_glosa_guia}
+                        valorPago={guia.valor_pago_guia}
+                      /></p>
                     </div>
                   </div>
                 )}
@@ -572,6 +1057,15 @@ export default function DetalhesGuia() {
           </div>
         </div>
       </div>
+
+      {/* Modal de Pagamento */}
+      <ModalPagamento
+        isOpen={modalPagamentoOpen}
+        onClose={() => setModalPagamentoOpen(false)}
+        onConfirm={handleRegistrarPagamento}
+        guia={guia}
+        loading={saving}
+      />
     </div>
   )
 }
