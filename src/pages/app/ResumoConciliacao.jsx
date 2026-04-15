@@ -5,17 +5,43 @@ import {
   ChevronLeft, FileText, DollarSign, AlertCircle, 
   TrendingUp, CheckCircle, PieChart, Download, Calendar,
   Building2, CreditCard, Hash, Clock, FileCode, Receipt,
-  BarChart3, TrendingDown, Wallet, Package
+  BarChart3, TrendingDown, Wallet, Package, HelpCircle
 } from 'lucide-react'
+
+// =============================================
+// COMPONENTE: Tooltip
+// =============================================
+const Tooltip = ({ children, content }) => {
+  const [show, setShow] = useState(false)
+  
+  return (
+    <div className="relative inline-block">
+      <span
+        onMouseEnter={() => setShow(true)}
+        onMouseLeave={() => setShow(false)}
+        className="cursor-help"
+      >
+        {children}
+      </span>
+      {show && (
+        <div className="absolute z-50 px-2 py-1 text-xs text-white bg-gray-900 rounded shadow-lg -top-8 left-1/2 transform -translate-x-1/2 whitespace-nowrap">
+          {content}
+          <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -bottom-1 left-1/2 -translate-x-1/2"></div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function ResumoConciliacao() {
   const { id } = useParams()
   const [loading, setLoading] = useState(true)
   const [conciliacao, setConciliacao] = useState(null)
+  const [guiasDetalhes, setGuiasDetalhes] = useState([])
   const [stats, setStats] = useState({
     glosas: { count: 0, valor: 0, pendentes: 0, deferidas: 0, emRecurso: 0 },
     recursos: { count: 0, valor: 0, abertos: 0, deferidos: 0, indeferidos: 0 },
-    guias: { count: 0, comGlosa: 0, conciliadas: 0, pendentes: 0 }
+    guias: { count: 0, comGlosa: 0, conciliadas: 0, pendentes: 0, valorTotal: 0 }
   })
 
   useEffect(() => {
@@ -23,67 +49,83 @@ export default function ResumoConciliacao() {
   }, [id])
 
   const carregarDados = async () => {
+    setLoading(true)
     try {
       // Conciliação
-      const { data: conc } = await supabase
+      const { data: conc, error: concError } = await supabase
         .from('conciliacoes')
         .select('*, unidades(nome), convenios(nome)')
         .eq('id', id)
         .single()
+      
+      if (concError) throw concError
       setConciliacao(conc)
 
-      // Glosas
-      const { data: glosas } = await supabase
-        .from('glosas')
-        .select('*')
-        .eq('conciliacao_id', id)
-      
-      const glosasValor = (glosas || []).reduce((sum, g) => sum + (g.valor || 0), 0)
-      const glosasPendentes = (glosas || []).filter(g => g.status === 'pendente').length
-      const glosasDeferidas = (glosas || []).filter(g => g.status === 'deferida').length
-      const glosasEmRecurso = (glosas || []).filter(g => g.status === 'em_recurso').length
-      
-      // Recursos
-      const { data: recursos } = await supabase
-        .from('recursos')
-        .select('*')
-        .eq('conciliacao_id', id)
-      
-      const recursosValor = (recursos || []).reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-      const recursosAbertos = (recursos || []).filter(r => r.status === 'aberto').length
-      const recursosDeferidos = (recursos || []).filter(r => r.status === 'deferido').length
-      const recursosIndeferidos = (recursos || []).filter(r => r.status === 'indeferido').length
-
-      // Guias TISS
-      const { data: guias } = await supabase
+      // Guias TISS com valores reais
+      const { data: guias, error: guiasError } = await supabase
         .from('guias_tiss')
         .select('*')
         .eq('conciliacao_id', id)
       
-      const guiasComGlosa = (guias || []).filter(g => g.valor_glosa_guia > 0).length
-      const guiasConciliadas = (guias || []).filter(g => g.status_conciliacao === 'conciliada').length
-      const guiasPendentes = (guias || []).filter(g => !g.status_conciliacao || g.status_conciliacao === 'pendente').length
+      if (guiasError) throw guiasError
+      
+      const guiasList = guias || []
+      setGuiasDetalhes(guiasList)
+      
+      const guiasComGlosa = guiasList.filter(g => (g.valor_glosa_guia || 0) > 0).length
+      const guiasConciliadas = guiasList.filter(g => g.status_conciliacao === 'conciliada' || (g.valor_pago_guia || 0) > 0).length
+      const guiasPendentes = guiasList.filter(g => (!g.status_conciliacao || g.status_conciliacao === 'pendente') && (g.valor_glosa_guia || 0) === 0 && (!g.valor_pago_guia || g.valor_pago_guia === 0)).length
+      const valorTotalGuias = guiasList.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
+
+      // Glosas
+      const { data: glosas, error: glosasError } = await supabase
+        .from('glosas')
+        .select('*')
+        .eq('conciliacao_id', id)
+      
+      if (glosasError) throw glosasError
+      
+      const glosasList = glosas || []
+      const glosasValor = glosasList.reduce((sum, g) => sum + (g.valor || 0), 0)
+      const glosasPendentes = glosasList.filter(g => g.status === 'pendente').length
+      const glosasDeferidas = glosasList.filter(g => g.status === 'deferida').length
+      const glosasEmRecurso = glosasList.filter(g => g.status === 'em_recurso').length
+      
+      // Recursos
+      const { data: recursos, error: recursosError } = await supabase
+        .from('recursos')
+        .select('*')
+        .eq('conciliacao_id', id)
+      
+      if (recursosError) throw recursosError
+      
+      const recursosList = recursos || []
+      const recursosValor = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+      const recursosAbertos = recursosList.filter(r => r.status === 'aberto').length
+      const recursosDeferidos = recursosList.filter(r => r.status === 'deferido').length
+      const recursosIndeferidos = recursosList.filter(r => r.status === 'indeferido').length
 
       setStats({
         glosas: { 
-          count: glosas?.length || 0, 
+          count: glosasList.length, 
           valor: glosasValor,
           pendentes: glosasPendentes,
           deferidas: glosasDeferidas,
           emRecurso: glosasEmRecurso
         },
         recursos: { 
-          count: recursos?.length || 0, 
+          count: recursosList.length, 
           valor: recursosValor,
           abertos: recursosAbertos,
           deferidos: recursosDeferidos,
           indeferidos: recursosIndeferidos
         },
         guias: {
-          count: guias?.length || 0,
+          count: guiasList.length,
           comGlosa: guiasComGlosa,
           conciliadas: guiasConciliadas,
-          pendentes: guiasPendentes
+          pendentes: guiasPendentes,
+          valorTotal: valorTotalGuias
         }
       })
     } catch (error) {
@@ -135,6 +177,9 @@ export default function ResumoConciliacao() {
   const taxaRecurso = conciliacao?.valor_glosa > 0
     ? ((conciliacao?.valor_recurso || 0) / conciliacao.valor_glosa * 100).toFixed(2)
     : 0
+  const taxaRecuperacao = conciliacao?.valor_glosa > 0
+    ? ((conciliacao?.valor_recurso || 0) / conciliacao.valor_glosa * 100).toFixed(2)
+    : 0
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -174,8 +219,9 @@ export default function ResumoConciliacao() {
                 <span className="text-sm font-medium text-gray-700">Valor Cobrado</span>
               </div>
               <p className="text-2xl font-bold text-gray-900">
-                R$ {conciliacao?.valor_cobrado?.toLocaleString('pt-BR')}
+                R$ {conciliacao?.valor_cobrado?.toLocaleString('pt-BR') || '0,00'}
               </p>
+              <p className="text-xs text-gray-500 mt-1">Total faturado</p>
             </div>
 
             <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200">
@@ -184,8 +230,9 @@ export default function ResumoConciliacao() {
                 <span className="text-sm font-medium text-gray-700">Valor Pago</span>
               </div>
               <p className="text-2xl font-bold text-green-600">
-                R$ {conciliacao?.valor_pago?.toLocaleString('pt-BR')}
+                R$ {conciliacao?.valor_pago?.toLocaleString('pt-BR') || '0,00'}
               </p>
+              <p className="text-xs text-gray-500 mt-1">Total recebido</p>
             </div>
 
             <div className="bg-gradient-to-br from-red-50 to-red-100 rounded-lg p-4 border border-red-200">
@@ -194,9 +241,14 @@ export default function ResumoConciliacao() {
                 <span className="text-sm font-medium text-gray-700">Valor Glosa</span>
               </div>
               <p className="text-2xl font-bold text-red-600">
-                R$ {conciliacao?.valor_glosa?.toLocaleString('pt-BR')}
+                R$ {conciliacao?.valor_glosa?.toLocaleString('pt-BR') || '0,00'}
               </p>
-              <p className="text-xs text-red-500 mt-1">Taxa: {taxaGlosa}%</p>
+              <div className="flex items-center gap-1 mt-1">
+                <p className="text-xs text-red-500">Taxa: {taxaGlosa}%</p>
+                <Tooltip content="Percentual do valor cobrado que foi glosado">
+                  <HelpCircle className="w-3 h-3 text-gray-400" />
+                </Tooltip>
+              </div>
             </div>
 
             <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-4 border border-purple-200">
@@ -205,9 +257,14 @@ export default function ResumoConciliacao() {
                 <span className="text-sm font-medium text-gray-700">Valor Recurso</span>
               </div>
               <p className="text-2xl font-bold text-purple-600">
-                R$ {conciliacao?.valor_recurso?.toLocaleString('pt-BR')}
+                R$ {conciliacao?.valor_recurso?.toLocaleString('pt-BR') || '0,00'}
               </p>
-              <p className="text-xs text-purple-500 mt-1">Taxa: {taxaRecurso}%</p>
+              <div className="flex items-center gap-1 mt-1">
+                <p className="text-xs text-purple-500">Recuperação: {taxaRecuperacao}%</p>
+                <Tooltip content="Percentual do valor glosado que foi recuperado via recurso">
+                  <HelpCircle className="w-3 h-3 text-gray-400" />
+                </Tooltip>
+              </div>
             </div>
 
             <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border border-orange-200">
@@ -216,8 +273,9 @@ export default function ResumoConciliacao() {
                 <span className="text-sm font-medium text-gray-700">Saldo a Receber</span>
               </div>
               <p className="text-2xl font-bold text-orange-600">
-                R$ {saldoReceber.toLocaleString('pt-BR')}
+                R$ {Math.max(0, saldoReceber).toLocaleString('pt-BR')}
               </p>
+              <p className="text-xs text-gray-500 mt-1">Aguardando pagamento</p>
             </div>
           </div>
 
@@ -298,6 +356,10 @@ export default function ResumoConciliacao() {
                   <span className="text-gray-600">Pendentes</span>
                   <span className="font-medium text-yellow-600">{stats.guias.pendentes}</span>
                 </div>
+                <div className="flex justify-between pt-2 border-t text-sm">
+                  <span className="text-gray-600">Valor total das guias</span>
+                  <span className="font-medium text-blue-600">R$ {stats.guias.valorTotal.toLocaleString('pt-BR')}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -313,11 +375,11 @@ export default function ResumoConciliacao() {
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <p className="text-xs text-gray-500">Unidade</p>
-                  <p className="font-medium">{conciliacao?.unidades?.nome}</p>
+                  <p className="font-medium">{conciliacao?.unidades?.nome || 'N/A'}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Convênio</p>
-                  <p className="font-medium">{conciliacao?.convenios?.nome}</p>
+                  <p className="font-medium">{conciliacao?.convenios?.nome || 'N/A'}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Competência</p>
@@ -332,18 +394,18 @@ export default function ResumoConciliacao() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500">Pagamento</p>
+                  <p className="text-xs text-gray-500">Previsão Pagamento</p>
                   <p className="font-medium">
                     {conciliacao?.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Status</p>
-                  <p className="font-medium capitalize">{conciliacao?.status}</p>
+                  <p className="font-medium capitalize">{conciliacao?.status || 'N/A'}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Protocolo</p>
-                  <p className="font-medium">{conciliacao?.protocolo || 'N/A'}</p>
+                  <p className="font-medium font-mono text-xs">{conciliacao?.protocolo || 'N/A'}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Criado em</p>
@@ -385,7 +447,7 @@ export default function ResumoConciliacao() {
                   {conciliacao.metadata.nota_fiscal.protocolo && (
                     <div className="flex justify-between">
                       <span className="text-gray-600">Protocolo:</span>
-                      <span className="font-medium">{conciliacao.metadata.nota_fiscal.protocolo}</span>
+                      <span className="font-medium font-mono text-xs">{conciliacao.metadata.nota_fiscal.protocolo}</span>
                     </div>
                   )}
                   {conciliacao.metadata.nota_fiscal.url_arquivo && (
@@ -401,10 +463,96 @@ export default function ResumoConciliacao() {
                   )}
                 </div>
               ) : (
-                <p className="text-sm text-gray-500 text-center py-4">
-                  Nenhuma nota fiscal anexada
-                </p>
+                <div className="text-center py-6">
+                  <Receipt className="w-10 h-10 text-gray-300 mx-auto mb-2" />
+                  <p className="text-sm text-gray-500">Nenhuma nota fiscal anexada</p>
+                </div>
               )}
+            </div>
+          </div>
+
+          {/* Resumo Financeiro Detalhado */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+            {/* Resumo de Valores */}
+            <div className="bg-white rounded-lg border p-4">
+              <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2 text-sm">
+                <DollarSign className="w-4 h-4 text-blue-600" />
+                Resumo Financeiro
+              </h3>
+              <div className="space-y-2">
+                <div className="flex justify-between py-2 border-b">
+                  <span className="text-gray-600">Valor Cobrado</span>
+                  <span className="font-medium">R$ {conciliacao?.valor_cobrado?.toLocaleString('pt-BR') || '0,00'}</span>
+                </div>
+                <div className="flex justify-between py-2 border-b">
+                  <span className="text-gray-600">Valor Glosado</span>
+                  <span className="font-medium text-red-600">- R$ {conciliacao?.valor_glosa?.toLocaleString('pt-BR') || '0,00'}</span>
+                </div>
+                <div className="flex justify-between py-2 border-b">
+                  <span className="text-gray-600">Valor Líquido</span>
+                  <span className="font-medium text-blue-600">R$ {Math.max(0, valorLiquido).toLocaleString('pt-BR')}</span>
+                </div>
+                <div className="flex justify-between py-2 border-b">
+                  <span className="text-gray-600">Valor Pago</span>
+                  <span className="font-medium text-green-600">R$ {conciliacao?.valor_pago?.toLocaleString('pt-BR') || '0,00'}</span>
+                </div>
+                <div className="flex justify-between py-2">
+                  <span className="text-gray-600 font-medium">Saldo a Receber</span>
+                  <span className="font-bold text-orange-600">R$ {Math.max(0, saldoReceber).toLocaleString('pt-BR')}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Taxas e Indicadores */}
+            <div className="bg-white rounded-lg border p-4">
+              <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2 text-sm">
+                <TrendingUp className="w-4 h-4 text-purple-600" />
+                Indicadores
+              </h3>
+              <div className="space-y-3">
+                <div>
+                  <div className="flex justify-between text-sm mb-1">
+                    <span className="text-gray-600">Taxa de Glosa</span>
+                    <span className="font-medium">{taxaGlosa}%</span>
+                  </div>
+                  <div className="w-full bg-gray-200 rounded-full h-2">
+                    <div 
+                      className="bg-red-500 h-2 rounded-full transition-all"
+                      style={{ width: `${Math.min(parseFloat(taxaGlosa), 100)}%` }}
+                    ></div>
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between text-sm mb-1">
+                    <span className="text-gray-600">Taxa de Recuperação</span>
+                    <span className="font-medium">{taxaRecuperacao}%</span>
+                  </div>
+                  <div className="w-full bg-gray-200 rounded-full h-2">
+                    <div 
+                      className="bg-green-500 h-2 rounded-full transition-all"
+                      style={{ width: `${Math.min(parseFloat(taxaRecuperacao), 100)}%` }}
+                    ></div>
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between text-sm mb-1">
+                    <span className="text-gray-600">Eficiência de Pagamento</span>
+                    <span className="font-medium">
+                      {conciliacao?.valor_cobrado > 0 
+                        ? ((conciliacao?.valor_pago || 0) / conciliacao.valor_cobrado * 100).toFixed(2)
+                        : 0}%
+                    </span>
+                  </div>
+                  <div className="w-full bg-gray-200 rounded-full h-2">
+                    <div 
+                      className="bg-blue-500 h-2 rounded-full transition-all"
+                      style={{ width: `${conciliacao?.valor_cobrado > 0 
+                        ? Math.min(((conciliacao?.valor_pago || 0) / conciliacao.valor_cobrado * 100), 100)
+                        : 0}%` }}
+                    ></div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
