@@ -8,7 +8,8 @@ import {
   Clock, TrendingUp, Calendar, Download, Eye,
   ChevronRight, Building2, CheckCircle, BarChart3,
   Upload, Filter, RefreshCw, TrendingDown, Wallet,
-  CreditCard, FileWarning, Receipt, Hash, X
+  CreditCard, FileWarning, Receipt, Hash, X, Edit,
+  ExternalLink, List, Printer
 } from 'lucide-react'
 
 // =============================================
@@ -226,7 +227,7 @@ const UltimasConciliacoes = ({ data, onView }) => {
             <th className="text-right py-3 px-2 text-xs font-medium text-gray-500">VALOR</th>
             <th className="text-center py-3 px-2 text-xs font-medium text-gray-500">STATUS</th>
             <th className="text-right py-3 px-2 text-xs font-medium text-gray-500">AÇÕES</th>
-           </tr>
+            </tr>
         </thead>
         <tbody>
           {data.map((item) => (
@@ -259,7 +260,7 @@ const UltimasConciliacoes = ({ data, onView }) => {
 // =============================================
 // COMPONENTE: GlosasRecentes
 // =============================================
-const GlosasRecentes = ({ data }) => {
+const GlosasRecentes = ({ data, onViewGlosa }) => {
   const getStatusBadge = (status) => {
     const styles = {
       pendente: 'bg-yellow-100 text-yellow-700',
@@ -287,7 +288,11 @@ const GlosasRecentes = ({ data }) => {
   return (
     <div className="space-y-3 max-h-[400px] overflow-y-auto">
       {data.map((glosa) => (
-        <div key={glosa.id} className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 transition">
+        <div 
+          key={glosa.id} 
+          className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 transition cursor-pointer"
+          onClick={() => onViewGlosa && onViewGlosa(glosa)}
+        >
           <div className="flex-1">
             <div className="flex items-center gap-2 mb-1">
               <span className="font-medium text-sm">{glosa.unidades?.nome || 'N/A'}</span>
@@ -345,7 +350,7 @@ const DateFilter = ({ dataInicio, dataFim, setDataInicio, setDataFim, onFilter }
 // =============================================
 // COMPONENTE: ModalDetalhes
 // =============================================
-const ModalDetalhes = ({ isOpen, onClose, title, children }) => {
+const ModalDetalhes = ({ isOpen, onClose, title, children, onNavigate }) => {
   if (!isOpen) return null
 
   return (
@@ -353,9 +358,20 @@ const ModalDetalhes = ({ isOpen, onClose, title, children }) => {
       <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden mx-4">
         <div className="flex items-center justify-between p-6 border-b">
           <h2 className="text-xl font-bold text-gray-900">{title}</h2>
-          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg">
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onNavigate && (
+              <button
+                onClick={onNavigate}
+                className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                title="Ver todos"
+              >
+                <ExternalLink className="w-5 h-5" />
+              </button>
+            )}
+            <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
         <div className="p-6 overflow-y-auto max-h-[calc(90vh-80px)]">
           {children}
@@ -368,7 +384,52 @@ const ModalDetalhes = ({ isOpen, onClose, title, children }) => {
 // =============================================
 // COMPONENTE: ModalDetalhesConciliacao
 // =============================================
-const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao }) => {
+const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) => {
+  const [detalhesCompletos, setDetalhesCompletos] = useState(null)
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (isOpen && conciliacao) {
+      carregarDetalhesCompletos()
+    }
+  }, [isOpen, conciliacao])
+
+  const carregarDetalhesCompletos = async () => {
+    setLoading(true)
+    try {
+      const { data: glosas } = await supabase
+        .from('glosas')
+        .select('*')
+        .eq('conciliacao_id', conciliacao.id)
+      
+      const { data: recursos } = await supabase
+        .from('recursos')
+        .select('*')
+        .eq('conciliacao_id', conciliacao.id)
+      
+      const { data: guias } = await supabase
+        .from('guias_tiss')
+        .select('*')
+        .eq('conciliacao_id', conciliacao.id)
+      
+      setDetalhesCompletos({
+        glosas: glosas || [],
+        recursos: recursos || [],
+        guias: guias || [],
+        total_glosas: (glosas || []).reduce((sum, g) => sum + (g.valor || 0), 0),
+        total_recursos: (recursos || []).reduce((sum, r) => sum + (r.valor_solicitado || 0), 0),
+        total_pago_guias: (guias || []).reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0),
+        qtd_guias: guias?.length || 0,
+        qtd_glosas_pendentes: (glosas || []).filter(g => g.status === 'pendente').length,
+        qtd_recursos_abertos: (recursos || []).filter(r => r.status === 'aberto').length
+      })
+    } catch (error) {
+      console.error('Erro ao carregar detalhes:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   if (!isOpen || !conciliacao) return null
 
   const getStatusBadge = (status) => {
@@ -395,6 +456,9 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao }) => {
     )
   }
 
+  const valorLiquido = (conciliacao.valor_cobrado || 0) - (conciliacao.valor_glosa || 0)
+  const saldoPendente = (conciliacao.valor_cobrado || 0) - (conciliacao.valor_pago || 0)
+
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden mx-4">
@@ -403,92 +467,180 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao }) => {
             <h2 className="text-xl font-bold text-gray-900">Detalhes da Conciliação</h2>
             <p className="text-sm text-gray-600 mt-0.5">Lote: {conciliacao.numero_lote || 'N/A'}</p>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-white/50 rounded-lg transition">
-            <X className="w-5 h-5 text-gray-600" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => onNavigate && onNavigate(`/conciliacao/resumo/${conciliacao.id}`)}
+              className="p-2 text-blue-600 hover:bg-white/50 rounded-lg transition"
+              title="Ver resumo completo"
+            >
+              <PieChart className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => onNavigate && onNavigate(`/conciliacao/guias/${conciliacao.id}`)}
+              className="p-2 text-blue-600 hover:bg-white/50 rounded-lg transition"
+              title="Ver guias"
+            >
+              <List className="w-5 h-5" />
+            </button>
+            <button onClick={onClose} className="p-2 hover:bg-white/50 rounded-lg transition">
+              <X className="w-5 h-5 text-gray-600" />
+            </button>
+          </div>
         </div>
         
         <div className="p-6 overflow-y-auto max-h-[calc(90vh-100px)]">
-          <div className="grid grid-cols-2 gap-4 mb-6">
-            <div className="bg-gray-50 p-4 rounded-lg">
-              <p className="text-xs text-gray-500 mb-1">Unidade</p>
-              <p className="font-medium text-gray-900">{conciliacao.unidades?.nome || 'N/A'}</p>
+          {loading ? (
+            <div className="flex justify-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
             </div>
-            <div className="bg-gray-50 p-4 rounded-lg">
-              <p className="text-xs text-gray-500 mb-1">Convênio</p>
-              <p className="font-medium text-gray-900">{conciliacao.convenios?.nome || 'N/A'}</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-4 mb-6">
-            <div className="bg-gray-50 p-3 rounded-lg">
-              <p className="text-xs text-gray-500 mb-1">Competência</p>
-              <p className="font-medium text-gray-900">
-                {conciliacao.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}
-              </p>
-            </div>
-            <div className="bg-gray-50 p-3 rounded-lg">
-              <p className="text-xs text-gray-500 mb-1">Processamento</p>
-              <p className="font-medium text-gray-900">
-                {conciliacao.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}
-              </p>
-            </div>
-            <div className="bg-gray-50 p-3 rounded-lg">
-              <p className="text-xs text-gray-500 mb-1">Pagamento</p>
-              <p className="font-medium text-gray-900">
-                {conciliacao.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-4 mb-6">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-xs text-gray-600 mb-1">Valor Cobrado</p>
-                <p className="text-2xl font-bold text-gray-900">
-                  R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}
-                </p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-4 mb-6">
+                <div className="bg-gray-50 p-4 rounded-lg">
+                  <p className="text-xs text-gray-500 mb-1">Unidade</p>
+                  <p className="font-medium text-gray-900">{conciliacao.unidades?.nome || 'N/A'}</p>
+                </div>
+                <div className="bg-gray-50 p-4 rounded-lg">
+                  <p className="text-xs text-gray-500 mb-1">Convênio</p>
+                  <p className="font-medium text-gray-900">{conciliacao.convenios?.nome || 'N/A'}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-gray-600 mb-1">Valor Pago</p>
-                <p className="text-2xl font-bold text-green-600">
-                  R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}
-                </p>
-              </div>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-2 gap-4 mb-6">
-            <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
-              <p className="text-xs text-yellow-700 mb-1">Valor em Glosa</p>
-              <p className="text-xl font-bold text-yellow-800">
-                R$ {(conciliacao.valor_glosa || 0).toLocaleString('pt-BR')}
-              </p>
-            </div>
-            <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
-              <p className="text-xs text-purple-700 mb-1">Valor em Recurso</p>
-              <p className="text-xl font-bold text-purple-800">
-                R$ {(conciliacao.valor_recurso || 0).toLocaleString('pt-BR')}
-              </p>
-            </div>
-          </div>
-
-          <div className="border-t pt-4">
-            <div className="flex items-center justify-between mb-4">
-              <p className="text-sm font-medium text-gray-700">Status</p>
-              {getStatusBadge(conciliacao.status)}
-            </div>
-            
-            {conciliacao.observacoes && (
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-xs text-gray-500 mb-1">Observações</p>
-                <p className="text-sm text-gray-700">{conciliacao.observacoes}</p>
+              <div className="grid grid-cols-3 gap-4 mb-6">
+                <div className="bg-gray-50 p-3 rounded-lg">
+                  <p className="text-xs text-gray-500 mb-1">Competência</p>
+                  <p className="font-medium text-gray-900">
+                    {conciliacao.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}
+                  </p>
+                </div>
+                <div className="bg-gray-50 p-3 rounded-lg">
+                  <p className="text-xs text-gray-500 mb-1">Processamento</p>
+                  <p className="font-medium text-gray-900">
+                    {conciliacao.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}
+                  </p>
+                </div>
+                <div className="bg-gray-50 p-3 rounded-lg">
+                  <p className="text-xs text-gray-500 mb-1">Previsão Pagamento</p>
+                  <p className="font-medium text-gray-900">
+                    {conciliacao.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}
+                  </p>
+                </div>
               </div>
-            )}
-          </div>
+
+              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-4 mb-6">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-xs text-gray-600 mb-1">Valor Cobrado</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-600 mb-1">Valor Pago</p>
+                    <p className="text-2xl font-bold text-green-600">
+                      R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-600 mb-1">Valor Líquido</p>
+                    <p className="text-lg font-bold text-blue-600">
+                      R$ {valorLiquido.toLocaleString('pt-BR')}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-600 mb-1">Saldo Pendente</p>
+                    <p className="text-lg font-bold text-orange-600">
+                      R$ {saldoPendente.toLocaleString('pt-BR')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 mb-6">
+                <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
+                  <p className="text-xs text-yellow-700 mb-1">Valor em Glosa</p>
+                  <p className="text-xl font-bold text-yellow-800">
+                    R$ {(conciliacao.valor_glosa || 0).toLocaleString('pt-BR')}
+                  </p>
+                  {detalhesCompletos?.qtd_glosas_pendentes > 0 && (
+                    <button 
+                      onClick={() => onNavigate && onNavigate(`/conciliacao/glosas/${conciliacao.id}`)}
+                      className="mt-2 text-xs text-yellow-700 hover:text-yellow-900 underline flex items-center gap-1"
+                    >
+                      {detalhesCompletos.qtd_glosas_pendentes} glosa(s) pendente(s) →
+                    </button>
+                  )}
+                </div>
+                <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
+                  <p className="text-xs text-purple-700 mb-1">Valor em Recurso</p>
+                  <p className="text-xl font-bold text-purple-800">
+                    R$ {(conciliacao.valor_recurso || 0).toLocaleString('pt-BR')}
+                  </p>
+                  {detalhesCompletos?.qtd_recursos_abertos > 0 && (
+                    <button 
+                      onClick={() => onNavigate && onNavigate(`/conciliacao/recursos/${conciliacao.id}`)}
+                      className="mt-2 text-xs text-purple-700 hover:text-purple-900 underline flex items-center gap-1"
+                    >
+                      {detalhesCompletos.qtd_recursos_abertos} recurso(s) aberto(s) →
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {detalhesCompletos && (
+                <div className="bg-gray-50 rounded-lg p-4 mb-6">
+                  <h4 className="font-medium text-sm mb-3">Resumo das Guias</h4>
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <div>
+                      <p className="text-xs text-gray-500">Total de Guias</p>
+                      <p className="text-lg font-bold">{detalhesCompletos.qtd_guias}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500">Valor Pago nas Guias</p>
+                      <p className="text-lg font-bold text-green-600">
+                        R$ {detalhesCompletos.total_pago_guias.toLocaleString('pt-BR')}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500">Valor Total Glosas</p>
+                      <p className="text-lg font-bold text-red-600">
+                        R$ {detalhesCompletos.total_glosas.toLocaleString('pt-BR')}
+                      </p>
+                    </div>
+                  </div>
+                  <button 
+                    onClick={() => onNavigate && onNavigate(`/conciliacao/guias/${conciliacao.id}`)}
+                    className="mt-3 w-full text-center text-sm text-blue-600 hover:text-blue-800 flex items-center justify-center gap-1"
+                  >
+                    <List className="w-4 h-4" /> Ver todas as guias
+                  </button>
+                </div>
+              )}
+
+              <div className="border-t pt-4">
+                <div className="flex items-center justify-between mb-4">
+                  <p className="text-sm font-medium text-gray-700">Status</p>
+                  {getStatusBadge(conciliacao.status)}
+                </div>
+                
+                {conciliacao.observacoes && (
+                  <div className="bg-gray-50 p-4 rounded-lg">
+                    <p className="text-xs text-gray-500 mb-1">Observações</p>
+                    <p className="text-sm text-gray-700">{conciliacao.observacoes}</p>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
         
         <div className="p-6 border-t bg-gray-50 flex justify-end gap-3">
+          <button
+            onClick={() => onNavigate && onNavigate(`/conciliacao/detalhes/${conciliacao.id}`)}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition flex items-center gap-2"
+          >
+            <ExternalLink className="w-4 h-4" /> Ver Conciliação Completa
+          </button>
           <button
             onClick={onClose}
             className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-white transition"
@@ -514,14 +666,12 @@ export default function Dashboard() {
   const [dataInicio, setDataInicio] = useState('')
   const [dataFim, setDataFim] = useState('')
   
-  // Estados para dados dos modais
   const [conciliacoesPendentesData, setConciliacoesPendentesData] = useState([])
   const [conciliacoesSemProtocoloData, setConciliacoesSemProtocoloData] = useState([])
   const [conciliacoesSemNotaData, setConciliacoesSemNotaData] = useState([])
   const [todasGlosasData, setTodasGlosasData] = useState([])
   const [recursosData, setRecursosData] = useState([])
   
-  // Estados para os dados do dashboard
   const [stats, setStats] = useState({
     total_conciliado: 0,
     total_cobrado: 0,
@@ -549,18 +699,24 @@ export default function Dashboard() {
   const [modalConciliacaoOpen, setModalConciliacaoOpen] = useState(false)
   const [conciliacaoSelecionada, setConciliacaoSelecionada] = useState(null)
   
-  // Estado para modais
   const [modalOpen, setModalOpen] = useState(false)
   const [modalTitle, setModalTitle] = useState('')
   const [modalContent, setModalContent] = useState(null)
+  const [modalNavigateTo, setModalNavigateTo] = useState(null)
 
   const handleViewConciliacao = (conciliacao) => {
     setConciliacaoSelecionada(conciliacao)
     setModalConciliacaoOpen(true)
   }
 
+  const handleNavigate = (path) => {
+    setModalOpen(false)
+    setModalConciliacaoOpen(false)
+    navigate(path)
+  }
+
   // =============================================
-  // FUNÇÃO: Buscar notas fiscais pendentes
+  // FUNÇÕES DE BUSCA
   // =============================================
   const buscarNotasFiscaisPendentes = async (tenantId, unidadeId) => {
     try {
@@ -584,16 +740,13 @@ export default function Dashboard() {
       }
       
       const { data, error } = await query
-      
       if (error) throw error
       
-      // Filtrar as que não têm nota fiscal
       const semNota = (data || []).filter(conc => {
         return !conc.metadata?.nota_fiscal?.numero && 
                !conc.metadata?.nota_fiscal &&
                !conc.nota_fiscal
       })
-      
       return semNota
     } catch (error) {
       console.error('Erro ao buscar notas fiscais pendentes:', error)
@@ -601,9 +754,6 @@ export default function Dashboard() {
     }
   }
 
-  // =============================================
-  // FUNÇÃO: Buscar registros sem protocolo
-  // =============================================
   const buscarSemProtocolo = async (tenantId, unidadeId) => {
     try {
       let query = supabase
@@ -618,7 +768,7 @@ export default function Dashboard() {
           convenios (id, nome)
         `)
         .eq('tenant_id', tenantId)
-        .or('protocolo.is.null,protocolo.eq.,protocolo.eq.')  // protocolo vazio ou nulo
+        .or('protocolo.is.null,protocolo.eq.,protocolo.eq.')
         .order('created_at', { ascending: false })
       
       if (unidadeId) {
@@ -626,9 +776,7 @@ export default function Dashboard() {
       }
       
       const { data, error } = await query
-      
       if (error) throw error
-      
       return data || []
     } catch (error) {
       console.error('Erro ao buscar registros sem protocolo:', error)
@@ -636,9 +784,6 @@ export default function Dashboard() {
     }
   }
 
-  // =============================================
-  // FUNÇÃO: Buscar stats (simulada - substituir pela real)
-  // =============================================
   const buscarStats = async (tenantId, unidadeId) => {
     try {
       let query = supabase
@@ -651,7 +796,6 @@ export default function Dashboard() {
       }
       
       const { data, error } = await query
-      
       if (error) throw error
       
       const total_cobrado = data.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
@@ -678,9 +822,6 @@ export default function Dashboard() {
     }
   }
 
-  // =============================================
-  // FUNÇÃO: Buscar conciliações recentes
-  // =============================================
   const buscarConciliacoesRecentes = async (tenantId, unidadeId, limit = 5) => {
     try {
       let query = supabase
@@ -703,9 +844,7 @@ export default function Dashboard() {
       }
       
       const { data, error } = await query
-      
       if (error) throw error
-      
       return data || []
     } catch (error) {
       console.error('Erro ao buscar conciliações recentes:', error)
@@ -713,9 +852,6 @@ export default function Dashboard() {
     }
   }
 
-  // =============================================
-  // FUNÇÃO: Buscar glosas recentes
-  // =============================================
   const buscarGlosasRecentes = async (tenantId, unidadeId, limit = 10) => {
     try {
       let query = supabase
@@ -726,9 +862,9 @@ export default function Dashboard() {
           descricao,
           codigo_glosa,
           status,
+          conciliacao_id,
           unidades (id, nome),
-          convenios (id, nome),
-          conciliacoes (id)
+          convenios (id, nome)
         `)
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false })
@@ -739,9 +875,7 @@ export default function Dashboard() {
       }
       
       const { data, error } = await query
-      
       if (error) throw error
-      
       return data || []
     } catch (error) {
       console.error('Erro ao buscar glosas recentes:', error)
@@ -749,9 +883,6 @@ export default function Dashboard() {
     }
   }
 
-  // =============================================
-  // FUNÇÃO: Buscar recursos
-  // =============================================
   const buscarRecursos = async (tenantId, unidadeId, statusList) => {
     try {
       let query = supabase
@@ -762,6 +893,7 @@ export default function Dashboard() {
           status,
           numero_protocolo,
           justificativa,
+          conciliacao_id,
           unidades (id, nome),
           glosas (valor, descricao)
         `)
@@ -773,9 +905,7 @@ export default function Dashboard() {
       }
       
       const { data, error } = await query
-      
       if (error) throw error
-      
       return data || []
     } catch (error) {
       console.error('Erro ao buscar recursos:', error)
@@ -783,9 +913,6 @@ export default function Dashboard() {
     }
   }
 
-  // =============================================
-  // FUNÇÃO: Buscar conciliações pendentes
-  // =============================================
   const buscarConciliacoesPendentes = async (tenantId, unidadeId, statusList) => {
     try {
       let query = supabase
@@ -808,9 +935,7 @@ export default function Dashboard() {
       }
       
       const { data, error } = await query
-      
       if (error) throw error
-      
       return data || []
     } catch (error) {
       console.error('Erro ao buscar conciliações pendentes:', error)
@@ -818,9 +943,6 @@ export default function Dashboard() {
     }
   }
 
-  // =============================================
-  // FUNÇÃO: Buscar todas glosas
-  // =============================================
   const buscarTodasGlosas = async (tenantId, unidadeId, status) => {
     try {
       let query = supabase
@@ -831,6 +953,7 @@ export default function Dashboard() {
           descricao,
           codigo_glosa,
           status,
+          conciliacao_id,
           unidades (id, nome),
           convenios (id, nome)
         `)
@@ -842,9 +965,7 @@ export default function Dashboard() {
       }
       
       const { data, error } = await query
-      
       if (error) throw error
-      
       return data || []
     } catch (error) {
       console.error('Erro ao buscar todas glosas:', error)
@@ -852,9 +973,6 @@ export default function Dashboard() {
     }
   }
 
-  // =============================================
-  // FUNÇÃO: Buscar faturamento por convênio
-  // =============================================
   const buscarFaturamentoPorConvenio = async (tenantId, unidadeId) => {
     try {
       let query = supabase
@@ -871,10 +989,8 @@ export default function Dashboard() {
       }
       
       const { data, error } = await query
-      
       if (error) throw error
       
-      // Agrupar por convênio
       const conveniosMap = new Map()
       data.forEach(item => {
         const nome = item.convenios?.nome || 'Outros'
@@ -882,21 +998,16 @@ export default function Dashboard() {
         conveniosMap.set(nome, (conveniosMap.get(nome) || 0) + valor)
       })
       
-      const resultado = Array.from(conveniosMap.entries()).map(([nome, valor]) => ({
+      return Array.from(conveniosMap.entries()).map(([nome, valor]) => ({
         nome,
         valor
       })).sort((a, b) => b.valor - a.valor).slice(0, 5)
-      
-      return resultado
     } catch (error) {
       console.error('Erro ao buscar faturamento por convênio:', error)
       return []
     }
   }
 
-  // =============================================
-  // FUNÇÃO: Buscar faturamento por unidade
-  // =============================================
   const buscarFaturamentoPorUnidade = async (tenantId) => {
     try {
       const { data, error } = await supabase
@@ -911,7 +1022,6 @@ export default function Dashboard() {
       
       if (error) throw error
       
-      // Agrupar por unidade
       const unidadesMap = new Map()
       data.forEach(item => {
         const nome = item.unidades?.nome || 'N/A'
@@ -929,9 +1039,6 @@ export default function Dashboard() {
     }
   }
 
-  // =============================================
-  // FUNÇÃO: Buscar evolução mensal
-  // =============================================
   const buscarEvolucaoMensal = async (tenantId, unidadeId, meses = 6) => {
     try {
       let query = supabase
@@ -946,10 +1053,8 @@ export default function Dashboard() {
       }
       
       const { data, error } = await query
-      
       if (error) throw error
       
-      // Agrupar por mês
       const mesesMap = new Map()
       const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
       
@@ -967,11 +1072,9 @@ export default function Dashboard() {
         }
       })
       
-      const resultado = Array.from(mesesMap.values())
+      return Array.from(mesesMap.values())
         .sort((a, b) => a.ordem - b.ordem)
         .slice(-meses)
-      
-      return resultado
     } catch (error) {
       console.error('Erro ao buscar evolução mensal:', error)
       return []
@@ -990,7 +1093,6 @@ export default function Dashboard() {
       const tenantId = tenantAtual.id
       const unidadeId = unidadeAtual?.id
 
-      // Buscar dados em paralelo
       const [
         statsData,
         conciliacoes,
@@ -1019,7 +1121,6 @@ export default function Dashboard() {
 
       if (statsData) setStats(statsData)
       
-      // Calcular QuickStats com dados reais
       const quickStatsCalculated = {
         glosas_abertas: (todasGlosas || []).length,
         pagamentos_pendentes: (conciliacoesPendentes || []).filter(c => c.status === 'pendente').length,
@@ -1058,45 +1159,100 @@ export default function Dashboard() {
     alert('Relatório exportado com sucesso!')
   }
 
-  const handleQuickStatClick = (type) => {
-    switch(type) {
-      case 'glosas':
-        setModalTitle(`Glosas em Aberto (${todasGlosasData.length})`)
-        setModalContent(
-          <div className="space-y-3">
-            {todasGlosasData.map((glosa) => (
-              <div key={glosa.id} className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="font-medium">{glosa.unidades?.nome || 'N/A'}</span>
-                    <span className="text-xs text-gray-400">•</span>
-                    <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
-                  </div>
-                  <p className="text-sm text-gray-600">{glosa.descricao || glosa.motivo}</p>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs text-gray-400">Cód: {glosa.codigo_glosa}</span>
-                  </div>
+const handleQuickStatClick = (type) => {
+  switch(type) {
+    case 'glosas':
+      setModalTitle(`Glosas em Aberto (${todasGlosasData.length})`)
+      setModalNavigateTo('/conciliacao')
+      setModalContent(
+        <div className="space-y-3">
+          {todasGlosasData.map((glosa) => (
+            <div 
+              key={glosa.id} 
+              className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
+              onClick={() => {
+                setModalOpen(false)
+                if (glosa.conciliacao_id) {
+                  navigate(`/conciliacao/glosas/${glosa.conciliacao_id}`)
+                }
+              }}
+            >
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="font-medium">{glosa.unidades?.nome || 'N/A'}</span>
+                  <span className="text-xs text-gray-400">•</span>
+                  <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
                 </div>
-                <div className="text-right">
-                  <p className="font-semibold text-red-600">
-                    R$ {glosa.valor?.toLocaleString('pt-BR')}
-                  </p>
+                <p className="text-sm text-gray-600">{glosa.descricao || glosa.motivo}</p>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-xs text-gray-400">Cód: {glosa.codigo_glosa}</span>
+                  {glosa.status === 'em_recurso' && (
+                    <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">Em Recurso</span>
+                  )}
                 </div>
               </div>
-            ))}
-            {todasGlosasData.length === 0 && (
-              <p className="text-center text-gray-500 py-8">Nenhuma glosa em aberto</p>
-            )}
-          </div>
-        )
-        break
-        
-      case 'pagamentos':
-        setModalTitle(`Pagamentos Pendentes (${conciliacoesPendentesData.length})`)
-        setModalContent(
-          <div className="space-y-3">
-            {conciliacoesPendentesData.map((conc) => (
-              <div key={conc.id} className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50">
+              <div className="text-right">
+                <p className="font-semibold text-red-600">
+                  R$ {glosa.valor?.toLocaleString('pt-BR')}
+                </p>
+                <p className="text-xs text-gray-400 mt-1">
+                  {new Date(glosa.created_at).toLocaleDateString('pt-BR')}
+                </p>
+              </div>
+            </div>
+          ))}
+          {todasGlosasData.length === 0 && (
+            <p className="text-center text-gray-500 py-8">Nenhuma glosa em aberto</p>
+          )}
+        </div>
+      )
+      break
+      
+    case 'pagamentos':
+      setModalTitle(`Pagamentos Pendentes (${conciliacoesPendentesData.length})`)
+      setModalNavigateTo('/conciliacao')
+      setModalContent(
+        <div className="space-y-3">
+          {conciliacoesPendentesData.map((conc) => {
+            // Calcular dias de atraso ou dias para vencer
+            const dataPrevisao = conc.data_pagamento ? new Date(conc.data_pagamento) : null
+            const hoje = new Date()
+            let statusPagamento = ''
+            let statusColor = ''
+            let diasInfo = ''
+            
+            if (dataPrevisao) {
+              const diffTime = dataPrevisao - hoje
+              const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+              
+              if (diffDays < 0) {
+                statusPagamento = `Atrasado há ${Math.abs(diffDays)} dias`
+                statusColor = 'text-red-600'
+              } else if (diffDays === 0) {
+                statusPagamento = 'Vence hoje!'
+                statusColor = 'text-orange-600 font-bold'
+              } else if (diffDays <= 5) {
+                statusPagamento = `Vence em ${diffDays} dias`
+                statusColor = 'text-orange-500'
+              } else {
+                statusPagamento = `Previsão: ${dataPrevisao.toLocaleDateString('pt-BR')}`
+                statusColor = 'text-gray-500'
+              }
+              diasInfo = `${diffDays > 0 ? `Faltam ${diffDays} dias` : `Atrasado ${Math.abs(diffDays)} dias`}`
+            } else {
+              statusPagamento = 'Sem previsão'
+              statusColor = 'text-gray-400'
+            }
+            
+            return (
+              <div 
+                key={conc.id} 
+                className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
+                onClick={() => {
+                  setModalOpen(false)
+                  navigate(`/conciliacao/detalhes/${conc.id}`)
+                }}
+              >
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="font-medium">{conc.unidades?.nome || 'N/A'}</span>
@@ -1105,6 +1261,12 @@ export default function Dashboard() {
                   </div>
                   <p className="text-xs text-gray-500">Lote: {conc.numero_lote || 'Não informado'}</p>
                   <p className="text-xs text-gray-500">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
+                  {conc.data_pagamento && (
+                    <p className={`text-xs font-medium ${statusColor} mt-1 flex items-center gap-1`}>
+                      <Calendar className="w-3 h-3" />
+                      {statusPagamento}
+                    </p>
+                  )}
                 </div>
                 <div className="text-right">
                   <p className="font-semibold text-orange-600">
@@ -1115,26 +1277,53 @@ export default function Dashboard() {
                   }`}>
                     {conc.status === 'pendente' ? 'Aguardando' : 'Em processamento'}
                   </span>
+                  {conc.data_pagamento && (
+                    <p className="text-xs text-gray-400 mt-1">
+                      Prev: {new Date(conc.data_pagamento).toLocaleDateString('pt-BR')}
+                    </p>
+                  )}
                 </div>
               </div>
-            ))}
-            {conciliacoesPendentesData.length === 0 && (
-              <p className="text-center text-gray-500 py-8">Nenhum pagamento pendente</p>
-            )}
-          </div>
-        )
-        break
-        
-      case 'recursos':
-        setModalTitle(`Recursos em Aberto (${recursosData.length})`)
-        setModalContent(
-          <div className="space-y-3">
-            {recursosData.map((recurso) => (
-              <div key={recurso.id} className="p-3 border rounded-lg hover:bg-gray-50">
+            )
+          })}
+          {conciliacoesPendentesData.length === 0 && (
+            <p className="text-center text-gray-500 py-8">Nenhum pagamento pendente</p>
+          )}
+        </div>
+      )
+      break
+      
+    case 'recursos':
+      setModalTitle(`Recursos em Aberto (${recursosData.length})`)
+      setModalNavigateTo('/conciliacao')
+      setModalContent(
+        <div className="space-y-3">
+          {recursosData.map((recurso) => {
+            // Calcular dias desde abertura
+            const dataAbertura = recurso.created_at ? new Date(recurso.created_at) : null
+            let diasAberto = ''
+            if (dataAbertura) {
+              const diffTime = new Date() - dataAbertura
+              const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+              diasAberto = `Aberto há ${diffDays} dias`
+            }
+            
+            return (
+              <div 
+                key={recurso.id} 
+                className="p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
+                onClick={() => {
+                  setModalOpen(false)
+                  if (recurso.conciliacao_id) {
+                    navigate(`/conciliacao/recursos/${recurso.conciliacao_id}`)
+                  }
+                }}
+              >
                 <div className="flex items-start justify-between mb-2">
                   <div>
                     <p className="font-medium">{recurso.unidades?.nome || 'N/A'}</p>
                     <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
+                    {diasAberto && <p className="text-xs text-gray-400 mt-1">📅 {diasAberto}</p>}
                   </div>
                   <span className={`text-xs px-2 py-0.5 rounded-full ${
                     recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 'bg-blue-100 text-blue-700'
@@ -1143,7 +1332,7 @@ export default function Dashboard() {
                   </span>
                 </div>
                 <div className="bg-gray-50 p-2 rounded text-sm mb-2">
-                  <p className="text-gray-600">{recurso.justificativa || 'Sem justificativa'}</p>
+                  <p className="text-gray-600 line-clamp-2">{recurso.justificativa || 'Sem justificativa'}</p>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-gray-600">
@@ -1154,25 +1343,38 @@ export default function Dashboard() {
                   </p>
                 </div>
               </div>
-            ))}
-            {recursosData.length === 0 && (
-              <p className="text-center text-gray-500 py-8">Nenhum recurso em aberto</p>
-            )}
-          </div>
-        )
-        break
-        
-      case 'notas':
-        setModalTitle(`Notas Fiscais Pendentes (${conciliacoesSemNotaData.length})`)
-        setModalContent(
-          <div className="space-y-3">
-            {conciliacoesSemNotaData.map((conc) => (
+            )
+          })}
+          {recursosData.length === 0 && (
+            <p className="text-center text-gray-500 py-8">Nenhum recurso em aberto</p>
+          )}
+        </div>
+      )
+      break
+      
+    case 'notas':
+      setModalTitle(`Notas Fiscais Pendentes (${conciliacoesSemNotaData.length})`)
+      setModalNavigateTo('/conciliacao')
+      setModalContent(
+        <div className="space-y-3">
+          {conciliacoesSemNotaData.map((conc) => {
+            // Calcular dias desde processamento
+            const dataProcessamento = conc.data_processamento ? new Date(conc.data_processamento) : null
+            let diasProcessado = ''
+            if (dataProcessamento) {
+              const diffTime = new Date() - dataProcessamento
+              const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+              diasProcessado = `Processado há ${diffDays} dias`
+            }
+            
+            return (
               <div key={conc.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50">
                 <div>
                   <p className="font-medium">{conc.unidades?.nome || 'N/A'}</p>
                   <p className="text-sm text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
                   <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
                   <p className="text-xs text-gray-400">Lote: {conc.numero_lote || 'N/A'}</p>
+                  {diasProcessado && <p className="text-xs text-orange-500 mt-1">⚠️ {diasProcessado}</p>}
                 </div>
                 <div className="text-right">
                   <p className="font-semibold text-gray-700 mb-2">
@@ -1185,29 +1387,42 @@ export default function Dashboard() {
                     }}
                     className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700"
                   >
-                    Emitir Nota
+                    Adicionar Nota Fiscal
                   </button>
                 </div>
               </div>
-            ))}
-            {conciliacoesSemNotaData.length === 0 && (
-              <p className="text-center text-gray-500 py-8">Nenhuma nota fiscal pendente</p>
-            )}
-          </div>
-        )
-        break
-        
-      case 'protocolos':
-        setModalTitle(`Registros sem Protocolo (${conciliacoesSemProtocoloData.length})`)
-        setModalContent(
-          <div className="space-y-3">
-            {conciliacoesSemProtocoloData.map((conc) => (
+            )
+          })}
+          {conciliacoesSemNotaData.length === 0 && (
+            <p className="text-center text-gray-500 py-8">Nenhuma nota fiscal pendente</p>
+          )}
+        </div>
+      )
+      break
+      
+    case 'protocolos':
+      setModalTitle(`Registros sem Protocolo (${conciliacoesSemProtocoloData.length})`)
+      setModalNavigateTo('/conciliacao')
+      setModalContent(
+        <div className="space-y-3">
+          {conciliacoesSemProtocoloData.map((conc) => {
+            // Calcular dias desde criação
+            const dataCriacao = conc.created_at ? new Date(conc.created_at) : null
+            let diasCriado = ''
+            if (dataCriacao) {
+              const diffTime = new Date() - dataCriacao
+              const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+              diasCriado = `Criado há ${diffDays} dias`
+            }
+            
+            return (
               <div key={conc.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50">
                 <div>
                   <p className="font-medium">{conc.unidades?.nome || 'N/A'}</p>
                   <p className="text-sm text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
                   <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
                   <p className="text-xs text-gray-400">Lote: {conc.numero_lote || 'N/A'}</p>
+                  {diasCriado && <p className="text-xs text-orange-500 mt-1">⚠️ {diasCriado}</p>}
                 </div>
                 <div className="text-right">
                   <p className="font-semibold text-gray-700 mb-2">
@@ -1224,17 +1439,18 @@ export default function Dashboard() {
                   </button>
                 </div>
               </div>
-            ))}
-            {conciliacoesSemProtocoloData.length === 0 && (
-              <p className="text-center text-gray-500 py-8">Nenhum registro sem protocolo</p>
-            )}
-          </div>
-        )
-        break
-    }
-    
-    setModalOpen(true)
+            )
+          })}
+          {conciliacoesSemProtocoloData.length === 0 && (
+            <p className="text-center text-gray-500 py-8">Nenhum registro sem protocolo</p>
+          )}
+        </div>
+      )
+      break
   }
+  
+  setModalOpen(true)
+}
 
   if (loading) {
     return (
@@ -1558,7 +1774,14 @@ export default function Dashboard() {
             </button>
           </div>
           {glosasRecentes.length > 0 ? (
-            <GlosasRecentes data={glosasRecentes.slice(0, 5)} />
+            <GlosasRecentes 
+              data={glosasRecentes.slice(0, 5)} 
+              onViewGlosa={(glosa) => {
+                if (glosa.conciliacao_id) {
+                  navigate(`/conciliacao/glosas/${glosa.conciliacao_id}`)
+                }
+              }}
+            />
           ) : (
             <p className="text-gray-500 text-center py-8">Nenhuma glosa encontrada</p>
           )}
@@ -1570,6 +1793,7 @@ export default function Dashboard() {
         isOpen={modalConciliacaoOpen}
         onClose={() => setModalConciliacaoOpen(false)}
         conciliacao={conciliacaoSelecionada}
+        onNavigate={handleNavigate}
       />
 
       {/* Modal de Detalhes (Quick Stats) */}
@@ -1577,6 +1801,7 @@ export default function Dashboard() {
         isOpen={modalOpen} 
         onClose={() => setModalOpen(false)} 
         title={modalTitle}
+        onNavigate={modalNavigateTo ? () => handleNavigate(modalNavigateTo) : null}
       >
         {modalContent}
       </ModalDetalhes>
