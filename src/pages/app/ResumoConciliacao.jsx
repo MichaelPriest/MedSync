@@ -5,7 +5,7 @@ import {
   ChevronLeft, FileText, DollarSign, AlertCircle, 
   TrendingUp, CheckCircle, PieChart, Download, Calendar,
   Building2, CreditCard, Hash, Clock, FileCode, Receipt,
-  BarChart3, TrendingDown, Wallet, Package, HelpCircle
+  BarChart3, TrendingDown, Wallet, Package, HelpCircle, Printer
 } from 'lucide-react'
 
 // =============================================
@@ -33,15 +33,301 @@ const Tooltip = ({ children, content }) => {
   )
 }
 
+// =============================================
+// COMPONENTE: EspelhoConta
+// =============================================
+const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
+  const handlePrint = () => {
+    window.print()
+  }
+
+  return (
+    <div className="espelho-conta p-8 max-w-5xl mx-auto bg-white" style={{ width: '210mm' }}>
+      {/* Cabeçalho */}
+      <div className="text-center mb-6 pb-4 border-b-2 border-gray-300">
+        <h1 className="text-2xl font-bold text-gray-900">ESPELHO DA CONTA - CONCILIAÇÃO HOSPITALAR</h1>
+        <p className="text-sm text-gray-600 mt-1">MedSync Tecnologia em Saúde Ltda</p>
+        <p className="text-xs text-gray-500">CNPJ: 54.321.098/0001-77</p>
+      </div>
+
+      {/* Informações da Conciliação */}
+      <div className="mb-6">
+        <h2 className="text-lg font-semibold bg-gray-100 p-2 mb-3">DADOS DA CONCILIAÇÃO</h2>
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <div className="flex">
+            <span className="w-32 font-medium">Nº Lote/Pré-Nota:</span>
+            <span>{conciliacao?.numero_lote || 'N/A'}</span>
+          </div>
+          <div className="flex">
+            <span className="w-32 font-medium">Protocolo:</span>
+            <span>{conciliacao?.protocolo || 'N/A'}</span>
+          </div>
+          <div className="flex">
+            <span className="w-32 font-medium">Unidade:</span>
+            <span>{conciliacao?.unidades?.nome || 'N/A'}</span>
+          </div>
+          <div className="flex">
+            <span className="w-32 font-medium">Convênio:</span>
+            <span>{conciliacao?.convenios?.nome || 'N/A'}</span>
+          </div>
+          <div className="flex">
+            <span className="w-32 font-medium">Competência:</span>
+            <span>{conciliacao?.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</span>
+          </div>
+          <div className="flex">
+            <span className="w-32 font-medium">Data Apresentação:</span>
+            <span>{conciliacao?.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}</span>
+          </div>
+          <div className="flex">
+            <span className="w-32 font-medium">Data Pagamento:</span>
+            <span>{conciliacao?.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}</span>
+          </div>
+          <div className="flex">
+            <span className="w-32 font-medium">Status:</span>
+            <span className="capitalize">{conciliacao?.status || 'Pendente'}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Resumo Financeiro */}
+      <div className="mb-6">
+        <h2 className="text-lg font-semibold bg-gray-100 p-2 mb-3">RESUMO FINANCEIRO</h2>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="text-center p-3 bg-blue-50 rounded">
+            <p className="text-xs text-gray-500">Valor Cobrado</p>
+            <p className="text-xl font-bold text-blue-600">R$ {(conciliacao?.valor_cobrado || 0).toLocaleString('pt-BR')}</p>
+          </div>
+          <div className="text-center p-3 bg-green-50 rounded">
+            <p className="text-xs text-gray-500">Valor Pago</p>
+            <p className="text-xl font-bold text-green-600">R$ {(conciliacao?.valor_pago || 0).toLocaleString('pt-BR')}</p>
+          </div>
+          <div className="text-center p-3 bg-red-50 rounded">
+            <p className="text-xs text-gray-500">Valor Glosa</p>
+            <p className="text-xl font-bold text-red-600">R$ {(conciliacao?.valor_glosa || 0).toLocaleString('pt-BR')}</p>
+          </div>
+          <div className="text-center p-3 bg-purple-50 rounded">
+            <p className="text-xs text-gray-500">Valor Recurso</p>
+            <p className="text-xl font-bold text-purple-600">R$ {(conciliacao?.valor_recurso || 0).toLocaleString('pt-BR')}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Guias TISS */}
+      <div className="mb-6">
+        <h2 className="text-lg font-semibold bg-gray-100 p-2 mb-3">GUIAS TISS ({guias.length})</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm border-collapse">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="border p-2 text-left">Guia</th>
+                <th className="border p-2 text-left">Senha</th>
+                <th className="border p-2 text-left">Carteira</th>
+                <th className="border p-2 text-right">Valor Informado</th>
+                <th className="border p-2 text-right">Valor Pago</th>
+                <th className="border p-2 text-right">Valor Glosa</th>
+                <th className="border p-2 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {guias.map((guia, idx) => (
+                <tr key={guia.id} className="hover:bg-gray-50">
+                  <td className="border p-2 font-mono text-xs">{guia.numero_guia_prestador || guia.numero_guia_operadora}</td>
+                  <td className="border p-2">{guia.senha || '-'}</td>
+                  <td className="border p-2">{guia.numero_carteira || '-'}</td>
+                  <td className="border p-2 text-right">R$ {(guia.valor_informado_guia || 0).toLocaleString('pt-BR')}</td>
+                  <td className="border p-2 text-right text-green-600">R$ {(guia.valor_pago_guia || 0).toLocaleString('pt-BR')}</td>
+                  <td className="border p-2 text-right text-red-600">R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR')}</td>
+                  <td className="border p-2 text-center">
+                    <span className={`px-2 py-0.5 rounded-full text-xs ${
+                      guia.valor_pago_guia > 0 ? 'bg-green-100 text-green-700' :
+                      guia.valor_glosa_guia > 0 ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'
+                    }`}>
+                      {guia.valor_pago_guia > 0 ? 'Paga' : guia.valor_glosa_guia > 0 ? 'Com Glosa' : 'Pendente'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="bg-gray-50 font-bold">
+              <tr>
+                <td colSpan="3" className="border p-2 text-right">TOTAIS:</td>
+                <td className="border p-2 text-right">R$ {guias.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0).toLocaleString('pt-BR')}</td>
+                <td className="border p-2 text-right text-green-600">R$ {guias.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0).toLocaleString('pt-BR')}</td>
+                <td className="border p-2 text-right text-red-600">R$ {guias.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0).toLocaleString('pt-BR')}</td>
+                <td className="border p-2"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      {/* Glosas Detalhadas */}
+      {glosas.length > 0 && (
+        <div className="mb-6">
+          <h2 className="text-lg font-semibold bg-gray-100 p-2 mb-3">GLOSAS DETALHADAS ({glosas.length})</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm border-collapse">
+              <thead className="bg-red-50">
+                <tr>
+                  <th className="border p-2 text-left">Código</th>
+                  <th className="border p-2 text-left">Descrição</th>
+                  <th className="border p-2 text-left">Motivo</th>
+                  <th className="border p-2 text-right">Valor</th>
+                  <th className="border p-2 text-center">Status</th>
+                  <th className="border p-2 text-center">Recurso</th>
+                </tr>
+              </thead>
+              <tbody>
+                {glosas.map((glosa, idx) => (
+                  <tr key={glosa.id} className="hover:bg-gray-50">
+                    <td className="border p-2 font-mono">{glosa.codigo_glosa || 'N/A'}</td>
+                    <td className="border p-2">{glosa.descricao || '-'}</td>
+                    <td className="border p-2">{glosa.motivo || '-'}</td>
+                    <td className="border p-2 text-right text-red-600">R$ {(glosa.valor || 0).toLocaleString('pt-BR')}</td>
+                    <td className="border p-2 text-center">
+                      <span className={`px-2 py-0.5 rounded-full text-xs ${
+                        glosa.status === 'deferida' ? 'bg-green-100 text-green-700' :
+                        glosa.status === 'em_recurso' ? 'bg-blue-100 text-blue-700' : 'bg-yellow-100 text-yellow-700'
+                      }`}>
+                        {glosa.status === 'deferida' ? 'Aceita' : glosa.status === 'em_recurso' ? 'Em Recurso' : 'Pendente'}
+                      </span>
+                    </td>
+                    <td className="border p-2 text-center">
+                      {glosa.status === 'em_recurso' || glosa.possui_recurso ? (
+                        <span className="text-blue-600 text-xs">✓ Recurso</span>
+                      ) : glosa.status === 'deferida' ? (
+                        <span className="text-green-600 text-xs">Glosa Aceita</span>
+                      ) : (
+                        <span className="text-orange-600 text-xs">Aguardando</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="bg-red-50 font-bold">
+                <tr>
+                  <td colSpan="3" className="border p-2 text-right">TOTAL GLOSAS:</td>
+                  <td className="border p-2 text-right text-red-600">R$ {glosas.reduce((sum, g) => sum + (g.valor || 0), 0).toLocaleString('pt-BR')}</td>
+                  <td colSpan="2" className="border p-2"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Recursos */}
+      {recursos.length > 0 && (
+        <div className="mb-6">
+          <h2 className="text-lg font-semibold bg-gray-100 p-2 mb-3">RECURSOS ({recursos.length})</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm border-collapse">
+              <thead className="bg-purple-50">
+                <tr>
+                  <th className="border p-2 text-left">Protocolo</th>
+                  <th className="border p-2 text-left">Justificativa</th>
+                  <th className="border p-2 text-right">Valor Solicitado</th>
+                  <th className="border p-2 text-right">Valor Deferido</th>
+                  <th className="border p-2 text-center">Status</th>
+                  <th className="border p-2 text-center">Data Resposta</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recursos.map((recurso, idx) => (
+                  <tr key={recurso.id} className="hover:bg-gray-50">
+                    <td className="border p-2 font-mono">{recurso.numero_protocolo || 'N/A'}</td>
+                    <td className="border p-2">{recurso.justificativa || '-'}</td>
+                    <td className="border p-2 text-right">R$ {(recurso.valor_solicitado || 0).toLocaleString('pt-BR')}</td>
+                    <td className="border p-2 text-right text-green-600">R$ {(recurso.valor_deferido || 0).toLocaleString('pt-BR')}</td>
+                    <td className="border p-2 text-center">
+                      <span className={`px-2 py-0.5 rounded-full text-xs ${
+                        recurso.status === 'deferido' ? 'bg-green-100 text-green-700' :
+                        recurso.status === 'indeferido' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'
+                      }`}>
+                        {recurso.status === 'deferido' ? 'Deferido' : recurso.status === 'indeferido' ? 'Indeferido' : 'Em Análise'}
+                      </span>
+                    </td>
+                    <td className="border p-2 text-center">{recurso.data_resposta ? new Date(recurso.data_resposta).toLocaleDateString('pt-BR') : '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Observações */}
+      {conciliacao?.observacoes && (
+        <div className="mb-6">
+          <h2 className="text-lg font-semibold bg-gray-100 p-2 mb-3">OBSERVAÇÕES</h2>
+          <div className="p-3 bg-gray-50 rounded border">
+            <p className="text-sm whitespace-pre-wrap">{conciliacao.observacoes}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Rodapé */}
+      <div className="mt-8 pt-4 border-t text-center text-xs text-gray-500">
+        <p>Documento gerado por MedSync - Sistema de Conciliação Hospitalar</p>
+        <p>Data de emissão: {new Date().toLocaleDateString('pt-BR')} às {new Date().toLocaleTimeString('pt-BR')}</p>
+      </div>
+
+      {/* Botões de ação */}
+      <div className="print:hide fixed bottom-4 right-4 flex gap-2">
+        <button
+          onClick={handlePrint}
+          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
+        >
+          <Printer className="w-4 h-4" /> Imprimir
+        </button>
+        <button
+          onClick={onClose}
+          className="px-4 py-2 border rounded-lg hover:bg-gray-50"
+        >
+          Fechar
+        </button>
+      </div>
+
+      <style jsx>{`
+        @media print {
+          .print\\:hide {
+            display: none !important;
+          }
+          body {
+            margin: 0;
+            padding: 0;
+          }
+          .espelho-conta {
+            margin: 0;
+            padding: 0.5cm;
+          }
+          table {
+            page-break-inside: avoid;
+          }
+          tr {
+            page-break-inside: avoid;
+          }
+        }
+      `}</style>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE PRINCIPAL
+// =============================================
 export default function ResumoConciliacao() {
   const { id } = useParams()
   const [loading, setLoading] = useState(true)
   const [conciliacao, setConciliacao] = useState(null)
-  const [guiasDetalhes, setGuiasDetalhes] = useState([])
+  const [guias, setGuias] = useState([])
+  const [glosas, setGlosas] = useState([])
+  const [recursos, setRecursos] = useState([])
+  const [showEspelho, setShowEspelho] = useState(false)
   const [stats, setStats] = useState({
-    glosas: { count: 0, valor: 0, pendentes: 0, deferidas: 0, emRecurso: 0 },
+    glosas: { count: 0, valor: 0, pendentes: 0, deferidas: 0, emRecurso: 0, aceitas: 0, parciais: 0 },
     recursos: { count: 0, valor: 0, abertos: 0, deferidos: 0, indeferidos: 0 },
-    guias: { count: 0, comGlosa: 0, conciliadas: 0, pendentes: 0, valorTotal: 0 }
+    guias: { count: 0, comGlosa: 0, conciliadas: 0, pendentes: 0, pagas: 0, valorTotal: 0, valorPago: 0 }
   })
 
   useEffect(() => {
@@ -52,58 +338,60 @@ export default function ResumoConciliacao() {
     setLoading(true)
     try {
       // Conciliação
-      const { data: conc, error: concError } = await supabase
+      const { data: conc } = await supabase
         .from('conciliacoes')
         .select('*, unidades(nome), convenios(nome)')
         .eq('id', id)
         .single()
-      
-      if (concError) throw concError
       setConciliacao(conc)
 
-      // Guias TISS com valores reais
-      const { data: guias, error: guiasError } = await supabase
+      // Guias
+      const { data: guiasData } = await supabase
         .from('guias_tiss')
         .select('*')
         .eq('conciliacao_id', id)
-      
-      if (guiasError) throw guiasError
-      
-      const guiasList = guias || []
-      setGuiasDetalhes(guiasList)
-      
-      const guiasComGlosa = guiasList.filter(g => (g.valor_glosa_guia || 0) > 0).length
-      const guiasConciliadas = guiasList.filter(g => g.status_conciliacao === 'conciliada' || (g.valor_pago_guia || 0) > 0).length
-      const guiasPendentes = guiasList.filter(g => (!g.status_conciliacao || g.status_conciliacao === 'pendente') && (g.valor_glosa_guia || 0) === 0 && (!g.valor_pago_guia || g.valor_pago_guia === 0)).length
-      const valorTotalGuias = guiasList.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
+      setGuias(guiasData || [])
 
       // Glosas
-      const { data: glosas, error: glosasError } = await supabase
+      const { data: glosasData } = await supabase
         .from('glosas')
         .select('*')
         .eq('conciliacao_id', id)
-      
-      if (glosasError) throw glosasError
-      
-      const glosasList = glosas || []
+      setGlosas(glosasData || [])
+
+      // Recursos
+      const { data: recursosData } = await supabase
+        .from('recursos')
+        .select('*')
+        .eq('conciliacao_id', id)
+      setRecursos(recursosData || [])
+
+      // Estatísticas
+      const guiasList = guiasData || []
+      const glosasList = glosasData || []
+      const recursosList = recursosData || []
+
+      // Glosas
       const glosasValor = glosasList.reduce((sum, g) => sum + (g.valor || 0), 0)
       const glosasPendentes = glosasList.filter(g => g.status === 'pendente').length
       const glosasDeferidas = glosasList.filter(g => g.status === 'deferida').length
       const glosasEmRecurso = glosasList.filter(g => g.status === 'em_recurso').length
-      
+      const glosasAceitas = glosasList.filter(g => g.status === 'deferida' || g.status === 'aceita').length
+      const glosasParciais = glosasList.filter(g => g.status === 'parcial' || (g.valor > 0 && g.status !== 'deferida')).length
+
       // Recursos
-      const { data: recursos, error: recursosError } = await supabase
-        .from('recursos')
-        .select('*')
-        .eq('conciliacao_id', id)
-      
-      if (recursosError) throw recursosError
-      
-      const recursosList = recursos || []
       const recursosValor = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
       const recursosAbertos = recursosList.filter(r => r.status === 'aberto').length
       const recursosDeferidos = recursosList.filter(r => r.status === 'deferido').length
       const recursosIndeferidos = recursosList.filter(r => r.status === 'indeferido').length
+
+      // Guias
+      const guiasComGlosa = guiasList.filter(g => g.valor_glosa_guia > 0).length
+      const guiasConciliadas = guiasList.filter(g => g.status_conciliacao === 'conciliada' || g.valor_pago_guia > 0).length
+      const guiasPendentes = guiasList.filter(g => (g.status_conciliacao === 'pendente' || !g.status_conciliacao) && (g.valor_glosa_guia === 0 || !g.valor_glosa_guia) && (!g.valor_pago_guia || g.valor_pago_guia === 0)).length
+      const guiasPagas = guiasList.filter(g => g.valor_pago_guia > 0).length
+      const valorTotalGuias = guiasList.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
+      const valorPagoGuias = guiasList.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
 
       setStats({
         glosas: { 
@@ -111,7 +399,9 @@ export default function ResumoConciliacao() {
           valor: glosasValor,
           pendentes: glosasPendentes,
           deferidas: glosasDeferidas,
-          emRecurso: glosasEmRecurso
+          emRecurso: glosasEmRecurso,
+          aceitas: glosasAceitas,
+          parciais: glosasParciais
         },
         recursos: { 
           count: recursosList.length, 
@@ -125,7 +415,9 @@ export default function ResumoConciliacao() {
           comGlosa: guiasComGlosa,
           conciliadas: guiasConciliadas,
           pendentes: guiasPendentes,
-          valorTotal: valorTotalGuias
+          pagas: guiasPagas,
+          valorTotal: valorTotalGuias,
+          valorPago: valorPagoGuias
         }
       })
     } catch (error) {
@@ -178,14 +470,14 @@ export default function ResumoConciliacao() {
     ? ((conciliacao?.valor_recurso || 0) / conciliacao.valor_glosa * 100).toFixed(2)
     : 0
   const taxaRecuperacao = conciliacao?.valor_glosa > 0
-    ? ((conciliacao?.valor_recurso || 0) / conciliacao.valor_glosa * 100).toFixed(2)
+    ? ((stats.glosas.deferidas > 0 ? (stats.glosas.aceitas / stats.glosas.count * 100) : 0)).toFixed(2)
     : 0
 
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
       <div className="bg-white border-b px-4 py-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
             <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
               <ChevronLeft className="w-5 h-5 text-gray-600" />
@@ -200,12 +492,20 @@ export default function ResumoConciliacao() {
               </p>
             </div>
           </div>
-          <button
-            onClick={handleExportar}
-            className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5"
-          >
-            <Download className="w-4 h-4" /> Exportar
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowEspelho(true)}
+              className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5"
+            >
+              <Printer className="w-4 h-4" /> Imprimir Espelho
+            </button>
+            <button
+              onClick={handleExportar}
+              className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5"
+            >
+              <Download className="w-4 h-4" /> Exportar
+            </button>
+          </div>
         </div>
       </div>
 
@@ -297,12 +597,19 @@ export default function ResumoConciliacao() {
                   <span className="font-medium text-yellow-600">{stats.glosas.pendentes}</span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b text-sm">
-                  <span className="text-gray-600">Deferidas</span>
-                  <span className="font-medium text-green-600">{stats.glosas.deferidas}</span>
-                </div>
-                <div className="flex justify-between py-1.5 text-sm">
                   <span className="text-gray-600">Em Recurso</span>
                   <span className="font-medium text-blue-600">{stats.glosas.emRecurso}</span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b text-sm">
+                  <span className="text-gray-600">Glosas Aceitas</span>
+                  <span className="font-medium text-green-600">{stats.glosas.aceitas}</span>
+                </div>
+                <div className="flex justify-between py-1.5 text-sm">
+                  <span className="text-gray-600">Glosas Parciais</span>
+                  <span className="font-medium text-orange-600">{stats.glosas.parciais}</span>
+                  <Tooltip content="Glosas que podem ser contestadas via recurso">
+                    <HelpCircle className="w-3 h-3 text-gray-400 ml-1" />
+                  </Tooltip>
                 </div>
               </div>
             </div>
@@ -349,8 +656,8 @@ export default function ResumoConciliacao() {
                   <span className="font-medium text-red-600">{stats.guias.comGlosa}</span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b text-sm">
-                  <span className="text-gray-600">Conciliadas</span>
-                  <span className="font-medium text-green-600">{stats.guias.conciliadas}</span>
+                  <span className="text-gray-600">Pagas</span>
+                  <span className="font-medium text-green-600">{stats.guias.pagas}</span>
                 </div>
                 <div className="flex justify-between py-1.5 text-sm">
                   <span className="text-gray-600">Pendentes</span>
@@ -359,6 +666,10 @@ export default function ResumoConciliacao() {
                 <div className="flex justify-between pt-2 border-t text-sm">
                   <span className="text-gray-600">Valor total das guias</span>
                   <span className="font-medium text-blue-600">R$ {stats.guias.valorTotal.toLocaleString('pt-BR')}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Valor pago</span>
+                  <span className="font-medium text-green-600">R$ {stats.guias.valorPago.toLocaleString('pt-BR')}</span>
                 </div>
               </div>
             </div>
@@ -473,7 +784,6 @@ export default function ResumoConciliacao() {
 
           {/* Resumo Financeiro Detalhado */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
-            {/* Resumo de Valores */}
             <div className="bg-white rounded-lg border p-4">
               <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2 text-sm">
                 <DollarSign className="w-4 h-4 text-blue-600" />
@@ -503,7 +813,6 @@ export default function ResumoConciliacao() {
               </div>
             </div>
 
-            {/* Taxas e Indicadores */}
             <div className="bg-white rounded-lg border p-4">
               <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2 text-sm">
                 <TrendingUp className="w-4 h-4 text-purple-600" />
@@ -568,6 +877,19 @@ export default function ResumoConciliacao() {
           )}
         </div>
       </div>
+
+      {/* Modal do Espelho da Conta */}
+      {showEspelho && (
+        <div className="fixed inset-0 bg-black/50 z-50 overflow-y-auto">
+          <EspelhoConta
+            conciliacao={conciliacao}
+            guias={guias}
+            glosas={glosas}
+            recursos={recursos}
+            onClose={() => setShowEspelho(false)}
+          />
+        </div>
+      )}
     </div>
   )
 }
