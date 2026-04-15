@@ -24,187 +24,6 @@ import {
 } from 'lucide-react'
 
 // =============================================
-// CONSTANTES E CONFIGURAÇÕES
-// =============================================
-
-// Cache para operadoras (carregado uma única vez)
-let operadorasCache = null
-let carregandoOperadoras = false
-let promessaCarregamento = null
-
-// =============================================
-// FUNÇÕES DE LEITURA DO CSV LOCAL
-// =============================================
-
-/**
- * Carrega o arquivo CSV de operadoras da ANS
- * Utiliza cache para evitar múltiplas leituras
- */
-const carregarOperadorasANS = async () => {
-  // Se já temos cache, retorna imediatamente
-  if (operadorasCache) {
-    console.log('✅ Usando cache de operadoras ANS', operadorasCache.length, 'operadoras')
-    return operadorasCache
-  }
-  
-  // Se já está carregando, aguarda a mesma promise
-  if (carregandoOperadoras && promessaCarregamento) {
-    console.log('⏳ Aguardando carregamento em andamento...')
-    return promessaCarregamento
-  }
-  
-  carregandoOperadoras = true
-  
-  promessaCarregamento = (async () => {
-    try {
-      console.log('📥 Carregando arquivo CSV de operadoras ANS...')
-      
-      // Caminho relativo para o arquivo CSV
-      // Como o arquivo está em src/data/, no build ele vai para a pasta raiz
-      const response = await fetch('/data/operadoras_ans.csv')
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-      }
-      
-      const csvText = await response.text()
-      console.log('📄 CSV carregado, tamanho:', csvText.length, 'bytes')
-      
-      // Parse do CSV
-      const linhas = csvText.split('\n').filter(linha => linha.trim())
-      if (linhas.length === 0) {
-        throw new Error('Arquivo CSV vazio')
-      }
-      
-      // Cabeçalho
-      const cabecalho = linhas[0].split(';').map(h => 
-        h.replace(/^"|"$/g, '').trim().toLowerCase()
-      )
-      
-      console.log('📋 Cabeçalho encontrado:', cabecalho)
-      
-      // Encontrar índices das colunas importantes
-      const idxRegistro = cabecalho.findIndex(c => 
-        c.includes('registro_ans') || c === 'registro_ans' || c === 'registro'
-      )
-      const idxRazaoSocial = cabecalho.findIndex(c => 
-        c.includes('razao_social') || c === 'razao_social' || c === 'razaosocial'
-      )
-      const idxNomeFantasia = cabecalho.findIndex(c => 
-        c.includes('nome_fantasia') || c === 'nome_fantasia' || c === 'fantasia'
-      )
-      const idxCNPJ = cabecalho.findIndex(c => 
-        c.includes('cnpj')
-      )
-      const idxModalidade = cabecalho.findIndex(c => 
-        c.includes('modalidade')
-      )
-      const idxUF = cabecalho.findIndex(c => 
-        c === 'uf'
-      )
-      const idxSituacao = cabecalho.findIndex(c => 
-        c.includes('situacao') || c === 'situacao'
-      )
-      
-      const operadoras = []
-      
-      for (let i = 1; i < linhas.length; i++) {
-        const linha = linhas[i]
-        if (!linha.trim()) continue
-        
-        // Parse CSV respeitando aspas
-        const colunas = []
-        let dentroAspas = false
-        let valorAtual = ''
-        
-        for (let j = 0; j < linha.length; j++) {
-          const char = linha[j]
-          
-          if (char === '"') {
-            dentroAspas = !dentroAspas
-          } else if (char === ';' && !dentroAspas) {
-            colunas.push(valorAtual)
-            valorAtual = ''
-          } else {
-            valorAtual += char
-          }
-        }
-        colunas.push(valorAtual)
-        
-        // Limpar aspas extras
-        const colunasLimpas = colunas.map(c => c.replace(/^"|"$/g, '').trim())
-        
-        const registroANS = colunasLimpas[idxRegistro] || ''
-        const razaoSocial = colunasLimpas[idxRazaoSocial] || ''
-        const nomeFantasia = colunasLimpas[idxNomeFantasia] || ''
-        const cnpj = colunasLimpas[idxCNPJ] || ''
-        const modalidade = colunasLimpas[idxModalidade] || ''
-        const uf = colunasLimpas[idxUF] || ''
-        const situacao = colunasLimpas[idxSituacao] || ''
-        
-        // Apenas operadoras ativas e com registro ANS
-        if (situacao && situacao.toUpperCase() === 'ATIVA' && registroANS) {
-          operadoras.push({
-            registro_ans: registroANS,
-            razao_social: razaoSocial,
-            nome_fantasia: nomeFantasia || razaoSocial,
-            cnpj: cnpj.replace(/[^0-9]/g, ''),
-            modalidade,
-            uf,
-            situacao
-          })
-        }
-      }
-      
-      console.log(`✅ ${operadoras.length} operadoras ativas carregadas`)
-      
-      operadorasCache = operadoras
-      carregandoOperadoras = false
-      
-      return operadoras
-    } catch (error) {
-      console.error('❌ Erro ao carregar operadoras ANS:', error)
-      carregandoOperadoras = false
-      throw new Error(`Não foi possível carregar a base de operadoras: ${error.message}`)
-    }
-  })()
-  
-  return promessaCarregamento
-}
-
-/**
- * Busca operadora pelo registro ANS
- */
-const buscarOperadoraPorRegistroANS = async (registroANS) => {
-  if (!registroANS) return null
-  
-  try {
-    const operadoras = await carregarOperadorasANS()
-    return operadoras.find(op => op.registro_ans === registroANS) || null
-  } catch (error) {
-    console.error('Erro ao buscar operadora por registro:', error)
-    throw error
-  }
-}
-
-/**
- * Busca operadora pelo CNPJ
- */
-const buscarOperadoraPorCNPJ = async (cnpj) => {
-  if (!cnpj) return null
-  
-  const cnpjLimpo = cnpj.replace(/[^0-9]/g, '')
-  
-  try {
-    const operadoras = await carregarOperadorasANS()
-    return operadoras.find(op => op.cnpj === cnpjLimpo) || null
-  } catch (error) {
-    console.error('Erro ao buscar operadora por CNPJ:', error)
-    throw error
-  }
-}
-
-// =============================================
 // FUNÇÕES DE AUXÍLIO PARA EXTRAIR DADOS DO XML
 // =============================================
 
@@ -336,6 +155,13 @@ const extrairDadosDoXML = (xmlDoc) => {
     competencia_ano: cabecalho.dataRegistroTransacao ? cabecalho.dataRegistroTransacao.split('-')[0] : '',
     registroANS: cabecalho.registroANS,
     codigoPrestador: cabecalho.codigoPrestador,
+    nomeOperadora: (() => {
+      const operadoraParaPrestador = xmlDoc.getElementsByTagName('ans:operadoraParaPrestador')[0]
+      const demonstrativosRetorno = operadoraParaPrestador?.getElementsByTagName('ans:demonstrativosRetorno')[0]
+      const demonstrativoAnaliseConta = demonstrativosRetorno?.getElementsByTagName('ans:demonstrativoAnaliseConta')[0]
+      const cabecalhoDemonstrativo = demonstrativoAnaliseConta?.getElementsByTagName('ans:cabecalhoDemonstrativo')[0]
+      return cabecalhoDemonstrativo?.getElementsByTagName('ans:nomeOperadora')[0]?.textContent || ''
+    })(),
     cabecalho,
     guias,
     valorTotalGeral
@@ -553,8 +379,7 @@ export default function NovaConciliacao() {
   const [alert, setAlert] = useState(null)
   const [errors, setErrors] = useState({})
   const [showModalXML, setShowModalXML] = useState(false)
-  const [buscandoANS, setBuscandoANS] = useState(false)
-  const [operadorasCarregadas, setOperadorasCarregadas] = useState(false)
+  const [buscandoConvenio, setBuscandoConvenio] = useState(false)
   
   // Form Data
   const [formData, setFormData] = useState({
@@ -576,25 +401,6 @@ export default function NovaConciliacao() {
   })
 
   const [valorFormatado, setValorFormatado] = useState('')
-
-  // Carregar operadoras ANS ao iniciar
-  useEffect(() => {
-    const carregarOperadoras = async () => {
-      try {
-        await carregarOperadorasANS()
-        setOperadorasCarregadas(true)
-        console.log('✅ Base de operadoras ANS carregada com sucesso')
-      } catch (error) {
-        console.error('❌ Erro ao carregar operadoras ANS:', error)
-        setAlert({
-          type: 'warning',
-          message: `Não foi possível carregar a base de operadoras ANS: ${error.message}. A importação de XML ainda funcionará, mas o convênio precisará ser selecionado manualmente.`
-        })
-      }
-    }
-    
-    carregarOperadoras()
-  }, [])
 
   useEffect(() => {
     if (tenantAtual?.id) {
@@ -624,7 +430,7 @@ export default function NovaConciliacao() {
     try {
       const { data, error } = await supabase
         .from('convenios')
-        .select('id, nome, codigo_ans, cnpj')
+        .select('id, nome, codigo_ans, registro_ans, cnpj')
         .eq('tenant_id', tenantAtual.id)
         .eq('status', 'ativo')
         .order('nome')
@@ -653,61 +459,78 @@ export default function NovaConciliacao() {
   }
 
   /**
-   * Busca convênio localmente pelo código ANS
+   * Busca convênio pelo registro ANS no banco de dados
    */
-  const buscarConvenioLocalPorCodigoANS = (codigoANS) => {
-    return convenios.find(c => c.codigo_ans === codigoANS)
-  }
-
-  /**
-   * Busca convênio localmente pelo CNPJ
-   */
-  const buscarConvenioLocalPorCNPJ = (cnpj) => {
-    const cnpjLimpo = cnpj?.replace(/[^0-9]/g, '')
-    return convenios.find(c => c.cnpj === cnpjLimpo)
-  }
-
-  /**
-   * Busca operadora na base local da ANS e cria/atualiza no sistema
-   */
-  const buscarECriarConvenioOnline = async (registroANS) => {
-    setBuscandoANS(true)
+  const buscarConvenioPorRegistroANS = async (registroANS) => {
+    if (!registroANS || !tenantAtual?.id) return null
     
     try {
-      // Buscar operadora na base local da ANS
-      const operadora = await buscarOperadoraPorRegistroANS(registroANS)
+      const { data, error } = await supabase
+        .from('convenios')
+        .select('id, nome, codigo_ans, registro_ans, cnpj')
+        .eq('tenant_id', tenantAtual.id)
+        .eq('registro_ans', String(registroANS))
+        .eq('status', 'ativo')
+        .maybeSingle()
       
-      if (!operadora) {
-        throw new Error(`Nenhuma operadora encontrada com o registro ANS ${registroANS}`)
+      if (error) throw error
+      
+      if (data) {
+        console.log(`✅ Convênio encontrado: ${data.nome} (ANS: ${data.registro_ans})`)
+        return data
       }
       
-      console.log('🏥 Operadora encontrada:', operadora)
+      console.log(`⚠️ Nenhum convênio encontrado com ANS ${registroANS}`)
+      return null
+    } catch (error) {
+      console.error('Erro ao buscar convênio por registro ANS:', error)
+      return null
+    }
+  }
+
+  /**
+   * Busca convênio pelo CNPJ
+   */
+  const buscarConvenioPorCNPJ = async (cnpj) => {
+    if (!cnpj || !tenantAtual?.id) return null
+    
+    const cnpjLimpo = cnpj.replace(/[^0-9]/g, '')
+    
+    try {
+      const { data, error } = await supabase
+        .from('convenios')
+        .select('id, nome, codigo_ans, registro_ans, cnpj')
+        .eq('tenant_id', tenantAtual.id)
+        .eq('cnpj', cnpjLimpo)
+        .eq('status', 'ativo')
+        .maybeSingle()
       
-      // Verificar se já existe no sistema
-      let convenioExistente = buscarConvenioLocalPorCodigoANS(operadora.registro_ans)
+      if (error) throw error
       
-      if (!convenioExistente && operadora.cnpj) {
-        convenioExistente = buscarConvenioLocalPorCNPJ(operadora.cnpj)
-      }
-      
-      if (convenioExistente) {
-        return {
-          success: true,
-          convenio: convenioExistente,
-          message: `Convênio encontrado no sistema: ${convenioExistente.nome}`
-        }
-      }
-      
-      // Se não existe, criar novo convênio
+      return data || null
+    } catch (error) {
+      console.error('Erro ao buscar convênio por CNPJ:', error)
+      return null
+    }
+  }
+
+  /**
+   * Cria um novo convênio a partir dos dados do XML
+   */
+  const criarConvenioDoXML = async (registroANS, nomeOperadora) => {
+    if (!tenantAtual?.id) return null
+    
+    try {
       const novoConvenio = {
         tenant_id: tenantAtual.id,
-        nome: operadora.nome_fantasia || operadora.razao_social,
-        razao_social: operadora.razao_social,
-        codigo_ans: operadora.registro_ans,
-        cnpj: operadora.cnpj,
+        nome: nomeOperadora || `Operadora ${registroANS}`,
+        registro_ans: String(registroANS),
+        codigo_ans: String(registroANS),
         tipo: 'operadora',
         status: 'ativo',
-        created_by: profile?.id
+        created_by: profile?.id,
+        created_at: new Date(),
+        updated_at: new Date()
       }
       
       console.log('📝 Criando novo convênio:', novoConvenio.nome)
@@ -723,52 +546,79 @@ export default function NovaConciliacao() {
       // Recarregar lista de convênios
       await carregarConvenios()
       
-      return {
-        success: true,
-        convenio: data,
-        message: `Convênio criado automaticamente: ${data.nome}`
-      }
-      
+      return data
     } catch (error) {
-      console.error('Erro ao buscar/criar convênio:', error)
-      return {
-        success: false,
-        message: error.message
-      }
-    } finally {
-      setBuscandoANS(false)
+      console.error('Erro ao criar convênio:', error)
+      return null
     }
   }
 
-  /**
-   * Busca unidade pelo código do prestador
-   */
-  const buscarUnidadePorCodigoPrestador = async (codigoPrestador, convenioId) => {
-    if (!codigoPrestador || !convenioId) return null
+/**
+ * Busca unidade pelo código do prestador na tabela convenio_unidade_config
+ */
+const buscarUnidadePorCodigoPrestador = async (codigoPrestador, convenioId) => {
+  if (!codigoPrestador || !convenioId) return null
+  
+  try {
+    // Buscar na tabela de configuração convênio-unidade
+    const { data, error } = await supabase
+      .from('convenio_unidade_config')
+      .select(`
+        unidade_id,
+        unidades (
+          id,
+          nome,
+          cnpj,
+          cidade,
+          uf,
+          status
+        )
+      `)
+      .eq('convenio_id', convenioId)
+      .eq('codigo_prestador', codigoPrestador)
+      .maybeSingle()
     
-    try {
-      const { data, error } = await supabase
-        .from('convenio_unidade_config')
-        .select('unidade_id')
-        .eq('convenio_id', convenioId)
-        .eq('codigo_prestador', codigoPrestador)
-        .maybeSingle()
-      
-      if (error && error.code !== 'PGRST116') {
-        console.error('Erro ao buscar unidade:', error)
-      }
-      
-      if (data) {
-        const unidade = unidadesCompleta.find(u => u.id === data.unidade_id)
-        return unidade || null
-      }
-      
-      return null
-    } catch (error) {
+    if (error && error.code !== 'PGRST116') {
       console.error('Erro ao buscar unidade:', error)
-      return null
     }
+    
+    if (data?.unidades) {
+      console.log(`✅ Unidade encontrada: ${data.unidades.nome} (Código: ${codigoPrestador})`)
+      return data.unidades
+    }
+    
+    console.log(`⚠️ Nenhuma unidade configurada para o código prestador ${codigoPrestador}`)
+    return null
+  } catch (error) {
+    console.error('Erro ao buscar unidade:', error)
+    return null
   }
+}
+
+/**
+ * Busca unidade pelo nome (fallback)
+ */
+const buscarUnidadePorNome = async (nomeUnidade) => {
+  if (!nomeUnidade || !tenantAtual?.id) return null
+  
+  try {
+    const { data, error } = await supabase
+      .from('unidades')
+      .select('id, nome')
+      .eq('tenant_id', tenantAtual.id)
+      .ilike('nome', `%${nomeUnidade}%`)
+      .eq('status', 'ativo')
+      .limit(1)
+      .maybeSingle()
+    
+    if (error) throw error
+    
+    return data || null
+  } catch (error) {
+    console.error('Erro ao buscar unidade por nome:', error)
+    return null
+  }
+}
 
   const handleInputChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -802,22 +652,53 @@ export default function NovaConciliacao() {
   }
 
   /**
-   * Processa os dados importados do XML com consulta local à ANS
+   * Processa os dados importados do XML
    */
   const handleImportXML = async (dadosXML) => {
     let alertMessage = ''
     let alertType = 'success'
     let convenioId = ''
     let unidadeId = ''
+    let valorTotal = 0
     
     try {
-      // 1. Buscar convênio pelo registroANS na base local
+      // Calcular valor total corretamente
+      if (dadosXML.valor_apresentado) {
+        valorTotal = parseFloat(dadosXML.valor_apresentado)
+      } else if (dadosXML.valorTotalGeral) {
+        valorTotal = parseFloat(dadosXML.valorTotalGeral)
+      } else if (dadosXML.guias && dadosXML.guias.length > 0) {
+        valorTotal = dadosXML.guias.reduce((sum, guia) => sum + (guia.valorTotalGeral || 0), 0)
+      }
+      
+      // 1. Buscar convênio pelo registroANS no banco de dados
       if (dadosXML.registroANS) {
-        const resultado = await buscarECriarConvenioOnline(dadosXML.registroANS)
+        setBuscandoConvenio(true)
         
-        if (resultado.success) {
-          convenioId = resultado.convenio.id
-          alertMessage = resultado.message
+        let convenio = await buscarConvenioPorRegistroANS(dadosXML.registroANS)
+        
+        if (!convenio) {
+          // Tentar buscar por CNPJ se disponível
+          if (dadosXML.cnpjOperadora) {
+            convenio = await buscarConvenioPorCNPJ(dadosXML.cnpjOperadora)
+          }
+        }
+        
+        if (!convenio) {
+          // Criar novo convênio
+          convenio = await criarConvenioDoXML(dadosXML.registroANS, dadosXML.nomeOperadora)
+          if (convenio) {
+            alertMessage = `Convênio criado automaticamente: ${convenio.nome}`
+          } else {
+            alertMessage = `Não foi possível criar o convênio para ANS ${dadosXML.registroANS}. Por favor, cadastre manualmente.`
+            alertType = 'warning'
+          }
+        } else {
+          alertMessage = `Convênio encontrado: ${convenio.nome}`
+        }
+        
+        if (convenio) {
+          convenioId = convenio.id
           
           // 2. Buscar unidade pelo código do prestador
           if (dadosXML.codigoPrestador) {
@@ -833,13 +714,24 @@ export default function NovaConciliacao() {
               alertType = 'warning'
             }
           }
-        } else {
-          alertMessage = resultado.message
-          alertType = 'warning'
         }
       } else {
         alertMessage = 'Código ANS não encontrado no XML. Por favor, selecione convênio manualmente.'
         alertType = 'warning'
+      }
+      
+      setBuscandoConvenio(false)
+      
+      // Processar data de competência a partir da data de apresentação
+      let competenciaMes = dadosXML.competencia_mes
+      let competenciaAno = dadosXML.competencia_ano
+      
+      if (dadosXML.data_apresentacao && !competenciaMes) {
+        const dataParts = dadosXML.data_apresentacao.split('-')
+        if (dataParts.length === 3) {
+          competenciaMes = dataParts[1]
+          competenciaAno = dataParts[0]
+        }
       }
       
       // Atualizar formulário
@@ -847,30 +739,27 @@ export default function NovaConciliacao() {
         ...prev,
         pre_nota_tipo: dadosXML.pre_nota_tipo || prev.pre_nota_tipo,
         pre_nota_numero: dadosXML.pre_nota_numero || '',
-        qtd_contas: dadosXML.qtd_contas || '',
-        valor_apresentado: dadosXML.valor_apresentado || '',
+        qtd_contas: dadosXML.qtd_contas || '1',
+        valor_apresentado: valorTotal > 0 ? valorTotal.toString() : prev.valor_apresentado,
         tipo_atendimento: dadosXML.tipo_atendimento || prev.tipo_atendimento,
         data_apresentacao: dadosXML.data_apresentacao || prev.data_apresentacao,
-        ano: dadosXML.ano || prev.ano,
-        competencia_mes: dadosXML.competencia_mes || '',
-        competencia_ano: dadosXML.competencia_ano || '',
+        ano: dadosXML.ano || competenciaAno || prev.ano,
+        competencia_mes: competenciaMes || '',
+        competencia_ano: competenciaAno || '',
         convenio_id: convenioId || prev.convenio_id,
         unidade_id: unidadeId || prev.unidade_id
       }))
 
       // Atualizar valor formatado
-      if (dadosXML.valor_apresentado) {
-        const num = parseFloat(dadosXML.valor_apresentado)
-        if (!isNaN(num)) {
-          setValorFormatado(num.toLocaleString('pt-BR', {
-            style: 'currency',
-            currency: 'BRL'
-          }))
-        }
+      if (valorTotal > 0) {
+        setValorFormatado(valorTotal.toLocaleString('pt-BR', {
+          style: 'currency',
+          currency: 'BRL'
+        }))
       }
 
       const qtdGuias = dadosXML.guias?.length || 0
-      const observacaoExtra = `\nImportado de XML TISS - ${qtdGuias} guia(s) processada(s) - Valor total: R$ ${dadosXML.valorTotalGeral?.toFixed(2) || dadosXML.valor_apresentado}`
+      const observacaoExtra = `\nImportado de XML TISS - ${qtdGuias} guia(s) processada(s) - Valor total: R$ ${valorTotal.toFixed(2)}`
       
       setFormData(prev => ({
         ...prev,
@@ -879,7 +768,7 @@ export default function NovaConciliacao() {
 
       setAlert({
         type: alertType,
-        message: alertMessage || `XML importado com sucesso! ${dadosXML.qtd_contas} guia(s) processada(s) no valor total de ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(parseFloat(dadosXML.valor_apresentado))}`
+        message: alertMessage || `XML importado com sucesso! ${dadosXML.qtd_contas || qtdGuias} guia(s) processada(s) no valor total de ${valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
       })
 
     } catch (error) {
@@ -888,6 +777,7 @@ export default function NovaConciliacao() {
         type: 'error',
         message: `Erro ao processar os dados do XML: ${error.message}`
       })
+      setBuscandoConvenio(false)
     }
   }
 
@@ -1046,29 +936,25 @@ export default function NovaConciliacao() {
           />
         )}
 
-        {/* Info Box - Importação XML com ANS Local */}
+        {/* Info Box - Importação XML */}
         <InfoBox title="Importação Inteligente de XML TISS">
           <div className="flex items-start gap-2">
             <Database className="w-4 h-4 mt-0.5 flex-shrink-0" />
             <div>
-              <p>✓ O sistema utiliza uma <strong>base local de operadoras ANS</strong> (arquivo CSV)</p>
-              <p>✓ Identifica automaticamente o convênio pelo <strong>registroANS</strong> </p>
-              <p>✓ Se o convênio não existir no sistema, ele é <strong>criado automaticamente</strong></p>
+              <p>✓ O sistema busca automaticamente o convênio pelo <strong>registroANS</strong> no banco de dados</p>
+              <p>✓ Se o convênio não existir, ele é <strong>criado automaticamente</strong></p>
               <p>✓ Identifica a unidade pelo <strong>códigoPrestadorNaOperadora</strong> na configuração convênio-unidade</p>
               <p>✓ O valor total é calculado pela soma do <strong>valorTotalGeral</strong> de todas as guias</p>
               <p className="text-xs mt-2 text-green-700">👉 Utilize o botão <strong>Importar XML</strong> para preencher automaticamente todos os dados</p>
-              {operadorasCarregadas && (
-                <p className="text-xs text-green-600 mt-1">✅ Base de operadoras ANS carregada com sucesso</p>
-              )}
             </div>
           </div>
         </InfoBox>
 
-        {/* Buscando ANS - Loading Indicator */}
-        {buscandoANS && (
+        {/* Buscando Convênio - Loading Indicator */}
+        {buscandoConvenio && (
           <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center gap-3">
             <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm text-blue-800">Consultando base de operadoras ANS...</span>
+            <span className="text-sm text-blue-800">Buscando convênio no sistema...</span>
           </div>
         )}
 
@@ -1132,7 +1018,7 @@ export default function NovaConciliacao() {
                   >
                     <option value="">Selecione um convênio</option>
                     {convenios.map((c) => (
-                      <option key={c.id} value={c.id}>{c.nome} {c.codigo_ans ? `(ANS: ${c.codigo_ans})` : ''}</option>
+                      <option key={c.id} value={c.id}>{c.nome} {c.registro_ans ? `(ANS: ${c.registro_ans})` : ''}</option>
                     ))}
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
