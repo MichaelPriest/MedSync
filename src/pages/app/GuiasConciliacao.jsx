@@ -1,32 +1,173 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { 
   ArrowLeft, FileCode, Search, Eye, CheckCircle, AlertCircle, 
   Clock, DollarSign, Hash, Calendar, Building2, CreditCard,
-  Filter, ChevronDown, Download, RefreshCw
+  Filter, ChevronDown, Download, RefreshCw, XCircle, Receipt,
+  CheckSquare, Square, Check, X, Loader, Trash2, Edit
 } from 'lucide-react'
 
 // =============================================
 // COMPONENTE: StatusBadge
 // =============================================
-const StatusBadge = ({ status }) => {
-  const styles = {
-    pendente: 'bg-yellow-100 text-yellow-700',
-    com_glosa: 'bg-red-100 text-red-700',
-    conciliada: 'bg-green-100 text-green-700',
-    em_analise: 'bg-blue-100 text-blue-700'
+const StatusBadge = ({ status, valorGlosa, valorPago }) => {
+  let finalStatus = status
+  let tooltip = ''
+  
+  if (status === 'conciliada' || valorPago > 0) {
+    finalStatus = 'conciliada'
+    tooltip = 'Guia conciliada - pagamento confirmado'
+  } else if (valorGlosa > 0) {
+    finalStatus = 'com_glosa'
+    tooltip = 'Guia com glosa - valor não pago'
+  } else if (status === 'pendente') {
+    finalStatus = 'pendente'
+    tooltip = 'Aguardando processamento'
   }
+  
+  const styles = {
+    pendente: 'bg-yellow-100 text-yellow-700 border-yellow-200',
+    com_glosa: 'bg-red-100 text-red-700 border-red-200',
+    conciliada: 'bg-green-100 text-green-700 border-green-200',
+    cancelada: 'bg-gray-100 text-gray-700 border-gray-200'
+  }
+  
   const labels = {
     pendente: 'Pendente',
     com_glosa: 'Com Glosa',
     conciliada: 'Conciliada',
-    em_analise: 'Em Análise'
+    cancelada: 'Cancelada'
   }
+  
+  const icons = {
+    pendente: <Clock className="w-3 h-3" />,
+    com_glosa: <AlertCircle className="w-3 h-3" />,
+    conciliada: <CheckCircle className="w-3 h-3" />,
+    cancelada: <XCircle className="w-3 h-3" />
+  }
+  
   return (
-    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100'}`}>
-      {labels[status] || status}
+    <span 
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${styles[finalStatus] || 'bg-gray-100 text-gray-700 border-gray-200'}`}
+      title={tooltip}
+    >
+      {icons[finalStatus]}
+      {labels[finalStatus] || finalStatus}
     </span>
+  )
+}
+
+// =============================================
+// COMPONENTE: ModalConfirmacao
+// =============================================
+const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading }) => {
+  if (!isOpen) return null
+  
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+        <div className="p-4 border-b">
+          <h3 className="font-bold text-lg">{title}</h3>
+        </div>
+        <div className="p-4">
+          <p className="text-gray-600">{message}</p>
+        </div>
+        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+            Cancelar
+          </button>
+          <button onClick={onConfirm} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2">
+            {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            Confirmar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: ModalPagamento
+// =============================================
+const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
+  const [valorPago, setValorPago] = useState('')
+  
+  if (!isOpen || !guia) return null
+  
+  const valorMaximo = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
+  
+  const handleConfirm = () => {
+    const valor = parseFloat(valorPago)
+    if (isNaN(valor) || valor <= 0) {
+      alert('Informe um valor válido')
+      return
+    }
+    if (valor > valorMaximo) {
+      alert(`Valor não pode ser maior que R$ ${valorMaximo.toLocaleString('pt-BR')}`)
+      return
+    }
+    onConfirm(guia.id, valor)
+  }
+  
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-green-50 to-emerald-50">
+          <div>
+            <h3 className="font-bold text-gray-900">Registrar Pagamento</h3>
+            <p className="text-sm text-gray-600">Guia: {guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        
+        <div className="p-4 space-y-4">
+          <div className="bg-gray-50 p-3 rounded-lg">
+            <div className="flex justify-between mb-2">
+              <span className="text-sm text-gray-600">Valor Informado:</span>
+              <span className="font-bold">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</span>
+            </div>
+            {guia.valor_glosa_guia > 0 && (
+              <div className="flex justify-between mb-2">
+                <span className="text-sm text-gray-600">Valor Glosa:</span>
+                <span className="font-bold text-red-600">R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR')}</span>
+              </div>
+            )}
+            <div className="flex justify-between pt-2 border-t">
+              <span className="text-sm text-gray-600">Valor a Pagar:</span>
+              <span className="font-bold text-green-600">R$ {valorMaximo.toLocaleString('pt-BR')}</span>
+            </div>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium mb-1">Valor Pago (R$)</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              max={valorMaximo}
+              value={valorPago}
+              onChange={(e) => setValorPago(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg"
+              placeholder="Digite o valor pago"
+              autoFocus
+            />
+          </div>
+        </div>
+        
+        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+            Cancelar
+          </button>
+          <button onClick={handleConfirm} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2">
+            {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            Registrar Pagamento
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -36,12 +177,18 @@ const StatusBadge = ({ status }) => {
 export default function GuiasConciliacao() {
   const { id } = useParams()
   const [loading, setLoading] = useState(true)
+  const [processing, setProcessing] = useState(false)
   const [conciliacao, setConciliacao] = useState(null)
   const [guias, setGuias] = useState([])
   const [filteredGuias, setFilteredGuias] = useState([])
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('todas')
-  const [stats, setStats] = useState({ total: 0, comGlosa: 0, conciliadas: 0, pendentes: 0 })
+  const [selectedGuias, setSelectedGuias] = useState(new Set())
+  const [modalConfirmOpen, setModalConfirmOpen] = useState(false)
+  const [modalPagamentoOpen, setModalPagamentoOpen] = useState(false)
+  const [guiaSelecionada, setGuiaSelecionada] = useState(null)
+  const [confirmAction, setConfirmAction] = useState(null)
+  const [stats, setStats] = useState({ total: 0, comGlosa: 0, conciliadas: 0, pendentes: 0, pagas: 0 })
 
   useEffect(() => {
     carregarDados()
@@ -54,7 +201,6 @@ export default function GuiasConciliacao() {
   const carregarDados = async () => {
     setLoading(true)
     try {
-      // Carregar conciliação
       const { data: conc } = await supabase
         .from('conciliacoes')
         .select('*, unidades(nome), convenios(nome)')
@@ -62,7 +208,6 @@ export default function GuiasConciliacao() {
         .single()
       setConciliacao(conc)
 
-      // Carregar guias
       const { data: guiasData } = await supabase
         .from('guias_tiss')
         .select('*')
@@ -71,14 +216,15 @@ export default function GuiasConciliacao() {
 
       setGuias(guiasData || [])
       setFilteredGuias(guiasData || [])
+      setSelectedGuias(new Set())
 
-      // Calcular estatísticas
       const total = guiasData?.length || 0
       const comGlosa = guiasData?.filter(g => g.valor_glosa_guia > 0).length || 0
-      const conciliadas = guiasData?.filter(g => g.status_conciliacao === 'conciliada').length || 0
-      const pendentes = guiasData?.filter(g => g.status_conciliacao === 'pendente').length || 0
+      const conciliadas = guiasData?.filter(g => g.status_conciliacao === 'conciliada' || g.valor_pago_guia > 0).length || 0
+      const pendentes = guiasData?.filter(g => g.status_conciliacao === 'pendente' && g.valor_glosa_guia === 0 && (!g.valor_pago_guia || g.valor_pago_guia === 0)).length || 0
+      const pagas = guiasData?.filter(g => g.valor_pago_guia > 0).length || 0
 
-      setStats({ total, comGlosa, conciliadas, pendentes })
+      setStats({ total, comGlosa, conciliadas, pendentes, pagas })
     } catch (error) {
       console.error('Erro ao carregar:', error)
     } finally {
@@ -101,16 +247,174 @@ export default function GuiasConciliacao() {
     if (statusFilter !== 'todas') {
       if (statusFilter === 'com_glosa') {
         filtered = filtered.filter(g => g.valor_glosa_guia > 0)
-      } else {
-        filtered = filtered.filter(g => g.status_conciliacao === statusFilter)
+      } else if (statusFilter === 'conciliada') {
+        filtered = filtered.filter(g => g.status_conciliacao === 'conciliada' || g.valor_pago_guia > 0)
+      } else if (statusFilter === 'paga') {
+        filtered = filtered.filter(g => g.valor_pago_guia > 0)
+      } else if (statusFilter === 'pendente') {
+        filtered = filtered.filter(g => g.status_conciliacao === 'pendente' && g.valor_glosa_guia === 0 && (!g.valor_pago_guia || g.valor_pago_guia === 0))
       }
     }
 
     setFilteredGuias(filtered)
   }
 
+  const handleSelectGuia = (guiaId) => {
+    const newSelected = new Set(selectedGuias)
+    if (newSelected.has(guiaId)) {
+      newSelected.delete(guiaId)
+    } else {
+      newSelected.add(guiaId)
+    }
+    setSelectedGuias(newSelected)
+  }
+
+  const handleSelectAll = () => {
+    if (selectedGuias.size === filteredGuias.length) {
+      setSelectedGuias(new Set())
+    } else {
+      setSelectedGuias(new Set(filteredGuias.map(g => g.id)))
+    }
+  }
+
+  const recalcularTotaisConciliacao = async () => {
+    const { data: guiasData } = await supabase
+      .from('guias_tiss')
+      .select('*')
+      .eq('conciliacao_id', id)
+    
+    const totalPago = guiasData?.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0) || 0
+    const totalGlosa = guiasData?.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0) || 0
+    const totalCobrado = guiasData?.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0) || 0
+    
+    let statusConciliacao = 'pendente'
+    if (totalPago >= totalCobrado) {
+      statusConciliacao = 'conciliada'
+    } else if (totalGlosa > 0) {
+      statusConciliacao = 'processada'
+    }
+    
+    await supabase
+      .from('conciliacoes')
+      .update({
+        valor_pago: totalPago,
+        valor_glosa: totalGlosa,
+        status: statusConciliacao,
+        updated_at: new Date()
+      })
+      .eq('id', id)
+  }
+
+  const handleConciliarGuia = async (guiaId, valorPago) => {
+    setProcessing(true)
+    try {
+      await supabase
+        .from('guias_tiss')
+        .update({
+          valor_pago_guia: valorPago,
+          status_conciliacao: 'conciliada',
+          data_pagamento: new Date().toISOString().split('T')[0],
+          updated_at: new Date()
+        })
+        .eq('id', guiaId)
+      
+      await recalcularTotaisConciliacao()
+      await carregarDados()
+      setModalPagamentoOpen(false)
+      setGuiaSelecionada(null)
+      alert('Guia conciliada com sucesso!')
+    } catch (error) {
+      console.error('Erro ao conciliar:', error)
+      alert('Erro ao conciliar guia')
+    } finally {
+      setProcessing(false)
+    }
+  }
+
+  const handleConciliarMultiplas = async (tipo) => {
+    let idsParaConciliar = []
+    
+    if (tipo === 'todas') {
+      idsParaConciliar = filteredGuias.map(g => g.id)
+    } else if (tipo === 'sem_glosa') {
+      idsParaConciliar = filteredGuias.filter(g => g.valor_glosa_guia === 0).map(g => g.id)
+    } else if (tipo === 'selecionadas') {
+      idsParaConciliar = Array.from(selectedGuias)
+    }
+    
+    if (idsParaConciliar.length === 0) {
+      alert('Nenhuma guia selecionada para conciliar')
+      return
+    }
+    
+    setProcessing(true)
+    try {
+      for (const guiaId of idsParaConciliar) {
+        const guia = guias.find(g => g.id === guiaId)
+        const valorPago = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
+        
+        await supabase
+          .from('guias_tiss')
+          .update({
+            valor_pago_guia: valorPago,
+            status_conciliacao: 'conciliada',
+            data_pagamento: new Date().toISOString().split('T')[0],
+            updated_at: new Date()
+          })
+          .eq('id', guiaId)
+      }
+      
+      await recalcularTotaisConciliacao()
+      await carregarDados()
+      setSelectedGuias(new Set())
+      setModalConfirmOpen(false)
+      alert(`${idsParaConciliar.length} guia(s) conciliada(s) com sucesso!`)
+    } catch (error) {
+      console.error('Erro ao conciliar:', error)
+      alert('Erro ao conciliar guias')
+    } finally {
+      setProcessing(false)
+    }
+  }
+
+  const handleConciliarGlosadas = async () => {
+    const idsGlosadas = guias.filter(g => g.valor_glosa_guia > 0).map(g => g.id)
+    
+    if (idsGlosadas.length === 0) {
+      alert('Nenhuma guia com glosa para conciliar')
+      return
+    }
+    
+    setProcessing(true)
+    try {
+      for (const guiaId of idsGlosadas) {
+        const guia = guias.find(g => g.id === guiaId)
+        const valorPago = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
+        
+        await supabase
+          .from('guias_tiss')
+          .update({
+            valor_pago_guia: valorPago,
+            status_conciliacao: 'conciliada',
+            data_pagamento: new Date().toISOString().split('T')[0],
+            updated_at: new Date()
+          })
+          .eq('id', guiaId)
+      }
+      
+      await recalcularTotaisConciliacao()
+      await carregarDados()
+      alert(`${idsGlosadas.length} guia(s) com glosa conciliada(s) com sucesso!`)
+    } catch (error) {
+      console.error('Erro ao conciliar glosadas:', error)
+      alert('Erro ao conciliar guias com glosa')
+    } finally {
+      setProcessing(false)
+    }
+  }
+
   const handleExport = () => {
-    const headers = ['Guia Prestador', 'Guia Operadora', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Glosa', 'Status']
+    const headers = ['Guia Prestador', 'Guia Operadora', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Pago', 'Valor Glosa', 'Status']
     const rows = filteredGuias.map(g => [
       g.numero_guia_prestador || '',
       g.numero_guia_operadora || '',
@@ -118,8 +422,9 @@ export default function GuiasConciliacao() {
       g.numero_carteira || '',
       g.data_inicio_fat ? new Date(g.data_inicio_fat).toLocaleDateString('pt-BR') : '',
       g.valor_informado_guia?.toFixed(2) || '0.00',
+      g.valor_pago_guia?.toFixed(2) || '0.00',
       g.valor_glosa_guia?.toFixed(2) || '0.00',
-      g.status_conciliacao || 'pendente'
+      g.status_conciliacao || (g.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente')
     ])
     const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n')
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
@@ -128,6 +433,15 @@ export default function GuiasConciliacao() {
     a.download = `guias_${conciliacao?.numero_lote}_${new Date().toISOString().split('T')[0]}.csv`
     a.click()
   }
+
+  const getTotalValores = () => {
+    const totalInformado = filteredGuias.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
+    const totalPago = filteredGuias.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
+    const totalGlosa = filteredGuias.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
+    return { totalInformado, totalPago, totalGlosa }
+  }
+
+  const { totalInformado, totalPago, totalGlosa } = getTotalValores()
 
   if (loading) {
     return (
@@ -155,11 +469,69 @@ export default function GuiasConciliacao() {
             </p>
           </div>
         </div>
+        
+        {/* Botões de Ação Rápida */}
+        <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t">
+          <button
+            onClick={() => {
+              setConfirmAction('todas')
+              setModalConfirmOpen(true)
+            }}
+            className="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-1.5"
+          >
+            <CheckCircle className="w-4 h-4" /> Conciliar Todas
+          </button>
+          
+          <button
+            onClick={() => {
+              setConfirmAction('sem_glosa')
+              setModalConfirmOpen(true)
+            }}
+            className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-1.5"
+          >
+            <CheckSquare className="w-4 h-4" /> Conciliar sem Glosa
+          </button>
+          
+          <button
+            onClick={handleConciliarGlosadas}
+            className="px-3 py-1.5 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-sm flex items-center gap-1.5"
+          >
+            <AlertCircle className="w-4 h-4" /> Conciliar Glosadas
+          </button>
+          
+          {selectedGuias.size > 0 && (
+            <button
+              onClick={() => {
+                setConfirmAction('selecionadas')
+                setModalConfirmOpen(true)
+              }}
+              className="px-3 py-1.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm flex items-center gap-1.5"
+            >
+              <CheckSquare className="w-4 h-4" /> Conciliar Selecionadas ({selectedGuias.size})
+            </button>
+          )}
+        </div>
+        
+        {/* Resumo Financeiro */}
+        <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t">
+          <div>
+            <p className="text-xs text-gray-500">Total Informado</p>
+            <p className="text-lg font-bold text-blue-600">R$ {totalInformado.toLocaleString('pt-BR')}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Total Pago</p>
+            <p className="text-lg font-bold text-green-600">R$ {totalPago.toLocaleString('pt-BR')}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Total Glosa</p>
+            <p className="text-lg font-bold text-red-600">R$ {totalGlosa.toLocaleString('pt-BR')}</p>
+          </div>
+        </div>
       </div>
 
       <div className="p-4">
         {/* Stats Cards */}
-        <div className="grid grid-cols-4 gap-3 mb-4">
+        <div className="grid grid-cols-5 gap-3 mb-4">
           <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-blue-500">
             <p className="text-xs text-gray-500">Total de Guias</p>
             <p className="text-xl font-bold">{stats.total}</p>
@@ -169,8 +541,12 @@ export default function GuiasConciliacao() {
             <p className="text-xl font-bold text-red-600">{stats.comGlosa}</p>
           </div>
           <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-green-500">
+            <p className="text-xs text-gray-500">Pagas</p>
+            <p className="text-xl font-bold text-green-600">{stats.pagas}</p>
+          </div>
+          <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-emerald-500">
             <p className="text-xs text-gray-500">Conciliadas</p>
-            <p className="text-xl font-bold text-green-600">{stats.conciliadas}</p>
+            <p className="text-xl font-bold text-emerald-600">{stats.conciliadas}</p>
           </div>
           <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-yellow-500">
             <p className="text-xs text-gray-500">Pendentes</p>
@@ -201,6 +577,7 @@ export default function GuiasConciliacao() {
               <option value="pendente">Pendentes</option>
               <option value="com_glosa">Com Glosa</option>
               <option value="conciliada">Conciliadas</option>
+              <option value="paga">Pagas</option>
             </select>
 
             <button onClick={carregarDados} className="p-2 border rounded-lg hover:bg-gray-50">
@@ -219,12 +596,22 @@ export default function GuiasConciliacao() {
             <table className="w-full">
               <thead className="bg-gray-50 border-b">
                 <tr>
+                  <th className="w-10 py-3 px-3 text-center">
+                    <button onClick={handleSelectAll} className="p-1">
+                      {selectedGuias.size === filteredGuias.length && filteredGuias.length > 0 ? (
+                        <CheckSquare className="w-4 h-4 text-blue-600" />
+                      ) : (
+                        <Square className="w-4 h-4 text-gray-400" />
+                      )}
+                    </button>
+                  </th>
                   <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Guia Prestador</th>
                   <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Guia Operadora</th>
                   <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Senha</th>
                   <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Carteira</th>
                   <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Data Início</th>
                   <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Informado</th>
+                  <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Pago</th>
                   <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Glosa</th>
                   <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Status</th>
                   <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Ações</th>
@@ -232,10 +619,21 @@ export default function GuiasConciliacao() {
               </thead>
               <tbody className="divide-y">
                 {filteredGuias.length === 0 ? (
-                  <tr><td colSpan={9} className="text-center py-8 text-gray-500">Nenhuma guia encontrada</td></tr>
+                  <tr>
+                    <td colSpan={11} className="text-center py-8 text-gray-500">Nenhuma guia encontrada</td>
+                  </tr>
                 ) : (
                   filteredGuias.map((guia) => (
                     <tr key={guia.id} className="hover:bg-gray-50">
+                      <td className="py-3 px-3 text-center">
+                        <button onClick={() => handleSelectGuia(guia.id)} className="p-1">
+                          {selectedGuias.has(guia.id) ? (
+                            <CheckSquare className="w-4 h-4 text-blue-600" />
+                          ) : (
+                            <Square className="w-4 h-4 text-gray-400" />
+                          )}
+                        </button>
+                      </td>
                       <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || '-'}</td>
                       <td className="py-3 px-3 text-sm">{guia.numero_guia_operadora || '-'}</td>
                       <td className="py-3 px-3 text-sm">{guia.senha || '-'}</td>
@@ -247,29 +645,95 @@ export default function GuiasConciliacao() {
                         R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}
                       </td>
                       <td className="py-3 px-3 text-sm text-right">
+                        <span className={guia.valor_pago_guia > 0 ? 'text-green-600 font-medium' : ''}>
+                          R$ {guia.valor_pago_guia?.toLocaleString('pt-BR') || '0,00'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-sm text-right">
                         <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 font-medium' : ''}>
                           R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR') || '0,00'}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-center">
-                        <StatusBadge status={guia.status_conciliacao || (guia.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente')} />
+                        <StatusBadge 
+                          status={guia.status_conciliacao} 
+                          valorGlosa={guia.valor_glosa_guia}
+                          valorPago={guia.valor_pago_guia}
+                        />
                       </td>
                       <td className="py-3 px-3 text-center">
-                        <Link
-                          to={`/conciliacao/guia/${guia.id}`}
-                          className="inline-flex items-center gap-1 px-2 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700"
-                        >
-                          <Eye className="w-3 h-3" /> Detalhes
-                        </Link>
+                        <div className="flex items-center justify-center gap-1">
+                          <Link
+                            to={`/conciliacao/guia/${guia.id}`}
+                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition"
+                            title="Ver detalhes"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </Link>
+                          {(!guia.valor_pago_guia || guia.valor_pago_guia === 0) && (
+                            <button
+                              onClick={() => {
+                                setGuiaSelecionada(guia)
+                                setModalPagamentoOpen(true)
+                              }}
+                              className="p-1.5 text-green-600 hover:bg-green-50 rounded transition"
+                              title="Registrar pagamento"
+                            >
+                              <DollarSign className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))
                 )}
               </tbody>
+              {filteredGuias.length > 0 && (
+                <tfoot className="bg-gray-50 border-t">
+                  <tr>
+                    <td colSpan={6} className="py-2 px-3 text-right text-sm font-medium">Totais:</td>
+                    <td className="py-2 px-3 text-right text-sm font-medium text-blue-600">
+                      R$ {filteredGuias.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0).toLocaleString('pt-BR')}
+                    </td>
+                    <td className="py-2 px-3 text-right text-sm font-medium text-green-600">
+                      R$ {filteredGuias.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0).toLocaleString('pt-BR')}
+                    </td>
+                    <td className="py-2 px-3 text-right text-sm font-medium text-red-600">
+                      R$ {filteredGuias.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0).toLocaleString('pt-BR')}
+                    </td>
+                    <td colSpan={2}></td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </div>
       </div>
+
+      {/* Modais */}
+      <ModalConfirmacao
+        isOpen={modalConfirmOpen}
+        onClose={() => setModalConfirmOpen(false)}
+        onConfirm={() => handleConciliarMultiplas(confirmAction)}
+        title="Confirmar Conciliação"
+        message={
+          confirmAction === 'todas' ? 'Conciliar todas as guias da lista?' :
+          confirmAction === 'sem_glosa' ? 'Conciliar todas as guias sem glosa?' :
+          `Conciliar ${selectedGuias.size} guia(s) selecionada(s)?`
+        }
+        loading={processing}
+      />
+
+      <ModalPagamento
+        isOpen={modalPagamentoOpen}
+        onClose={() => {
+          setModalPagamentoOpen(false)
+          setGuiaSelecionada(null)
+        }}
+        onConfirm={handleConciliarGuia}
+        guia={guiaSelecionada}
+        loading={processing}
+      />
     </div>
   )
 }
