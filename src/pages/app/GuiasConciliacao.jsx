@@ -24,6 +24,9 @@ const StatusBadge = ({ status, valorGlosa, valorPago }) => {
   } else if (status === 'pendente') {
     finalStatus = 'pendente'
     tooltip = 'Aguardando processamento'
+  } else if (status === 'cancelada') {
+    finalStatus = 'cancelada'
+    tooltip = 'Guia cancelada'
   }
   
   const styles = {
@@ -120,7 +123,13 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   
   if (!isOpen || !guia) return null
   
-  const valorMaximo = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
+  // Garantir que os valores são números
+  const valorInformado = Number(guia.valor_informado_guia) || 0
+  const valorGlosa = Number(guia.valor_glosa_guia) || 0
+  const valorPagoExistente = Number(guia.valor_pago_guia) || 0
+  
+  // Valor máximo que pode ser pago = valor informado - glosa - já pago
+  const valorMaximo = valorInformado - valorGlosa - valorPagoExistente
   
   const handleConfirm = () => {
     const valor = parseFloat(valorPago)
@@ -152,12 +161,18 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
           <div className="bg-gray-50 p-3 rounded-lg">
             <div className="flex justify-between mb-2">
               <span className="text-sm text-gray-600">Valor Informado:</span>
-              <span className="font-bold">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</span>
+              <span className="font-bold">R$ {valorInformado.toLocaleString('pt-BR')}</span>
             </div>
-            {guia.valor_glosa_guia > 0 && (
+            {valorGlosa > 0 && (
               <div className="flex justify-between mb-2">
                 <span className="text-sm text-gray-600">Valor Glosa:</span>
-                <span className="font-bold text-red-600">R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR')}</span>
+                <span className="font-bold text-red-600">R$ {valorGlosa.toLocaleString('pt-BR')}</span>
+              </div>
+            )}
+            {valorPagoExistente > 0 && (
+              <div className="flex justify-between mb-2">
+                <span className="text-sm text-gray-600">Valor já Pago:</span>
+                <span className="font-bold text-green-600">R$ {valorPagoExistente.toLocaleString('pt-BR')}</span>
               </div>
             )}
             <div className="flex justify-between pt-2 border-t">
@@ -353,12 +368,21 @@ export default function GuiasConciliacao() {
   const handleConciliarGuia = async (guiaId, valorPago) => {
     setProcessing(true)
     try {
+      // Buscar a guia atual para ter os valores
+      const guia = guias.find(g => g.id === guiaId)
+      if (!guia) throw new Error('Guia não encontrada')
+      
+      const valorInformado = Number(guia.valor_informado_guia) || 0
+      const valorGlosa = Number(guia.valor_glosa_guia) || 0
+      const novoValorPago = (Number(guia.valor_pago_guia) || 0) + valorPago
+      const estaTotalmentePaga = novoValorPago >= (valorInformado - valorGlosa)
+      
       // Atualizar a guia
       const { error: updateError } = await supabase
         .from('guias_tiss')
         .update({
-          valor_pago_guia: valorPago,
-          status_conciliacao: 'conciliada',
+          valor_pago_guia: novoValorPago,
+          status_conciliacao: estaTotalmentePaga ? 'conciliada' : 'pendente',
           data_pagamento: new Date().toISOString().split('T')[0],
           updated_at: new Date()
         })
@@ -374,7 +398,12 @@ export default function GuiasConciliacao() {
       
       setModalPagamentoOpen(false)
       setGuiaSelecionada(null)
-      alert('Guia conciliada com sucesso!')
+      
+      if (estaTotalmentePaga) {
+        alert('Guia conciliada com sucesso!')
+      } else {
+        alert(`Pagamento parcial de R$ ${valorPago.toLocaleString('pt-BR')} registrado. Restam R$ ${(valorInformado - valorGlosa - novoValorPago).toLocaleString('pt-BR')}`)
+      }
     } catch (error) {
       console.error('Erro ao conciliar:', error)
       alert(`Erro ao conciliar guia: ${error.message}`)
@@ -403,7 +432,11 @@ export default function GuiasConciliacao() {
     try {
       for (const guiaId of idsParaConciliar) {
         const guia = guias.find(g => g.id === guiaId)
-        const valorPago = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
+        if (!guia) continue
+        
+        const valorInformado = Number(guia.valor_informado_guia) || 0
+        const valorGlosa = Number(guia.valor_glosa_guia) || 0
+        const valorPago = valorInformado - valorGlosa
         
         await supabase
           .from('guias_tiss')
@@ -441,7 +474,11 @@ export default function GuiasConciliacao() {
     try {
       for (const guiaId of idsGlosadas) {
         const guia = guias.find(g => g.id === guiaId)
-        const valorPago = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
+        if (!guia) continue
+        
+        const valorInformado = Number(guia.valor_informado_guia) || 0
+        const valorGlosa = Number(guia.valor_glosa_guia) || 0
+        const valorPago = valorInformado - valorGlosa
         
         await supabase
           .from('guias_tiss')
