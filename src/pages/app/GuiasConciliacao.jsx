@@ -1,11 +1,11 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { 
   ArrowLeft, FileCode, Search, Eye, CheckCircle, AlertCircle, 
   Clock, DollarSign, Hash, Calendar, Building2, CreditCard,
   Filter, ChevronDown, Download, RefreshCw, XCircle, Receipt,
-  CheckSquare, Square, Check, X, Loader, Trash2, Edit
+  CheckSquare, Square, Check, X, Loader, Trash2, Edit, Info
 } from 'lucide-react'
 
 // =============================================
@@ -15,10 +15,10 @@ const StatusBadge = ({ status, valorGlosa, valorPago }) => {
   let finalStatus = status
   let tooltip = ''
   
-  if (status === 'conciliada' || valorPago > 0) {
+  if (status === 'conciliada' || (valorPago && valorPago > 0)) {
     finalStatus = 'conciliada'
     tooltip = 'Guia conciliada - pagamento confirmado'
-  } else if (valorGlosa > 0) {
+  } else if (valorGlosa && valorGlosa > 0) {
     finalStatus = 'com_glosa'
     tooltip = 'Guia com glosa - valor não pago'
   } else if (status === 'pendente') {
@@ -55,6 +55,31 @@ const StatusBadge = ({ status, valorGlosa, valorPago }) => {
       {icons[finalStatus]}
       {labels[finalStatus] || finalStatus}
     </span>
+  )
+}
+
+// =============================================
+// COMPONENTE: Tooltip
+// =============================================
+const Tooltip = ({ children, content }) => {
+  const [show, setShow] = useState(false)
+  
+  return (
+    <div className="relative inline-block">
+      <span
+        onMouseEnter={() => setShow(true)}
+        onMouseLeave={() => setShow(false)}
+        className="cursor-help"
+      >
+        {children}
+      </span>
+      {show && (
+        <div className="absolute z-50 px-2 py-1 text-xs text-white bg-gray-900 rounded shadow-lg -top-8 left-1/2 transform -translate-x-1/2 whitespace-nowrap">
+          {content}
+          <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -bottom-1 left-1/2 -translate-x-1/2"></div>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -201,28 +226,36 @@ export default function GuiasConciliacao() {
   const carregarDados = async () => {
     setLoading(true)
     try {
-      const { data: conc } = await supabase
+      // Carregar conciliação
+      const { data: conc, error: concError } = await supabase
         .from('conciliacoes')
         .select('*, unidades(nome), convenios(nome)')
         .eq('id', id)
         .single()
+      
+      if (concError) throw concError
       setConciliacao(conc)
 
-      const { data: guiasData } = await supabase
+      // Carregar guias
+      const { data: guiasData, error: guiasError } = await supabase
         .from('guias_tiss')
         .select('*')
         .eq('conciliacao_id', id)
         .order('created_at', { ascending: false })
 
-      setGuias(guiasData || [])
-      setFilteredGuias(guiasData || [])
+      if (guiasError) throw guiasError
+      
+      const guiasList = guiasData || []
+      setGuias(guiasList)
+      setFilteredGuias(guiasList)
       setSelectedGuias(new Set())
 
-      const total = guiasData?.length || 0
-      const comGlosa = guiasData?.filter(g => g.valor_glosa_guia > 0).length || 0
-      const conciliadas = guiasData?.filter(g => g.status_conciliacao === 'conciliada' || g.valor_pago_guia > 0).length || 0
-      const pendentes = guiasData?.filter(g => g.status_conciliacao === 'pendente' && g.valor_glosa_guia === 0 && (!g.valor_pago_guia || g.valor_pago_guia === 0)).length || 0
-      const pagas = guiasData?.filter(g => g.valor_pago_guia > 0).length || 0
+      // Calcular estatísticas
+      const total = guiasList.length
+      const comGlosa = guiasList.filter(g => (g.valor_glosa_guia || 0) > 0).length
+      const conciliadas = guiasList.filter(g => g.status_conciliacao === 'conciliada' || (g.valor_pago_guia || 0) > 0).length
+      const pendentes = guiasList.filter(g => g.status_conciliacao === 'pendente' && (g.valor_glosa_guia === 0 || !g.valor_glosa_guia) && ((g.valor_pago_guia === 0 || !g.valor_pago_guia))).length
+      const pagas = guiasList.filter(g => (g.valor_pago_guia || 0) > 0).length
 
       setStats({ total, comGlosa, conciliadas, pendentes, pagas })
     } catch (error) {
@@ -237,22 +270,22 @@ export default function GuiasConciliacao() {
 
     if (searchTerm) {
       filtered = filtered.filter(g =>
-        g.numero_guia_prestador?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        g.numero_guia_operadora?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        g.senha?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        g.numero_carteira?.toLowerCase().includes(searchTerm.toLowerCase())
+        (g.numero_guia_prestador || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (g.numero_guia_operadora || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (g.senha || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (g.numero_carteira || '').toLowerCase().includes(searchTerm.toLowerCase())
       )
     }
 
     if (statusFilter !== 'todas') {
       if (statusFilter === 'com_glosa') {
-        filtered = filtered.filter(g => g.valor_glosa_guia > 0)
+        filtered = filtered.filter(g => (g.valor_glosa_guia || 0) > 0)
       } else if (statusFilter === 'conciliada') {
-        filtered = filtered.filter(g => g.status_conciliacao === 'conciliada' || g.valor_pago_guia > 0)
+        filtered = filtered.filter(g => g.status_conciliacao === 'conciliada' || (g.valor_pago_guia || 0) > 0)
       } else if (statusFilter === 'paga') {
-        filtered = filtered.filter(g => g.valor_pago_guia > 0)
+        filtered = filtered.filter(g => (g.valor_pago_guia || 0) > 0)
       } else if (statusFilter === 'pendente') {
-        filtered = filtered.filter(g => g.status_conciliacao === 'pendente' && g.valor_glosa_guia === 0 && (!g.valor_pago_guia || g.valor_pago_guia === 0))
+        filtered = filtered.filter(g => g.status_conciliacao === 'pendente' && ((g.valor_glosa_guia || 0) === 0) && ((g.valor_pago_guia || 0) === 0))
       }
     }
 
@@ -278,37 +311,50 @@ export default function GuiasConciliacao() {
   }
 
   const recalcularTotaisConciliacao = async () => {
-    const { data: guiasData } = await supabase
-      .from('guias_tiss')
-      .select('*')
-      .eq('conciliacao_id', id)
-    
-    const totalPago = guiasData?.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0) || 0
-    const totalGlosa = guiasData?.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0) || 0
-    const totalCobrado = guiasData?.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0) || 0
-    
-    let statusConciliacao = 'pendente'
-    if (totalPago >= totalCobrado) {
-      statusConciliacao = 'conciliada'
-    } else if (totalGlosa > 0) {
-      statusConciliacao = 'processada'
+    try {
+      // Buscar todas as guias da conciliação
+      const { data: guiasData } = await supabase
+        .from('guias_tiss')
+        .select('*')
+        .eq('conciliacao_id', id)
+      
+      if (!guiasData) return
+      
+      // Calcular totais
+      const totalPago = guiasData.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
+      const totalGlosa = guiasData.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
+      const totalCobrado = guiasData.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
+      
+      // Determinar status da conciliação
+      let statusConciliacao = 'pendente'
+      if (totalPago >= totalCobrado && totalCobrado > 0) {
+        statusConciliacao = 'conciliada'
+      } else if (totalGlosa > 0) {
+        statusConciliacao = 'processada'
+      }
+      
+      // Atualizar conciliação
+      await supabase
+        .from('conciliacoes')
+        .update({
+          valor_pago: totalPago,
+          valor_glosa: totalGlosa,
+          status: statusConciliacao,
+          updated_at: new Date()
+        })
+        .eq('id', id)
+        
+      console.log('Totais recalculados:', { totalPago, totalGlosa, totalCobrado, statusConciliacao })
+    } catch (error) {
+      console.error('Erro ao recalcular totais:', error)
     }
-    
-    await supabase
-      .from('conciliacoes')
-      .update({
-        valor_pago: totalPago,
-        valor_glosa: totalGlosa,
-        status: statusConciliacao,
-        updated_at: new Date()
-      })
-      .eq('id', id)
   }
 
   const handleConciliarGuia = async (guiaId, valorPago) => {
     setProcessing(true)
     try {
-      await supabase
+      // Atualizar a guia
+      const { error: updateError } = await supabase
         .from('guias_tiss')
         .update({
           valor_pago_guia: valorPago,
@@ -318,14 +364,20 @@ export default function GuiasConciliacao() {
         })
         .eq('id', guiaId)
       
+      if (updateError) throw updateError
+      
+      // Recalcular totais da conciliação
       await recalcularTotaisConciliacao()
+      
+      // Recarregar dados
       await carregarDados()
+      
       setModalPagamentoOpen(false)
       setGuiaSelecionada(null)
       alert('Guia conciliada com sucesso!')
     } catch (error) {
       console.error('Erro ao conciliar:', error)
-      alert('Erro ao conciliar guia')
+      alert(`Erro ao conciliar guia: ${error.message}`)
     } finally {
       setProcessing(false)
     }
@@ -337,7 +389,7 @@ export default function GuiasConciliacao() {
     if (tipo === 'todas') {
       idsParaConciliar = filteredGuias.map(g => g.id)
     } else if (tipo === 'sem_glosa') {
-      idsParaConciliar = filteredGuias.filter(g => g.valor_glosa_guia === 0).map(g => g.id)
+      idsParaConciliar = filteredGuias.filter(g => (g.valor_glosa_guia || 0) === 0).map(g => g.id)
     } else if (tipo === 'selecionadas') {
       idsParaConciliar = Array.from(selectedGuias)
     }
@@ -371,14 +423,14 @@ export default function GuiasConciliacao() {
       alert(`${idsParaConciliar.length} guia(s) conciliada(s) com sucesso!`)
     } catch (error) {
       console.error('Erro ao conciliar:', error)
-      alert('Erro ao conciliar guias')
+      alert(`Erro ao conciliar guias: ${error.message}`)
     } finally {
       setProcessing(false)
     }
   }
 
   const handleConciliarGlosadas = async () => {
-    const idsGlosadas = guias.filter(g => g.valor_glosa_guia > 0).map(g => g.id)
+    const idsGlosadas = guias.filter(g => (g.valor_glosa_guia || 0) > 0).map(g => g.id)
     
     if (idsGlosadas.length === 0) {
       alert('Nenhuma guia com glosa para conciliar')
@@ -407,7 +459,7 @@ export default function GuiasConciliacao() {
       alert(`${idsGlosadas.length} guia(s) com glosa conciliada(s) com sucesso!`)
     } catch (error) {
       console.error('Erro ao conciliar glosadas:', error)
-      alert('Erro ao conciliar guias com glosa')
+      alert(`Erro ao conciliar guias com glosa: ${error.message}`)
     } finally {
       setProcessing(false)
     }
@@ -421,10 +473,10 @@ export default function GuiasConciliacao() {
       g.senha || '',
       g.numero_carteira || '',
       g.data_inicio_fat ? new Date(g.data_inicio_fat).toLocaleDateString('pt-BR') : '',
-      g.valor_informado_guia?.toFixed(2) || '0.00',
-      g.valor_pago_guia?.toFixed(2) || '0.00',
-      g.valor_glosa_guia?.toFixed(2) || '0.00',
-      g.status_conciliacao || (g.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente')
+      ((g.valor_informado_guia || 0).toFixed(2)),
+      ((g.valor_pago_guia || 0).toFixed(2)),
+      ((g.valor_glosa_guia || 0).toFixed(2)),
+      g.status_conciliacao || ((g.valor_glosa_guia || 0) > 0 ? 'com_glosa' : 'pendente')
     ])
     const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n')
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
@@ -472,43 +524,51 @@ export default function GuiasConciliacao() {
         
         {/* Botões de Ação Rápida */}
         <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t">
-          <button
-            onClick={() => {
-              setConfirmAction('todas')
-              setModalConfirmOpen(true)
-            }}
-            className="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-1.5"
-          >
-            <CheckCircle className="w-4 h-4" /> Conciliar Todas
-          </button>
-          
-          <button
-            onClick={() => {
-              setConfirmAction('sem_glosa')
-              setModalConfirmOpen(true)
-            }}
-            className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-1.5"
-          >
-            <CheckSquare className="w-4 h-4" /> Conciliar sem Glosa
-          </button>
-          
-          <button
-            onClick={handleConciliarGlosadas}
-            className="px-3 py-1.5 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-sm flex items-center gap-1.5"
-          >
-            <AlertCircle className="w-4 h-4" /> Conciliar Glosadas
-          </button>
-          
-          {selectedGuias.size > 0 && (
+          <Tooltip content="Concilia todas as guias da lista">
             <button
               onClick={() => {
-                setConfirmAction('selecionadas')
+                setConfirmAction('todas')
                 setModalConfirmOpen(true)
               }}
-              className="px-3 py-1.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm flex items-center gap-1.5"
+              className="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-1.5"
             >
-              <CheckSquare className="w-4 h-4" /> Conciliar Selecionadas ({selectedGuias.size})
+              <CheckCircle className="w-4 h-4" /> Conciliar Todas
             </button>
+          </Tooltip>
+          
+          <Tooltip content="Concilia apenas guias sem glosa">
+            <button
+              onClick={() => {
+                setConfirmAction('sem_glosa')
+                setModalConfirmOpen(true)
+              }}
+              className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-1.5"
+            >
+              <CheckSquare className="w-4 h-4" /> Conciliar sem Glosa
+            </button>
+          </Tooltip>
+          
+          <Tooltip content="Concilia guias que possuem glosa (paga o valor líquido)">
+            <button
+              onClick={handleConciliarGlosadas}
+              className="px-3 py-1.5 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-sm flex items-center gap-1.5"
+            >
+              <AlertCircle className="w-4 h-4" /> Conciliar Glosadas
+            </button>
+          </Tooltip>
+          
+          {selectedGuias.size > 0 && (
+            <Tooltip content={`Concilia ${selectedGuias.size} guia(s) selecionada(s)`}>
+              <button
+                onClick={() => {
+                  setConfirmAction('selecionadas')
+                  setModalConfirmOpen(true)
+                }}
+                className="px-3 py-1.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm flex items-center gap-1.5"
+              >
+                <CheckSquare className="w-4 h-4" /> Conciliar Selecionadas ({selectedGuias.size})
+              </button>
+            </Tooltip>
           )}
         </div>
         
@@ -580,7 +640,7 @@ export default function GuiasConciliacao() {
               <option value="paga">Pagas</option>
             </select>
 
-            <button onClick={carregarDados} className="p-2 border rounded-lg hover:bg-gray-50">
+            <button onClick={carregarDados} className="p-2 border rounded-lg hover:bg-gray-50" title="Atualizar">
               <RefreshCw className="w-4 h-4" />
             </button>
 
@@ -633,7 +693,7 @@ export default function GuiasConciliacao() {
                             <Square className="w-4 h-4 text-gray-400" />
                           )}
                         </button>
-                      </td>
+                       </td>
                       <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || '-'}</td>
                       <td className="py-3 px-3 text-sm">{guia.numero_guia_operadora || '-'}</td>
                       <td className="py-3 px-3 text-sm">{guia.senha || '-'}</td>
@@ -642,16 +702,16 @@ export default function GuiasConciliacao() {
                         {guia.data_inicio_fat ? new Date(guia.data_inicio_fat).toLocaleDateString('pt-BR') : '-'}
                       </td>
                       <td className="py-3 px-3 text-sm text-right">
-                        R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}
+                        R$ {(guia.valor_informado_guia || 0).toLocaleString('pt-BR')}
                       </td>
                       <td className="py-3 px-3 text-sm text-right">
-                        <span className={guia.valor_pago_guia > 0 ? 'text-green-600 font-medium' : ''}>
-                          R$ {guia.valor_pago_guia?.toLocaleString('pt-BR') || '0,00'}
+                        <span className={(guia.valor_pago_guia || 0) > 0 ? 'text-green-600 font-medium' : ''}>
+                          R$ {(guia.valor_pago_guia || 0).toLocaleString('pt-BR')}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-sm text-right">
-                        <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 font-medium' : ''}>
-                          R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR') || '0,00'}
+                        <span className={(guia.valor_glosa_guia || 0) > 0 ? 'text-red-600 font-medium' : ''}>
+                          R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR')}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-center">
