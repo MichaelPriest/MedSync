@@ -128,10 +128,26 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const valorGlosa = Number(guia.valor_glosa_guia) || 0
   const valorPagoExistente = Number(guia.valor_pago_guia) || 0
   
-  // Valor máximo que pode ser pago = valor informado - glosa - já pago
-  const valorMaximo = valorInformado - valorGlosa - valorPagoExistente
+  // Valor líquido = valor informado - glosa
+  const valorLiquido = valorInformado - valorGlosa
+  const valorMaximo = valorLiquido - valorPagoExistente
+  const guiaJaPaga = valorPagoExistente >= valorLiquido && valorLiquido > 0
+  const guiaComGlosaTotal = valorLiquido <= 0 && valorGlosa > 0
   
   const handleConfirm = () => {
+    // Se a guia já está totalmente paga
+    if (guiaJaPaga) {
+      alert('Esta guia já está totalmente paga!')
+      onClose()
+      return
+    }
+    
+    // Se não há valor a pagar (glosa total)
+    if (valorMaximo <= 0) {
+      alert(`Não há valor a pagar nesta guia. Valor líquido: R$ ${valorLiquido.toLocaleString('pt-BR')} - Já pago: R$ ${valorPagoExistente.toLocaleString('pt-BR')}`)
+      return
+    }
+    
     const valor = parseFloat(valorPago)
     if (isNaN(valor) || valor <= 0) {
       alert('Informe um valor válido')
@@ -142,6 +158,84 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
       return
     }
     onConfirm(guia.id, valor)
+  }
+  
+  // Se a guia já está paga
+  if (guiaJaPaga) {
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+          <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-green-50 to-emerald-50">
+            <div>
+              <h3 className="font-bold text-gray-900">Guia já conciliada</h3>
+              <p className="text-sm text-gray-600">{guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
+            </div>
+            <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="p-4 text-center">
+            <CheckCircle className="w-12 h-12 text-green-500 mx-auto mb-3" />
+            <p className="text-gray-700">Esta guia já foi conciliada!</p>
+            <p className="text-sm text-gray-500 mt-1">
+              Valor pago: R$ {valorPagoExistente.toLocaleString('pt-BR')}
+            </p>
+          </div>
+          <div className="p-4 border-t bg-gray-50 flex justify-end">
+            <button onClick={onClose} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+              Fechar
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  
+  // Se a guia tem glosa total
+  if (guiaComGlosaTotal) {
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+          <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-red-50 to-orange-50">
+            <div>
+              <h3 className="font-bold text-gray-900">Glosa Total</h3>
+              <p className="text-sm text-gray-600">{guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
+            </div>
+            <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="p-4 text-center">
+            <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-3" />
+            <p className="text-gray-700">Esta guia tem glosa total!</p>
+            <p className="text-sm text-gray-500 mt-1">
+              Valor Informado: R$ {valorInformado.toLocaleString('pt-BR')}<br />
+              Valor Glosa: R$ {valorGlosa.toLocaleString('pt-BR')}
+            </p>
+            <p className="text-sm font-bold text-red-600 mt-2">
+              Valor a Pagar: R$ 0,00
+            </p>
+            <button 
+              onClick={() => {
+                onClose()
+                // Opção para registrar a guia como conciliada mesmo com glosa total
+                if (confirm('Deseja marcar esta guia como conciliada mesmo com glosa total?')) {
+                  onConfirm(guia.id, 0)
+                }
+              }}
+              className="mt-3 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-sm"
+            >
+              Marcar como Conciliada
+            </button>
+          </div>
+          <div className="p-4 border-t bg-gray-50 flex justify-end">
+            <button onClick={onClose} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+              Fechar
+            </button>
+          </div>
+        </div>
+      </div>
+    )
   }
   
   return (
@@ -166,18 +260,22 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
             {valorGlosa > 0 && (
               <div className="flex justify-between mb-2">
                 <span className="text-sm text-gray-600">Valor Glosa:</span>
-                <span className="font-bold text-red-600">R$ {valorGlosa.toLocaleString('pt-BR')}</span>
-              </div>
-            )}
-            {valorPagoExistente > 0 && (
-              <div className="flex justify-between mb-2">
-                <span className="text-sm text-gray-600">Valor já Pago:</span>
-                <span className="font-bold text-green-600">R$ {valorPagoExistente.toLocaleString('pt-BR')}</span>
+                <span className="font-bold text-red-600">- R$ {valorGlosa.toLocaleString('pt-BR')}</span>
               </div>
             )}
             <div className="flex justify-between pt-2 border-t">
-              <span className="text-sm text-gray-600">Valor a Pagar:</span>
-              <span className="font-bold text-green-600">R$ {valorMaximo.toLocaleString('pt-BR')}</span>
+              <span className="text-sm text-gray-600">Valor Líquido:</span>
+              <span className="font-bold text-blue-600">R$ {valorLiquido.toLocaleString('pt-BR')}</span>
+            </div>
+            {valorPagoExistente > 0 && (
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-600">Valor já Pago:</span>
+                <span className="font-bold text-green-600">- R$ {valorPagoExistente.toLocaleString('pt-BR')}</span>
+              </div>
+            )}
+            <div className="flex justify-between pt-2 border-t border-dashed">
+              <span className="text-sm font-semibold text-gray-700">Valor a Pagar:</span>
+              <span className="text-xl font-bold text-green-600">R$ {valorMaximo.toLocaleString('pt-BR')}</span>
             </div>
           </div>
           
@@ -191,9 +289,12 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               value={valorPago}
               onChange={(e) => setValorPago(e.target.value)}
               className="w-full px-3 py-2 border rounded-lg"
-              placeholder="Digite o valor pago"
+              placeholder={`Digite o valor pago (máx: R$ ${valorMaximo.toLocaleString('pt-BR')})`}
               autoFocus
             />
+            <p className="text-xs text-gray-500 mt-1">
+              Valor máximo permitido: R$ {valorMaximo.toLocaleString('pt-BR')}
+            </p>
           </div>
         </div>
         
@@ -374,21 +475,45 @@ export default function GuiasConciliacao() {
       
       const valorInformado = Number(guia.valor_informado_guia) || 0
       const valorGlosa = Number(guia.valor_glosa_guia) || 0
+      const valorLiquido = valorInformado - valorGlosa
       const novoValorPago = (Number(guia.valor_pago_guia) || 0) + valorPago
-      const estaTotalmentePaga = novoValorPago >= (valorInformado - valorGlosa)
+      
+      // Verificar se a guia está totalmente paga
+      const estaTotalmentePaga = novoValorPago >= valorLiquido && valorLiquido > 0
+      // Verificar se é glosa total (valor líquido = 0)
+      const ehGlosaTotal = valorLiquido <= 0 && valorGlosa > 0
+      
+      // Determinar o status final
+      let statusFinal = guia.status_conciliacao
+      if (estaTotalmentePaga || (ehGlosaTotal && valorPago === 0)) {
+        statusFinal = 'conciliada'
+      } else if (novoValorPago > 0 && novoValorPago < valorLiquido) {
+        statusFinal = 'pendente' // Pagamento parcial
+      }
       
       // Atualizar a guia
       const { error: updateError } = await supabase
         .from('guias_tiss')
         .update({
           valor_pago_guia: novoValorPago,
-          status_conciliacao: estaTotalmentePaga ? 'conciliada' : 'pendente',
-          data_pagamento: new Date().toISOString().split('T')[0],
+          status_conciliacao: statusFinal,
+          data_pagamento: novoValorPago > 0 ? new Date().toISOString().split('T')[0] : null,
           updated_at: new Date()
         })
         .eq('id', guiaId)
       
       if (updateError) throw updateError
+      
+      // Se for glosa total, marcar como conciliada
+      if (ehGlosaTotal && valorPago === 0) {
+        await supabase
+          .from('guias_tiss')
+          .update({
+            status_conciliacao: 'conciliada',
+            updated_at: new Date()
+          })
+          .eq('id', guiaId)
+      }
       
       // Recalcular totais da conciliação
       await recalcularTotaisConciliacao()
@@ -401,8 +526,12 @@ export default function GuiasConciliacao() {
       
       if (estaTotalmentePaga) {
         alert('Guia conciliada com sucesso!')
+      } else if (ehGlosaTotal && valorPago === 0) {
+        alert('Guia com glosa total marcada como conciliada!')
+      } else if (novoValorPago > 0 && novoValorPago < valorLiquido) {
+        alert(`Pagamento parcial de R$ ${valorPago.toLocaleString('pt-BR')} registrado. Restam R$ ${(valorLiquido - novoValorPago).toLocaleString('pt-BR')}`)
       } else {
-        alert(`Pagamento parcial de R$ ${valorPago.toLocaleString('pt-BR')} registrado. Restam R$ ${(valorInformado - valorGlosa - novoValorPago).toLocaleString('pt-BR')}`)
+        alert('Pagamento registrado com sucesso!')
       }
     } catch (error) {
       console.error('Erro ao conciliar:', error)
@@ -441,9 +570,9 @@ export default function GuiasConciliacao() {
         await supabase
           .from('guias_tiss')
           .update({
-            valor_pago_guia: valorPago,
+            valor_pago_guia: valorPago > 0 ? valorPago : 0,
             status_conciliacao: 'conciliada',
-            data_pagamento: new Date().toISOString().split('T')[0],
+            data_pagamento: valorPago > 0 ? new Date().toISOString().split('T')[0] : null,
             updated_at: new Date()
           })
           .eq('id', guiaId)
@@ -470,6 +599,10 @@ export default function GuiasConciliacao() {
       return
     }
     
+    if (!confirm(`Deseja conciliar ${idsGlosadas.length} guia(s) com glosa? O valor pago será o valor líquido (informado - glosa).`)) {
+      return
+    }
+    
     setProcessing(true)
     try {
       for (const guiaId of idsGlosadas) {
@@ -478,14 +611,14 @@ export default function GuiasConciliacao() {
         
         const valorInformado = Number(guia.valor_informado_guia) || 0
         const valorGlosa = Number(guia.valor_glosa_guia) || 0
-        const valorPago = valorInformado - valorGlosa
+        const valorPago = Math.max(0, valorInformado - valorGlosa)
         
         await supabase
           .from('guias_tiss')
           .update({
             valor_pago_guia: valorPago,
             status_conciliacao: 'conciliada',
-            data_pagamento: new Date().toISOString().split('T')[0],
+            data_pagamento: valorPago > 0 ? new Date().toISOString().split('T')[0] : null,
             updated_at: new Date()
           })
           .eq('id', guiaId)
@@ -730,7 +863,7 @@ export default function GuiasConciliacao() {
                             <Square className="w-4 h-4 text-gray-400" />
                           )}
                         </button>
-                       </td>
+                      </td>
                       <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || '-'}</td>
                       <td className="py-3 px-3 text-sm">{guia.numero_guia_operadora || '-'}</td>
                       <td className="py-3 px-3 text-sm">{guia.senha || '-'}</td>
