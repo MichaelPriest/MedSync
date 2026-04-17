@@ -133,7 +133,7 @@ const extrairCabecalho = (xmlDoc) => {
 }
 
 /**
- * Extrai dados completos de uma guia SP-SADT
+ * Extrai dados completos de uma guia SP-SADT para importação
  */
 const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) => {
   // Dados do cabeçalho
@@ -328,79 +328,6 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
   }
 }
 
-/**
- * Função principal para extrair dados do XML TISS e importar guias
- */
-const extrairDadosDoXML = async (xmlDoc, tenantId, conciliacaoId, convenioId, unidadeId) => {
-  const cabecalho = extrairCabecalho(xmlDoc)
-  
-  // Buscar o lote de guias
-  const loteGuias = xmlDoc.getElementsByTagName('ans:loteGuias')[0] || 
-                    xmlDoc.getElementsByTagName('loteGuias')[0]
-  
-  const numeroLote = loteGuias ? getElementValue(loteGuias, 'numeroLote') : ''
-  
-  // Buscar todas as guias SP-SADT
-  const guias = xmlDoc.getElementsByTagName('ans:guiaSP-SADT') ||
-                xmlDoc.getElementsByTagName('guiaSP-SADT')
-  
-  let valorTotalGeral = 0
-  let qtdContas = 0
-  const guiasImportadas = []
-  
-  for (let i = 0; i < guias.length; i++) {
-    const guia = guias[i]
-    const guiaData = extrairGuiaSPADT(guia, tenantId, conciliacaoId, convenioId, unidadeId)
-    
-    valorTotalGeral += guiaData.valor_informado_guia
-    qtdContas++
-    
-    guiasImportadas.push(guiaData)
-    
-    // Inserir guia no banco
-    const { error: insertError } = await supabase
-      .from('guias_tiss')
-      .insert(guiaData)
-    
-    if (insertError) {
-      console.error('Erro ao inserir guia:', insertError)
-    } else {
-      console.log(`✅ Guia ${guiaData.numero_guia_prestador} importada com sucesso`)
-    }
-  }
-  
-  // Determinar tipo de atendimento
-  let tipoAtendimento = 'Pronto Socorro'
-  
-  const numeroPreNota = numeroLote || cabecalho.numeroLote || 
-                        (guias[0]?.getElementsByTagName('ans:numeroGuiaPrestador')[0]?.textContent || '').substring(0, 10)
-  
-  console.log('📊 Dados extraídos do XML:', {
-    pre_nota_numero: numeroPreNota,
-    qtd_contas: qtdContas,
-    valor_apresentado: valorTotalGeral.toFixed(2),
-    guias_importadas: guiasImportadas.length
-  })
-  
-  return {
-    pre_nota_numero: numeroPreNota,
-    pre_nota_tipo: tipoAtendimento === 'Internação' ? 'INT' : 'PS',
-    qtd_contas: qtdContas.toString(),
-    valor_apresentado: valorTotalGeral.toFixed(2),
-    tipo_atendimento: tipoAtendimento,
-    data_apresentacao: cabecalho.dataRegistroTransacao || new Date().toISOString().split('T')[0],
-    ano: cabecalho.dataRegistroTransacao ? cabecalho.dataRegistroTransacao.split('-')[0] : '',
-    competencia_mes: cabecalho.dataRegistroTransacao ? cabecalho.dataRegistroTransacao.split('-')[1] : '',
-    competencia_ano: cabecalho.dataRegistroTransacao ? cabecalho.dataRegistroTransacao.split('-')[0] : '',
-    registroANS: cabecalho.registroANS,
-    codigoPrestador: cabecalho.codigoPrestador,
-    cnpjPrestador: cabecalho.cnpjPrestador,
-    nomePrestador: cabecalho.razaoSocialPrestador,
-    guiasImportadas: guiasImportadas,
-    valorTotalGeral: valorTotalGeral
-  }
-}
-
 // =============================================
 // COMPONENTES DE UI
 // =============================================
@@ -468,9 +395,9 @@ const InfoBox = ({ title, children }) => (
 )
 
 // =============================================
-// COMPONENTE: Modal de Importação XML COM PRÉVIA
+// COMPONENTE: Modal de Importação XML com PRÉVIA
 // =============================================
-const ModalImportarXML = ({ isOpen, onClose, onImport }) => {
+const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
   const [file, setFile] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -559,7 +486,11 @@ const ModalImportarXML = ({ isOpen, onClose, onImport }) => {
         numeroLote: cabecalho.numeroLote,
         qtdGuias: guiasList.length,
         valorTotal: valorTotal,
-        dataTransacao: cabecalho.dataRegistroTransacao
+        dataTransacao: cabecalho.dataRegistroTransacao,
+        codigoPrestador: cabecalho.codigoPrestador,
+        cnpjPrestador: cabecalho.cnpjPrestador,
+        razaoSocialPrestador: cabecalho.razaoSocialPrestador,
+        xmlDoc: xmlDoc
       })
       setShowPreview(true)
       
@@ -571,39 +502,15 @@ const ModalImportarXML = ({ isOpen, onClose, onImport }) => {
     }
   }
 
-  const handleConfirmImport = async () => {
-    if (!file) {
-      setError('Selecione um arquivo XML')
-      return
-    }
-
-    setLoading(true)
-    setError(null)
-
-    try {
-      const text = await file.text()
-      const parser = new DOMParser()
-      const xmlDoc = parser.parseFromString(text, 'text/xml')
-
-      const parserError = xmlDoc.querySelector('parsererror')
-      if (parserError) {
-        throw new Error('Erro ao parsear o arquivo XML: ' + parserError.textContent)
-      }
-
-      onImport(xmlDoc)
+  const handleConfirmPreview = () => {
+    if (preview && onPreview) {
+      onPreview(preview)
       onClose()
-      
-      setFile(null)
-      setError(null)
-      setShowPreview(false)
-      setGuiasPreview([])
-      if (fileInputRef.current) fileInputRef.current.value = ''
-    } catch (err) {
-      console.error('Erro ao importar XML:', err)
-      setError(err.message || 'Erro ao processar o arquivo XML')
-    } finally {
-      setLoading(false)
     }
+    setShowPreview(false)
+    setPreview(null)
+    setGuiasPreview([])
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   const handleCancelPreview = () => {
@@ -735,21 +642,12 @@ const ModalImportarXML = ({ isOpen, onClose, onImport }) => {
                   </button>
                   <button
                     type="button"
-                    onClick={handleConfirmImport}
+                    onClick={handleConfirmPreview}
                     disabled={loading}
                     className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-2"
                   >
-                    {loading ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        Importando...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle className="w-4 h-4" />
-                        Confirmar Importação
-                      </>
-                    )}
+                    <CheckCircle className="w-4 h-4" />
+                    Aplicar Dados
                   </button>
                 </div>
               </>
@@ -797,6 +695,7 @@ export default function NovaConciliacao() {
   })
 
   const [valorFormatado, setValorFormatado] = useState('')
+  const [guiasParaImportar, setGuiasParaImportar] = useState([])
 
   useEffect(() => {
     if (tenantAtual?.id) {
@@ -958,7 +857,7 @@ export default function NovaConciliacao() {
   }
 
   /**
-   * Busca unidade pelo código do prestador ou CNPJ (NORMALIZANDO)
+   * Busca unidade pelo código do prestador ou CNPJ
    */
   const buscarUnidadePorIdentificador = async (codigoPrestador, cnpjPrestador) => {
     if (!tenantAtual?.id) return null
@@ -1057,45 +956,32 @@ export default function NovaConciliacao() {
   }
 
   /**
-   * Processa os dados importados do XML e importa as guias
+   * Aplica a prévia do XML ao formulário (sem salvar no banco)
    */
-  const handleImportXML = async (xmlDoc) => {
+  const handlePreviewXML = async (previewData) => {
     let alertMessage = ''
     let alertType = 'success'
     let convenioId = ''
     let unidadeId = ''
+    let valorTotal = previewData.valorTotal || 0
     
     try {
-      // Extrair dados do cabeçalho
-      const cabecalho = extrairCabecalho(xmlDoc)
+      setBuscandoConvenio(true)
       
-      console.log('📋 Dados do cabeçalho:', cabecalho)
-      
-      // 1. Buscar convênio pelo registroANS ou CNPJ
-      if (cabecalho.registroANS || cabecalho.cnpjPrestador) {
-        setBuscandoConvenio(true)
+      // 1. Buscar convênio pelo registroANS
+      if (previewData.registroANS) {
+        let convenio = await buscarConvenioPorRegistroANS(previewData.registroANS)
         
-        let convenio = null
-        
-        if (cabecalho.registroANS) {
-          convenio = await buscarConvenioPorRegistroANS(cabecalho.registroANS)
-        }
-        
-        if (!convenio && cabecalho.cnpjPrestador) {
-          convenio = await buscarConvenioPorCNPJ(cabecalho.cnpjPrestador)
+        if (!convenio && previewData.cnpjPrestador) {
+          convenio = await buscarConvenioPorCNPJ(previewData.cnpjPrestador)
         }
         
         if (!convenio) {
-          if (cabecalho.registroANS) {
-            convenio = await criarConvenioDoXML(cabecalho.registroANS, cabecalho.razaoSocialPrestador)
-            if (convenio) {
-              alertMessage = `Convênio criado automaticamente: ${convenio.nome}`
-            } else {
-              alertMessage = `Não foi possível criar o convênio. Por favor, cadastre manualmente.`
-              alertType = 'warning'
-            }
+          convenio = await criarConvenioDoXML(previewData.registroANS, previewData.razaoSocialPrestador)
+          if (convenio) {
+            alertMessage = `Convênio criado automaticamente: ${convenio.nome}`
           } else {
-            alertMessage = 'Código ANS não encontrado no XML. Por favor, selecione convênio manualmente.'
+            alertMessage = `Não foi possível criar o convênio. Por favor, cadastre manualmente.`
             alertType = 'warning'
           }
         } else {
@@ -1107,8 +993,8 @@ export default function NovaConciliacao() {
           
           // 2. Buscar unidade
           const unidadeEncontrada = await buscarUnidadePorIdentificador(
-            cabecalho.codigoPrestador,
-            cabecalho.cnpjPrestador
+            previewData.codigoPrestador,
+            previewData.cnpjPrestador
           )
           
           if (unidadeEncontrada) {
@@ -1120,66 +1006,28 @@ export default function NovaConciliacao() {
           }
         }
       } else {
-        alertMessage = 'Código ANS e CNPJ não encontrados no XML. Por favor, selecione convênio e unidade manualmente.'
+        alertMessage = 'Código ANS não encontrado no XML. Por favor, selecione convênio manualmente.'
         alertType = 'warning'
       }
-      
-      // 3. Criar a conciliação primeiro
-      const preNotaCompleta = `${formData.pre_nota_tipo}/${formData.pre_nota_numero || cabecalho.numeroLote || '000000'}`
-      
-      const { data: conciliacao, error: concError } = await supabase
-        .from('conciliacoes')
-        .insert({
-          tenant_id: tenantAtual.id,
-          unidade_id: unidadeId || formData.unidade_id,
-          convenio_id: convenioId || formData.convenio_id,
-          numero_lote: preNotaCompleta,
-          data_processamento: cabecalho.dataRegistroTransacao || new Date().toISOString().split('T')[0],
-          valor_cobrado: 0,
-          valor_pago: 0,
-          valor_glosa: 0,
-          status: 'pendente',
-          created_by: profile?.id
-        })
-        .select()
-        .single()
-      
-      if (concError) throw concError
-      
-      // 4. Extrair e importar as guias
-      const dadosExtraidos = await extrairDadosDoXML(xmlDoc, tenantAtual.id, conciliacao.id, convenioId, unidadeId)
-      
-      // 5. Atualizar a conciliação com os valores totais
-      await supabase
-        .from('conciliacoes')
-        .update({
-          valor_cobrado: dadosExtraidos.valorTotalGeral,
-          qtd_contas: parseInt(dadosExtraidos.qtd_contas),
-          observacoes: `Importado de XML TISS - ${dadosExtraidos.qtd_contas} guia(s) processada(s) - Valor total: R$ ${dadosExtraidos.valorTotalGeral.toFixed(2)}`
-        })
-        .eq('id', conciliacao.id)
-      
-      setBuscandoConvenio(false)
       
       // Processar data de competência
       let competenciaMes = ''
       let competenciaAno = ''
-      if (cabecalho.dataRegistroTransacao) {
-        const dataParts = cabecalho.dataRegistroTransacao.split('-')
+      if (previewData.dataTransacao) {
+        const dataParts = previewData.dataTransacao.split('-')
         if (dataParts.length === 3) {
           competenciaMes = dataParts[1]
           competenciaAno = dataParts[0]
         }
       }
       
-      // Atualizar formulário
+      // Atualizar formulário (apenas preencher, NÃO salvar)
       setFormData(prev => ({
         ...prev,
-        pre_nota_numero: dadosExtraidos.pre_nota_numero || prev.pre_nota_numero,
-        qtd_contas: dadosExtraidos.qtd_contas,
-        valor_apresentado: dadosExtraidos.valorTotalGeral.toString(),
-        tipo_atendimento: dadosExtraidos.tipo_atendimento,
-        data_apresentacao: dadosExtraidos.data_apresentacao,
+        pre_nota_numero: previewData.numeroLote || prev.pre_nota_numero,
+        qtd_contas: previewData.qtdGuias.toString(),
+        valor_apresentado: valorTotal.toString(),
+        data_apresentacao: previewData.dataTransacao || prev.data_apresentacao,
         ano: competenciaAno || prev.ano,
         competencia_mes: competenciaMes || '',
         competencia_ano: competenciaAno || '',
@@ -1187,22 +1035,21 @@ export default function NovaConciliacao() {
         unidade_id: unidadeId || prev.unidade_id
       }))
 
-      if (dadosExtraidos.valorTotalGeral > 0) {
-        setValorFormatado(dadosExtraidos.valorTotalGeral.toLocaleString('pt-BR', {
+      // Atualizar valor formatado
+      if (valorTotal > 0) {
+        setValorFormatado(valorTotal.toLocaleString('pt-BR', {
           style: 'currency',
           currency: 'BRL'
         }))
       }
 
+      // Armazenar guias para importação posterior
+      setGuiasParaImportar(previewData.xmlDoc)
+
       setAlert({
         type: alertType,
-        message: alertMessage || `XML importado com sucesso! ${dadosExtraidos.qtd_contas} guia(s) processada(s) no valor total de ${dadosExtraidos.valorTotalGeral.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+        message: alertMessage || `XML processado com sucesso! ${previewData.qtdGuias} guia(s) identificada(s) no valor total de ${valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. Verifique os dados e clique em "Salvar Conciliação" para finalizar.`
       })
-
-      // Redirecionar para a conciliação criada
-      setTimeout(() => {
-        navigate(`/conciliacao/detalhes/${conciliacao.id}`)
-      }, 2000)
 
     } catch (error) {
       console.error('Erro ao processar dados do XML:', error)
@@ -1210,7 +1057,40 @@ export default function NovaConciliacao() {
         type: 'error',
         message: `Erro ao processar os dados do XML: ${error.message}`
       })
+    } finally {
       setBuscandoConvenio(false)
+    }
+  }
+
+  /**
+   * Importa as guias após a conciliação ser salva
+   */
+  const importarGuiasAposSalvar = async (conciliacaoId) => {
+    if (!guiasParaImportar || !conciliacaoId) return
+    
+    try {
+      const guias = guiasParaImportar.getElementsByTagName('ans:guiaSP-SADT') ||
+                    guiasParaImportar.getElementsByTagName('guiaSP-SADT')
+      
+      let guiasImportadas = 0
+      
+      for (let i = 0; i < guias.length; i++) {
+        const guia = guias[i]
+        const guiaData = extrairGuiaSPADT(guia, tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id)
+        
+        const { error: insertError } = await supabase
+          .from('guias_tiss')
+          .insert(guiaData)
+        
+        if (!insertError) {
+          guiasImportadas++
+        }
+      }
+      
+      console.log(`✅ ${guiasImportadas} guias importadas com sucesso`)
+      
+    } catch (error) {
+      console.error('Erro ao importar guias:', error)
     }
   }
 
@@ -1266,14 +1146,18 @@ export default function NovaConciliacao() {
     try {
       const preNotaCompleta = `${formData.pre_nota_tipo}/${formData.pre_nota_numero}`
       
+      // Calcular data de competência
+      let dataCompetencia = null
+      if (formData.competencia_mes && formData.competencia_ano) {
+        dataCompetencia = `${formData.competencia_ano}-${formData.competencia_mes.padStart(2, '0')}-01`
+      }
+      
       const conciliacaoData = {
         tenant_id: tenantAtual.id,
         unidade_id: formData.unidade_id,
         convenio_id: formData.convenio_id,
         numero_lote: preNotaCompleta,
-        data_competencia: formData.competencia_mes && formData.competencia_ano 
-          ? `${formData.competencia_ano}-${formData.competencia_mes.padStart(2, '0')}-01`
-          : null,
+        data_competencia: dataCompetencia,
         data_processamento: formData.data_apresentacao,
         data_pagamento: formData.data_previsao_pagamento || null,
         valor_cobrado: parseFloat(formData.valor_apresentado) || 0,
@@ -1292,12 +1176,24 @@ export default function NovaConciliacao() {
         created_by: profile?.id
       }
       
+      // Remover campos undefined
+      Object.keys(conciliacaoData).forEach(key => {
+        if (conciliacaoData[key] === undefined || conciliacaoData[key] === null) {
+          delete conciliacaoData[key]
+        }
+      })
+      
       const { data, error } = await supabase
         .from('conciliacoes')
         .insert(conciliacaoData)
         .select()
       
       if (error) throw error
+      
+      // Importar guias após salvar a conciliação
+      if (guiasParaImportar) {
+        await importarGuiasAposSalvar(data[0].id)
+      }
       
       setAlert({
         type: 'success',
@@ -1378,9 +1274,9 @@ export default function NovaConciliacao() {
               <p>✓ Normaliza CNPJ automaticamente (remove pontos, barras e traços)</p>
               <p>✓ Se o convênio não existir, ele é <strong>criado automaticamente</strong></p>
               <p>✓ Identifica a unidade pelo <strong>códigoPrestadorNaOperadora</strong> (que pode ser o CNPJ) ou <strong>CNPJ</strong></p>
-              <p>✓ <strong>Importa todas as guias</strong> do XML para a tabela guias_tiss</p>
+              <p>✓ <strong>Importa todas as guias</strong> do XML para a tabela guias_tiss APÓS salvar a conciliação</p>
               <p>✓ O valor total é calculado pela soma do valorTotalGeral de todas as guias</p>
-              <p className="text-xs mt-2 text-green-700">👉 Utilize o botão <strong>Importar XML</strong> para criar a conciliação e importar todas as guias automaticamente</p>
+              <p className="text-xs mt-2 text-green-700">👉 Utilize o botão <strong>Importar XML</strong> para pré-visualizar e preencher os dados, depois clique em <strong>Salvar Conciliação</strong> para finalizar</p>
             </div>
           </div>
         </InfoBox>
@@ -1389,7 +1285,7 @@ export default function NovaConciliacao() {
         {buscandoConvenio && (
           <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center gap-3">
             <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm text-blue-800">Processando XML e importando guias...</span>
+            <span className="text-sm text-blue-800">Processando XML...</span>
           </div>
         )}
 
@@ -1724,7 +1620,8 @@ export default function NovaConciliacao() {
       <ModalImportarXML
         isOpen={showModalXML}
         onClose={() => setShowModalXML(false)}
-        onImport={handleImportXML}
+        onImport={() => {}}
+        onPreview={handlePreviewXML}
       />
     </div>
   )
