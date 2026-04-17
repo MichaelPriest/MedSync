@@ -21,8 +21,41 @@ import {
   Monitor, Tablet, Watch, Speaker, MessageSquare,
   Folder, File, FileText, Share2, BookOpen,
   UserPlus, UserMinus, UserCheck, UserX, UserCog,
-  Building
+  Building, Image
 } from 'lucide-react'
+
+// =============================================
+// FUNÇÃO PARA BUSCAR ENDEREÇO POR CEP
+// =============================================
+const buscarEnderecoPorCEP = async (cep, setFormData, formData, setLoadingCEP) => {
+  const cepLimpo = cep.replace(/\D/g, '')
+  
+  if (cepLimpo.length !== 8) {
+    return
+  }
+  
+  setLoadingCEP(true)
+  
+  try {
+    const response = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`)
+    const data = await response.json()
+    
+    if (!data.erro) {
+      setFormData({
+        ...formData,
+        endereco: `${data.logradouro}${data.complemento ? `, ${data.complemento}` : ''}`,
+        bairro: data.bairro,
+        cidade: data.localidade,
+        uf: data.uf,
+        cep: data.cep
+      })
+    }
+  } catch (error) {
+    console.error('Erro ao buscar CEP:', error)
+  } finally {
+    setLoadingCEP(false)
+  }
+}
 
 // =============================================
 // COMPONENTE: Sidebar de Configurações do Sistema
@@ -119,7 +152,7 @@ const SuccessAlert = ({ message, onClose }) => (
 )
 
 // =============================================
-// COMPONENTE: Empresa Tab
+// COMPONENTE: Empresa Tab (COM BUSCA DE CEP)
 // =============================================
 const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
   const [formData, setFormData] = useState({
@@ -129,6 +162,7 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
     telefone: '',
     website: '',
     endereco: '',
+    bairro: '',
     cidade: '',
     uf: '',
     cep: '',
@@ -137,6 +171,7 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
   const [error, setError] = useState('')
   const [logo, setLogo] = useState(null)
   const [uploadingLogo, setUploadingLogo] = useState(false)
+  const [loadingCEP, setLoadingCEP] = useState(false)
 
   useEffect(() => {
     if (tenant) {
@@ -147,6 +182,7 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
         telefone: tenant.telefone || '',
         website: tenant.configuracoes?.website || '',
         endereco: tenant.configuracoes?.endereco || '',
+        bairro: tenant.configuracoes?.bairro || '',
         cidade: tenant.configuracoes?.cidade || '',
         uf: tenant.configuracoes?.uf || '',
         cep: tenant.configuracoes?.cep || '',
@@ -178,10 +214,12 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
       const fileExt = file.name.split('.').pop()
       const fileName = `${tenant.id}/logo_${Date.now()}.${fileExt}`
       
-      await supabase.storage.from('logos').upload(fileName, file, { 
+      const { error: uploadError } = await supabase.storage.from('logos').upload(fileName, file, { 
         cacheControl: '3600',
         upsert: true 
       })
+      
+      if (uploadError) throw uploadError
       
       const { data: { publicUrl } } = supabase.storage.from('logos').getPublicUrl(fileName)
       
@@ -208,6 +246,12 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
     }
   }
 
+  const handleCepBlur = async () => {
+    if (formData.cep) {
+      await buscarEnderecoPorCEP(formData.cep, setFormData, formData, setLoadingCEP)
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
@@ -224,6 +268,7 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
             ...tenant.configuracoes,
             website: formData.website,
             endereco: formData.endereco,
+            bairro: formData.bairro,
             cidade: formData.cidade,
             uf: formData.uf,
             cep: formData.cep,
@@ -332,9 +377,34 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
               Endereço
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">CEP</label>
+                <div className="relative">
+                  <input 
+                    type="text" 
+                    className="w-full px-3 py-2.5 border rounded-lg" 
+                    placeholder="00000-000" 
+                    value={formData.cep} 
+                    onChange={(e) => setFormData({...formData, cep: e.target.value})}
+                    onBlur={handleCepBlur}
+                  />
+                  {loadingCEP && (
+                    <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                    </div>
+                  )}
+                </div>
+                <p className="text-xs text-gray-500 mt-1">Digite o CEP para buscar automaticamente</p>
+              </div>
+
               <div className="md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-1">Endereço</label>
                 <input type="text" className="w-full px-3 py-2.5 border rounded-lg" placeholder="Rua, Avenida, etc." value={formData.endereco} onChange={(e) => setFormData({...formData, endereco: e.target.value})} />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Bairro</label>
+                <input type="text" className="w-full px-3 py-2.5 border rounded-lg" value={formData.bairro} onChange={(e) => setFormData({...formData, bairro: e.target.value})} />
               </div>
 
               <div>
@@ -377,11 +447,6 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">CEP</label>
-                <input type="text" className="w-full px-3 py-2.5 border rounded-lg" placeholder="00000-000" value={formData.cep} onChange={(e) => setFormData({...formData, cep: e.target.value})} />
-              </div>
-
-              <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">País</label>
                 <input type="text" className="w-full px-3 py-2.5 border rounded-lg" value={formData.pais} onChange={(e) => setFormData({...formData, pais: e.target.value})} />
               </div>
@@ -401,14 +466,25 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
 }
 
 // =============================================
-// COMPONENTE: Unidades Tab
+// COMPONENTE: Unidades Tab (COM BUSCA DE CEP)
 // =============================================
 const UnidadesTab = ({ tenant, setShowSuccess }) => {
   const [unidades, setUnidades] = useState([])
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editando, setEditando] = useState(null)
-  const [formData, setFormData] = useState({ nome: '', cidade: '', uf: '', endereco: '', cep: '', telefone: '', email: '', status: 'ativo' })
+  const [loadingCEP, setLoadingCEP] = useState(false)
+  const [formData, setFormData] = useState({ 
+    nome: '', 
+    cidade: '', 
+    uf: '', 
+    endereco: '', 
+    bairro: '',
+    cep: '', 
+    telefone: '', 
+    email: '', 
+    status: 'ativo' 
+  })
 
   useEffect(() => {
     carregarUnidades()
@@ -418,6 +494,30 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
     const { data } = await supabase.from('unidades').select('*').eq('tenant_id', tenant?.id).order('nome')
     setUnidades(data || [])
     setLoading(false)
+  }
+
+  const handleCepBlur = async () => {
+    if (formData.cep) {
+      setLoadingCEP(true)
+      try {
+        const response = await fetch(`https://viacep.com.br/ws/${formData.cep.replace(/\D/g, '')}/json/`)
+        const data = await response.json()
+        
+        if (!data.erro) {
+          setFormData({
+            ...formData,
+            endereco: `${data.logradouro}${data.complemento ? `, ${data.complemento}` : ''}`,
+            bairro: data.bairro,
+            cidade: data.localidade,
+            uf: data.uf
+          })
+        }
+      } catch (error) {
+        console.error('Erro ao buscar CEP:', error)
+      } finally {
+        setLoadingCEP(false)
+      }
+    }
   }
 
   const handleSalvar = async (e) => {
@@ -432,7 +532,7 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
       }
       setShowModal(false)
       setEditando(null)
-      setFormData({ nome: '', cidade: '', uf: '', endereco: '', cep: '', telefone: '', email: '', status: 'ativo' })
+      setFormData({ nome: '', cidade: '', uf: '', endereco: '', bairro: '', cep: '', telefone: '', email: '', status: 'ativo' })
       carregarUnidades()
     } catch (error) {
       alert('Erro ao salvar')
@@ -454,7 +554,7 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
           <h2 className="text-xl font-semibold text-gray-900 mb-1">Unidades</h2>
           <p className="text-gray-600">Gerencie as unidades da empresa</p>
         </div>
-        <button onClick={() => { setEditando(null); setFormData({ nome: '', cidade: '', uf: '', endereco: '', cep: '', telefone: '', email: '', status: 'ativo' }); setShowModal(true) }} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+        <button onClick={() => { setEditando(null); setFormData({ nome: '', cidade: '', uf: '', endereco: '', bairro: '', cep: '', telefone: '', email: '', status: 'ativo' }); setShowModal(true) }} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
           <Plus className="w-4 h-4 inline mr-2" /> Nova Unidade
         </button>
       </div>
@@ -501,18 +601,28 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
             <h3 className="text-xl font-bold mb-4">{editando ? 'Editar Unidade' : 'Nova Unidade'}</h3>
             <form onSubmit={handleSalvar} className="space-y-4">
               <input type="text" placeholder="Nome *" className="w-full px-3 py-2 border rounded-lg" value={formData.nome} onChange={(e) => setFormData({...formData, nome: e.target.value})} required />
+              
+              <div>
+                <input type="text" placeholder="CEP" className="w-full px-3 py-2 border rounded-lg" value={formData.cep} onChange={(e) => setFormData({...formData, cep: e.target.value})} onBlur={handleCepBlur} />
+                {loadingCEP && <div className="text-xs text-gray-500 mt-1">Buscando endereço...</div>}
+              </div>
+              
+              <input type="text" placeholder="Endereço" className="w-full px-3 py-2 border rounded-lg" value={formData.endereco} onChange={(e) => setFormData({...formData, endereco: e.target.value})} />
+              <input type="text" placeholder="Bairro" className="w-full px-3 py-2 border rounded-lg" value={formData.bairro} onChange={(e) => setFormData({...formData, bairro: e.target.value})} />
+              
               <div className="grid grid-cols-2 gap-3">
                 <input type="text" placeholder="Cidade" className="px-3 py-2 border rounded-lg" value={formData.cidade} onChange={(e) => setFormData({...formData, cidade: e.target.value})} />
                 <input type="text" placeholder="UF" className="px-3 py-2 border rounded-lg" value={formData.uf} onChange={(e) => setFormData({...formData, uf: e.target.value})} />
               </div>
-              <input type="text" placeholder="Endereço" className="w-full px-3 py-2 border rounded-lg" value={formData.endereco} onChange={(e) => setFormData({...formData, endereco: e.target.value})} />
-              <input type="text" placeholder="CEP" className="w-full px-3 py-2 border rounded-lg" value={formData.cep} onChange={(e) => setFormData({...formData, cep: e.target.value})} />
+              
               <input type="text" placeholder="Telefone" className="w-full px-3 py-2 border rounded-lg" value={formData.telefone} onChange={(e) => setFormData({...formData, telefone: e.target.value})} />
               <input type="email" placeholder="Email" className="w-full px-3 py-2 border rounded-lg" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} />
+              
               <select className="w-full px-3 py-2 border rounded-lg" value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
                 <option value="ativo">Ativo</option>
                 <option value="inativo">Inativo</option>
               </select>
+              
               <div className="flex gap-3">
                 <button type="submit" className="flex-1 bg-blue-600 text-white py-2 rounded-lg">Salvar</button>
                 <button type="button" onClick={() => setShowModal(false)} className="flex-1 border py-2 rounded-lg">Cancelar</button>
@@ -645,11 +755,13 @@ const ConveniosTab = ({ tenant, setShowSuccess }) => {
 }
 
 // =============================================
-// COMPONENTE: Perfil Tab
+// COMPONENTE: Perfil Tab (COM FOTO DE PERFIL)
 // =============================================
 const PerfilTab = ({ profile, setShowSuccess }) => {
   const [formData, setFormData] = useState({ nome_completo: '', cargo: '', telefone: '', bio: '' })
   const [loading, setLoading] = useState(false)
+  const [avatar, setAvatar] = useState(null)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
 
   useEffect(() => {
     if (profile) {
@@ -659,8 +771,60 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
         telefone: profile.telefone || '',
         bio: profile.bio || ''
       })
+      if (profile.avatar_url) {
+        setAvatar(profile.avatar_url)
+      }
     }
   }, [profile])
+
+  const handleAvatarUpload = async (e) => {
+    const file = e.target.files[0]
+    if (!file) return
+    
+    if (!file.type.startsWith('image/')) {
+      alert('Selecione uma imagem válida')
+      return
+    }
+    
+    if (file.size > 2 * 1024 * 1024) {
+      alert('A imagem deve ter no máximo 2MB')
+      return
+    }
+    
+    setUploadingAvatar(true)
+    
+    try {
+      const fileExt = file.name.split('.').pop()
+      const fileName = `avatars/${profile.id}_${Date.now()}.${fileExt}`
+      
+      const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, file, { 
+        cacheControl: '3600',
+        upsert: true 
+      })
+      
+      if (uploadError) throw uploadError
+      
+      const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(fileName)
+      
+      setAvatar(publicUrl)
+      
+      await supabase
+        .from('profiles')
+        .update({
+          avatar_url: publicUrl,
+          updated_at: new Date()
+        })
+        .eq('id', profile.id)
+      
+      setShowSuccess('Foto de perfil atualizada!')
+      
+    } catch (error) {
+      console.error('Erro ao fazer upload:', error)
+      alert('Erro ao enviar foto')
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -681,46 +845,75 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
         <h2 className="text-xl font-semibold text-gray-900 mb-1">Meu Perfil</h2>
         <p className="text-gray-600 mb-6">Gerencie suas informações pessoais</p>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Nome Completo</label>
-            <div className="relative">
-              <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <input type="text" className="w-full pl-10 pr-3 py-2.5 border rounded-lg" value={formData.nome_completo} onChange={(e) => setFormData({...formData, nome_completo: e.target.value})} required />
+        <form onSubmit={handleSubmit}>
+          <div className="mb-8 p-6 bg-gray-50 rounded-lg border-2 border-dashed border-gray-300">
+            <div className="flex items-center gap-6">
+              <div className="relative">
+                {avatar ? (
+                  <img src={avatar} alt="Avatar" className="w-24 h-24 rounded-full object-cover border" />
+                ) : (
+                  <div className="w-24 h-24 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center">
+                    <User className="w-10 h-10 text-white" />
+                  </div>
+                )}
+                {uploadingAvatar && (
+                  <div className="absolute inset-0 bg-white/80 rounded-full flex items-center justify-center">
+                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                  </div>
+                )}
+                <label className="absolute -bottom-2 -right-2 p-2 bg-blue-600 rounded-full cursor-pointer hover:bg-blue-700 shadow-md">
+                  <Camera className="w-4 h-4 text-white" />
+                  <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={uploadingAvatar} />
+                </label>
+              </div>
+              <div>
+                <p className="font-medium text-gray-900">Foto de Perfil</p>
+                <p className="text-sm text-gray-500">PNG, JPG ou SVG • Até 2MB</p>
+              </div>
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <input type="email" className="w-full pl-10 pr-3 py-2.5 border rounded-lg bg-gray-50" value={profile?.email} disabled />
+          <div className="space-y-6">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Nome Completo</label>
+              <div className="relative">
+                <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <input type="text" className="w-full pl-10 pr-3 py-2.5 border rounded-lg" value={formData.nome_completo} onChange={(e) => setFormData({...formData, nome_completo: e.target.value})} required />
+              </div>
             </div>
-            <p className="text-xs text-gray-500 mt-1">O email não pode ser alterado</p>
-          </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Cargo</label>
-            <div className="relative">
-              <Award className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <input type="text" className="w-full pl-10 pr-3 py-2.5 border rounded-lg" placeholder="Ex: Diretor Financeiro" value={formData.cargo} onChange={(e) => setFormData({...formData, cargo: e.target.value})} />
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <input type="email" className="w-full pl-10 pr-3 py-2.5 border rounded-lg bg-gray-50" value={profile?.email} disabled />
+              </div>
+              <p className="text-xs text-gray-500 mt-1">O email não pode ser alterado</p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Cargo</label>
+              <div className="relative">
+                <Award className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <input type="text" className="w-full pl-10 pr-3 py-2.5 border rounded-lg" placeholder="Ex: Diretor Financeiro" value={formData.cargo} onChange={(e) => setFormData({...formData, cargo: e.target.value})} />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Telefone</label>
+              <div className="relative">
+                <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <input type="tel" className="w-full pl-10 pr-3 py-2.5 border rounded-lg" placeholder="(00) 00000-0000" value={formData.telefone} onChange={(e) => setFormData({...formData, telefone: e.target.value})} />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Biografia</label>
+              <textarea rows={3} className="w-full px-3 py-2.5 border rounded-lg resize-none" placeholder="Conte um pouco sobre você..." value={formData.bio} onChange={(e) => setFormData({...formData, bio: e.target.value})} />
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Telefone</label>
-            <div className="relative">
-              <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <input type="tel" className="w-full pl-10 pr-3 py-2.5 border rounded-lg" placeholder="(00) 00000-0000" value={formData.telefone} onChange={(e) => setFormData({...formData, telefone: e.target.value})} />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Biografia</label>
-            <textarea rows={3} className="w-full px-3 py-2.5 border rounded-lg resize-none" placeholder="Conte um pouco sobre você..." value={formData.bio} onChange={(e) => setFormData({...formData, bio: e.target.value})} />
-          </div>
-
-          <div className="flex justify-end">
+          <div className="flex justify-end mt-6">
             <button type="submit" disabled={loading} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
               <Save className="w-4 h-4" />
               {loading ? 'Salvando...' : 'Salvar Perfil'}
@@ -1047,7 +1240,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
                           {usuario.status === 'ativo' ? <CheckCircle className="w-3 h-3" /> : <X className="w-3 h-3" />}
                           {usuario.status === 'ativo' ? 'Ativo' : 'Inativo'}
                         </span>
-                      </td>
+                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center justify-center gap-2">
                           <button onClick={() => handleEditar(usuario)} className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded" title="Editar">
@@ -1060,8 +1253,8 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
-                      </td>
-                    </tr>
+                       </td>
+                     </tr>
                   ))
                 )}
               </tbody>
