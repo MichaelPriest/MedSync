@@ -468,17 +468,21 @@ const InfoBox = ({ title, children }) => (
 )
 
 // =============================================
-// COMPONENTE: Modal de Importação XML
+// COMPONENTE: Modal de Importação XML COM PRÉVIA
 // =============================================
 const ModalImportarXML = ({ isOpen, onClose, onImport }) => {
   const [file, setFile] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [preview, setPreview] = useState(null)
+  const [showPreview, setShowPreview] = useState(false)
+  const [guiasPreview, setGuiasPreview] = useState([])
+  const [totalValor, setTotalValor] = useState(0)
   const fileInputRef = useRef(null)
 
   if (!isOpen) return null
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const selectedFile = e.target.files?.[0]
     if (selectedFile) {
       if (!selectedFile.name.endsWith('.xml')) {
@@ -488,10 +492,86 @@ const ModalImportarXML = ({ isOpen, onClose, onImport }) => {
       }
       setFile(selectedFile)
       setError(null)
+      
+      // Pré-visualizar o XML
+      await previewXML(selectedFile)
     }
   }
 
-  const handleImport = async () => {
+  const previewXML = async (file) => {
+    setLoading(true)
+    try {
+      const text = await file.text()
+      const parser = new DOMParser()
+      const xmlDoc = parser.parseFromString(text, 'text/xml')
+
+      const parserError = xmlDoc.querySelector('parsererror')
+      if (parserError) {
+        throw new Error('Erro ao parsear o arquivo XML: ' + parserError.textContent)
+      }
+
+      // Extrair dados de pré-visualização
+      const cabecalho = extrairCabecalho(xmlDoc)
+      
+      // Buscar todas as guias SP-SADT
+      const guias = xmlDoc.getElementsByTagName('ans:guiaSP-SADT') ||
+                    xmlDoc.getElementsByTagName('guiaSP-SADT')
+      
+      const guiasList = []
+      let valorTotal = 0
+      
+      for (let i = 0; i < guias.length; i++) {
+        const guia = guias[i]
+        
+        // Extrair dados básicos da guia para prévia
+        const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
+                               guia.getElementsByTagName('cabecalhoGuia')[0]
+        const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
+        const numeroGuiaOperadora = getElementValue(cabecalhoGuia, 'numeroGuiaOperadora')
+        
+        const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
+                                  guia.getElementsByTagName('dadosAutorizacao')[0]
+        const senha = getElementValue(dadosAutorizacao, 'senha')
+        
+        const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
+                                   guia.getElementsByTagName('dadosBeneficiario')[0]
+        const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
+        
+        const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
+                                guia.getElementsByTagName('valorTotal')[0]
+        const valorTotalGuia = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+        
+        valorTotal += valorTotalGuia
+        
+        guiasList.push({
+          numero_guia_prestador: numeroGuiaPrestador,
+          numero_guia_operadora: numeroGuiaOperadora,
+          senha: senha,
+          numero_carteira: numeroCarteira,
+          valor: valorTotalGuia
+        })
+      }
+      
+      setGuiasPreview(guiasList)
+      setTotalValor(valorTotal)
+      setPreview({
+        registroANS: cabecalho.registroANS,
+        numeroLote: cabecalho.numeroLote,
+        qtdGuias: guiasList.length,
+        valorTotal: valorTotal,
+        dataTransacao: cabecalho.dataRegistroTransacao
+      })
+      setShowPreview(true)
+      
+    } catch (err) {
+      console.error('Erro ao pré-visualizar XML:', err)
+      setError(err.message || 'Erro ao processar o arquivo XML')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleConfirmImport = async () => {
     if (!file) {
       setError('Selecione um arquivo XML')
       return
@@ -515,6 +595,8 @@ const ModalImportarXML = ({ isOpen, onClose, onImport }) => {
       
       setFile(null)
       setError(null)
+      setShowPreview(false)
+      setGuiasPreview([])
       if (fileInputRef.current) fileInputRef.current.value = ''
     } catch (err) {
       console.error('Erro ao importar XML:', err)
@@ -524,67 +606,154 @@ const ModalImportarXML = ({ isOpen, onClose, onImport }) => {
     }
   }
 
+  const handleCancelPreview = () => {
+    setShowPreview(false)
+    setPreview(null)
+    setGuiasPreview([])
+    setError(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
       <div className="fixed inset-0 bg-black bg-opacity-25" onClick={onClose} />
       <div className="flex min-h-full items-center justify-center p-4 text-center">
-        <div className="relative w-full max-w-md transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-xl transition-all">
+        <div className="relative w-full max-w-4xl transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-xl transition-all">
           <h3 className="text-lg font-medium leading-6 text-gray-900 flex items-center gap-2">
             <Upload className="w-5 h-5 text-blue-600" />
             Importar XML TISS
           </h3>
           
           <div className="mt-4">
-            <p className="text-sm text-gray-500 mb-4">
-              Selecione um arquivo XML no formato TISS (versão 4.02.00) para importar os dados da conciliação e as guias.
-            </p>
-            
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Arquivo XML
-              </label>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xml"
-                onChange={handleFileChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-              />
-            </div>
-            
-            {error && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-                {error}
-              </div>
-            )}
-            
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleImport}
-                disabled={loading || !file}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
-              >
-                {loading ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    Processando...
-                  </>
-                ) : (
-                  <>
-                    <Upload className="w-4 h-4" />
-                    Importar
-                  </>
+            {!showPreview ? (
+              <>
+                <p className="text-sm text-gray-500 mb-4">
+                  Selecione um arquivo XML no formato TISS (versão 4.02.00) para importar os dados da conciliação e as guias.
+                </p>
+                
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Arquivo XML
+                  </label>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".xml"
+                    onChange={handleFileChange}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                  />
+                </div>
+                
+                {error && (
+                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+                    {error}
+                  </div>
                 )}
-              </button>
-            </div>
+                
+                <div className="mt-6 flex justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Resumo da Importação */}
+                <div className="bg-blue-50 rounded-lg p-4 mb-4">
+                  <h4 className="font-medium text-blue-900 mb-2">Resumo da Importação</h4>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                    <div>
+                      <span className="text-gray-600">Registro ANS:</span>
+                      <p className="font-medium">{preview?.registroANS || 'N/A'}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Número do Lote:</span>
+                      <p className="font-medium">{preview?.numeroLote || 'N/A'}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Quantidade de Guias:</span>
+                      <p className="font-medium text-blue-700">{preview?.qtdGuias || 0}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Valor Total:</span>
+                      <p className="font-medium text-green-600">R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Lista de Guias a serem importadas */}
+                <div className="mb-4">
+                  <h4 className="font-medium text-gray-900 mb-2 flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-blue-600" />
+                    Guias que serão importadas ({guiasPreview.length})
+                  </h4>
+                  
+                  <div className="border rounded-lg overflow-hidden max-h-96 overflow-y-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-gray-50 sticky top-0">
+                        <tr>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Guia Prestador</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Guia Operadora</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Senha</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Carteira</th>
+                          <th className="text-right py-2 px-3 text-xs font-medium text-gray-500">Valor</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {guiasPreview.map((guia, idx) => (
+                          <tr key={idx} className="hover:bg-gray-50">
+                            <td className="py-2 px-3 text-xs font-mono">{guia.numero_guia_prestador || '-'}</td>
+                            <td className="py-2 px-3 text-xs">{guia.numero_guia_operadora || '-'}</td>
+                            <td className="py-2 px-3 text-xs">{guia.senha || '-'}</td>
+                            <td className="py-2 px-3 text-xs">{guia.numero_carteira || '-'}</td>
+                            <td className="py-2 px-3 text-xs text-right font-medium">R$ {guia.valor.toLocaleString('pt-BR')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-gray-50 sticky bottom-0">
+                        <tr className="border-t">
+                          <td colSpan="4" className="py-2 px-3 text-right font-medium">Total:</td>
+                          <td className="py-2 px-3 text-right font-bold text-green-600">R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Botões de ação */}
+                <div className="mt-6 flex justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={handleCancelPreview}
+                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmImport}
+                    disabled={loading}
+                    className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {loading ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        Importando...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="w-4 h-4" />
+                        Confirmar Importação
+                      </>
+                    )}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
