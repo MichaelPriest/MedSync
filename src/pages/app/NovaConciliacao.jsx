@@ -57,15 +57,32 @@ const extrairCabecalho = (xmlDoc) => {
   const destino = cabecalho.getElementsByTagName('ans:destino')[0] ||
                   cabecalho.getElementsByTagName('destino')[0]
   
+  // Buscar CNPJ do prestador (contratado)
+  let cnpjPrestador = ''
   const identificacaoPrestador = origem?.getElementsByTagName('ans:identificacaoPrestador')[0] ||
                                   origem?.getElementsByTagName('identificacaoPrestador')[0]
+  
+  if (identificacaoPrestador) {
+    const cnpjElement = identificacaoPrestador.getElementsByTagName('ans:CNPJ')[0] ||
+                        identificacaoPrestador.getElementsByTagName('CNPJ')[0]
+    cnpjPrestador = cnpjElement?.textContent || ''
+  }
+  
+  // Buscar código do prestador na operadora
+  let codigoPrestador = ''
+  if (identificacaoPrestador) {
+    const codigoElement = identificacaoPrestador.getElementsByTagName('ans:codigoPrestadorNaOperadora')[0] ||
+                          identificacaoPrestador.getElementsByTagName('codigoPrestadorNaOperadora')[0]
+    codigoPrestador = codigoElement?.textContent || ''
+  }
 
   return {
     tipoTransacao: identificacaoTransacao ? getElementValue(identificacaoTransacao, 'tipoTransacao') : '',
     sequencialTransacao: identificacaoTransacao ? getElementValue(identificacaoTransacao, 'sequencialTransacao') : '',
     dataRegistroTransacao: identificacaoTransacao ? getElementValue(identificacaoTransacao, 'dataRegistroTransacao') : '',
     horaRegistroTransacao: identificacaoTransacao ? getElementValue(identificacaoTransacao, 'horaRegistroTransacao') : '',
-    codigoPrestador: identificacaoPrestador ? getElementValue(identificacaoPrestador, 'codigoPrestadorNaOperadora') : '',
+    codigoPrestador: codigoPrestador,
+    cnpjPrestador: cnpjPrestador,
     registroANS: destino ? getElementValue(destino, 'registroANS') : '',
     numeroLote: (() => {
       const loteGuias = xmlDoc.getElementsByTagName('ans:loteGuias')[0] || 
@@ -76,73 +93,123 @@ const extrairCabecalho = (xmlDoc) => {
 }
 
 /**
- * Extrai dados da guia
- */
-const extrairDadosDaGuia = (guia, tipoGuia) => {
-  const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
-                         guia.getElementsByTagName('cabecalhoGuia')[0]
-  
-  const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
-                           guia.getElementsByTagName('dadosAutorizacao')[0]
-  
-  const valorTotal = guia.getElementsByTagName('ans:valorTotal')[0] ||
-                     guia.getElementsByTagName('valorTotal')[0]
-  
-  const valorTotalGeral = valorTotal ? getElementValue(valorTotal, 'valorTotalGeral') : '0'
-  
-  return {
-    tipoGuia: tipoGuia,
-    numeroGuiaPrestador: cabecalhoGuia ? getElementValue(cabecalhoGuia, 'numeroGuiaPrestador') : '',
-    numeroGuiaOperadora: dadosAutorizacao ? getElementValue(dadosAutorizacao, 'numeroGuiaOperadora') : '',
-    dataAutorizacao: dadosAutorizacao ? getElementValue(dadosAutorizacao, 'dataAutorizacao') : '',
-    valorTotalGeral: parseFloat(valorTotalGeral) || 0
-  }
-}
-
-/**
- * Função principal para extrair dados do XML TISS
+ * Função principal para extrair dados do XML TISS (ENVIO_LOTE_GUIAS)
  */
 const extrairDadosDoXML = (xmlDoc) => {
   const cabecalho = extrairCabecalho(xmlDoc)
   
-  const guias = []
-  let valorTotalGeral = 0
+  // Buscar o lote de guias
+  const loteGuias = xmlDoc.getElementsByTagName('ans:loteGuias')[0] || 
+                    xmlDoc.getElementsByTagName('loteGuias')[0]
   
-  // Guias de internação
+  const numeroLote = loteGuias ? getElementValue(loteGuias, 'numeroLote') : ''
+  
+  // Buscar todas as guias SP-SADT
+  const guias = xmlDoc.getElementsByTagName('ans:guiaSP-SADT') ||
+                xmlDoc.getElementsByTagName('guiaSP-SADT')
+  
+  let valorTotalGeral = 0
+  let qtdContas = 0
+  const guiasExtraidas = []
+  
+  for (let i = 0; i < guias.length; i++) {
+    const guia = guias[i]
+    
+    // Extrair valor total da guia
+    const valorTotal = guia.getElementsByTagName('ans:valorTotal')[0] ||
+                       guia.getElementsByTagName('valorTotal')[0]
+    
+    let valorTotalGuia = 0
+    if (valorTotal) {
+      const valorTotalGeralElem = valorTotal.getElementsByTagName('ans:valorTotalGeral')[0] ||
+                                   valorTotal.getElementsByTagName('valorTotalGeral')[0]
+      valorTotalGuia = parseFloat(valorTotalGeralElem?.textContent || '0')
+    }
+    
+    // Se não encontrou no valorTotal, tentar somar os procedimentos
+    if (valorTotalGuia === 0) {
+      const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
+                                       guia.getElementsByTagName('procedimentosExecutados')[0]
+      if (procedimentosExecutados) {
+        const procedimentos = procedimentosExecutados.getElementsByTagName('ans:procedimentoExecutado') ||
+                              procedimentosExecutados.getElementsByTagName('procedimentoExecutado')
+        for (let j = 0; j < procedimentos.length; j++) {
+          const valorTotalElem = procedimentos[j].getElementsByTagName('ans:valorTotal')[0] ||
+                                  procedimentos[j].getElementsByTagName('valorTotal')[0]
+          valorTotalGuia += parseFloat(valorTotalElem?.textContent || '0')
+        }
+      }
+    }
+    
+    valorTotalGeral += valorTotalGuia
+    qtdContas++
+    
+    guiasExtraidas.push({
+      tipoGuia: 'guiaSP-SADT',
+      valorTotalGeral: valorTotalGuia
+    })
+  }
+  
+  // Buscar também guias de internação se houver
   const guiasInternacao = xmlDoc.getElementsByTagName('ans:guiaResumoInternacao') ||
                           xmlDoc.getElementsByTagName('guiaResumoInternacao')
   
   for (let i = 0; i < guiasInternacao.length; i++) {
-    const guiaData = extrairDadosDaGuia(guiasInternacao[i], 'guiaResumoInternacao')
-    guias.push(guiaData)
-    valorTotalGeral += guiaData.valorTotalGeral
+    const guia = guiasInternacao[i]
+    const valorTotal = guia.getElementsByTagName('ans:valorTotal')[0] ||
+                       guia.getElementsByTagName('valorTotal')[0]
+    const valorTotalGuia = parseFloat(getElementValue(valorTotal, 'valorTotalGeral') || '0')
+    
+    valorTotalGeral += valorTotalGuia
+    qtdContas++
+    
+    guiasExtraidas.push({
+      tipoGuia: 'guiaResumoInternacao',
+      valorTotalGeral: valorTotalGuia
+    })
   }
   
-  // Guias SP-SADT
-  const guiasSP = xmlDoc.getElementsByTagName('ans:guiaSP-SADT') ||
-                  xmlDoc.getElementsByTagName('guiaSP-SADT')
-  
-  for (let i = 0; i < guiasSP.length; i++) {
-    const guiaData = extrairDadosDaGuia(guiasSP[i], 'guiaSP-SADT')
-    guias.push(guiaData)
-    valorTotalGeral += guiaData.valorTotalGeral
+  // Determinar tipo de atendimento baseado nas guias
+  let tipoAtendimento = 'Pronto Socorro'
+  if (guiasInternacao.length > 0) {
+    tipoAtendimento = 'Internação'
   }
-
-  const qtdContas = guias.length
-
-  let tipoAtendimento = ''
-  if (guias.length > 0) {
-    const primeiraGuiaTipo = guias[0].tipoGuia
-    if (primeiraGuiaTipo === 'guiaResumoInternacao') {
-      tipoAtendimento = 'Internação'
-    } else {
-      tipoAtendimento = 'Pronto Socorro'
+  
+  const numeroPreNota = numeroLote || cabecalho.numeroLote || 
+                        (guias[0]?.getElementsByTagName('ans:numeroGuiaPrestador')[0]?.textContent || '').substring(0, 10)
+  
+  // Buscar nome do prestador/contratado
+  let nomePrestador = ''
+  const prestadorParaOperadora = xmlDoc.getElementsByTagName('ans:prestadorParaOperadora')[0]
+  if (prestadorParaOperadora) {
+    const loteGuiasElem = prestadorParaOperadora.getElementsByTagName('ans:loteGuias')[0]
+    if (loteGuiasElem) {
+      const guiasTISS = loteGuiasElem.getElementsByTagName('ans:guiasTISS')[0]
+      if (guiasTISS) {
+        const primeiraGuia = guiasTISS.getElementsByTagName('ans:guiaSP-SADT')[0]
+        if (primeiraGuia) {
+          const dadosSolicitante = primeiraGuia.getElementsByTagName('ans:dadosSolicitante')[0]
+          if (dadosSolicitante) {
+            nomePrestador = getElementValue(dadosSolicitante, 'nomeContratadoSolicitante')
+          }
+        }
+      }
     }
   }
-
-  const numeroPreNota = cabecalho.numeroLote || 
-                        (guias[0]?.numeroGuiaPrestador || '').substring(0, 10)
-
+  
+  console.log('📊 Dados extraídos do XML:', {
+    pre_nota_numero: numeroPreNota,
+    pre_nota_tipo: tipoAtendimento === 'Internação' ? 'INT' : 'PS',
+    qtd_contas: qtdContas,
+    valor_apresentado: valorTotalGeral.toFixed(2),
+    tipo_atendimento: tipoAtendimento,
+    data_apresentacao: cabecalho.dataRegistroTransacao,
+    registroANS: cabecalho.registroANS,
+    codigoPrestador: cabecalho.codigoPrestador,
+    nomePrestador: nomePrestador,
+    valorTotalGeral: valorTotalGeral
+  })
+  
   return {
     pre_nota_numero: numeroPreNota,
     pre_nota_tipo: tipoAtendimento === 'Internação' ? 'INT' : 'PS',
@@ -155,16 +222,12 @@ const extrairDadosDoXML = (xmlDoc) => {
     competencia_ano: cabecalho.dataRegistroTransacao ? cabecalho.dataRegistroTransacao.split('-')[0] : '',
     registroANS: cabecalho.registroANS,
     codigoPrestador: cabecalho.codigoPrestador,
-    nomeOperadora: (() => {
-      const operadoraParaPrestador = xmlDoc.getElementsByTagName('ans:operadoraParaPrestador')[0]
-      const demonstrativosRetorno = operadoraParaPrestador?.getElementsByTagName('ans:demonstrativosRetorno')[0]
-      const demonstrativoAnaliseConta = demonstrativosRetorno?.getElementsByTagName('ans:demonstrativoAnaliseConta')[0]
-      const cabecalhoDemonstrativo = demonstrativoAnaliseConta?.getElementsByTagName('ans:cabecalhoDemonstrativo')[0]
-      return cabecalhoDemonstrativo?.getElementsByTagName('ans:nomeOperadora')[0]?.textContent || ''
-    })(),
-    cabecalho,
-    guias,
-    valorTotalGeral
+    cnpjPrestador: cabecalho.cnpjPrestador,
+    nomeOperadora: '',
+    nomePrestador: nomePrestador,
+    cabecalho: cabecalho,
+    guias: guiasExtraidas,
+    valorTotalGeral: valorTotalGeral
   }
 }
 
@@ -553,72 +616,71 @@ export default function NovaConciliacao() {
     }
   }
 
-/**
- * Busca unidade pelo código do prestador na tabela convenio_unidade_config
- */
-const buscarUnidadePorCodigoPrestador = async (codigoPrestador, convenioId) => {
-  if (!codigoPrestador || !convenioId) return null
-  
-  try {
-    // Buscar na tabela de configuração convênio-unidade
-    const { data, error } = await supabase
-      .from('convenio_unidade_config')
-      .select(`
-        unidade_id,
-        unidades (
-          id,
-          nome,
-          cnpj,
-          cidade,
-          uf,
-          status
-        )
-      `)
-      .eq('convenio_id', convenioId)
-      .eq('codigo_prestador', codigoPrestador)
-      .maybeSingle()
+  /**
+   * Busca unidade pelo código do prestador na tabela convenio_unidade_config
+   */
+  const buscarUnidadePorCodigoPrestador = async (codigoPrestador, convenioId) => {
+    if (!codigoPrestador || !convenioId) return null
     
-    if (error && error.code !== 'PGRST116') {
+    try {
+      const { data, error } = await supabase
+        .from('convenio_unidade_config')
+        .select(`
+          unidade_id,
+          unidades (
+            id,
+            nome,
+            cnpj,
+            cidade,
+            uf,
+            status
+          )
+        `)
+        .eq('convenio_id', convenioId)
+        .eq('codigo_prestador', codigoPrestador)
+        .maybeSingle()
+      
+      if (error && error.code !== 'PGRST116') {
+        console.error('Erro ao buscar unidade:', error)
+      }
+      
+      if (data?.unidades) {
+        console.log(`✅ Unidade encontrada: ${data.unidades.nome} (Código: ${codigoPrestador})`)
+        return data.unidades
+      }
+      
+      console.log(`⚠️ Nenhuma unidade configurada para o código prestador ${codigoPrestador}`)
+      return null
+    } catch (error) {
       console.error('Erro ao buscar unidade:', error)
+      return null
     }
-    
-    if (data?.unidades) {
-      console.log(`✅ Unidade encontrada: ${data.unidades.nome} (Código: ${codigoPrestador})`)
-      return data.unidades
-    }
-    
-    console.log(`⚠️ Nenhuma unidade configurada para o código prestador ${codigoPrestador}`)
-    return null
-  } catch (error) {
-    console.error('Erro ao buscar unidade:', error)
-    return null
   }
-}
 
-/**
- * Busca unidade pelo nome (fallback)
- */
-const buscarUnidadePorNome = async (nomeUnidade) => {
-  if (!nomeUnidade || !tenantAtual?.id) return null
-  
-  try {
-    const { data, error } = await supabase
-      .from('unidades')
-      .select('id, nome')
-      .eq('tenant_id', tenantAtual.id)
-      .ilike('nome', `%${nomeUnidade}%`)
-      .eq('status', 'ativo')
-      .limit(1)
-      .maybeSingle()
+  /**
+   * Busca unidade pelo nome (fallback)
+   */
+  const buscarUnidadePorNome = async (nomeUnidade) => {
+    if (!nomeUnidade || !tenantAtual?.id) return null
     
-    if (error) throw error
-    
-    return data || null
-  } catch (error) {
-    console.error('Erro ao buscar unidade por nome:', error)
-    return null
+    try {
+      const { data, error } = await supabase
+        .from('unidades')
+        .select('id, nome')
+        .eq('tenant_id', tenantAtual.id)
+        .ilike('nome', `%${nomeUnidade}%`)
+        .eq('status', 'ativo')
+        .limit(1)
+        .maybeSingle()
+      
+      if (error) throw error
+      
+      return data || null
+    } catch (error) {
+      console.error('Erro ao buscar unidade por nome:', error)
+      return null
+    }
   }
-}
 
   const handleInputChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -671,22 +733,21 @@ const buscarUnidadePorNome = async (nomeUnidade) => {
         valorTotal = dadosXML.guias.reduce((sum, guia) => sum + (guia.valorTotalGeral || 0), 0)
       }
       
+      console.log('💰 Valor total calculado:', valorTotal)
+      
       // 1. Buscar convênio pelo registroANS no banco de dados
       if (dadosXML.registroANS) {
         setBuscandoConvenio(true)
         
         let convenio = await buscarConvenioPorRegistroANS(dadosXML.registroANS)
         
-        if (!convenio) {
-          // Tentar buscar por CNPJ se disponível
-          if (dadosXML.cnpjOperadora) {
-            convenio = await buscarConvenioPorCNPJ(dadosXML.cnpjOperadora)
-          }
+        if (!convenio && dadosXML.cnpjPrestador) {
+          convenio = await buscarConvenioPorCNPJ(dadosXML.cnpjPrestador)
         }
         
         if (!convenio) {
           // Criar novo convênio
-          convenio = await criarConvenioDoXML(dadosXML.registroANS, dadosXML.nomeOperadora)
+          convenio = await criarConvenioDoXML(dadosXML.registroANS, dadosXML.nomePrestador)
           if (convenio) {
             alertMessage = `Convênio criado automaticamente: ${convenio.nome}`
           } else {
