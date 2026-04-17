@@ -141,12 +141,12 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
                          guia.getElementsByTagName('cabecalhoGuia')[0]
   const registroANS = getElementValue(cabecalhoGuia, 'registroANS')
   const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
-  const guiaPrincipal = getElementValue(cabecalhoGuia, 'guiaPrincipal')
+  const guiaPrincipal = getElementValue(cabecalhoGuia, 'guiaPrincipal')  // ✅ Corrigido
   
   // Dados de autorização
   const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
                             guia.getElementsByTagName('dadosAutorizacao')[0]
-  const numeroGuiaOperadora = getElementValue(dadosAutorizacao, 'numeroGuiaOperadora')
+  const numeroGuiaOperadora = getElementValue(dadosAutorizacao, 'numeroGuiaOperadora')  // ✅ Corrigido
   const dataAutorizacao = getElementValue(dadosAutorizacao, 'dataAutorizacao')
   const senha = getElementValue(dadosAutorizacao, 'senha')
   
@@ -285,11 +285,37 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
     }
   }
   
-  // Valores totais
+  // ✅ CORRIGIDO: Extrair valor total da guia corretamente
   const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
                           guia.getElementsByTagName('valorTotal')[0]
   
-  const valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+  let valorTotalGeral = 0
+  
+  if (valorTotalElem) {
+    // Tentar pegar o valorTotalGeral diretamente
+    valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+    
+    // Se não encontrou, tentar somar os componentes
+    if (valorTotalGeral === 0) {
+      const valorProcedimentosTotal = parseFloat(getElementValue(valorTotalElem, 'valorProcedimentos') || '0')
+      const valorDiariasTotal = parseFloat(getElementValue(valorTotalElem, 'valorDiarias') || '0')
+      const valorTaxasAlugueisTotal = parseFloat(getElementValue(valorTotalElem, 'valorTaxasAlugueis') || '0')
+      const valorMateriaisTotal = parseFloat(getElementValue(valorTotalElem, 'valorMateriais') || '0')
+      const valorMedicamentosTotal = parseFloat(getElementValue(valorTotalElem, 'valorMedicamentos') || '0')
+      const valorOPMETotal = parseFloat(getElementValue(valorTotalElem, 'valorOPME') || '0')
+      const valorGasesMedicinaisTotal = parseFloat(getElementValue(valorTotalElem, 'valorGasesMedicinais') || '0')
+      
+      valorTotalGeral = valorProcedimentosTotal + valorDiariasTotal + valorTaxasAlugueisTotal + 
+                        valorMateriaisTotal + valorMedicamentosTotal + valorOPMETotal + valorGasesMedicinaisTotal
+    }
+  }
+  
+  // Se ainda não encontrou, tentar calcular pela soma dos procedimentos
+  if (valorTotalGeral === 0 && procedimentos.length > 0) {
+    valorTotalGeral = procedimentos.reduce((sum, p) => sum + p.valorTotal, 0)
+  }
+  
+  console.log(`📊 Guia ${numeroGuiaPrestador}: Principal=${guiaPrincipal}, Operadora=${numeroGuiaOperadora}, Valor=${valorTotalGeral}`)
   
   return {
     tenant_id: tenantId,
