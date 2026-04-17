@@ -755,10 +755,15 @@ const ConveniosTab = ({ tenant, setShowSuccess }) => {
 }
 
 // =============================================
-// COMPONENTE: Perfil Tab (COM FOTO DE PERFIL)
+// COMPONENTE: Perfil Tab (COM BASE64)
 // =============================================
 const PerfilTab = ({ profile, setShowSuccess }) => {
-  const [formData, setFormData] = useState({ nome_completo: '', cargo: '', telefone: '', bio: '' })
+  const [formData, setFormData] = useState({ 
+    nome_completo: '', 
+    cargo: '', 
+    telefone: '', 
+    bio: '' 
+  })
   const [loading, setLoading] = useState(false)
   const [avatar, setAvatar] = useState(null)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
@@ -777,6 +782,16 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
     }
   }, [profile])
 
+  // Converter arquivo para Base64
+  const convertToBase64 = (file) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.readAsDataURL(file)
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = (error) => reject(error)
+    })
+  }
+
   const handleAvatarUpload = async (e) => {
     const file = e.target.files[0]
     if (!file) return
@@ -794,33 +809,28 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
     setUploadingAvatar(true)
     
     try {
-      const fileExt = file.name.split('.').pop()
-      const fileName = `avatars/${profile.id}_${Date.now()}.${fileExt}`
+      // Converter para Base64
+      const base64 = await convertToBase64(file)
       
-      const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, file, { 
-        cacheControl: '3600',
-        upsert: true 
-      })
+      // Salvar no estado (para preview)
+      setAvatar(base64)
       
-      if (uploadError) throw uploadError
-      
-      const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(fileName)
-      
-      setAvatar(publicUrl)
-      
-      await supabase
+      // Salvar no banco de dados
+      const { error: updateError } = await supabase
         .from('profiles')
-        .update({
-          avatar_url: publicUrl,
+        .update({ 
+          avatar_url: base64,
           updated_at: new Date()
         })
         .eq('id', profile.id)
       
-      setShowSuccess('Foto de perfil atualizada!')
+      if (updateError) throw updateError
+      
+      setShowSuccess('Foto de perfil atualizada com sucesso!')
       
     } catch (error) {
       console.error('Erro ao fazer upload:', error)
-      alert('Erro ao enviar foto')
+      alert('Erro ao enviar foto: ' + error.message)
     } finally {
       setUploadingAvatar(false)
     }
@@ -830,10 +840,23 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
     e.preventDefault()
     setLoading(true)
     try {
-      await supabase.from('profiles').update(formData).eq('id', profile.id)
-      setShowSuccess('Perfil atualizado!')
+      const { error } = await supabase
+        .from('profiles')
+        .update({ 
+          nome_completo: formData.nome_completo,
+          cargo: formData.cargo,
+          telefone: formData.telefone,
+          bio: formData.bio,
+          updated_at: new Date()
+        })
+        .eq('id', profile.id)
+
+      if (error) throw error
+      
+      setShowSuccess('Perfil atualizado com sucesso!')
     } catch (error) {
-      alert('Erro ao atualizar')
+      console.error('Erro ao atualizar perfil:', error)
+      alert('Erro ao atualizar perfil: ' + error.message)
     } finally {
       setLoading(false)
     }
@@ -846,11 +869,16 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
         <p className="text-gray-600 mb-6">Gerencie suas informações pessoais</p>
 
         <form onSubmit={handleSubmit}>
+          {/* Avatar Section */}
           <div className="mb-8 p-6 bg-gray-50 rounded-lg border-2 border-dashed border-gray-300">
             <div className="flex items-center gap-6">
               <div className="relative">
                 {avatar ? (
-                  <img src={avatar} alt="Avatar" className="w-24 h-24 rounded-full object-cover border" />
+                  <img 
+                    src={avatar} 
+                    alt="Avatar" 
+                    className="w-24 h-24 rounded-full object-cover border-2 border-blue-500"
+                  />
                 ) : (
                   <div className="w-24 h-24 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center">
                     <User className="w-10 h-10 text-white" />
@@ -861,24 +889,38 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
                     <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
                   </div>
                 )}
-                <label className="absolute -bottom-2 -right-2 p-2 bg-blue-600 rounded-full cursor-pointer hover:bg-blue-700 shadow-md">
+                <label className="absolute -bottom-2 -right-2 p-2 bg-blue-600 rounded-full cursor-pointer hover:bg-blue-700 shadow-md transition">
                   <Camera className="w-4 h-4 text-white" />
-                  <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={uploadingAvatar} />
+                  <input 
+                    type="file" 
+                    accept="image/*" 
+                    className="hidden" 
+                    onChange={handleAvatarUpload} 
+                    disabled={uploadingAvatar} 
+                  />
                 </label>
               </div>
               <div>
                 <p className="font-medium text-gray-900">Foto de Perfil</p>
                 <p className="text-sm text-gray-500">PNG, JPG ou SVG • Até 2MB</p>
+                <p className="text-xs text-gray-400 mt-1">Clique no ícone da câmera para alterar</p>
               </div>
             </div>
           </div>
 
+          {/* Form Fields */}
           <div className="space-y-6">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Nome Completo</label>
               <div className="relative">
                 <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input type="text" className="w-full pl-10 pr-3 py-2.5 border rounded-lg" value={formData.nome_completo} onChange={(e) => setFormData({...formData, nome_completo: e.target.value})} required />
+                <input 
+                  type="text" 
+                  className="w-full pl-10 pr-3 py-2.5 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                  value={formData.nome_completo} 
+                  onChange={(e) => setFormData({...formData, nome_completo: e.target.value})} 
+                  required 
+                />
               </div>
             </div>
 
@@ -886,7 +928,12 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input type="email" className="w-full pl-10 pr-3 py-2.5 border rounded-lg bg-gray-50" value={profile?.email} disabled />
+                <input 
+                  type="email" 
+                  className="w-full pl-10 pr-3 py-2.5 border rounded-lg bg-gray-50" 
+                  value={profile?.email || ''} 
+                  disabled 
+                />
               </div>
               <p className="text-xs text-gray-500 mt-1">O email não pode ser alterado</p>
             </div>
@@ -895,7 +942,13 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Cargo</label>
               <div className="relative">
                 <Award className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input type="text" className="w-full pl-10 pr-3 py-2.5 border rounded-lg" placeholder="Ex: Diretor Financeiro" value={formData.cargo} onChange={(e) => setFormData({...formData, cargo: e.target.value})} />
+                <input 
+                  type="text" 
+                  className="w-full pl-10 pr-3 py-2.5 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                  placeholder="Ex: Diretor Financeiro" 
+                  value={formData.cargo} 
+                  onChange={(e) => setFormData({...formData, cargo: e.target.value})} 
+                />
               </div>
             </div>
 
@@ -903,18 +956,34 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Telefone</label>
               <div className="relative">
                 <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input type="tel" className="w-full pl-10 pr-3 py-2.5 border rounded-lg" placeholder="(00) 00000-0000" value={formData.telefone} onChange={(e) => setFormData({...formData, telefone: e.target.value})} />
+                <input 
+                  type="tel" 
+                  className="w-full pl-10 pr-3 py-2.5 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                  placeholder="(00) 00000-0000" 
+                  value={formData.telefone} 
+                  onChange={(e) => setFormData({...formData, telefone: e.target.value})} 
+                />
               </div>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Biografia</label>
-              <textarea rows={3} className="w-full px-3 py-2.5 border rounded-lg resize-none" placeholder="Conte um pouco sobre você..." value={formData.bio} onChange={(e) => setFormData({...formData, bio: e.target.value})} />
+              <textarea 
+                rows={3} 
+                className="w-full px-3 py-2.5 border rounded-lg resize-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                placeholder="Conte um pouco sobre você..." 
+                value={formData.bio} 
+                onChange={(e) => setFormData({...formData, bio: e.target.value})} 
+              />
             </div>
           </div>
 
-          <div className="flex justify-end mt-6">
-            <button type="submit" disabled={loading} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+          <div className="flex justify-end mt-8 pt-6 border-t">
+            <button 
+              type="submit" 
+              disabled={loading} 
+              className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+            >
               <Save className="w-4 h-4" />
               {loading ? 'Salvando...' : 'Salvar Perfil'}
             </button>
@@ -923,6 +992,88 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
       </div>
     </div>
   )
+}
+
+// Redimensionar e otimizar imagem antes de converter para Base64
+const resizeAndOptimizeImage = (file, maxWidth = 300, maxHeight = 300, quality = 0.7) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.readAsDataURL(file)
+    reader.onload = (event) => {
+      const img = new Image()
+      img.src = event.target.result
+      img.onload = () => {
+        const canvas = document.createElement('canvas')
+        let width = img.width
+        let height = img.height
+        
+        if (width > height) {
+          if (width > maxWidth) {
+            height = (height * maxWidth) / width
+            width = maxWidth
+          }
+        } else {
+          if (height > maxHeight) {
+            width = (width * maxHeight) / height
+            height = maxHeight
+          }
+        }
+        
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, width, height)
+        
+        const base64 = canvas.toDataURL('image/jpeg', quality)
+        resolve(base64)
+      }
+      img.onerror = reject
+    }
+    reader.onerror = reject
+  })
+}
+
+// Substituir a função convertToBase64 por esta:
+const handleAvatarUpload = async (e) => {
+  const file = e.target.files[0]
+  if (!file) return
+  
+  if (!file.type.startsWith('image/')) {
+    alert('Selecione uma imagem válida')
+    return
+  }
+  
+  if (file.size > 2 * 1024 * 1024) {
+    alert('A imagem deve ter no máximo 2MB')
+    return
+  }
+  
+  setUploadingAvatar(true)
+  
+  try {
+    // Redimensionar e otimizar a imagem
+    const base64 = await resizeAndOptimizeImage(file, 200, 200, 0.8)
+    
+    setAvatar(base64)
+    
+    const { error: updateError } = await supabase
+      .from('profiles')
+      .update({ 
+        avatar_url: base64,
+        updated_at: new Date()
+      })
+      .eq('id', profile.id)
+    
+    if (updateError) throw updateError
+    
+    setShowSuccess('Foto de perfil atualizada com sucesso!')
+    
+  } catch (error) {
+    console.error('Erro ao fazer upload:', error)
+    alert('Erro ao enviar foto: ' + error.message)
+  } finally {
+    setUploadingAvatar(false)
+  }
 }
 
 // =============================================
