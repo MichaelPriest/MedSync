@@ -57,23 +57,48 @@ const extrairCabecalho = (xmlDoc) => {
   const destino = cabecalho.getElementsByTagName('ans:destino')[0] ||
                   cabecalho.getElementsByTagName('destino')[0]
   
-  // Buscar CNPJ do prestador (contratado)
+  // Buscar código do prestador e CNPJ
+  let codigoPrestador = ''
   let cnpjPrestador = ''
+  
   const identificacaoPrestador = origem?.getElementsByTagName('ans:identificacaoPrestador')[0] ||
                                   origem?.getElementsByTagName('identificacaoPrestador')[0]
   
   if (identificacaoPrestador) {
-    const cnpjElement = identificacaoPrestador.getElementsByTagName('ans:CNPJ')[0] ||
-                        identificacaoPrestador.getElementsByTagName('CNPJ')[0]
-    cnpjPrestador = cnpjElement?.textContent || ''
-  }
-  
-  // Buscar código do prestador na operadora
-  let codigoPrestador = ''
-  if (identificacaoPrestador) {
     const codigoElement = identificacaoPrestador.getElementsByTagName('ans:codigoPrestadorNaOperadora')[0] ||
                           identificacaoPrestador.getElementsByTagName('codigoPrestadorNaOperadora')[0]
     codigoPrestador = codigoElement?.textContent || ''
+    
+    if (!codigoPrestador) {
+      const cnpjElement = identificacaoPrestador.getElementsByTagName('ans:CNPJ')[0] ||
+                          identificacaoPrestador.getElementsByTagName('CNPJ')[0]
+      cnpjPrestador = cnpjElement?.textContent || ''
+    }
+  }
+  
+  // Buscar CNPJ do contratado em outros lugares
+  if (!codigoPrestador && !cnpjPrestador) {
+    const prestadorParaOperadora = xmlDoc.getElementsByTagName('ans:prestadorParaOperadora')[0]
+    if (prestadorParaOperadora) {
+      const loteGuias = prestadorParaOperadora.getElementsByTagName('ans:loteGuias')[0]
+      if (loteGuias) {
+        const guiasTISS = loteGuias.getElementsByTagName('ans:guiasTISS')[0]
+        if (guiasTISS) {
+          const primeiraGuia = guiasTISS.getElementsByTagName('ans:guiaSP-SADT')[0]
+          if (primeiraGuia) {
+            const dadosSolicitante = primeiraGuia.getElementsByTagName('ans:dadosSolicitante')[0]
+            if (dadosSolicitante) {
+              const contratadoSolicitante = dadosSolicitante.getElementsByTagName('ans:contratadoSolicitante')[0]
+              if (contratadoSolicitante) {
+                const cnpjElement = contratadoSolicitante.getElementsByTagName('ans:cnpjContratado')[0] ||
+                                    contratadoSolicitante.getElementsByTagName('cnpjContratado')[0]
+                cnpjPrestador = cnpjElement?.textContent || ''
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   return {
@@ -93,9 +118,206 @@ const extrairCabecalho = (xmlDoc) => {
 }
 
 /**
- * Função principal para extrair dados do XML TISS (ENVIO_LOTE_GUIAS)
+ * Extrai dados completos de uma guia SP-SADT
  */
-const extrairDadosDoXML = (xmlDoc) => {
+const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) => {
+  // Dados do cabeçalho
+  const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
+                         guia.getElementsByTagName('cabecalhoGuia')[0]
+  const registroANS = getElementValue(cabecalhoGuia, 'registroANS')
+  const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
+  const guiaPrincipal = getElementValue(cabecalhoGuia, 'guiaPrincipal')
+  
+  // Dados de autorização
+  const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
+                            guia.getElementsByTagName('dadosAutorizacao')[0]
+  const numeroGuiaOperadora = getElementValue(dadosAutorizacao, 'numeroGuiaOperadora')
+  const dataAutorizacao = getElementValue(dadosAutorizacao, 'dataAutorizacao')
+  const senha = getElementValue(dadosAutorizacao, 'senha')
+  
+  // Dados do beneficiário
+  const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
+                             guia.getElementsByTagName('dadosBeneficiario')[0]
+  const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
+  const atendimentoRN = getElementValue(dadosBeneficiario, 'atendimentoRN')
+  
+  // Dados do solicitante
+  const dadosSolicitante = guia.getElementsByTagName('ans:dadosSolicitante')[0] ||
+                            guia.getElementsByTagName('dadosSolicitante')[0]
+  let cnpjSolicitante = ''
+  let nomeSolicitante = ''
+  if (dadosSolicitante) {
+    const contratadoSolicitante = dadosSolicitante.getElementsByTagName('ans:contratadoSolicitante')[0]
+    if (contratadoSolicitante) {
+      cnpjSolicitante = getElementValue(contratadoSolicitante, 'cnpjContratado')
+    }
+    nomeSolicitante = getElementValue(dadosSolicitante, 'nomeContratadoSolicitante')
+  }
+  
+  // Dados de solicitação
+  const dadosSolicitacao = guia.getElementsByTagName('ans:dadosSolicitacao')[0] ||
+                            guia.getElementsByTagName('dadosSolicitacao')[0]
+  const dataSolicitacao = getElementValue(dadosSolicitacao, 'dataSolicitacao')
+  const caraterAtendimento = getElementValue(dadosSolicitacao, 'caraterAtendimento')
+  
+  // Dados do executante
+  const dadosExecutante = guia.getElementsByTagName('ans:dadosExecutante')[0] ||
+                           guia.getElementsByTagName('dadosExecutante')[0]
+  let cnpjExecutante = ''
+  let cnes = ''
+  if (dadosExecutante) {
+    const contratadoExecutante = dadosExecutante.getElementsByTagName('ans:contratadoExecutante')[0]
+    if (contratadoExecutante) {
+      cnpjExecutante = getElementValue(contratadoExecutante, 'cnpjContratado')
+    }
+    cnes = getElementValue(dadosExecutante, 'CNES')
+  }
+  
+  // Dados de atendimento
+  const dadosAtendimento = guia.getElementsByTagName('ans:dadosAtendimento')[0] ||
+                            guia.getElementsByTagName('dadosAtendimento')[0]
+  const tipoAtendimento = getElementValue(dadosAtendimento, 'tipoAtendimento')
+  const indicacaoAcidente = getElementValue(dadosAtendimento, 'indicacaoAcidente')
+  const tipoConsulta = getElementValue(dadosAtendimento, 'tipoConsulta')
+  const regimeAtendimento = getElementValue(dadosAtendimento, 'regimeAtendimento')
+  
+  // Profissional solicitante
+  let profissionalSolicitante = null
+  const profissionalSolicitanteElem = dadosSolicitante?.getElementsByTagName('ans:profissionalSolicitante')[0]
+  if (profissionalSolicitanteElem) {
+    profissionalSolicitante = {
+      nome: getElementValue(profissionalSolicitanteElem, 'nomeProfissional'),
+      conselho: getElementValue(profissionalSolicitanteElem, 'conselhoProfissional'),
+      numero: getElementValue(profissionalSolicitanteElem, 'numeroConselhoProfissional'),
+      uf: getElementValue(profissionalSolicitanteElem, 'UF'),
+      cbo: getElementValue(profissionalSolicitanteElem, 'CBOS')
+    }
+  }
+  
+  // Procedimentos executados
+  const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
+                                   guia.getElementsByTagName('procedimentosExecutados')[0]
+  const procedimentos = []
+  let valorProcedimentos = 0
+  
+  if (procedimentosExecutados) {
+    const procedimentosList = procedimentosExecutados.getElementsByTagName('ans:procedimentoExecutado') ||
+                               procedimentosExecutados.getElementsByTagName('procedimentoExecutado')
+    
+    for (let i = 0; i < procedimentosList.length; i++) {
+      const proc = procedimentosList[i]
+      const procedimentoElem = proc.getElementsByTagName('ans:procedimento')[0] ||
+                                proc.getElementsByTagName('procedimento')[0]
+      
+      const valorTotal = parseFloat(getElementValue(proc, 'valorTotal') || '0')
+      valorProcedimentos += valorTotal
+      
+      procedimentos.push({
+        sequencial: getElementValue(proc, 'sequencialItem'),
+        dataExecucao: getElementValue(proc, 'dataExecucao'),
+        horaInicial: getElementValue(proc, 'horaInicial'),
+        horaFinal: getElementValue(proc, 'horaFinal'),
+        codigoTabela: procedimentoElem ? getElementValue(procedimentoElem, 'codigoTabela') : '',
+        codigoProcedimento: procedimentoElem ? getElementValue(procedimentoElem, 'codigoProcedimento') : '',
+        descricao: procedimentoElem ? getElementValue(procedimentoElem, 'descricaoProcedimento') : '',
+        quantidade: parseInt(getElementValue(proc, 'quantidadeExecutada') || '1'),
+        valorUnitario: parseFloat(getElementValue(proc, 'valorUnitario') || '0'),
+        valorTotal: valorTotal
+      })
+    }
+  }
+  
+  // Outras despesas
+  const outrasDespesasElem = guia.getElementsByTagName('ans:outrasDespesas')[0] ||
+                              guia.getElementsByTagName('outrasDespesas')[0]
+  let outrasDespesas = []
+  let valorTaxasAlugueis = 0
+  let valorMateriais = 0
+  let valorMedicamentos = 0
+  
+  if (outrasDespesasElem) {
+    const despesas = outrasDespesasElem.getElementsByTagName('ans:despesa') ||
+                      outrasDespesasElem.getElementsByTagName('despesa')
+    
+    for (let i = 0; i < despesas.length; i++) {
+      const despesa = despesas[i]
+      const codigoDespesa = getElementValue(despesa, 'codigoDespesa')
+      const servicos = despesa.getElementsByTagName('ans:servicosExecutados')[0] ||
+                        despesa.getElementsByTagName('servicosExecutados')[0]
+      
+      if (servicos) {
+        const valorTotal = parseFloat(getElementValue(servicos, 'valorTotal') || '0')
+        
+        if (codigoDespesa === '07') {
+          valorTaxasAlugueis += valorTotal
+        } else if (codigoDespesa === '03') {
+          valorMateriaux += valorTotal
+        } else if (codigoDespesa === '02') {
+          valorMedicamentos += valorTotal
+        }
+        
+        outrasDespesas.push({
+          sequencial: getElementValue(despesa, 'sequencialItem'),
+          codigoDespesa: codigoDespesa,
+          dataExecucao: getElementValue(servicos, 'dataExecucao'),
+          codigoProcedimento: getElementValue(servicos, 'codigoProcedimento'),
+          descricao: getElementValue(servicos, 'descricaoProcedimento'),
+          quantidade: parseInt(getElementValue(servicos, 'quantidadeExecutada') || '1'),
+          valorUnitario: parseFloat(getElementValue(servicos, 'valorUnitario') || '0'),
+          valorTotal: valorTotal
+        })
+      }
+    }
+  }
+  
+  // Valores totais
+  const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
+                          guia.getElementsByTagName('valorTotal')[0]
+  
+  const valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+  
+  return {
+    tenant_id: tenantId,
+    conciliacao_id: conciliacaoId,
+    unidade_id: unidadeId,
+    convenio_id: convenioId,
+    registro_ans: registroANS,
+    numero_guia_prestador: numeroGuiaPrestador,
+    numero_guia_operadora: numeroGuiaOperadora,
+    guia_principal: guiaPrincipal,
+    senha: senha,
+    numero_carteira: numeroCarteira,
+    atendimento_rn: atendimentoRN,
+    data_autorizacao: dataAutorizacao,
+    data_solicitacao: dataSolicitacao,
+    carater_atendimento: caraterAtendimento,
+    tipo_atendimento: tipoAtendimento,
+    indicacao_acidente: indicacaoAcidente,
+    tipo_consulta: tipoConsulta,
+    regime_atendimento: regimeAtendimento,
+    cnpj_solicitante: cnpjSolicitante,
+    nome_solicitante: nomeSolicitante,
+    cnpj_executante: cnpjExecutante,
+    codigo_prestador: cnpjExecutante,
+    profissional_solicitante: profissionalSolicitante,
+    procedimentos: procedimentos,
+    outras_despesas: outrasDespesas,
+    valor_procedimentos: valorProcedimentos,
+    valor_taxas_alugueis: valorTaxasAlugueis,
+    valor_materiais: valorMateriais,
+    valor_medicamentos: valorMedicamentos,
+    valor_informado_guia: valorTotalGeral,
+    valor_total_guia: valorTotalGeral,
+    status_conciliacao: 'pendente',
+    created_at: new Date(),
+    updated_at: new Date()
+  }
+}
+
+/**
+ * Função principal para extrair dados do XML TISS e importar guias
+ */
+const extrairDadosDoXML = async (xmlDoc, tenantId, conciliacaoId, convenioId, unidadeId) => {
   const cabecalho = extrairCabecalho(xmlDoc)
   
   // Buscar o lote de guias
@@ -110,44 +332,25 @@ const extrairDadosDoXML = (xmlDoc) => {
   
   let valorTotalGeral = 0
   let qtdContas = 0
-  const guiasExtraidas = []
+  const guiasImportadas = []
   
   for (let i = 0; i < guias.length; i++) {
     const guia = guias[i]
+    const guiaData = extrairGuiaSPADT(guia, tenantId, conciliacaoId, convenioId, unidadeId)
     
-    // Extrair valor total da guia
-    const valorTotal = guia.getElementsByTagName('ans:valorTotal')[0] ||
-                       guia.getElementsByTagName('valorTotal')[0]
-    
-    let valorTotalGuia = 0
-    if (valorTotal) {
-      const valorTotalGeralElem = valorTotal.getElementsByTagName('ans:valorTotalGeral')[0] ||
-                                   valorTotal.getElementsByTagName('valorTotalGeral')[0]
-      valorTotalGuia = parseFloat(valorTotalGeralElem?.textContent || '0')
-    }
-    
-    // Se não encontrou no valorTotal, tentar somar os procedimentos
-    if (valorTotalGuia === 0) {
-      const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
-                                       guia.getElementsByTagName('procedimentosExecutados')[0]
-      if (procedimentosExecutados) {
-        const procedimentos = procedimentosExecutados.getElementsByTagName('ans:procedimentoExecutado') ||
-                              procedimentosExecutados.getElementsByTagName('procedimentoExecutado')
-        for (let j = 0; j < procedimentos.length; j++) {
-          const valorTotalElem = procedimentos[j].getElementsByTagName('ans:valorTotal')[0] ||
-                                  procedimentos[j].getElementsByTagName('valorTotal')[0]
-          valorTotalGuia += parseFloat(valorTotalElem?.textContent || '0')
-        }
-      }
-    }
-    
-    valorTotalGeral += valorTotalGuia
+    valorTotalGeral += guiaData.valor_informado_guia
     qtdContas++
     
-    guiasExtraidas.push({
-      tipoGuia: 'guiaSP-SADT',
-      valorTotalGeral: valorTotalGuia
-    })
+    guiasImportadas.push(guiaData)
+    
+    // Inserir guia no banco
+    const { error: insertError } = await supabase
+      .from('guias_tiss')
+      .insert(guiaData)
+    
+    if (insertError) {
+      console.error('Erro ao inserir guia:', insertError)
+    }
   }
   
   // Buscar também guias de internação se houver
@@ -155,21 +358,11 @@ const extrairDadosDoXML = (xmlDoc) => {
                           xmlDoc.getElementsByTagName('guiaResumoInternacao')
   
   for (let i = 0; i < guiasInternacao.length; i++) {
-    const guia = guiasInternacao[i]
-    const valorTotal = guia.getElementsByTagName('ans:valorTotal')[0] ||
-                       guia.getElementsByTagName('valorTotal')[0]
-    const valorTotalGuia = parseFloat(getElementValue(valorTotal, 'valorTotalGeral') || '0')
-    
-    valorTotalGeral += valorTotalGuia
+    // TODO: Implementar extração para guias de internação
     qtdContas++
-    
-    guiasExtraidas.push({
-      tipoGuia: 'guiaResumoInternacao',
-      valorTotalGeral: valorTotalGuia
-    })
   }
   
-  // Determinar tipo de atendimento baseado nas guias
+  // Determinar tipo de atendimento
   let tipoAtendimento = 'Pronto Socorro'
   if (guiasInternacao.length > 0) {
     tipoAtendimento = 'Internação'
@@ -178,7 +371,7 @@ const extrairDadosDoXML = (xmlDoc) => {
   const numeroPreNota = numeroLote || cabecalho.numeroLote || 
                         (guias[0]?.getElementsByTagName('ans:numeroGuiaPrestador')[0]?.textContent || '').substring(0, 10)
   
-  // Buscar nome do prestador/contratado
+  // Buscar nome do prestador
   let nomePrestador = ''
   const prestadorParaOperadora = xmlDoc.getElementsByTagName('ans:prestadorParaOperadora')[0]
   if (prestadorParaOperadora) {
@@ -199,15 +392,9 @@ const extrairDadosDoXML = (xmlDoc) => {
   
   console.log('📊 Dados extraídos do XML:', {
     pre_nota_numero: numeroPreNota,
-    pre_nota_tipo: tipoAtendimento === 'Internação' ? 'INT' : 'PS',
     qtd_contas: qtdContas,
     valor_apresentado: valorTotalGeral.toFixed(2),
-    tipo_atendimento: tipoAtendimento,
-    data_apresentacao: cabecalho.dataRegistroTransacao,
-    registroANS: cabecalho.registroANS,
-    codigoPrestador: cabecalho.codigoPrestador,
-    nomePrestador: nomePrestador,
-    valorTotalGeral: valorTotalGeral
+    guias_importadas: guiasImportadas.length
   })
   
   return {
@@ -223,10 +410,8 @@ const extrairDadosDoXML = (xmlDoc) => {
     registroANS: cabecalho.registroANS,
     codigoPrestador: cabecalho.codigoPrestador,
     cnpjPrestador: cabecalho.cnpjPrestador,
-    nomeOperadora: '',
     nomePrestador: nomePrestador,
-    cabecalho: cabecalho,
-    guias: guiasExtraidas,
+    guiasImportadas: guiasImportadas,
     valorTotalGeral: valorTotalGeral
   }
 }
@@ -340,13 +525,7 @@ const ModalImportarXML = ({ isOpen, onClose, onImport }) => {
         throw new Error('Erro ao parsear o arquivo XML: ' + parserError.textContent)
       }
 
-      const dadosExtraidos = extrairDadosDoXML(xmlDoc)
-      
-      if (!dadosExtraidos || dadosExtraidos.qtd_contas === '0') {
-        throw new Error('Não foi possível extrair dados do XML. Verifique se o formato está correto.')
-      }
-
-      onImport(dadosExtraidos)
+      onImport(xmlDoc)
       onClose()
       
       setFile(null)
@@ -372,7 +551,7 @@ const ModalImportarXML = ({ isOpen, onClose, onImport }) => {
           
           <div className="mt-4">
             <p className="text-sm text-gray-500 mb-4">
-              Selecione um arquivo XML no formato TISS (versão 4.02.00) para importar os dados da conciliação.
+              Selecione um arquivo XML no formato TISS (versão 4.02.00) para importar os dados da conciliação e as guias.
             </p>
             
             <div className="mb-4">
@@ -552,25 +731,34 @@ export default function NovaConciliacao() {
   }
 
   /**
-   * Busca convênio pelo CNPJ
+   * Busca convênio pelo CNPJ (normalizando formato)
    */
   const buscarConvenioPorCNPJ = async (cnpj) => {
     if (!cnpj || !tenantAtual?.id) return null
     
-    const cnpjLimpo = cnpj.replace(/[^0-9]/g, '')
+    const cnpjLimpoXML = cnpj.replace(/[^0-9]/g, '')
     
     try {
-      const { data, error } = await supabase
+      const { data: conveniosList, error } = await supabase
         .from('convenios')
         .select('id, nome, codigo_ans, registro_ans, cnpj')
         .eq('tenant_id', tenantAtual.id)
-        .eq('cnpj', cnpjLimpo)
         .eq('status', 'ativo')
-        .maybeSingle()
       
       if (error) throw error
       
-      return data || null
+      const convenio = conveniosList?.find(conv => {
+        if (!conv.cnpj) return false
+        const cnpjBancoLimpo = conv.cnpj.replace(/[^0-9]/g, '')
+        return cnpjBancoLimpo === cnpjLimpoXML
+      })
+      
+      if (convenio) {
+        console.log(`✅ Convênio encontrado por CNPJ: ${convenio.nome}`)
+        return convenio
+      }
+      
+      return null
     } catch (error) {
       console.error('Erro ao buscar convênio por CNPJ:', error)
       return null
@@ -580,13 +768,13 @@ export default function NovaConciliacao() {
   /**
    * Cria um novo convênio a partir dos dados do XML
    */
-  const criarConvenioDoXML = async (registroANS, nomeOperadora) => {
+  const criarConvenioDoXML = async (registroANS, nomePrestador) => {
     if (!tenantAtual?.id) return null
     
     try {
       const novoConvenio = {
         tenant_id: tenantAtual.id,
-        nome: nomeOperadora || `Operadora ${registroANS}`,
+        nome: nomePrestador || `Operadora ${registroANS}`,
         registro_ans: String(registroANS),
         codigo_ans: String(registroANS),
         tipo: 'operadora',
@@ -606,7 +794,6 @@ export default function NovaConciliacao() {
       
       if (error) throw error
       
-      // Recarregar lista de convênios
       await carregarConvenios()
       
       return data
@@ -617,7 +804,7 @@ export default function NovaConciliacao() {
   }
 
   /**
-   * Busca unidade pelo código do prestador na tabela convenio_unidade_config
+   * Busca unidade pelo código do prestador
    */
   const buscarUnidadePorCodigoPrestador = async (codigoPrestador, convenioId) => {
     if (!codigoPrestador || !convenioId) return null
@@ -627,14 +814,7 @@ export default function NovaConciliacao() {
         .from('convenio_unidade_config')
         .select(`
           unidade_id,
-          unidades (
-            id,
-            nome,
-            cnpj,
-            cidade,
-            uf,
-            status
-          )
+          unidades (id, nome, cnpj, cidade, uf, status)
         `)
         .eq('convenio_id', convenioId)
         .eq('codigo_prestador', codigoPrestador)
@@ -645,11 +825,10 @@ export default function NovaConciliacao() {
       }
       
       if (data?.unidades) {
-        console.log(`✅ Unidade encontrada: ${data.unidades.nome} (Código: ${codigoPrestador})`)
+        console.log(`✅ Unidade encontrada: ${data.unidades.nome}`)
         return data.unidades
       }
       
-      console.log(`⚠️ Nenhuma unidade configurada para o código prestador ${codigoPrestador}`)
       return null
     } catch (error) {
       console.error('Erro ao buscar unidade:', error)
@@ -658,26 +837,36 @@ export default function NovaConciliacao() {
   }
 
   /**
-   * Busca unidade pelo nome (fallback)
+   * Busca unidade pelo CNPJ
    */
-  const buscarUnidadePorNome = async (nomeUnidade) => {
-    if (!nomeUnidade || !tenantAtual?.id) return null
+  const buscarUnidadePorCNPJ = async (cnpjPrestador) => {
+    if (!cnpjPrestador || !tenantAtual?.id) return null
+    
+    const cnpjLimpo = cnpjPrestador.replace(/[^0-9]/g, '')
     
     try {
       const { data, error } = await supabase
         .from('unidades')
-        .select('id, nome')
+        .select('id, nome, cnpj, cidade, uf, status')
         .eq('tenant_id', tenantAtual.id)
-        .ilike('nome', `%${nomeUnidade}%`)
         .eq('status', 'ativo')
-        .limit(1)
-        .maybeSingle()
       
       if (error) throw error
       
-      return data || null
+      const unidade = data?.find(u => {
+        if (!u.cnpj) return false
+        const cnpjUnidadeLimpo = u.cnpj.replace(/[^0-9]/g, '')
+        return cnpjUnidadeLimpo === cnpjLimpo
+      })
+      
+      if (unidade) {
+        console.log(`✅ Unidade encontrada por CNPJ: ${unidade.nome}`)
+        return unidade
+      }
+      
+      return null
     } catch (error) {
-      console.error('Erro ao buscar unidade por nome:', error)
+      console.error('Erro ao buscar unidade por CNPJ:', error)
       return null
     }
   }
@@ -714,44 +903,43 @@ export default function NovaConciliacao() {
   }
 
   /**
-   * Processa os dados importados do XML
+   * Processa os dados importados do XML e importa as guias
    */
-  const handleImportXML = async (dadosXML) => {
+  const handleImportXML = async (xmlDoc) => {
     let alertMessage = ''
     let alertType = 'success'
     let convenioId = ''
     let unidadeId = ''
-    let valorTotal = 0
     
     try {
-      // Calcular valor total corretamente
-      if (dadosXML.valor_apresentado) {
-        valorTotal = parseFloat(dadosXML.valor_apresentado)
-      } else if (dadosXML.valorTotalGeral) {
-        valorTotal = parseFloat(dadosXML.valorTotalGeral)
-      } else if (dadosXML.guias && dadosXML.guias.length > 0) {
-        valorTotal = dadosXML.guias.reduce((sum, guia) => sum + (guia.valorTotalGeral || 0), 0)
-      }
+      // Extrair dados do cabeçalho
+      const cabecalho = extrairCabecalho(xmlDoc)
       
-      console.log('💰 Valor total calculado:', valorTotal)
-      
-      // 1. Buscar convênio pelo registroANS no banco de dados
-      if (dadosXML.registroANS) {
+      // 1. Buscar convênio pelo registroANS ou CNPJ
+      if (cabecalho.registroANS || cabecalho.cnpjPrestador) {
         setBuscandoConvenio(true)
         
-        let convenio = await buscarConvenioPorRegistroANS(dadosXML.registroANS)
+        let convenio = null
         
-        if (!convenio && dadosXML.cnpjPrestador) {
-          convenio = await buscarConvenioPorCNPJ(dadosXML.cnpjPrestador)
+        if (cabecalho.registroANS) {
+          convenio = await buscarConvenioPorRegistroANS(cabecalho.registroANS)
+        }
+        
+        if (!convenio && cabecalho.cnpjPrestador) {
+          convenio = await buscarConvenioPorCNPJ(cabecalho.cnpjPrestador)
         }
         
         if (!convenio) {
-          // Criar novo convênio
-          convenio = await criarConvenioDoXML(dadosXML.registroANS, dadosXML.nomePrestador)
-          if (convenio) {
-            alertMessage = `Convênio criado automaticamente: ${convenio.nome}`
+          if (cabecalho.registroANS) {
+            convenio = await criarConvenioDoXML(cabecalho.registroANS, cabecalho.nomePrestador)
+            if (convenio) {
+              alertMessage = `Convênio criado automaticamente: ${convenio.nome}`
+            } else {
+              alertMessage = `Não foi possível criar o convênio. Por favor, cadastre manualmente.`
+              alertType = 'warning'
+            }
           } else {
-            alertMessage = `Não foi possível criar o convênio para ANS ${dadosXML.registroANS}. Por favor, cadastre manualmente.`
+            alertMessage = 'Código ANS não encontrado no XML. Por favor, selecione convênio manualmente.'
             alertType = 'warning'
           }
         } else {
@@ -761,34 +949,73 @@ export default function NovaConciliacao() {
         if (convenio) {
           convenioId = convenio.id
           
-          // 2. Buscar unidade pelo código do prestador
-          if (dadosXML.codigoPrestador) {
-            const unidadeEncontrada = await buscarUnidadePorCodigoPrestador(
-              dadosXML.codigoPrestador, 
-              convenioId
-            )
-            if (unidadeEncontrada) {
-              unidadeId = unidadeEncontrada.id
-              alertMessage += ` | Unidade identificada: ${unidadeEncontrada.nome}`
-            } else {
-              alertMessage += ` | Código prestador ${dadosXML.codigoPrestador} não configurado para este convênio`
-              alertType = 'warning'
-            }
+          // 2. Buscar unidade
+          let unidadeEncontrada = null
+          
+          if (cabecalho.codigoPrestador) {
+            unidadeEncontrada = await buscarUnidadePorCodigoPrestador(cabecalho.codigoPrestador, convenioId)
+          }
+          
+          if (!unidadeEncontrada && cabecalho.cnpjPrestador) {
+            unidadeEncontrada = await buscarUnidadePorCNPJ(cabecalho.cnpjPrestador)
+          }
+          
+          if (unidadeEncontrada) {
+            unidadeId = unidadeEncontrada.id
+            alertMessage += ` | Unidade identificada: ${unidadeEncontrada.nome}`
+          } else {
+            alertMessage += ` | Unidade não identificada. Selecione manualmente.`
+            alertType = 'warning'
           }
         }
       } else {
-        alertMessage = 'Código ANS não encontrado no XML. Por favor, selecione convênio manualmente.'
+        alertMessage = 'Código ANS e CNPJ não encontrados no XML. Por favor, selecione convênio e unidade manualmente.'
         alertType = 'warning'
       }
       
+      // 3. Criar a conciliação primeiro
+      const preNotaCompleta = `${formData.pre_nota_tipo}/${formData.pre_nota_numero || cabecalho.numeroLote || '000000'}`
+      
+      // Criar conciliação temporária para associar as guias
+      const { data: conciliacao, error: concError } = await supabase
+        .from('conciliacoes')
+        .insert({
+          tenant_id: tenantAtual.id,
+          unidade_id: unidadeId || formData.unidade_id,
+          convenio_id: convenioId || formData.convenio_id,
+          numero_lote: preNotaCompleta,
+          data_processamento: cabecalho.dataRegistroTransacao || new Date().toISOString().split('T')[0],
+          valor_cobrado: 0,
+          valor_pago: 0,
+          valor_glosa: 0,
+          status: 'pendente',
+          created_by: profile?.id
+        })
+        .select()
+        .single()
+      
+      if (concError) throw concError
+      
+      // 4. Extrair e importar as guias
+      const dadosExtraidos = await extrairDadosDoXML(xmlDoc, tenantAtual.id, conciliacao.id, convenioId, unidadeId)
+      
+      // 5. Atualizar a conciliação com os valores totais
+      await supabase
+        .from('conciliacoes')
+        .update({
+          valor_cobrado: dadosExtraidos.valorTotalGeral,
+          qtd_contas: parseInt(dadosExtraidos.qtd_contas),
+          observacoes: `Importado de XML TISS - ${dadosExtraidos.qtd_contas} guia(s) processada(s) - Valor total: R$ ${dadosExtraidos.valorTotalGeral.toFixed(2)}`
+        })
+        .eq('id', conciliacao.id)
+      
       setBuscandoConvenio(false)
       
-      // Processar data de competência a partir da data de apresentação
-      let competenciaMes = dadosXML.competencia_mes
-      let competenciaAno = dadosXML.competencia_ano
-      
-      if (dadosXML.data_apresentacao && !competenciaMes) {
-        const dataParts = dadosXML.data_apresentacao.split('-')
+      // Processar data de competência
+      let competenciaMes = ''
+      let competenciaAno = ''
+      if (cabecalho.dataRegistroTransacao) {
+        const dataParts = cabecalho.dataRegistroTransacao.split('-')
         if (dataParts.length === 3) {
           competenciaMes = dataParts[1]
           competenciaAno = dataParts[0]
@@ -798,39 +1025,34 @@ export default function NovaConciliacao() {
       // Atualizar formulário
       setFormData(prev => ({
         ...prev,
-        pre_nota_tipo: dadosXML.pre_nota_tipo || prev.pre_nota_tipo,
-        pre_nota_numero: dadosXML.pre_nota_numero || '',
-        qtd_contas: dadosXML.qtd_contas || '1',
-        valor_apresentado: valorTotal > 0 ? valorTotal.toString() : prev.valor_apresentado,
-        tipo_atendimento: dadosXML.tipo_atendimento || prev.tipo_atendimento,
-        data_apresentacao: dadosXML.data_apresentacao || prev.data_apresentacao,
-        ano: dadosXML.ano || competenciaAno || prev.ano,
+        pre_nota_numero: dadosExtraidos.pre_nota_numero || prev.pre_nota_numero,
+        qtd_contas: dadosExtraidos.qtd_contas,
+        valor_apresentado: dadosExtraidos.valorTotalGeral.toString(),
+        tipo_atendimento: dadosExtraidos.tipo_atendimento,
+        data_apresentacao: dadosExtraidos.data_apresentacao,
+        ano: competenciaAno || prev.ano,
         competencia_mes: competenciaMes || '',
         competencia_ano: competenciaAno || '',
         convenio_id: convenioId || prev.convenio_id,
         unidade_id: unidadeId || prev.unidade_id
       }))
 
-      // Atualizar valor formatado
-      if (valorTotal > 0) {
-        setValorFormatado(valorTotal.toLocaleString('pt-BR', {
+      if (dadosExtraidos.valorTotalGeral > 0) {
+        setValorFormatado(dadosExtraidos.valorTotalGeral.toLocaleString('pt-BR', {
           style: 'currency',
           currency: 'BRL'
         }))
       }
 
-      const qtdGuias = dadosXML.guias?.length || 0
-      const observacaoExtra = `\nImportado de XML TISS - ${qtdGuias} guia(s) processada(s) - Valor total: R$ ${valorTotal.toFixed(2)}`
-      
-      setFormData(prev => ({
-        ...prev,
-        observacoes: (prev.observacoes + observacaoExtra).trim()
-      }))
-
       setAlert({
         type: alertType,
-        message: alertMessage || `XML importado com sucesso! ${dadosXML.qtd_contas || qtdGuias} guia(s) processada(s) no valor total de ${valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+        message: alertMessage || `XML importado com sucesso! ${dadosExtraidos.qtd_contas} guia(s) processada(s) no valor total de ${dadosExtraidos.valorTotalGeral.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
       })
+
+      // Redirecionar para a conciliação criada
+      setTimeout(() => {
+        navigate(`/conciliacao/detalhes/${conciliacao.id}`)
+      }, 2000)
 
     } catch (error) {
       console.error('Erro ao processar dados do XML:', error)
@@ -1002,11 +1224,12 @@ export default function NovaConciliacao() {
           <div className="flex items-start gap-2">
             <Database className="w-4 h-4 mt-0.5 flex-shrink-0" />
             <div>
-              <p>✓ O sistema busca automaticamente o convênio pelo <strong>registroANS</strong> no banco de dados</p>
+              <p>✓ O sistema busca automaticamente o convênio pelo <strong>registroANS</strong> ou <strong>CNPJ</strong> no banco de dados</p>
               <p>✓ Se o convênio não existir, ele é <strong>criado automaticamente</strong></p>
-              <p>✓ Identifica a unidade pelo <strong>códigoPrestadorNaOperadora</strong> na configuração convênio-unidade</p>
-              <p>✓ O valor total é calculado pela soma do <strong>valorTotalGeral</strong> de todas as guias</p>
-              <p className="text-xs mt-2 text-green-700">👉 Utilize o botão <strong>Importar XML</strong> para preencher automaticamente todos os dados</p>
+              <p>✓ Identifica a unidade pelo <strong>códigoPrestadorNaOperadora</strong> ou <strong>CNPJ</strong></p>
+              <p>✓ <strong>Importa todas as guias</strong> do XML para a tabela guias_tiss</p>
+              <p>✓ O valor total é calculado pela soma do valorTotalGeral de todas as guias</p>
+              <p className="text-xs mt-2 text-green-700">👉 Utilize o botão <strong>Importar XML</strong> para criar a conciliação e importar todas as guias automaticamente</p>
             </div>
           </div>
         </InfoBox>
@@ -1015,7 +1238,7 @@ export default function NovaConciliacao() {
         {buscandoConvenio && (
           <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center gap-3">
             <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm text-blue-800">Buscando convênio no sistema...</span>
+            <span className="text-sm text-blue-800">Processando XML e importando guias...</span>
           </div>
         )}
 
