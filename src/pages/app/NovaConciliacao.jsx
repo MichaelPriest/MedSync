@@ -24,6 +24,14 @@ import {
 } from 'lucide-react'
 
 // =============================================
+// FUNÇÃO AUXILIAR PARA NORMALIZAR CNPJ
+// =============================================
+const normalizarCNPJ = (cnpj) => {
+  if (!cnpj) return ''
+  return cnpj.replace(/[^0-9]/g, '')
+}
+
+// =============================================
 // FUNÇÕES DE AUXÍLIO PARA EXTRAIR DADOS DO XML
 // =============================================
 
@@ -60,23 +68,29 @@ const extrairCabecalho = (xmlDoc) => {
   // Buscar código do prestador e CNPJ
   let codigoPrestador = ''
   let cnpjPrestador = ''
+  let razaoSocialPrestador = ''
   
   const identificacaoPrestador = origem?.getElementsByTagName('ans:identificacaoPrestador')[0] ||
                                   origem?.getElementsByTagName('identificacaoPrestador')[0]
   
   if (identificacaoPrestador) {
+    // Tentar buscar codigoPrestadorNaOperadora
     const codigoElement = identificacaoPrestador.getElementsByTagName('ans:codigoPrestadorNaOperadora')[0] ||
                           identificacaoPrestador.getElementsByTagName('codigoPrestadorNaOperadora')[0]
     codigoPrestador = codigoElement?.textContent || ''
     
-    if (!codigoPrestador) {
-      const cnpjElement = identificacaoPrestador.getElementsByTagName('ans:CNPJ')[0] ||
-                          identificacaoPrestador.getElementsByTagName('CNPJ')[0]
-      cnpjPrestador = cnpjElement?.textContent || ''
-    }
+    // Buscar CNPJ
+    const cnpjElement = identificacaoPrestador.getElementsByTagName('ans:CNPJ')[0] ||
+                        identificacaoPrestador.getElementsByTagName('CNPJ')[0]
+    cnpjPrestador = cnpjElement?.textContent || ''
+    
+    // Buscar razão social
+    const razaoSocialElement = identificacaoPrestador.getElementsByTagName('ans:razaoSocial')[0] ||
+                               identificacaoPrestador.getElementsByTagName('razaoSocial')[0]
+    razaoSocialPrestador = razaoSocialElement?.textContent || ''
   }
   
-  // Buscar CNPJ do contratado em outros lugares
+  // Se não encontrou, buscar no prestadorParaOperadora
   if (!codigoPrestador && !cnpjPrestador) {
     const prestadorParaOperadora = xmlDoc.getElementsByTagName('ans:prestadorParaOperadora')[0]
     if (prestadorParaOperadora) {
@@ -108,6 +122,7 @@ const extrairCabecalho = (xmlDoc) => {
     horaRegistroTransacao: identificacaoTransacao ? getElementValue(identificacaoTransacao, 'horaRegistroTransacao') : '',
     codigoPrestador: codigoPrestador,
     cnpjPrestador: cnpjPrestador,
+    razaoSocialPrestador: razaoSocialPrestador,
     registroANS: destino ? getElementValue(destino, 'registroANS') : '',
     numeroLote: (() => {
       const loteGuias = xmlDoc.getElementsByTagName('ans:loteGuias')[0] || 
@@ -251,7 +266,7 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
         if (codigoDespesa === '07') {
           valorTaxasAlugueis += valorTotal
         } else if (codigoDespesa === '03') {
-          valorMateriaux += valorTotal
+          valorMateriais += valorTotal
         } else if (codigoDespesa === '02') {
           valorMedicamentos += valorTotal
         }
@@ -307,7 +322,6 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
     valor_materiais: valorMateriais,
     valor_medicamentos: valorMedicamentos,
     valor_informado_guia: valorTotalGeral,
-    valor_total_guia: valorTotalGeral,
     status_conciliacao: 'pendente',
     created_at: new Date(),
     updated_at: new Date()
@@ -350,45 +364,16 @@ const extrairDadosDoXML = async (xmlDoc, tenantId, conciliacaoId, convenioId, un
     
     if (insertError) {
       console.error('Erro ao inserir guia:', insertError)
+    } else {
+      console.log(`✅ Guia ${guiaData.numero_guia_prestador} importada com sucesso`)
     }
-  }
-  
-  // Buscar também guias de internação se houver
-  const guiasInternacao = xmlDoc.getElementsByTagName('ans:guiaResumoInternacao') ||
-                          xmlDoc.getElementsByTagName('guiaResumoInternacao')
-  
-  for (let i = 0; i < guiasInternacao.length; i++) {
-    // TODO: Implementar extração para guias de internação
-    qtdContas++
   }
   
   // Determinar tipo de atendimento
   let tipoAtendimento = 'Pronto Socorro'
-  if (guiasInternacao.length > 0) {
-    tipoAtendimento = 'Internação'
-  }
   
   const numeroPreNota = numeroLote || cabecalho.numeroLote || 
                         (guias[0]?.getElementsByTagName('ans:numeroGuiaPrestador')[0]?.textContent || '').substring(0, 10)
-  
-  // Buscar nome do prestador
-  let nomePrestador = ''
-  const prestadorParaOperadora = xmlDoc.getElementsByTagName('ans:prestadorParaOperadora')[0]
-  if (prestadorParaOperadora) {
-    const loteGuiasElem = prestadorParaOperadora.getElementsByTagName('ans:loteGuias')[0]
-    if (loteGuiasElem) {
-      const guiasTISS = loteGuiasElem.getElementsByTagName('ans:guiasTISS')[0]
-      if (guiasTISS) {
-        const primeiraGuia = guiasTISS.getElementsByTagName('ans:guiaSP-SADT')[0]
-        if (primeiraGuia) {
-          const dadosSolicitante = primeiraGuia.getElementsByTagName('ans:dadosSolicitante')[0]
-          if (dadosSolicitante) {
-            nomePrestador = getElementValue(dadosSolicitante, 'nomeContratadoSolicitante')
-          }
-        }
-      }
-    }
-  }
   
   console.log('📊 Dados extraídos do XML:', {
     pre_nota_numero: numeroPreNota,
@@ -410,7 +395,7 @@ const extrairDadosDoXML = async (xmlDoc, tenantId, conciliacaoId, convenioId, un
     registroANS: cabecalho.registroANS,
     codigoPrestador: cabecalho.codigoPrestador,
     cnpjPrestador: cabecalho.cnpjPrestador,
-    nomePrestador: nomePrestador,
+    nomePrestador: cabecalho.razaoSocialPrestador,
     guiasImportadas: guiasImportadas,
     valorTotalGeral: valorTotalGeral
   }
@@ -736,7 +721,7 @@ export default function NovaConciliacao() {
   const buscarConvenioPorCNPJ = async (cnpj) => {
     if (!cnpj || !tenantAtual?.id) return null
     
-    const cnpjLimpoXML = cnpj.replace(/[^0-9]/g, '')
+    const cnpjLimpoXML = normalizarCNPJ(cnpj)
     
     try {
       const { data: conveniosList, error } = await supabase
@@ -749,7 +734,7 @@ export default function NovaConciliacao() {
       
       const convenio = conveniosList?.find(conv => {
         if (!conv.cnpj) return false
-        const cnpjBancoLimpo = conv.cnpj.replace(/[^0-9]/g, '')
+        const cnpjBancoLimpo = normalizarCNPJ(conv.cnpj)
         return cnpjBancoLimpo === cnpjLimpoXML
       })
       
@@ -804,71 +789,71 @@ export default function NovaConciliacao() {
   }
 
   /**
-   * Busca unidade pelo código do prestador
+   * Busca unidade pelo código do prestador ou CNPJ (NORMALIZANDO)
    */
-  const buscarUnidadePorCodigoPrestador = async (codigoPrestador, convenioId) => {
-    if (!codigoPrestador || !convenioId) return null
+  const buscarUnidadePorIdentificador = async (codigoPrestador, cnpjPrestador) => {
+    if (!tenantAtual?.id) return null
     
-    try {
-      const { data, error } = await supabase
-        .from('convenio_unidade_config')
-        .select(`
-          unidade_id,
-          unidades (id, nome, cnpj, cidade, uf, status)
-        `)
-        .eq('convenio_id', convenioId)
-        .eq('codigo_prestador', codigoPrestador)
-        .maybeSingle()
-      
-      if (error && error.code !== 'PGRST116') {
-        console.error('Erro ao buscar unidade:', error)
+    let unidadeEncontrada = null
+    
+    // 1. Tentar buscar pelo código do prestador (pode ser CNPJ ou código)
+    if (codigoPrestador) {
+      try {
+        const codigoLimpo = normalizarCNPJ(codigoPrestador)
+        
+        const { data, error } = await supabase
+          .from('unidades')
+          .select('id, nome, cnpj, cidade, uf, status')
+          .eq('tenant_id', tenantAtual.id)
+          .eq('status', 'ativo')
+        
+        if (!error && data) {
+          unidadeEncontrada = data.find(u => {
+            if (!u.cnpj) return false
+            const cnpjUnidadeLimpo = normalizarCNPJ(u.cnpj)
+            return cnpjUnidadeLimpo === codigoLimpo
+          })
+          
+          if (unidadeEncontrada) {
+            console.log(`✅ Unidade encontrada pelo código prestador: ${unidadeEncontrada.nome}`)
+            return unidadeEncontrada
+          }
+        }
+      } catch (error) {
+        console.error('Erro ao buscar por código prestador:', error)
       }
-      
-      if (data?.unidades) {
-        console.log(`✅ Unidade encontrada: ${data.unidades.nome}`)
-        return data.unidades
-      }
-      
-      return null
-    } catch (error) {
-      console.error('Erro ao buscar unidade:', error)
-      return null
     }
-  }
-
-  /**
-   * Busca unidade pelo CNPJ
-   */
-  const buscarUnidadePorCNPJ = async (cnpjPrestador) => {
-    if (!cnpjPrestador || !tenantAtual?.id) return null
     
-    const cnpjLimpo = cnpjPrestador.replace(/[^0-9]/g, '')
-    
-    try {
-      const { data, error } = await supabase
-        .from('unidades')
-        .select('id, nome, cnpj, cidade, uf, status')
-        .eq('tenant_id', tenantAtual.id)
-        .eq('status', 'ativo')
+    // 2. Tentar buscar pelo CNPJ
+    if (cnpjPrestador && !unidadeEncontrada) {
+      const cnpjLimpo = normalizarCNPJ(cnpjPrestador)
       
-      if (error) throw error
-      
-      const unidade = data?.find(u => {
-        if (!u.cnpj) return false
-        const cnpjUnidadeLimpo = u.cnpj.replace(/[^0-9]/g, '')
-        return cnpjUnidadeLimpo === cnpjLimpo
-      })
-      
-      if (unidade) {
-        console.log(`✅ Unidade encontrada por CNPJ: ${unidade.nome}`)
-        return unidade
+      try {
+        const { data, error } = await supabase
+          .from('unidades')
+          .select('id, nome, cnpj, cidade, uf, status')
+          .eq('tenant_id', tenantAtual.id)
+          .eq('status', 'ativo')
+        
+        if (!error && data) {
+          unidadeEncontrada = data.find(u => {
+            if (!u.cnpj) return false
+            const cnpjUnidadeLimpo = normalizarCNPJ(u.cnpj)
+            return cnpjUnidadeLimpo === cnpjLimpo
+          })
+          
+          if (unidadeEncontrada) {
+            console.log(`✅ Unidade encontrada por CNPJ: ${unidadeEncontrada.nome}`)
+            return unidadeEncontrada
+          }
+        }
+      } catch (error) {
+        console.error('Erro ao buscar unidade por CNPJ:', error)
       }
-      
-      return null
-    } catch (error) {
-      console.error('Erro ao buscar unidade por CNPJ:', error)
-      return null
     }
+    
+    console.log(`⚠️ Nenhuma unidade encontrada para código: ${codigoPrestador} ou CNPJ: ${cnpjPrestador}`)
+    return null
   }
 
   const handleInputChange = (field, value) => {
@@ -915,6 +900,8 @@ export default function NovaConciliacao() {
       // Extrair dados do cabeçalho
       const cabecalho = extrairCabecalho(xmlDoc)
       
+      console.log('📋 Dados do cabeçalho:', cabecalho)
+      
       // 1. Buscar convênio pelo registroANS ou CNPJ
       if (cabecalho.registroANS || cabecalho.cnpjPrestador) {
         setBuscandoConvenio(true)
@@ -931,7 +918,7 @@ export default function NovaConciliacao() {
         
         if (!convenio) {
           if (cabecalho.registroANS) {
-            convenio = await criarConvenioDoXML(cabecalho.registroANS, cabecalho.nomePrestador)
+            convenio = await criarConvenioDoXML(cabecalho.registroANS, cabecalho.razaoSocialPrestador)
             if (convenio) {
               alertMessage = `Convênio criado automaticamente: ${convenio.nome}`
             } else {
@@ -950,15 +937,10 @@ export default function NovaConciliacao() {
           convenioId = convenio.id
           
           // 2. Buscar unidade
-          let unidadeEncontrada = null
-          
-          if (cabecalho.codigoPrestador) {
-            unidadeEncontrada = await buscarUnidadePorCodigoPrestador(cabecalho.codigoPrestador, convenioId)
-          }
-          
-          if (!unidadeEncontrada && cabecalho.cnpjPrestador) {
-            unidadeEncontrada = await buscarUnidadePorCNPJ(cabecalho.cnpjPrestador)
-          }
+          const unidadeEncontrada = await buscarUnidadePorIdentificador(
+            cabecalho.codigoPrestador,
+            cabecalho.cnpjPrestador
+          )
           
           if (unidadeEncontrada) {
             unidadeId = unidadeEncontrada.id
@@ -976,7 +958,6 @@ export default function NovaConciliacao() {
       // 3. Criar a conciliação primeiro
       const preNotaCompleta = `${formData.pre_nota_tipo}/${formData.pre_nota_numero || cabecalho.numeroLote || '000000'}`
       
-      // Criar conciliação temporária para associar as guias
       const { data: conciliacao, error: concError } = await supabase
         .from('conciliacoes')
         .insert({
@@ -1225,8 +1206,9 @@ export default function NovaConciliacao() {
             <Database className="w-4 h-4 mt-0.5 flex-shrink-0" />
             <div>
               <p>✓ O sistema busca automaticamente o convênio pelo <strong>registroANS</strong> ou <strong>CNPJ</strong> no banco de dados</p>
+              <p>✓ Normaliza CNPJ automaticamente (remove pontos, barras e traços)</p>
               <p>✓ Se o convênio não existir, ele é <strong>criado automaticamente</strong></p>
-              <p>✓ Identifica a unidade pelo <strong>códigoPrestadorNaOperadora</strong> ou <strong>CNPJ</strong></p>
+              <p>✓ Identifica a unidade pelo <strong>códigoPrestadorNaOperadora</strong> (que pode ser o CNPJ) ou <strong>CNPJ</strong></p>
               <p>✓ <strong>Importa todas as guias</strong> do XML para a tabela guias_tiss</p>
               <p>✓ O valor total é calculado pela soma do valorTotalGeral de todas as guias</p>
               <p className="text-xs mt-2 text-green-700">👉 Utilize o botão <strong>Importar XML</strong> para criar a conciliação e importar todas as guias automaticamente</p>
