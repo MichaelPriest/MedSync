@@ -679,6 +679,7 @@ export default function Recursos() {
 
             <BatchRecursoModule
               glosas={glosasDisponiveis}
+              conciliacao={conciliacao}
               onSubmit={handleSalvarRecursosLote}
               submitting={saving}
             />
