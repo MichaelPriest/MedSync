@@ -278,8 +278,11 @@ export default function RecebimentoRecurso() {
     setSaving(true)
     
     try {
-      const novoValorDeferido = (recursoSelecionado.valor_deferido || 0) + valorRecebido
-      const novoStatus = novoValorDeferido >= (recursoSelecionado.valor_solicitado || 0) ? 'deferido' : 'parcialmente_deferido'
+      const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
+      const valorSolicitado = round2(recursoSelecionado.valor_solicitado || 0)
+      const novoValorDeferido = round2((recursoSelecionado.valor_deferido || 0) + valorRecebido)
+      const totalmenteDeferido = novoValorDeferido >= (valorSolicitado - 0.009)
+      const novoStatus = totalmenteDeferido ? 'deferido' : 'parcialmente_deferido'
 
       const { error } = await supabase
         .from('recursos')
@@ -297,7 +300,7 @@ export default function RecebimentoRecurso() {
       if (novoStatus === 'deferido' && recursoSelecionado.glosa_id) {
         await supabase
           .from('glosas')
-          .update({ status: 'deferida' })
+          .update({ status: 'deferida', possui_recurso: false })
           .eq('id', recursoSelecionado.glosa_id)
       }
 
