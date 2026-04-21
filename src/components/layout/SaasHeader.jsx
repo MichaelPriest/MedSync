@@ -9,7 +9,8 @@ import {
   User,
   Building2,
   Shield,
-  Crown
+  Crown,
+  HelpCircle
 } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import NotificationDropdown from '../notificacoes/NotificationDropdown'
@@ -119,6 +120,10 @@ export default function SaasHeader() {
                 
                 <button onClick={() => { navigate('/configuracoes/conta'); setShowUserMenu(false) }} className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3">
                   <Settings className="w-4 h-4 text-gray-500" /> Configurações
+                </button>
+
+                <button onClick={() => { navigate('/ajuda'); setShowUserMenu(false) }} className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3">
+                  <HelpCircle className="w-4 h-4 text-gray-500" /> Central de Ajuda
                 </button>
                 
                 <hr className="my-1" />

@@ -57,6 +57,7 @@ import GuiasConciliacao from './pages/app/GuiasConciliacao'
 import DetalhesGuia from './pages/app/DetalhesGuia'
 import ConfiguracoesSistema from './pages/app/ConfiguracoesSistema'
 import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
+import CentralAjuda from './pages/app/CentralAjuda'
 
 // Página de Teste
 import TesteSaaS from './pages/TesteSaaS'
@@ -225,6 +226,11 @@ const AppRoutes = () => {
         <Route path="/notificacoes" element={
           <ProtectedRoute>
             <Notificacoes />
+          </ProtectedRoute>
+        } />
+        <Route path="/ajuda" element={
+          <ProtectedRoute>
+            <CentralAjuda />
           </ProtectedRoute>
         } />
         
