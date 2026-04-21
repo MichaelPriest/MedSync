@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
+import { applyTheme, getSavedTheme, getSavedFontSize, applyFontSize, getSavedAnimations, applyAnimations } from '../../lib/theme'
 import { 
   Building2, Mail, Phone, FileText, Save, User, Lock,
   Bell, CreditCard, Users, Shield, Globe, Camera,
@@ -945,13 +946,17 @@ const NotificacoesTab = ({ setShowSuccess }) => {
 // COMPONENTE: Aparencia Tab
 // =============================================
 const AparenciaTab = ({ setShowSuccess }) => {
-  const [theme, setTheme] = useState('light')
-  const [fontSize, setFontSize] = useState('medium')
-  const [animations, setAnimations] = useState(true)
+  const [theme, setTheme] = useState(getSavedTheme())
+  const [fontSize, setFontSize] = useState(getSavedFontSize())
+  const [animations, setAnimations] = useState(getSavedAnimations())
 
   const handleSave = () => {
     localStorage.setItem('theme', theme)
     localStorage.setItem('fontSize', fontSize)
+    localStorage.setItem('animations', String(animations))
+    applyTheme(theme)
+    applyFontSize(fontSize)
+    applyAnimations(animations)
     setShowSuccess('Configurações de aparência salvas!')
   }
 
@@ -998,6 +1003,33 @@ const AparenciaTab = ({ setShowSuccess }) => {
             >
               <div className="w-full h-24 bg-gradient-to-r from-white to-gray-800 border rounded-lg mb-3"></div>
               <p className="font-medium">Sistema</p>
+            </button>
+            <button
+              onClick={() => setTheme('ocean')}
+              className={`p-4 border-2 rounded-lg transition ${
+                theme === 'ocean' ? 'border-blue-600 bg-blue-50' : 'border-gray-200 hover:border-gray-300'
+              }`}
+            >
+              <div className="w-full h-24 bg-gradient-to-r from-cyan-100 to-blue-300 border rounded-lg mb-3"></div>
+              <p className="font-medium">Oceano</p>
+            </button>
+            <button
+              onClick={() => setTheme('forest')}
+              className={`p-4 border-2 rounded-lg transition ${
+                theme === 'forest' ? 'border-blue-600 bg-blue-50' : 'border-gray-200 hover:border-gray-300'
+              }`}
+            >
+              <div className="w-full h-24 bg-gradient-to-r from-green-100 to-emerald-300 border rounded-lg mb-3"></div>
+              <p className="font-medium">Floresta</p>
+            </button>
+            <button
+              onClick={() => setTheme('high_contrast')}
+              className={`p-4 border-2 rounded-lg transition ${
+                theme === 'high_contrast' ? 'border-blue-600 bg-blue-50' : 'border-gray-200 hover:border-gray-300'
+              }`}
+            >
+              <div className="w-full h-24 bg-gradient-to-r from-black to-yellow-400 border rounded-lg mb-3"></div>
+              <p className="font-medium">Alto contraste</p>
             </button>
           </div>
         </div>

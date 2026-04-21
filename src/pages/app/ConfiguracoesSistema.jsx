@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
+import { applyTheme, getSavedTheme, getSavedFontSize, applyFontSize, getSavedAnimations, applyAnimations } from '../../lib/theme'
 import { 
   Building2, Mail, Phone, Save, User, Lock,
   Bell, Globe, Camera, CheckCircle, AlertCircle, X,
@@ -1646,10 +1647,17 @@ const NotificacoesTab = ({ setShowSuccess }) => {
 // COMPONENTE: Aparencia Tab
 // =============================================
 const AparenciaTab = ({ setShowSuccess }) => {
-  const [theme, setTheme] = useState('light')
+  const [theme, setTheme] = useState(getSavedTheme())
+  const [fontSize, setFontSize] = useState(getSavedFontSize())
+  const [animations, setAnimations] = useState(getSavedAnimations())
 
   const handleSave = () => {
     localStorage.setItem('theme', theme)
+    localStorage.setItem('fontSize', fontSize)
+    localStorage.setItem('animations', String(animations))
+    applyTheme(theme)
+    applyFontSize(fontSize)
+    applyAnimations(animations)
     setShowSuccess('Aparência salva!')
   }
 
@@ -1677,6 +1685,48 @@ const AparenciaTab = ({ setShowSuccess }) => {
               <div className="w-full h-24 bg-gradient-to-r from-white to-gray-800 border rounded-lg mb-3"></div>
               <p className="font-medium">Sistema</p>
             </button>
+            <button onClick={() => setTheme('ocean')} className={`p-4 border-2 rounded-lg ${theme === 'ocean' ? 'border-blue-600 bg-blue-50' : 'border-gray-200'}`}>
+              <div className="w-full h-24 bg-gradient-to-r from-cyan-100 to-blue-300 border rounded-lg mb-3"></div>
+              <p className="font-medium">Oceano</p>
+            </button>
+            <button onClick={() => setTheme('forest')} className={`p-4 border-2 rounded-lg ${theme === 'forest' ? 'border-blue-600 bg-blue-50' : 'border-gray-200'}`}>
+              <div className="w-full h-24 bg-gradient-to-r from-green-100 to-emerald-300 border rounded-lg mb-3"></div>
+              <p className="font-medium">Floresta</p>
+            </button>
+            <button onClick={() => setTheme('high_contrast')} className={`p-4 border-2 rounded-lg ${theme === 'high_contrast' ? 'border-blue-600 bg-blue-50' : 'border-gray-200'}`}>
+              <div className="w-full h-24 bg-gradient-to-r from-black to-yellow-400 border rounded-lg mb-3"></div>
+              <p className="font-medium">Alto contraste</p>
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-lg border p-6 mt-6">
+          <h3 className="font-semibold text-gray-900 mb-4">Personalização</h3>
+          <div className="space-y-5">
+            <div>
+              <p className="text-sm text-gray-600 mb-2">Tamanho da fonte</p>
+              <div className="grid grid-cols-3 gap-2">
+                {['small', 'medium', 'large'].map((size) => (
+                  <button
+                    key={size}
+                    onClick={() => setFontSize(size)}
+                    className={`py-2 px-3 rounded-lg border text-sm ${fontSize === size ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-200'}`}
+                  >
+                    {size === 'small' ? 'Pequena' : size === 'medium' ? 'Média' : 'Grande'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="flex items-center justify-between">
+              <span className="text-sm text-gray-700">Animações e transições</span>
+              <input
+                type="checkbox"
+                checked={animations}
+                onChange={(e) => setAnimations(e.target.checked)}
+                className="w-4 h-4 text-blue-600 rounded"
+              />
+            </label>
           </div>
         </div>
 

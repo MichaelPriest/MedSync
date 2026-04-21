@@ -1,7 +1,9 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { useEffect } from 'react'
+import { Toaster } from 'react-hot-toast'
 import { useAuth } from './contexts/AuthContext'
 import { useTenant } from './contexts/TenantContext'
+import { initializeTheme, getSavedTheme, applyTheme, applyFontSize, getSavedFontSize, applyAnimations, getSavedAnimations } from './lib/theme'
 
 // Contextos
 import { AuthProvider } from './contexts/AuthContext'
@@ -55,6 +57,7 @@ import GuiasConciliacao from './pages/app/GuiasConciliacao'
 import DetalhesGuia from './pages/app/DetalhesGuia'
 import ConfiguracoesSistema from './pages/app/ConfiguracoesSistema'
 import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
+import CentralAjuda from './pages/app/CentralAjuda'
 
 // Página de Teste
 import TesteSaaS from './pages/TesteSaaS'
@@ -109,10 +112,31 @@ const ProtectedRoute = ({ children, requiredPlan = null, feature = null }) => {
 // COMPONENTE: AppRoutes (separado para usar hooks)
 // =============================================
 const AppRoutes = () => {
+  useEffect(() => {
+    initializeTheme()
+
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const syncAppearance = () => {
+      if (getSavedTheme() === 'system') applyTheme('system')
+      applyFontSize(getSavedFontSize())
+      applyAnimations(getSavedAnimations())
+    }
+
+    media.addEventListener('change', syncAppearance)
+    window.addEventListener('storage', syncAppearance)
+
+    return () => {
+      media.removeEventListener('change', syncAppearance)
+      window.removeEventListener('storage', syncAppearance)
+    }
+  }, [])
+
   return (
-    <Routes>
-      {/* Landing Page - Página Principal */}
-      <Route path="/" element={<LandingPage />} />
+    <>
+      <Toaster position="top-right" />
+      <Routes>
+        {/* Landing Page - Página Principal */}
+        <Route path="/" element={<LandingPage />} />
       <Route path="/termos" element={<Termos />} />
       <Route path="/privacidade" element={<Privacidade />} />
       <Route path="/lgpd" element={<Lgpd />} />
@@ -202,6 +226,11 @@ const AppRoutes = () => {
         <Route path="/notificacoes" element={
           <ProtectedRoute>
             <Notificacoes />
+          </ProtectedRoute>
+        } />
+        <Route path="/ajuda" element={
+          <ProtectedRoute>
+            <CentralAjuda />
           </ProtectedRoute>
         } />
         
@@ -294,8 +323,9 @@ const AppRoutes = () => {
       <Route path="/teste-saas" element={<TesteSaaS />} />
 
       {/* Redirecionamento para rotas não encontradas */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
   )
 }
 

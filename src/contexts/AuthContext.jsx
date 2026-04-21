@@ -120,7 +120,19 @@ export function AuthProvider({ children }) {
     await supabase.auth.signOut()
     setUser(null)
     setProfile(null)
-    localStorage.clear()
+
+    const keysToRemove = [
+      'user_profile',
+      'unidadeAtual',
+      'tenant_selecionado',
+      'tenant_logo',
+      'theme',
+      'fontSize',
+      'sidebar_collapsed',
+      'saas_sidebar_collapsed'
+    ]
+
+    keysToRemove.forEach((key) => localStorage.removeItem(key))
   }
 
   return (

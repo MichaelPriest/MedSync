@@ -8,6 +8,8 @@ import {
 } from 'lucide-react'
 
 export default function UploadProtocolo() {
+  const ocrApiKey = import.meta.env.VITE_OCR_SPACE_API_KEY
+
   const { id } = useParams()
   const navigate = useNavigate()
   const fileInputRef = useRef(null)
@@ -24,6 +26,7 @@ export default function UploadProtocolo() {
   const [xmlPreview, setXmlPreview] = useState(null)
   const [showPreview, setShowPreview] = useState(false)
   const [ocrResult, setOcrResult] = useState(null)
+  const [editando, setEditando] = useState(false)
 
   const gerarProtocoloAutomatico = () => {
     const data = new Date()
@@ -36,7 +39,6 @@ export default function UploadProtocolo() {
 
   useEffect(() => {
     carregarConciliacao()
-    setProtocolo(gerarProtocoloAutomatico())
   }, [id])
 
   const carregarConciliacao = async () => {
@@ -47,6 +49,16 @@ export default function UploadProtocolo() {
         .eq('id', id)
         .single()
       setConciliacao(data)
+      const protocolos = data?.metadata?.protocolos || []
+      const ultimoProtocolo = protocolos.length > 0 ? protocolos[protocolos.length - 1] : null
+      if (data?.protocolo || ultimoProtocolo) {
+        setProtocolo(data?.protocolo || ultimoProtocolo?.numero || '')
+        setDataProtocolo(ultimoProtocolo?.data_registro || new Date().toISOString().split('T')[0])
+        setObservacao(ultimoProtocolo?.observacao || '')
+        setTipoProtocolo(ultimoProtocolo?.tipo || 'manual')
+      } else {
+        setProtocolo(gerarProtocoloAutomatico())
+      }
     } catch (error) {
       console.error('Erro ao carregar:', error)
     } finally {
@@ -320,11 +332,17 @@ export default function UploadProtocolo() {
             
             console.log('🔍 Enviando para OCR...')
             
+            if (!ocrApiKey) {
+              console.error('❌ VITE_OCR_SPACE_API_KEY não configurada')
+              resolve({})
+              return
+            }
+
             // Tentar com configurações otimizadas para tabelas
             const response = await fetch('https://api.ocr.space/parse/image', {
               method: 'POST',
               headers: {
-                'apikey': 'K86742198888957',
+                'apikey': ocrApiKey,
                 'Content-Type': 'application/x-www-form-urlencoded'
               },
               body: new URLSearchParams({
@@ -531,6 +549,9 @@ export default function UploadProtocolo() {
     }
   }
 
+  const protocoloJaExiste = !!conciliacao?.protocolo
+  const somenteVisualizacao = protocoloJaExiste && !editando
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen bg-gray-50">
@@ -609,7 +630,8 @@ export default function UploadProtocolo() {
                       <button
                         type="button"
                         onClick={() => { setArquivo(null); setXmlPreview(null); setOcrResult(null) }}
-                        className="px-3 py-1.5 border rounded-lg text-sm hover:bg-gray-50"
+                        disabled={somenteVisualizacao}
+                        className="px-3 py-1.5 border rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50"
                       >
                         Remover
                       </button>
@@ -639,7 +661,7 @@ export default function UploadProtocolo() {
                     />
                     <label
                       htmlFor="file-upload"
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg cursor-pointer hover:bg-blue-700 text-sm"
+                      className={`inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm ${somenteVisualizacao ? 'opacity-50 pointer-events-none' : 'cursor-pointer hover:bg-blue-700'}`}
                     >
                       <Scan className="w-4 h-4" />
                       Selecionar e Extrair Protocolo
@@ -662,10 +684,11 @@ export default function UploadProtocolo() {
                     <div className="relative">
                       <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                       <input
+                        disabled={somenteVisualizacao}
                         type="text"
                         value={protocolo}
                         onChange={(e) => setProtocolo(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
+                        className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm disabled:bg-gray-100"
                         placeholder="Ex: 2405770114"
                         required
                       />
@@ -677,10 +700,11 @@ export default function UploadProtocolo() {
                     <div className="relative">
                       <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                       <input
+                        disabled={somenteVisualizacao}
                         type="date"
                         value={dataProtocolo}
                         onChange={(e) => setDataProtocolo(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
+                        className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm disabled:bg-gray-100"
                       />
                     </div>
                   </div>
@@ -689,9 +713,10 @@ export default function UploadProtocolo() {
                 <div>
                   <label className="block text-xs font-medium mb-1">Tipo de Protocolo</label>
                   <select
+                    disabled={somenteVisualizacao}
                     value={tipoProtocolo}
                     onChange={(e) => setTipoProtocolo(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-lg text-sm"
+                    className="w-full px-3 py-2 border rounded-lg text-sm disabled:bg-gray-100"
                   >
                     <option value="manual">Manual</option>
                     <option value="arquivo">Importado de Arquivo</option>
@@ -703,10 +728,11 @@ export default function UploadProtocolo() {
                 <div>
                   <label className="block text-xs font-medium mb-1">Observação</label>
                   <textarea
+                    disabled={somenteVisualizacao}
                     rows={2}
                     value={observacao}
                     onChange={(e) => setObservacao(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-lg text-sm resize-none"
+                    className="w-full px-3 py-2 border rounded-lg text-sm resize-none disabled:bg-gray-100"
                     placeholder="Observações sobre o protocolo..."
                   />
                 </div>
@@ -714,7 +740,8 @@ export default function UploadProtocolo() {
                 <button
                   type="button"
                   onClick={() => setProtocolo(gerarProtocoloAutomatico())}
-                  className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                  disabled={somenteVisualizacao}
+                  className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1 disabled:opacity-50"
                 >
                   <Hash className="w-3 h-3" />
                   Gerar novo protocolo automático
@@ -725,14 +752,24 @@ export default function UploadProtocolo() {
                 <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">
                   Cancelar
                 </Link>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm flex items-center gap-2"
-                >
-                  <Save className="w-4 h-4" />
-                  {saving ? 'Salvando...' : 'Salvar Protocolo'}
-                </button>
+                {somenteVisualizacao ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditando(true)}
+                    className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm"
+                  >
+                    Editar
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm flex items-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    {saving ? 'Salvando...' : 'Salvar Protocolo'}
+                  </button>
+                )}
               </div>
             </form>
           </div>

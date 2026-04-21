@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 
 // Componentes de Anexo (mantidos iguais)
-const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
+const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId, readOnly = false }) => {
   const [uploading, setUploading] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [descricao, setDescricao] = useState('')
@@ -27,7 +27,9 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
   }
   return (
     <div>
-      {!showForm ? (
+      {readOnly ? (
+        <p className="text-xs text-gray-400">Edição bloqueada. Clique em “Editar” para alterar.</p>
+      ) : !showForm ? (
         <button onClick={() => setShowForm(true)} className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700">
           <Plus className="w-3.5 h-3.5" /> Adicionar anexo
         </button>
@@ -50,7 +52,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
   )
 }
 
-const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRefresh }) => {
+const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRefresh, readOnly = false }) => {
   const [expanded, setExpanded] = useState(true)
   const anexosFiltrados = anexos.filter(a => a.categoria === categoria)
   return (
@@ -78,13 +80,13 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
                   </div>
                   <div className="flex items-center gap-1">
                     <button onClick={() => window.open(anexo.url, '_blank')} className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"><Eye className="w-4 h-4" /></button>
-                    <button onClick={async () => { if (confirm('Excluir?')) { await supabase.from('anexos').delete().eq('id', anexo.id); onRefresh() } }} className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4" /></button>
+                    {!readOnly && <button onClick={async () => { if (confirm('Excluir?')) { await supabase.from('anexos').delete().eq('id', anexo.id); onRefresh() } }} className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4" /></button>}
                   </div>
                 </div>
               ))}
             </div>
           )}
-          <UploadAnexo conciliacaoId={conciliacaoId} categoria={categoria} tenantId={tenantId} onUploaded={onRefresh} />
+          <UploadAnexo conciliacaoId={conciliacaoId} categoria={categoria} tenantId={tenantId} onUploaded={onRefresh} readOnly={readOnly} />
         </div>
       )}
     </div>
@@ -96,6 +98,7 @@ export default function Recebimento() {
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [editando, setEditando] = useState(false)
   const [conciliacao, setConciliacao] = useState(null)
   const [anexos, setAnexos] = useState([])
   const [formData, setFormData] = useState({ valor_pago: '', data_pagamento: new Date().toISOString().split('T')[0], observacoes: '' })
@@ -107,7 +110,11 @@ export default function Recebimento() {
     try {
       const { data: conc } = await supabase.from('conciliacoes').select('*, unidades(nome), convenios(nome)').eq('id', id).single()
       setConciliacao(conc)
-      setFormData(prev => ({ ...prev, valor_pago: conc.valor_cobrado?.toString() || '' }))
+      setFormData({
+        valor_pago: (conc.valor_pago ?? conc.valor_cobrado ?? '').toString(),
+        data_pagamento: conc.data_pagamento || new Date().toISOString().split('T')[0],
+        observacoes: conc.observacoes || ''
+      })
       const { data: anex } = await supabase.from('anexos').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
       setAnexos(anex || [])
     } catch (error) { console.error('Erro:', error) } finally { setLoading(false) }
@@ -123,6 +130,8 @@ export default function Recebimento() {
   }
 
   if (loading) return <div className="flex items-center justify-center h-screen bg-gray-50"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div></div>
+  const registroJaExiste = Number(conciliacao?.valor_pago || 0) > 0
+  const somenteVisualizacao = registroJaExiste && !editando
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -152,20 +161,24 @@ export default function Recebimento() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium mb-1"><DollarSign className="w-3.5 h-3.5 inline mr-1" />Valor Pago *</label>
-                  <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">R$</span><input type="number" step="0.01" min="0" value={formData.valor_pago} onChange={(e) => setFormData({...formData, valor_pago: e.target.value})} className="w-full pl-10 pr-3 py-2 border rounded-lg" required /></div>
+                  <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">R$</span><input disabled={somenteVisualizacao} type="number" step="0.01" min="0" value={formData.valor_pago} onChange={(e) => setFormData({...formData, valor_pago: e.target.value})} className="w-full pl-10 pr-3 py-2 border rounded-lg disabled:bg-gray-100" required /></div>
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1"><Calendar className="w-3.5 h-3.5 inline mr-1" />Data Pagamento *</label>
-                  <input type="date" value={formData.data_pagamento} onChange={(e) => setFormData({...formData, data_pagamento: e.target.value})} className="w-full px-3 py-2 border rounded-lg" required />
+                  <input disabled={somenteVisualizacao} type="date" value={formData.data_pagamento} onChange={(e) => setFormData({...formData, data_pagamento: e.target.value})} className="w-full px-3 py-2 border rounded-lg disabled:bg-gray-100" required />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1"><FileText className="w-3.5 h-3.5 inline mr-1" />Observações</label>
-                <textarea rows={2} value={formData.observacoes} onChange={(e) => setFormData({...formData, observacoes: e.target.value})} className="w-full px-3 py-2 border rounded-lg resize-none" />
+                <textarea disabled={somenteVisualizacao} rows={2} value={formData.observacoes} onChange={(e) => setFormData({...formData, observacoes: e.target.value})} className="w-full px-3 py-2 border rounded-lg resize-none disabled:bg-gray-100" />
               </div>
               <div className="flex justify-end gap-2 pt-3">
                 <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 flex items-center gap-1.5"><X className="w-4 h-4" /> Cancelar</Link>
-                <button type="submit" disabled={saving} className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-1.5"><CheckCircle className="w-4 h-4" /> {saving ? 'Salvando...' : 'Registrar'}</button>
+                {registroJaExiste && !editando ? (
+                  <button type="button" onClick={() => setEditando(true)} className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1.5">Editar</button>
+                ) : (
+                  <button type="submit" disabled={saving} className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-1.5"><CheckCircle className="w-4 h-4" /> {saving ? 'Salvando...' : 'Registrar'}</button>
+                )}
               </div>
             </form>
           </div>
@@ -174,7 +187,7 @@ export default function Recebimento() {
         {/* Coluna Direita - Anexos */}
         <div className="lg:col-span-1 bg-gray-50">
           <div className="p-4">
-            <SecaoAnexos titulo="Comprovantes de Pagamento" categoria="pagamento" anexos={anexos} conciliacaoId={id} tenantId={conciliacao?.tenant_id} onRefresh={carregarDados} />
+            <SecaoAnexos titulo="Comprovantes de Pagamento" categoria="pagamento" anexos={anexos} conciliacaoId={id} tenantId={conciliacao?.tenant_id} onRefresh={carregarDados} readOnly={somenteVisualizacao} />
           </div>
         </div>
       </div>

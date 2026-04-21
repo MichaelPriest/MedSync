@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { notify } from '../../lib/notify'
 import { 
   Save, DollarSign, Calendar, CheckCircle, ArrowLeft, 
   FileText, Package, Receipt, FileCode, AlertCircle,
@@ -65,7 +66,7 @@ const ModalConciliarGuia = ({ isOpen, onClose, guia, onSave }) => {
       onClose()
     } catch (error) {
       console.error('Erro ao salvar:', error)
-      alert('Erro ao atualizar status')
+      notify.error('Erro ao atualizar status')
     } finally {
       setSaving(false)
     }
@@ -258,7 +259,7 @@ export default function RecebimentoRecurso() {
     e.preventDefault()
     
     if (!recursoSelecionado) {
-      alert('Selecione um recurso')
+      notify.error('Selecione um recurso')
       return
     }
     
@@ -266,20 +267,23 @@ export default function RecebimentoRecurso() {
     const valorPendente = (recursoSelecionado.valor_solicitado || 0) - (recursoSelecionado.valor_deferido || 0)
     
     if (valorRecebido <= 0) {
-      alert('Informe um valor válido')
+      notify.error('Informe um valor válido')
       return
     }
     
     if (valorRecebido > valorPendente) {
-      alert(`O valor recebido não pode ser maior que o valor pendente (R$ ${valorPendente.toFixed(2)})`)
+      notify.error(`O valor recebido não pode ser maior que o valor pendente (R$ ${valorPendente.toFixed(2)})`)
       return
     }
     
     setSaving(true)
     
     try {
-      const novoValorDeferido = (recursoSelecionado.valor_deferido || 0) + valorRecebido
-      const novoStatus = novoValorDeferido >= (recursoSelecionado.valor_solicitado || 0) ? 'deferido' : 'parcialmente_deferido'
+      const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
+      const valorSolicitado = round2(recursoSelecionado.valor_solicitado || 0)
+      const novoValorDeferido = round2((recursoSelecionado.valor_deferido || 0) + valorRecebido)
+      const totalmenteDeferido = novoValorDeferido >= (valorSolicitado - 0.009)
+      const novoStatus = totalmenteDeferido ? 'deferido' : 'parcialmente_deferido'
 
       const { error } = await supabase
         .from('recursos')
@@ -297,15 +301,15 @@ export default function RecebimentoRecurso() {
       if (novoStatus === 'deferido' && recursoSelecionado.glosa_id) {
         await supabase
           .from('glosas')
-          .update({ status: 'deferida' })
+          .update({ status: 'deferida', possui_recurso: false })
           .eq('id', recursoSelecionado.glosa_id)
       }
 
-      alert('Recebimento de recurso registrado com sucesso!')
+      notify.success('Recebimento de recurso registrado com sucesso!')
       navigate('/conciliacao')
     } catch (error) {
       console.error('Erro ao salvar:', error)
-      alert('Erro ao registrar recebimento: ' + error.message)
+      notify.error('Erro ao registrar recebimento: ' + error.message)
     } finally {
       setSaving(false)
     }
@@ -337,11 +341,11 @@ export default function RecebimentoRecurso() {
 
   const handleConciliarTodas = async () => {
     if (selectedGuias.size === 0) {
-      alert('Selecione pelo menos uma guia')
+      notify.error('Selecione pelo menos uma guia')
       return
     }
 
-    if (!confirm(`Conciliar ${selectedGuias.size} guia(s) como "Conciliada"?`)) {
+    if (!notify.confirm(`Conciliar ${selectedGuias.size} guia(s) como "Conciliada"?`)) {
       return
     }
 
@@ -359,12 +363,12 @@ export default function RecebimentoRecurso() {
       
       if (error) throw error
 
-      alert(`${ids.length} guia(s) conciliada(s) com sucesso!`)
+      notify.success(`${ids.length} guia(s) conciliada(s) com sucesso!`)
       setSelectedGuias(new Set())
       carregarDados()
     } catch (error) {
       console.error('Erro ao conciliar:', error)
-      alert('Erro ao conciliar guias')
+      notify.error('Erro ao conciliar guias')
     } finally {
       setProcessingAll(false)
     }
@@ -372,11 +376,11 @@ export default function RecebimentoRecurso() {
 
   const handleMarcarTodasComGlosa = async () => {
     if (selectedGuias.size === 0) {
-      alert('Selecione pelo menos uma guia')
+      notify.error('Selecione pelo menos uma guia')
       return
     }
 
-    if (!confirm(`Marcar ${selectedGuias.size} guia(s) como "Com Glosa"?`)) {
+    if (!notify.confirm(`Marcar ${selectedGuias.size} guia(s) como "Com Glosa"?`)) {
       return
     }
 
@@ -394,12 +398,12 @@ export default function RecebimentoRecurso() {
       
       if (error) throw error
 
-      alert(`${ids.length} guia(s) marcada(s) com glosa!`)
+      notify.success(`${ids.length} guia(s) marcada(s) com glosa!`)
       setSelectedGuias(new Set())
       carregarDados()
     } catch (error) {
       console.error('Erro ao marcar:', error)
-      alert('Erro ao marcar guias')
+      notify.error('Erro ao marcar guias')
     } finally {
       setProcessingAll(false)
     }
