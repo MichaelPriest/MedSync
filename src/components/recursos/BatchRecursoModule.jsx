@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight } from 'lucide-react'
+import { notify } from '../../lib/notify'
 
 const escapeXml = (value = '') => String(value)
   .replace(/&/g, '&amp;')
@@ -112,7 +113,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     }))
 
     if (selecionadas.length === 0) {
-      alert('Selecione ao menos um item para gerar o XML.')
+      notify.error('Selecione ao menos um item para gerar o XML.')
       return
     }
 
@@ -130,7 +131,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   const handleSalvarLote = async () => {
     const selecionadas = itensSelecionados()
     if (selecionadas.length === 0) {
-      alert('Selecione ao menos uma glosa para recursar.')
+      notify.error('Selecione ao menos uma glosa para recursar.')
       return
     }
 

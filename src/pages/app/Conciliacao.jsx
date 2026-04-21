@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
+import { notify } from '../../lib/notify'
 import { 
   FileText, Search, Filter, ChevronDown, ChevronRight,
   Eye, Edit, Trash2, Download, CheckCircle, Clock,
@@ -380,30 +381,30 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
 
   const handleFinalizar = async () => {
     if (!podeFinalizar) {
-      alert('Não é possível finalizar: Existem glosas ou recursos pendentes')
+      notify.error('Não é possível finalizar: Existem glosas ou recursos pendentes')
       return
     }
     if (!confirm('Confirmar finalização?')) return
     try {
       await supabase.from('conciliacoes').update({ status: 'conciliada' }).eq('id', id)
-      alert('✅ Conciliação finalizada!')
+      notify.success('Conciliação finalizada!')
       onRefresh()
     } catch (error) {
-      alert('Erro ao finalizar')
+      notify.error('Erro ao finalizar')
     }
   }
 
   const handleDelete = async () => {
     if (isConciliada) {
-      alert('Não é possível excluir uma conciliação já finalizada')
+      notify.error('Não é possível excluir uma conciliação já finalizada')
       return
     }
-    if (!confirm('Excluir conciliação?')) return
+    if (!notify.confirm('Excluir conciliação?')) return
     try {
       await supabase.from('conciliacoes').delete().eq('id', id)
       onRefresh()
     } catch (error) {
-      alert('Erro ao excluir')
+      notify.error('Erro ao excluir')
     }
   }
 
@@ -430,6 +431,14 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
           <Eye className="w-4 h-4" />
         </button>
       </Tooltip>
+
+      {(hasGlosa || hasRecurso || !!nota_fiscal || !!protocolo || !!arquivo_xml_url) && (
+        <Tooltip content="Ver derivada dos registros">
+          <button onClick={() => navigate(`/conciliacao/listar/${id}`)} className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded transition">
+            <List className="w-4 h-4" />
+          </button>
+        </Tooltip>
+      )}
 
       <Tooltip content={recebido ? 'Recebimento já realizado' : 'Registrar recebimento'}>
         <button onClick={() => !recebido && navigate(`/conciliacao/recebimento/${id}`)} disabled={recebido} className={`p-1.5 rounded transition ${getButtonClass(!recebido, 'text-green-600 hover:bg-green-50', 'text-green-300')}`}>

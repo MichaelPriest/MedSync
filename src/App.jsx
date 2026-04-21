@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { useEffect } from 'react'
+import { Toaster } from 'react-hot-toast'
 import { useAuth } from './contexts/AuthContext'
 import { useTenant } from './contexts/TenantContext'
 
@@ -110,9 +111,11 @@ const ProtectedRoute = ({ children, requiredPlan = null, feature = null }) => {
 // =============================================
 const AppRoutes = () => {
   return (
-    <Routes>
-      {/* Landing Page - Página Principal */}
-      <Route path="/" element={<LandingPage />} />
+    <>
+      <Toaster position="top-right" />
+      <Routes>
+        {/* Landing Page - Página Principal */}
+        <Route path="/" element={<LandingPage />} />
       <Route path="/termos" element={<Termos />} />
       <Route path="/privacidade" element={<Privacidade />} />
       <Route path="/lgpd" element={<Lgpd />} />
@@ -294,8 +297,9 @@ const AppRoutes = () => {
       <Route path="/teste-saas" element={<TesteSaaS />} />
 
       {/* Redirecionamento para rotas não encontradas */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
   )
 }
 

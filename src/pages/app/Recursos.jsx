@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { notify } from '../../lib/notify'
 import { 
   Save, FileText, DollarSign, Calendar, Upload, FileUp, 
   ArrowLeft, Check, Loader, AlertCircle, X, Eye, ChevronDown,
@@ -109,7 +110,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
   const handleFileSelect = async (e) => {
     const file = e.target.files[0]
     if (!file) return
-    if (!file.name.toLowerCase().endsWith('.xml')) { alert('Selecione um arquivo XML válido'); return }
+    if (!file.name.toLowerCase().endsWith('.xml')) { notify.error('Selecione um arquivo XML válido'); return }
 
     setUploading(true)
     try {
@@ -129,12 +130,12 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
       setShowPreview(true)
     } catch (error) {
       console.error('❌ Erro ao processar XML:', error)
-      alert(`Erro ao processar XML: ${error.message}`)
+      notify.error(`Erro ao processar XML: ${error.message}`)
     } finally { setUploading(false) }
   }
 
   const handleConfirmarImportacao = async () => {
-    if (!preview || preview.recursos.length === 0) { alert('Nenhum recurso para importar'); return }
+    if (!preview || preview.recursos.length === 0) { notify.error('Nenhum recurso para importar'); return }
 
     setProcessing(true)
     try {
@@ -197,13 +198,13 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
       if (guiasVinculadas > 0) mensagem += `\n${guiasVinculadas} guia(s) vinculada(s).`
       mensagem += `\nTotal: R$ ${valorTotal.toFixed(2)}`
       
-      alert(mensagem)
+      notify.success(mensagem)
       setShowPreview(false); setPreview(null); setValidacao({ guiasEncontradas: [], guiasNaoEncontradas: [], glosasAssociadas: [] })
       if (fileInputRef.current) fileInputRef.current.value = ''
       onProcessado()
     } catch (error) {
       console.error('❌ Erro ao importar recursos:', error)
-      alert(`Erro ao importar recursos: ${error.message || 'Erro desconhecido'}`)
+      notify.error(`Erro ao importar recursos: ${error.message || 'Erro desconhecido'}`)
     } finally { setProcessing(false) }
   }
 
@@ -470,7 +471,7 @@ export default function Recursos() {
       if (glosaId) await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', glosaId)
       await supabase.from('conciliacoes').update({ valor_recurso: (conciliacao.valor_recurso || 0) + valorRecursado }).eq('id', id)
 
-      alert('Recurso registrado com sucesso!')
+      notify.success('Recurso registrado com sucesso!')
       carregarDados(); setShowManualForm(false); setGuiaAssociadaSelecionada(null)
       setFormData({
         codigo_prestador: '', registro_ans: '', data_registro: '', hora_registro: '', sequencial_transacao: '',
@@ -480,13 +481,13 @@ export default function Recursos() {
         data_inicio: '', cod_glosa: '', codigo_tabela: '', codigo_procedimento: '', descricao_procedimento: '',
         valor_recursado: '', valor_solicitado: '', justificativa: '', glosa_id: '', data_abertura: new Date().toISOString().split('T')[0]
       })
-    } catch (error) { console.error('Erro ao salvar:', error); alert('Erro ao registrar recurso: ' + error.message) } finally { setSaving(false) }
+    } catch (error) { console.error('Erro ao salvar:', error); notify.error('Erro ao registrar recurso: ' + error.message) } finally { setSaving(false) }
   }
 
 
   const handleSalvarRecursosLote = async (selecionadas, xmlLote = null) => {
     if (!conciliacao?.tenant_id) {
-      alert('Não foi possível identificar o tenant da conciliação para registrar o lote.')
+      notify.error('Não foi possível identificar o tenant da conciliação para registrar o lote.')
       return
     }
 
@@ -550,11 +551,11 @@ export default function Recursos() {
         await supabase.from('conciliacoes').update({ valor_recurso: (conciliacao.valor_recurso || 0) + valorTotalLote }).eq('id', id)
       }
 
-      alert(`Recursos em lote registrados com sucesso! Total: R$ ${valorTotalLote.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`)
+      notify.success(`Recursos em lote registrados com sucesso! Total: R$ ${valorTotalLote.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`)
       carregarDados()
     } catch (error) {
       console.error('Erro ao salvar recursos em lote:', error)
-      alert('Erro ao registrar recursos em lote: ' + (error.message || 'Erro desconhecido'))
+      notify.error('Erro ao registrar recursos em lote: ' + (error.message || 'Erro desconhecido'))
     } finally {
       setSaving(false)
     }
@@ -593,13 +594,13 @@ export default function Recursos() {
         }
       }
 
-      alert('Recurso excluído com sucesso!')
+      notify.success('Recurso excluído com sucesso!')
       setShowDeleteModal(false)
       setRecursoParaExcluir(null)
       carregarDados()
     } catch (error) {
       console.error('Erro ao excluir recurso:', error)
-      alert('Erro ao excluir recurso: ' + error.message)
+      notify.error('Erro ao excluir recurso: ' + error.message)
       setShowDeleteModal(false)
     }
   }
