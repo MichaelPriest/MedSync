@@ -485,23 +485,35 @@ export default function Recursos() {
 
 
   const handleSalvarRecursosLote = async (selecionadas, xmlLote = null) => {
-    if (!conciliacao?.tenant_id) return
+    if (!conciliacao?.tenant_id) {
+      alert('Não foi possível identificar o tenant da conciliação para registrar o lote.')
+      return
+    }
 
     setSaving(true)
     try {
       const numeroProtocoloLote = `LOTE-${Date.now()}`
       const hoje = new Date().toISOString().split('T')[0]
       let valorTotalLote = 0
+      let recursosInseridos = 0
 
       for (const item of selecionadas) {
         const valorSolicitado = parseFloat(item.valor || 0)
         if (!valorSolicitado || valorSolicitado <= 0) continue
 
+        const unidadeId = item.glosa?.unidade_id || conciliacao.unidade_id
+        const tenantId = item.glosa?.tenant_id || conciliacao.tenant_id
+        const conciliacaoId = item.glosa?.conciliacao_id || id
+
+        if (!unidadeId) {
+          throw new Error('Glosa sem unidade vinculada. Não foi possível registrar o recurso em lote.')
+        }
+
         const recursoData = {
-          tenant_id: conciliacao.tenant_id,
-          conciliacao_id: id,
+          tenant_id: tenantId,
+          conciliacao_id: conciliacaoId,
           glosa_id: item.glosa.id,
-          unidade_id: conciliacao.unidade_id,
+          unidade_id: unidadeId,
           numero_protocolo: numeroProtocoloLote,
           data_abertura: hoje,
           valor_solicitado: valorSolicitado,
@@ -527,6 +539,11 @@ export default function Recursos() {
         }
 
         valorTotalLote += valorSolicitado
+        recursosInseridos += 1
+      }
+
+      if (recursosInseridos === 0) {
+        throw new Error('Nenhum recurso válido para registrar (verifique valores maiores que zero).')
       }
 
       if (valorTotalLote > 0) {
