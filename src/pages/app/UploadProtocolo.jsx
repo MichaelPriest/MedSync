@@ -8,6 +8,8 @@ import {
 } from 'lucide-react'
 
 export default function UploadProtocolo() {
+  const ocrApiKey = import.meta.env.VITE_OCR_SPACE_API_KEY
+
   const { id } = useParams()
   const navigate = useNavigate()
   const fileInputRef = useRef(null)
@@ -320,11 +322,17 @@ export default function UploadProtocolo() {
             
             console.log('🔍 Enviando para OCR...')
             
+            if (!ocrApiKey) {
+              console.error('❌ VITE_OCR_SPACE_API_KEY não configurada')
+              resolve({})
+              return
+            }
+
             // Tentar com configurações otimizadas para tabelas
             const response = await fetch('https://api.ocr.space/parse/image', {
               method: 'POST',
               headers: {
-                'apikey': 'K86742198888957',
+                'apikey': ocrApiKey,
                 'Content-Type': 'application/x-www-form-urlencoded'
               },
               body: new URLSearchParams({
