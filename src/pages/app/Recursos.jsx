@@ -519,7 +519,12 @@ export default function Recursos() {
         const { error } = await supabase.from('recursos').insert(recursoData)
         if (error) throw error
 
-        await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', item.glosa.id)
+        try {
+          await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', item.glosa.id)
+        } catch (updateGlosaError) {
+          console.warn('Não foi possível atualizar status da glosa após recurso em lote:', updateGlosaError)
+        }
+
         valorTotalLote += valorSolicitado
       }
 
