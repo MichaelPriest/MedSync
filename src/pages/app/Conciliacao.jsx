@@ -410,8 +410,8 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
 
   const isAdmin = profile?.role === 'admin_grupo' || profile?.role === 'financeiro'
   const getButtonClass = (ativo, corAtivo, corRegistrado, corDesabilitado = 'text-gray-300', registrado = false) => {
-    if (ativo) return corAtivo
     if (registrado) return `${corRegistrado} opacity-40 saturate-50`
+    if (ativo) return corAtivo
     return `${corDesabilitado} opacity-50 cursor-not-allowed`
   }
 

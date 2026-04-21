@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { Toaster } from 'react-hot-toast'
 import { useAuth } from './contexts/AuthContext'
 import { useTenant } from './contexts/TenantContext'
-import { initializeTheme, getSavedTheme, applyTheme } from './lib/theme'
+import { initializeTheme, getSavedTheme, applyTheme, applyFontSize, getSavedFontSize, applyAnimations, getSavedAnimations } from './lib/theme'
 
 // Contextos
 import { AuthProvider } from './contexts/AuthContext'
@@ -115,16 +115,18 @@ const AppRoutes = () => {
     initializeTheme()
 
     const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const syncSystemTheme = () => {
+    const syncAppearance = () => {
       if (getSavedTheme() === 'system') applyTheme('system')
+      applyFontSize(getSavedFontSize())
+      applyAnimations(getSavedAnimations())
     }
 
-    media.addEventListener('change', syncSystemTheme)
-    window.addEventListener('storage', syncSystemTheme)
+    media.addEventListener('change', syncAppearance)
+    window.addEventListener('storage', syncAppearance)
 
     return () => {
-      media.removeEventListener('change', syncSystemTheme)
-      window.removeEventListener('storage', syncSystemTheme)
+      media.removeEventListener('change', syncAppearance)
+      window.removeEventListener('storage', syncAppearance)
     }
   }, [])
 
