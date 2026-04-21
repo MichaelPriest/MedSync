@@ -769,7 +769,7 @@ export default function UploadProtocolo() {
                     <Save className="w-4 h-4" />
                     {saving ? 'Salvando...' : 'Salvar Protocolo'}
                   </button>
-                )
+                )}
               </div>
             </form>
           </div>
