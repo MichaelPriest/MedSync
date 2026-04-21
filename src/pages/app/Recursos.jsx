@@ -484,7 +484,7 @@ export default function Recursos() {
   }
 
 
-  const handleSalvarRecursosLote = async (selecionadas) => {
+  const handleSalvarRecursosLote = async (selecionadas, xmlLote = null) => {
     if (!conciliacao?.tenant_id) return
 
     setSaving(true)
@@ -512,7 +512,8 @@ export default function Recursos() {
             origem: 'LOTE_GLOSA',
             cod_glosa: item.glosa.codigo_glosa,
             descricao_procedimento: item.glosa.descricao,
-            numero_lote_conciliacao: conciliacao.numero_lote
+            numero_lote_conciliacao: conciliacao.numero_lote,
+            xml_recurso_lote: xmlLote
           }
         }
 
@@ -540,6 +541,17 @@ export default function Recursos() {
     } finally {
       setSaving(false)
     }
+  }
+
+  const baixarXmlRecurso = (xmlContent, recursoId) => {
+    if (!xmlContent) return
+    const blob = new Blob([xmlContent], { type: 'application/xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `recurso_${recursoId || 'lote'}.xml`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   const confirmarExcluirRecurso = (recurso) => {
@@ -697,6 +709,14 @@ export default function Recursos() {
                           <span className={`px-2 py-0.5 rounded-full text-xs ${recurso.status==='aberto'?'bg-yellow-100 text-yellow-700':recurso.status==='deferido'?'bg-green-100 text-green-700':'bg-gray-100 text-gray-700'}`}>{recurso.status}</span>
                           {recurso.metadata?.origem === 'XML_RECURSO_GLOSA' && <span className="text-xs text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded"><FileCode className="w-3 h-3 inline mr-1" />Importado</span>}
                           {recurso.metadata?.origem === 'MANUAL' && <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded"><FileText className="w-3 h-3 inline mr-1" />Manual</span>}
+                          {recurso.metadata?.xml_recurso_lote && (
+                            <button
+                              onClick={() => baixarXmlRecurso(recurso.metadata.xml_recurso_lote, recurso.id)}
+                              className="text-xs text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded hover:bg-indigo-100"
+                            >
+                              XML Gerado
+                            </button>
+                          )}
                         </div>
                         {recurso.metadata?.numero_guia_origem && (
                           <div className="mt-2 text-xs text-gray-600 bg-gray-50 p-2 rounded">

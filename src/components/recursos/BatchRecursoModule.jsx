@@ -52,21 +52,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       justificativa: (formById[g.id]?.justificativa || '').trim()
     }))
 
-  const handleBaixarXml = () => {
-    const selecionadas = itensSelecionados().map((item, idx) => ({
-      sequencialItem: idx + 1,
-      codGlosaItem: item.glosa.codigo_glosa || '',
-      valorRecursado: item.valor,
-      justificativa: item.justificativa || item.glosa.motivo || 'Recurso de glosa',
-      codigoProcedimento: item.glosa.codigo_procedimento || '',
-      descricaoProcedimento: item.glosa.descricao || ''
-    }))
-
-    if (selecionadas.length === 0) {
-      alert('Selecione ao menos um item para gerar o XML.')
-      return
-    }
-
+  const buildXmlLote = (selecionadas) => {
     const agora = new Date()
     const data = agora.toISOString().slice(0, 10)
     const hora = agora.toTimeString().slice(0, 8)
@@ -112,6 +98,26 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   </prestadorParaOperadora>
 </mensagemTISS>`
 
+    return { xml, data }
+  }
+
+  const handleBaixarXml = () => {
+    const selecionadas = itensSelecionados().map((item, idx) => ({
+      sequencialItem: idx + 1,
+      codGlosaItem: item.glosa.codigo_glosa || '',
+      valorRecursado: item.valor,
+      justificativa: item.justificativa || item.glosa.motivo || 'Recurso de glosa',
+      codigoProcedimento: item.glosa.codigo_procedimento || '',
+      descricaoProcedimento: item.glosa.descricao || ''
+    }))
+
+    if (selecionadas.length === 0) {
+      alert('Selecione ao menos um item para gerar o XML.')
+      return
+    }
+
+    const { xml, data } = buildXmlLote(selecionadas)
+
     const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -134,7 +140,17 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       if (!confirmar) return
     }
 
-    await onSubmit(selecionadas)
+    const itensXml = selecionadas.map((item, idx) => ({
+      sequencialItem: idx + 1,
+      codGlosaItem: item.glosa.codigo_glosa || "",
+      valorRecursado: item.valor,
+      justificativa: item.justificativa || item.glosa.motivo || "Recurso de glosa",
+      codigoProcedimento: item.glosa.codigo_procedimento || "",
+      descricaoProcedimento: item.glosa.descricao || ""
+    }))
+    const { xml } = buildXmlLote(itensXml)
+
+    await onSubmit(selecionadas, xml)
     setSelectedMap({})
     setFormById({})
     setMassJustificativa('')
