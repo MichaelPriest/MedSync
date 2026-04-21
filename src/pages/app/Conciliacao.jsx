@@ -426,14 +426,6 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
         </button>
       </Tooltip>
 
-      {(hasGlosa || hasRecurso || !!nota_fiscal || !!protocolo || !!arquivo_xml_url) && (
-        <Tooltip content="Ver derivada dos registros">
-          <button onClick={() => navigate(`/conciliacao/listar/${id}`)} className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded transition">
-            <List className="w-4 h-4" />
-          </button>
-        </Tooltip>
-      )}
-
       <Tooltip content={recebido ? 'Recebimento já registrado (clique para visualizar)' : 'Registrar recebimento'}>
         <button onClick={() => navigate(`/conciliacao/recebimento/${id}`)} className={`p-1.5 rounded transition ${getButtonClass(!recebido, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50')}`}>
           <DollarSign className="w-4 h-4" />
