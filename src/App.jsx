@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Toaster } from 'react-hot-toast'
 import { useAuth } from './contexts/AuthContext'
 import { useTenant } from './contexts/TenantContext'
+import { initializeTheme, getSavedTheme, applyTheme } from './lib/theme'
 
 // Contextos
 import { AuthProvider } from './contexts/AuthContext'
@@ -110,6 +111,23 @@ const ProtectedRoute = ({ children, requiredPlan = null, feature = null }) => {
 // COMPONENTE: AppRoutes (separado para usar hooks)
 // =============================================
 const AppRoutes = () => {
+  useEffect(() => {
+    initializeTheme()
+
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const syncSystemTheme = () => {
+      if (getSavedTheme() === 'system') applyTheme('system')
+    }
+
+    media.addEventListener('change', syncSystemTheme)
+    window.addEventListener('storage', syncSystemTheme)
+
+    return () => {
+      media.removeEventListener('change', syncSystemTheme)
+      window.removeEventListener('storage', syncSystemTheme)
+    }
+  }, [])
+
   return (
     <>
       <Toaster position="top-right" />

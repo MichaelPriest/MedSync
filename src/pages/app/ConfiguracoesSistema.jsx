@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
+import { applyTheme, getSavedTheme } from '../../lib/theme'
 import { 
   Building2, Mail, Phone, Save, User, Lock,
   Bell, Globe, Camera, CheckCircle, AlertCircle, X,
@@ -1646,10 +1647,11 @@ const NotificacoesTab = ({ setShowSuccess }) => {
 // COMPONENTE: Aparencia Tab
 // =============================================
 const AparenciaTab = ({ setShowSuccess }) => {
-  const [theme, setTheme] = useState('light')
+  const [theme, setTheme] = useState(getSavedTheme())
 
   const handleSave = () => {
     localStorage.setItem('theme', theme)
+    applyTheme(theme)
     setShowSuccess('Aparência salva!')
   }
 

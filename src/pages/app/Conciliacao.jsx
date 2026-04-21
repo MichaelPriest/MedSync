@@ -409,8 +409,9 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
   }
 
   const isAdmin = profile?.role === 'admin_grupo' || profile?.role === 'financeiro'
-  const getButtonClass = (ativo, corAtivo, corDesabilitado) => {
+  const getButtonClass = (ativo, corAtivo, corRegistrado, corDesabilitado = 'text-gray-300', registrado = false) => {
     if (ativo) return corAtivo
+    if (registrado) return `${corRegistrado} opacity-40 saturate-50`
     return `${corDesabilitado} opacity-50 cursor-not-allowed`
   }
 
@@ -427,7 +428,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
       </Tooltip>
 
       <Tooltip content={recebido ? 'Recebimento já registrado (clique para visualizar)' : 'Registrar recebimento'}>
-        <button onClick={() => navigate(`/conciliacao/recebimento/${id}`)} className={`p-1.5 rounded transition ${getButtonClass(!recebido, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50')}`}>
+        <button onClick={() => navigate(`/conciliacao/recebimento/${id}`)} className={`p-1.5 rounded transition ${getButtonClass(!recebido, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50', 'text-gray-300', recebido)}`}>
           <DollarSign className="w-4 h-4" />
         </button>
       </Tooltip>
@@ -438,7 +439,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
             if (!recebido) return notify.error('Registre o recebimento antes de acessar glosas')
             navigate(`/conciliacao/glosas/${id}`)
           }}
-          className={`p-1.5 rounded transition ${getButtonClass(recebido, 'text-blue-600 hover:bg-blue-50', hasGlosa || hasRecurso ? 'text-green-600 bg-green-50' : 'text-gray-300')}`}
+          className={`p-1.5 rounded transition ${getButtonClass(recebido, 'text-blue-600 hover:bg-blue-50', 'text-green-600 bg-green-50', 'text-gray-300', hasGlosa || hasRecurso)}`}
         >
           <FileText className="w-4 h-4" />
         </button>
@@ -450,7 +451,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
             if (!hasGlosa) return notify.error('Registre uma glosa antes de acessar recursos')
             navigate(`/conciliacao/recursos/${id}`)
           }}
-          className={`p-1.5 rounded transition ${getButtonClass(hasGlosa, 'bg-orange-100 text-orange-700 hover:bg-orange-200', hasRecurso ? 'text-green-600 bg-green-50' : 'text-gray-300')}`}
+          className={`p-1.5 rounded transition ${getButtonClass(hasGlosa, 'bg-orange-100 text-orange-700 hover:bg-orange-200', 'text-green-600 bg-green-50', 'text-gray-300', hasRecurso)}`}
         >
           <RecursosIcon className="w-4 h-4" />
         </button>
@@ -462,26 +463,26 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
             if (!hasRecurso) return notify.error('Nenhum recurso registrado para esta conciliação')
             navigate(`/conciliacao/recebimento-recurso/${id}`)
           }}
-          className={`p-1.5 rounded transition ${getButtonClass(hasRecurso, 'text-green-600 hover:bg-green-50', recursoRecebido ? 'text-green-600 bg-green-50' : 'text-gray-300')}`}
+          className={`p-1.5 rounded transition ${getButtonClass(hasRecurso, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50', 'text-gray-300', recursoRecebido)}`}
         >
           <CheckCircle className="w-4 h-4" />
         </button>
       </Tooltip>
 
       <Tooltip content={nota_fiscal ? 'Nota fiscal já adicionada (clique para visualizar)' : 'Adicionar nota fiscal'}>
-        <button onClick={() => navigate(`/conciliacao/upload-nota-fiscal/${id}`)} className={`p-1.5 rounded transition ${getButtonClass(!nota_fiscal, 'text-blue-600 hover:bg-blue-50', 'text-blue-600 bg-blue-50')}`}>
+        <button onClick={() => navigate(`/conciliacao/upload-nota-fiscal/${id}`)} className={`p-1.5 rounded transition ${getButtonClass(!nota_fiscal, 'text-blue-600 hover:bg-blue-50', 'text-blue-600 bg-blue-50', 'text-gray-300', Boolean(nota_fiscal))}`}>
           <Receipt className="w-4 h-4" />
         </button>
       </Tooltip>
 
       <Tooltip content={protocolo ? 'Protocolo já adicionado (clique para visualizar)' : 'Adicionar protocolo'}>
-        <button onClick={() => navigate(`/conciliacao/upload-protocolo/${id}`)} className={`p-1.5 rounded transition ${getButtonClass(!protocolo, 'text-purple-600 hover:bg-purple-50', 'text-purple-600 bg-purple-50')}`}>
+        <button onClick={() => navigate(`/conciliacao/upload-protocolo/${id}`)} className={`p-1.5 rounded transition ${getButtonClass(!protocolo, 'text-purple-600 hover:bg-purple-50', 'text-purple-600 bg-purple-50', 'text-gray-300', Boolean(protocolo))}`}>
           <Hash className="w-4 h-4" />
         </button>
       </Tooltip>
 
       <Tooltip content={arquivo_xml_url ? 'XML já enviado (clique para visualizar)' : 'Upload XML'}>
-        <button onClick={() => navigate(`/conciliacao/upload-xml/${id}`)} className={`p-1.5 rounded transition ${getButtonClass(!arquivo_xml_url, 'text-indigo-600 hover:bg-indigo-50', 'text-indigo-600 bg-indigo-50')}`}>
+        <button onClick={() => navigate(`/conciliacao/upload-xml/${id}`)} className={`p-1.5 rounded transition ${getButtonClass(!arquivo_xml_url, 'text-indigo-600 hover:bg-indigo-50', 'text-indigo-600 bg-indigo-50', 'text-gray-300', Boolean(arquivo_xml_url))}`}>
           <FileCode className="w-4 h-4" />
         </button>
       </Tooltip>
