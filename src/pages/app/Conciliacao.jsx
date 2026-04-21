@@ -330,15 +330,18 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
       const existeGlosa = glosas && glosas.length > 0
       setHasGlosa(existeGlosa)
       
-      const { data: recurso } = await supabase
+      const { data: recursos } = await supabase
         .from('recursos')
         .select('id, status')
         .eq('conciliacao_id', id)
-        .maybeSingle()
       
-      const existeRecurso = !!recurso
+      const listaRecursos = recursos || []
+      const recursosEmAberto = ['aberto', 'em_analise', 'parcialmente_deferido']
+      const possuiRecursoPendente = listaRecursos.some(r => recursosEmAberto.includes(r.status))
+      
+      const existeRecurso = listaRecursos.length > 0
       setHasRecurso(existeRecurso)
-      setRecursoRecebido(recurso?.status === 'recebido')
+      setRecursoRecebido(existeRecurso && !possuiRecursoPendente)
       
     } catch (error) {
       console.error('Erro:', error)
@@ -365,7 +368,9 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
         .select('id, status')
         .eq('conciliacao_id', id)
       
-      const recursosPendentes = recursosData?.filter(r => r.status !== 'recebido') || []
+      const recursosPendentes = recursosData?.filter(r =>
+        ['aberto', 'em_analise', 'parcialmente_deferido'].includes(r.status)
+      ) || []
       
       setPodeFinalizar(!(glosasPendentes?.length > 0) && !(recursosPendentes.length > 0))
     } catch (error) {
