@@ -7,6 +7,7 @@ import {
   ChevronRight, Building2, CreditCard, Hash, FileCode, User,
   Clock, Package, Receipt, Plus, RefreshCw, Trash2
 } from 'lucide-react'
+import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
 
 // =============================================
 // COMPONENTE: UploadXMLRecurso - COM VALIDAÇÃO DE GUIAS
@@ -482,6 +483,60 @@ export default function Recursos() {
     } catch (error) { console.error('Erro ao salvar:', error); alert('Erro ao registrar recurso: ' + error.message) } finally { setSaving(false) }
   }
 
+
+  const handleSalvarRecursosLote = async (selecionadas) => {
+    if (!conciliacao?.tenant_id) return
+
+    setSaving(true)
+    try {
+      const numeroProtocoloLote = `LOTE-${Date.now()}`
+      const hoje = new Date().toISOString().split('T')[0]
+      let valorTotalLote = 0
+
+      for (const item of selecionadas) {
+        const valorSolicitado = parseFloat(item.valor || 0)
+        if (!valorSolicitado || valorSolicitado <= 0) continue
+
+        const recursoData = {
+          tenant_id: conciliacao.tenant_id,
+          conciliacao_id: id,
+          glosa_id: item.glosa.id,
+          unidade_id: conciliacao.unidade_id,
+          numero_protocolo: numeroProtocoloLote,
+          data_abertura: hoje,
+          valor_solicitado: valorSolicitado,
+          valor_deferido: 0,
+          status: 'aberto',
+          justificativa: item.justificativa || item.glosa.motivo || 'Recurso em lote',
+          metadata: {
+            origem: 'LOTE_GLOSA',
+            cod_glosa: item.glosa.codigo_glosa,
+            descricao_procedimento: item.glosa.descricao,
+            numero_lote_conciliacao: conciliacao.numero_lote
+          }
+        }
+
+        const { error } = await supabase.from('recursos').insert(recursoData)
+        if (error) throw error
+
+        await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', item.glosa.id)
+        valorTotalLote += valorSolicitado
+      }
+
+      if (valorTotalLote > 0) {
+        await supabase.from('conciliacoes').update({ valor_recurso: (conciliacao.valor_recurso || 0) + valorTotalLote }).eq('id', id)
+      }
+
+      alert(`Recursos em lote registrados com sucesso! Total: R$ ${valorTotalLote.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`)
+      carregarDados()
+    } catch (error) {
+      console.error('Erro ao salvar recursos em lote:', error)
+      alert('Erro ao registrar recursos em lote: ' + (error.message || 'Erro desconhecido'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const confirmarExcluirRecurso = (recurso) => {
     setRecursoParaExcluir(recurso)
     setShowDeleteModal(true)
@@ -615,6 +670,13 @@ export default function Recursos() {
                 </form>
               </div>
             )}
+
+
+            <BatchRecursoModule
+              glosas={glosasDisponiveis}
+              onSubmit={handleSalvarRecursosLote}
+              submitting={saving}
+            />
 
             <div className="bg-white rounded-lg border">
               <div className="px-4 py-2.5 border-b bg-gray-50"><h3 className="font-medium text-sm">Recursos Registrados ({recursosExistentes.length})</h3></div>
