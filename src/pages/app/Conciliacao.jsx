@@ -12,7 +12,7 @@ import {
   Plus, FileWarning, Check, Receipt, Hash, List, PieChart,
   FileCode, Upload, RefreshCw as RecursosIcon, HelpCircle,
   TrendingUp, TrendingDown, Grid, LayoutGrid, AlertTriangle,
-  Info, Bell, Columns, Layout
+  Info, Bell, Columns, Layout, Archive
 } from 'lucide-react'
 
 // =============================================
@@ -150,6 +150,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
   const [hasRecurso, setHasRecurso] = useState(false)
   const [podeFinalizar, setPodeFinalizar] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [showQuickView, setShowQuickView] = useState(false)
   const navigate = useNavigate()
 
   const { id, valor_pago = 0, valor_glosa = 0, protocolo, arquivo_xml_url, metadata = {}, status } = conciliacao
@@ -215,13 +216,36 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
   if (loading) return <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
 
   return (
-    <div className="flex items-center gap-0.5">
+    <div className="flex items-center gap-0.5 relative">
       <Tooltip content="Visualizar detalhes"><button onClick={() => navigate(`/conciliacao/detalhes/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"><Eye className="w-4 h-4" /></button></Tooltip>
+      
+      {/* Quick View */}
+      <div className="relative">
+        <Tooltip content="Visualização rápida">
+          <button onMouseEnter={() => setShowQuickView(true)} onMouseLeave={() => setShowQuickView(false)} className="p-1.5 text-gray-600 hover:bg-gray-50 rounded"><Info className="w-4 h-4" /></button>
+        </Tooltip>
+        {showQuickView && (
+          <div onMouseEnter={() => setShowQuickView(true)} onMouseLeave={() => setShowQuickView(false)} className="absolute z-50 bg-white rounded-lg shadow-xl p-3 w-72 border top-full left-0 mt-1">
+            <div className="flex justify-between items-center mb-2"><h4 className="font-bold text-sm">Prévia Rápida</h4></div>
+            <div className="space-y-1 text-xs"><div className="flex justify-between"><span className="text-gray-500">Pré-Nota:</span><span className="font-medium">{conciliacao.numero_lote || 'N/A'}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">Convênio:</span><span className="font-medium">{conciliacao.convenios?.nome || 'N/A'}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">Valor:</span><span className="font-bold">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">Status:</span><StatusBadge status={conciliacao.status} /></div>
+            <button onClick={() => { setShowQuickView(false); navigate(`/conciliacao/detalhes/${id}`) }} className="mt-2 w-full px-2 py-1 bg-blue-600 text-white rounded text-xs">Ver Detalhes</button></div>
+          </div>
+        )}
+      </div>
+
       <Tooltip content={recebido ? 'Recebimento já registrado' : 'Registrar recebimento'}><button onClick={() => navigate(`/conciliacao/recebimento/${id}`)} className={`p-1.5 rounded ${getButtonClass(!recebido, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50', 'text-gray-300', recebido)}`}><DollarSign className="w-4 h-4" /></button></Tooltip>
       <Tooltip content={!recebido ? '⚠️ Registrar recebimento primeiro' : 'Glosas'}><button onClick={() => { if (!recebido) return notify.error('Registre o recebimento antes'); navigate(`/conciliacao/glosas/${id}`) }} className={`p-1.5 rounded ${getButtonClass(recebido, 'text-blue-600 hover:bg-blue-50', 'text-green-600 bg-green-50', 'text-gray-300', hasGlosa || hasRecurso)}`}><FileText className="w-4 h-4" /></button></Tooltip>
       <Tooltip content={!hasGlosa ? '⚠️ Registrar glosa primeiro' : 'Recursos'}><button onClick={() => { if (!hasGlosa) return notify.error('Registre uma glosa antes'); navigate(`/conciliacao/recursos/${id}`) }} className={`p-1.5 rounded ${getButtonClass(hasGlosa, 'bg-orange-100 text-orange-700 hover:bg-orange-200', 'text-green-600 bg-green-50', 'text-gray-300', hasRecurso)}`}><RecursosIcon className="w-4 h-4" /></button></Tooltip>
       <Tooltip content={!hasRecurso ? 'Nenhum recurso' : 'Pagamento do recurso'}><button onClick={() => { if (!hasRecurso) return notify.error('Nenhum recurso registrado'); navigate(`/conciliacao/recebimento-recurso/${id}`) }} className={`p-1.5 rounded ${getButtonClass(hasRecurso, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50', 'text-gray-300', recursoRecebido)}`}><CheckCircle className="w-4 h-4" /></button></Tooltip>
+      <Tooltip content={nota_fiscal ? 'Nota fiscal já adicionada' : 'Adicionar nota fiscal'}><button onClick={() => navigate(`/conciliacao/upload-nota-fiscal/${id}`)} className={`p-1.5 rounded ${getButtonClass(!nota_fiscal, 'text-blue-600 hover:bg-blue-50', 'text-blue-600 bg-blue-50', 'text-gray-300', Boolean(nota_fiscal))}`}><Receipt className="w-4 h-4" /></button></Tooltip>
+      <Tooltip content={protocolo ? 'Protocolo já adicionado' : 'Adicionar protocolo'}><button onClick={() => navigate(`/conciliacao/upload-protocolo/${id}`)} className={`p-1.5 rounded ${getButtonClass(!protocolo, 'text-purple-600 hover:bg-purple-50', 'text-purple-600 bg-purple-50', 'text-gray-300', Boolean(protocolo))}`}><Hash className="w-4 h-4" /></button></Tooltip>
+      <Tooltip content={arquivo_xml_url ? 'XML já enviado' : 'Upload XML'}><button onClick={() => navigate(`/conciliacao/upload-xml/${id}`)} className={`p-1.5 rounded ${getButtonClass(!arquivo_xml_url, 'text-indigo-600 hover:bg-indigo-50', 'text-indigo-600 bg-indigo-50', 'text-gray-300', Boolean(arquivo_xml_url))}`}><FileCode className="w-4 h-4" /></button></Tooltip>
       {isAdmin && (<Tooltip content={isConciliada ? 'Finalizada' : !recebido ? 'Registre o recebimento' : !podeFinalizar ? 'Pendências' : 'Finalizar'}><button onClick={() => !isConciliada && podeFinalizar && handleFinalizar()} disabled={isConciliada || !podeFinalizar} className={`p-1.5 rounded ${getButtonClass(!isConciliada && podeFinalizar, 'text-green-600 hover:bg-green-50', isConciliada ? 'text-gray-300' : 'text-green-300')}`}><CheckCircle className="w-4 h-4" /></button></Tooltip>)}
+      <Tooltip content="Listar conciliações associadas"><button onClick={() => navigate(`/conciliacao/listar/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"><List className="w-4 h-4" /></button></Tooltip>
+      <Tooltip content="Ver resumo estatístico"><button onClick={() => navigate(`/conciliacao/resumo/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"><PieChart className="w-4 h-4" /></button></Tooltip>
       {isAdmin && (<><Tooltip content={isConciliada ? 'Finalizada' : 'Editar'}><button onClick={() => !isConciliada && navigate(`/conciliacao/editar/${id}`)} disabled={isConciliada} className={`p-1.5 rounded ${getButtonClass(!isConciliada, 'text-orange-600 hover:bg-orange-50', 'text-gray-300')}`}><Edit className="w-4 h-4" /></button></Tooltip>
       <Tooltip content={isConciliada ? 'Finalizada' : 'Excluir'}><button onClick={() => !isConciliada && handleDelete()} disabled={isConciliada} className={`p-1.5 rounded ${getButtonClass(!isConciliada, 'text-red-600 hover:bg-red-50', 'text-gray-300')}`}><Trash2 className="w-4 h-4" /></button></Tooltip></>)}
     </div>
@@ -231,7 +255,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
 // =============================================
 // VISUALIZAÇÃO: Tabela
 // =============================================
-const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortField, sortDirection, onSort, onResizeColumn, onViewDetails, onRefresh, profile, pagination, onPageChange, onItemsPerPageChange }) => {
+const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortField, sortDirection, onSort, onResizeColumn, onViewDetails, onRefresh, profile, selectedRows, onSelectRow, onSelectAll, selectAll, pagination, onPageChange, onItemsPerPageChange }) => {
   const renderSortIcon = (field) => {
     if (sortField !== field) return null
     return sortDirection === 'asc' ? <ChevronDown className="w-3 h-3 ml-1" /> : <ChevronUp className="w-3 h-3 ml-1" />
@@ -247,6 +271,7 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
         <table className="w-full">
           <thead className="bg-gray-50 border-b">
             <tr>
+              <th className="w-8 py-2.5 px-2"><input type="checkbox" checked={selectAll && paginatedData.length > 0} onChange={onSelectAll} className="w-4 h-4 rounded border-gray-300" /></th>
               {columns.filter(col => visibleColumns[col.key]).map(col => (
                 <th key={col.key} className="text-left py-2.5 px-2 text-xs font-medium text-gray-500 cursor-pointer hover:text-gray-700 group relative" style={{ width: columnWidths[col.key] }} onClick={() => col.key !== 'acoes' && onSort(col.key)}>
                   <div className="flex items-center gap-1">
@@ -271,10 +296,11 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
           </thead>
           <tbody className="divide-y">
             {paginatedData.length === 0 ? (
-              <tr><td colSpan={columns.filter(c => visibleColumns[c.key]).length} className="text-center py-8 text-gray-500">Nenhuma conciliação encontrada</td></tr>
+              <tr><td colSpan={columns.filter(c => visibleColumns[c.key]).length + 1} className="text-center py-8 text-gray-500">Nenhuma conciliação encontrada</td></tr>
             ) : (
               paginatedData.map((conc) => (
                 <tr key={conc.id} className="hover:bg-gray-50">
+                  <td className="py-2.5 px-2"><input type="checkbox" checked={selectedRows.has(conc.id)} onChange={() => onSelectRow(conc.id)} className="w-4 h-4 rounded border-gray-300" /></td>
                   {visibleColumns.id && <td className="py-2.5 px-2 text-xs font-mono text-gray-500">{conc.id?.substring(0, 8)}...</td>}
                   {visibleColumns.pre_nota && <td className="py-2.5 px-2 text-sm">{conc.numero_lote || '-'}</td>}
                   {visibleColumns.convenio && <td className="py-2.5 px-2 text-sm">{conc.convenios?.nome || '-'}</td>}
@@ -285,7 +311,7 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
                   {visibleColumns.status && <td className="py-2.5 px-2 text-center"><StatusBadge status={conc.status} /></td>}
                   {visibleColumns.unidade && <td className="py-2.5 px-2 text-sm">{conc.unidades?.nome || '-'}</td>}
                   {visibleColumns.acoes && <td className="py-2.5 px-2"><ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} /></td>}
-                </tr>
+                </td>
               ))
             )}
           </tbody>
@@ -326,10 +352,7 @@ const KanbanView = ({ conciliacoes, onViewDetails, onRefresh, profile }) => {
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       {Object.entries(groups).map(([status, items]) => (
         <div key={status} className={`rounded-lg border ${config[status].color} p-3`}>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-semibold">{config[status].title}</h3>
-            <span className="px-2 py-0.5 bg-white rounded-full text-xs font-medium">{items.length}</span>
-          </div>
+          <div className="flex items-center justify-between mb-3"><h3 className="font-semibold">{config[status].title}</h3><span className="px-2 py-0.5 bg-white rounded-full text-xs font-medium">{items.length}</span></div>
           <div className="space-y-2 max-h-[70vh] overflow-y-auto">
             {items.map(conc => (
               <div key={conc.id} className="bg-white rounded-lg p-3 shadow-sm border hover:shadow-md transition-all cursor-pointer" onClick={() => onViewDetails(conc)}>
@@ -460,6 +483,57 @@ const ColumnVisibilityModal = ({ isOpen, onClose, columns, visibleColumns, onTog
 }
 
 // =============================================
+// BARRA DE AÇÕES EM MASSA
+// =============================================
+const MassActionsBar = ({ selectedCount, onExport, onDelete, onArchive, onClear }) => {
+  return (
+    <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-lg shadow-xl p-3 flex items-center gap-4 z-50 animate-slide-up">
+      <div className="flex items-center gap-2"><CheckCircle className="w-5 h-5" /><span className="font-medium">{selectedCount} conciliação(ões) selecionada(s)</span></div>
+      <div className="w-px h-6 bg-white/30"></div>
+      <button onClick={onExport} className="flex items-center gap-1.5 px-3 py-1.5 bg-white text-blue-700 rounded-lg text-sm hover:bg-gray-100 transition font-medium"><Download className="w-4 h-4" /> Exportar</button>
+      <button onClick={onArchive} className="flex items-center gap-1.5 px-3 py-1.5 bg-yellow-600 text-white rounded-lg text-sm hover:bg-yellow-700 transition"><Archive className="w-4 h-4" /> Arquivar</button>
+      <button onClick={onDelete} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 transition"><Trash2 className="w-4 h-4" /> Excluir</button>
+      <button onClick={onClear} className="p-1.5 hover:bg-white/20 rounded transition"><X className="w-4 h-4" /></button>
+    </div>
+  )
+}
+
+// =============================================
+// PAINEL DE ALERTAS
+// =============================================
+const AlertsPanel = ({ conciliacoes, onClose }) => {
+  const [alerts, setAlerts] = useState([])
+  
+  useEffect(() => {
+    const novosAlertas = []
+    conciliacoes.forEach(conc => {
+      if (conc.data_pagamento) {
+        const dias = Math.ceil((new Date(conc.data_pagamento) - new Date()) / (1000 * 60 * 60 * 24))
+        if (dias <= 5 && dias >= 0) novosAlertas.push({ id: conc.id, type: 'warning', title: 'Vencimento Próximo', message: `Conciliação ${conc.numero_lote} vence em ${dias} dias`, conciliacao: conc, severity: dias <= 2 ? 'high' : 'medium' })
+        if (dias < 0) novosAlertas.push({ id: conc.id, type: 'error', title: 'Pagamento Atrasado', message: `Conciliação ${conc.numero_lote} está atrasada há ${Math.abs(dias)} dias`, conciliacao: conc, severity: 'high' })
+      }
+      if (conc.valor_glosa > 0 && conc.valor_recurso === 0) novosAlertas.push({ id: `${conc.id}-glosa`, type: 'warning', title: 'Glosa Pendente', message: `Conciliação ${conc.numero_lote} possui glosa de R$ ${conc.valor_glosa.toLocaleString('pt-BR')}`, conciliacao: conc, severity: 'medium' })
+    })
+    setAlerts(novosAlertas)
+  }, [conciliacoes])
+  
+  const getAlertIcon = (type) => type === 'error' ? <AlertCircle className="w-5 h-5 text-red-500" /> : <AlertTriangle className="w-5 h-5 text-yellow-500" />
+  const getAlertBg = (severity) => severity === 'high' ? 'bg-red-50 border-red-200' : 'bg-yellow-50 border-yellow-200'
+  
+  return (
+    <div className="fixed right-4 top-20 w-96 z-50 space-y-2 max-h-[80vh] overflow-y-auto">
+      <div className="bg-white rounded-lg shadow-lg border p-3 sticky top-0"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><Bell className="w-5 h-5 text-blue-600" /><h3 className="font-bold text-gray-900">Alertas e Notificações</h3><span className="px-2 py-0.5 bg-red-100 text-red-600 rounded-full text-xs">{alerts.length}</span></div><button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-4 h-4" /></button></div></div>
+      {alerts.length === 0 ? <div className="bg-white rounded-lg shadow-sm border p-8 text-center"><CheckCircle className="w-12 h-12 text-green-500 mx-auto mb-2" /><p className="text-gray-500">Nenhum alerta no momento</p></div> :
+        alerts.map((alert) => (
+          <div key={alert.id} className={`${getAlertBg(alert.severity)} rounded-lg shadow-sm border p-3 cursor-pointer hover:shadow-md transition`} onClick={() => window.open(`/conciliacao/detalhes/${alert.conciliacao.id}`, '_blank')}>
+            <div className="flex items-start gap-3">{getAlertIcon(alert.type)}<div className="flex-1"><p className="font-medium text-gray-900 text-sm">{alert.title}</p><p className="text-xs text-gray-600 mt-1">{alert.message}</p><p className="text-xs text-gray-400 mt-2">{alert.conciliacao.unidades?.nome} • {alert.conciliacao.convenios?.nome}</p></div></div>
+          </div>
+        ))}
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE PRINCIPAL
 // =============================================
 export default function Conciliacao() {
@@ -479,6 +553,9 @@ export default function Conciliacao() {
   const [conciliacaoSelecionada, setConciliacaoSelecionada] = useState(null)
   const [ajudaModalOpen, setAjudaModalOpen] = useState(false)
   const [showColumnModal, setShowColumnModal] = useState(false)
+  const [showAlerts, setShowAlerts] = useState(false)
+  const [selectedRows, setSelectedRows] = useState(new Set())
+  const [selectAll, setSelectAll] = useState(false)
   
   const [viewMode, setViewMode] = useState(() => localStorage.getItem(STORAGE_KEYS.VIEW_MODE) || 'table')
   const [sortField, setSortField] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_FIELD) || 'created_at')
@@ -503,6 +580,7 @@ export default function Conciliacao() {
   
   useEffect(() => { if (tenantAtual?.id) carregarConciliacoes() }, [tenantAtual, unidadeAtual, sortField, sortDirection])
   useEffect(() => { filtrarConciliacoes() }, [conciliacoes, searchTerm, statusFilter, dateFilter])
+  useEffect(() => { setSelectAll(selectedRows.size === filteredConciliacoes.length && filteredConciliacoes.length > 0) }, [selectedRows, filteredConciliacoes])
   
   const carregarConciliacoes = async () => {
     setLoading(true)
@@ -560,6 +638,8 @@ export default function Conciliacao() {
     else if (dateFilter === 'mes') { const umMes = new Date(); umMes.setMonth(umMes.getMonth() - 1); filtered = filtered.filter(c => new Date(c.created_at) >= umMes) }
     setFilteredConciliacoes(filtered)
     setCurrentPage(1)
+    setSelectedRows(new Set())
+    setSelectAll(false)
   }
   
   const handleSort = (field) => {
@@ -571,6 +651,41 @@ export default function Conciliacao() {
   const handleResizeColumn = (columnKey, newWidth) => setColumnWidths(prev => ({ ...prev, [columnKey]: Math.max(60, newWidth) }))
   const handleToggleColumn = (columnKey) => setVisibleColumns(prev => ({ ...prev, [columnKey]: !prev[columnKey] }))
   const handleResetColumns = () => setVisibleColumns(DEFAULT_VISIBLE_COLUMNS)
+  
+  const handleSelectRow = (id) => {
+    const newSelected = new Set(selectedRows)
+    if (newSelected.has(id)) newSelected.delete(id)
+    else newSelected.add(id)
+    setSelectedRows(newSelected)
+  }
+  
+  const handleSelectAll = () => {
+    if (selectAll) setSelectedRows(new Set())
+    else setSelectedRows(new Set(filteredConciliacoes.map(c => c.id)))
+  }
+  
+  const handleMassExport = () => {
+    const selected = conciliacoes.filter(c => selectedRows.has(c.id))
+    const headers = ['ID', 'Pré-Nota', 'Convênio', 'Valor Cobrado', 'Valor Pago', 'Glosa', 'Recurso', 'Status', 'Unidade']
+    const rows = selected.map(c => [c.id?.substring(0, 8), c.numero_lote || '', c.convenios?.nome || '', c.valor_cobrado?.toFixed(2), c.valor_pago?.toFixed(2), c.valor_glosa?.toFixed(2), c.valor_recurso?.toFixed(2), c.status, c.unidades?.nome || ''])
+    const csv = [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a'); a.href = url; a.download = `conciliacoes_selecionadas_${new Date().toISOString().split('T')[0]}.csv`; a.click()
+    notify.success(`${selected.length} conciliação(ões) exportada(s) com sucesso!`)
+  }
+  
+  const handleMassDelete = async () => {
+    if (!confirm(`Tem certeza que deseja excluir ${selectedRows.size} conciliação(ões)?`)) return
+    try { for (const id of selectedRows) await supabase.from('conciliacoes').delete().eq('id', id); notify.success(`${selectedRows.size} conciliação(ões) excluída(s) com sucesso!`); setSelectedRows(new Set()); carregarConciliacoes() } 
+    catch (error) { notify.error('Erro ao excluir conciliações') }
+  }
+  
+  const handleMassArchive = async () => {
+    if (!confirm(`Arquivar ${selectedRows.size} conciliação(ões)?`)) return
+    try { for (const id of selectedRows) await supabase.from('conciliacoes').update({ status: 'cancelada' }).eq('id', id); notify.success(`${selectedRows.size} conciliação(ões) arquivada(s) com sucesso!`); setSelectedRows(new Set()); carregarConciliacoes() } 
+    catch (error) { notify.error('Erro ao arquivar conciliações') }
+  }
   
   const handleExport = () => {
     const visibleCols = COLUMNS.filter(col => visibleColumns[col.key])
@@ -600,7 +715,6 @@ export default function Conciliacao() {
   }
   
   const handleViewConciliacao = (conc) => { setConciliacaoSelecionada(conc); setModalOpen(true) }
-  
   const filtrarPorStatus = (statusKey, filterValue) => {
     if (activeFilter === statusKey) { setActiveFilter(null); setStatusFilter('todas') }
     else { setActiveFilter(statusKey); setStatusFilter(filterValue) }
@@ -616,11 +730,12 @@ export default function Conciliacao() {
         <div className="flex items-center justify-between">
           <div><h1 className="text-lg font-bold text-gray-900 flex items-center gap-2"><FileText className="w-5 h-5 text-blue-600" /> Conciliações</h1><p className="text-sm text-gray-600">Total: {stats.total} conciliações</p></div>
           <div className="flex items-center gap-2">
+            <button onClick={() => setShowAlerts(!showAlerts)} className="relative p-2 border rounded-lg hover:bg-gray-50"><Bell className="w-4 h-4" /></button>
             <div className="flex border rounded-lg overflow-hidden">
-              <button onClick={() => setViewMode('table')} className={`p-1.5 px-3 text-sm ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`} title="Tabela"><List className="w-4 h-4" /></button>
-              <button onClick={() => setViewMode('kanban')} className={`p-1.5 px-3 text-sm ${viewMode === 'kanban' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`} title="Kanban"><LayoutGrid className="w-4 h-4" /></button>
-              <button onClick={() => setViewMode('calendar')} className={`p-1.5 px-3 text-sm ${viewMode === 'calendar' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`} title="Calendário"><Calendar className="w-4 h-4" /></button>
-              <button onClick={() => setViewMode('gantt')} className={`p-1.5 px-3 text-sm ${viewMode === 'gantt' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`} title="Gantt"><Layout className="w-4 h-4" /></button>
+              <button onClick={() => setViewMode('table')} className={`p-1.5 px-3 text-sm ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}><List className="w-4 h-4" /></button>
+              <button onClick={() => setViewMode('kanban')} className={`p-1.5 px-3 text-sm ${viewMode === 'kanban' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}><LayoutGrid className="w-4 h-4" /></button>
+              <button onClick={() => setViewMode('calendar')} className={`p-1.5 px-3 text-sm ${viewMode === 'calendar' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}><Calendar className="w-4 h-4" /></button>
+              <button onClick={() => setViewMode('gantt')} className={`p-1.5 px-3 text-sm ${viewMode === 'gantt' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}><Layout className="w-4 h-4" /></button>
             </div>
             {viewMode === 'table' && (<button onClick={() => setShowColumnModal(true)} className="p-2 border rounded-lg hover:bg-gray-50"><Columns className="w-4 h-4" /></button>)}
             <button onClick={carregarConciliacoes} className="p-2 border rounded-lg hover:bg-gray-50"><RefreshCw className="w-4 h-4" /></button>
@@ -652,11 +767,14 @@ export default function Conciliacao() {
           </div>
         </div>
         
-        {viewMode === 'table' && <TableView conciliacoes={filteredConciliacoes} columns={COLUMNS} visibleColumns={visibleColumns} columnWidths={columnWidths} sortField={sortField} sortDirection={sortDirection} onSort={handleSort} onResizeColumn={handleResizeColumn} onViewDetails={handleViewConciliacao} onRefresh={carregarConciliacoes} profile={profile} pagination={pagination} onPageChange={setCurrentPage} onItemsPerPageChange={setItemsPerPage} />}
+        {viewMode === 'table' && <TableView conciliacoes={filteredConciliacoes} columns={COLUMNS} visibleColumns={visibleColumns} columnWidths={columnWidths} sortField={sortField} sortDirection={sortDirection} onSort={handleSort} onResizeColumn={handleResizeColumn} onViewDetails={handleViewConciliacao} onRefresh={carregarConciliacoes} profile={profile} selectedRows={selectedRows} onSelectRow={handleSelectRow} onSelectAll={handleSelectAll} selectAll={selectAll} pagination={pagination} onPageChange={setCurrentPage} onItemsPerPageChange={setItemsPerPage} />}
         {viewMode === 'kanban' && <KanbanView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} onRefresh={carregarConciliacoes} profile={profile} />}
         {viewMode === 'calendar' && <CalendarView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} />}
         {viewMode === 'gantt' && <GanttView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} />}
       </div>
+      
+      {selectedRows.size > 0 && <MassActionsBar selectedCount={selectedRows.size} onExport={handleMassExport} onDelete={handleMassDelete} onArchive={handleMassArchive} onClear={() => { setSelectedRows(new Set()); setSelectAll(false) }} />}
+      {showAlerts && <AlertsPanel conciliacoes={conciliacoes} onClose={() => setShowAlerts(false)} />}
       
       {modalOpen && conciliacaoSelecionada && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
@@ -674,14 +792,17 @@ export default function Conciliacao() {
       )}
       
       <ColumnVisibilityModal isOpen={showColumnModal} onClose={() => setShowColumnModal(false)} columns={COLUMNS} visibleColumns={visibleColumns} onToggleColumn={handleToggleColumn} onReset={handleResetColumns} />
-      <AjudaBotoesModal isOpen={ajudaModalOpen} onClose={() => setAjudaModalOpen(false)} />
+      
+      {/* Modal de Ajuda - mantenha o original */}
+      {ajudaModalOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl max-w-4xl w-full max-h-[85vh] overflow-hidden mx-4">
+            <div className="p-4 border-b bg-gradient-to-r from-blue-600 to-indigo-700"><h3 className="text-xl font-bold text-white">📖 Guia dos Botões</h3></div>
+            <div className="p-6 overflow-y-auto"><p className="text-gray-600">Conteúdo do guia...</p></div>
+            <div className="p-4 border-t"><button onClick={() => setAjudaModalOpen(false)} className="px-4 py-2 bg-blue-600 text-white rounded-lg">Fechar</button></div>
+          </div>
+        </div>
+      )}
     </div>
   )
-}
-
-// Componente AjudaBotoesModal (mantenha o original)
-const AjudaBotoesModal = ({ isOpen, onClose }) => {
-  if (!isOpen) return null
-  // ... mantenha o código original do modal de ajuda
-  return null
 }
