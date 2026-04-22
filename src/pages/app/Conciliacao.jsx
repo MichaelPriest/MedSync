@@ -217,37 +217,113 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
 
   return (
     <div className="flex items-center gap-0.5 relative">
-      <Tooltip content="Visualizar detalhes"><button onClick={() => navigate(`/conciliacao/detalhes/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"><Eye className="w-4 h-4" /></button></Tooltip>
+      <Tooltip content="Visualizar detalhes">
+        <button onClick={() => navigate(`/conciliacao/detalhes/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded">
+          <Eye className="w-4 h-4" />
+        </button>
+      </Tooltip>
       
       {/* Quick View */}
       <div className="relative">
         <Tooltip content="Visualização rápida">
-          <button onMouseEnter={() => setShowQuickView(true)} onMouseLeave={() => setShowQuickView(false)} className="p-1.5 text-gray-600 hover:bg-gray-50 rounded"><Info className="w-4 h-4" /></button>
+          <button onMouseEnter={() => setShowQuickView(true)} onMouseLeave={() => setShowQuickView(false)} className="p-1.5 text-gray-600 hover:bg-gray-50 rounded">
+            <Info className="w-4 h-4" />
+          </button>
         </Tooltip>
         {showQuickView && (
           <div onMouseEnter={() => setShowQuickView(true)} onMouseLeave={() => setShowQuickView(false)} className="absolute z-50 bg-white rounded-lg shadow-xl p-3 w-72 border top-full left-0 mt-1">
-            <div className="flex justify-between items-center mb-2"><h4 className="font-bold text-sm">Prévia Rápida</h4></div>
-            <div className="space-y-1 text-xs"><div className="flex justify-between"><span className="text-gray-500">Pré-Nota:</span><span className="font-medium">{conciliacao.numero_lote || 'N/A'}</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Convênio:</span><span className="font-medium">{conciliacao.convenios?.nome || 'N/A'}</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Valor:</span><span className="font-bold">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Status:</span><StatusBadge status={conciliacao.status} /></div>
-            <button onClick={() => { setShowQuickView(false); navigate(`/conciliacao/detalhes/${id}`) }} className="mt-2 w-full px-2 py-1 bg-blue-600 text-white rounded text-xs">Ver Detalhes</button></div>
+            <div className="flex justify-between items-center mb-2">
+              <h4 className="font-bold text-sm">Prévia Rápida</h4>
+            </div>
+            <div className="space-y-1 text-xs">
+              <div className="flex justify-between"><span className="text-gray-500">Pré-Nota:</span><span className="font-medium">{conciliacao.numero_lote || 'N/A'}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Convênio:</span><span className="font-medium">{conciliacao.convenios?.nome || 'N/A'}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Valor:</span><span className="font-bold">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Status:</span><StatusBadge status={conciliacao.status} /></div>
+              <button onClick={() => { setShowQuickView(false); navigate(`/conciliacao/detalhes/${id}`) }} className="mt-2 w-full px-2 py-1 bg-blue-600 text-white rounded text-xs">
+                Ver Detalhes
+              </button>
+            </div>
           </div>
         )}
       </div>
 
-      <Tooltip content={recebido ? 'Recebimento já registrado' : 'Registrar recebimento'}><button onClick={() => navigate(`/conciliacao/recebimento/${id}`)} className={`p-1.5 rounded ${getButtonClass(!recebido, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50', 'text-gray-300', recebido)}`}><DollarSign className="w-4 h-4" /></button></Tooltip>
-      <Tooltip content={!recebido ? '⚠️ Registrar recebimento primeiro' : 'Glosas'}><button onClick={() => { if (!recebido) return notify.error('Registre o recebimento antes'); navigate(`/conciliacao/glosas/${id}`) }} className={`p-1.5 rounded ${getButtonClass(recebido, 'text-blue-600 hover:bg-blue-50', 'text-green-600 bg-green-50', 'text-gray-300', hasGlosa || hasRecurso)}`}><FileText className="w-4 h-4" /></button></Tooltip>
-      <Tooltip content={!hasGlosa ? '⚠️ Registrar glosa primeiro' : 'Recursos'}><button onClick={() => { if (!hasGlosa) return notify.error('Registre uma glosa antes'); navigate(`/conciliacao/recursos/${id}`) }} className={`p-1.5 rounded ${getButtonClass(hasGlosa, 'bg-orange-100 text-orange-700 hover:bg-orange-200', 'text-green-600 bg-green-50', 'text-gray-300', hasRecurso)}`}><RecursosIcon className="w-4 h-4" /></button></Tooltip>
-      <Tooltip content={!hasRecurso ? 'Nenhum recurso' : 'Pagamento do recurso'}><button onClick={() => { if (!hasRecurso) return notify.error('Nenhum recurso registrado'); navigate(`/conciliacao/recebimento-recurso/${id}`) }} className={`p-1.5 rounded ${getButtonClass(hasRecurso, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50', 'text-gray-300', recursoRecebido)}`}><CheckCircle className="w-4 h-4" /></button></Tooltip>
-      <Tooltip content={nota_fiscal ? 'Nota fiscal já adicionada' : 'Adicionar nota fiscal'}><button onClick={() => navigate(`/conciliacao/upload-nota-fiscal/${id}`)} className={`p-1.5 rounded ${getButtonClass(!nota_fiscal, 'text-blue-600 hover:bg-blue-50', 'text-blue-600 bg-blue-50', 'text-gray-300', Boolean(nota_fiscal))}`}><Receipt className="w-4 h-4" /></button></Tooltip>
-      <Tooltip content={protocolo ? 'Protocolo já adicionado' : 'Adicionar protocolo'}><button onClick={() => navigate(`/conciliacao/upload-protocolo/${id}`)} className={`p-1.5 rounded ${getButtonClass(!protocolo, 'text-purple-600 hover:bg-purple-50', 'text-purple-600 bg-purple-50', 'text-gray-300', Boolean(protocolo))}`}><Hash className="w-4 h-4" /></button></Tooltip>
-      <Tooltip content={arquivo_xml_url ? 'XML já enviado' : 'Upload XML'}><button onClick={() => navigate(`/conciliacao/upload-xml/${id}`)} className={`p-1.5 rounded ${getButtonClass(!arquivo_xml_url, 'text-indigo-600 hover:bg-indigo-50', 'text-indigo-600 bg-indigo-50', 'text-gray-300', Boolean(arquivo_xml_url))}`}><FileCode className="w-4 h-4" /></button></Tooltip>
-      {isAdmin && (<Tooltip content={isConciliada ? 'Finalizada' : !recebido ? 'Registre o recebimento' : !podeFinalizar ? 'Pendências' : 'Finalizar'}><button onClick={() => !isConciliada && podeFinalizar && handleFinalizar()} disabled={isConciliada || !podeFinalizar} className={`p-1.5 rounded ${getButtonClass(!isConciliada && podeFinalizar, 'text-green-600 hover:bg-green-50', isConciliada ? 'text-gray-300' : 'text-green-300')}`}><CheckCircle className="w-4 h-4" /></button></Tooltip>)}
-      <Tooltip content="Listar conciliações associadas"><button onClick={() => navigate(`/conciliacao/listar/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"><List className="w-4 h-4" /></button></Tooltip>
-      <Tooltip content="Ver resumo estatístico"><button onClick={() => navigate(`/conciliacao/resumo/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"><PieChart className="w-4 h-4" /></button></Tooltip>
-      {isAdmin && (<><Tooltip content={isConciliada ? 'Finalizada' : 'Editar'}><button onClick={() => !isConciliada && navigate(`/conciliacao/editar/${id}`)} disabled={isConciliada} className={`p-1.5 rounded ${getButtonClass(!isConciliada, 'text-orange-600 hover:bg-orange-50', 'text-gray-300')}`}><Edit className="w-4 h-4" /></button></Tooltip>
-      <Tooltip content={isConciliada ? 'Finalizada' : 'Excluir'}><button onClick={() => !isConciliada && handleDelete()} disabled={isConciliada} className={`p-1.5 rounded ${getButtonClass(!isConciliada, 'text-red-600 hover:bg-red-50', 'text-gray-300')}`}><Trash2 className="w-4 h-4" /></button></Tooltip></>)}
+      <Tooltip content={recebido ? 'Recebimento já registrado' : 'Registrar recebimento'}>
+        <button onClick={() => navigate(`/conciliacao/recebimento/${id}`)} className={`p-1.5 rounded ${getButtonClass(!recebido, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50', 'text-gray-300', recebido)}`}>
+          <DollarSign className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={!recebido ? '⚠️ Registrar recebimento primeiro' : 'Glosas'}>
+        <button onClick={() => { if (!recebido) return notify.error('Registre o recebimento antes'); navigate(`/conciliacao/glosas/${id}`) }} className={`p-1.5 rounded ${getButtonClass(recebido, 'text-blue-600 hover:bg-blue-50', 'text-green-600 bg-green-50', 'text-gray-300', hasGlosa || hasRecurso)}`}>
+          <FileText className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={!hasGlosa ? '⚠️ Registrar glosa primeiro' : 'Recursos'}>
+        <button onClick={() => { if (!hasGlosa) return notify.error('Registre uma glosa antes'); navigate(`/conciliacao/recursos/${id}`) }} className={`p-1.5 rounded ${getButtonClass(hasGlosa, 'bg-orange-100 text-orange-700 hover:bg-orange-200', 'text-green-600 bg-green-50', 'text-gray-300', hasRecurso)}`}>
+          <RecursosIcon className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={!hasRecurso ? 'Nenhum recurso' : 'Pagamento do recurso'}>
+        <button onClick={() => { if (!hasRecurso) return notify.error('Nenhum recurso registrado'); navigate(`/conciliacao/recebimento-recurso/${id}`) }} className={`p-1.5 rounded ${getButtonClass(hasRecurso, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50', 'text-gray-300', recursoRecebido)}`}>
+          <CheckCircle className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={nota_fiscal ? 'Nota fiscal já adicionada' : 'Adicionar nota fiscal'}>
+        <button onClick={() => navigate(`/conciliacao/upload-nota-fiscal/${id}`)} className={`p-1.5 rounded ${getButtonClass(!nota_fiscal, 'text-blue-600 hover:bg-blue-50', 'text-blue-600 bg-blue-50', 'text-gray-300', Boolean(nota_fiscal))}`}>
+          <Receipt className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={protocolo ? 'Protocolo já adicionado' : 'Adicionar protocolo'}>
+        <button onClick={() => navigate(`/conciliacao/upload-protocolo/${id}`)} className={`p-1.5 rounded ${getButtonClass(!protocolo, 'text-purple-600 hover:bg-purple-50', 'text-purple-600 bg-purple-50', 'text-gray-300', Boolean(protocolo))}`}>
+          <Hash className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={arquivo_xml_url ? 'XML já enviado' : 'Upload XML'}>
+        <button onClick={() => navigate(`/conciliacao/upload-xml/${id}`)} className={`p-1.5 rounded ${getButtonClass(!arquivo_xml_url, 'text-indigo-600 hover:bg-indigo-50', 'text-indigo-600 bg-indigo-50', 'text-gray-300', Boolean(arquivo_xml_url))}`}>
+          <FileCode className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      {isAdmin && (
+        <Tooltip content={isConciliada ? 'Finalizada' : !recebido ? 'Registre o recebimento' : !podeFinalizar ? 'Pendências' : 'Finalizar'}>
+          <button onClick={() => !isConciliada && podeFinalizar && handleFinalizar()} disabled={isConciliada || !podeFinalizar} className={`p-1.5 rounded ${getButtonClass(!isConciliada && podeFinalizar, 'text-green-600 hover:bg-green-50', isConciliada ? 'text-gray-300' : 'text-green-300')}`}>
+            <CheckCircle className="w-4 h-4" />
+          </button>
+        </Tooltip>
+      )}
+      
+      <Tooltip content="Listar conciliações associadas">
+        <button onClick={() => navigate(`/conciliacao/listar/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded">
+          <List className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content="Ver resumo estatístico">
+        <button onClick={() => navigate(`/conciliacao/resumo/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded">
+          <PieChart className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      {isAdmin && (
+        <>
+          <Tooltip content={isConciliada ? 'Finalizada' : 'Editar'}>
+            <button onClick={() => !isConciliada && navigate(`/conciliacao/editar/${id}`)} disabled={isConciliada} className={`p-1.5 rounded ${getButtonClass(!isConciliada, 'text-orange-600 hover:bg-orange-50', 'text-gray-300')}`}>
+              <Edit className="w-4 h-4" />
+            </button>
+          </Tooltip>
+          <Tooltip content={isConciliada ? 'Finalizada' : 'Excluir'}>
+            <button onClick={() => !isConciliada && handleDelete()} disabled={isConciliada} className={`p-1.5 rounded ${getButtonClass(!isConciliada, 'text-red-600 hover:bg-red-50', 'text-gray-300')}`}>
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </Tooltip>
+        </>
+      )}
     </div>
   )
 }
@@ -271,7 +347,9 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
         <table className="w-full">
           <thead className="bg-gray-50 border-b">
             <tr>
-              <th className="w-8 py-2.5 px-2"><input type="checkbox" checked={selectAll && paginatedData.length > 0} onChange={onSelectAll} className="w-4 h-4 rounded border-gray-300" /></th>
+              <th className="w-8 py-2.5 px-2">
+                <input type="checkbox" checked={selectAll && paginatedData.length > 0} onChange={onSelectAll} className="w-4 h-4 rounded border-gray-300" />
+              </th>
               {columns.filter(col => visibleColumns[col.key]).map(col => (
                 <th key={col.key} className="text-left py-2.5 px-2 text-xs font-medium text-gray-500 cursor-pointer hover:text-gray-700 group relative" style={{ width: columnWidths[col.key] }} onClick={() => col.key !== 'acoes' && onSort(col.key)}>
                   <div className="flex items-center gap-1">
@@ -296,11 +374,17 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
           </thead>
           <tbody className="divide-y">
             {paginatedData.length === 0 ? (
-              <tr><td colSpan={columns.filter(c => visibleColumns[c.key]).length + 1} className="text-center py-8 text-gray-500">Nenhuma conciliação encontrada</td></tr>
+              <tr>
+                <td colSpan={columns.filter(c => visibleColumns[c.key]).length + 1} className="text-center py-8 text-gray-500">
+                  Nenhuma conciliação encontrada
+                </td>
+              </tr>
             ) : (
               paginatedData.map((conc) => (
                 <tr key={conc.id} className="hover:bg-gray-50">
-                  <td className="py-2.5 px-2"><input type="checkbox" checked={selectedRows.has(conc.id)} onChange={() => onSelectRow(conc.id)} className="w-4 h-4 rounded border-gray-300" /></td>
+                  <td className="py-2.5 px-2">
+                    <input type="checkbox" checked={selectedRows.has(conc.id)} onChange={() => onSelectRow(conc.id)} className="w-4 h-4 rounded border-gray-300" />
+                  </td>
                   {visibleColumns.id && <td className="py-2.5 px-2 text-xs font-mono text-gray-500">{conc.id?.substring(0, 8)}...</td>}
                   {visibleColumns.pre_nota && <td className="py-2.5 px-2 text-sm">{conc.numero_lote || '-'}</td>}
                   {visibleColumns.convenio && <td className="py-2.5 px-2 text-sm">{conc.convenios?.nome || '-'}</td>}
@@ -311,7 +395,7 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
                   {visibleColumns.status && <td className="py-2.5 px-2 text-center"><StatusBadge status={conc.status} /></td>}
                   {visibleColumns.unidade && <td className="py-2.5 px-2 text-sm">{conc.unidades?.nome || '-'}</td>}
                   {visibleColumns.acoes && <td className="py-2.5 px-2"><ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} /></td>}
-                </td>
+                </tr>
               ))
             )}
           </tbody>
@@ -326,9 +410,13 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
             </select>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => onPageChange(pagination.current - 1)} disabled={pagination.current === 1} className="p-1.5 border rounded disabled:opacity-50"><ChevronLeft className="w-4 h-4" /></button>
+            <button onClick={() => onPageChange(pagination.current - 1)} disabled={pagination.current === 1} className="p-1.5 border rounded disabled:opacity-50">
+              <ChevronLeft className="w-4 h-4" />
+            </button>
             <span className="text-sm">{pagination.current} / {totalPages || 1}</span>
-            <button onClick={() => onPageChange(pagination.current + 1)} disabled={pagination.current === totalPages} className="p-1.5 border rounded disabled:opacity-50"><ChevronRightIcon className="w-4 h-4" /></button>
+            <button onClick={() => onPageChange(pagination.current + 1)} disabled={pagination.current === totalPages} className="p-1.5 border rounded disabled:opacity-50">
+              <ChevronRightIcon className="w-4 h-4" />
+            </button>
           </div>
         </div>
       )}
@@ -352,14 +440,19 @@ const KanbanView = ({ conciliacoes, onViewDetails, onRefresh, profile }) => {
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       {Object.entries(groups).map(([status, items]) => (
         <div key={status} className={`rounded-lg border ${config[status].color} p-3`}>
-          <div className="flex items-center justify-between mb-3"><h3 className="font-semibold">{config[status].title}</h3><span className="px-2 py-0.5 bg-white rounded-full text-xs font-medium">{items.length}</span></div>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-semibold">{config[status].title}</h3>
+            <span className="px-2 py-0.5 bg-white rounded-full text-xs font-medium">{items.length}</span>
+          </div>
           <div className="space-y-2 max-h-[70vh] overflow-y-auto">
             {items.map(conc => (
               <div key={conc.id} className="bg-white rounded-lg p-3 shadow-sm border hover:shadow-md transition-all cursor-pointer" onClick={() => onViewDetails(conc)}>
                 <p className="font-medium text-sm">{conc.numero_lote || 'Sem número'}</p>
                 <p className="text-xs text-gray-500 mt-1">{conc.convenios?.nome}</p>
                 <p className="text-xs font-bold mt-2">R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}</p>
-                <div className="mt-2 pt-2 border-t"><ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} /></div>
+                <div className="mt-2 pt-2 border-t">
+                  <ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} />
+                </div>
               </div>
             ))}
           </div>
@@ -396,11 +489,17 @@ const CalendarView = ({ conciliacoes, onViewDetails }) => {
       <div className="flex items-center justify-between mb-4">
         <h3 className="font-semibold">{monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}</h3>
         <div className="flex gap-2">
-          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))} className="p-1.5 border rounded-lg hover:bg-gray-50"><ChevronLeft className="w-4 h-4" /></button>
-          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))} className="p-1.5 border rounded-lg hover:bg-gray-50"><ChevronRightIcon className="w-4 h-4" /></button>
+          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))} className="p-1.5 border rounded-lg hover:bg-gray-50">
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))} className="p-1.5 border rounded-lg hover:bg-gray-50">
+            <ChevronRightIcon className="w-4 h-4" />
+          </button>
         </div>
       </div>
-      <div className="grid grid-cols-7 gap-1 mb-2">{weekDays.map(day => (<div key={day} className="text-center text-xs font-medium text-gray-500 py-2">{day}</div>))}</div>
+      <div className="grid grid-cols-7 gap-1 mb-2">
+        {weekDays.map(day => (<div key={day} className="text-center text-xs font-medium text-gray-500 py-2">{day}</div>))}
+      </div>
       <div className="grid grid-cols-7 gap-1">
         {Array.from({ length: startingDayOfWeek }).map((_, i) => (<div key={`empty-${i}`} className="h-24 bg-gray-50 rounded-lg"></div>))}
         {Array.from({ length: daysInMonth }).map((_, i) => {
@@ -409,8 +508,13 @@ const CalendarView = ({ conciliacoes, onViewDetails }) => {
           const isToday = new Date().toDateString() === date.toDateString()
           return (
             <div key={i} className={`h-24 border rounded-lg p-1 cursor-pointer hover:shadow-md ${isToday ? 'bg-blue-50' : ''}`} onClick={() => concs.length === 1 && onViewDetails(concs[0])}>
-              <div className="flex justify-between items-start"><span className={`text-xs font-medium ${isToday ? 'text-blue-600' : 'text-gray-700'}`}>{i + 1}</span>{concs.length > 0 && <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs">{concs.length}</span>}</div>
-              <div className="mt-1 space-y-1">{concs.slice(0, 2).map(conc => (<div key={conc.id} className="text-xs truncate hover:underline" onClick={(e) => { e.stopPropagation(); onViewDetails(conc) }}>{conc.numero_lote}</div>))}</div>
+              <div className="flex justify-between items-start">
+                <span className={`text-xs font-medium ${isToday ? 'text-blue-600' : 'text-gray-700'}`}>{i + 1}</span>
+                {concs.length > 0 && <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs">{concs.length}</span>}
+              </div>
+              <div className="mt-1 space-y-1">
+                {concs.slice(0, 2).map(conc => (<div key={conc.id} className="text-xs truncate hover:underline" onClick={(e) => { e.stopPropagation(); onViewDetails(conc) }}>{conc.numero_lote}</div>))}
+              </div>
             </div>
           )
         })}
@@ -445,18 +549,33 @@ const GanttView = ({ conciliacoes, onViewDetails }) => {
     <div className="bg-white rounded-lg border overflow-hidden">
       <div className="p-3 border-b bg-gray-50 flex justify-between items-center">
         <h3 className="font-semibold">Cronograma de Pagamentos</h3>
-        <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="px-2 py-1 border rounded text-sm"><option value={3}>3 dias</option><option value={7}>7 dias</option><option value={14}>14 dias</option><option value={30}>30 dias</option></select>
+        <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="px-2 py-1 border rounded text-sm">
+          <option value={3}>3 dias</option><option value={7}>7 dias</option><option value={14}>14 dias</option><option value={30}>30 dias</option>
+        </select>
       </div>
       <div className="overflow-x-auto">
         <div className="min-w-[800px]">
-          <div className="flex border-b"><div className="w-48 flex-shrink-0 p-2 bg-gray-50 font-medium text-sm">Conciliação</div><div className="flex-1 flex">{columnDates.map((date, idx) => (<div key={idx} className="flex-1 text-center text-xs text-gray-500 p-2 border-l" style={{ minWidth: '60px' }}>{date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</div>))}</div></div>
+          <div className="flex border-b">
+            <div className="w-48 flex-shrink-0 p-2 bg-gray-50 font-medium text-sm">Conciliação</div>
+            <div className="flex-1 flex">
+              {columnDates.map((date, idx) => (<div key={idx} className="flex-1 text-center text-xs text-gray-500 p-2 border-l" style={{ minWidth: '60px' }}>{date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</div>))}
+            </div>
+          </div>
           {conciliacoes.map(conc => {
             const { left, width } = getPosition(conc.data_pagamento)
             const diasRestantes = conc.data_pagamento ? Math.ceil((new Date(conc.data_pagamento) - new Date()) / (1000 * 60 * 60 * 24)) : null
             return (
               <div key={conc.id} className="flex border-b hover:bg-gray-50 cursor-pointer" onClick={() => onViewDetails(conc)}>
-                <div className="w-48 flex-shrink-0 p-2"><p className="font-medium text-sm truncate">{conc.numero_lote || 'N/A'}</p><p className="text-xs text-gray-500">{conc.convenios?.nome}</p>{diasRestantes !== null && <p className={`text-xs ${diasRestantes < 0 ? 'text-red-600' : 'text-green-600'}`}>{diasRestantes < 0 ? `${Math.abs(diasRestantes)} dias atrás` : `${diasRestantes} dias restantes`}</p>}</div>
-                <div className="flex-1 relative p-2"><div className={`absolute h-8 rounded-full ${getStatusColor(conc.status)} opacity-80 hover:opacity-100 transition`} style={{ left: `${left}%`, width: `${width}%`, top: '8px' }}><div className="px-2 py-1 text-xs text-white truncate">R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}</div></div></div>
+                <div className="w-48 flex-shrink-0 p-2">
+                  <p className="font-medium text-sm truncate">{conc.numero_lote || 'N/A'}</p>
+                  <p className="text-xs text-gray-500">{conc.convenios?.nome}</p>
+                  {diasRestantes !== null && <p className={`text-xs ${diasRestantes < 0 ? 'text-red-600' : 'text-green-600'}`}>{diasRestantes < 0 ? `${Math.abs(diasRestantes)} dias atrás` : `${diasRestantes} dias restantes`}</p>}
+                </div>
+                <div className="flex-1 relative p-2">
+                  <div className={`absolute h-8 rounded-full ${getStatusColor(conc.status)} opacity-80 hover:opacity-100 transition`} style={{ left: `${left}%`, width: `${width}%`, top: '8px' }}>
+                    <div className="px-2 py-1 text-xs text-white truncate">R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}</div>
+                  </div>
+                </div>
               </div>
             )
           })}
@@ -474,9 +593,25 @@ const ColumnVisibilityModal = ({ isOpen, onClose, columns, visibleColumns, onTog
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
-        <div className="flex items-center justify-between p-4 border-b"><h3 className="font-bold flex items-center gap-2"><Columns className="w-5 h-5" /> Personalizar Colunas</h3><button onClick={onClose} className="p-1 hover:bg-gray-100 rounded"><X className="w-5 h-5" /></button></div>
-        <div className="p-4"><p className="text-sm text-gray-600 mb-4">Selecione as colunas que deseja exibir:</p><div className="space-y-2 max-h-96 overflow-y-auto">{columns.map(col => (<label key={col.key} className="flex items-center justify-between py-2 border-b"><span className="text-sm text-gray-700">{col.label}</span><input type="checkbox" checked={visibleColumns[col.key]} onChange={() => onToggleColumn(col.key)} className="w-4 h-4 text-blue-600 rounded" /></label>))}</div></div>
-        <div className="p-4 border-t bg-gray-50 flex justify-between"><button onClick={onReset} className="px-4 py-2 text-gray-600 hover:text-gray-800 text-sm">Restaurar Padrão</button><button onClick={onClose} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">Aplicar</button></div>
+        <div className="flex items-center justify-between p-4 border-b">
+          <h3 className="font-bold flex items-center gap-2"><Columns className="w-5 h-5" /> Personalizar Colunas</h3>
+          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="p-4">
+          <p className="text-sm text-gray-600 mb-4">Selecione as colunas que deseja exibir:</p>
+          <div className="space-y-2 max-h-96 overflow-y-auto">
+            {columns.map(col => (
+              <label key={col.key} className="flex items-center justify-between py-2 border-b">
+                <span className="text-sm text-gray-700">{col.label}</span>
+                <input type="checkbox" checked={visibleColumns[col.key]} onChange={() => onToggleColumn(col.key)} className="w-4 h-4 text-blue-600 rounded" />
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="p-4 border-t bg-gray-50 flex justify-between">
+          <button onClick={onReset} className="px-4 py-2 text-gray-600 hover:text-gray-800 text-sm">Restaurar Padrão</button>
+          <button onClick={onClose} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">Aplicar</button>
+        </div>
       </div>
     </div>
   )
@@ -488,12 +623,23 @@ const ColumnVisibilityModal = ({ isOpen, onClose, columns, visibleColumns, onTog
 const MassActionsBar = ({ selectedCount, onExport, onDelete, onArchive, onClear }) => {
   return (
     <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-lg shadow-xl p-3 flex items-center gap-4 z-50 animate-slide-up">
-      <div className="flex items-center gap-2"><CheckCircle className="w-5 h-5" /><span className="font-medium">{selectedCount} conciliação(ões) selecionada(s)</span></div>
+      <div className="flex items-center gap-2">
+        <CheckCircle className="w-5 h-5" />
+        <span className="font-medium">{selectedCount} conciliação(ões) selecionada(s)</span>
+      </div>
       <div className="w-px h-6 bg-white/30"></div>
-      <button onClick={onExport} className="flex items-center gap-1.5 px-3 py-1.5 bg-white text-blue-700 rounded-lg text-sm hover:bg-gray-100 transition font-medium"><Download className="w-4 h-4" /> Exportar</button>
-      <button onClick={onArchive} className="flex items-center gap-1.5 px-3 py-1.5 bg-yellow-600 text-white rounded-lg text-sm hover:bg-yellow-700 transition"><Archive className="w-4 h-4" /> Arquivar</button>
-      <button onClick={onDelete} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 transition"><Trash2 className="w-4 h-4" /> Excluir</button>
-      <button onClick={onClear} className="p-1.5 hover:bg-white/20 rounded transition"><X className="w-4 h-4" /></button>
+      <button onClick={onExport} className="flex items-center gap-1.5 px-3 py-1.5 bg-white text-blue-700 rounded-lg text-sm hover:bg-gray-100 transition font-medium">
+        <Download className="w-4 h-4" /> Exportar
+      </button>
+      <button onClick={onArchive} className="flex items-center gap-1.5 px-3 py-1.5 bg-yellow-600 text-white rounded-lg text-sm hover:bg-yellow-700 transition">
+        <Archive className="w-4 h-4" /> Arquivar
+      </button>
+      <button onClick={onDelete} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 transition">
+        <Trash2 className="w-4 h-4" /> Excluir
+      </button>
+      <button onClick={onClear} className="p-1.5 hover:bg-white/20 rounded transition">
+        <X className="w-4 h-4" />
+      </button>
     </div>
   )
 }
@@ -509,10 +655,16 @@ const AlertsPanel = ({ conciliacoes, onClose }) => {
     conciliacoes.forEach(conc => {
       if (conc.data_pagamento) {
         const dias = Math.ceil((new Date(conc.data_pagamento) - new Date()) / (1000 * 60 * 60 * 24))
-        if (dias <= 5 && dias >= 0) novosAlertas.push({ id: conc.id, type: 'warning', title: 'Vencimento Próximo', message: `Conciliação ${conc.numero_lote} vence em ${dias} dias`, conciliacao: conc, severity: dias <= 2 ? 'high' : 'medium' })
-        if (dias < 0) novosAlertas.push({ id: conc.id, type: 'error', title: 'Pagamento Atrasado', message: `Conciliação ${conc.numero_lote} está atrasada há ${Math.abs(dias)} dias`, conciliacao: conc, severity: 'high' })
+        if (dias <= 5 && dias >= 0) {
+          novosAlertas.push({ id: conc.id, type: 'warning', title: 'Vencimento Próximo', message: `Conciliação ${conc.numero_lote} vence em ${dias} dias`, conciliacao: conc, severity: dias <= 2 ? 'high' : 'medium' })
+        }
+        if (dias < 0) {
+          novosAlertas.push({ id: conc.id, type: 'error', title: 'Pagamento Atrasado', message: `Conciliação ${conc.numero_lote} está atrasada há ${Math.abs(dias)} dias`, conciliacao: conc, severity: 'high' })
+        }
       }
-      if (conc.valor_glosa > 0 && conc.valor_recurso === 0) novosAlertas.push({ id: `${conc.id}-glosa`, type: 'warning', title: 'Glosa Pendente', message: `Conciliação ${conc.numero_lote} possui glosa de R$ ${conc.valor_glosa.toLocaleString('pt-BR')}`, conciliacao: conc, severity: 'medium' })
+      if (conc.valor_glosa > 0 && conc.valor_recurso === 0) {
+        novosAlertas.push({ id: `${conc.id}-glosa`, type: 'warning', title: 'Glosa Pendente', message: `Conciliação ${conc.numero_lote} possui glosa de R$ ${conc.valor_glosa.toLocaleString('pt-BR')}`, conciliacao: conc, severity: 'medium' })
+      }
     })
     setAlerts(novosAlertas)
   }, [conciliacoes])
@@ -522,13 +674,79 @@ const AlertsPanel = ({ conciliacoes, onClose }) => {
   
   return (
     <div className="fixed right-4 top-20 w-96 z-50 space-y-2 max-h-[80vh] overflow-y-auto">
-      <div className="bg-white rounded-lg shadow-lg border p-3 sticky top-0"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><Bell className="w-5 h-5 text-blue-600" /><h3 className="font-bold text-gray-900">Alertas e Notificações</h3><span className="px-2 py-0.5 bg-red-100 text-red-600 rounded-full text-xs">{alerts.length}</span></div><button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-4 h-4" /></button></div></div>
-      {alerts.length === 0 ? <div className="bg-white rounded-lg shadow-sm border p-8 text-center"><CheckCircle className="w-12 h-12 text-green-500 mx-auto mb-2" /><p className="text-gray-500">Nenhum alerta no momento</p></div> :
+      <div className="bg-white rounded-lg shadow-lg border p-3 sticky top-0">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Bell className="w-5 h-5 text-blue-600" />
+            <h3 className="font-bold text-gray-900">Alertas e Notificações</h3>
+            <span className="px-2 py-0.5 bg-red-100 text-red-600 rounded-full text-xs">{alerts.length}</span>
+          </div>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+      {alerts.length === 0 ? (
+        <div className="bg-white rounded-lg shadow-sm border p-8 text-center">
+          <CheckCircle className="w-12 h-12 text-green-500 mx-auto mb-2" />
+          <p className="text-gray-500">Nenhum alerta no momento</p>
+        </div>
+      ) : (
         alerts.map((alert) => (
           <div key={alert.id} className={`${getAlertBg(alert.severity)} rounded-lg shadow-sm border p-3 cursor-pointer hover:shadow-md transition`} onClick={() => window.open(`/conciliacao/detalhes/${alert.conciliacao.id}`, '_blank')}>
-            <div className="flex items-start gap-3">{getAlertIcon(alert.type)}<div className="flex-1"><p className="font-medium text-gray-900 text-sm">{alert.title}</p><p className="text-xs text-gray-600 mt-1">{alert.message}</p><p className="text-xs text-gray-400 mt-2">{alert.conciliacao.unidades?.nome} • {alert.conciliacao.convenios?.nome}</p></div></div>
+            <div className="flex items-start gap-3">
+              {getAlertIcon(alert.type)}
+              <div className="flex-1">
+                <p className="font-medium text-gray-900 text-sm">{alert.title}</p>
+                <p className="text-xs text-gray-600 mt-1">{alert.message}</p>
+                <p className="text-xs text-gray-400 mt-2">{alert.conciliacao.unidades?.nome} • {alert.conciliacao.convenios?.nome}</p>
+              </div>
+            </div>
           </div>
-        ))}
+        ))
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// MODAL DE AJUDA
+// =============================================
+const AjudaModal = ({ isOpen, onClose }) => {
+  if (!isOpen) return null
+  
+  const botoesInfo = [
+    { icone: <Eye className="w-5 h-5" />, nome: "Visualizar", descricao: "Exibe todos os detalhes da conciliação" },
+    { icone: <DollarSign className="w-5 h-5" />, nome: "Registrar Recebimento", descricao: "Registra o valor pago pela operadora" },
+    { icone: <FileText className="w-5 h-5" />, nome: "Adicionar Glosa", descricao: "Registra valores glosados" },
+    { icone: <RecursosIcon className="w-5 h-5" />, nome: "Registrar Recurso", descricao: "Cria recurso contestando glosa" },
+    { icone: <CheckCircle className="w-5 h-5" />, nome: "Finalizar", descricao: "Finaliza a conciliação" },
+  ]
+  
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[85vh] overflow-hidden mx-4">
+        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-600 to-indigo-700">
+          <h3 className="text-xl font-bold text-white">📖 Guia dos Botões</h3>
+          <button onClick={onClose} className="text-white hover:text-blue-200"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="p-6 overflow-y-auto max-h-[calc(85vh-70px)]">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {botoesInfo.map((botao, idx) => (
+              <div key={idx} className="border rounded-lg p-4">
+                <div className="flex items-center gap-3 mb-2">
+                  <div className="p-2 rounded-lg bg-gray-100 text-blue-600">{botao.icone}</div>
+                  <h4 className="font-semibold text-gray-900">{botao.nome}</h4>
+                </div>
+                <p className="text-sm text-gray-600">{botao.descricao}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="p-4 border-t bg-gray-50 flex justify-end">
+          <button onClick={onClose} className="px-4 py-2 bg-blue-600 text-white rounded-lg">Entendi</button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -728,20 +946,48 @@ export default function Conciliacao() {
     <div className="min-h-screen bg-gray-50">
       <div className="bg-white border-b px-4 py-3 sticky top-0 z-10">
         <div className="flex items-center justify-between">
-          <div><h1 className="text-lg font-bold text-gray-900 flex items-center gap-2"><FileText className="w-5 h-5 text-blue-600" /> Conciliações</h1><p className="text-sm text-gray-600">Total: {stats.total} conciliações</p></div>
+          <div>
+            <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+              <FileText className="w-5 h-5 text-blue-600" />
+              Conciliações
+            </h1>
+            <p className="text-sm text-gray-600">Total: {stats.total} conciliações</p>
+          </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => setShowAlerts(!showAlerts)} className="relative p-2 border rounded-lg hover:bg-gray-50"><Bell className="w-4 h-4" /></button>
+            <button onClick={() => setShowAlerts(!showAlerts)} className="relative p-2 border rounded-lg hover:bg-gray-50">
+              <Bell className="w-4 h-4" />
+            </button>
             <div className="flex border rounded-lg overflow-hidden">
-              <button onClick={() => setViewMode('table')} className={`p-1.5 px-3 text-sm ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}><List className="w-4 h-4" /></button>
-              <button onClick={() => setViewMode('kanban')} className={`p-1.5 px-3 text-sm ${viewMode === 'kanban' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}><LayoutGrid className="w-4 h-4" /></button>
-              <button onClick={() => setViewMode('calendar')} className={`p-1.5 px-3 text-sm ${viewMode === 'calendar' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}><Calendar className="w-4 h-4" /></button>
-              <button onClick={() => setViewMode('gantt')} className={`p-1.5 px-3 text-sm ${viewMode === 'gantt' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}><Layout className="w-4 h-4" /></button>
+              <button onClick={() => setViewMode('table')} className={`p-1.5 px-3 text-sm ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                <List className="w-4 h-4" />
+              </button>
+              <button onClick={() => setViewMode('kanban')} className={`p-1.5 px-3 text-sm ${viewMode === 'kanban' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+              <button onClick={() => setViewMode('calendar')} className={`p-1.5 px-3 text-sm ${viewMode === 'calendar' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                <Calendar className="w-4 h-4" />
+              </button>
+              <button onClick={() => setViewMode('gantt')} className={`p-1.5 px-3 text-sm ${viewMode === 'gantt' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                <Layout className="w-4 h-4" />
+              </button>
             </div>
-            {viewMode === 'table' && (<button onClick={() => setShowColumnModal(true)} className="p-2 border rounded-lg hover:bg-gray-50"><Columns className="w-4 h-4" /></button>)}
-            <button onClick={carregarConciliacoes} className="p-2 border rounded-lg hover:bg-gray-50"><RefreshCw className="w-4 h-4" /></button>
-            <button onClick={handleExport} className="flex items-center gap-1.5 px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm"><Download className="w-4 h-4" /> Exportar</button>
-            <button onClick={() => setAjudaModalOpen(true)} className="p-2 border rounded-lg hover:bg-gray-50 text-gray-600 hover:text-blue-600"><HelpCircle className="w-4 h-4" /></button>
-            <button onClick={() => navigate('/conciliacao/nova')} className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm"><Plus className="w-4 h-4" /> Nova</button>
+            {viewMode === 'table' && (
+              <button onClick={() => setShowColumnModal(true)} className="p-2 border rounded-lg hover:bg-gray-50">
+                <Columns className="w-4 h-4" />
+              </button>
+            )}
+            <button onClick={carregarConciliacoes} className="p-2 border rounded-lg hover:bg-gray-50">
+              <RefreshCw className="w-4 h-4" />
+            </button>
+            <button onClick={handleExport} className="flex items-center gap-1.5 px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm">
+              <Download className="w-4 h-4" /> Exportar
+            </button>
+            <button onClick={() => setAjudaModalOpen(true)} className="p-2 border rounded-lg hover:bg-gray-50 text-gray-600 hover:text-blue-600">
+              <HelpCircle className="w-4 h-4" />
+            </button>
+            <button onClick={() => navigate('/conciliacao/nova')} className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+              <Plus className="w-4 h-4" /> Nova
+            </button>
           </div>
         </div>
       </div>
@@ -760,49 +1006,96 @@ export default function Conciliacao() {
         
         <div className="bg-white rounded-lg border p-3 mb-4">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[200px]"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" /><input type="text" placeholder="Buscar..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-9 pr-3 py-1.5 border rounded-lg text-sm" /></div>
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input type="text" placeholder="Buscar..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-9 pr-3 py-1.5 border rounded-lg text-sm" />
+            </div>
             <FilterDropdown options={[{ value: 'todas', label: 'Todas' }, { value: 'pendentes', label: 'Pendentes' }, { value: 'processadas', label: 'Processadas' }, { value: 'conciliadas', label: 'Conciliadas' }, { value: 'canceladas', label: 'Canceladas' }, { value: 'com_glosa', label: 'Com Glosa' }, { value: 'com_recurso', label: 'Com Recurso' }]} value={statusFilter} onChange={(val) => { setStatusFilter(val); setActiveFilter(val === 'todas' ? null : val) }} label="Status" />
             <FilterDropdown options={[{ value: 'todos', label: 'Todos' }, { value: 'hoje', label: 'Hoje' }, { value: 'semana', label: 'Esta Semana' }, { value: 'mes', label: 'Este Mês' }]} value={dateFilter} onChange={setDateFilter} label="Período" />
-            <div className="flex items-center gap-2 text-sm text-gray-500"><Calendar className="w-4 h-4" />{new Date().toLocaleDateString('pt-BR')}</div>
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              <Calendar className="w-4 h-4" />
+              {new Date().toLocaleDateString('pt-BR')}
+            </div>
           </div>
         </div>
         
-        {viewMode === 'table' && <TableView conciliacoes={filteredConciliacoes} columns={COLUMNS} visibleColumns={visibleColumns} columnWidths={columnWidths} sortField={sortField} sortDirection={sortDirection} onSort={handleSort} onResizeColumn={handleResizeColumn} onViewDetails={handleViewConciliacao} onRefresh={carregarConciliacoes} profile={profile} selectedRows={selectedRows} onSelectRow={handleSelectRow} onSelectAll={handleSelectAll} selectAll={selectAll} pagination={pagination} onPageChange={setCurrentPage} onItemsPerPageChange={setItemsPerPage} />}
+        {viewMode === 'table' && (
+          <TableView 
+            conciliacoes={filteredConciliacoes} 
+            columns={COLUMNS} 
+            visibleColumns={visibleColumns} 
+            columnWidths={columnWidths} 
+            sortField={sortField} 
+            sortDirection={sortDirection} 
+            onSort={handleSort} 
+            onResizeColumn={handleResizeColumn} 
+            onViewDetails={handleViewConciliacao} 
+            onRefresh={carregarConciliacoes} 
+            profile={profile} 
+            selectedRows={selectedRows} 
+            onSelectRow={handleSelectRow} 
+            onSelectAll={handleSelectAll} 
+            selectAll={selectAll} 
+            pagination={pagination} 
+            onPageChange={setCurrentPage} 
+            onItemsPerPageChange={setItemsPerPage} 
+          />
+        )}
         {viewMode === 'kanban' && <KanbanView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} onRefresh={carregarConciliacoes} profile={profile} />}
         {viewMode === 'calendar' && <CalendarView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} />}
         {viewMode === 'gantt' && <GanttView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} />}
       </div>
       
-      {selectedRows.size > 0 && <MassActionsBar selectedCount={selectedRows.size} onExport={handleMassExport} onDelete={handleMassDelete} onArchive={handleMassArchive} onClear={() => { setSelectedRows(new Set()); setSelectAll(false) }} />}
+      {selectedRows.size > 0 && (
+        <MassActionsBar 
+          selectedCount={selectedRows.size} 
+          onExport={handleMassExport} 
+          onDelete={handleMassDelete} 
+          onArchive={handleMassArchive} 
+          onClear={() => { setSelectedRows(new Set()); setSelectAll(false) }} 
+        />
+      )}
+      
       {showAlerts && <AlertsPanel conciliacoes={conciliacoes} onClose={() => setShowAlerts(false)} />}
       
       {modalOpen && conciliacaoSelecionada && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4">
-            <div className="flex items-center justify-between p-4 border-b"><h2 className="font-bold text-gray-900">Detalhes da Conciliação</h2><button onClick={() => setModalOpen(false)} className="p-1.5 hover:bg-gray-100 rounded"><X className="w-5 h-5" /></button></div>
-            <div className="p-4 overflow-y-auto max-h-[calc(85vh-70px)]">
-              <div className="grid grid-cols-2 gap-3 mb-4"><div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Unidade</p><p className="font-medium">{conciliacaoSelecionada.unidades?.nome || 'N/A'}</p></div><div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Convênio</p><p className="font-medium">{conciliacaoSelecionada.convenios?.nome || 'N/A'}</p></div></div>
-              <div className="grid grid-cols-2 gap-3 mb-4"><div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Pré-Nota</p><p className="font-medium">{conciliacaoSelecionada.numero_lote || 'N/A'}</p></div><div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Protocolo</p><p className="font-medium">{conciliacaoSelecionada.protocolo || 'N/A'}</p></div></div>
-              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-3 mb-4"><div className="grid grid-cols-2 gap-3"><div><p className="text-xs text-gray-600">Valor Cobrado</p><p className="text-lg font-bold">R$ {(conciliacaoSelecionada.valor_cobrado || 0).toLocaleString('pt-BR')}</p></div><div><p className="text-xs text-gray-600">Valor Pago</p><p className="text-lg font-bold text-green-600">R$ {(conciliacaoSelecionada.valor_pago || 0).toLocaleString('pt-BR')}</p></div><div><p className="text-xs text-gray-600">Valor Glosa</p><p className="text-lg font-bold text-red-600">R$ {(conciliacaoSelecionada.valor_glosa || 0).toLocaleString('pt-BR')}</p></div><div><p className="text-xs text-gray-600">Valor Recurso</p><p className="text-lg font-bold text-purple-600">R$ {(conciliacaoSelecionada.valor_recurso || 0).toLocaleString('pt-BR')}</p></div></div></div>
-              <div className="flex items-center gap-3"><p className="text-sm text-gray-600">Status:</p><StatusBadge status={conciliacaoSelecionada.status} /></div>
+            <div className="flex items-center justify-between p-4 border-b">
+              <h2 className="font-bold text-gray-900">Detalhes da Conciliação</h2>
+              <button onClick={() => setModalOpen(false)} className="p-1.5 hover:bg-gray-100 rounded"><X className="w-5 h-5" /></button>
             </div>
-            <div className="p-4 border-t bg-gray-50 flex justify-end"><button onClick={() => setModalOpen(false)} className="px-4 py-1.5 border rounded-lg hover:bg-white text-sm">Fechar</button></div>
+            <div className="p-4 overflow-y-auto max-h-[calc(85vh-70px)]">
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Unidade</p><p className="font-medium">{conciliacaoSelecionada.unidades?.nome || 'N/A'}</p></div>
+                <div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Convênio</p><p className="font-medium">{conciliacaoSelecionada.convenios?.nome || 'N/A'}</p></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Pré-Nota</p><p className="font-medium">{conciliacaoSelecionada.numero_lote || 'N/A'}</p></div>
+                <div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Protocolo</p><p className="font-medium">{conciliacaoSelecionada.protocolo || 'N/A'}</p></div>
+              </div>
+              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-3 mb-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div><p className="text-xs text-gray-600">Valor Cobrado</p><p className="text-lg font-bold">R$ {(conciliacaoSelecionada.valor_cobrado || 0).toLocaleString('pt-BR')}</p></div>
+                  <div><p className="text-xs text-gray-600">Valor Pago</p><p className="text-lg font-bold text-green-600">R$ {(conciliacaoSelecionada.valor_pago || 0).toLocaleString('pt-BR')}</p></div>
+                  <div><p className="text-xs text-gray-600">Valor Glosa</p><p className="text-lg font-bold text-red-600">R$ {(conciliacaoSelecionada.valor_glosa || 0).toLocaleString('pt-BR')}</p></div>
+                  <div><p className="text-xs text-gray-600">Valor Recurso</p><p className="text-lg font-bold text-purple-600">R$ {(conciliacaoSelecionada.valor_recurso || 0).toLocaleString('pt-BR')}</p></div>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <p className="text-sm text-gray-600">Status:</p>
+                <StatusBadge status={conciliacaoSelecionada.status} />
+              </div>
+            </div>
+            <div className="p-4 border-t bg-gray-50 flex justify-end">
+              <button onClick={() => setModalOpen(false)} className="px-4 py-1.5 border rounded-lg hover:bg-white text-sm">Fechar</button>
+            </div>
           </div>
         </div>
       )}
       
       <ColumnVisibilityModal isOpen={showColumnModal} onClose={() => setShowColumnModal(false)} columns={COLUMNS} visibleColumns={visibleColumns} onToggleColumn={handleToggleColumn} onReset={handleResetColumns} />
-      
-      {/* Modal de Ajuda - mantenha o original */}
-      {ajudaModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl max-w-4xl w-full max-h-[85vh] overflow-hidden mx-4">
-            <div className="p-4 border-b bg-gradient-to-r from-blue-600 to-indigo-700"><h3 className="text-xl font-bold text-white">📖 Guia dos Botões</h3></div>
-            <div className="p-6 overflow-y-auto"><p className="text-gray-600">Conteúdo do guia...</p></div>
-            <div className="p-4 border-t"><button onClick={() => setAjudaModalOpen(false)} className="px-4 py-2 bg-blue-600 text-white rounded-lg">Fechar</button></div>
-          </div>
-        </div>
-      )}
+      <AjudaModal isOpen={ajudaModalOpen} onClose={() => setAjudaModalOpen(false)} />
     </div>
   )
 }
