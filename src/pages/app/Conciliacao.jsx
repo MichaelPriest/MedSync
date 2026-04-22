@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
@@ -10,7 +10,8 @@ import {
   AlertCircle, DollarSign, Calendar, X,
   ChevronLeft, ChevronRight as ChevronRightIcon, RefreshCw,
   Plus, FileWarning, Check, Receipt, Hash, List, PieChart,
-  FileCode, Upload, RefreshCw as RecursosIcon, Lock, HelpCircle
+  FileCode, Upload, RefreshCw as RecursosIcon, Lock, HelpCircle,
+  TrendingUp, TrendingDown, Wallet
 } from 'lucide-react'
 
 // =============================================
@@ -292,6 +293,50 @@ const FilterDropdown = ({ options, value, onChange, label }) => {
 }
 
 // =============================================
+// COMPONENTE: StatCard com clique para filtrar
+// =============================================
+const StatCard = ({ title, value, icon: Icon, color, onClick, active }) => {
+  const colors = {
+    blue: 'border-blue-200 bg-blue-50',
+    green: 'border-green-200 bg-green-50',
+    yellow: 'border-yellow-200 bg-yellow-50',
+    red: 'border-red-200 bg-red-50',
+    orange: 'border-orange-200 bg-orange-50',
+    purple: 'border-purple-200 bg-purple-50',
+    gray: 'border-gray-200 bg-gray-50',
+    teal: 'border-teal-200 bg-teal-50'
+  }
+  
+  const textColors = {
+    blue: 'text-blue-600',
+    green: 'text-green-600',
+    yellow: 'text-yellow-600',
+    red: 'text-red-600',
+    orange: 'text-orange-600',
+    purple: 'text-purple-600',
+    gray: 'text-gray-600',
+    teal: 'text-teal-600'
+  }
+  
+  return (
+    <div 
+      className={`bg-white rounded-lg border p-3 cursor-pointer transition-all duration-200 hover:shadow-md ${active ? 'ring-2 ring-blue-500 shadow-md' : ''}`}
+      onClick={onClick}
+    >
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs text-gray-500">{title}</p>
+          <p className={`text-xl font-bold ${active ? textColors[color] : 'text-gray-900'}`}>{value}</p>
+        </div>
+        <div className={`p-2 rounded-lg ${colors[color]}`}>
+          <Icon className={`w-4 h-4 ${textColors[color]}`} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE: ActionButtons
 // =============================================
 const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
@@ -399,7 +444,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
       notify.error('Não é possível excluir uma conciliação já finalizada')
       return
     }
-    if (!notify.confirm('Excluir conciliação?')) return
+    if (!confirm('Excluir conciliação?')) return
     try {
       await supabase.from('conciliacoes').delete().eq('id', id)
       onRefresh()
@@ -554,6 +599,9 @@ export default function Conciliacao() {
   const [conciliacaoSelecionada, setConciliacaoSelecionada] = useState(null)
   const [ajudaModalOpen, setAjudaModalOpen] = useState(false)
 
+  // Filtro ativo para destacar o card
+  const [activeFilter, setActiveFilter] = useState(null)
+
   useEffect(() => {
     if (tenantAtual?.id) carregarConciliacoes()
   }, [tenantAtual, unidadeAtual])
@@ -621,6 +669,18 @@ export default function Conciliacao() {
       console.error('Erro ao carregar conciliações:', error)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // Função para filtrar por status (chamada ao clicar no card)
+  const filtrarPorStatus = (statusKey, filterValue) => {
+    if (activeFilter === statusKey) {
+      // Se já está ativo, limpa o filtro
+      setActiveFilter(null)
+      setStatusFilter('todas')
+    } else {
+      setActiveFilter(statusKey)
+      setStatusFilter(filterValue)
     }
   }
 
@@ -739,57 +799,80 @@ export default function Conciliacao() {
       </div>
 
       <div className="p-4">
-        {/* Stats Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-7 gap-2 mb-4">
-          <div className="bg-white rounded-lg border p-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-gray-500">Total</p>
-              <FileText className="w-4 h-4 text-blue-500 opacity-50" />
-            </div>
-            <p className="text-lg font-bold">{stats.total}</p>
-          </div>
-          <div className="bg-white rounded-lg border p-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-gray-500">Pendentes</p>
-              <Clock className="w-4 h-4 text-yellow-500 opacity-50" />
-            </div>
-            <p className="text-lg font-bold text-yellow-600">{stats.pendentes}</p>
-          </div>
-          <div className="bg-white rounded-lg border p-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-gray-500">Processadas</p>
-              <RefreshCw className="w-4 h-4 text-blue-500 opacity-50" />
-            </div>
-            <p className="text-lg font-bold text-blue-600">{stats.processadas}</p>
-          </div>
-          <div className="bg-white rounded-lg border p-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-gray-500">Conciliadas</p>
-              <CheckCircle className="w-4 h-4 text-green-500 opacity-50" />
-            </div>
-            <p className="text-lg font-bold text-green-600">{stats.conciliadas}</p>
-          </div>
-          <div className="bg-white rounded-lg border p-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-gray-500">Canceladas</p>
-              <X className="w-4 h-4 text-red-500 opacity-50" />
-            </div>
-            <p className="text-lg font-bold text-red-600">{stats.canceladas}</p>
-          </div>
-          <div className="bg-white rounded-lg border p-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-gray-500">Com Glosa</p>
-              <AlertCircle className="w-4 h-4 text-orange-500 opacity-50" />
-            </div>
-            <p className="text-lg font-bold text-orange-600">{stats.comGlosa}</p>
-          </div>
-          <div className="bg-white rounded-lg border p-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-gray-500">Com Recurso</p>
-              <FileWarning className="w-4 h-4 text-purple-500 opacity-50" />
-            </div>
-            <p className="text-lg font-bold text-purple-600">{stats.comRecurso}</p>
-          </div>
+        {/* Stats Cards - Com clique para filtrar */}
+        <div className="grid grid-cols-2 lg:grid-cols-8 gap-2 mb-4">
+          <StatCard 
+            title="Total" 
+            value={stats.total} 
+            icon={FileText} 
+            color="blue"
+            active={activeFilter === 'total'}
+            onClick={() => {
+              if (activeFilter === 'total') {
+                setActiveFilter(null)
+                setStatusFilter('todas')
+              } else {
+                setActiveFilter('total')
+                setStatusFilter('todas')
+              }
+            }}
+          />
+          <StatCard 
+            title="Pendentes" 
+            value={stats.pendentes} 
+            icon={Clock} 
+            color="yellow"
+            active={activeFilter === 'pendentes'}
+            onClick={() => filtrarPorStatus('pendentes', 'pendentes')}
+          />
+          <StatCard 
+            title="Processadas" 
+            value={stats.processadas} 
+            icon={RefreshCw} 
+            color="blue"
+            active={activeFilter === 'processadas'}
+            onClick={() => filtrarPorStatus('processadas', 'processadas')}
+          />
+          <StatCard 
+            title="Finalizadas" 
+            value={stats.conciliadas} 
+            icon={CheckCircle} 
+            color="green"
+            active={activeFilter === 'conciliadas'}
+            onClick={() => filtrarPorStatus('conciliadas', 'conciliadas')}
+          />
+          <StatCard 
+            title="Canceladas" 
+            value={stats.canceladas} 
+            icon={X} 
+            color="red"
+            active={activeFilter === 'canceladas'}
+            onClick={() => filtrarPorStatus('canceladas', 'canceladas')}
+          />
+          <StatCard 
+            title="Com Glosa" 
+            value={stats.comGlosa} 
+            icon={AlertCircle} 
+            color="orange"
+            active={activeFilter === 'com_glosa'}
+            onClick={() => filtrarPorStatus('com_glosa', 'com_glosa')}
+          />
+          <StatCard 
+            title="Com Recurso" 
+            value={stats.comRecurso} 
+            icon={FileWarning} 
+            color="purple"
+            active={activeFilter === 'com_recurso'}
+            onClick={() => filtrarPorStatus('com_recurso', 'com_recurso')}
+          />
+          <StatCard 
+            title="% Conciliação" 
+            value={`${stats.total > 0 ? ((stats.conciliadas / stats.total) * 100).toFixed(0) : 0}%`}
+            icon={TrendingUp} 
+            color="teal"
+            active={false}
+            onClick={() => {}}
+          />
         </div>
 
         {/* Filtros */}
@@ -799,7 +882,10 @@ export default function Conciliacao() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input type="text" placeholder="Buscar..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-9 pr-3 py-1.5 border rounded-lg text-sm" />
             </div>
-            <FilterDropdown options={statusOptions} value={statusFilter} onChange={setStatusFilter} label="Status" />
+            <FilterDropdown options={statusOptions} value={statusFilter} onChange={(val) => {
+              setStatusFilter(val)
+              setActiveFilter(val === 'todas' ? null : val)
+            }} label="Status" />
             <FilterDropdown options={dateOptions} value={dateFilter} onChange={setDateFilter} label="Período" />
             <div className="flex items-center gap-2 text-sm text-gray-500">
               <Calendar className="w-4 h-4" />
