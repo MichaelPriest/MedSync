@@ -58,6 +58,7 @@ import DetalhesGuia from './pages/app/DetalhesGuia'
 import ConfiguracoesSistema from './pages/app/ConfiguracoesSistema'
 import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
 import CentralAjuda from './pages/app/CentralAjuda'
+import OperacoesHospitalares from './pages/app/OperacoesHospitalares'
 
 // Página de Teste
 import TesteSaaS from './pages/TesteSaaS'
@@ -192,6 +193,11 @@ const AppRoutes = () => {
         <Route path="/dashboard" element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        } />
+        <Route path="/operacoes-hospitalares" element={
+          <ProtectedRoute>
+            <OperacoesHospitalares />
           </ProtectedRoute>
         } />
         

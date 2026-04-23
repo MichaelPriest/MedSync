@@ -6,6 +6,7 @@ import {
   BarChart3,
   Settings,
   CreditCard,
+  ClipboardList,
   ChevronLeft,
   ChevronRight,
   Stethoscope,
@@ -60,6 +61,7 @@ export default function AppSidebar() {
   // Menu do sistema (para clientes)
   const menuItems = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { href: '/operacoes-hospitalares', label: 'Operações', icon: ClipboardList },
     { href: '/conciliacao', label: 'Conciliações', icon: FileText },    
     { href: '/unidades', label: 'Unidades', icon: Building2 },
     { href: '/convenios', label: 'Convênios', icon: CreditCard },
