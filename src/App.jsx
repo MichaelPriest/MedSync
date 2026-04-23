@@ -59,6 +59,7 @@ import ConfiguracoesSistema from './pages/app/ConfiguracoesSistema'
 import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
 import CentralAjuda from './pages/app/CentralAjuda'
 import Atendimento from './pages/app/Atendimento'
+import Pacientes from './pages/app/Pacientes'
 import CadastroHospitalar from './pages/app/CadastroHospitalar'
 import FaturamentoTiss from './pages/app/FaturamentoTiss'
 import BaixaContas from './pages/app/BaixaContas'
@@ -204,6 +205,11 @@ const AppRoutes = () => {
         <Route path="/atendimento" element={
           <ProtectedRoute>
             <Atendimento />
+          </ProtectedRoute>
+        } />
+        <Route path="/pacientes" element={
+          <ProtectedRoute>
+            <Pacientes />
           </ProtectedRoute>
         } />
         <Route path="/cadastro-hospitalar" element={

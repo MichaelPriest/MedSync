@@ -11,6 +11,7 @@ import {
   Layers,
   ListChecks,
   FileSpreadsheet,
+  UserRound,
   ChevronLeft,
   ChevronRight,
   Stethoscope,
@@ -66,6 +67,7 @@ export default function AppSidebar() {
   const menuItems = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/atendimento', label: 'Atendimento', icon: Stethoscope },
+    { href: '/pacientes', label: 'Pacientes', icon: UserRound },
     { href: '/cadastro-hospitalar', label: 'Cadastro', icon: Building2 },
     { href: '/faturamento-tiss', label: 'Faturamento TISS', icon: Receipt },
     { href: '/lotes-tiss', label: 'Lotes TISS', icon: Layers },
