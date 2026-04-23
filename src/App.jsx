@@ -59,6 +59,12 @@ import ConfiguracoesSistema from './pages/app/ConfiguracoesSistema'
 import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
 import CentralAjuda from './pages/app/CentralAjuda'
 import OperacoesHospitalares from './pages/app/OperacoesHospitalares'
+import Atendimento from './pages/app/Atendimento'
+import CadastroHospitalar from './pages/app/CadastroHospitalar'
+import FaturamentoTiss from './pages/app/FaturamentoTiss'
+import BaixaContas from './pages/app/BaixaContas'
+import LotesTiss from './pages/app/LotesTiss'
+import Financeiro from './pages/app/Financeiro'
 
 // Página de Teste
 import TesteSaaS from './pages/TesteSaaS'
@@ -198,6 +204,36 @@ const AppRoutes = () => {
         <Route path="/operacoes-hospitalares" element={
           <ProtectedRoute>
             <OperacoesHospitalares />
+          </ProtectedRoute>
+        } />
+        <Route path="/atendimento" element={
+          <ProtectedRoute>
+            <Atendimento />
+          </ProtectedRoute>
+        } />
+        <Route path="/cadastro-hospitalar" element={
+          <ProtectedRoute>
+            <CadastroHospitalar />
+          </ProtectedRoute>
+        } />
+        <Route path="/faturamento-tiss" element={
+          <ProtectedRoute>
+            <FaturamentoTiss />
+          </ProtectedRoute>
+        } />
+        <Route path="/baixa-contas" element={
+          <ProtectedRoute>
+            <BaixaContas />
+          </ProtectedRoute>
+        } />
+        <Route path="/lotes-tiss" element={
+          <ProtectedRoute>
+            <LotesTiss />
+          </ProtectedRoute>
+        } />
+        <Route path="/financeiro" element={
+          <ProtectedRoute>
+            <Financeiro />
           </ProtectedRoute>
         } />
         

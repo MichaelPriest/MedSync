@@ -21,6 +21,9 @@ const modulos = [
       'Abertura de atendimento por paciente, unidade e convênio',
       'Registro de procedimentos, materiais e medicamentos',
       'Validação pré-faturamento por regras do convênio'
+    ],
+    links: [
+      { label: 'Abrir módulo de atendimento', to: '/atendimento' }
     ]
   },
   {
@@ -33,6 +36,7 @@ const modulos = [
       'Vínculo por unidade, especialidade e prestador'
     ],
     links: [
+      { label: 'Abrir cadastro hospitalar', to: '/cadastro-hospitalar' },
       { label: 'Convênios já existentes', to: '/convenios' }
     ]
   },
@@ -46,6 +50,7 @@ const modulos = [
       'Preparação de lotes para envio e auditoria'
     ],
     links: [
+      { label: 'Abrir faturamento TISS', to: '/faturamento-tiss' },
       { label: 'Conciliação e guias', to: '/conciliacao' }
     ]
   },
@@ -59,6 +64,7 @@ const modulos = [
       'Trilha de auditoria com data, usuário e origem'
     ],
     links: [
+      { label: 'Abrir baixa de contas', to: '/baixa-contas' },
       { label: 'Recebimentos e recursos', to: '/relatorios' }
     ]
   },
@@ -70,6 +76,9 @@ const modulos = [
       'Geração da relação de contas por período e convênio',
       'Montagem de lotes com protocolo e histórico de versões',
       'Indicadores de lote aceito, pendente e devolvido'
+    ],
+    links: [
+      { label: 'Abrir lotes TISS', to: '/lotes-tiss' }
     ]
   },
   {
@@ -82,6 +91,7 @@ const modulos = [
       'KPIs financeiros com margem e perdas por glosa'
     ],
     links: [
+      { label: 'Abrir financeiro', to: '/financeiro' },
       { label: 'Painel de relatórios', to: '/relatorios' }
     ]
   }
