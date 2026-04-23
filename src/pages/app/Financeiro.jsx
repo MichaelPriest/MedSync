@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Wallet, TrendingUp, TrendingDown, Landmark } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
+import FluxoTissHeader from '../../components/hospitalar/FluxoTissHeader'
 
 export default function Financeiro() {
   const { tenantAtual } = useTenant()
@@ -36,7 +37,8 @@ export default function Financeiro() {
   ]
 
   return (
-    <div className="p-6 bg-slate-50 min-h-screen">
+    <div className="p-6 bg-slate-50 min-h-screen space-y-5">
+      <FluxoTissHeader etapa="financeiro" />
       <h1 className="text-2xl font-bold mb-4">Financeiro</h1>
       <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
         {cards.map((card) => {

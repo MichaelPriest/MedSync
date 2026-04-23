@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CheckCheck, Wallet2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
+import FluxoTissHeader from '../../components/hospitalar/FluxoTissHeader'
 
 export default function BaixaContas() {
   const { tenantAtual } = useTenant()
@@ -31,6 +32,7 @@ export default function BaixaContas() {
 
   return (
     <div className="p-6 bg-slate-50 min-h-screen space-y-5">
+      <FluxoTissHeader etapa="baixa" />
       <div className="bg-white border rounded-2xl p-5 shadow-sm">
         <h1 className="text-xl font-bold flex items-center gap-2"><CheckCheck className="w-5 h-5 text-blue-600" />Baixa de Contas</h1>
         <form onSubmit={registrar} className="grid md:grid-cols-4 gap-2 mt-4">

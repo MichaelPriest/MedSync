@@ -13,6 +13,7 @@ import { TenantProvider } from './contexts/TenantContext'
 import AuthLayout from './layouts/AuthLayout'
 import AppLayout from './layouts/AppLayout'
 import SaasLayout from './layouts/SaasLayout'
+import HospitalarLayout from './layouts/HospitalarLayout'
 
 // Landing Page
 import LandingPage from './pages/LandingPage'
@@ -202,46 +203,14 @@ const AppRoutes = () => {
             <Dashboard />
           </ProtectedRoute>
         } />
-        <Route path="/atendimento" element={
-          <ProtectedRoute>
-            <Atendimento />
-          </ProtectedRoute>
-        } />
-        <Route path="/pacientes" element={
-          <ProtectedRoute>
-            <Pacientes />
-          </ProtectedRoute>
-        } />
-        <Route path="/cadastro-hospitalar" element={
-          <ProtectedRoute>
-            <CadastroHospitalar />
-          </ProtectedRoute>
-        } />
-        <Route path="/faturamento-tiss" element={
-          <ProtectedRoute>
-            <FaturamentoTiss />
-          </ProtectedRoute>
-        } />
-        <Route path="/baixa-contas" element={
-          <ProtectedRoute>
-            <BaixaContas />
-          </ProtectedRoute>
-        } />
-        <Route path="/lotes-tiss" element={
-          <ProtectedRoute>
-            <LotesTiss />
-          </ProtectedRoute>
-        } />
-        <Route path="/relacao-contas" element={
-          <ProtectedRoute>
-            <RelacaoContas />
-          </ProtectedRoute>
-        } />
-        <Route path="/financeiro" element={
-          <ProtectedRoute>
-            <Financeiro />
-          </ProtectedRoute>
-        } />
+        <Route path="/atendimento" element={<Navigate to="/hospitalar/atendimento" replace />} />
+        <Route path="/pacientes" element={<Navigate to="/hospitalar/pacientes" replace />} />
+        <Route path="/cadastro-hospitalar" element={<Navigate to="/hospitalar/cadastro" replace />} />
+        <Route path="/faturamento-tiss" element={<Navigate to="/hospitalar/faturamento" replace />} />
+        <Route path="/baixa-contas" element={<Navigate to="/hospitalar/baixa" replace />} />
+        <Route path="/lotes-tiss" element={<Navigate to="/hospitalar/lotes" replace />} />
+        <Route path="/relacao-contas" element={<Navigate to="/hospitalar/relacao-contas" replace />} />
+        <Route path="/financeiro" element={<Navigate to="/hospitalar/financeiro" replace />} />
         
         {/* Unidades - com limite por plano */}
         <Route path="/unidades" element={
@@ -365,6 +334,18 @@ const AppRoutes = () => {
             <ConfiguracoesSistema />
           </ProtectedRoute>
         } />
+      </Route>
+
+      <Route element={<HospitalarLayout />}>
+        <Route path="/hospitalar" element={<Navigate to="/hospitalar/pacientes" replace />} />
+        <Route path="/hospitalar/pacientes" element={<ProtectedRoute><Pacientes /></ProtectedRoute>} />
+        <Route path="/hospitalar/cadastro" element={<ProtectedRoute><CadastroHospitalar /></ProtectedRoute>} />
+        <Route path="/hospitalar/atendimento" element={<ProtectedRoute><Atendimento /></ProtectedRoute>} />
+        <Route path="/hospitalar/faturamento" element={<ProtectedRoute><FaturamentoTiss /></ProtectedRoute>} />
+        <Route path="/hospitalar/lotes" element={<ProtectedRoute><LotesTiss /></ProtectedRoute>} />
+        <Route path="/hospitalar/relacao-contas" element={<ProtectedRoute><RelacaoContas /></ProtectedRoute>} />
+        <Route path="/hospitalar/baixa" element={<ProtectedRoute><BaixaContas /></ProtectedRoute>} />
+        <Route path="/hospitalar/financeiro" element={<ProtectedRoute><Financeiro /></ProtectedRoute>} />
       </Route>
 
       {/* Rota de Teste */}

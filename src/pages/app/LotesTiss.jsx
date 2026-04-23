@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Layers, Send } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
+import FluxoTissHeader from '../../components/hospitalar/FluxoTissHeader'
 
 export default function LotesTiss() {
   const { tenantAtual } = useTenant()
@@ -44,7 +45,9 @@ export default function LotesTiss() {
   }
 
   return (
-    <div className="p-6 bg-slate-50 min-h-screen grid lg:grid-cols-2 gap-5">
+    <div className="p-6 bg-slate-50 min-h-screen space-y-5">
+      <FluxoTissHeader etapa="lotes" />
+      <div className="grid lg:grid-cols-2 gap-5">
       <section className="bg-white border rounded-2xl p-5 shadow-sm">
         <h1 className="text-lg font-bold flex items-center gap-2"><Layers className="w-5 h-5 text-blue-600" />Geração de Lotes TISS</h1>
         <div className="space-y-2 mt-4 max-h-[420px] overflow-auto">
@@ -58,6 +61,7 @@ export default function LotesTiss() {
         <table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="py-2">Lote</th><th>Contas</th><th>Total</th><th>Status</th></tr></thead>
           <tbody>{lotes.map((l) => <tr key={l.id} className="border-b"><td className="py-2">{l.numero_lote}</td><td>{l.total_contas}</td><td>R$ {Number(l.valor_total).toFixed(2)}</td><td>{l.status}</td></tr>)}</tbody></table>
       </section>
+      </div>
     </div>
   )
 }

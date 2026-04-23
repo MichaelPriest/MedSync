@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FileSpreadsheet } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
+import FluxoTissHeader from '../../components/hospitalar/FluxoTissHeader'
 
 export default function RelacaoContas() {
   const { tenantAtual } = useTenant()
@@ -23,6 +24,7 @@ export default function RelacaoContas() {
 
   return (
     <div className="p-6 bg-slate-50 min-h-screen space-y-5">
+      <FluxoTissHeader etapa="lotes" />
       <div className="bg-white border rounded-2xl p-5 shadow-sm flex items-center gap-2"><FileSpreadsheet className="w-5 h-5 text-blue-600" /><h1 className="font-bold text-xl">Relação de Contas</h1></div>
       <div className="bg-white border rounded-2xl p-5 shadow-sm">
         <select className="border rounded-lg px-3 py-2" value={convenio} onChange={(e) => setConvenio(e.target.value)}><option value="">Todos convênios</option>{convenios.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>

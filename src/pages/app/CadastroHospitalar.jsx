@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Building2, TableProperties, Plus, BadgeCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
+import FluxoTissHeader from '../../components/hospitalar/FluxoTissHeader'
 
 export default function CadastroHospitalar() {
   const { tenantAtual } = useTenant()
@@ -42,7 +43,9 @@ export default function CadastroHospitalar() {
   }
 
   return (
-    <div className="p-6 bg-slate-50 min-h-screen grid lg:grid-cols-2 gap-5">
+    <div className="p-6 bg-slate-50 min-h-screen space-y-5">
+      <FluxoTissHeader etapa="cadastro" />
+      <div className="grid lg:grid-cols-2 gap-5">
       <section className="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
         <h1 className="font-bold text-lg flex items-center gap-2"><Building2 className="w-5 h-5 text-blue-600" />Planos por convênio</h1>
         <form onSubmit={addPlano} className="grid grid-cols-3 gap-2">
@@ -63,6 +66,7 @@ export default function CadastroHospitalar() {
         </form>
         <div className="space-y-2">{tabelas.map((t) => <div key={t.id} className="border rounded-lg p-2 text-sm flex items-center justify-between"><span>{t.descricao}</span><span className="text-gray-500">{t.convenios?.nome} · {new Date(t.vigencia_inicio).toLocaleDateString('pt-BR')}</span></div>)}</div>
       </section>
+      </div>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Receipt, PlusCircle } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
+import FluxoTissHeader from '../../components/hospitalar/FluxoTissHeader'
 
 export default function FaturamentoTiss() {
   const { tenantAtual } = useTenant()
@@ -40,6 +41,7 @@ export default function FaturamentoTiss() {
 
   return (
     <div className="p-6 bg-slate-50 min-h-screen space-y-5">
+      <FluxoTissHeader etapa="faturamento" />
       <div className="bg-white border rounded-2xl p-5 shadow-sm">
         <h1 className="text-xl font-bold flex items-center gap-2"><Receipt className="w-5 h-5 text-blue-600" />Faturamento TISS</h1>
         <form onSubmit={gerarConta} className="grid md:grid-cols-3 gap-2 mt-4">
