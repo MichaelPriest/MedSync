@@ -3,6 +3,7 @@ import { Receipt, PlusCircle } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import FluxoTissHeader from '../../components/hospitalar/FluxoTissHeader'
+import { tasy } from '../../services/hospitalarKernelService'
 
 export default function FaturamentoTiss() {
   const { tenantAtual } = useTenant()
@@ -26,14 +27,16 @@ export default function FaturamentoTiss() {
     e.preventDefault()
     if (!tenantAtual?.id || !form.atendimentoId || !form.valor) return
     const atd = atendimentos.find((a) => a.id === form.atendimentoId)
-    await supabase.from('contas_hospitalares').insert({
-      tenant_id: tenantAtual.id,
-      atendimento_id: form.atendimentoId,
-      convenio_id: atd?.convenio_id || null,
-      competencia: new Date().toISOString().slice(0, 10),
-      numero_conta: `CT-${Date.now()}`,
-      valor_bruto: Number(form.valor),
-      status: 'em_faturamento'
+    await tasy.faturamento.gerar_conta({
+      payload: {
+        tenant_id: tenantAtual.id,
+        atendimento_id: form.atendimentoId,
+        convenio_id: atd?.convenio_id || null,
+        competencia: new Date().toISOString().slice(0, 10),
+        numero_conta: `CT-${Date.now()}`,
+        valor_bruto: Number(form.valor),
+        status: 'em_faturamento'
+      }
     })
     setForm({ atendimentoId: '', valor: '' })
     carregar()

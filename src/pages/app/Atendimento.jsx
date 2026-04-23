@@ -3,6 +3,7 @@ import { Stethoscope, Plus, ClipboardCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import FluxoTissHeader from '../../components/hospitalar/FluxoTissHeader'
+import { tasy } from '../../services/hospitalarKernelService'
 
 export default function Atendimento() {
   const { tenantAtual, unidadeAtual } = useTenant()
@@ -29,21 +30,25 @@ export default function Atendimento() {
     e.preventDefault()
     const paciente = pacientes.find((p) => p.id === form.pacienteId)
     if (!tenantAtual?.id || !paciente) return
-    await supabase.from('atendimentos').insert({
-      tenant_id: tenantAtual.id,
-      unidade_id: unidadeAtual?.id || null,
-      convenio_id: form.convenioId || null,
-      codigo_atendimento: `ATD-${Date.now()}`,
-      paciente_id: paciente.id,
-      paciente_nome: paciente.nome,
-      tipo_atendimento: form.tipo,
-      status: form.status
+    await tasy.atendimento.abrir({
+      payload: {
+        tenant_id: tenantAtual.id,
+        unidade_id: unidadeAtual?.id || null,
+        convenio_id: form.convenioId || null,
+        codigo_atendimento: `ATD-${Date.now()}`,
+        paciente_id: paciente.id,
+        paciente_nome: paciente.nome,
+        tipo_atendimento: form.tipo,
+        status: form.status
+      }
     })
     setForm({ pacienteId: '', convenioId: '', tipo: 'internacao', status: 'aberto' })
     carregar()
   }
 
   const atualizarStatus = async (id, status) => {
+    if (status === 'encerrado') await tasy.atendimento.encerrar({ id })
+    else await tasy.atendimento.classificar_risco({ id, classificacao_risco: status })
     await supabase.from('atendimentos').update({ status }).eq('id', id)
     carregar()
   }

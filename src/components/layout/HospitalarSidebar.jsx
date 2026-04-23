@@ -1,7 +1,8 @@
 import { NavLink } from 'react-router-dom'
-import { UserRound, Stethoscope, Building2, Receipt, Layers, FileSpreadsheet, Wallet, CheckCheck } from 'lucide-react'
+import { UserRound, Stethoscope, Building2, Receipt, Layers, FileSpreadsheet, Wallet, CheckCheck, Cpu } from 'lucide-react'
 
 const itens = [
+  { to: '/hospitalar/comandos', label: 'Kernel Tasy/MV', icon: Cpu },
   { to: '/hospitalar/pacientes', label: 'Pacientes', icon: UserRound },
   { to: '/hospitalar/cadastro', label: 'Cadastro', icon: Building2 },
   { to: '/hospitalar/atendimento', label: 'Atendimento', icon: Stethoscope },

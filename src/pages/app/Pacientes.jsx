@@ -3,6 +3,7 @@ import { UserRound, Plus, Trash2, Search } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import FluxoTissHeader from '../../components/hospitalar/FluxoTissHeader'
+import { tasy } from '../../services/hospitalarKernelService'
 
 export default function Pacientes() {
   const { tenantAtual } = useTenant()
@@ -12,7 +13,7 @@ export default function Pacientes() {
 
   const carregar = async () => {
     if (!tenantAtual?.id) return
-    const { data } = await supabase.from('pacientes').select('*').eq('tenant_id', tenantAtual.id).order('nome')
+    const { data } = await tasy.paciente.consultar({ tenantId: tenantAtual.id })
     setPacientes(data || [])
   }
 
@@ -21,7 +22,10 @@ export default function Pacientes() {
   const salvar = async (e) => {
     e.preventDefault()
     if (!tenantAtual?.id || !form.nome) return
-    await supabase.from('pacientes').insert({ tenant_id: tenantAtual.id, nome: form.nome, documento: form.documento, data_nascimento: form.nascimento || null, telefone: form.telefone })
+    await tasy.paciente.cadastrar({
+      tenantId: tenantAtual.id,
+      payload: { nome: form.nome, documento: form.documento, data_nascimento: form.nascimento || null, telefone: form.telefone }
+    })
     setForm({ nome: '', documento: '', nascimento: '', telefone: '' })
     carregar()
   }

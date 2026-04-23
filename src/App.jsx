@@ -67,6 +67,7 @@ import BaixaContas from './pages/app/BaixaContas'
 import LotesTiss from './pages/app/LotesTiss'
 import Financeiro from './pages/app/Financeiro'
 import RelacaoContas from './pages/app/RelacaoContas'
+import HospitalarComandos from './pages/app/HospitalarComandos'
 
 // Página de Teste
 import TesteSaaS from './pages/TesteSaaS'
@@ -338,6 +339,7 @@ const AppRoutes = () => {
 
       <Route element={<HospitalarLayout />}>
         <Route path="/hospitalar" element={<Navigate to="/hospitalar/pacientes" replace />} />
+        <Route path="/hospitalar/comandos" element={<ProtectedRoute><HospitalarComandos /></ProtectedRoute>} />
         <Route path="/hospitalar/pacientes" element={<ProtectedRoute><Pacientes /></ProtectedRoute>} />
         <Route path="/hospitalar/cadastro" element={<ProtectedRoute><CadastroHospitalar /></ProtectedRoute>} />
         <Route path="/hospitalar/atendimento" element={<ProtectedRoute><Atendimento /></ProtectedRoute>} />
