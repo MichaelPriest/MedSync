@@ -1,11 +1,11 @@
-import { Stethoscope, UserRound, Hospital, FileCheck2, ArrowRight } from 'lucide-react'
+import { Stethoscope, UserRound, Building2, FileCheck2, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 export default function Atendimento() {
   const cards = [
     { label: 'Atendimentos Abertos', valor: '0', icon: UserRound },
     { label: 'Em Auditoria', valor: '0', icon: FileCheck2 },
-    { label: 'Prontos p/ Faturar', valor: '0', icon: Hospital }
+    { label: 'Prontos p/ Faturar', valor: '0', icon: Building2 }
   ]
 
   return (
