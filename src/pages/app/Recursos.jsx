@@ -356,138 +356,137 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
   }
 
   const handleConfirmarImportacao = async () => {
-    if (!preview || preview.recursos.length === 0) { notify.error('Nenhum recurso para importar'); return }
-
+    if (!preview || preview.recursos.length === 0) { 
+      notify.error('Nenhum recurso para importar'); 
+      return; 
+    }
+  
     setProcessing(true)
     try {
-      let recursosInseridos = 0, valorTotal = 0, glosasCriadas = 0, guiasVinculadas = 0
+      let recursosInseridos = 0, valorTotal = 0
       const guiasIdsParaBaixa = []
-      const glosasIdsParaAtualizar = new Set() // Usar Set para evitar duplicatas
+      const recursosParaInserir = []
       
+      // Primeiro, processar todos os recursos
       for (const recurso of preview.recursos) {
         const validacao = validarGuia(recurso)
-        let glosaEncontrada = validacao.glosaAssociada || glosas.find(g => g.codigo_glosa === recurso.codGlosaItem)
+        let glosaId = null
         
-        // Se não encontrou glosa, cria uma nova
-        if (!glosaEncontrada) {
-          const novaGlosaData = {
-            tenant_id: tenantId, 
-            conciliacao_id: conciliacaoId, 
-            unidade_id: conciliacao?.unidade_id || null,
-            convenio_id: conciliacao?.convenio_id || null, 
-            codigo_glosa: recurso.codGlosaItem || 'N/A',
-            descricao: recurso.descricaoProcedimento || 'Glosa importada via XML de recurso',
-            motivo: recurso.justificativaItem?.substring(0, 500) || null, 
-            valor: recurso.valorRecursado || 0,
-            status: 'pendente', 
-            data_identificacao: preview.dataRecurso || new Date().toISOString().split('T')[0], 
-            possui_recurso: true // Já marca como possuindo recurso
-          }
-          const { data: novaGlosa, error: glosaError } = await supabase.from('glosas').insert(novaGlosaData).select().single()
-          if (!glosaError && novaGlosa) {
-            glosaEncontrada = novaGlosa
-            glosasCriadas++
-            try { 
-              await supabase.from('conciliacoes').update({ valor_glosa: (conciliacao?.valor_glosa || 0) + recurso.valorRecursado }).eq('id', conciliacaoId) 
-            } catch (e) {}
-          }
+        // Buscar glosa existente pelo código
+        const glosaExistente = glosas.find(g => 
+          g.codigo_glosa === recurso.codGlosaItem
+        )
+        
+        if (glosaExistente) {
+          glosaId = glosaExistente.id
+          console.log(`✅ Glosa encontrada: ${glosaExistente.codigo_glosa} - ID: ${glosaId}`)
         } else {
-          // Glosa existente - marcar para atualizar
-          glosasIdsParaAtualizar.add(glosaEncontrada.id)
-        }
-        
-        if (validacao.guiaEncontrada) {
-          guiasVinculadas++
-          if (validacao.guiaEncontrada.id) {
-            guiasIdsParaBaixa.push(validacao.guiaEncontrada.id)
+          // Criar nova glosa
+          const novaGlosaData = {
+            tenant_id: tenantId,
+            conciliacao_id: conciliacaoId,
+            unidade_id: conciliacao?.unidade_id || null,
+            convenio_id: conciliacao?.convenio_id || null,
+            codigo_glosa: recurso.codGlosaItem || 'N/A',
+            descricao: recurso.descricaoProcedimento || 'Glosa importada via XML',
+            motivo: recurso.justificativaItem?.substring(0, 500) || null,
+            valor: recurso.valorRecursado || 0,
+            status: 'em_recurso',
+            data_identificacao: preview.dataRecurso || new Date().toISOString().split('T')[0],
+            possui_recurso: true
+          }
+          
+          const { data: novaGlosa, error: glosaError } = await supabase
+            .from('glosas')
+            .insert(novaGlosaData)
+            .select()
+            .single()
+          
+          if (!glosaError && novaGlosa) {
+            glosaId = novaGlosa.id
+            console.log(`✅ Nova glosa criada: ${novaGlosa.codigo_glosa} - ID: ${glosaId}`)
           }
         }
         
+        if (validacao.guiaEncontrada?.id) {
+          guiasIdsParaBaixa.push(validacao.guiaEncontrada.id)
+        }
+        
+        // Preparar recurso para inserção
         const recursoData = {
-          tenant_id: tenantId, 
-          conciliacao_id: conciliacaoId, 
-          glosa_id: glosaEncontrada?.id || null,
-          unidade_id: conciliacao?.unidade_id || null, 
+          tenant_id: tenantId,
+          conciliacao_id: conciliacaoId,
+          glosa_id: glosaId,
+          unidade_id: conciliacao?.unidade_id || null,
           numero_protocolo: preview.numeroProtocolo,
           data_abertura: preview.dataRecurso || new Date().toISOString().split('T')[0],
-          valor_solicitado: recurso.valorRecursado, 
-          valor_deferido: 0, 
-          status: 'aberto', 
+          valor_solicitado: recurso.valorRecursado,
+          valor_deferido: 0,
+          status: 'aberto',
           justificativa: recurso.justificativaItem,
           metadata: {
-            codigo_prestador: preview.codigoPrestador, 
+            codigo_prestador: preview.codigoPrestador,
             registro_ans: preview.registroANS,
-            data_registro: preview.dataRegistro, 
-            hora_registro: preview.horaRegistro, 
+            data_registro: preview.dataRegistro,
+            hora_registro: preview.horaRegistro,
             sequencial_transacao: preview.sequencialTransacao,
             numero_guia_rec_glosa_prestador: preview.numeroGuiaRecGlosaPrestador,
-            nome_operadora: preview.nomeOperadora, 
-            numero_lote: preview.numeroLote, 
+            nome_operadora: preview.nomeOperadora,
+            numero_lote: preview.numeroLote,
             objeto_recurso: preview.objetoRecurso,
-            codigo_prestador_operadora: preview.codigoPrestadorNaOperadora, 
             numero_guia_origem: recurso.numeroGuiaOrigem,
-            numero_guia_operadora: recurso.numeroGuiaOperadora, 
-            senha: recurso.senha, 
+            numero_guia_operadora: recurso.numeroGuiaOperadora,
+            senha: recurso.senha,
             sequencial_item: recurso.sequencialItem,
-            data_inicio: recurso.dataInicio, 
-            cod_glosa: recurso.codGlosaItem, 
+            data_inicio: recurso.dataInicio,
+            cod_glosa: recurso.codGlosaItem,
             codigo_tabela: recurso.codigoTabela,
-            codigo_procedimento: recurso.codigoProcedimento, 
+            codigo_procedimento: recurso.codigoProcedimento,
             descricao_procedimento: recurso.descricaoProcedimento,
-            origem: 'XML_RECURSO_GLOSA', 
-            guia_encontrada: !!validacao.guiaEncontrada, 
+            origem: 'XML_RECURSO_GLOSA',
+            guia_encontrada: !!validacao.guiaEncontrada,
             guia_id: validacao.guiaEncontrada?.id || null
           }
         }
-
-        const { error } = await supabase.from('recursos').insert(recursoData)
-        if (error) {
-          console.error('Erro ao inserir recurso:', error)
-          throw error
-        }
         
+        recursosParaInserir.push(recursoData)
         valorTotal += recurso.valorRecursado
         recursosInseridos++
       }
       
-      // ATUALIZAR TODAS AS GLOSAS ENCONTRADAS COMO POSSUINDO RECURSO
-      if (glosasIdsParaAtualizar.size > 0) {
-        const glosasIdsArray = Array.from(glosasIdsParaAtualizar)
-        console.log(`🔄 Atualizando ${glosasIdsArray.length} glosa(s) como possuindo recurso...`)
+      // Inserir todos os recursos em lote
+      if (recursosParaInserir.length > 0) {
+        const { error: insertError } = await supabase
+          .from('recursos')
+          .insert(recursosParaInserir)
         
-        const { error: updateGlosasError } = await supabase
-          .from('glosas')
-          .update({ 
-            possui_recurso: true, 
-            status: 'em_recurso',
-            updated_at: new Date().toISOString()
-          })
-          .in('id', glosasIdsArray)
-        
-        if (updateGlosasError) {
-          console.error('Erro ao atualizar glosas:', updateGlosasError)
-        } else {
-          console.log(`✅ ${glosasIdsArray.length} glosa(s) atualizada(s) com sucesso`)
-        }
+        if (insertError) throw insertError
       }
       
       // Dar baixa nas guias encontradas
       if (guiasIdsParaBaixa.length > 0) {
-        await darBaixaNasGuias(guiasIdsParaBaixa)
+        const { error: guiaError } = await supabase
+          .from('guias_tiss')
+          .update({ 
+            status_utilizacao: 'utilizada',
+            data_utilizacao: new Date().toISOString(),
+            recurso_utilizado: true
+          })
+          .in('id', guiasIdsParaBaixa)
+        
+        if (guiaError) console.error('Erro ao atualizar guias:', guiaError)
       }
       
       // Atualizar total de recursos na conciliação
-      try { 
-        await supabase.from('conciliacoes').update({ valor_recurso: (conciliacao?.valor_recurso || 0) + valorTotal }).eq('id', conciliacaoId) 
-      } catch (updateError) {}
+      await supabase
+        .from('conciliacoes')
+        .update({ valor_recurso: (conciliacao?.valor_recurso || 0) + valorTotal })
+        .eq('id', conciliacaoId)
       
-      let mensagem = `${recursosInseridos} recurso(s) importado(s)!`
-      if (glosasCriadas > 0) mensagem += `\n${glosasCriadas} glosa(s) criada(s).`
-      if (glosasIdsParaAtualizar.size > 0) mensagem += `\n${glosasIdsParaAtualizar.size} glosa(s) existente(s) vinculada(s).`
-      if (guiasVinculadas > 0) mensagem += `\n${guiasVinculadas} guia(s) vinculada(s) e marcada(s) como utilizadas.`
-      mensagem += `\nTotal: R$ ${valorTotal.toFixed(2)}`
-      
+      const mensagem = `${recursosInseridos} recurso(s) importado(s)!\nTotal: R$ ${valorTotal.toFixed(2)}`
       notify.success(mensagem)
+      
+      // Limpar e recarregar
       setShowPreview(false)
       setPreview(null)
       setValidacao({ guiasEncontradas: [], guiasNaoEncontradas: [], glosasAssociadas: [] })
@@ -660,27 +659,38 @@ export default function Recursos() {
   const carregarDados = async () => {
     setLoading(true)
     try {
-      const { data: conc } = await supabase.from('conciliacoes').select('*, unidades(nome), convenios(nome)').eq('id', id).single()
+      const { data: conc } = await supabase
+        .from('conciliacoes')
+        .select('*, unidades(nome), convenios(nome)')
+        .eq('id', id)
+        .single()
       setConciliacao(conc)
       
-      // Carregar apenas glosas que NÃO possuem recurso
+      // IMPORTANTE: Filtrar glosas que NÃO possuem recurso
       const { data: glos } = await supabase
         .from('glosas')
         .select('*')
         .eq('conciliacao_id', id)
-        .eq('possui_recurso', false)  // Filtro importante!
+        .eq('possui_recurso', false)  // ← Filtro essencial
         .order('created_at', { ascending: false })
       
+      console.log(`📊 Glosas sem recurso: ${glos?.length || 0}`)
       setGlosas(glos || [])
       
-      const { data: rec } = await supabase.from('recursos').select('*, glosas(descricao, valor)').eq('conciliacao_id', id).order('created_at', { ascending: false })
+      const { data: rec } = await supabase
+        .from('recursos')
+        .select('*, glosas(descricao, valor)')
+        .eq('conciliacao_id', id)
+        .order('created_at', { ascending: false })
       setRecursosExistentes(rec || [])
       
-      const { data: guias } = await supabase.from('guias_tiss').select('id, numero_guia_prestador, status_utilizacao').eq('conciliacao_id', id).eq('status_utilizacao', 'utilizada')
+      const { data: guias } = await supabase
+        .from('guias_tiss')
+        .select('id, numero_guia_prestador, status_utilizacao')
+        .eq('conciliacao_id', id)
+        .eq('status_utilizacao', 'utilizada')
       setGuiasUtilizadas(guias || [])
       
-      console.log(`📊 Glosas carregadas: ${glos?.length || 0} (apenas sem recurso)`)
-      console.log(`📊 Recursos existentes: ${rec?.length || 0}`)
     } catch (error) { 
       console.error('Erro ao carregar:', error)
       notify.error('Erro ao carregar dados')
