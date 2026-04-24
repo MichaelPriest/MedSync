@@ -16,7 +16,7 @@ import {
 // =============================================
 // COMPONENTE: StatusBadge
 // =============================================
-const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso }) => {
+const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso, quantidadeRecursos }) => {
   let finalStatus = status
   let tooltip = ''
   
@@ -25,7 +25,9 @@ const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso }) => {
     tooltip = 'Guia conciliada - pagamento confirmado'
   } else if (possuiRecurso) {
     finalStatus = 'em_recurso'
-    tooltip = 'Glosa contestada via recurso - aguardando decisão'
+    tooltip = quantidadeRecursos > 1 
+      ? `${quantidadeRecursos} recursos protocolados - aguardando decisão`
+      : 'Glosa contestada via recurso - aguardando decisão'
   } else if (valorGlosa && valorGlosa > 0) {
     finalStatus = 'com_glosa'
     tooltip = 'Guia com glosa - valor não pago'
@@ -159,15 +161,24 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
     if (!guia?.id) return
     
     try {
-      const { data: recurso, error } = await supabase
+      const { data: recursosList, error } = await supabase
         .from('recursos')
         .select('*')
         .eq('metadata->>guia_id', guia.id)
-        .maybeSingle()
+        .order('created_at', { ascending: false })
       
-      if (recurso && !error) {
+      if (recursosList && recursosList.length > 0) {
         setPossuiRecurso(true)
-        setRecursoInfo(recurso)
+        const valorTotalSolicitado = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+        const valorTotalDeferido = recursosList.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+        
+        setRecursoInfo({
+          ...recursosList[0],
+          valor_solicitado_total: valorTotalSolicitado,
+          valor_deferido_total: valorTotalDeferido,
+          quantidade_recursos: recursosList.length,
+          recursos: recursosList
+        })
       } else {
         setPossuiRecurso(false)
         setRecursoInfo(null)
@@ -231,19 +242,37 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               </div>
             )}
             {possuiRecurso && recursoInfo && (
-              <div className="flex justify-between mb-2 bg-blue-50 p-2 rounded">
-                <span className="text-sm text-gray-600">Recurso Solicitado:</span>
-                <span className="font-bold text-blue-600">R$ {recursoInfo.valor_solicitado?.toLocaleString('pt-BR')}</span>
-              </div>
-            )}
-            <div className="flex justify-between pt-2 border-t">
-              <span className="text-sm text-gray-600">Valor Líquido:</span>
-              <span className="font-bold text-blue-600">R$ {valorLiquido.toLocaleString('pt-BR')}</span>
-            </div>
-            {possuiRecurso && recursoInfo?.valor_deferido > 0 && (
-              <div className="flex justify-between">
-                <span className="text-sm text-gray-600">Valor Deferido no Recurso:</span>
-                <span className="font-bold text-green-600">+ R$ {recursoInfo.valor_deferido?.toLocaleString('pt-BR')}</span>
+              <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
+                <div className="flex items-center gap-2 mb-2">
+                  <Scale className="w-4 h-4 text-blue-600" />
+                  <span className="font-medium text-blue-800">
+                    {recursoInfo.quantidade_recursos > 1 
+                      ? `${recursoInfo.quantidade_recursos} Recursos em Andamento` 
+                      : 'Recurso em Andamento'}
+                  </span>
+                </div>
+                <p className="text-xs text-blue-700">
+                  Esta guia possui {recursoInfo.quantidade_recursos || 1} recurso(s) protocolado(s).
+                </p>
+                {recursoInfo.quantidade_recursos > 1 && (
+                  <details className="mt-2">
+                    <summary className="text-xs text-blue-600 cursor-pointer">Ver detalhes dos recursos</summary>
+                    <div className="mt-2 space-y-2">
+                      {recursoInfo.recursos?.map((rec, idx) => (
+                        <div key={rec.id} className="text-xs border-t border-blue-100 pt-2 first:border-t-0 first:pt-0">
+                          <p><strong>Protocolo:</strong> {rec.numero_protocolo || 'N/A'}</p>
+                          <p><strong>Solicitado:</strong> R$ {rec.valor_solicitado?.toLocaleString('pt-BR')}</p>
+                          <p><strong>Status:</strong> {rec.status === 'deferido' ? 'Deferido' : 
+                                                      rec.status === 'parcialmente_deferido' ? 'Parcialmente Deferido' : 
+                                                      rec.status === 'aberto' ? 'Em aberto' : rec.status}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
+                <p className="text-xs text-blue-600 mt-2 pt-2 border-t border-blue-200">
+                  Valor total solicitado: <strong>R$ {(recursoInfo.valor_solicitado_total || recursoInfo.valor_solicitado)?.toLocaleString('pt-BR')}</strong>
+                </p>
               </div>
             )}
             {valorPagoExistente > 0 && !editando && (
@@ -755,14 +784,26 @@ export default function RecebimentoRecurso() {
     try {
       const recursosMap = {}
       for (const guia of guiasList) {
-        const { data: recurso } = await supabase
+        // Buscar TODOS os recursos da guia
+        const { data: recursosList } = await supabase
           .from('recursos')
           .select('*')
           .eq('metadata->>guia_id', guia.id)
-          .maybeSingle()
+          .order('created_at', { ascending: false })
         
-        if (recurso) {
-          recursosMap[guia.id] = recurso
+        if (recursosList && recursosList.length > 0) {
+          const valorTotalSolicitado = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+          const valorTotalDeferido = recursosList.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+          
+          recursosMap[guia.id] = {
+            id: guia.id,
+            quantidade_recursos: recursosList.length,
+            valor_solicitado_total: valorTotalSolicitado,
+            valor_deferido_total: valorTotalDeferido,
+            recursos: recursosList,
+            status: recursosList.some(r => r.status === 'deferido') ? 'deferido' :
+                    recursosList.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
+          }
         }
       }
       setRecursosInfo(recursosMap)
@@ -780,7 +821,7 @@ export default function RecebimentoRecurso() {
         .eq('id', id)
         .single()
       setConciliacao(conc)
-
+  
       const { data: rec } = await supabase
         .from('recursos')
         .select('*, glosas(descricao, valor, codigo_glosa)')
@@ -805,7 +846,7 @@ export default function RecebimentoRecurso() {
       }))
       
       setRecursos(recursosEnriquecidos || [])
-
+  
       const { data: guiasData } = await supabase
         .from('guias_tiss')
         .select('*')
@@ -815,7 +856,10 @@ export default function RecebimentoRecurso() {
       setGuias(guiasData || [])
       setFilteredGuias(guiasData || [])
       
+      // ↓↓↓ USA A NOVA FUNÇÃO AQUI ↓↓↓
       await carregarRecursosInfo(guiasData || [])
+      // ↑↑↑ USA A NOVA FUNÇÃO AQUI ↑↑↑
+      
     } catch (error) {
       console.error('Erro ao carregar:', error)
     } finally {
@@ -1165,7 +1209,9 @@ export default function RecebimentoRecurso() {
     conciliadas: guias.filter(g => g.status_conciliacao === 'conciliada' || g.valor_pago_guia > 0).length,
     comGlosa: guias.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosInfo[g.id]).length,
     pagas: guias.filter(g => (g.valor_pago_guia || 0) > 0).length,
-    emRecurso: Object.keys(recursosInfo).length
+    emRecurso: Object.keys(recursosInfo).length,
+    // ↓↓↓ ADICIONE ESTA LINHA ↓↓↓
+    totalRecursos: Object.values(recursosInfo).reduce((sum, info) => sum + (info.quantidade_recursos || 0), 0)
   }
 
   const totalInformado = filteredGuias.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
@@ -1407,7 +1453,7 @@ export default function RecebimentoRecurso() {
         ) : (
           <div>
             {/* Stats Cards */}
-            <div className="grid grid-cols-6 gap-3 mb-4">
+            <div className="grid grid-cols-7 gap-3 mb-4">
               <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-blue-500">
                 <p className="text-xs text-gray-500">Total de Guias</p>
                 <p className="text-xl font-bold">{statsGuias.total}</p>
@@ -1416,11 +1462,12 @@ export default function RecebimentoRecurso() {
                 <p className="text-xs text-gray-500">Com Glosa</p>
                 <p className="text-xl font-bold text-red-600">{statsGuias.comGlosa}</p>
               </div>
-              <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-blue-500">
+              <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-purple-500">
                 <p className="text-xs text-gray-500">Em Recurso</p>
-                <p className="text-xl font-bold text-blue-600">{statsGuias.emRecurso}</p>
+                <p className="text-xl font-bold text-purple-600">{statsGuias.emRecurso}</p>
+                <p className="text-xs text-purple-600">{statsGuias.totalRecursos} protocolo(s)</p>
               </div>
-              <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-green-500">
+              <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-blue-500">
                 <p className="text-xs text-gray-500">Conciliadas</p>
                 <p className="text-xl font-bold text-green-600">{statsGuias.conciliadas}</p>
               </div>
@@ -1431,6 +1478,10 @@ export default function RecebimentoRecurso() {
               <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-yellow-500">
                 <p className="text-xs text-gray-500">Pendentes</p>
                 <p className="text-xl font-bold text-yellow-600">{statsGuias.pendentes}</p>
+              </div>
+              <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-orange-500">
+                <p className="text-xs text-gray-500">Total Recursos</p>
+                <p className="text-xl font-bold text-orange-600">{statsGuias.totalRecursos}</p>
               </div>
             </div>
 
@@ -1558,22 +1609,24 @@ export default function RecebimentoRecurso() {
                       filteredGuias.map((guia) => {
                         const isConciliada = guia.status_conciliacao === 'conciliada' || guia.valor_pago_guia > 0
                         const possuiRecurso = !!recursosInfo[guia.id]
+                        const quantidadeRecursos = recursosInfo[guia.id]?.quantidade_recursos || 0
                         
-                        return (
-                          <tr key={guia.id} className="hover:bg-gray-50">
-                            <td className="py-3 px-3 text-center">
-                              {!isConciliada && !possuiRecurso ? (
-                                <button onClick={() => handleSelectGuia(guia.id)} className="p-1">
-                                  {selectedGuias.has(guia.id) ? (
-                                    <CheckSquare className="w-4 h-4 text-blue-600" />
-                                  ) : (
-                                    <Square className="w-4 h-4 text-gray-400" />
-                                  )}
-                                </button>
-                              ) : (
-                                <div className="w-4" />
-                              )}
-                            </td>
+                        <td className="py-3 px-3 text-center">
+                          {possuiRecurso && quantidadeRecursos > 1 ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200">
+                              <Scale className="w-3 h-3" />
+                              {quantidadeRecursos}x Recursos
+                            </span>
+                          ) : (
+                            <StatusBadge 
+                              status={guia.status_conciliacao} 
+                              valorGlosa={guia.valor_glosa_guia}
+                              valorPago={guia.valor_pago_guia}
+                              possuiRecurso={possuiRecurso}
+                              quantidadeRecursos={quantidadeRecursos}
+                            />
+                          )}
+                        </td>
                             <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || '-'}</td>
                             <td className="py-3 px-3 text-sm">{guia.numero_guia_operadora || '-'}</td>
                             <td className="py-3 px-3 text-sm">{guia.nome_beneficiario || '-'}</td>
