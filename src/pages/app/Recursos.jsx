@@ -363,23 +363,92 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
   
     setProcessing(true)
     try {
-      let recursosInseridos = 0, valorTotal = 0
+      let valorTotal = 0
       const guiasIdsParaBaixa = []
-      const recursosParaInserir = []
+      const glosasIdsParaAtualizar = [] // Mudar para array em vez de Set
       
-      // Primeiro, processar todos os recursos
+      // Primeiro, identificar todas as glosas únicas
+      const glosasMap = new Map() // Usar Map para evitar duplicatas mas manter controle
+      
+      for (const recurso of preview.recursos) {
+        const validacao = validarGuia(recurso)
+        
+        // Buscar glosa existente
+        let glosaEncontrada = validacao.glosaAssociada
+        
+        if (!glosaEncontrada) {
+          glosaEncontrada = glosas.find(g => 
+            g.codigo_glosa === recurso.codGlosaItem
+          )
+        }
+        
+        if (glosaEncontrada && glosaEncontrada.id) {
+          // Usar o código da glosa como chave para evitar duplicatas
+          const chave = glosaEncontrada.codigo_glosa || glosaEncontrada.id
+          if (!glosasMap.has(chave)) {
+            glosasMap.set(chave, glosaEncontrada.id)
+            console.log(`📝 Adicionando glosa para atualização: ${glosaEncontrada.codigo_glosa} - ID: ${glosaEncontrada.id}`)
+          }
+        }
+        
+        if (validacao.guiaEncontrada?.id) {
+          guiasIdsParaBaixa.push(validacao.guiaEncontrada.id)
+        }
+      }
+      
+      // Converter Map para array de IDs
+      const glosasIdsArray = Array.from(glosasMap.values())
+      console.log(`📊 Total de glosas únicas para atualizar: ${glosasIdsArray.length}`, glosasIdsArray)
+      
+      // AGORA SIM, atualizar TODAS as glosas encontradas
+      if (glosasIdsArray.length > 0) {
+        console.log(`🔄 Atualizando ${glosasIdsArray.length} glosa(s) como possuindo recurso...`)
+        
+        // Atualização em lote
+        const { error: updateGlosasError, data: updateData } = await supabase
+          .from('glosas')
+          .update({ 
+            possui_recurso: true, 
+            status: 'em_recurso',
+            updated_at: new Date().toISOString()
+          })
+          .in('id', glosasIdsArray)
+          .select()
+        
+        if (updateGlosasError) {
+          console.error('❌ Erro ao atualizar glosas:', updateGlosasError)
+          throw updateGlosasError
+        }
+        
+        console.log(`✅ ${updateData?.length || glosasIdsArray.length} glosa(s) atualizada(s) com sucesso`)
+        
+        // Verificar se todas foram atualizadas
+        const { data: verifyData } = await supabase
+          .from('glosas')
+          .select('id, codigo_glosa, possui_recurso')
+          .in('id', glosasIdsArray)
+        
+        console.log('🔍 Verificação pós-atualização:', verifyData)
+      }
+      
+      // Inserir os recursos
+      let recursosInseridos = 0
+      
       for (const recurso of preview.recursos) {
         const validacao = validarGuia(recurso)
         let glosaId = null
         
-        // Buscar glosa existente pelo código
-        const glosaExistente = glosas.find(g => 
-          g.codigo_glosa === recurso.codGlosaItem
-        )
+        // Buscar glosa existente novamente (já atualizada)
+        let glosaEncontrada = validacao.glosaAssociada
         
-        if (glosaExistente) {
-          glosaId = glosaExistente.id
-          console.log(`✅ Glosa encontrada: ${glosaExistente.codigo_glosa} - ID: ${glosaId}`)
+        if (!glosaEncontrada) {
+          glosaEncontrada = glosas.find(g => 
+            g.codigo_glosa === recurso.codGlosaItem
+          )
+        }
+        
+        if (glosaEncontrada && glosaEncontrada.id) {
+          glosaId = glosaEncontrada.id
         } else {
           // Criar nova glosa
           const novaGlosaData = {
@@ -404,15 +473,10 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
           
           if (!glosaError && novaGlosa) {
             glosaId = novaGlosa.id
-            console.log(`✅ Nova glosa criada: ${novaGlosa.codigo_glosa} - ID: ${glosaId}`)
+            console.log(`✅ Nova glosa criada: ${novaGlosa.codigo_glosa}`)
           }
         }
         
-        if (validacao.guiaEncontrada?.id) {
-          guiasIdsParaBaixa.push(validacao.guiaEncontrada.id)
-        }
-        
-        // Preparar recurso para inserção
         const recursoData = {
           tenant_id: tenantId,
           conciliacao_id: conciliacaoId,
@@ -449,22 +513,23 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
           }
         }
         
-        recursosParaInserir.push(recursoData)
-        valorTotal += recurso.valorRecursado
-        recursosInseridos++
-      }
-      
-      // Inserir todos os recursos em lote
-      if (recursosParaInserir.length > 0) {
-        const { error: insertError } = await supabase
+        const { error: recursoError } = await supabase
           .from('recursos')
-          .insert(recursosParaInserir)
+          .insert(recursoData)
         
-        if (insertError) throw insertError
+        if (recursoError) {
+          console.error('Erro ao inserir recurso:', recursoError)
+        } else {
+          recursosInseridos++
+          valorTotal += recurso.valorRecursado
+        }
       }
       
       // Dar baixa nas guias encontradas
       if (guiasIdsParaBaixa.length > 0) {
+        // Remover duplicatas das guias
+        const guiasIdsUnicos = [...new Set(guiasIdsParaBaixa)]
+        
         const { error: guiaError } = await supabase
           .from('guias_tiss')
           .update({ 
@@ -472,9 +537,13 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
             data_utilizacao: new Date().toISOString(),
             recurso_utilizado: true
           })
-          .in('id', guiasIdsParaBaixa)
+          .in('id', guiasIdsUnicos)
         
-        if (guiaError) console.error('Erro ao atualizar guias:', guiaError)
+        if (guiaError) {
+          console.error('Erro ao atualizar guias:', guiaError)
+        } else {
+          console.log(`✅ ${guiasIdsUnicos.length} guia(s) marcada(s) como utilizada(s)`)
+        }
       }
       
       // Atualizar total de recursos na conciliação
@@ -483,7 +552,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
         .update({ valor_recurso: (conciliacao?.valor_recurso || 0) + valorTotal })
         .eq('id', conciliacaoId)
       
-      const mensagem = `${recursosInseridos} recurso(s) importado(s)!\nTotal: R$ ${valorTotal.toFixed(2)}`
+      const mensagem = `${recursosInseridos} recurso(s) importado(s)!\n${glosasIdsArray.length} glosa(s) vinculada(s)!\nTotal: R$ ${valorTotal.toFixed(2)}`
       notify.success(mensagem)
       
       // Limpar e recarregar
