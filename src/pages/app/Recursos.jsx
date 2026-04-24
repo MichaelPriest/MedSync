@@ -13,24 +13,48 @@ import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
 // =============================================
 // UTILITÁRIOS PARA XML COM NAMESPACES
 // =============================================
-const extractText = (element, selector, namespace = null) => {
-  if (!element) return ''
+
+// Função para obter elementos ignorando namespaces
+const getElementByTagNameIgnoreNS = (element, tagName) => {
+  if (!element) return null
   
-  // Tentativa com namespace
-  if (namespace) {
-    const withNs = element.querySelector(`${namespace}|${selector}`)
-    if (withNs) return withNs.textContent || ''
+  // Tenta encontrar o elemento sem namespace
+  let result = element.querySelector(`${tagName}`)
+  if (result) return result
+  
+  // Busca por qualquer elemento que termine com o nome da tag
+  const elements = element.querySelectorAll('*')
+  for (const el of elements) {
+    if (el.tagName.endsWith(`:${tagName}`) || el.tagName === tagName) {
+      return el
+    }
+  }
+  return null
+}
+
+// Função para obter múltiplos elementos ignorando namespaces
+const getElementsByTagNameIgnoreNS = (element, tagName) => {
+  if (!element) return []
+  
+  // Tenta encontrar elementos sem namespace
+  let results = Array.from(element.querySelectorAll(`${tagName}`))
+  
+  if (results.length === 0) {
+    // Busca por qualquer elemento que termine com o nome da tag
+    const allElements = element.querySelectorAll('*')
+    results = Array.from(allElements).filter(el => 
+      el.tagName.endsWith(`:${tagName}`) || el.tagName === tagName
+    )
   }
   
-  // Tentativa sem namespace
-  const withoutNs = element.querySelector(selector)
-  if (withoutNs) return withoutNs.textContent || ''
-  
-  // Tentativa com namespace curinga
-  const wildcard = element.querySelector(`*|${selector}`)
-  if (wildcard) return wildcard.textContent || ''
-  
-  return ''
+  return results
+}
+
+// Função para extrair texto de um elemento ignorando namespaces
+const extractTextIgnoreNS = (element, tagName) => {
+  if (!element) return ''
+  const targetElement = getElementByTagNameIgnoreNS(element, tagName)
+  return targetElement?.textContent?.trim() || ''
 }
 
 // =============================================
@@ -68,116 +92,85 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
     const parser = new DOMParser()
     const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
     const parserError = xmlDoc.querySelector('parsererror')
-    if (parserError) throw new Error('XML inválido ou mal formatado')
+    if (parserError) throw new Error('XML inválido ou mal formatado: ' + (parserError.textContent || ''))
 
-    // Define o namespace ANS
-    const ns = 'ans'
-    
-    // Busca pelo tipo de transação (suporta namespace ou não)
-    const tipoTransacao = extractText(xmlDoc, 'tipoTransacao', ns) || 
-                          extractText(xmlDoc, 'tipoTransacao') ||
-                          xmlDoc.querySelector('*|tipoTransacao')?.textContent
-    
-    if (tipoTransacao !== 'RECURSO_GLOSA') throw new Error('XML não é do tipo RECURSO_GLOSA')
+    // Busca o tipo de transação ignorando namespace
+    const tipoTransacao = extractTextIgnoreNS(xmlDoc, 'tipoTransacao')
+    if (tipoTransacao !== 'RECURSO_GLOSA') {
+      throw new Error(`XML não é do tipo RECURSO_GLOSA. Tipo encontrado: ${tipoTransacao}`)
+    }
 
-    // Busca elementos no cabeçalho
-    const cabecalho = xmlDoc.querySelector('cabecalho') || xmlDoc.querySelector('*|cabecalho') || xmlDoc
+    // Busca cabeçalho ignorando namespace
+    const cabecalho = getElementByTagNameIgnoreNS(xmlDoc, 'cabecalho') || xmlDoc
     
-    const identificacaoTransacao = cabecalho.querySelector('identificacaoTransacao') || 
-                                    cabecalho.querySelector('*|identificacaoTransacao') || 
-                                    cabecalho
-    
-    const sequencialTransacao = extractText(identificacaoTransacao, 'sequencialTransacao', ns) ||
-                                 extractText(identificacaoTransacao, 'sequencialTransacao')
-    const dataRegistro = extractText(identificacaoTransacao, 'dataRegistroTransacao', ns) ||
-                          extractText(identificacaoTransacao, 'dataRegistroTransacao')
-    const horaRegistro = extractText(identificacaoTransacao, 'horaRegistroTransacao', ns) ||
-                          extractText(identificacaoTransacao, 'horaRegistroTransacao')
+    // Identificação da transação
+    const identificacaoTransacao = getElementByTagNameIgnoreNS(cabecalho, 'identificacaoTransacao') || cabecalho
+    const sequencialTransacao = extractTextIgnoreNS(identificacaoTransacao, 'sequencialTransacao')
+    const dataRegistro = extractTextIgnoreNS(identificacaoTransacao, 'dataRegistroTransacao')
+    const horaRegistro = extractTextIgnoreNS(identificacaoTransacao, 'horaRegistroTransacao')
     
     // Origem (prestador)
-    const origem = cabecalho.querySelector('origem') || cabecalho.querySelector('*|origem') || cabecalho
-    const identificacaoPrestador = origem.querySelector('identificacaoPrestador') || 
-                                    origem.querySelector('*|identificacaoPrestador') || 
-                                    origem
-    const codigoPrestador = extractText(identificacaoPrestador, 'codigoPrestadorNaOperadora', ns) ||
-                             extractText(identificacaoPrestador, 'codigoPrestadorNaOperadora')
+    const origem = getElementByTagNameIgnoreNS(cabecalho, 'origem') || cabecalho
+    const identificacaoPrestador = getElementByTagNameIgnoreNS(origem, 'identificacaoPrestador') || origem
+    const codigoPrestador = extractTextIgnoreNS(identificacaoPrestador, 'codigoPrestadorNaOperadora')
     
-    // Destino (operadora - registroANS)
-    const destino = cabecalho.querySelector('destino') || cabecalho.querySelector('*|destino') || cabecalho
-    const registroANS = extractText(destino, 'registroANS', ns) || extractText(destino, 'registroANS')
+    // Destino (operadora)
+    const destino = getElementByTagNameIgnoreNS(cabecalho, 'destino') || cabecalho
+    const registroANS = extractTextIgnoreNS(destino, 'registroANS')
 
-    // Busca a guia de recurso
-    const prestadorParaOperadora = xmlDoc.querySelector('prestadorParaOperadora') || 
-                                    xmlDoc.querySelector('*|prestadorParaOperadora') || 
-                                    xmlDoc
-    const recursoGlosa = prestadorParaOperadora.querySelector('recursoGlosa') || 
-                          prestadorParaOperadora.querySelector('*|recursoGlosa') || 
-                          prestadorParaOperadora
-    const guiaRecursoGlosa = recursoGlosa.querySelector('guiaRecursoGlosa') || 
-                              recursoGlosa.querySelector('*|guiaRecursoGlosa') || 
-                              recursoGlosa
+    // Busca prestadorParaOperadora e recursoGlosa
+    const prestadorParaOperadora = getElementByTagNameIgnoreNS(xmlDoc, 'prestadorParaOperadora') || xmlDoc
+    const recursoGlosa = getElementByTagNameIgnoreNS(prestadorParaOperadora, 'recursoGlosa') || prestadorParaOperadora
+    const guiaRecursoGlosa = getElementByTagNameIgnoreNS(recursoGlosa, 'guiaRecursoGlosa') || recursoGlosa
 
     // Extrai dados da guia de recurso
-    const numeroGuiaRecGlosaPrestador = extractText(guiaRecursoGlosa, 'numeroGuiaRecGlosaPrestador', ns) ||
-                                         extractText(guiaRecursoGlosa, 'numeroGuiaRecGlosaPrestador')
-    const nomeOperadora = extractText(guiaRecursoGlosa, 'nomeOperadora', ns) ||
-                           extractText(guiaRecursoGlosa, 'nomeOperadora')
-    const objetoRecurso = extractText(guiaRecursoGlosa, 'objetoRecurso', ns) ||
-                           extractText(guiaRecursoGlosa, 'objetoRecurso')
-    const numeroLote = extractText(guiaRecursoGlosa, 'numeroLote', ns) ||
-                        extractText(guiaRecursoGlosa, 'numeroLote')
-    const numeroProtocolo = extractText(guiaRecursoGlosa, 'numeroProtocolo', ns) ||
-                             extractText(guiaRecursoGlosa, 'numeroProtocolo')
-    const valorTotalRecursado = parseFloat((extractText(guiaRecursoGlosa, 'valorTotalRecursado', ns) ||
-                                             extractText(guiaRecursoGlosa, 'valorTotalRecursado') || '0').replace(',', '.'))
-    const dataRecurso = extractText(guiaRecursoGlosa, 'dataRecurso', ns) ||
-                         extractText(guiaRecursoGlosa, 'dataRecurso')
+    const numeroGuiaRecGlosaPrestador = extractTextIgnoreNS(guiaRecursoGlosa, 'numeroGuiaRecGlosaPrestador')
+    const nomeOperadora = extractTextIgnoreNS(guiaRecursoGlosa, 'nomeOperadora')
+    const objetoRecurso = extractTextIgnoreNS(guiaRecursoGlosa, 'objetoRecurso')
+    const numeroLote = extractTextIgnoreNS(guiaRecursoGlosa, 'numeroLote')
+    const numeroProtocolo = extractTextIgnoreNS(guiaRecursoGlosa, 'numeroProtocolo')
+    
+    // Valor total (substitui vírgula por ponto se necessário)
+    let valorTotalRecursadoStr = extractTextIgnoreNS(guiaRecursoGlosa, 'valorTotalRecursado')
+    valorTotalRecursadoStr = valorTotalRecursadoStr.replace(',', '.')
+    const valorTotalRecursado = parseFloat(valorTotalRecursadoStr) || 0
+    
+    const dataRecurso = extractTextIgnoreNS(guiaRecursoGlosa, 'dataRecurso')
     
     // Dados contratados
-    const dadosContratado = guiaRecursoGlosa.querySelector('dadosContratado') || 
-                             guiaRecursoGlosa.querySelector('*|dadosContratado') || 
-                             guiaRecursoGlosa
-    const codigoPrestadorNaOperadora = extractText(dadosContratado, 'codigoPrestadorNaOperadora', ns) ||
-                                         extractText(dadosContratado, 'codigoPrestadorNaOperadora')
+    const dadosContratado = getElementByTagNameIgnoreNS(guiaRecursoGlosa, 'dadosContratado') || guiaRecursoGlosa
+    const codigoPrestadorNaOperadora = extractTextIgnoreNS(dadosContratado, 'codigoPrestadorNaOperadora')
 
     // Processa os recursos (opcaoRecurso -> recursoGuia -> itensGuia)
-    const opcaoRecurso = guiaRecursoGlosa.querySelector('opcaoRecurso') || 
-                          guiaRecursoGlosa.querySelector('*|opcaoRecurso') || 
-                          guiaRecursoGlosa
+    const opcaoRecurso = getElementByTagNameIgnoreNS(guiaRecursoGlosa, 'opcaoRecurso') || guiaRecursoGlosa
     
     const recursos = []
-    const recursoGuias = opcaoRecurso.querySelectorAll('recursoGuia') || 
-                          opcaoRecurso.querySelectorAll('*|recursoGuia')
+    const recursoGuias = getElementsByTagNameIgnoreNS(opcaoRecurso, 'recursoGuia')
     
-    recursoGuias.forEach((recursoGuia) => {
-      const numeroGuiaOrigem = extractText(recursoGuia, 'numeroGuiaOrigem', ns) ||
-                                 extractText(recursoGuia, 'numeroGuiaOrigem')
-      const numeroGuiaOperadora = extractText(recursoGuia, 'numeroGuiaOperadora', ns) ||
-                                    extractText(recursoGuia, 'numeroGuiaOperadora')
-      const senha = extractText(recursoGuia, 'senha', ns) || extractText(recursoGuia, 'senha')
+    for (const recursoGuia of recursoGuias) {
+      const numeroGuiaOrigem = extractTextIgnoreNS(recursoGuia, 'numeroGuiaOrigem')
+      const numeroGuiaOperadora = extractTextIgnoreNS(recursoGuia, 'numeroGuiaOperadora')
+      const senha = extractTextIgnoreNS(recursoGuia, 'senha')
       
-      const opcaoRecursoGuia = recursoGuia.querySelector('opcaoRecursoGuia') || 
-                                 recursoGuia.querySelector('*|opcaoRecursoGuia') || 
-                                 recursoGuia
+      const opcaoRecursoGuia = getElementByTagNameIgnoreNS(recursoGuia, 'opcaoRecursoGuia') || recursoGuia
       
-      const itensGuia = opcaoRecursoGuia.querySelectorAll('itensGuia') || 
-                         opcaoRecursoGuia.querySelectorAll('*|itensGuia')
+      const itensGuia = getElementsByTagNameIgnoreNS(opcaoRecursoGuia, 'itensGuia')
       
-      itensGuia.forEach((item) => {
-        const sequencialItem = extractText(item, 'sequencialItem', ns) || extractText(item, 'sequencialItem')
-        const dataInicio = extractText(item, 'dataInicio', ns) || extractText(item, 'dataInicio')
-        const codGlosaItem = extractText(item, 'codGlosaItem', ns) || extractText(item, 'codGlosaItem')
-        const valorRecursado = parseFloat((extractText(item, 'valorRecursado', ns) || 
-                                            extractText(item, 'valorRecursado') || '0').replace(',', '.'))
-        const justificativaItem = extractText(item, 'justificativaItem', ns) || 
-                                    extractText(item, 'justificativaItem')
+      for (const item of itensGuia) {
+        const sequencialItem = extractTextIgnoreNS(item, 'sequencialItem')
+        const dataInicio = extractTextIgnoreNS(item, 'dataInicio')
+        const codGlosaItem = extractTextIgnoreNS(item, 'codGlosaItem')
         
-        const procRecurso = item.querySelector('procRecurso') || item.querySelector('*|procRecurso')
-        const codigoTabela = extractText(procRecurso, 'codigoTabela', ns) || extractText(procRecurso, 'codigoTabela')
-        const codigoProcedimento = extractText(procRecurso, 'codigoProcedimento', ns) || 
-                                    extractText(procRecurso, 'codigoProcedimento')
-        const descricaoProcedimento = extractText(procRecurso, 'descricaoProcedimento', ns) || 
-                                        extractText(procRecurso, 'descricaoProcedimento')
+        let valorRecursadoStr = extractTextIgnoreNS(item, 'valorRecursado')
+        valorRecursadoStr = valorRecursadoStr.replace(',', '.')
+        const valorRecursado = parseFloat(valorRecursadoStr) || 0
+        
+        const justificativaItem = extractTextIgnoreNS(item, 'justificativaItem')
+        
+        const procRecurso = getElementByTagNameIgnoreNS(item, 'procRecurso')
+        const codigoTabela = extractTextIgnoreNS(procRecurso, 'codigoTabela')
+        const codigoProcedimento = extractTextIgnoreNS(procRecurso, 'codigoProcedimento')
+        const descricaoProcedimento = extractTextIgnoreNS(procRecurso, 'descricaoProcedimento')
         
         recursos.push({
           sequencialItem,
@@ -192,10 +185,10 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
           numeroGuiaOperadora,
           senha
         })
-      })
-    })
+      }
+    }
 
-    return {
+    const result = {
       codigoPrestador,
       registroANS,
       dataRegistro,
@@ -213,6 +206,9 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
       totalRecursos: recursos.length,
       xmlOriginal: xmlText
     }
+
+    console.log('✅ XML parseado com sucesso:', result)
+    return result
   }
 
   const handleFileSelect = async (e) => {
@@ -812,7 +808,6 @@ export default function Recursos() {
                 </form>
               </div>
             )}
-
 
             <BatchRecursoModule
               glosas={glosasDisponiveis}
