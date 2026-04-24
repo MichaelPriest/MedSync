@@ -571,14 +571,25 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
       </div>
 
       {showPreview && preview && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden mx-4">
-            <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-purple-50 to-pink-50">
-              <div><h3 className="font-bold text-gray-900">Confirmar Importação de Recursos</h3><p className="text-sm text-gray-600">Protocolo: {preview.numeroProtocolo}</p></div>
-              <button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-white/50 rounded"><X className="w-5 h-5" /></button>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header - Fixo no topo */}
+            <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-purple-50 to-pink-50 shrink-0">
+              <div>
+                <h3 className="font-bold text-gray-900">Confirmar Importação de Recursos</h3>
+                <p className="text-sm text-gray-600">Protocolo: {preview.numeroProtocolo}</p>
+              </div>
+              <button 
+                onClick={() => setShowPreview(false)} 
+                className="p-1.5 hover:bg-white/50 rounded transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
-            <div className="p-4 overflow-y-auto max-h-[calc(90vh-120px)]">
-              <div className="grid grid-cols-3 gap-3 mb-4">
+      
+            {/* Conteúdo - Scrollável */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              <div className="grid grid-cols-3 gap-3">
                 <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                   <p className="text-xs text-gray-500">Guias Encontradas</p>
                   <p className="text-xl font-bold text-green-600">{validacao.guiasEncontradas.length}</p>
@@ -597,7 +608,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
               </div>
               
               {validacao.guiasNaoEncontradas.length > 0 && (
-                <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
                   <p className="text-sm font-medium text-yellow-800 flex items-center gap-2">
                     <AlertCircle className="w-4 h-4" />
                     Atenção: {validacao.guiasNaoEncontradas.length} guia(s) não foram encontradas no sistema
@@ -606,66 +617,158 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
                 </div>
               )}
               
-              <div className="bg-gray-50 rounded-lg p-3 mb-4"><h4 className="font-medium text-sm mb-2 flex items-center gap-2"><FileCode className="w-4 h-4 text-purple-600" />Dados da Transação</h4>
-                <div className="grid grid-cols-3 gap-3 text-sm">
-                  <div><span className="text-gray-500">Cód. Prestador:</span> <span className="font-medium">{preview.codigoPrestador}</span></div>
-                  <div><span className="text-gray-500">Registro ANS:</span> <span className="font-medium">{preview.registroANS}</span></div>
-                  <div><span className="text-gray-500">Sequencial:</span> <span className="font-medium">{preview.sequencialTransacao}</span></div>
-                  <div><span className="text-gray-500">Data Registro:</span> <span className="font-medium">{preview.dataRegistro}</span></div>
-                  <div><span className="text-gray-500">Hora Registro:</span> <span className="font-medium">{preview.horaRegistro}</span></div>
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h4 className="font-medium text-sm mb-2 flex items-center gap-2">
+                  <FileCode className="w-4 h-4 text-purple-600" />
+                  Dados da Transação
+                </h4>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                  <div>
+                    <span className="text-gray-500">Cód. Prestador:</span>
+                    <span className="font-medium ml-1">{preview.codigoPrestador}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Registro ANS:</span>
+                    <span className="font-medium ml-1">{preview.registroANS}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Sequencial:</span>
+                    <span className="font-medium ml-1">{preview.sequencialTransacao}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Data Registro:</span>
+                    <span className="font-medium ml-1">{preview.dataRegistro}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Hora Registro:</span>
+                    <span className="font-medium ml-1">{preview.horaRegistro}</span>
+                  </div>
                 </div>
               </div>
-              <div className="bg-blue-50 rounded-lg p-3 mb-4"><h4 className="font-medium text-sm mb-2 flex items-center gap-2"><Receipt className="w-4 h-4 text-blue-600" />Guia de Recurso</h4>
-                <div className="grid grid-cols-3 gap-3 text-sm">
-                  <div><span className="text-gray-500">Operadora:</span> <span className="font-medium">{preview.nomeOperadora}</span></div>
-                  <div><span className="text-gray-500">Nº Guia Prestador:</span> <span className="font-medium">{preview.numeroGuiaRecGlosaPrestador}</span></div>
-                  <div><span className="text-gray-500">Nº Lote:</span> <span className="font-medium">{preview.numeroLote}</span></div>
-                  <div><span className="text-gray-500">Protocolo:</span> <span className="font-medium">{preview.numeroProtocolo}</span></div>
-                  <div><span className="text-gray-500">Data Recurso:</span> <span className="font-medium">{preview.dataRecurso}</span></div>
-                  <div><span className="text-gray-500">Valor Total:</span> <span className="font-bold text-purple-600">R$ {preview.valorTotalRecursado.toFixed(2)}</span></div>
+              
+              <div className="bg-blue-50 rounded-lg p-3">
+                <h4 className="font-medium text-sm mb-2 flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-blue-600" />
+                  Guia de Recurso
+                </h4>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                  <div>
+                    <span className="text-gray-500">Operadora:</span>
+                    <span className="font-medium ml-1">{preview.nomeOperadora}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Nº Guia Prestador:</span>
+                    <span className="font-medium ml-1">{preview.numeroGuiaRecGlosaPrestador}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Nº Lote:</span>
+                    <span className="font-medium ml-1">{preview.numeroLote}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Protocolo:</span>
+                    <span className="font-medium ml-1">{preview.numeroProtocolo}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Data Recurso:</span>
+                    <span className="font-medium ml-1">{preview.dataRecurso}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Valor Total:</span>
+                    <span className="font-bold text-purple-600 ml-1">R$ {preview.valorTotalRecursado.toFixed(2)}</span>
+                  </div>
                 </div>
               </div>
-              <h4 className="font-medium text-sm mb-2 flex items-center gap-2"><FileText className="w-4 h-4 text-purple-600" />Itens do Recurso ({preview.totalRecursos})</h4>
-              <div className="space-y-3">
-                {preview.recursos.map((recurso, idx) => {
-                  const validacaoItem = validarGuia(recurso)
-                  return (
-                    <div key={idx} className={`border rounded-lg p-4 ${validacaoItem.guiaEncontrada ? 'bg-green-50/30 border-green-200' : 'bg-yellow-50/30 border-yellow-200'}`}>
-                      <div className="flex items-center gap-2 mb-3">
-                        {validacaoItem.guiaEncontrada ? (
-                          <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs flex items-center gap-1">
-                            <Check className="w-3 h-3" /> Guia encontrada (será marcada)
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs flex items-center gap-1">
-                            <AlertCircle className="w-3 h-3" /> Guia não encontrada
-                          </span>
-                        )}
-                        {validacaoItem.glosaAssociada && (
-                          <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs flex items-center gap-1">
-                            <Check className="w-3 h-3" /> Glosa existente (será marcada)
-                          </span>
-                        )}
+              
+              <div>
+                <h4 className="font-medium text-sm mb-2 flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-purple-600" />
+                  Itens do Recurso ({preview.totalRecursos})
+                </h4>
+                <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                  {preview.recursos.map((recurso, idx) => {
+                    const validacaoItem = validarGuia(recurso)
+                    return (
+                      <div key={idx} className={`border rounded-lg p-4 ${validacaoItem.guiaEncontrada ? 'bg-green-50/30 border-green-200' : 'bg-yellow-50/30 border-yellow-200'}`}>
+                        <div className="flex flex-wrap items-center gap-2 mb-3">
+                          {validacaoItem.guiaEncontrada ? (
+                            <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs flex items-center gap-1">
+                              <Check className="w-3 h-3" /> Guia encontrada (será marcada)
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs flex items-center gap-1">
+                              <AlertCircle className="w-3 h-3" /> Guia não encontrada
+                            </span>
+                          )}
+                          {validacaoItem.glosaAssociada && (
+                            <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs flex items-center gap-1">
+                              <Check className="w-3 h-3" /> Glosa existente (será marcada)
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3 text-xs bg-white p-2 rounded">
+                          <div>
+                            <span className="text-gray-500">Guia Origem:</span>
+                            <span className="font-medium ml-1">{recurso.numeroGuiaOrigem}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-500">Guia Operadora:</span>
+                            <span className="font-medium ml-1">{recurso.numeroGuiaOperadora}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-500">Senha:</span>
+                            <span className="font-medium ml-1">{recurso.senha}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-500">Sequencial:</span>
+                            <span className="font-medium ml-1">{recurso.sequencialItem}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-500">Data Início:</span>
+                            <span className="font-medium ml-1">{recurso.dataInicio}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-500">Cód. Glosa:</span>
+                            <span className="font-medium text-red-600 ml-1">{recurso.codGlosaItem}</span>
+                          </div>
+                        </div>
+                        <div className="bg-white rounded p-3 mb-3">
+                          <p className="text-sm font-medium mb-1">{recurso.descricaoProcedimento}</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                            <div>
+                              <span className="text-gray-500">Código Tabela:</span> {recurso.codigoTabela}
+                            </div>
+                            <div>
+                              <span className="text-gray-500">Código Procedimento:</span> {recurso.codigoProcedimento}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="bg-gray-50 rounded p-3 mb-2">
+                          <p className="text-xs text-gray-500 mb-1">Justificativa:</p>
+                          <p className="text-sm line-clamp-2">{recurso.justificativaItem}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-purple-600">Valor Recursado: R$ {recurso.valorRecursado.toFixed(2)}</p>
+                        </div>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 mb-3 text-xs bg-white p-2 rounded">
-                        <div><span className="text-gray-500">Guia Origem:</span> <span className="font-medium">{recurso.numeroGuiaOrigem}</span></div>
-                        <div><span className="text-gray-500">Guia Operadora:</span> <span className="font-medium">{recurso.numeroGuiaOperadora}</span></div>
-                        <div><span className="text-gray-500">Senha:</span> <span className="font-medium">{recurso.senha}</span></div>
-                        <div><span className="text-gray-500">Sequencial:</span> <span className="font-medium">{recurso.sequencialItem}</span></div>
-                        <div><span className="text-gray-500">Data Início:</span> <span className="font-medium">{recurso.dataInicio}</span></div>
-                        <div><span className="text-gray-500">Cód. Glosa:</span> <span className="font-medium text-red-600">{recurso.codGlosaItem}</span></div>
-                      </div>
-                      <div className="bg-white rounded p-3 mb-3"><p className="text-sm font-medium mb-1">{recurso.descricaoProcedimento}</p><div className="grid grid-cols-2 gap-2 text-xs"><div><span className="text-gray-500">Código Tabela:</span> {recurso.codigoTabela}</div><div><span className="text-gray-500">Código Procedimento:</span> {recurso.codigoProcedimento}</div></div></div>
-                      <div className="bg-gray-50 rounded p-3 mb-2"><p className="text-xs text-gray-500 mb-1">Justificativa:</p><p className="text-sm line-clamp-2">{recurso.justificativaItem}</p></div>
-                      <div className="text-right"><p className="font-bold text-purple-600">Valor Recursado: R$ {recurso.valorRecursado.toFixed(2)}</p></div>
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
               </div>
             </div>
-            <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
-              <button onClick={() => setShowPreview(false)} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">Cancelar</button>
-              <button onClick={handleConfirmarImportacao} disabled={processing} className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-2 text-sm">
+      
+            {/* Footer com botões - Fixo no bottom */}
+            <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 shrink-0">
+              <button 
+                onClick={() => setShowPreview(false)} 
+                className="px-4 py-2 border rounded-lg hover:bg-white text-sm transition-colors"
+              >
+                Cancelar
+              </button>
+              <button 
+                onClick={handleConfirmarImportacao} 
+                disabled={processing} 
+                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-2 text-sm transition-colors"
+              >
                 {processing ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                 {processing ? 'Importando...' : 'Confirmar Importação'}
               </button>
