@@ -1,0 +1,2 @@
+import HospitalarModuloBase from '../../../components/hospitalar/HospitalarModuloBase'
+export default function ExamesLaboratorio() { return <HospitalarModuloBase etapa="atendimento" titulo="Laboratório / Exames" descricao="Ciclo completo de solicitação, processamento e entrega de resultados." comandos={['tasy.exame.solicitar()','tasy.exame.processar()','tasy.exame.validar_resultado()','tasy.exame.entregar()','tasy.laboratorio.controlar_fluxo()']} /> }

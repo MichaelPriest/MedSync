@@ -1,16 +1,28 @@
 import { NavLink } from 'react-router-dom'
-import { UserRound, Stethoscope, Building2, Receipt, Layers, FileSpreadsheet, Wallet, CheckCheck, Cpu } from 'lucide-react'
+import { UserRound, Stethoscope, Building2, Receipt, Layers, FileSpreadsheet, Wallet, CheckCheck, Cpu, Boxes, FileHeart, BedDouble, CalendarDays, FlaskConical, Pill, AlertOctagon, Activity, Link2, ShieldCheck, Cross } from 'lucide-react'
 
 const itens = [
+  { to: '/hospitalar/hub', label: 'Hub Hospitalar', icon: Boxes },
   { to: '/hospitalar/comandos', label: 'Kernel Tasy/MV', icon: Cpu },
   { to: '/hospitalar/pacientes', label: 'Pacientes', icon: UserRound },
   { to: '/hospitalar/cadastro', label: 'Cadastro', icon: Building2 },
   { to: '/hospitalar/atendimento', label: 'Atendimento', icon: Stethoscope },
+  { to: '/hospitalar/prontuario', label: 'Prontuário', icon: FileHeart },
+  { to: '/hospitalar/assistencial', label: 'Assistencial', icon: Activity },
+  { to: '/hospitalar/leitos', label: 'Leitos', icon: BedDouble },
+  { to: '/hospitalar/agenda', label: 'Agenda', icon: CalendarDays },
+  { to: '/hospitalar/exames', label: 'Exames', icon: FlaskConical },
+  { to: '/hospitalar/farmacia', label: 'Farmácia', icon: Pill },
   { to: '/hospitalar/faturamento', label: 'Faturamento TISS', icon: Receipt },
   { to: '/hospitalar/lotes', label: 'Lotes', icon: Layers },
   { to: '/hospitalar/relacao-contas', label: 'Relação Contas', icon: FileSpreadsheet },
+  { to: '/hospitalar/glosas', label: 'Glosas', icon: AlertOctagon },
   { to: '/hospitalar/baixa', label: 'Baixa', icon: CheckCheck },
-  { to: '/hospitalar/financeiro', label: 'Financeiro', icon: Wallet }
+  { to: '/hospitalar/financeiro', label: 'Financeiro', icon: Wallet },
+  { to: '/hospitalar/bi', label: 'BI/Analytics', icon: Activity },
+  { to: '/hospitalar/integracoes', label: 'Integrações', icon: Link2 },
+  { to: '/hospitalar/seguranca', label: 'Segurança', icon: ShieldCheck },
+  { to: '/hospitalar/cirurgia-telemedicina', label: 'Cirurgia/Telemed', icon: Cross }
 ]
 
 export default function HospitalarSidebar() {

@@ -1,0 +1,2 @@
+import HospitalarModuloBase from '../../../components/hospitalar/HospitalarModuloBase'
+export default function AssistencialClinico() { return <HospitalarModuloBase etapa="atendimento" titulo="Assistencial Clínico" descricao="Prescrição, enfermagem, protocolos e alertas de segurança do paciente." comandos={['tasy.prescricao.criar()','tasy.prescricao.validar()','tasy.prescricao.aprazar()','tasy.enfermagem.checar_medicacao()','tasy.protocolo.clinico.executar()','tasy.alerta.clinico.gerar()']} /> }

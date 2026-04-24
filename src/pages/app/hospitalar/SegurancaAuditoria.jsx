@@ -1,0 +1,2 @@
+import HospitalarModuloBase from '../../../components/hospitalar/HospitalarModuloBase'
+export default function SegurancaAuditoria() { return <HospitalarModuloBase etapa="financeiro" titulo="Segurança, Permissões e Auditoria" descricao="Controle de usuários, permissões e rastreabilidade completa das ações." comandos={['tasy.usuario.criar()','tasy.usuario.permissao()','tasy.usuario.auditoria()','tasy.log.rastrear_acoes()']} /> }

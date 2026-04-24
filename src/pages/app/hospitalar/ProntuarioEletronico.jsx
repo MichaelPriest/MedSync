@@ -1,0 +1,2 @@
+import HospitalarModuloBase from '../../../components/hospitalar/HospitalarModuloBase'
+export default function ProntuarioEletronico() { return <HospitalarModuloBase etapa="atendimento" titulo="Prontuário Eletrônico (PEP)" descricao="Histórico clínico, alergias, evoluções, anexos e rastreabilidade assistencial." comandos={['tasy.prontuario.visualizar()','tasy.prontuario.registrar_evolucao()','tasy.prontuario.anexar_documento()','tasy.alergia.registrar()','tasy.diagnostico.registrar()']} /> }

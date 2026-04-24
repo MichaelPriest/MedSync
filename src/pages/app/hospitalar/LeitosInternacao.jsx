@@ -1,0 +1,2 @@
+import HospitalarModuloBase from '../../../components/hospitalar/HospitalarModuloBase'
+export default function LeitosInternacao() { return <HospitalarModuloBase etapa="atendimento" titulo="Gestão de Leitos e Internação" descricao="Disponibilidade, ocupação, transferência e giro em tempo real." comandos={['tasy.leito.consultar_disponibilidade()','tasy.leito.ocupar()','tasy.leito.transferir()','tasy.leito.liberar()','tasy.internacao.gerenciar()']} /> }

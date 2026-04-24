@@ -1,0 +1,2 @@
+import HospitalarModuloBase from '../../../components/hospitalar/HospitalarModuloBase'
+export default function FarmaciaSuprimentos() { return <HospitalarModuloBase etapa="atendimento" titulo="Farmácia / Materiais / Suprimentos" descricao="Dispensação, rastreio de lote, estoque e cadeia de suprimentos." comandos={['tasy.farmacia.dispensar()','tasy.farmacia.controlar_estoque()','tasy.farmacia.rastrear_lote()','tasy.estoque.entrada()','tasy.estoque.saida()','tasy.compra.solicitar()']} /> }

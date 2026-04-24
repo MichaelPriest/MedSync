@@ -1,0 +1,2 @@
+import HospitalarModuloBase from '../../../components/hospitalar/HospitalarModuloBase'
+export default function BIAnalytics() { return <HospitalarModuloBase etapa="financeiro" titulo="BI / Relatórios / Analytics" descricao="KPIs em tempo real, dashboards gerenciais e previsão de cenários." comandos={['tasy.relatorio.gerar()','tasy.indicador.kpi()','tasy.dashboard.visualizar()','tasy.analytics.prever_cenarios()']} /> }

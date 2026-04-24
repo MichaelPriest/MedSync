@@ -1,0 +1,2 @@
+import HospitalarModuloBase from '../../../components/hospitalar/HospitalarModuloBase'
+export default function CentroCirurgicoTelemedicina() { return <HospitalarModuloBase etapa="atendimento" titulo="Centro Cirúrgico e Telemedicina" descricao="Planejamento cirúrgico e assistência remota com monitoramento." comandos={['tasy.cirurgia.agendar()','tasy.cirurgia.planejar()','tasy.cirurgia.registrar()','tasy.cirurgia.controlar_sala()','tasy.telemedicina.iniciar_consulta()','tasy.telemedicina.monitorar_paciente()']} /> }

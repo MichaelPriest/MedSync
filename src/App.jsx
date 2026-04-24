@@ -68,6 +68,18 @@ import LotesTiss from './pages/app/LotesTiss'
 import Financeiro from './pages/app/Financeiro'
 import RelacaoContas from './pages/app/RelacaoContas'
 import HospitalarComandos from './pages/app/HospitalarComandos'
+import HospitalarHub from './pages/app/hospitalar/HospitalarHub'
+import ProntuarioEletronico from './pages/app/hospitalar/ProntuarioEletronico'
+import AssistencialClinico from './pages/app/hospitalar/AssistencialClinico'
+import LeitosInternacao from './pages/app/hospitalar/LeitosInternacao'
+import AgendaAmbulatorial from './pages/app/hospitalar/AgendaAmbulatorial'
+import ExamesLaboratorio from './pages/app/hospitalar/ExamesLaboratorio'
+import FarmaciaSuprimentos from './pages/app/hospitalar/FarmaciaSuprimentos'
+import GlosasRecursos from './pages/app/hospitalar/GlosasRecursos'
+import IntegracoesInterop from './pages/app/hospitalar/IntegracoesInterop'
+import SegurancaAuditoria from './pages/app/hospitalar/SegurancaAuditoria'
+import BIAnalytics from './pages/app/hospitalar/BIAnalytics'
+import CentroCirurgicoTelemedicina from './pages/app/hospitalar/CentroCirurgicoTelemedicina'
 
 // Página de Teste
 import TesteSaaS from './pages/TesteSaaS'
@@ -338,16 +350,28 @@ const AppRoutes = () => {
       </Route>
 
       <Route element={<HospitalarLayout />}>
-        <Route path="/hospitalar" element={<Navigate to="/hospitalar/pacientes" replace />} />
+        <Route path="/hospitalar" element={<Navigate to="/hospitalar/hub" replace />} />
+        <Route path="/hospitalar/hub" element={<ProtectedRoute><HospitalarHub /></ProtectedRoute>} />
         <Route path="/hospitalar/comandos" element={<ProtectedRoute><HospitalarComandos /></ProtectedRoute>} />
         <Route path="/hospitalar/pacientes" element={<ProtectedRoute><Pacientes /></ProtectedRoute>} />
         <Route path="/hospitalar/cadastro" element={<ProtectedRoute><CadastroHospitalar /></ProtectedRoute>} />
         <Route path="/hospitalar/atendimento" element={<ProtectedRoute><Atendimento /></ProtectedRoute>} />
+        <Route path="/hospitalar/prontuario" element={<ProtectedRoute><ProntuarioEletronico /></ProtectedRoute>} />
+        <Route path="/hospitalar/assistencial" element={<ProtectedRoute><AssistencialClinico /></ProtectedRoute>} />
+        <Route path="/hospitalar/leitos" element={<ProtectedRoute><LeitosInternacao /></ProtectedRoute>} />
+        <Route path="/hospitalar/agenda" element={<ProtectedRoute><AgendaAmbulatorial /></ProtectedRoute>} />
+        <Route path="/hospitalar/exames" element={<ProtectedRoute><ExamesLaboratorio /></ProtectedRoute>} />
+        <Route path="/hospitalar/farmacia" element={<ProtectedRoute><FarmaciaSuprimentos /></ProtectedRoute>} />
         <Route path="/hospitalar/faturamento" element={<ProtectedRoute><FaturamentoTiss /></ProtectedRoute>} />
         <Route path="/hospitalar/lotes" element={<ProtectedRoute><LotesTiss /></ProtectedRoute>} />
         <Route path="/hospitalar/relacao-contas" element={<ProtectedRoute><RelacaoContas /></ProtectedRoute>} />
+        <Route path="/hospitalar/glosas" element={<ProtectedRoute><GlosasRecursos /></ProtectedRoute>} />
         <Route path="/hospitalar/baixa" element={<ProtectedRoute><BaixaContas /></ProtectedRoute>} />
         <Route path="/hospitalar/financeiro" element={<ProtectedRoute><Financeiro /></ProtectedRoute>} />
+        <Route path="/hospitalar/bi" element={<ProtectedRoute><BIAnalytics /></ProtectedRoute>} />
+        <Route path="/hospitalar/integracoes" element={<ProtectedRoute><IntegracoesInterop /></ProtectedRoute>} />
+        <Route path="/hospitalar/seguranca" element={<ProtectedRoute><SegurancaAuditoria /></ProtectedRoute>} />
+        <Route path="/hospitalar/cirurgia-telemedicina" element={<ProtectedRoute><CentroCirurgicoTelemedicina /></ProtectedRoute>} />
       </Route>
 
       {/* Rota de Teste */}

@@ -1,0 +1,2 @@
+import HospitalarModuloBase from '../../../components/hospitalar/HospitalarModuloBase'
+export default function AgendaAmbulatorial() { return <HospitalarModuloBase etapa="cadastro" titulo="Agenda / Ambulatorial" descricao="Criação de agendas, confirmação e check-in de consultas." comandos={['tasy.agenda.criar()','tasy.agenda.remarcar()','tasy.agenda.cancelar()','tasy.consulta.agendar()','tasy.consulta.confirmar()','tasy.consulta.checkin()']} /> }
