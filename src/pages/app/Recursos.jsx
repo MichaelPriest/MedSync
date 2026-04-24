@@ -6,7 +6,7 @@ import {
   Save, FileText, DollarSign, Calendar, Upload, FileUp, 
   ArrowLeft, Check, Loader, AlertCircle, X, Eye, ChevronDown,
   ChevronRight, Building2, CreditCard, Hash, FileCode, User,
-  Clock, Package, Receipt, Plus, RefreshCw, Trash2
+  Clock, Package, Receipt, Plus, RefreshCw, Trash2, Link as LinkIcon
 } from 'lucide-react'
 import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
 
@@ -58,6 +58,105 @@ const extractTextIgnoreNS = (element, tagName) => {
 }
 
 // =============================================
+// COMPONENTE: DetalhesGuiaAssociada
+// =============================================
+const DetalhesGuiaAssociada = ({ glosa, onGuiaUtilizada }) => {
+  const [expanded, setExpanded] = useState(false)
+  const [guia, setGuia] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [utilizando, setUtilizando] = useState(false)
+
+  const carregarGuia = async () => {
+    if (guia) { setExpanded(!expanded); return }
+    setLoading(true)
+    try {
+      const { data } = await supabase.from('guias_tiss').select('*').eq('codigo_glosa', glosa.codigo_glosa).eq('conciliacao_id', glosa.conciliacao_id).maybeSingle()
+      setGuia(data); setExpanded(true)
+    } catch (error) { console.error('Erro ao carregar guia:', error) } finally { setLoading(false) }
+  }
+
+  const marcarGuiaComoUtilizada = async () => {
+    if (!guia || utilizando) return
+    
+    setUtilizando(true)
+    try {
+      const { error } = await supabase
+        .from('guias_tiss')
+        .update({ 
+          status_utilizacao: 'utilizada',
+          data_utilizacao: new Date().toISOString(),
+          recurso_utilizado: true
+        })
+        .eq('id', guia.id)
+      
+      if (error) throw error
+      
+      notify.success('Guia marcada como utilizada no recurso!')
+      onGuiaUtilizada?.(guia.id)
+      
+      // Atualiza local
+      setGuia({ ...guia, status_utilizacao: 'utilizada', recurso_utilizado: true })
+    } catch (error) {
+      console.error('Erro ao marcar guia:', error)
+      notify.error('Erro ao marcar guia como utilizada')
+    } finally {
+      setUtilizando(false)
+    }
+  }
+
+  return (
+    <div className="mt-2">
+      <button onClick={carregarGuia} className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1">
+        {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+        {loading ? 'Carregando...' : 'Ver dados da guia'}
+      </button>
+      {expanded && guia && (
+        <div className="mt-2 p-3 bg-blue-50/50 rounded-lg border border-blue-100 text-xs">
+          <div className="grid grid-cols-2 gap-2">
+            <div><span className="text-gray-500">Guia Prestador:</span> {guia.numero_guia_prestador || '-'}</div>
+            <div><span className="text-gray-500">Guia Operadora:</span> {guia.numero_guia_operadora || '-'}</div>
+            <div><span className="text-gray-500">Senha:</span> {guia.senha || '-'}</div>
+            <div><span className="text-gray-500">Carteira:</span> {guia.numero_carteira || '-'}</div>
+            <div><span className="text-gray-500">Data Início:</span> {guia.data_inicio_fat ? new Date(guia.data_inicio_fat).toLocaleDateString('pt-BR') : '-'}</div>
+            <div><span className="text-gray-500">Situação:</span> 
+              {guia.status_utilizacao === 'utilizada' ? (
+                <span className="ml-1 px-1.5 py-0.5 bg-green-100 text-green-700 rounded text-xs">✓ Utilizada</span>
+              ) : (
+                <span className="ml-1 px-1.5 py-0.5 bg-yellow-100 text-yellow-700 rounded text-xs">Disponível</span>
+              )}
+            </div>
+          </div>
+          {guia.procedimentos?.length > 0 && (
+            <details className="mt-2">
+              <summary className="text-blue-600 cursor-pointer">Procedimentos ({guia.procedimentos.length})</summary>
+              <div className="mt-2 space-y-1">
+                {guia.procedimentos.map((proc, i) => (
+                  <div key={i} className="bg-white p-2 rounded">
+                    <p className="font-medium">{proc.descricaoProcedimento}</p>
+                    <p className="text-gray-500">Cód: {proc.codigoProcedimento} | Qtd: {proc.qtdExecutada}</p>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+          {guia.status_utilizacao !== 'utilizada' && onGuiaUtilizada && (
+            <button
+              onClick={marcarGuiaComoUtilizada}
+              disabled={utilizando}
+              className="mt-2 w-full px-2 py-1 bg-green-100 text-green-700 rounded text-xs hover:bg-green-200 flex items-center justify-center gap-1"
+            >
+              <LinkIcon className="w-3 h-3" />
+              {utilizando ? 'Marcando...' : 'Marcar como utilizada no recurso'}
+            </button>
+          )}
+        </div>
+      )}
+      {expanded && !guia && !loading && <p className="text-xs text-gray-500 mt-1">Nenhuma guia associada encontrada</p>}
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE: UploadXMLRecurso - COM VALIDAÇÃO DE GUIAS
 // =============================================
 const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProcessado }) => {
@@ -73,7 +172,11 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
 
   const carregarGuiasExistentes = async () => {
     try {
-      const { data } = await supabase.from('guias_tiss').select('*').eq('conciliacao_id', conciliacaoId)
+      const { data } = await supabase
+        .from('guias_tiss')
+        .select('*')
+        .eq('conciliacao_id', conciliacaoId)
+        .eq('status_utilizacao', 'disponivel') // Apenas guias disponíveis
       setGuiasExistentes(data || [])
     } catch (error) { console.error('Erro ao carregar guias:', error) }
   }
@@ -86,6 +189,30 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
     )
     const glosaAssociada = glosas.find(g => g.codigo_glosa === recurso.codGlosaItem)
     return { guiaEncontrada, glosaAssociada, recurso }
+  }
+
+  // Função para dar baixa nas guias encontradas
+  const darBaixaNasGuias = async (guiasIds) => {
+    if (!guiasIds || guiasIds.length === 0) return
+    
+    try {
+      const { error } = await supabase
+        .from('guias_tiss')
+        .update({ 
+          status_utilizacao: 'utilizada',
+          data_utilizacao: new Date().toISOString(),
+          recurso_utilizado: true
+        })
+        .in('id', guiasIds)
+      
+      if (error) throw error
+      
+      console.log(`✅ ${guiasIds.length} guia(s) marcada(s) como utilizada(s)`)
+      return true
+    } catch (error) {
+      console.error('Erro ao dar baixa nas guias:', error)
+      return false
+    }
   }
 
   const parseXMLRecurso = (xmlText) => {
@@ -244,6 +371,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
     setProcessing(true)
     try {
       let recursosInseridos = 0, valorTotal = 0, glosasCriadas = 0, guiasVinculadas = 0
+      const guiasIdsParaBaixa = []
       
       for (const recurso of preview.recursos) {
         const validacao = validarGuia(recurso)
@@ -264,7 +392,12 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
           }
         }
         
-        if (validacao.guiaEncontrada) guiasVinculadas++
+        if (validacao.guiaEncontrada) {
+          guiasVinculadas++
+          if (validacao.guiaEncontrada.id) {
+            guiasIdsParaBaixa.push(validacao.guiaEncontrada.id)
+          }
+        }
         
         const recursoData = {
           tenant_id: tenantId, conciliacao_id: conciliacaoId, glosa_id: glosaEncontrada?.id || null,
@@ -295,11 +428,16 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
         valorTotal += recurso.valorRecursado; recursosInseridos++
       }
       
+      // Dar baixa nas guias encontradas
+      if (guiasIdsParaBaixa.length > 0) {
+        await darBaixaNasGuias(guiasIdsParaBaixa)
+      }
+      
       try { await supabase.from('conciliacoes').update({ valor_recurso: (conciliacao?.valor_recurso || 0) + valorTotal }).eq('id', conciliacaoId) } catch (updateError) {}
       
       let mensagem = `${recursosInseridos} recurso(s) importado(s)!`
       if (glosasCriadas > 0) mensagem += `\n${glosasCriadas} glosa(s) criada(s).`
-      if (guiasVinculadas > 0) mensagem += `\n${guiasVinculadas} guia(s) vinculada(s).`
+      if (guiasVinculadas > 0) mensagem += `\n${guiasVinculadas} guia(s) vinculada(s) e marcada(s) como utilizadas.`
       mensagem += `\nTotal: R$ ${valorTotal.toFixed(2)}`
       
       notify.success(mensagem)
@@ -319,10 +457,14 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
           <div className="p-2 bg-purple-100 rounded-lg"><FileUp className="w-5 h-5 text-purple-600" /></div>
           <div><h3 className="font-medium text-gray-900">Importar XML de Recurso</h3><p className="text-xs text-gray-600">Upload do arquivo RECURSO_GLOSA (Padrão ANS TISS)</p></div>
         </div>
-        {guiasExistentes.length > 0 && <div className="mb-3 p-2 bg-green-50 border border-green-200 rounded-lg"><p className="text-xs text-green-700">📋 {guiasExistentes.length} guia(s) já importada(s) nesta conciliação</p></div>}
+        {guiasExistentes.length > 0 && (
+          <div className="mb-3 p-2 bg-green-50 border border-green-200 rounded-lg">
+            <p className="text-xs text-green-700">📋 {guiasExistentes.length} guia(s) disponível(is) para vinculação</p>
+          </div>
+        )}
         <input ref={fileInputRef} type="file" accept=".xml,text/xml,application/xml" onChange={handleFileSelect} className="hidden" id="xml-recurso-upload" />
         <label htmlFor="xml-recurso-upload" className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 cursor-pointer text-sm"><Upload className="w-4 h-4" />{uploading ? 'Processando...' : 'Selecionar XML de Recurso'}</label>
-        <p className="text-xs text-gray-500 mt-2">O sistema irá validar as guias do XML com as guias já importadas.</p>
+        <p className="text-xs text-gray-500 mt-2">As guias encontradas no XML serão automaticamente marcadas como utilizadas.</p>
       </div>
 
       {showPreview && preview && (
@@ -334,10 +476,33 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
             </div>
             <div className="p-4 overflow-y-auto max-h-[calc(90vh-120px)]">
               <div className="grid grid-cols-3 gap-3 mb-4">
-                <div className="bg-green-50 border border-green-200 rounded-lg p-3"><p className="text-xs text-gray-500">Guias Encontradas</p><p className="text-xl font-bold text-green-600">{validacao.guiasEncontradas.length}</p></div>
-                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3"><p className="text-xs text-gray-500">Guias Não Encontradas</p><p className="text-xl font-bold text-yellow-600">{validacao.guiasNaoEncontradas.length}</p></div>
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3"><p className="text-xs text-gray-500">Glosas Associadas</p><p className="text-xl font-bold text-blue-600">{validacao.glosasAssociadas.length}</p></div>
+                <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                  <p className="text-xs text-gray-500">Guias Encontradas</p>
+                  <p className="text-xl font-bold text-green-600">{validacao.guiasEncontradas.length}</p>
+                  <p className="text-xs text-green-600">Serão marcadas como utilizadas</p>
+                </div>
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
+                  <p className="text-xs text-gray-500">Guias Não Encontradas</p>
+                  <p className="text-xl font-bold text-yellow-600">{validacao.guiasNaoEncontradas.length}</p>
+                  <p className="text-xs text-yellow-600">Não serão vinculadas</p>
+                </div>
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                  <p className="text-xs text-gray-500">Glosas Associadas</p>
+                  <p className="text-xl font-bold text-blue-600">{validacao.glosasAssociadas.length}</p>
+                  <p className="text-xs text-blue-600">Serão vinculadas</p>
+                </div>
               </div>
+              
+              {validacao.guiasNaoEncontradas.length > 0 && (
+                <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                  <p className="text-sm font-medium text-yellow-800 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4" />
+                    Atenção: {validacao.guiasNaoEncontradas.length} guia(s) não foram encontradas no sistema
+                  </p>
+                  <p className="text-xs text-yellow-700 mt-1">Os recursos serão importados, mas as guias não serão vinculadas automaticamente.</p>
+                </div>
+              )}
+              
               <div className="bg-gray-50 rounded-lg p-3 mb-4"><h4 className="font-medium text-sm mb-2 flex items-center gap-2"><FileCode className="w-4 h-4 text-purple-600" />Dados da Transação</h4>
                 <div className="grid grid-cols-3 gap-3 text-sm">
                   <div><span className="text-gray-500">Cód. Prestador:</span> <span className="font-medium">{preview.codigoPrestador}</span></div>
@@ -364,8 +529,20 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
                   return (
                     <div key={idx} className={`border rounded-lg p-4 ${validacaoItem.guiaEncontrada ? 'bg-green-50/30 border-green-200' : 'bg-yellow-50/30 border-yellow-200'}`}>
                       <div className="flex items-center gap-2 mb-3">
-                        {validacaoItem.guiaEncontrada ? <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs flex items-center gap-1"><Check className="w-3 h-3" /> Guia encontrada</span> : <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Guia não encontrada</span>}
-                        {validacaoItem.glosaAssociada && <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs flex items-center gap-1"><Check className="w-3 h-3" /> Glosa existente</span>}
+                        {validacaoItem.guiaEncontrada ? (
+                          <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs flex items-center gap-1">
+                            <Check className="w-3 h-3" /> Guia encontrada (será marcada)
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs flex items-center gap-1">
+                            <AlertCircle className="w-3 h-3" /> Guia não encontrada
+                          </span>
+                        )}
+                        {validacaoItem.glosaAssociada && (
+                          <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs flex items-center gap-1">
+                            <Check className="w-3 h-3" /> Glosa existente
+                          </span>
+                        )}
                       </div>
                       <div className="grid grid-cols-3 gap-2 mb-3 text-xs bg-white p-2 rounded">
                         <div><span className="text-gray-500">Guia Origem:</span> <span className="font-medium">{recurso.numeroGuiaOrigem}</span></div>
@@ -385,7 +562,10 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
             </div>
             <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
               <button onClick={() => setShowPreview(false)} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">Cancelar</button>
-              <button onClick={handleConfirmarImportacao} disabled={processing} className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-2 text-sm">{processing ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}{processing ? 'Importando...' : 'Confirmar Importação'}</button>
+              <button onClick={handleConfirmarImportacao} disabled={processing} className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-2 text-sm">
+                {processing ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                {processing ? 'Importando...' : 'Confirmar Importação'}
+              </button>
             </div>
           </div>
         </div>
@@ -395,49 +575,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
 }
 
 // =============================================
-// COMPONENTE: DetalhesGuiaAssociada
-// =============================================
-const DetalhesGuiaAssociada = ({ glosa }) => {
-  const [expanded, setExpanded] = useState(false)
-  const [guia, setGuia] = useState(null)
-  const [loading, setLoading] = useState(false)
-
-  const carregarGuia = async () => {
-    if (guia) { setExpanded(!expanded); return }
-    setLoading(true)
-    try {
-      const { data } = await supabase.from('guias_tiss').select('*').eq('codigo_glosa', glosa.codigo_glosa).eq('conciliacao_id', glosa.conciliacao_id).maybeSingle()
-      setGuia(data); setExpanded(true)
-    } catch (error) { console.error('Erro ao carregar guia:', error) } finally { setLoading(false) }
-  }
-
-  return (
-    <div className="mt-2">
-      <button onClick={carregarGuia} className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1">{expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}{loading ? 'Carregando...' : 'Ver dados da guia'}</button>
-      {expanded && guia && (
-        <div className="mt-2 p-3 bg-blue-50/50 rounded-lg border border-blue-100 text-xs">
-          <div className="grid grid-cols-2 gap-2">
-            <div><span className="text-gray-500">Guia Prestador:</span> {guia.numero_guia_prestador || '-'}</div>
-            <div><span className="text-gray-500">Guia Operadora:</span> {guia.numero_guia_operadora || '-'}</div>
-            <div><span className="text-gray-500">Senha:</span> {guia.senha || '-'}</div>
-            <div><span className="text-gray-500">Carteira:</span> {guia.numero_carteira || '-'}</div>
-            <div><span className="text-gray-500">Data Início:</span> {guia.data_inicio_fat ? new Date(guia.data_inicio_fat).toLocaleDateString('pt-BR') : '-'}</div>
-            <div><span className="text-gray-500">Situação:</span> {guia.situacao_guia || '-'}</div>
-          </div>
-          {guia.procedimentos?.length > 0 && (
-            <details className="mt-2"><summary className="text-blue-600 cursor-pointer">Procedimentos ({guia.procedimentos.length})</summary>
-              <div className="mt-2 space-y-1">{guia.procedimentos.map((proc, i) => (<div key={i} className="bg-white p-2 rounded"><p className="font-medium">{proc.descricaoProcedimento}</p><p className="text-gray-500">Cód: {proc.codigoProcedimento} | Qtd: {proc.qtdExecutada}</p></div>))}</div>
-            </details>
-          )}
-        </div>
-      )}
-      {expanded && !guia && !loading && <p className="text-xs text-gray-500 mt-1">Nenhuma guia associada encontrada</p>}
-    </div>
-  )
-}
-
-// =============================================
-// COMPONENTE PRINCIPAL
+// COMPONENTE PRINCIPAL (continuação)
 // =============================================
 export default function Recursos() {
   const { id } = useParams()
@@ -447,6 +585,7 @@ export default function Recursos() {
   const [conciliacao, setConciliacao] = useState(null)
   const [glosas, setGlosas] = useState([])
   const [recursosExistentes, setRecursosExistentes] = useState([])
+  const [guiasUtilizadas, setGuiasUtilizadas] = useState([])
   const [showManualForm, setShowManualForm] = useState(false)
   const [guiaAssociadaSelecionada, setGuiaAssociadaSelecionada] = useState(null)
   const [loadingGuiaSelecionada, setLoadingGuiaSelecionada] = useState(false)
@@ -469,10 +608,16 @@ export default function Recursos() {
     try {
       const { data: conc } = await supabase.from('conciliacoes').select('*, unidades(nome), convenios(nome)').eq('id', id).single()
       setConciliacao(conc)
+      
       const { data: glos } = await supabase.from('glosas').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
       setGlosas(glos || [])
+      
       const { data: rec } = await supabase.from('recursos').select('*, glosas(descricao, valor)').eq('conciliacao_id', id).order('created_at', { ascending: false })
       setRecursosExistentes(rec || [])
+      
+      // Carregar guias já utilizadas
+      const { data: guias } = await supabase.from('guias_tiss').select('id, numero_guia_prestador, status_utilizacao').eq('conciliacao_id', id).eq('status_utilizacao', 'utilizada')
+      setGuiasUtilizadas(guias || [])
     } catch (error) { console.error('Erro ao carregar:', error) } finally { setLoading(false) }
   }
 
@@ -586,7 +731,6 @@ export default function Recursos() {
       })
     } catch (error) { console.error('Erro ao salvar:', error); notify.error('Erro ao registrar recurso: ' + error.message) } finally { setSaving(false) }
   }
-
 
   const handleSalvarRecursosLote = async (selecionadas, xmlLote = null) => {
     if (!conciliacao?.tenant_id) {
@@ -710,6 +854,7 @@ export default function Recursos() {
 
   if (loading) return <div className="flex items-center justify-center h-screen bg-gray-50"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600"></div></div>
 
+  // Filtra glosas disponíveis (que não têm recurso ainda)
   const glosasDisponiveis = glosas.filter(g => !g.possui_recurso && (g.status === 'pendente' || g.status === 'em_recurso'))
 
   return (
@@ -729,7 +874,13 @@ export default function Recursos() {
               <div className="bg-white rounded-lg p-3 border-l-4 border-l-purple-500"><p className="text-xs text-gray-500">Total em Recursos</p><p className="font-bold text-purple-600">R$ {conciliacao?.valor_recurso?.toLocaleString('pt-BR') || '0,00'}</p></div>
             </div>
 
-            <UploadXMLRecurso conciliacaoId={id} tenantId={conciliacao?.tenant_id} conciliacao={conciliacao} glosas={glosas} onProcessado={carregarDados} />
+            <UploadXMLRecurso 
+              conciliacaoId={id} 
+              tenantId={conciliacao?.tenant_id} 
+              conciliacao={conciliacao} 
+              glosas={glosas} 
+              onProcessado={carregarDados} 
+            />
 
             {!showManualForm && (
               <button onClick={abrirFormularioManual} className="w-full mb-4 px-4 py-2 border-2 border-dashed border-purple-300 rounded-lg text-purple-600 hover:bg-purple-50 text-sm flex items-center justify-center gap-2">
@@ -817,7 +968,14 @@ export default function Recursos() {
             />
 
             <div className="bg-white rounded-lg border">
-              <div className="px-4 py-2.5 border-b bg-gray-50"><h3 className="font-medium text-sm">Recursos Registrados ({recursosExistentes.length})</h3></div>
+              <div className="px-4 py-2.5 border-b bg-gray-50 flex justify-between items-center">
+                <h3 className="font-medium text-sm">Recursos Registrados ({recursosExistentes.length})</h3>
+                {guiasUtilizadas.length > 0 && (
+                  <span className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full">
+                    {guiasUtilizadas.length} guia(s) utilizadas
+                  </span>
+                )}
+              </div>
               <div className="divide-y max-h-80 overflow-y-auto">
                 {recursosExistentes.length === 0 ? <p className="p-6 text-center text-gray-500 text-sm">Nenhum recurso registrado</p> : recursosExistentes.map((recurso) => (
                   <div key={recurso.id} className="p-3 hover:bg-gray-50">
@@ -825,17 +983,15 @@ export default function Recursos() {
                       <div className="flex-1">
                         <p className="font-medium text-sm">{recurso.glosas?.descricao || 'N/A'}</p>
                         <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
-                        <div className="flex items-center gap-2 mt-1">
+                        <div className="flex items-center gap-2 mt-1 flex-wrap">
                           <span className={`px-2 py-0.5 rounded-full text-xs ${recurso.status==='aberto'?'bg-yellow-100 text-yellow-700':recurso.status==='deferido'?'bg-green-100 text-green-700':'bg-gray-100 text-gray-700'}`}>{recurso.status}</span>
-                          {recurso.metadata?.origem === 'XML_RECURSO_GLOSA' && <span className="text-xs text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded"><FileCode className="w-3 h-3 inline mr-1" />Importado</span>}
+                          {recurso.metadata?.origem === 'XML_RECURSO_GLOSA' && <span className="text-xs text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded"><FileCode className="w-3 h-3 inline mr-1" />Importado por XML</span>}
                           {recurso.metadata?.origem === 'MANUAL' && <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded"><FileText className="w-3 h-3 inline mr-1" />Manual</span>}
-                          {recurso.metadata?.xml_recurso_lote && (
-                            <button
-                              onClick={() => baixarXmlRecurso(recurso.metadata.xml_recurso_lote, recurso.id)}
-                              className="text-xs text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded hover:bg-indigo-100"
-                            >
-                              XML Gerado
-                            </button>
+                          {recurso.metadata?.guia_encontrada && (
+                            <span className="text-xs text-green-600 bg-green-50 px-1.5 py-0.5 rounded">
+                              <LinkIcon className="w-3 h-3 inline mr-1" />
+                              Guia vinculada
+                            </span>
                           )}
                         </div>
                         {recurso.metadata?.numero_guia_origem && (
@@ -872,20 +1028,36 @@ export default function Recursos() {
         <div className="lg:col-span-1 bg-gray-50">
           <div className="p-4">
             <div className="bg-white rounded-lg border p-4">
-              <h3 className="font-medium text-sm mb-3 flex items-center gap-2"><AlertCircle className="w-4 h-4 text-purple-600" />Glosas Disponíveis ({glosasDisponiveis.length})</h3>
+              <h3 className="font-medium text-sm mb-3 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-purple-600" />
+                Glosas Disponíveis ({glosasDisponiveis.length})
+              </h3>
               <div className="space-y-3 max-h-[calc(100vh-200px)] overflow-y-auto">
-                {glosasDisponiveis.length === 0 ? <p className="text-sm text-gray-500 text-center py-4">Nenhuma glosa disponível para recurso</p> : glosasDisponiveis.map((glosa) => (
+                {glosasDisponiveis.length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-sm text-gray-500">Nenhuma glosa disponível para recurso</p>
+                    <p className="text-xs text-gray-400 mt-1">Glosas já com recurso ou guias utilizadas não aparecem aqui</p>
+                  </div>
+                ) : glosasDisponiveis.map((glosa) => (
                   <div key={glosa.id} className="p-3 bg-gray-50 rounded-lg border">
-                    <p className="font-medium text-sm">{glosa.descricao}</p><p className="text-xs text-gray-500">Cód: {glosa.codigo_glosa}</p>
+                    <p className="font-medium text-sm">{glosa.descricao}</p>
+                    <p className="text-xs text-gray-500">Cód: {glosa.codigo_glosa}</p>
                     {glosa.motivo && <p className="text-xs text-gray-600 mt-1 line-clamp-2">{glosa.motivo}</p>}
                     <p className="text-sm font-bold text-red-600 mt-2">R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
-                    <DetalhesGuiaAssociada glosa={glosa} />
-                    <button onClick={() => { setShowManualForm(true); handleGlosaSelect(glosa.id) }} className="mt-3 w-full px-3 py-1.5 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 text-xs font-medium">Selecionar para recurso</button>
+                    <DetalhesGuiaAssociada glosa={glosa} onGuiaUtilizada={carregarDados} />
+                    <button 
+                      onClick={() => { setShowManualForm(true); handleGlosaSelect(glosa.id) }} 
+                      className="mt-3 w-full px-3 py-1.5 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 text-xs font-medium"
+                    >
+                      Selecionar para recurso
+                    </button>
                   </div>
                 ))}
               </div>
             </div>
-            <div className="mt-4 flex justify-end"><Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">Voltar para Conciliações</Link></div>
+            <div className="mt-4 flex justify-end">
+              <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">Voltar para Conciliações</Link>
+            </div>
           </div>
         </div>
       </div>
