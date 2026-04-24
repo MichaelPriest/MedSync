@@ -20,6 +20,7 @@ const StatusBadge = ({ status }) => {
     pendente: 'bg-yellow-100 text-yellow-700',
     com_glosa: 'bg-red-100 text-red-700',
     conciliada: 'bg-green-100 text-green-700',
+    glosa_mantida: 'bg-orange-100 text-orange-700',
     em_analise: 'bg-blue-100 text-blue-700',
     cancelada: 'bg-gray-100 text-gray-700',
     aberto: 'bg-yellow-100 text-yellow-700',
@@ -30,6 +31,7 @@ const StatusBadge = ({ status }) => {
     pendente: 'Pendente',
     com_glosa: 'Com Glosa',
     conciliada: 'Conciliada',
+    glosa_mantida: 'Glosa Mantida',
     em_analise: 'Em Análise',
     cancelada: 'Cancelada',
     aberto: 'Aberto',
@@ -56,16 +58,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
     return new Date(data).toLocaleDateString('pt-BR')
   }
 
-  const formatarDateTime = (data, hora) => {
-    let result = ''
-    if (data) result += formatarDate(data)
-    if (hora) result += ` ${hora.substring(0, 5)}`
-    return result || 'N/A'
-  }
-
   const procedimentos = guia.procedimentos || []
-  const despesas = guia.outras_despesas || []
-  const materiais = guia.materiais || []
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -117,16 +110,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
             }`}
           >
             <Receipt className="w-4 h-4 inline mr-1" /> Outras Despesas
-          </button>
-          <button
-            onClick={() => setActiveTab('resumo')}
-            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors ${
-              activeTab === 'resumo' 
-                ? 'bg-white text-blue-600 border-t border-l border-r' 
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <ClipboardList className="w-4 h-4 inline mr-1" /> Resumo Internação
           </button>
         </div>
 
@@ -234,11 +217,11 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
                   <div>
                     <p className="text-xs text-gray-500">Valor Informado</p>
-                    <p className="font-bold text-green-600">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</p>
+                    <p className="font-bold text-blue-600">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-500">Valor Processado</p>
-                    <p className="font-medium">R$ {guia.valor_processado_guia?.toLocaleString('pt-BR') || '0,00'}</p>
+                    <p className="text-xs text-gray-500">Valor Pago</p>
+                    <p className="font-bold text-green-600">R$ {guia.valor_pago?.toLocaleString('pt-BR') || '0,00'}</p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500">Valor Glosa</p>
@@ -270,9 +253,9 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="font-bold text-purple-600">R$ {proc.valorUnitario?.toLocaleString('pt-BR') || '0,00'}</p>
-                        {proc.valorTotal && (
-                          <p className="text-xs text-gray-500">Total: R$ {proc.valorTotal.toLocaleString('pt-BR')}</p>
+                        <p className="font-bold text-purple-600">R$ {(proc.valorUnitario || proc.valor || 0).toLocaleString('pt-BR')}</p>
+                        {(proc.valorTotal || proc.valorTotalItem) && (
+                          <p className="text-xs text-gray-500">Total: R$ {(proc.valorTotal || proc.valorTotalItem).toLocaleString('pt-BR')}</p>
                         )}
                       </div>
                     </div>
@@ -293,17 +276,17 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
           {/* Aba Outras Despesas */}
           {activeTab === 'despesas' && (
             <div className="space-y-3">
-              {despesas.length === 0 && materiais.length === 0 ? (
+              {(guia.outras_despesas || []).length === 0 && (guia.materiais || []).length === 0 ? (
                 <div className="text-center py-8 text-gray-500">
                   <Receipt className="w-12 h-12 mx-auto mb-2 text-gray-300" />
                   <p>Nenhuma despesa adicional cadastrada</p>
                 </div>
               ) : (
                 <>
-                  {despesas.length > 0 && (
+                  {(guia.outras_despesas || []).length > 0 && (
                     <div>
-                      <h4 className="font-medium text-sm mb-2 text-gray-700">Materiais e OPME</h4>
-                      {despesas.map((desp, idx) => (
+                      <h4 className="font-medium text-sm mb-2 text-gray-700">Outras Despesas</h4>
+                      {(guia.outras_despesas || []).map((desp, idx) => (
                         <div key={idx} className="bg-white border rounded-lg p-3 mb-2">
                           <div className="flex justify-between">
                             <div>
@@ -316,10 +299,10 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                       ))}
                     </div>
                   )}
-                  {materiais.length > 0 && (
+                  {(guia.materiais || []).length > 0 && (
                     <div>
                       <h4 className="font-medium text-sm mb-2 text-gray-700">Materiais Especiais</h4>
-                      {materiais.map((mat, idx) => (
+                      {(guia.materiais || []).map((mat, idx) => (
                         <div key={idx} className="bg-white border rounded-lg p-3 mb-2">
                           <div className="flex justify-between">
                             <div>
@@ -336,96 +319,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
               )}
             </div>
           )}
-
-          {/* Aba Resumo Internação */}
-          {activeTab === 'resumo' && (
-            <div className="space-y-4">
-              <div className="bg-gray-50 rounded-lg p-4 border">
-                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-blue-600" /> Período de Internação
-                </h4>
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <p className="text-xs text-gray-500">Data Entrada</p>
-                    <p className="font-medium">{formatarDate(guia.data_entrada)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Hora Entrada</p>
-                    <p className="font-medium">{guia.hora_entrada?.substring(0, 5) || '-'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Data Saída</p>
-                    <p className="font-medium">{formatarDate(guia.data_saida)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Hora Saída</p>
-                    <p className="font-medium">{guia.hora_saida?.substring(0, 5) || '-'}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-gray-50 rounded-lg p-4 border">
-                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-purple-600" /> Dados do Atendimento
-                </h4>
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <p className="text-xs text-gray-500">Tipo de Atendimento</p>
-                    <p className="font-medium">{guia.tipo_atendimento || '-'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Indicação Acidente</p>
-                    <p className="font-medium">{guia.indicacao_acidente === '1' ? 'Sim' : guia.indicacao_acidente === '2' ? 'Não' : '-'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Motivo Encerramento</p>
-                    <p className="font-medium">{guia.motivo_encerramento || '-'}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-gray-50 rounded-lg p-4 border">
-                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
-                  <Stethoscope className="w-4 h-4 text-green-600" /> Profissionais Envolvidos
-                </h4>
-                <div className="space-y-2 text-sm">
-                  <div>
-                    <p className="text-xs text-gray-500">Médico Solicitante</p>
-                    <p className="font-medium">{guia.medico_solicitante?.nome || guia.nome_medico_solicitante || '-'}</p>
-                    <p className="text-xs text-gray-500">CRM: {guia.medico_solicitante?.crm || guia.crm_medico_solicitante || '-'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Médico Executante</p>
-                    <p className="font-medium">{guia.medico_executante?.nome || guia.nome_medico_executante || '-'}</p>
-                    <p className="text-xs text-gray-500">CRM: {guia.medico_executante?.crm || guia.crm_medico_executante || '-'}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-gray-50 rounded-lg p-4 border">
-                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
-                  <ClipboardList className="w-4 h-4 text-red-600" /> Diagnósticos
-                </h4>
-                <div className="space-y-2 text-sm">
-                  <div>
-                    <p className="text-xs text-gray-500">Diagnóstico Principal (CID)</p>
-                    <p className="font-medium">{guia.cid_principal || guia.diagnostico_principal?.cid || '-'}</p>
-                    <p className="text-xs text-gray-600">{guia.descricao_diagnostico_principal || guia.diagnostico_principal?.descricao}</p>
-                  </div>
-                  {guia.cids_secundarios && guia.cids_secundarios.length > 0 && (
-                    <div>
-                      <p className="text-xs text-gray-500">Diagnósticos Secundários</p>
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {guia.cids_secundarios.map((cid, idx) => (
-                          <span key={idx} className="px-2 py-0.5 bg-gray-200 rounded text-xs">{cid}</span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Footer */}
@@ -437,10 +330,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
             Fechar
           </button>
           <button 
-            onClick={() => {
-              // Aqui você pode implementar a impressão ou exportação
-              window.print()
-            }} 
+            onClick={() => window.print()} 
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-2"
           >
             <FileText className="w-4 h-4" />
@@ -474,13 +364,28 @@ const ModalConciliarGuia = ({ isOpen, onClose, guia, onSave }) => {
   const handleSalvar = async () => {
     setSaving(true)
     try {
+      let updateData = { 
+        status_conciliacao: status,
+        updated_at: new Date()
+      }
+      
+      if (status === 'com_glosa') {
+        updateData.valor_glosa_guia = valorGlosa
+        updateData.valor_pago = (guia.valor_informado_guia || 0) - valorGlosa
+      } else if (status === 'glosa_mantida') {
+        updateData.valor_glosa_guia = guia.valor_glosa_guia || 0
+        updateData.valor_pago = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
+      } else if (status === 'conciliada') {
+        updateData.valor_glosa_guia = 0
+        updateData.valor_pago = guia.valor_informado_guia || 0
+      } else {
+        updateData.valor_glosa_guia = 0
+        updateData.valor_pago = 0
+      }
+
       await supabase
         .from('guias_tiss')
-        .update({ 
-          status_conciliacao: status,
-          valor_glosa_guia: status === 'com_glosa' ? valorGlosa : 0,
-          updated_at: new Date()
-        })
+        .update(updateData)
         .eq('id', guia.id)
       
       notify.success('Guia conciliada com sucesso!')
@@ -522,7 +427,7 @@ const ModalConciliarGuia = ({ isOpen, onClose, guia, onSave }) => {
                 <p className="font-medium">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</p>
               </div>
               <div>
-                <p className="text-xs text-gray-500">Valor Glosa</p>
+                <p className="text-xs text-gray-500">Valor Glosa Atual</p>
                 <p className="font-medium text-red-600">R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR') || '0,00'}</p>
               </div>
             </div>
@@ -538,12 +443,13 @@ const ModalConciliarGuia = ({ isOpen, onClose, guia, onSave }) => {
             >
               <option value="pendente">Pendente</option>
               <option value="com_glosa">Com Glosa</option>
+              <option value="glosa_mantida">Glosa Mantida</option>
               <option value="conciliada">Conciliada</option>
               <option value="cancelada">Cancelada</option>
             </select>
           </div>
 
-          {/* Valor da Glosa (aparece apenas quando selecionado com_glosa) */}
+          {/* Valor da Glosa (aparece quando selecionado com_glosa) */}
           {status === 'com_glosa' && (
             <div className="mb-4">
               <label className="block text-xs font-medium mb-2">Valor da Glosa *</label>
@@ -576,27 +482,6 @@ const ModalConciliarGuia = ({ isOpen, onClose, guia, onSave }) => {
               placeholder="Observações sobre a conciliação..."
             />
           </div>
-
-          {/* Procedimentos com Glosa (exemplo) */}
-          {status === 'com_glosa' && guia.procedimentos && guia.procedimentos.length > 0 && (
-            <div className="mt-4 border-t pt-3">
-              <label className="block text-xs font-medium mb-2">Procedimentos com Glosa</label>
-              <div className="space-y-2 max-h-40 overflow-y-auto">
-                {guia.procedimentos.map((proc, idx) => (
-                  <div key={idx} className="flex items-center justify-between text-sm p-2 bg-gray-50 rounded">
-                    <div className="flex-1">
-                      <p className="font-medium">{proc.descricaoProcedimento?.substring(0, 40)}</p>
-                      <p className="text-xs text-gray-500">Valor: R$ {proc.valorUnitario?.toLocaleString('pt-BR')}</p>
-                    </div>
-                    <label className="flex items-center gap-2">
-                      <input type="checkbox" className="rounded border-gray-300" />
-                      <span className="text-xs">Glosar</span>
-                    </label>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
         
         <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
@@ -659,14 +544,35 @@ export default function RecebimentoRecurso() {
         .single()
       setConciliacao(conc)
 
-      // Carregar recursos
+      // Carregar recursos com dados das glosas e guias
       const { data: rec } = await supabase
         .from('recursos')
         .select('*, glosas(descricao, valor, codigo_glosa)')
         .eq('conciliacao_id', id)
         .in('status', ['aberto', 'em_analise', 'parcialmente_deferido'])
         .order('data_abertura', { ascending: false })
-      setRecursos(rec || [])
+      
+      // Enriquecer recursos com dados das guias
+      const recursosEnriquecidos = await Promise.all((rec || []).map(async (recurso) => {
+        if (recurso.metadata?.numero_guia_origem) {
+          const { data: guia } = await supabase
+            .from('guias_tiss')
+            .select('numero_guia_prestador, numero_guia_operadora')
+            .eq('numero_guia_prestador', recurso.metadata.numero_guia_origem)
+            .eq('conciliacao_id', id)
+            .maybeSingle()
+          
+          if (guia) {
+            return {
+              ...recurso,
+              numero_guia: guia.numero_guia_prestador || guia.numero_guia_operadora
+            }
+          }
+        }
+        return recurso
+      }))
+      
+      setRecursos(recursosEnriquecidos || [])
 
       // Carregar guias com todos os campos
       const { data: guiasData } = await supabase
@@ -700,7 +606,7 @@ export default function RecebimentoRecurso() {
       if (statusFilter === 'pendentes') {
         filtered = filtered.filter(g => g.status_conciliacao === 'pendente' || !g.status_conciliacao)
       } else if (statusFilter === 'com_glosa') {
-        filtered = filtered.filter(g => g.valor_glosa_guia > 0)
+        filtered = filtered.filter(g => g.status_conciliacao === 'com_glosa' || (g.valor_glosa_guia > 0 && g.status_conciliacao !== 'conciliada'))
       } else {
         filtered = filtered.filter(g => g.status_conciliacao === statusFilter)
       }
@@ -717,6 +623,13 @@ export default function RecebimentoRecurso() {
     } else {
       setSelectedGuias(new Set(filteredGuias.map(g => g.id)))
     }
+  }
+
+  const handleSelectAllRecursos = () => {
+    const todosIds = recursos.map(r => r.id)
+    const selecionados = new Set(formData.recurso_id === 'all' ? [] : todosIds)
+    const novoValor = formData.recurso_id === 'all' ? '' : 'all'
+    setFormData({ ...formData, recurso_id: novoValor })
   }
 
   const handleSelectGuia = (guiaId) => {
@@ -748,6 +661,7 @@ export default function RecebimentoRecurso() {
         .update({ 
           status_conciliacao: 'conciliada',
           valor_glosa_guia: 0,
+          valor_pago: 0,
           updated_at: new Date()
         })
         .in('id', ids)
@@ -801,6 +715,16 @@ export default function RecebimentoRecurso() {
   }
 
   const handleRecursoSelect = (recursoId) => {
+    if (recursoId === 'all') {
+      setRecursoSelecionado(null)
+      setFormData({
+        ...formData,
+        recurso_id: 'all',
+        valor_recebido: ''
+      })
+      return
+    }
+    
     const recurso = recursos.find(r => r.id === recursoId)
     if (recurso) {
       setRecursoSelecionado(recurso)
@@ -815,6 +739,41 @@ export default function RecebimentoRecurso() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    
+    if (formData.recurso_id === 'all') {
+      // Processar todos os recursos selecionados
+      setSaving(true)
+      try {
+        let totalProcessado = 0
+        for (const recurso of recursos) {
+          const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
+          if (valorPendente > 0) {
+            const novoValorDeferido = recurso.valor_solicitado
+            const { error } = await supabase
+              .from('recursos')
+              .update({
+                valor_deferido: novoValorDeferido,
+                status: 'deferido',
+                data_resposta: formData.data_recebimento,
+                parecer: formData.observacoes || null,
+                updated_at: new Date()
+              })
+              .eq('id', recurso.id)
+            
+            if (error) throw error
+            totalProcessado += valorPendente
+          }
+        }
+        notify.success(`${recursos.length} recurso(s) processado(s)! Total: R$ ${totalProcessado.toLocaleString('pt-BR')}`)
+        navigate('/conciliacao')
+      } catch (error) {
+        console.error('Erro ao salvar:', error)
+        notify.error('Erro ao processar recursos: ' + error.message)
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
     
     if (!recursoSelecionado) {
       notify.error('Selecione um recurso')
@@ -893,7 +852,7 @@ export default function RecebimentoRecurso() {
     total: guias.length,
     pendentes: guias.filter(g => g.status_conciliacao === 'pendente' || !g.status_conciliacao).length,
     conciliadas: guias.filter(g => g.status_conciliacao === 'conciliada').length,
-    comGlosa: guias.filter(g => g.status_conciliacao === 'com_glosa' || g.valor_glosa_guia > 0).length
+    comGlosa: guias.filter(g => g.status_conciliacao === 'com_glosa' || g.status_conciliacao === 'glosa_mantida' || (g.valor_glosa_guia > 0 && g.status_conciliacao !== 'conciliada')).length
   }
 
   if (loading) {
@@ -948,10 +907,23 @@ export default function RecebimentoRecurso() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2">
               <div className="bg-white rounded-lg border p-4">
-                <h3 className="font-medium text-sm mb-4 flex items-center gap-2">
-                  <DollarSign className="w-4 h-4 text-green-600" />
-                  Dados do Recebimento
-                </h3>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-medium text-sm flex items-center gap-2">
+                    <DollarSign className="w-4 h-4 text-green-600" />
+                    Dados do Recebimento
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={handleSelectAllRecursos}
+                    className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                  >
+                    {formData.recurso_id === 'all' ? (
+                      <><CheckSquare className="w-3 h-3" /> Desmarcar Todos</>
+                    ) : (
+                      <><Square className="w-3 h-3" /> Selecionar Todos</>
+                    )}
+                  </button>
+                </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
@@ -963,11 +935,13 @@ export default function RecebimentoRecurso() {
                       required
                     >
                       <option value="">Selecione um recurso</option>
+                      <option value="all">✅ TODOS OS RECURSOS</option>
                       {recursos.map((recurso) => {
                         const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
+                        const numeroGuia = recurso.numero_guia || recurso.metadata?.numero_guia_origem || 'SEM GUIA'
                         return (
                           <option key={recurso.id} value={recurso.id}>
-                            {recurso.glosas?.descricao?.substring(0, 40)} - Pendente: R$ {valorPendente.toLocaleString('pt-BR')}
+                            Guia: {numeroGuia} - {recurso.glosas?.descricao?.substring(0, 30)} - Pendente: R$ {valorPendente.toLocaleString('pt-BR')}
                           </option>
                         )
                       })}
@@ -977,10 +951,14 @@ export default function RecebimentoRecurso() {
                     )}
                   </div>
 
-                  {recursoSelecionado && (
+                  {recursoSelecionado && formData.recurso_id !== 'all' && (
                     <>
                       <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-3 border border-green-200">
                         <div className="grid grid-cols-2 gap-2 text-sm">
+                          <div>
+                            <p className="text-xs text-gray-500">Nº Guia</p>
+                            <p className="font-medium">{recursoSelecionado.numero_guia || recursoSelecionado.metadata?.numero_guia_origem || '-'}</p>
+                          </div>
                           <div>
                             <p className="text-xs text-gray-500">Valor Solicitado</p>
                             <p className="font-bold text-purple-600">
@@ -1018,33 +996,44 @@ export default function RecebimentoRecurso() {
                           />
                         </div>
                       </div>
-
-                      <div>
-                        <label className="block text-xs font-medium mb-1">Data do Recebimento *</label>
-                        <div className="relative">
-                          <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                          <input
-                            type="date"
-                            value={formData.data_recebimento}
-                            onChange={(e) => setFormData({...formData, data_recebimento: e.target.value})}
-                            className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-medium mb-1">Observações</label>
-                        <textarea
-                          rows={3}
-                          value={formData.observacoes}
-                          onChange={(e) => setFormData({...formData, observacoes: e.target.value})}
-                          className="w-full px-3 py-2 border rounded-lg text-sm resize-none"
-                          placeholder="Observações sobre o recebimento..."
-                        />
-                      </div>
                     </>
                   )}
+
+                  {formData.recurso_id === 'all' && (
+                    <div className="bg-blue-50 rounded-lg p-3 border border-blue-200">
+                      <p className="text-sm font-medium text-blue-800">
+                        Você selecionou TODOS os recursos ({recursos.length} recursos)
+                      </p>
+                      <p className="text-xs text-blue-600 mt-1">
+                        Todos os recursos serão marcados como deferidos integralmente.
+                      </p>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Data do Recebimento *</label>
+                    <div className="relative">
+                      <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                      <input
+                        type="date"
+                        value={formData.data_recebimento}
+                        onChange={(e) => setFormData({...formData, data_recebimento: e.target.value})}
+                        className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Observações</label>
+                    <textarea
+                      rows={3}
+                      value={formData.observacoes}
+                      onChange={(e) => setFormData({...formData, observacoes: e.target.value})}
+                      className="w-full px-3 py-2 border rounded-lg text-sm resize-none"
+                      placeholder="Observações sobre o recebimento..."
+                    />
+                  </div>
 
                   <div className="flex justify-end gap-2 pt-3 border-t">
                     <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">
@@ -1052,7 +1041,7 @@ export default function RecebimentoRecurso() {
                     </Link>
                     <button
                       type="submit"
-                      disabled={saving || !recursoSelecionado}
+                      disabled={saving || (!recursoSelecionado && formData.recurso_id !== 'all')}
                       className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 text-sm flex items-center gap-2"
                     >
                       <CheckCircle className="w-4 h-4" />
@@ -1064,7 +1053,7 @@ export default function RecebimentoRecurso() {
             </div>
 
             <div className="lg:col-span-1">
-              {recursoSelecionado ? (
+              {recursoSelecionado && formData.recurso_id !== 'all' ? (
                 <div className="space-y-4">
                   <div className="bg-white rounded-lg border p-4">
                     <h3 className="font-medium text-sm mb-3 flex items-center gap-2 text-purple-700">
@@ -1217,6 +1206,7 @@ export default function RecebimentoRecurso() {
                       <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Senha</th>
                       <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Carteira</th>
                       <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Info.</th>
+                      <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Pago</th>
                       <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Glosa</th>
                       <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Status</th>
                       <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Ações</th>
@@ -1225,53 +1215,63 @@ export default function RecebimentoRecurso() {
                   <tbody className="divide-y">
                     {filteredGuias.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="text-center py-8 text-gray-500">Nenhuma guia encontrada</td>
+                        <td colSpan={10} className="text-center py-8 text-gray-500">Nenhuma guia encontrada</td>
                       </tr>
                     ) : (
-                      filteredGuias.map((guia) => (
-                        <tr key={guia.id} className="hover:bg-gray-50">
-                          <td className="py-3 px-3 text-center">
-                            <button onClick={() => handleSelectGuia(guia.id)} className="p-1">
-                              {selectedGuias.has(guia.id) ? (
-                                <CheckSquare className="w-4 h-4 text-blue-600" />
+                      filteredGuias.map((guia) => {
+                        const isConciliada = guia.status_conciliacao === 'conciliada'
+                        return (
+                          <tr key={guia.id} className="hover:bg-gray-50">
+                            <td className="py-3 px-3 text-center">
+                              {!isConciliada ? (
+                                <button onClick={() => handleSelectGuia(guia.id)} className="p-1">
+                                  {selectedGuias.has(guia.id) ? (
+                                    <CheckSquare className="w-4 h-4 text-blue-600" />
+                                  ) : (
+                                    <Square className="w-4 h-4 text-gray-400" />
+                                  )}
+                                </button>
                               ) : (
-                                <Square className="w-4 h-4 text-gray-400" />
+                                <div className="w-4" />
                               )}
-                            </button>
-                          </td>
-                          <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td>
-                          <td className="py-3 px-3 text-sm">{guia.nome_beneficiario || '-'}</td>
-                          <td className="py-3 px-3 text-sm">{guia.senha || '-'}</td>
-                          <td className="py-3 px-3 text-sm">{guia.numero_carteira || '-'}</td>
-                          <td className="py-3 px-3 text-sm text-right">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</td>
-                          <td className="py-3 px-3 text-sm text-right">
-                            <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 font-medium' : ''}>
-                              R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR') || '0,00'}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3 text-center">
-                            <StatusBadge status={guia.status_conciliacao || (guia.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente')} />
-                          </td>
-                          <td className="py-3 px-3 text-center">
-                            <div className="flex items-center justify-center gap-2">
-                              <button
-                                onClick={() => handleVisualizarGuia(guia)}
-                                className="inline-flex items-center gap-1 px-2 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700"
-                                title="Visualizar Guia"
-                              >
-                                <Eye className="w-3 h-3" /> Ver
-                              </button>
-                              <button
-                                onClick={() => handleConciliarGuia(guia)}
-                                className="inline-flex items-center gap-1 px-2 py-1 bg-green-600 text-white rounded text-xs hover:bg-green-700"
-                                title="Conciliar Guia"
-                              >
-                                <Check className="w-3 h-3" /> Conciliar
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
+                            </td>
+                            <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td>
+                            <td className="py-3 px-3 text-sm">{guia.nome_beneficiario || '-'}</td>
+                            <td className="py-3 px-3 text-sm">{guia.senha || '-'}</td>
+                            <td className="py-3 px-3 text-sm">{guia.numero_carteira || '-'}</td>
+                            <td className="py-3 px-3 text-sm text-right">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</td>
+                            <td className="py-3 px-3 text-sm text-right text-green-600 font-medium">R$ {guia.valor_pago?.toLocaleString('pt-BR') || '0,00'}</td>
+                            <td className="py-3 px-3 text-sm text-right">
+                              <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 font-medium' : ''}>
+                                R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR') || '0,00'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <StatusBadge status={guia.status_conciliacao || (guia.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente')} />
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <div className="flex items-center justify-center gap-2">
+                                <button
+                                  onClick={() => handleVisualizarGuia(guia)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700"
+                                  title="Visualizar Guia"
+                                >
+                                  <Eye className="w-3 h-3" /> Ver
+                                </button>
+                                {!isConciliada && (
+                                  <button
+                                    onClick={() => handleConciliarGuia(guia)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 bg-green-600 text-white rounded text-xs hover:bg-green-700"
+                                    title="Conciliar Guia"
+                                  >
+                                    <Check className="w-3 h-3" /> Conciliar
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })
                     )}
                   </tbody>
                 </table>
