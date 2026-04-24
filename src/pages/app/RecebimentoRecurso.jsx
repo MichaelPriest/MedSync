@@ -1603,7 +1603,9 @@ export default function RecebimentoRecurso() {
                   <tbody className="divide-y">
                     {filteredGuias.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="text-center py-8 text-gray-500">Nenhuma guia encontrada</td>
+                        <td colSpan={12} className="text-center py-8 text-gray-500">
+                          Nenhuma guia encontrada
+                        </td>
                       </tr>
                     ) : (
                       filteredGuias.map((guia) => {
@@ -1611,22 +1613,21 @@ export default function RecebimentoRecurso() {
                         const possuiRecurso = !!recursosInfo[guia.id]
                         const quantidadeRecursos = recursosInfo[guia.id]?.quantidade_recursos || 0
                         
-                        <td className="py-3 px-3 text-center">
-                          {possuiRecurso && quantidadeRecursos > 1 ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200">
-                              <Scale className="w-3 h-3" />
-                              {quantidadeRecursos}x Recursos
-                            </span>
-                          ) : (
-                            <StatusBadge 
-                              status={guia.status_conciliacao} 
-                              valorGlosa={guia.valor_glosa_guia}
-                              valorPago={guia.valor_pago_guia}
-                              possuiRecurso={possuiRecurso}
-                              quantidadeRecursos={quantidadeRecursos}
-                            />
-                          )}
-                        </td>
+                        return (
+                          <tr key={guia.id} className="hover:bg-gray-50">
+                            <td className="py-3 px-3 text-center">
+                              {!isConciliada && !possuiRecurso ? (
+                                <button onClick={() => handleSelectGuia(guia.id)} className="p-1">
+                                  {selectedGuias.has(guia.id) ? (
+                                    <CheckSquare className="w-4 h-4 text-blue-600" />
+                                  ) : (
+                                    <Square className="w-4 h-4 text-gray-400" />
+                                  )}
+                                </button>
+                              ) : (
+                                <div className="w-4" />
+                              )}
+                            </td>
                             <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || '-'}</td>
                             <td className="py-3 px-3 text-sm">{guia.numero_guia_operadora || '-'}</td>
                             <td className="py-3 px-3 text-sm">{guia.nome_beneficiario || '-'}</td>
@@ -1649,12 +1650,20 @@ export default function RecebimentoRecurso() {
                               </span>
                             </td>
                             <td className="py-3 px-3 text-center">
-                              <StatusBadge 
-                                status={guia.status_conciliacao} 
-                                valorGlosa={guia.valor_glosa_guia}
-                                valorPago={guia.valor_pago_guia}
-                                possuiRecurso={possuiRecurso}
-                              />
+                              {possuiRecurso && quantidadeRecursos > 1 ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200">
+                                  <Scale className="w-3 h-3" />
+                                  {quantidadeRecursos}x Recursos
+                                </span>
+                              ) : (
+                                <StatusBadge 
+                                  status={guia.status_conciliacao} 
+                                  valorGlosa={guia.valor_glosa_guia}
+                                  valorPago={guia.valor_pago_guia}
+                                  possuiRecurso={possuiRecurso}
+                                  quantidadeRecursos={quantidadeRecursos}
+                                />
+                              )}
                             </td>
                             <td className="py-3 px-3 text-center">
                               <div className="flex items-center justify-center gap-1">
