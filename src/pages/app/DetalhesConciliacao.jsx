@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import XLSX from 'xlsx';
+import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { 
@@ -355,6 +355,7 @@ export default function DetalhesConciliacao() {
   // FUNÇÕES DE EXPORTAÇÃO
   // =============================================
 
+  // Exportar para CSV
   const exportToCSV = () => {
     try {
       const dadosConciliacao = [{
@@ -374,8 +375,8 @@ export default function DetalhesConciliacao() {
         'Data Criação': conciliacao.created_at
       }]
       
-      const wsConciliacao = XLSX.utils.json_to_sheet(dadosConciliacao)
-      const csvContent = XLSX.utils.sheet_to_csv(wsConciliacao)
+      const ws = XLSX.utils.json_to_sheet(dadosConciliacao)
+      const csvContent = XLSX.utils.sheet_to_csv(ws)
       
       const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8' })
       const url = URL.createObjectURL(blob)
@@ -390,7 +391,8 @@ export default function DetalhesConciliacao() {
       notify.error('Erro ao exportar CSV')
     }
   }
-
+  
+  // Exportar para Excel
   const exportToExcel = () => {
     try {
       const dadosConciliacao = [{
