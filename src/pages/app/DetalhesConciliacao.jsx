@@ -10,7 +10,7 @@ import {
   User, Package, TrendingUp, TrendingDown,
   CheckCircle, XCircle, BarChart3, ExternalLink,
   Copy, Check, Info, Wallet, PieChart, Activity,
-  Upload, Send, FileUp
+  Upload, Send, FileUp, Scale
 } from 'lucide-react'
 
 // =============================================
@@ -24,12 +24,26 @@ const StatusBadge = ({ status }) => {
     cancelada: 'bg-red-100 text-red-700',
     enviado: 'bg-green-100 text-green-700',
     processando: 'bg-yellow-100 text-yellow-700',
-    erro: 'bg-red-100 text-red-700'
+    erro: 'bg-red-100 text-red-700',
+    com_glosa: 'bg-red-100 text-red-700',
+    em_recurso: 'bg-blue-100 text-blue-700',
+    deferido: 'bg-green-100 text-green-700',
+    parcialmente_deferido: 'bg-yellow-100 text-yellow-700',
+    indeferido: 'bg-red-100 text-red-700'
   }
   const labels = {
-    conciliada: 'Conciliada', pendente: 'Pendente', 
-    processada: 'Processada', cancelada: 'Cancelada',
-    enviado: 'Enviado', processando: 'Processando', erro: 'Erro'
+    conciliada: 'Conciliada', 
+    pendente: 'Pendente', 
+    processada: 'Processada', 
+    cancelada: 'Cancelada',
+    enviado: 'Enviado', 
+    processando: 'Processando', 
+    erro: 'Erro',
+    com_glosa: 'Com Glosa',
+    em_recurso: 'Em Recurso',
+    deferido: 'Deferido',
+    parcialmente_deferido: 'Parcialmente Deferido',
+    indeferido: 'Indeferido'
   }
   return (
     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100'}`}>
@@ -288,14 +302,16 @@ export default function DetalhesConciliacao() {
     { id: 'geral', label: 'Geral', icon: FileText },
     { id: 'valores', label: 'Valores', icon: DollarSign },
     { id: 'glosas', label: `Glosas (${glosas.length})`, icon: AlertCircle },
-    { id: 'recursos', label: `Recursos (${recursos.length})`, icon: RefreshCw },
+    { id: 'recursos', label: `Recursos (${recursos.length})`, icon: Scale },
     { id: 'guias', label: `Guias (${guias.length})`, icon: FileCode },
     { id: 'anexos', label: `Anexos (${anexos.length})`, icon: Paperclip }
   ]
 
   const totalGlosas = glosas.reduce((sum, g) => sum + (g.valor || 0), 0)
   const totalRecursos = recursos.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+  const totalRecursosDeferidos = recursos.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
   const guiasComGlosa = guias.filter(g => g.valor_glosa_guia > 0).length
+  const guiasComRecursoDeferido = guias.filter(g => g.status_recurso === 'deferido').length
   const saldoReceber = (conciliacao.valor_cobrado || 0) - (conciliacao.valor_pago || 0)
   const taxaGlosa = conciliacao.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
 
@@ -340,13 +356,14 @@ export default function DetalhesConciliacao() {
 
       {/* Cards de Resumo Rápido */}
       <div className="px-4 py-3 bg-white border-b">
-        <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-7 gap-3">
           <InfoCard title="Cobrado" value={`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}`} icon={DollarSign} color="blue" />
           <InfoCard title="Pago" value={`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}`} icon={CheckCircle} color="green" />
           <InfoCard title="Glosa" value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`} icon={AlertCircle} color="red" subtitle={`${taxaGlosa.toFixed(1)}%`} />
-          <InfoCard title="Recurso" value={`R$ ${totalRecursos.toLocaleString('pt-BR')}`} icon={RefreshCw} color="purple" />
+          <InfoCard title="Recurso Solic." value={`R$ ${totalRecursos.toLocaleString('pt-BR')}`} icon={Scale} color="purple" />
+          <InfoCard title="Recurso Defer." value={`R$ ${totalRecursosDeferidos.toLocaleString('pt-BR')}`} icon={CheckCircle} color="green" />
           <InfoCard title="Saldo" value={`R$ ${saldoReceber.toLocaleString('pt-BR')}`} icon={Wallet} color="orange" />
-          <InfoCard title="Guias" value={guias.length.toString()} icon={FileCode} color="blue" subtitle={`${guiasComGlosa} com glosa`} />
+          <InfoCard title="Guias" value={guias.length.toString()} icon={FileCode} color="blue" subtitle={`${guiasComGlosa} glosa | ${guiasComRecursoDeferido} deferido`} />
         </div>
       </div>
 
@@ -379,7 +396,6 @@ export default function DetalhesConciliacao() {
           {activeTab === 'geral' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div className="lg:col-span-2 space-y-4">
-                {/* Informações da Conciliação */}
                 <div className="bg-white rounded-lg shadow-sm border">
                   <div className="px-4 py-3 border-b bg-gray-50">
                     <h2 className="font-semibold text-gray-900 flex items-center gap-2">
@@ -411,7 +427,6 @@ export default function DetalhesConciliacao() {
                   </div>
                 </div>
 
-                {/* Unidade */}
                 <div className="bg-white rounded-lg shadow-sm border">
                   <div className="px-4 py-3 border-b bg-gray-50">
                     <h2 className="font-semibold text-gray-900 flex items-center gap-2">
@@ -430,7 +445,6 @@ export default function DetalhesConciliacao() {
                   </div>
                 </div>
 
-                {/* Convênio */}
                 <div className="bg-white rounded-lg shadow-sm border">
                   <div className="px-4 py-3 border-b bg-gray-50">
                     <h2 className="font-semibold text-gray-900 flex items-center gap-2">
@@ -449,7 +463,6 @@ export default function DetalhesConciliacao() {
               </div>
 
               <div className="space-y-4">
-                {/* Nota Fiscal */}
                 <div className="bg-white rounded-lg shadow-sm border">
                   <div className="px-4 py-3 border-b bg-gray-50">
                     <h2 className="font-semibold text-gray-900 flex items-center gap-2">
@@ -484,12 +497,6 @@ export default function DetalhesConciliacao() {
                             </span>
                           </div>
                         )}
-                        {conciliacao.metadata.nota_fiscal.protocolo && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Protocolo</span>
-                            <span className="font-medium text-sm">{conciliacao.metadata.nota_fiscal.protocolo}</span>
-                          </div>
-                        )}
                         {conciliacao.metadata.nota_fiscal.url_arquivo && (
                           <a 
                             href={conciliacao.metadata.nota_fiscal.url_arquivo} 
@@ -511,114 +518,6 @@ export default function DetalhesConciliacao() {
                   </div>
                 </div>
 
-                {/* XML TISS */}
-                <div className="bg-white rounded-lg shadow-sm border">
-                  <div className="px-4 py-3 border-b bg-gray-50">
-                    <h2 className="font-semibold text-gray-900 flex items-center gap-2">
-                      <FileCode className="w-4 h-4 text-blue-600" />
-                      XML TISS
-                    </h2>
-                  </div>
-                  <div className="p-4">
-                    {conciliacao.arquivo_xml_url ? (
-                      <a 
-                        href={conciliacao.arquivo_xml_url} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 text-sm"
-                      >
-                        <Download className="w-4 h-4" />
-                        Baixar XML
-                      </a>
-                    ) : (
-                      <div className="text-center py-4">
-                        <FileCode className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-sm text-gray-500">Nenhum XML anexado</p>
-                        <Link 
-                          to={`/conciliacao/upload-xml/${id}`}
-                          className="mt-2 inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700"
-                        >
-                          <Upload className="w-3.5 h-3.5" />
-                          Enviar XML
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Protocolo de Envio XML */}
-                <div className="bg-white rounded-lg shadow-sm border">
-                  <div className="px-4 py-3 border-b bg-gray-50">
-                    <h2 className="font-semibold text-gray-900 flex items-center gap-2">
-                      <Send className="w-4 h-4 text-green-600" />
-                      Protocolo de Envio XML
-                    </h2>
-                  </div>
-                  <div className="p-4">
-                    {conciliacao.metadata?.protocolo_envio_xml ? (
-                      <div className="space-y-3">
-                        <div className="flex justify-between">
-                          <span className="text-xs text-gray-500">Protocolo</span>
-                          <span className="font-medium text-sm">
-                            {conciliacao.metadata.protocolo_envio_xml.numero || 'N/A'}
-                          </span>
-                        </div>
-                        {conciliacao.metadata.protocolo_envio_xml.data_envio && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Data Envio</span>
-                            <span className="font-medium text-sm">
-                              {new Date(conciliacao.metadata.protocolo_envio_xml.data_envio).toLocaleString('pt-BR')}
-                            </span>
-                          </div>
-                        )}
-                        {conciliacao.metadata.protocolo_envio_xml.status && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Status</span>
-                            <StatusBadge status={conciliacao.metadata.protocolo_envio_xml.status} />
-                          </div>
-                        )}
-                        {conciliacao.metadata.protocolo_envio_xml.nome_arquivo && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Arquivo</span>
-                            <span className="font-medium text-sm truncate max-w-[180px]">
-                              {conciliacao.metadata.protocolo_envio_xml.nome_arquivo}
-                            </span>
-                          </div>
-                        )}
-                        {conciliacao.metadata.protocolo_envio_xml.observacao && (
-                          <div className="mt-2 p-2 bg-gray-50 rounded text-xs text-gray-600">
-                            {conciliacao.metadata.protocolo_envio_xml.observacao}
-                          </div>
-                        )}
-                        {conciliacao.metadata.protocolo_envio_xml.url_arquivo && (
-                          <a 
-                            href={conciliacao.metadata.protocolo_envio_xml.url_arquivo} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 bg-green-50 text-green-700 rounded-lg hover:bg-green-100 text-sm"
-                          >
-                            <Download className="w-4 h-4" />
-                            Baixar Comprovante
-                          </a>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="text-center py-4">
-                        <Send className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-sm text-gray-500">Nenhum protocolo de envio</p>
-                        <Link 
-                          to={`/conciliacao/upload-xml/${id}`}
-                          className="mt-2 inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700"
-                        >
-                          <Upload className="w-3.5 h-3.5" />
-                          Enviar XML TISS
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Documentos Gerais */}
                 <SecaoAnexos titulo="Documentos Gerais" categoria="geral" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
               </div>
             </div>
@@ -649,6 +548,7 @@ export default function DetalhesConciliacao() {
                       <ProgressBar value={conciliacao.valor_pago || 0} max={conciliacao.valor_cobrado || 1} color="bg-green-600" label="Percentual Pago" />
                       <ProgressBar value={totalGlosas} max={conciliacao.valor_cobrado || 1} color="bg-red-600" label="Percentual Glosado" />
                       <ProgressBar value={totalRecursos} max={totalGlosas || 1} color="bg-purple-600" label="Percentual em Recurso" />
+                      <ProgressBar value={totalRecursosDeferidos} max={totalRecursos || 1} color="bg-blue-600" label="Percentual Deferido" />
                     </div>
 
                     <div className="grid grid-cols-2 gap-4 mt-6 pt-4 border-t">
@@ -658,7 +558,7 @@ export default function DetalhesConciliacao() {
                       </div>
                       <div className="bg-blue-50 p-3 rounded-lg">
                         <p className="text-xs text-gray-600">Valor Líquido</p>
-                        <p className="text-xl font-bold text-blue-600">R$ {((conciliacao.valor_cobrado || 0) - totalGlosas).toLocaleString('pt-BR')}</p>
+                        <p className="text-xl font-bold text-blue-600">R$ {((conciliacao.valor_cobrado || 0) - totalGlosas + totalRecursosDeferidos).toLocaleString('pt-BR')}</p>
                       </div>
                     </div>
                   </div>
@@ -739,7 +639,7 @@ export default function DetalhesConciliacao() {
                 <div className="bg-white rounded-lg shadow-sm border">
                   <div className="px-4 py-3 border-b bg-gray-50 flex items-center justify-between">
                     <h2 className="font-semibold text-gray-900 flex items-center gap-2">
-                      <RefreshCw className="w-4 h-4 text-purple-600" />
+                      <Scale className="w-4 h-4 text-purple-600" />
                       Recursos ({recursos.length})
                     </h2>
                     <Link to={`/conciliacao/recursos/${id}`} className="px-3 py-1.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 flex items-center gap-1.5 text-sm">
@@ -764,10 +664,11 @@ export default function DetalhesConciliacao() {
                               <span className={`px-2 py-0.5 rounded-full text-xs ${
                                 recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' :
                                 recurso.status === 'deferido' ? 'bg-green-100 text-green-700' :
+                                recurso.status === 'parcialmente_deferido' ? 'bg-blue-100 text-blue-700' :
                                 recurso.status === 'indeferido' ? 'bg-red-100 text-red-700' :
-                                'bg-blue-100 text-blue-700'
+                                'bg-gray-100 text-gray-700'
                               }`}>
-                                {recurso.status}
+                                {recurso.status === 'parcialmente_deferido' ? 'Parcialmente Deferido' : recurso.status}
                               </span>
                               <span className="text-xs text-gray-400">{new Date(recurso.data_abertura).toLocaleDateString('pt-BR')}</span>
                             </div>
@@ -786,6 +687,18 @@ export default function DetalhesConciliacao() {
                       ))
                     )}
                   </div>
+                  {recursos.length > 0 && (
+                    <div className="px-4 py-3 border-t bg-gray-50 space-y-2">
+                      <div className="flex justify-between">
+                        <span className="font-medium">Total Solicitado</span>
+                        <span className="font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR')}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="font-medium">Total Deferido</span>
+                        <span className="font-bold text-green-600">R$ {totalRecursosDeferidos.toLocaleString('pt-BR')}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="space-y-4">
@@ -814,14 +727,17 @@ export default function DetalhesConciliacao() {
                       <th className="text-left py-3 px-4 text-xs font-medium text-gray-500">Senha</th>
                       <th className="text-right py-3 px-4 text-xs font-medium text-gray-500">Valor Info.</th>
                       <th className="text-right py-3 px-4 text-xs font-medium text-gray-500">Valor Glosa</th>
+                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500">Glosa Original</th>
+                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500">Recurso Deferido</th>
+                      <th className="text-center py-3 px-4 text-xs font-medium text-gray-500">Status Recurso</th>
                       <th className="text-center py-3 px-4 text-xs font-medium text-gray-500">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
                     {guias.length === 0 ? (
-                      <tr><td colSpan={5} className="text-center py-8 text-gray-500">Nenhuma guia importada</td></tr>
+                      <td><td colSpan={8} className="text-center py-8 text-gray-500">Nenhuma guia importada</td></tr>
                     ) : (
-                      guias.slice(0, 5).map((guia) => (
+                      guias.map((guia) => (
                         <tr key={guia.id} className="hover:bg-gray-50">
                           <td className="py-3 px-4 text-sm">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td>
                           <td className="py-3 px-4 text-sm">{guia.senha || '-'}</td>
@@ -830,6 +746,21 @@ export default function DetalhesConciliacao() {
                             <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 font-medium' : ''}>
                               R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR') || '0,00'}
                             </span>
+                          </td>
+                          <td className="py-3 px-4 text-sm text-right">
+                            {guia.valor_glosa_original > 0 ? (
+                              <span className="text-gray-500 line-through">
+                                R$ {guia.valor_glosa_original.toLocaleString('pt-BR')}
+                              </span>
+                            ) : '-'}
+                          </td>
+                          <td className="py-3 px-4 text-sm text-right">
+                            <span className="text-green-600">
+                              R$ {guia.valor_recurso_deferido?.toLocaleString('pt-BR') || '0,00'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <StatusBadge status={guia.status_recurso || (guia.valor_glosa_guia > 0 ? 'pendente' : '-')} />
                           </td>
                           <td className="py-3 px-4 text-center">
                             <StatusBadge status={guia.status_conciliacao || (guia.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente')} />
@@ -840,13 +771,6 @@ export default function DetalhesConciliacao() {
                   </tbody>
                 </table>
               </div>
-              {guias.length > 5 && (
-                <div className="px-4 py-3 border-t text-center">
-                  <Link to={`/conciliacao/guias/${id}`} className="text-sm text-blue-600 hover:underline">
-                    + {guias.length - 5} guia(s) a mais - Ver todas
-                  </Link>
-                </div>
-              )}
             </div>
           )}
 
