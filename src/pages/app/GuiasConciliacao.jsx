@@ -12,7 +12,7 @@ import {
 // =============================================
 // COMPONENTE: StatusBadge
 // =============================================
-const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso }) => {
+const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso, quantidadeRecursos }) => {
   let finalStatus = status
   let tooltip = ''
   
@@ -21,7 +21,9 @@ const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso }) => {
     tooltip = 'Guia conciliada - pagamento confirmado'
   } else if (possuiRecurso) {
     finalStatus = 'em_recurso'
-    tooltip = 'Glosa contestada via recurso - aguardando decisão'
+    tooltip = quantidadeRecursos > 1 
+      ? `${quantidadeRecursos} recursos protocolados - aguardando decisão`
+      : 'Glosa contestada via recurso - aguardando decisão'
   } else if (valorGlosa && valorGlosa > 0) {
     finalStatus = 'com_glosa'
     tooltip = 'Guia com glosa - valor não pago'
@@ -46,7 +48,7 @@ const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso }) => {
     com_glosa: 'Com Glosa',
     conciliada: 'Conciliada',
     cancelada: 'Cancelada',
-    em_recurso: 'Em Recurso'
+    em_recurso: quantidadeRecursos > 1 ? `${quantidadeRecursos}x Recursos` : 'Em Recurso'
   }
   
   const icons = {
@@ -133,10 +135,8 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   
   useEffect(() => {
     if (guia && isOpen) {
-      // Carregar informações do recurso se existir
       carregarInfoRecurso()
       
-      // Se já tem valor pago, carregar para edição
       if (guia.valor_pago_guia > 0) {
         setValorPago(guia.valor_pago_guia.toString())
         setEditando(true)
@@ -151,11 +151,11 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
     if (!guia?.id) return
     
     try {
-      // Buscar recurso relacionado a esta guia
+      // Buscar recurso relacionado a esta guia via metadata->>guia_id
       const { data: recurso, error } = await supabase
         .from('recursos')
         .select('*')
-        .eq('guia_tiss_id', guia.id)
+        .eq('metadata->>guia_id', guia.id)
         .maybeSingle()
       
       if (recurso && !error) {
@@ -173,16 +173,11 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   
   if (!isOpen || !guia) return null
   
-  // Garantir que os valores são números
   const valorInformado = Number(guia.valor_informado_guia) || 0
   const valorGlosa = Number(guia.valor_glosa_guia) || 0
   const valorPagoExistente = Number(guia.valor_pago_guia) || 0
-  
-  // Valor líquido = valor informado - glosa
   const valorLiquido = valorInformado - valorGlosa
   const valorMaximo = valorLiquido
-  const guiaJaPaga = valorPagoExistente >= valorLiquido && valorLiquido > 0
-  const guiaComGlosaTotal = valorLiquido <= 0 && valorGlosa > 0
   const isEditMode = editando || valorPagoExistente > 0
   
   const handleConfirm = () => {
@@ -270,7 +265,8 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               {recursoInfo?.status && (
                 <p className="text-xs text-blue-600 mt-1">
                   Status do recurso: {recursoInfo.status === 'deferido' ? 'Deferido' : 
-                                    recursoInfo.status === 'indeferido' ? 'Indeferido' : 'Em análise'}
+                                    recursoInfo.status === 'parcialmente_deferido' ? 'Parcialmente Deferido' : 
+                                    recursoInfo.status === 'aberto' ? 'Em análise' : recursoInfo.status}
                 </p>
               )}
             </div>
@@ -336,7 +332,7 @@ export default function GuiasConciliacao() {
   const [guiaSelecionada, setGuiaSelecionada] = useState(null)
   const [confirmAction, setConfirmAction] = useState(null)
   const [recursosInfo, setRecursosInfo] = useState({})
-  const [stats, setStats] = useState({ total: 0, comGlosa: 0, conciliadas: 0, pendentes: 0, pagas: 0, emRecurso: 0 })
+  const [stats, setStats] = useState({ total: 0, comGlosa: 0, conciliadas: 0, pendentes: 0, pagas: 0, emRecurso: 0, totalRecursos: 0 })
 
   useEffect(() => {
     carregarDados()
@@ -350,10 +346,11 @@ export default function GuiasConciliacao() {
     try {
       const recursosMap = {}
       for (const guia of guiasList) {
+        // Buscar recurso via metadata->>guia_id
         const { data: recurso } = await supabase
           .from('recursos')
           .select('*')
-          .eq('guia_tiss_id', guia.id)
+          .eq('metadata->>guia_id', guia.id)
           .maybeSingle()
         
         if (recurso) {
@@ -361,8 +358,10 @@ export default function GuiasConciliacao() {
         }
       }
       setRecursosInfo(recursosMap)
+      return recursosMap
     } catch (error) {
       console.error('Erro ao carregar recursos:', error)
+      return {}
     }
   }
 
@@ -394,17 +393,18 @@ export default function GuiasConciliacao() {
       setSelectedGuias(new Set())
       
       // Carregar recursos para cada guia
-      await carregarRecursosInfo(guiasList)
+      const recursosMap = await carregarRecursosInfo(guiasList)
 
       // Calcular estatísticas
       const total = guiasList.length
-      const comGlosa = guiasList.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosInfo[g.id]).length
-      const emRecurso = guiasList.filter(g => recursosInfo[g.id]).length
+      const comGlosa = guiasList.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosMap[g.id]).length
+      const emRecurso = guiasList.filter(g => recursosMap[g.id]).length
       const conciliadas = guiasList.filter(g => g.status_conciliacao === 'conciliada' || (g.valor_pago_guia || 0) > 0).length
-      const pendentes = guiasList.filter(g => g.status_conciliacao === 'pendente' && (g.valor_glosa_guia === 0 || !g.valor_glosa_guia) && ((g.valor_pago_guia === 0 || !g.valor_pago_guia)) && !recursosInfo[g.id]).length
+      const pendentes = guiasList.filter(g => g.status_conciliacao === 'pendente' && (g.valor_glosa_guia === 0 || !g.valor_glosa_guia) && ((g.valor_pago_guia === 0 || !g.valor_pago_guia)) && !recursosMap[g.id]).length
       const pagas = guiasList.filter(g => (g.valor_pago_guia || 0) > 0).length
+      const totalRecursos = Object.keys(recursosMap).length
 
-      setStats({ total, comGlosa, conciliadas, pendentes, pagas, emRecurso })
+      setStats({ total, comGlosa, conciliadas, pendentes, pagas, emRecurso, totalRecursos })
     } catch (error) {
       console.error('Erro ao carregar:', error)
     } finally {
@@ -503,12 +503,10 @@ export default function GuiasConciliacao() {
       const valorGlosa = Number(guia.valor_glosa_guia) || 0
       const valorLiquido = valorInformado - valorGlosa
       
-      // Se tem recurso e foi deferido, atualizar o valor da glosa
       let novoValorGlosa = valorGlosa
       let novoValorPagoGuia = valorPago
       
       if (possuiRecurso && recursoInfo?.status === 'deferido' && recursoInfo?.valor_deferido > 0) {
-        // Recurso deferido: reduzir o valor da glosa
         novoValorGlosa = Math.max(0, valorGlosa - recursoInfo.valor_deferido)
         novoValorPagoGuia = valorInformado - novoValorGlosa
       }
@@ -729,7 +727,7 @@ export default function GuiasConciliacao() {
 
       <div className="p-4">
         {/* Stats Cards */}
-        <div className="grid grid-cols-6 gap-3 mb-4">
+        <div className="grid grid-cols-7 gap-3 mb-4">
           <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-blue-500">
             <p className="text-xs text-gray-500">Total de Guias</p>
             <p className="text-xl font-bold">{stats.total}</p>
@@ -738,9 +736,10 @@ export default function GuiasConciliacao() {
             <p className="text-xs text-gray-500">Com Glosa</p>
             <p className="text-xl font-bold text-red-600">{stats.comGlosa}</p>
           </div>
-          <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-blue-500">
+          <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-purple-500">
             <p className="text-xs text-gray-500">Em Recurso</p>
-            <p className="text-xl font-bold text-blue-600">{stats.emRecurso}</p>
+            <p className="text-xl font-bold text-purple-600">{stats.emRecurso}</p>
+            <p className="text-xs text-purple-600">{stats.totalRecursos} protocolo(s)</p>
           </div>
           <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-green-500">
             <p className="text-xs text-gray-500">Conciliadas</p>
@@ -753,6 +752,10 @@ export default function GuiasConciliacao() {
           <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-yellow-500">
             <p className="text-xs text-gray-500">Pendentes</p>
             <p className="text-xl font-bold text-yellow-600">{stats.pendentes}</p>
+          </div>
+          <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-orange-500">
+            <p className="text-xs text-gray-500">Total Recursos</p>
+            <p className="text-xl font-bold text-orange-600">{stats.totalRecursos}</p>
           </div>
         </div>
 
@@ -828,6 +831,7 @@ export default function GuiasConciliacao() {
                 ) : (
                   filteredGuias.map((guia) => {
                     const temRecurso = !!recursosInfo[guia.id]
+                    const quantidadeRecursos = temRecurso ? 1 : 0
                     return (
                       <tr key={guia.id} className="hover:bg-gray-50">
                         <td className="py-3 px-3 text-center">
@@ -838,7 +842,7 @@ export default function GuiasConciliacao() {
                               <Square className="w-4 h-4 text-gray-400" />
                             )}
                           </button>
-                        </td>
+                         </td>
                         <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || '-'}</td>
                         <td className="py-3 px-3 text-sm">{guia.numero_guia_operadora || '-'}</td>
                         <td className="py-3 px-3 text-sm">{guia.senha || '-'}</td>
@@ -865,6 +869,7 @@ export default function GuiasConciliacao() {
                             valorGlosa={guia.valor_glosa_guia}
                             valorPago={guia.valor_pago_guia}
                             possuiRecurso={temRecurso}
+                            quantidadeRecursos={quantidadeRecursos}
                           />
                         </td>
                         <td className="py-3 px-3 text-center">
@@ -888,7 +893,7 @@ export default function GuiasConciliacao() {
                             </button>
                           </div>
                         </td>
-                       </tr>
+                      </tr>
                     )
                   })
                 )}
