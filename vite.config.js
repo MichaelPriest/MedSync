@@ -8,9 +8,7 @@ export default defineConfig({
     include: [
       '@supabase/supabase-js', 
       'tslib',
-      'xlsx',
-      'jspdf',
-      'jspdf-autotable'
+      'xlsx'
     ]
   },
   server: {
@@ -20,16 +18,8 @@ export default defineConfig({
   },
   build: {
     commonjsOptions: {
-      include: [/xlsx/, /jspdf/, /node_modules/],
+      include: [/xlsx/, /node_modules/],
       transformMixedEsModules: true
-    }
-  },
-  resolve: {
-    alias: {
-      // Se necessário, adicione aliases para resolver módulos
-      'xlsx': 'xlsx',
-      'jspdf': 'jspdf',
-      'jspdf-autotable': 'jspdf-autotable'
     }
   }
 })
