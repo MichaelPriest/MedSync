@@ -94,28 +94,123 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
 // =============================================
 const InfoCard = ({ title, value, icon: Icon, color, subtitle }) => {
   const colors = {
-    blue: 'bg-blue-50 border-blue-200',
-    green: 'bg-green-50 border-green-200',
-    red: 'bg-red-50 border-red-200',
-    yellow: 'bg-yellow-50 border-yellow-200',
-    purple: 'bg-purple-50 border-purple-200',
-    orange: 'bg-orange-50 border-orange-200'
+    blue: {
+      light: 'bg-blue-50 border-blue-200 text-blue-700',
+      dark: 'dark:bg-blue-900/20 dark:border-blue-800 dark:text-blue-400'
+    },
+    green: {
+      light: 'bg-green-50 border-green-200 text-green-700',
+      dark: 'dark:bg-green-900/20 dark:border-green-800 dark:text-green-400'
+    },
+    red: {
+      light: 'bg-red-50 border-red-200 text-red-700',
+      dark: 'dark:bg-red-900/20 dark:border-red-800 dark:text-red-400'
+    },
+    yellow: {
+      light: 'bg-yellow-50 border-yellow-200 text-yellow-700',
+      dark: 'dark:bg-yellow-900/20 dark:border-yellow-800 dark:text-yellow-400'
+    },
+    purple: {
+      light: 'bg-purple-50 border-purple-200 text-purple-700',
+      dark: 'dark:bg-purple-900/20 dark:border-purple-800 dark:text-purple-400'
+    },
+    orange: {
+      light: 'bg-orange-50 border-orange-200 text-orange-700',
+      dark: 'dark:bg-orange-900/20 dark:border-orange-800 dark:text-orange-400'
+    }
   }
   
   return (
-    <div className={`${colors[color]} border rounded-lg p-3`}>
+    <div className={`${colors[color].light} ${colors[color].dark} border rounded-lg p-3 transition-colors`}>
       <div className="flex items-center gap-2 mb-1">
-        <Icon className={`w-4 h-4 text-${color}-600`} />
-        <span className="text-xs font-medium text-gray-600">{title}</span>
+        <Icon className={`w-4 h-4 ${color === 'blue' ? 'text-blue-600 dark:text-blue-400' : 
+          color === 'green' ? 'text-green-600 dark:text-green-400' :
+          color === 'red' ? 'text-red-600 dark:text-red-400' :
+          color === 'yellow' ? 'text-yellow-600 dark:text-yellow-400' :
+          color === 'purple' ? 'text-purple-600 dark:text-purple-400' :
+          'text-orange-600 dark:text-orange-400'}`} />
+        <span className="text-xs font-medium text-gray-600 dark:text-gray-400">{title}</span>
       </div>
-      <p className="text-lg font-bold text-gray-900">{value}</p>
-      {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
+      <p className="text-lg font-bold text-gray-900 dark:text-white">{value}</p>
+      {subtitle && <p className="text-xs text-gray-500 dark:text-gray-500 mt-0.5">{subtitle}</p>}
     </div>
   )
 }
 
 // =============================================
-// COMPONENTE: ProgressBar
+// COMPONENTE: StatusBadge (com suporte a modo escuro)
+// =============================================
+const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
+  let finalStatus = status
+  let displayStatus = status
+  
+  if (statusRecurso === 'indeferido') {
+    finalStatus = 'com_glosa'
+    displayStatus = 'Com Glosa'
+  }
+  else if (valorPago && valorPago > 0) {
+    if (valorPago >= (valorInformado || 0)) {
+      finalStatus = 'conciliada'
+      displayStatus = 'Conciliada'
+    } else if (valorPago > 0 && valorPago < (valorInformado || 0)) {
+      finalStatus = 'parcial'
+      displayStatus = 'Parcial'
+    }
+  }
+  else if (statusRecurso === 'deferido') {
+    finalStatus = 'conciliada'
+    displayStatus = 'Conciliada'
+  }
+  else if (statusRecurso === 'parcialmente_deferido') {
+    finalStatus = 'parcial'
+    displayStatus = 'Parcial'
+  }
+  else if (status === 'com_glosa') {
+    finalStatus = 'com_glosa'
+    displayStatus = 'Com Glosa'
+  }
+  
+  const styles = {
+    conciliada: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800',
+    pendente: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:border-yellow-800',
+    processada: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800',
+    cancelada: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700',
+    enviado: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800',
+    processando: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:border-yellow-800',
+    erro: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800',
+    com_glosa: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800',
+    em_recurso: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800',
+    deferido: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800',
+    parcialmente_deferido: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:border-yellow-800',
+    indeferido: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800',
+    parcial: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 dark:border-orange-800'
+  }
+  
+  const labels = {
+    conciliada: 'Conciliada', 
+    pendente: 'Pendente', 
+    processada: 'Processada', 
+    cancelada: 'Cancelada',
+    enviado: 'Enviado', 
+    processando: 'Processando', 
+    erro: 'Erro',
+    com_glosa: 'Com Glosa',
+    em_recurso: 'Em Recurso',
+    deferido: 'Deferido',
+    parcialmente_deferido: 'Parcialmente Deferido',
+    indeferido: 'Indeferido',
+    parcial: 'Parcial'
+  }
+  
+  return (
+    <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${styles[finalStatus] || 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400'}`}>
+      {labels[displayStatus] || displayStatus}
+    </span>
+  )
+}
+
+// =============================================
+// COMPONENTE: ProgressBar (com suporte a modo escuro)
 // =============================================
 const ProgressBar = ({ value, max, color, label }) => {
   const percent = max > 0 ? (value / max) * 100 : 0
@@ -123,10 +218,10 @@ const ProgressBar = ({ value, max, color, label }) => {
   return (
     <div>
       <div className="flex justify-between text-xs mb-1">
-        <span className="text-gray-600">{label}</span>
-        <span className="font-medium">{percent.toFixed(1)}%</span>
+        <span className="text-gray-600 dark:text-gray-400">{label}</span>
+        <span className="font-medium text-gray-700 dark:text-gray-300">{percent.toFixed(1)}%</span>
       </div>
-      <div className="w-full bg-gray-200 rounded-full h-2">
+      <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
         <div 
           className={`h-2 rounded-full ${color}`}
           style={{ width: `${Math.min(percent, 100)}%` }}
@@ -137,7 +232,66 @@ const ProgressBar = ({ value, max, color, label }) => {
 }
 
 // =============================================
-// COMPONENTE: UploadAnexo
+// COMPONENTE: SecaoAnexos (com suporte a modo escuro)
+// =============================================
+const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRefresh }) => {
+  const [expanded, setExpanded] = useState(true)
+  const anexosFiltrados = anexos.filter(a => a.categoria === categoria)
+
+  return (
+    <div className="border rounded-lg overflow-hidden bg-white dark:bg-gray-800 shadow-sm transition-colors">
+      <button onClick={() => setExpanded(!expanded)} className="w-full flex items-center justify-between px-3 lg:px-4 py-2.5 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 transition">
+        <div className="flex items-center gap-2">
+          <Paperclip className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+          <span className="font-medium text-sm text-gray-700 dark:text-gray-300">{titulo}</span>
+          {anexosFiltrados.length > 0 && <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 text-xs rounded-full">{anexosFiltrados.length}</span>}
+        </div>
+        {expanded ? <ChevronDown className="w-4 h-4 text-gray-500 dark:text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-500 dark:text-gray-400" />}
+      </button>
+      {expanded && (
+        <div className="p-3">
+          {anexosFiltrados.length === 0 ? (
+            <div className="text-center py-4">
+              <Paperclip className="w-6 h-6 text-gray-300 dark:text-gray-600 mx-auto mb-1" />
+              <p className="text-xs text-gray-500 dark:text-gray-400">Nenhum anexo</p>
+            </div>
+          ) : (
+            <div className="space-y-2 mb-3 max-h-64 overflow-y-auto">
+              {anexosFiltrados.map((anexo) => (
+                <div key={anexo.id} className="flex items-center justify-between p-2 border rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 dark:border-gray-700 transition-colors">
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <div className="p-1.5 bg-gray-100 dark:bg-gray-700 rounded flex-shrink-0">
+                      {anexo.tipo?.includes('image') ? <Image className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" /> : 
+                       anexo.tipo?.includes('pdf') ? <File className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" /> : 
+                       anexo.tipo?.includes('xml') ? <FileCode className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" /> : 
+                       <Paperclip className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-xs text-gray-700 dark:text-gray-300 truncate">{anexo.nome}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">{new Date(anexo.created_at).toLocaleDateString('pt-BR')}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <button onClick={() => window.open(anexo.url, '_blank')} className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded transition" title="Visualizar">
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={async () => { if (confirm('Excluir este anexo?')) { await supabase.from('anexos').delete().eq('id', anexo.id); onRefresh() } }} className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded transition" title="Excluir">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <UploadAnexo conciliacaoId={conciliacaoId} categoria={categoria} tenantId={tenantId} onUploaded={onRefresh} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: UploadAnexo (com suporte a modo escuro)
 // =============================================
 const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
   const [uploading, setUploading] = useState(false)
@@ -187,19 +341,19 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
   return (
     <div>
       {!showForm ? (
-        <button onClick={() => setShowForm(true)} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700">
+        <button onClick={() => setShowForm(true)} className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
           <Plus className="w-3.5 h-3.5" /> Adicionar anexo
         </button>
       ) : (
-        <div className="border rounded-lg p-3 bg-gray-50">
+        <div className="border rounded-lg p-3 bg-gray-50 dark:bg-gray-700 dark:border-gray-600">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium">Novo Anexo</span>
-            <button onClick={() => setShowForm(false)}><XCircle className="w-3.5 h-3.5 text-gray-400 hover:text-gray-600" /></button>
+            <span className="text-xs font-medium text-gray-700 dark:text-gray-300">Novo Anexo</span>
+            <button onClick={() => setShowForm(false)}><XCircle className="w-3.5 h-3.5 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300" /></button>
           </div>
-          <input type="text" placeholder="Descrição (opcional)" value={descricao} onChange={(e) => setDescricao(e.target.value)} className="w-full px-2.5 py-1.5 border rounded-lg mb-2 text-xs" />
+          <input type="text" placeholder="Descrição (opcional)" value={descricao} onChange={(e) => setDescricao(e.target.value)} className="w-full px-2.5 py-1.5 border rounded-lg mb-2 text-xs bg-white dark:bg-gray-800 dark:border-gray-600 dark:text-white" />
           <div className="flex items-center gap-2">
             <input type="file" onChange={handleFileSelect} className="hidden" id={`upload-${categoria}-${Date.now()}`} />
-            <label htmlFor={`upload-${categoria}-${Date.now()}`} className="flex-1 px-3 py-1.5 border-2 border-dashed border-gray-300 rounded-lg text-center cursor-pointer hover:border-blue-400 text-xs">
+            <label htmlFor={`upload-${categoria}-${Date.now()}`} className="flex-1 px-3 py-1.5 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg text-center cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 text-xs text-gray-600 dark:text-gray-400">
               <Upload className="w-3.5 h-3.5 inline mr-1" />
               {uploading ? 'Enviando...' : 'Selecionar arquivo'}
             </label>
@@ -443,7 +597,7 @@ export default function DetalhesConciliacao() {
     }
   }
 
-  // Exportar para PDF
+  // Exportar para PDF (versão corrigida SEM "as any")
   const exportToPDF = () => {
     try {
       const doc = new jsPDF()
@@ -475,13 +629,14 @@ export default function DetalhesConciliacao() {
         styles: { fontSize: 9 }
       })
       
-      // Usar getLastAutoTableY em vez de (doc as any)
-      let yFinal = (doc as any).lastAutoTable?.finalY + 10 || 100
+      // Calcular Y final sem usar "as any"
+      let yFinal = 100 // valor default
       
+      // Glosas
       if (glosas.length > 0) {
-        doc.text('Glosas', 14, yFinal)
+        doc.text('Glosas', 14, 100)
         autoTable(doc, {
-          startY: yFinal + 4,
+          startY: 104,
           head: [['Código', 'Descrição', 'Valor', 'Status']],
           body: glosas.map(g => [
             g.codigo_glosa || '-',
@@ -493,9 +648,10 @@ export default function DetalhesConciliacao() {
           headStyles: { fillColor: [41, 128, 185], textColor: 255 },
           styles: { fontSize: 8 }
         })
-        yFinal = (doc as any).lastAutoTable?.finalY + 10 || yFinal + 50
+        yFinal = 100 + (glosas.length * 15) + 20
       }
       
+      // Recursos
       if (recursos.length > 0) {
         doc.addPage()
         doc.text('Recursos', 14, 20)
@@ -515,6 +671,7 @@ export default function DetalhesConciliacao() {
         })
       }
       
+      // Guias
       if (guias.length > 0) {
         doc.addPage()
         doc.text('Guias TISS', 14, 20)
