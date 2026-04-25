@@ -16,13 +16,18 @@ import {
 // =============================================
 // COMPONENTE: StatusBadge
 // =============================================
-const StatusBadge = ({ status, valorPago, valorInformado }) => {
+const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
   // Determinar status real baseado nos valores
   let finalStatus = status
   let displayStatus = status
   
-  // Se tem valor pago maior que zero, considerar como conciliada/paga
-  if (valorPago && valorPago > 0) {
+  // Se recurso foi indeferido, manter como com glosa
+  if (statusRecurso === 'indeferido') {
+    finalStatus = 'com_glosa'
+    displayStatus = 'Com Glosa'
+  }
+  // Se tem valor pago, considerar conciliada
+  else if (valorPago && valorPago > 0) {
     if (valorPago >= (valorInformado || 0)) {
       finalStatus = 'conciliada'
       displayStatus = 'Conciliada'
@@ -31,12 +36,27 @@ const StatusBadge = ({ status, valorPago, valorInformado }) => {
       displayStatus = 'Parcial'
     }
   }
+  // Se tem recurso deferido, mostrar como conciliada
+  else if (statusRecurso === 'deferido') {
+    finalStatus = 'conciliada'
+    displayStatus = 'Conciliada'
+  }
+  // Se tem recurso parcialmente deferido
+  else if (statusRecurso === 'parcialmente_deferido') {
+    finalStatus = 'parcial'
+    displayStatus = 'Parcial'
+  }
+  // Se tem glosa, mostrar com glosa
+  else if (status === 'com_glosa') {
+    finalStatus = 'com_glosa'
+    displayStatus = 'Com Glosa'
+  }
   
   const styles = {
     conciliada: 'bg-green-100 text-green-700',
     pendente: 'bg-yellow-100 text-yellow-700',
     processada: 'bg-blue-100 text-blue-700',
-    cancelada: 'bg-red-100 text-red-700',
+    cancelada: 'bg-gray-100 text-gray-700',
     enviado: 'bg-green-100 text-green-700',
     processando: 'bg-yellow-100 text-yellow-700',
     erro: 'bg-red-100 text-red-700',
@@ -329,8 +349,9 @@ export default function DetalhesConciliacao() {
   const totalGlosas = glosas.reduce((sum, g) => sum + (g.valor || 0), 0)
   const totalRecursos = recursos.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
   const totalRecursosDeferidos = recursos.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
-  const guiasComGlosa = guias.filter(g => g.valor_glosa_guia > 0).length
+  const guiasComGlosa = guias.filter(g => g.valor_glosa_guia > 0 && g.status_recurso !== 'deferido' && g.status_recurso !== 'parcialmente_deferido').length
   const guiasComRecursoDeferido = guias.filter(g => g.status_recurso === 'deferido').length
+  const guiasPagas = guias.filter(g => (g.valor_pago_guia || 0) > 0).length
   const saldoReceber = (conciliacao.valor_cobrado || 0) - (conciliacao.valor_pago || 0)
   const taxaGlosa = conciliacao.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
 
@@ -345,7 +366,11 @@ export default function DetalhesConciliacao() {
                 <ChevronLeft className="w-5 h-5" />
               </Link>
               <h1 className="text-xl font-bold">{conciliacao.numero_lote || 'N/A'}</h1>
-              <StatusBadge status={conciliacao.status} />
+              <StatusBadge 
+                status={conciliacao.status} 
+                valorPago={conciliacao.valor_pago}
+                valorInformado={conciliacao.valor_cobrado}
+              />
             </div>
             <div className="flex items-center gap-4 text-sm text-blue-100">
               <span className="flex items-center gap-1">
@@ -375,14 +400,15 @@ export default function DetalhesConciliacao() {
 
       {/* Cards de Resumo Rápido */}
       <div className="px-4 py-3 bg-white border-b">
-        <div className="grid grid-cols-2 lg:grid-cols-7 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-8 gap-3">
           <InfoCard title="Cobrado" value={`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}`} icon={DollarSign} color="blue" />
           <InfoCard title="Pago" value={`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}`} icon={CheckCircle} color="green" />
           <InfoCard title="Glosa" value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`} icon={AlertCircle} color="red" subtitle={`${taxaGlosa.toFixed(1)}%`} />
           <InfoCard title="Recurso Solic." value={`R$ ${totalRecursos.toLocaleString('pt-BR')}`} icon={Scale} color="purple" />
           <InfoCard title="Recurso Defer." value={`R$ ${totalRecursosDeferidos.toLocaleString('pt-BR')}`} icon={CheckCircle} color="green" />
           <InfoCard title="Saldo" value={`R$ ${saldoReceber.toLocaleString('pt-BR')}`} icon={Wallet} color="orange" />
-          <InfoCard title="Guias" value={guias.length.toString()} icon={FileCode} color="blue" subtitle={`${guiasComGlosa} glosa | ${guiasComRecursoDeferido} deferido`} />
+          <InfoCard title="Guias" value={guias.length.toString()} icon={FileCode} color="blue" subtitle={`${guiasComGlosa} glosa`} />
+          <InfoCard title="Pagas" value={guiasPagas.toString()} icon={CheckCircle} color="green" subtitle={`${guiasComRecursoDeferido} deferido`} />
         </div>
       </div>
 
@@ -728,7 +754,7 @@ export default function DetalhesConciliacao() {
 
           {/* Tab Guias */}
           {activeTab === 'guias' && (
-            <div className="bg-white rounded-lg shadow-sm border">
+            <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
               <div className="px-4 py-3 border-b bg-gray-50 flex items-center justify-between">
                 <h2 className="font-semibold text-gray-900 flex items-center gap-2">
                   <FileCode className="w-4 h-4 text-green-600" />
@@ -745,17 +771,18 @@ export default function DetalhesConciliacao() {
                       <th className="text-left py-3 px-4 text-xs font-medium text-gray-500">Guia</th>
                       <th className="text-left py-3 px-4 text-xs font-medium text-gray-500">Senha</th>
                       <th className="text-right py-3 px-4 text-xs font-medium text-gray-500">Valor Info.</th>
+                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500">Valor Pago</th>
                       <th className="text-right py-3 px-4 text-xs font-medium text-gray-500">Valor Glosa</th>
                       <th className="text-right py-3 px-4 text-xs font-medium text-gray-500">Glosa Original</th>
                       <th className="text-right py-3 px-4 text-xs font-medium text-gray-500">Recurso Deferido</th>
                       <th className="text-center py-3 px-4 text-xs font-medium text-gray-500">Status Recurso</th>
-                      <th className="text-center py-3 px-4 text-xs font-medium text-gray-500">Status</th>
+                      <th className="text-center py-3 px-4 text-xs font-medium text-gray-500">Status Guia</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
                     {guias.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="text-center py-8 text-gray-500">
+                        <td colSpan={9} className="text-center py-8 text-gray-500">
                           Nenhuma guia importada
                         </td>
                       </tr>
@@ -766,6 +793,11 @@ export default function DetalhesConciliacao() {
                           <td className="py-3 px-4 text-sm">{guia.senha || '-'}</td>
                           <td className="py-3 px-4 text-sm text-right">
                             R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}
+                          </td>
+                          <td className="py-3 px-4 text-sm text-right">
+                            <span className={(guia.valor_pago_guia || 0) > 0 ? 'text-green-600 font-bold' : ''}>
+                              R$ {guia.valor_pago_guia?.toLocaleString('pt-BR') || '0,00'}
+                            </span>
                           </td>
                           <td className="py-3 px-4 text-sm text-right">
                             <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 font-medium' : ''}>
@@ -785,10 +817,20 @@ export default function DetalhesConciliacao() {
                             </span>
                           </td>
                           <td className="py-3 px-4 text-center">
-                            <StatusBadge status={guia.status_recurso || (guia.valor_glosa_guia > 0 ? 'pendente' : '-')} />
+                            <StatusBadge 
+                              status={guia.status_recurso || (guia.valor_glosa_guia > 0 ? 'pendente' : '-')}
+                              valorPago={guia.valor_pago_guia}
+                              valorInformado={guia.valor_informado_guia}
+                              statusRecurso={guia.status_recurso}
+                            />
                           </td>
                           <td className="py-3 px-4 text-center">
-                            <StatusBadge status={guia.status_conciliacao || (guia.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente')} />
+                            <StatusBadge 
+                              status={guia.status_conciliacao}
+                              valorPago={guia.valor_pago_guia}
+                              valorInformado={guia.valor_informado_guia}
+                              statusRecurso={guia.status_recurso}
+                            />
                           </td>
                         </tr>
                       ))
