@@ -435,7 +435,6 @@ export default function DetalhesConciliacao() {
       const doc = new jsPDF()
       const dataAtual = new Date().toLocaleDateString('pt-BR')
       
-      // Título
       doc.setFontSize(16)
       doc.text(`Conciliação - ${conciliacao.numero_lote}`, 14, 20)
       doc.setFontSize(10)
@@ -443,7 +442,6 @@ export default function DetalhesConciliacao() {
       doc.text(`Unidade: ${conciliacao.unidades?.nome || 'N/A'}`, 14, 38)
       doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, 14, 46)
       
-      // Resumo Financeiro
       doc.setFontSize(12)
       doc.text('Resumo Financeiro', 14, 58)
       autoTable(doc, {
@@ -463,9 +461,9 @@ export default function DetalhesConciliacao() {
         styles: { fontSize: 9 }
       })
       
-      let yFinal = (doc as any).lastAutoTable.finalY + 10
+      // Usar getLastAutoTableY em vez de (doc as any)
+      let yFinal = (doc as any).lastAutoTable?.finalY + 10 || 100
       
-      // Glosas
       if (glosas.length > 0) {
         doc.text('Glosas', 14, yFinal)
         autoTable(doc, {
@@ -481,10 +479,9 @@ export default function DetalhesConciliacao() {
           headStyles: { fillColor: [41, 128, 185], textColor: 255 },
           styles: { fontSize: 8 }
         })
-        yFinal = (doc as any).lastAutoTable.finalY + 10
+        yFinal = (doc as any).lastAutoTable?.finalY + 10 || yFinal + 50
       }
       
-      // Recursos
       if (recursos.length > 0) {
         doc.addPage()
         doc.text('Recursos', 14, 20)
@@ -502,10 +499,8 @@ export default function DetalhesConciliacao() {
           headStyles: { fillColor: [41, 128, 185], textColor: 255 },
           styles: { fontSize: 8 }
         })
-        yFinal = (doc as any).lastAutoTable.finalY + 10
       }
       
-      // Guias
       if (guias.length > 0) {
         doc.addPage()
         doc.text('Guias TISS', 14, 20)
