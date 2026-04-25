@@ -735,13 +735,19 @@ export default function DetalhesConciliacao() {
                   </thead>
                   <tbody className="divide-y">
                     {guias.length === 0 ? (
-                      <td><td colSpan={8} className="text-center py-8 text-gray-500">Nenhuma guia importada</td></tr>
+                      <tr>
+                        <td colSpan={8} className="text-center py-8 text-gray-500">
+                          Nenhuma guia importada
+                        </td>
+                      </tr>
                     ) : (
                       guias.map((guia) => (
                         <tr key={guia.id} className="hover:bg-gray-50">
                           <td className="py-3 px-4 text-sm">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td>
                           <td className="py-3 px-4 text-sm">{guia.senha || '-'}</td>
-                          <td className="py-3 px-4 text-sm text-right">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</td>
+                          <td className="py-3 px-4 text-sm text-right">
+                            R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}
+                          </td>
                           <td className="py-3 px-4 text-sm text-right">
                             <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 font-medium' : ''}>
                               R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR') || '0,00'}
