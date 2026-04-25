@@ -16,7 +16,22 @@ import {
 // =============================================
 // COMPONENTE: StatusBadge
 // =============================================
-const StatusBadge = ({ status }) => {
+const StatusBadge = ({ status, valorPago, valorInformado }) => {
+  // Determinar status real baseado nos valores
+  let finalStatus = status
+  let displayStatus = status
+  
+  // Se tem valor pago maior que zero, considerar como conciliada/paga
+  if (valorPago && valorPago > 0) {
+    if (valorPago >= (valorInformado || 0)) {
+      finalStatus = 'conciliada'
+      displayStatus = 'Conciliada'
+    } else if (valorPago > 0 && valorPago < (valorInformado || 0)) {
+      finalStatus = 'parcial'
+      displayStatus = 'Parcial'
+    }
+  }
+  
   const styles = {
     conciliada: 'bg-green-100 text-green-700',
     pendente: 'bg-yellow-100 text-yellow-700',
@@ -29,8 +44,10 @@ const StatusBadge = ({ status }) => {
     em_recurso: 'bg-blue-100 text-blue-700',
     deferido: 'bg-green-100 text-green-700',
     parcialmente_deferido: 'bg-yellow-100 text-yellow-700',
-    indeferido: 'bg-red-100 text-red-700'
+    indeferido: 'bg-red-100 text-red-700',
+    parcial: 'bg-orange-100 text-orange-700'
   }
+  
   const labels = {
     conciliada: 'Conciliada', 
     pendente: 'Pendente', 
@@ -43,11 +60,13 @@ const StatusBadge = ({ status }) => {
     em_recurso: 'Em Recurso',
     deferido: 'Deferido',
     parcialmente_deferido: 'Parcialmente Deferido',
-    indeferido: 'Indeferido'
+    indeferido: 'Indeferido',
+    parcial: 'Parcial'
   }
+  
   return (
-    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100'}`}>
-      {labels[status] || status}
+    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${styles[finalStatus] || 'bg-gray-100'}`}>
+      {labels[displayStatus] || displayStatus}
     </span>
   )
 }
