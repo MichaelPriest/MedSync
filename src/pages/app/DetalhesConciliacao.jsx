@@ -349,8 +349,14 @@ export default function DetalhesConciliacao() {
   const totalGlosas = glosas.reduce((sum, g) => sum + (g.valor || 0), 0)
   const totalRecursos = recursos.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
   const totalRecursosDeferidos = recursos.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+  // Adicionar esta linha:
+  const totalRecursosIndeferidos = recursos
+    .filter(r => r.status === 'indeferido')
+    .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+  
   const guiasComGlosa = guias.filter(g => g.valor_glosa_guia > 0 && g.status_recurso !== 'deferido' && g.status_recurso !== 'parcialmente_deferido').length
   const guiasComRecursoDeferido = guias.filter(g => g.status_recurso === 'deferido').length
+  const guiasComRecursoIndeferido = guias.filter(g => g.status_recurso === 'indeferido').length
   const guiasPagas = guias.filter(g => (g.valor_pago_guia || 0) > 0).length
   const saldoReceber = (conciliacao.valor_cobrado || 0) - (conciliacao.valor_pago || 0)
   const taxaGlosa = conciliacao.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
@@ -400,12 +406,13 @@ export default function DetalhesConciliacao() {
 
       {/* Cards de Resumo Rápido */}
       <div className="px-4 py-3 bg-white border-b">
-        <div className="grid grid-cols-2 lg:grid-cols-8 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-9 gap-3">
           <InfoCard title="Cobrado" value={`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}`} icon={DollarSign} color="blue" />
           <InfoCard title="Pago" value={`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}`} icon={CheckCircle} color="green" />
           <InfoCard title="Glosa" value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`} icon={AlertCircle} color="red" subtitle={`${taxaGlosa.toFixed(1)}%`} />
           <InfoCard title="Recurso Solic." value={`R$ ${totalRecursos.toLocaleString('pt-BR')}`} icon={Scale} color="purple" />
           <InfoCard title="Recurso Defer." value={`R$ ${totalRecursosDeferidos.toLocaleString('pt-BR')}`} icon={CheckCircle} color="green" />
+          <InfoCard title="Recurso Indefer." value={`R$ ${totalRecursosIndeferidos.toLocaleString('pt-BR')}`} icon={XCircle} color="red" />
           <InfoCard title="Saldo" value={`R$ ${saldoReceber.toLocaleString('pt-BR')}`} icon={Wallet} color="orange" />
           <InfoCard title="Guias" value={guias.length.toString()} icon={FileCode} color="blue" subtitle={`${guiasComGlosa} glosa`} />
           <InfoCard title="Pagas" value={guiasPagas.toString()} icon={CheckCircle} color="green" subtitle={`${guiasComRecursoDeferido} deferido`} />
