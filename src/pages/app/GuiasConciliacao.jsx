@@ -500,37 +500,68 @@ export default function GuiasConciliacao() {
       if (!guia) throw new Error('Guia não encontrada')
       
       const valorInformado = Number(guia.valor_informado_guia) || 0
-      const valorGlosa = Number(guia.valor_glosa_guia) || 0
-      const valorLiquido = valorInformado - valorGlosa
+      const valorGlosaOriginal = Number(guia.valor_glosa_original) || Number(guia.valor_glosa_guia) || 0
+      let valorGlosaAtual = Number(guia.valor_glosa_guia) || 0
       
-      let novoValorGlosa = valorGlosa
-      let novoValorPagoGuia = valorPago
-      
-      if (possuiRecurso && recursoInfo?.status === 'deferido' && recursoInfo?.valor_deferido > 0) {
-        novoValorGlosa = Math.max(0, valorGlosa - recursoInfo.valor_deferido)
-        novoValorPagoGuia = valorInformado - novoValorGlosa
+      let updateData = {
+        updated_at: new Date()
       }
       
-      const estaTotalmentePaga = novoValorPagoGuia >= valorLiquido && valorLiquido > 0
-      
-      let statusFinal = guia.status_conciliacao
-      if (estaTotalmentePaga) {
-        statusFinal = 'conciliada'
-      } else if (possuiRecurso) {
-        statusFinal = 'em_recurso'
-      } else if (valorPago > 0 && valorPago < valorLiquido) {
-        statusFinal = 'pendente'
+      // Se tem recurso e foi decidido
+      if (possuiRecurso && recursoInfo && recursoInfo.status !== 'aberto') {
+        const recursoDeferido = recursoInfo.status === 'deferido'
+        const recursoParcial = recursoInfo.status === 'parcialmente_deferido'
+        const valorDeferido = Number(recursoInfo.valor_deferido) || 0
+        
+        // Salvar o valor original da glosa se ainda não foi salvo
+        if (!guia.valor_glosa_original || guia.valor_glosa_original === 0) {
+          updateData.valor_glosa_original = valorGlosaAtual
+        }
+        
+        if (recursoDeferido) {
+          // Recurso deferido totalmente: zera a glosa
+          updateData.valor_glosa_guia = 0
+          updateData.valor_pago_guia = valorInformado
+          updateData.status_conciliacao = 'conciliada'
+          updateData.valor_recurso_deferido = valorInformado
+          updateData.status_recurso = 'deferido'
+          updateData.data_decisao_recurso = new Date().toISOString().split('T')[0]
+        } 
+        else if (recursoParcial && valorDeferido > 0) {
+          // Recurso deferido parcialmente: reduz a glosa
+          const novoValorGlosa = Math.max(0, valorGlosaAtual - valorDeferido)
+          updateData.valor_glosa_guia = novoValorGlosa
+          updateData.valor_pago_guia = valorInformado - novoValorGlosa
+          updateData.status_conciliacao = novoValorGlosa === 0 ? 'conciliada' : 'em_recurso'
+          updateData.valor_recurso_deferido = valorDeferido
+          updateData.status_recurso = 'parcialmente_deferido'
+          updateData.data_decisao_recurso = new Date().toISOString().split('T')[0]
+        }
+        else if (recursoInfo.status === 'indeferido') {
+          // Recurso indeferido: mantém a glosa original
+          updateData.valor_glosa_guia = valorGlosaOriginal
+          updateData.valor_pago_guia = 0
+          updateData.status_conciliacao = 'com_glosa'
+          updateData.valor_recurso_deferido = 0
+          updateData.status_recurso = 'indeferido'
+          updateData.data_decisao_recurso = new Date().toISOString().split('T')[0]
+        }
+      } else if (valorPago > 0) {
+        // Pagamento sem recurso
+        const valorLiquido = valorInformado - valorGlosaAtual
+        const estaTotalmentePaga = valorPago >= valorLiquido && valorLiquido > 0
+        
+        updateData.valor_pago_guia = valorPago
+        updateData.status_conciliacao = estaTotalmentePaga ? 'conciliada' : 'pendente'
+        
+        if (estaTotalmentePaga && valorGlosaAtual > 0) {
+          updateData.valor_glosa_original = valorGlosaAtual
+        }
       }
       
       await supabase
         .from('guias_tiss')
-        .update({
-          valor_pago_guia: novoValorPagoGuia,
-          valor_glosa_guia: novoValorGlosa,
-          status_conciliacao: statusFinal,
-          data_pagamento: novoValorPagoGuia > 0 ? new Date().toISOString().split('T')[0] : null,
-          updated_at: new Date()
-        })
+        .update(updateData)
         .eq('id', guiaId)
       
       await recalcularTotaisConciliacao()
@@ -539,16 +570,10 @@ export default function GuiasConciliacao() {
       setModalPagamentoOpen(false)
       setGuiaSelecionada(null)
       
-      if (estaTotalmentePaga) {
-        alert(`Guia conciliada com sucesso! Valor: R$ ${novoValorPagoGuia.toLocaleString('pt-BR')}`)
-      } else if (possuiRecurso && recursoInfo?.status === 'deferido') {
-        alert(`Recurso deferido! Glosa reduzida para R$ ${novoValorGlosa.toLocaleString('pt-BR')}. Valor pago: R$ ${novoValorPagoGuia.toLocaleString('pt-BR')}`)
-      } else {
-        alert('Conciliação registrada com sucesso!')
-      }
+      notify.success('Conciliação registrada com sucesso!')
     } catch (error) {
       console.error('Erro ao conciliar:', error)
-      alert(`Erro ao conciliar guia: ${error.message}`)
+      notify.error(`Erro ao conciliar guia: ${error.message}`)
     } finally {
       setProcessing(false)
     }
