@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import * as XLSX from 'xlsx'
+import XLSX from 'xlsx';
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { 
