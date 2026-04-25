@@ -568,18 +568,19 @@ export default function DetalhesConciliacao() {
     }
   }
 
-  const totalGlosas = glosas.reduce((sum, g) => sum + (g.valor || 0), 0)
-  const totalRecursos = recursos.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-  const totalRecursosDeferidos = recursos.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+  // Coloque estas variáveis DENTRO do componente, antes do return
+  const totalGlosas = glosas?.reduce((sum, g) => sum + (g.valor || 0), 0) || 0
+  const totalRecursos = recursos?.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
+  const totalRecursosDeferidos = recursos?.reduce((sum, r) => sum + (r.valor_deferido || 0), 0) || 0
   const totalRecursosIndeferidos = recursos
-    .filter(r => r.status === 'indeferido')
-    .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+    ?.filter(r => r.status === 'indeferido')
+    .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
   
-  const guiasComGlosa = guias.filter(g => g.valor_glosa_guia > 0 && g.status_recurso !== 'deferido' && g.status_recurso !== 'parcialmente_deferido').length
-  const guiasComRecursoDeferido = guias.filter(g => g.status_recurso === 'deferido').length
-  const guiasPagas = guias.filter(g => (g.valor_pago_guia || 0) > 0).length
-  const saldoReceber = (conciliacao.valor_cobrado || 0) - (conciliacao.valor_pago || 0)
-  const taxaGlosa = conciliacao.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
+  const guiasComGlosa = guias?.filter(g => g.valor_glosa_guia > 0 && g.status_recurso !== 'deferido' && g.status_recurso !== 'parcialmente_deferido').length || 0
+  const guiasComRecursoDeferido = guias?.filter(g => g.status_recurso === 'deferido').length || 0
+  const guiasPagas = guias?.filter(g => (g.valor_pago_guia || 0) > 0).length || 0
+  const saldoReceber = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
+  const taxaGlosa = conciliacao?.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
 
   if (loading) return (
     <div className="flex items-center justify-center h-screen bg-gray-50 dark:bg-gray-900">
