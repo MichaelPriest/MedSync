@@ -14,7 +14,7 @@ import {
   User, Package, TrendingUp, TrendingDown,
   CheckCircle, XCircle, BarChart3, ExternalLink,
   Copy, Check, Info, Wallet, PieChart, Activity,
-  Upload, Send, FileUp, Scale, FileSpreadsheet, FileJson, FilePdf
+  Upload, Send, FileUp, Scale, FileSpreadsheet, FileJson
 } from 'lucide-react'
 
 // =============================================
@@ -659,7 +659,7 @@ export default function DetalhesConciliacao() {
                     onClick={() => { exportToPDF(); setShowExportMenu(false) }}
                     className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
                   >
-                    <FilePdf className="w-4 h-4 text-red-600 dark:text-red-400" />
+                    <FileText className="w-4 h-4 text-red-600 dark:text-red-400" />
                     Exportar PDF
                   </button>
                 </div>
