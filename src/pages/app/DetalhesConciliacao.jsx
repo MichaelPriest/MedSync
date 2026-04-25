@@ -1,6 +1,10 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { notify } from '../../lib/notify'
+import * as XLSX from 'xlsx'
+import jsPDF from 'jspdf'
+import autoTable from 'jspdf-autotable'
 import { 
   FileText, Building2, CreditCard, Calendar, 
   DollarSign, RefreshCw, AlertCircle, Edit,
@@ -10,23 +14,20 @@ import {
   User, Package, TrendingUp, TrendingDown,
   CheckCircle, XCircle, BarChart3, ExternalLink,
   Copy, Check, Info, Wallet, PieChart, Activity,
-  Upload, Send, FileUp, Scale
+  Upload, Send, FileUp, Scale, FileSpreadsheet, FileJson, FilePdf
 } from 'lucide-react'
 
 // =============================================
 // COMPONENTE: StatusBadge
 // =============================================
 const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
-  // Determinar status real baseado nos valores
   let finalStatus = status
   let displayStatus = status
   
-  // Se recurso foi indeferido, manter como com glosa
   if (statusRecurso === 'indeferido') {
     finalStatus = 'com_glosa'
     displayStatus = 'Com Glosa'
   }
-  // Se tem valor pago, considerar conciliada
   else if (valorPago && valorPago > 0) {
     if (valorPago >= (valorInformado || 0)) {
       finalStatus = 'conciliada'
@@ -36,17 +37,14 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
       displayStatus = 'Parcial'
     }
   }
-  // Se tem recurso deferido, mostrar como conciliada
   else if (statusRecurso === 'deferido') {
     finalStatus = 'conciliada'
     displayStatus = 'Conciliada'
   }
-  // Se tem recurso parcialmente deferido
   else if (statusRecurso === 'parcialmente_deferido') {
     finalStatus = 'parcial'
     displayStatus = 'Parcial'
   }
-  // Se tem glosa, mostrar com glosa
   else if (status === 'com_glosa') {
     finalStatus = 'com_glosa'
     displayStatus = 'Com Glosa'
@@ -285,6 +283,7 @@ export default function DetalhesConciliacao() {
   const [guias, setGuias] = useState([])
   const [activeTab, setActiveTab] = useState('geral')
   const [copied, setCopied] = useState(false)
+  const [showExportMenu, setShowExportMenu] = useState(false)
 
   useEffect(() => {
     carregarDados()
@@ -313,6 +312,7 @@ export default function DetalhesConciliacao() {
       setGuias(guiasData || [])
     } catch (error) { 
       console.error('Erro ao carregar:', error) 
+      notify.error('Erro ao carregar dados')
     } finally { 
       setLoading(false) 
     }
@@ -323,6 +323,230 @@ export default function DetalhesConciliacao() {
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
+
+  // =============================================
+  // FUNÇÕES DE EXPORTAÇÃO
+  // =============================================
+
+  const prepararDadosParaExportacao = () => {
+    return [{
+      id: conciliacao.id,
+      numero_lote: conciliacao.numero_lote,
+      unidade: conciliacao.unidades?.nome,
+      convenio: conciliacao.convenios?.nome,
+      valor_cobrado: conciliacao.valor_cobrado || 0,
+      valor_pago: conciliacao.valor_pago || 0,
+      valor_glosa_total: totalGlosas,
+      valor_recurso_total: totalRecursos,
+      valor_recurso_deferido: totalRecursosDeferidos,
+      valor_recurso_indeferido: totalRecursosIndeferidos,
+      status: conciliacao.status,
+      data_competencia: conciliacao.data_competencia,
+      data_pagamento: conciliacao.data_pagamento,
+      created_at: conciliacao.created_at
+    }]
+  }
+
+  // Exportar para Excel
+  const exportToExcel = () => {
+    try {
+      // Dados da conciliação
+      const dadosConciliacao = [{
+        'ID': conciliacao.id,
+        'Número Lote': conciliacao.numero_lote,
+        'Unidade': conciliacao.unidades?.nome,
+        'Convênio': conciliacao.convenios?.nome,
+        'Valor Cobrado': conciliacao.valor_cobrado || 0,
+        'Valor Pago': conciliacao.valor_pago || 0,
+        'Valor Glosa': totalGlosas,
+        'Valor Recurso Solicitado': totalRecursos,
+        'Valor Recurso Deferido': totalRecursosDeferidos,
+        'Valor Recurso Indeferido': totalRecursosIndeferidos,
+        'Status': conciliacao.status,
+        'Data Competência': conciliacao.data_competencia,
+        'Data Pagamento': conciliacao.data_pagamento,
+        'Data Criação': conciliacao.created_at
+      }]
+      
+      // Dados das glosas
+      const dadosGlosas = glosas.map(g => ({
+        'ID': g.id,
+        'Código Glosa': g.codigo_glosa,
+        'Descrição': g.descricao,
+        'Motivo': g.motivo,
+        'Valor': g.valor,
+        'Status': g.status,
+        'Possui Recurso': g.possui_recurso ? 'Sim' : 'Não',
+        'Data Identificação': g.data_identificacao
+      }))
+      
+      // Dados dos recursos
+      const dadosRecursos = recursos.map(r => ({
+        'ID': r.id,
+        'Glosa': r.glosas?.descricao,
+        'Protocolo': r.numero_protocolo,
+        'Valor Solicitado': r.valor_solicitado,
+        'Valor Deferido': r.valor_deferido,
+        'Status': r.status,
+        'Data Abertura': r.data_abertura,
+        'Data Resposta': r.data_resposta,
+        'Justificativa': r.justificativa
+      }))
+      
+      // Dados das guias
+      const dadosGuias = guias.map(g => ({
+        'ID': g.id,
+        'Guia Prestador': g.numero_guia_prestador,
+        'Guia Operadora': g.numero_guia_operadora,
+        'Senha': g.senha,
+        'Carteira': g.numero_carteira,
+        'Valor Informado': g.valor_informado_guia,
+        'Valor Pago': g.valor_pago_guia,
+        'Valor Glosa': g.valor_glosa_guia,
+        'Valor Glosa Original': g.valor_glosa_original,
+        'Valor Recurso Deferido': g.valor_recurso_deferido,
+        'Status Guia': g.status_conciliacao,
+        'Status Recurso': g.status_recurso,
+        'Data Decisão': g.data_decisao_recurso
+      }))
+      
+      const workbook = XLSX.utils.book_new()
+      const wsConciliacao = XLSX.utils.json_to_sheet(dadosConciliacao)
+      const wsGlosas = XLSX.utils.json_to_sheet(dadosGlosas)
+      const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
+      const wsGuias = XLSX.utils.json_to_sheet(dadosGuias)
+      
+      XLSX.utils.book_append_sheet(workbook, wsConciliacao, 'Conciliação')
+      XLSX.utils.book_append_sheet(workbook, wsGlosas, 'Glosas')
+      XLSX.utils.book_append_sheet(workbook, wsRecursos, 'Recursos')
+      XLSX.utils.book_append_sheet(workbook, wsGuias, 'Guias')
+      
+      XLSX.writeFile(workbook, `conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
+      notify.success('Excel exportado com sucesso!')
+    } catch (error) {
+      console.error('Erro ao exportar Excel:', error)
+      notify.error('Erro ao exportar Excel')
+    }
+  }
+
+  // Exportar para PDF
+  const exportToPDF = () => {
+    try {
+      const doc = new jsPDF()
+      const dataAtual = new Date().toLocaleDateString('pt-BR')
+      
+      // Título
+      doc.setFontSize(16)
+      doc.text(`Conciliação - ${conciliacao.numero_lote}`, 14, 20)
+      doc.setFontSize(10)
+      doc.text(`Gerado em: ${dataAtual}`, 14, 30)
+      doc.text(`Unidade: ${conciliacao.unidades?.nome || 'N/A'}`, 14, 38)
+      doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, 14, 46)
+      
+      // Resumo Financeiro
+      doc.setFontSize(12)
+      doc.text('Resumo Financeiro', 14, 58)
+      autoTable(doc, {
+        startY: 62,
+        head: [['Descrição', 'Valor']],
+        body: [
+          ['Valor Cobrado', `R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}`],
+          ['Valor Pago', `R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}`],
+          ['Valor Glosa', `R$ ${totalGlosas.toLocaleString('pt-BR')}`],
+          ['Recurso Solicitado', `R$ ${totalRecursos.toLocaleString('pt-BR')}`],
+          ['Recurso Deferido', `R$ ${totalRecursosDeferidos.toLocaleString('pt-BR')}`],
+          ['Recurso Indeferido', `R$ ${totalRecursosIndeferidos.toLocaleString('pt-BR')}`],
+          ['Saldo a Receber', `R$ ${saldoReceber.toLocaleString('pt-BR')}`]
+        ],
+        theme: 'striped',
+        headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+        styles: { fontSize: 9 }
+      })
+      
+      let yFinal = (doc as any).lastAutoTable.finalY + 10
+      
+      // Glosas
+      if (glosas.length > 0) {
+        doc.text('Glosas', 14, yFinal)
+        autoTable(doc, {
+          startY: yFinal + 4,
+          head: [['Código', 'Descrição', 'Valor', 'Status']],
+          body: glosas.map(g => [
+            g.codigo_glosa || '-',
+            g.descricao?.substring(0, 40) || '-',
+            `R$ ${(g.valor || 0).toLocaleString('pt-BR')}`,
+            g.status || 'pendente'
+          ]),
+          theme: 'striped',
+          headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+          styles: { fontSize: 8 }
+        })
+        yFinal = (doc as any).lastAutoTable.finalY + 10
+      }
+      
+      // Recursos
+      if (recursos.length > 0) {
+        doc.addPage()
+        doc.text('Recursos', 14, 20)
+        autoTable(doc, {
+          startY: 24,
+          head: [['Protocolo', 'Valor Solicitado', 'Valor Deferido', 'Status', 'Data']],
+          body: recursos.map(r => [
+            r.numero_protocolo || '-',
+            `R$ ${(r.valor_solicitado || 0).toLocaleString('pt-BR')}`,
+            `R$ ${(r.valor_deferido || 0).toLocaleString('pt-BR')}`,
+            r.status || 'aberto',
+            new Date(r.data_abertura).toLocaleDateString('pt-BR')
+          ]),
+          theme: 'striped',
+          headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+          styles: { fontSize: 8 }
+        })
+        yFinal = (doc as any).lastAutoTable.finalY + 10
+      }
+      
+      // Guias
+      if (guias.length > 0) {
+        doc.addPage()
+        doc.text('Guias TISS', 14, 20)
+        autoTable(doc, {
+          startY: 24,
+          head: [['Guia', 'Senha', 'Valor Info.', 'Valor Pago', 'Valor Glosa', 'Status']],
+          body: guias.slice(0, 20).map(g => [
+            g.numero_guia_prestador || g.numero_guia_operadora || '-',
+            g.senha || '-',
+            `R$ ${(g.valor_informado_guia || 0).toLocaleString('pt-BR')}`,
+            `R$ ${(g.valor_pago_guia || 0).toLocaleString('pt-BR')}`,
+            `R$ ${(g.valor_glosa_guia || 0).toLocaleString('pt-BR')}`,
+            g.status_conciliacao || (g.valor_glosa_guia > 0 ? 'Com Glosa' : 'Pendente')
+          ]),
+          theme: 'striped',
+          headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+          styles: { fontSize: 7 }
+        })
+      }
+      
+      doc.save(`conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.pdf`)
+      notify.success('PDF exportado com sucesso!')
+    } catch (error) {
+      console.error('Erro ao exportar PDF:', error)
+      notify.error('Erro ao exportar PDF')
+    }
+  }
+
+  const totalGlosas = glosas.reduce((sum, g) => sum + (g.valor || 0), 0)
+  const totalRecursos = recursos.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+  const totalRecursosDeferidos = recursos.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+  const totalRecursosIndeferidos = recursos
+    .filter(r => r.status === 'indeferido')
+    .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+  
+  const guiasComGlosa = guias.filter(g => g.valor_glosa_guia > 0 && g.status_recurso !== 'deferido' && g.status_recurso !== 'parcialmente_deferido').length
+  const guiasComRecursoDeferido = guias.filter(g => g.status_recurso === 'deferido').length
+  const guiasComRecursoIndeferido = guias.filter(g => g.status_recurso === 'indeferido').length
+  const guiasPagas = guias.filter(g => (g.valor_pago_guia || 0) > 0).length
+  const saldoReceber = (conciliacao.valor_cobrado || 0) - (conciliacao.valor_pago || 0)
+  const taxaGlosa = conciliacao.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
 
   if (loading) return (
     <div className="flex items-center justify-center h-screen bg-gray-50">
@@ -345,21 +569,6 @@ export default function DetalhesConciliacao() {
     { id: 'guias', label: `Guias (${guias.length})`, icon: FileCode },
     { id: 'anexos', label: `Anexos (${anexos.length})`, icon: Paperclip }
   ]
-
-  const totalGlosas = glosas.reduce((sum, g) => sum + (g.valor || 0), 0)
-  const totalRecursos = recursos.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-  const totalRecursosDeferidos = recursos.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
-  // Adicionar esta linha:
-  const totalRecursosIndeferidos = recursos
-    .filter(r => r.status === 'indeferido')
-    .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-  
-  const guiasComGlosa = guias.filter(g => g.valor_glosa_guia > 0 && g.status_recurso !== 'deferido' && g.status_recurso !== 'parcialmente_deferido').length
-  const guiasComRecursoDeferido = guias.filter(g => g.status_recurso === 'deferido').length
-  const guiasComRecursoIndeferido = guias.filter(g => g.status_recurso === 'indeferido').length
-  const guiasPagas = guias.filter(g => (g.valor_pago_guia || 0) > 0).length
-  const saldoReceber = (conciliacao.valor_cobrado || 0) - (conciliacao.valor_pago || 0)
-  const taxaGlosa = conciliacao.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -390,6 +599,39 @@ export default function DetalhesConciliacao() {
             </div>
           </div>
           <div className="flex gap-2">
+            <div className="relative">
+              <button
+                onClick={() => setShowExportMenu(!showExportMenu)}
+                className="px-3 py-1.5 bg-white/20 rounded-lg hover:bg-white/30 text-sm flex items-center gap-1.5 transition"
+              >
+                <Download className="w-4 h-4" /> Exportar
+              </button>
+              {showExportMenu && (
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border z-10">
+                  <button
+                    onClick={() => { exportToCSV(); setShowExportMenu(false) }}
+                    className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2"
+                  >
+                    <FileJson className="w-4 h-4 text-green-600" />
+                    Exportar CSV
+                  </button>
+                  <button
+                    onClick={() => { exportToExcel(); setShowExportMenu(false) }}
+                    className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 text-green-700" />
+                    Exportar Excel
+                  </button>
+                  <button
+                    onClick={() => { exportToPDF(); setShowExportMenu(false) }}
+                    className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2"
+                  >
+                    <FilePdf className="w-4 h-4 text-red-600" />
+                    Exportar PDF
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               onClick={handleCopyId}
               className="px-3 py-1.5 bg-white/20 rounded-lg hover:bg-white/30 text-sm flex items-center gap-1.5 transition"
@@ -423,8 +665,7 @@ export default function DetalhesConciliacao() {
       <div className="px-4 pt-3 border-b bg-white">
         <nav className="flex overflow-x-auto gap-1">
           {tabs.map((tab) => { 
-            const Icon = tab.icon
-            return (
+            const Icon = tab.icon            return (
               <button 
                 key={tab.id} 
                 onClick={() => setActiveTab(tab.id)} 
@@ -441,12 +682,13 @@ export default function DetalhesConciliacao() {
         </nav>
       </div>
 
-      {/* Conteúdo */}
+      {/* Conteúdo - manter o mesmo das tabs anteriores */}
       <div className="p-4">
         <div className="space-y-4">
-          {/* Tab Geral */}
+          {/* Tab Geral - manter o mesmo conteúdo */}
           {activeTab === 'geral' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* ... conteúdo da tab geral (manter o mesmo) ... */}
               <div className="lg:col-span-2 space-y-4">
                 <div className="bg-white rounded-lg shadow-sm border">
                   <div className="px-4 py-3 border-b bg-gray-50">
@@ -464,12 +706,6 @@ export default function DetalhesConciliacao() {
                       <div><p className="text-xs text-gray-500">Criado em</p><p className="font-medium">{conciliacao.created_at ? new Date(conciliacao.created_at).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500">Atualizado</p><p className="font-medium">{conciliacao.updated_at ? new Date(conciliacao.updated_at).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
                     </div>
-                    {(conciliacao.metadata?.qtd_contas || conciliacao.metadata?.tipo_atendimento) && (
-                      <div className="grid grid-cols-2 gap-4 mt-4 pt-4 border-t">
-                        {conciliacao.metadata?.qtd_contas && <div><p className="text-xs text-gray-500">Qtd Contas</p><p className="font-medium">{conciliacao.metadata.qtd_contas}</p></div>}
-                        {conciliacao.metadata?.tipo_atendimento && <div><p className="text-xs text-gray-500">Tipo Atendimento</p><p className="font-medium">{conciliacao.metadata.tipo_atendimento}</p></div>}
-                      </div>
-                    )}
                     {conciliacao.observacoes && (
                       <div className="mt-4 pt-4 border-t">
                         <p className="text-xs text-gray-500 mb-1">Observações</p>
@@ -713,48 +949,56 @@ export default function DetalhesConciliacao() {
                           </div>
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                              <span className={`px-2 py-0.5 rounded-full text-xs ${
-                                recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' :
-                                recurso.status === 'deferido' ? 'bg-green-100 text-green-700' :
-                                recurso.status === 'parcialmente_deferido' ? 'bg-blue-100 text-blue-700' :
-                                recurso.status === 'indeferido' ? 'bg-red-100 text-red-700' :
-                                'bg-gray-100 text-gray-700'
-                              }`}>
-                                {recurso.status === 'parcialmente_deferido' ? 'Parcialmente Deferido' : recurso.status}
-                              </span>
-                              <span className="text-xs text-gray-400">{new Date(recurso.data_abertura).toLocaleDateString('pt-BR')}</span>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-xs text-gray-500">Solicitado</p>
-                              <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toLocaleString('pt-BR')}</p>
-                              {recurso.valor_deferido > 0 && (
-                                <>
-                                  <p className="text-xs text-gray-500 mt-1">Deferido</p>
-                                  <p className="font-bold text-green-600">R$ {recurso.valor_deferido?.toLocaleString('pt-BR')}</p>
-                                </>
-                              )}
+                                <span className={`px-2 py-0.5 rounded-full text-xs ${
+                                  recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' :
+                                  recurso.status === 'deferido' ? 'bg-green-100 text-green-700' :
+                                  recurso.status === 'parcialmente_deferido' ? 'bg-blue-100 text-blue-700' :
+                                  recurso.status === 'indeferido' ? 'bg-red-100 text-red-700' :
+                                  'bg-gray-100 text-gray-700'
+                                }`}>
+                                  {recurso.status === 'aberto' ? 'Em aberto' : 
+                                   recurso.status === 'deferido' ? 'Deferido' :
+                                   recurso.status === 'parcialmente_deferido' ? 'Parcialmente Deferido' : 
+                                   recurso.status === 'indeferido' ? 'Indeferido' : recurso.status}
+                                </span>
+                                <span className="text-xs text-gray-400">{new Date(recurso.data_abertura).toLocaleDateString('pt-BR')}</span>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-xs text-gray-500">Solicitado</p>
+                                <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toLocaleString('pt-BR')}</p>
+                                {recurso.valor_deferido > 0 && (
+                                  <>
+                                    <p className="text-xs text-gray-500 mt-1">Deferido</p>
+                                    <p className="font-bold text-green-600">R$ {recurso.valor_deferido?.toLocaleString('pt-BR')}</p>
+                                  </>
+                                )}
+                              </div>
                             </div>
                           </div>
+                        ))
+                      )}
+                    </div>
+                    {recursos.length > 0 && (
+                      <div className="px-4 py-3 border-t bg-gray-50 space-y-2">
+                        <div className="flex justify-between">
+                          <span className="font-medium">Total Solicitado</span>
+                          <span className="font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR')}</span>
                         </div>
-                      ))
+                        <div className="flex justify-between">
+                          <span className="font-medium">Total Deferido</span>
+                          <span className="font-bold text-green-600">R$ {totalRecursosDeferidos.toLocaleString('pt-BR')}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="font-medium">Total Indeferido</span>
+                          <span className="font-bold text-red-600">R$ {totalRecursosIndeferidos.toLocaleString('pt-BR')}</span>
+                        </div>
+                      </div>
                     )}
                   </div>
-                  {recursos.length > 0 && (
-                    <div className="px-4 py-3 border-t bg-gray-50 space-y-2">
-                      <div className="flex justify-between">
-                        <span className="font-medium">Total Solicitado</span>
-                        <span className="font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR')}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="font-medium">Total Deferido</span>
-                        <span className="font-bold text-green-600">R$ {totalRecursosDeferidos.toLocaleString('pt-BR')}</span>
-                      </div>
-                    </div>
-                  )}
                 </div>
-              </div>
-              <div className="space-y-4">
-                <SecaoAnexos titulo="Documentos de Recurso" categoria="recurso" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
+                <div className="space-y-4">
+                  <SecaoAnexos titulo="Documentos de Recurso" categoria="recurso" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
+                </div>
               </div>
             </div>
           )}
