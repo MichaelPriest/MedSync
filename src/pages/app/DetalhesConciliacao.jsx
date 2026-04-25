@@ -1066,13 +1066,33 @@ export default function DetalhesConciliacao() {
                     ) : (
                       guias.map((guia) => (
                         <tr key={guia.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                          <td className="py-3 px-4 text-sm text-gray-900 dark:text-white">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td>
+                          <td className="py-3 px-4 text-sm text-gray-900 dark:text-white font-mono">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td>
                           <td className="py-3 px-4 text-sm text-gray-900 dark:text-white">{guia.senha || '-'}</td>
-                          <td className="py-3 px-4 text-sm text-right text-gray-900 dark:text-white">R$ {(guia.valor_informado_guia || 0).toLocaleString('pt-BR')}</td>
-                          <td className="py-3 px-4 text-sm text-right"><span className={(guia.valor_pago_guia || 0) > 0 ? 'text-green-600 dark:text-green-400 font-bold' : 'text-gray-900 dark:text-white'}>R$ {(guia.valor_pago_guia || 0).toLocaleString('pt-BR')}</span></td>
-                          <td className="py-3 px-4 text-sm text-right"><span className={guia.valor_glosa_guia > 0 ? 'text-red-600 dark:text-red-400 font-medium' : 'text-gray-900 dark:text-white'}>R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR')}</span></td>
-                          <td className="py-3 px-4 text-sm text-right">{guia.valor_glosa_original > 0 ? <span className="text-gray-500 dark:text-gray-400 line-through">R$ {guia.valor_glosa_original.toLocaleString('pt-BR')}</span> : '-'}</td>
-                          <td className="py-3 px-4 text-sm text-right"><span className="text-green-600 dark:text-green-400">R$ {guia.valor_recurso_deferido?.toLocaleString('pt-BR') || '0,00'}</span></td>
+                          <td className="py-3 px-4 text-sm text-right text-gray-900 dark:text-white">
+                            R$ {(guia.valor_informado_guia || 0).toLocaleString('pt-BR')}
+                          </td>
+                          <td className="py-3 px-4 text-sm text-right">
+                            <span className={(guia.valor_pago_guia || 0) > 0 ? 'text-green-600 dark:text-green-400 font-bold' : 'text-gray-900 dark:text-white'}>
+                              R$ {(guia.valor_pago_guia || 0).toLocaleString('pt-BR')}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-sm text-right">
+                            <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 dark:text-red-400 font-medium' : 'text-gray-900 dark:text-white'}>
+                              R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR')}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-sm text-right">
+                            {guia.valor_glosa_original > 0 ? (
+                              <span className="text-gray-500 dark:text-gray-400 line-through">
+                                R$ {guia.valor_glosa_original.toLocaleString('pt-BR')}
+                              </span>
+                            ) : '-'}
+                          </td>
+                          <td className="py-3 px-4 text-sm text-right">
+                            <span className="text-green-600 dark:text-green-400">
+                              R$ {guia.valor_recurso_deferido?.toLocaleString('pt-BR') || '0,00'}
+                            </span>
+                          </td>
                           <td className="py-3 px-4 text-center">
                             <StatusBadge 
                               status={guia.status_recurso || '-'}
@@ -1093,7 +1113,7 @@ export default function DetalhesConciliacao() {
                       ))
                     )}
                   </tbody>
-                </tr>
+                </table>
               </div>
             </div>
           )}
