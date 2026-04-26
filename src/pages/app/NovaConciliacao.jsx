@@ -233,12 +233,57 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
                             guia.getElementsByTagName('dadosAtendimento')[0]
   const tipoAtendimento = getElementValue(dadosAtendimento, 'tipoAtendimento')
   
-  const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
-                          guia.getElementsByTagName('valorTotal')[0]
+  // CALCULAR VALOR TOTAL DOS PROCEDIMENTOS
   let valorTotalGeral = 0
-  if (valorTotalElem) {
-    valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+  const procedimentos = []
+  
+  const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
+                                   guia.getElementsByTagName('procedimentosExecutados')[0]
+  
+  if (procedimentosExecutados) {
+    const procedimentosList = procedimentosExecutados.getElementsByTagName('ans:procedimentoExecutado') ||
+                               procedimentosExecutados.getElementsByTagName('procedimentoExecutado')
+    
+    for (let i = 0; i < procedimentosList.length; i++) {
+      const proc = procedimentosList[i]
+      const procedimentoElem = proc.getElementsByTagName('ans:procedimento')[0] ||
+                                proc.getElementsByTagName('procedimento')[0]
+      
+      // Tentar obter valorTotal do procedimento
+      let valorTotal = parseFloat(getElementValue(proc, 'valorTotal') || '0')
+      
+      // Se não encontrou valorTotal, tentar calcular com valorUnitario * quantidade
+      if (valorTotal === 0) {
+        const valorUnitario = parseFloat(getElementValue(proc, 'valorUnitario') || '0')
+        const quantidade = parseInt(getElementValue(proc, 'quantidadeExecutada') || '1')
+        valorTotal = valorUnitario * quantidade
+      }
+      
+      valorTotalGeral += valorTotal
+      
+      procedimentos.push({
+        sequencial: getElementValue(proc, 'sequencialItem'),
+        dataExecucao: getElementValue(proc, 'dataExecucao'),
+        codigoTabela: procedimentoElem ? getElementValue(procedimentoElem, 'codigoTabela') : '',
+        codigoProcedimento: procedimentoElem ? getElementValue(procedimentoElem, 'codigoProcedimento') : '',
+        descricao: procedimentoElem ? getElementValue(procedimentoElem, 'descricaoProcedimento') : '',
+        quantidade: parseInt(getElementValue(proc, 'quantidadeExecutada') || '1'),
+        valorUnitario: parseFloat(getElementValue(proc, 'valorUnitario') || '0'),
+        valorTotal: valorTotal
+      })
+    }
   }
+  
+  // Se ainda não encontrou valor, tentar buscar no valorTotal da guia
+  if (valorTotalGeral === 0) {
+    const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
+                            guia.getElementsByTagName('valorTotal')[0]
+    if (valorTotalElem) {
+      valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+    }
+  }
+  
+  console.log(`📊 Guia ${numeroGuiaPrestador}: ${procedimentos.length} procedimento(s) - Valor Total: R$ ${valorTotalGeral.toFixed(2)}`)
   
   return {
     tenant_id: tenantId,
@@ -256,6 +301,8 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
     carater_atendimento: caraterAtendimento,
     tipo_atendimento: tipoAtendimento,
     nome_solicitante: nomeSolicitante,
+    procedimentos: procedimentos,
+    valor_procedimentos: valorTotalGeral,
     valor_informado_guia: valorTotalGeral,
     status_conciliacao: 'pendente',
     created_at: new Date(),
@@ -444,12 +491,42 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
         const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
                                    guia.getElementsByTagName('dadosBeneficiario')[0]
         const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
-        const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
-                                guia.getElementsByTagName('valorTotal')[0]
+        
+        // CALCULAR VALOR TOTAL DOS PROCEDIMENTOS
         let valorTotalGuia = 0
-        if (valorTotalElem) {
-          valorTotalGuia = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+        const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
+                                         guia.getElementsByTagName('procedimentosExecutados')[0]
+        
+        if (procedimentosExecutados) {
+          const procedimentosList = procedimentosExecutados.getElementsByTagName('ans:procedimentoExecutado') ||
+                                     procedimentosExecutados.getElementsByTagName('procedimentoExecutado')
+          
+          for (let j = 0; j < procedimentosList.length; j++) {
+            const proc = procedimentosList[j]
+            
+            // Tentar obter valorTotal do procedimento
+            let valorProc = parseFloat(getElementValue(proc, 'valorTotal') || '0')
+            
+            // Se não encontrou, tentar calcular com valorUnitario * quantidade
+            if (valorProc === 0) {
+              const valorUnitario = parseFloat(getElementValue(proc, 'valorUnitario') || '0')
+              const quantidade = parseInt(getElementValue(proc, 'quantidadeExecutada') || '1')
+              valorProc = valorUnitario * quantidade
+            }
+            
+            valorTotalGuia += valorProc
+          }
         }
+        
+        // Se ainda não encontrou, tentar buscar no valorTotal da guia
+        if (valorTotalGuia === 0) {
+          const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
+                                  guia.getElementsByTagName('valorTotal')[0]
+          if (valorTotalElem) {
+            valorTotalGuia = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+          }
+        }
+        
         valorTotal += valorTotalGuia
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
