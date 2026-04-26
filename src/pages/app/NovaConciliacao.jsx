@@ -94,19 +94,91 @@ const getElementValue = (parent, tagName) => {
 
 const extrairValorTotalGuia = (guia) => {
   let valorTotal = 0
+  
+  // Tentativa 1: Buscar valorTotalGeral diretamente
+  let valorTotalGeralElem = guia.getElementsByTagName('ans:valorTotalGeral')[0]
+  if (!valorTotalGeralElem) {
+    valorTotalGeralElem = guia.getElementsByTagName('valorTotalGeral')[0]
+  }
+  
+  if (valorTotalGeralElem) {
+    const valorText = valorTotalGeralElem.textContent?.trim() || '0'
+    valorTotal = parseFloat(valorText.replace(',', '.'))
+    console.log(`✅ Valor encontrado via valorTotalGeral: R$ ${valorTotal.toFixed(2)}`)
+    return valorTotal
+  }
+  
+  // Tentativa 2: Buscar dentro de valorTotal
   const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
                           guia.getElementsByTagName('valorTotal')[0]
+  
   if (valorTotalElem) {
-    let valorTotalGeralElem = valorTotalElem.getElementsByTagName('ans:valorTotalGeral')[0]
-    if (!valorTotalGeralElem) {
-      valorTotalGeralElem = valorTotalElem.getElementsByTagName('valorTotalGeral')[0]
+    // Buscar valorTotalGeral dentro de valorTotal
+    let valorGeralElem = valorTotalElem.getElementsByTagName('ans:valorTotalGeral')[0]
+    if (!valorGeralElem) {
+      valorGeralElem = valorTotalElem.getElementsByTagName('valorTotalGeral')[0]
     }
-    if (valorTotalGeralElem) {
-      const valorText = valorTotalGeralElem.textContent?.trim() || '0'
+    
+    if (valorGeralElem) {
+      const valorText = valorGeralElem.textContent?.trim() || '0'
       valorTotal = parseFloat(valorText.replace(',', '.'))
+      console.log(`✅ Valor encontrado via valorTotal/valorTotalGeral: R$ ${valorTotal.toFixed(2)}`)
+      return valorTotal
+    }
+    
+    // Tentativa 3: Somar os componentes de valor
+    const valorProcedimentos = valorTotalElem.getElementsByTagName('ans:valorProcedimentos')[0]
+    const valorDiarias = valorTotalElem.getElementsByTagName('ans:valorDiarias')[0]
+    const valorMateriais = valorTotalElem.getElementsByTagName('ans:valorMateriais')[0]
+    const valorMedicamentos = valorTotalElem.getElementsByTagName('ans:valorMedicamentos')[0]
+    const valorTaxas = valorTotalElem.getElementsByTagName('ans:valorTaxasAlugueis')[0]
+    
+    let somaComponentes = 0
+    if (valorProcedimentos) somaComponentes += parseFloat(valorProcedimentos.textContent?.replace(',', '.') || '0')
+    if (valorDiarias) somaComponentes += parseFloat(valorDiarias.textContent?.replace(',', '.') || '0')
+    if (valorMateriais) somaComponentes += parseFloat(valorMateriais.textContent?.replace(',', '.') || '0')
+    if (valorMedicamentos) somaComponentes += parseFloat(valorMedicamentos.textContent?.replace(',', '.') || '0')
+    if (valorTaxas) somaComponentes += parseFloat(valorTaxas.textContent?.replace(',', '.') || '0')
+    
+    if (somaComponentes > 0) {
+      valorTotal = somaComponentes
+      console.log(`✅ Valor encontrado via soma de componentes: R$ ${valorTotal.toFixed(2)}`)
+      return valorTotal
     }
   }
-  return valorTotal
+  
+  // Tentativa 4: Buscar nos procedimentos
+  const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
+                                   guia.getElementsByTagName('procedimentosExecutados')[0]
+  
+  if (procedimentosExecutados) {
+    const procedimentosList = procedimentosExecutados.getElementsByTagName('ans:procedimentoExecutado') ||
+                               procedimentosExecutados.getElementsByTagName('procedimentoExecutado')
+    
+    for (let i = 0; i < procedimentosList.length; i++) {
+      const proc = procedimentosList[i]
+      let valorProc = 0
+      
+      const valorTotalProc = proc.getElementsByTagName('ans:valorTotal')[0] ||
+                              proc.getElementsByTagName('valorTotal')[0]
+      if (valorTotalProc) {
+        valorProc = parseFloat(valorTotalProc.textContent?.replace(',', '.') || '0')
+      } else {
+        const valorUnitario = parseFloat(getElementValue(proc, 'valorUnitario') || '0')
+        const quantidade = parseInt(getElementValue(proc, 'quantidadeExecutada') || '1')
+        valorProc = valorUnitario * quantidade
+      }
+      valorTotal += valorProc
+    }
+    
+    if (valorTotal > 0) {
+      console.log(`✅ Valor encontrado via soma de procedimentos: R$ ${valorTotal.toFixed(2)}`)
+      return valorTotal
+    }
+  }
+  
+  console.warn(`⚠️ Nenhum valor encontrado para a guia`)
+  return 0
 }
 
 const extrairCabecalho = (xmlDoc) => {
@@ -447,9 +519,13 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
                                    guia.getElementsByTagName('dadosBeneficiario')[0]
         const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
         
-        const valorTotalGuia = extrairValorTotalGuia(guia)
-        valorTotal += valorTotalGuia
+        // Debug: Verificar se a guia é válida
+        console.log(`🔍 Processando guia de internação: ${numeroGuiaPrestador}`)
         
+        const valorTotalGuia = extrairValorTotalGuia(guia)
+        console.log(`📊 Guia ${numeroGuiaPrestador} (Internação) - Valor final: R$ ${valorTotalGuia.toFixed(2)}`)
+        
+        valorTotal += valorTotalGuia
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
           senha: senha,
@@ -471,9 +547,13 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
                                    guia.getElementsByTagName('dadosBeneficiario')[0]
         const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
         
-        const valorTotalGuia = extrairValorTotalGuia(guia)
-        valorTotal += valorTotalGuia
+        // Debug: Verificar se a guia é válida
+        console.log(`🔍 Processando guia ambulatorial: ${numeroGuiaPrestador}`)
         
+        const valorTotalGuia = extrairValorTotalGuia(guia)
+        console.log(`📊 Guia ${numeroGuiaPrestador} (Ambulatorial) - Valor final: R$ ${valorTotalGuia.toFixed(2)}`)
+        
+        valorTotal += valorTotalGuia
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
           senha: senha,
