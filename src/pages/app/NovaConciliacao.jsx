@@ -752,7 +752,7 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
                     Aplicar Dados
                   </button>
                 </div>
-              <div/>
+              </div>
             )}
           </div>
         </div>
