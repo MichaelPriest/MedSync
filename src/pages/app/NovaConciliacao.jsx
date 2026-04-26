@@ -464,12 +464,24 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
         const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
                                    guia.getElementsByTagName('dadosBeneficiario')[0]
         const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
+        
+        // CORREÇÃO: Buscar valorTotalGeral corretamente
+        let valorTotalGuia = 0
         const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
                                 guia.getElementsByTagName('valorTotal')[0]
-        let valorTotalGuia = 0
         if (valorTotalElem) {
-          valorTotalGuia = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+          // Tentar buscar com namespace
+          let valorTotalGeralElem = valorTotalElem.getElementsByTagName('ans:valorTotalGeral')[0]
+          if (!valorTotalGeralElem) {
+            valorTotalGeralElem = valorTotalElem.getElementsByTagName('valorTotalGeral')[0]
+          }
+          if (valorTotalGeralElem) {
+            valorTotalGuia = parseFloat(valorTotalGeralElem.textContent?.replace(',', '.') || '0')
+          }
         }
+        
+        console.log(`📊 Guia ${numeroGuiaPrestador} (Internação): Valor = R$ ${valorTotalGuia.toFixed(2)}`)
+        
         valorTotal += valorTotalGuia
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
