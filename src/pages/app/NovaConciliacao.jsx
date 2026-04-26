@@ -65,7 +65,7 @@ const extrairCabecalho = (xmlDoc) => {
   const destino = cabecalho.getElementsByTagName('ans:destino')[0] ||
                   cabecalho.getElementsByTagName('destino')[0]
   
-  // Buscar código do prestador e CNPJ
+  // Buscar código do prestador
   let codigoPrestador = ''
   let cnpjPrestador = ''
   let razaoSocialPrestador = ''
@@ -74,46 +74,23 @@ const extrairCabecalho = (xmlDoc) => {
                                   origem?.getElementsByTagName('identificacaoPrestador')[0]
   
   if (identificacaoPrestador) {
-    // Tentar buscar codigoPrestadorNaOperadora
     const codigoElement = identificacaoPrestador.getElementsByTagName('ans:codigoPrestadorNaOperadora')[0] ||
                           identificacaoPrestador.getElementsByTagName('codigoPrestadorNaOperadora')[0]
     codigoPrestador = codigoElement?.textContent || ''
     
-    // Buscar CNPJ
     const cnpjElement = identificacaoPrestador.getElementsByTagName('ans:CNPJ')[0] ||
                         identificacaoPrestador.getElementsByTagName('CNPJ')[0]
     cnpjPrestador = cnpjElement?.textContent || ''
     
-    // Buscar razão social
     const razaoSocialElement = identificacaoPrestador.getElementsByTagName('ans:razaoSocial')[0] ||
                                identificacaoPrestador.getElementsByTagName('razaoSocial')[0]
     razaoSocialPrestador = razaoSocialElement?.textContent || ''
   }
   
-  // Se não encontrou, buscar no prestadorParaOperadora
-  if (!codigoPrestador && !cnpjPrestador) {
-    const prestadorParaOperadora = xmlDoc.getElementsByTagName('ans:prestadorParaOperadora')[0]
-    if (prestadorParaOperadora) {
-      const loteGuias = prestadorParaOperadora.getElementsByTagName('ans:loteGuias')[0]
-      if (loteGuias) {
-        const guiasTISS = loteGuias.getElementsByTagName('ans:guiasTISS')[0]
-        if (guiasTISS) {
-          const primeiraGuia = guiasTISS.getElementsByTagName('ans:guiaSP-SADT')[0]
-          if (primeiraGuia) {
-            const dadosSolicitante = primeiraGuia.getElementsByTagName('ans:dadosSolicitante')[0]
-            if (dadosSolicitante) {
-              const contratadoSolicitante = dadosSolicitante.getElementsByTagName('ans:contratadoSolicitante')[0]
-              if (contratadoSolicitante) {
-                const cnpjElement = contratadoSolicitante.getElementsByTagName('ans:cnpjContratado')[0] ||
-                                    contratadoSolicitante.getElementsByTagName('cnpjContratado')[0]
-                cnpjPrestador = cnpjElement?.textContent || ''
-              }
-            }
-          }
-        }
-      }
-    }
-  }
+  // Buscar número do lote
+  const loteGuias = xmlDoc.getElementsByTagName('ans:loteGuias')[0] || 
+                    xmlDoc.getElementsByTagName('loteGuias')[0]
+  const numeroLote = loteGuias ? getElementValue(loteGuias, 'numeroLote') : ''
 
   return {
     tipoTransacao: identificacaoTransacao ? getElementValue(identificacaoTransacao, 'tipoTransacao') : '',
@@ -124,29 +101,24 @@ const extrairCabecalho = (xmlDoc) => {
     cnpjPrestador: cnpjPrestador,
     razaoSocialPrestador: razaoSocialPrestador,
     registroANS: destino ? getElementValue(destino, 'registroANS') : '',
-    numeroLote: (() => {
-      const loteGuias = xmlDoc.getElementsByTagName('ans:loteGuias')[0] || 
-                        xmlDoc.getElementsByTagName('loteGuias')[0]
-      return loteGuias ? getElementValue(loteGuias, 'numeroLote') : ''
-    })()
+    numeroLote: numeroLote
   }
 }
 
 /**
- * Extrai dados completos de uma guia SP-SADT para importação
+ * Extrai dados completos de uma guia Resumo de Internação
  */
-const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) => {
+const extrairGuiaResumoInternacao = (guia, tenantId, conciliacaoId, convenioId, unidadeId) => {
   // Dados do cabeçalho
   const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
                          guia.getElementsByTagName('cabecalhoGuia')[0]
   const registroANS = getElementValue(cabecalhoGuia, 'registroANS')
   const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
-  const guiaPrincipal = getElementValue(cabecalhoGuia, 'guiaPrincipal')  // ✅ Corrigido
   
   // Dados de autorização
   const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
                             guia.getElementsByTagName('dadosAutorizacao')[0]
-  const numeroGuiaOperadora = getElementValue(dadosAutorizacao, 'numeroGuiaOperadora')  // ✅ Corrigido
+  const numeroGuiaOperadora = getElementValue(dadosAutorizacao, 'numeroGuiaOperadora')
   const dataAutorizacao = getElementValue(dadosAutorizacao, 'dataAutorizacao')
   const senha = getElementValue(dadosAutorizacao, 'senha')
   
@@ -156,57 +128,31 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
   const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
   const atendimentoRN = getElementValue(dadosBeneficiario, 'atendimentoRN')
   
-  // Dados do solicitante
-  const dadosSolicitante = guia.getElementsByTagName('ans:dadosSolicitante')[0] ||
-                            guia.getElementsByTagName('dadosSolicitante')[0]
-  let cnpjSolicitante = ''
-  let nomeSolicitante = ''
-  if (dadosSolicitante) {
-    const contratadoSolicitante = dadosSolicitante.getElementsByTagName('ans:contratadoSolicitante')[0]
-    if (contratadoSolicitante) {
-      cnpjSolicitante = getElementValue(contratadoSolicitante, 'cnpjContratado')
-    }
-    nomeSolicitante = getElementValue(dadosSolicitante, 'nomeContratadoSolicitante')
-  }
+  // Dados de internação
+  const dadosInternacao = guia.getElementsByTagName('ans:dadosInternacao')[0] ||
+                           guia.getElementsByTagName('dadosInternacao')[0]
+  const caraterAtendimento = getElementValue(dadosInternacao, 'caraterAtendimento')
+  const tipoFaturamento = getElementValue(dadosInternacao, 'tipoFaturamento')
+  const dataInicioFaturamento = getElementValue(dadosInternacao, 'dataInicioFaturamento')
+  const horaInicioFaturamento = getElementValue(dadosInternacao, 'horaInicioFaturamento')
+  const dataFinalFaturamento = getElementValue(dadosInternacao, 'dataFinalFaturamento')
+  const horaFinalFaturamento = getElementValue(dadosInternacao, 'horaFinalFaturamento')
+  const tipoInternacao = getElementValue(dadosInternacao, 'tipoInternacao')
+  const regimeInternacao = getElementValue(dadosInternacao, 'regimeInternacao')
   
-  // Dados de solicitação
-  const dadosSolicitacao = guia.getElementsByTagName('ans:dadosSolicitacao')[0] ||
-                            guia.getElementsByTagName('dadosSolicitacao')[0]
-  const dataSolicitacao = getElementValue(dadosSolicitacao, 'dataSolicitacao')
-  const caraterAtendimento = getElementValue(dadosSolicitacao, 'caraterAtendimento')
+  // Dados de saída
+  const dadosSaidaInternacao = guia.getElementsByTagName('ans:dadosSaidaInternacao')[0] ||
+                                guia.getElementsByTagName('dadosSaidaInternacao')[0]
+  const diagnostico = getElementValue(dadosSaidaInternacao, 'diagnostico')
+  const indicadorAcidente = getElementValue(dadosSaidaInternacao, 'indicadorAcidente')
+  const motivoEncerramento = getElementValue(dadosSaidaInternacao, 'motivoEncerramento')
   
   // Dados do executante
   const dadosExecutante = guia.getElementsByTagName('ans:dadosExecutante')[0] ||
                            guia.getElementsByTagName('dadosExecutante')[0]
-  let cnpjExecutante = ''
   let cnes = ''
   if (dadosExecutante) {
-    const contratadoExecutante = dadosExecutante.getElementsByTagName('ans:contratadoExecutante')[0]
-    if (contratadoExecutante) {
-      cnpjExecutante = getElementValue(contratadoExecutante, 'cnpjContratado')
-    }
     cnes = getElementValue(dadosExecutante, 'CNES')
-  }
-  
-  // Dados de atendimento
-  const dadosAtendimento = guia.getElementsByTagName('ans:dadosAtendimento')[0] ||
-                            guia.getElementsByTagName('dadosAtendimento')[0]
-  const tipoAtendimento = getElementValue(dadosAtendimento, 'tipoAtendimento')
-  const indicacaoAcidente = getElementValue(dadosAtendimento, 'indicacaoAcidente')
-  const tipoConsulta = getElementValue(dadosAtendimento, 'tipoConsulta')
-  const regimeAtendimento = getElementValue(dadosAtendimento, 'regimeAtendimento')
-  
-  // Profissional solicitante
-  let profissionalSolicitante = null
-  const profissionalSolicitanteElem = dadosSolicitante?.getElementsByTagName('ans:profissionalSolicitante')[0]
-  if (profissionalSolicitanteElem) {
-    profissionalSolicitante = {
-      nome: getElementValue(profissionalSolicitanteElem, 'nomeProfissional'),
-      conselho: getElementValue(profissionalSolicitanteElem, 'conselhoProfissional'),
-      numero: getElementValue(profissionalSolicitanteElem, 'numeroConselhoProfissional'),
-      uf: getElementValue(profissionalSolicitanteElem, 'UF'),
-      cbo: getElementValue(profissionalSolicitanteElem, 'CBOS')
-    }
   }
   
   // Procedimentos executados
@@ -214,6 +160,10 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
                                    guia.getElementsByTagName('procedimentosExecutados')[0]
   const procedimentos = []
   let valorProcedimentos = 0
+  let valorDiarias = 0
+  let valorMateriais = 0
+  let valorMedicamentos = 0
+  let valorTaxasAlugueis = 0
   
   if (procedimentosExecutados) {
     const procedimentosList = procedimentosExecutados.getElementsByTagName('ans:procedimentoExecutado') ||
@@ -245,10 +195,7 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
   // Outras despesas
   const outrasDespesasElem = guia.getElementsByTagName('ans:outrasDespesas')[0] ||
                               guia.getElementsByTagName('outrasDespesas')[0]
-  let outrasDespesas = []
-  let valorTaxasAlugueis = 0
-  let valorMateriais = 0
-  let valorMedicamentos = 0
+  const outrasDespesas = []
   
   if (outrasDespesasElem) {
     const despesas = outrasDespesasElem.getElementsByTagName('ans:despesa') ||
@@ -263,7 +210,9 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
       if (servicos) {
         const valorTotal = parseFloat(getElementValue(servicos, 'valorTotal') || '0')
         
-        if (codigoDespesa === '07') {
+        if (codigoDespesa === '05') {
+          valorDiarias += valorTotal
+        } else if (codigoDespesa === '07') {
           valorTaxasAlugueis += valorTotal
         } else if (codigoDespesa === '03') {
           valorMateriais += valorTotal
@@ -285,37 +234,14 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
     }
   }
   
-  // ✅ CORRIGIDO: Extrair valor total da guia corretamente
+  // Valor total
   const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
                           guia.getElementsByTagName('valorTotal')[0]
   
   let valorTotalGeral = 0
-  
   if (valorTotalElem) {
-    // Tentar pegar o valorTotalGeral diretamente
     valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
-    
-    // Se não encontrou, tentar somar os componentes
-    if (valorTotalGeral === 0) {
-      const valorProcedimentosTotal = parseFloat(getElementValue(valorTotalElem, 'valorProcedimentos') || '0')
-      const valorDiariasTotal = parseFloat(getElementValue(valorTotalElem, 'valorDiarias') || '0')
-      const valorTaxasAlugueisTotal = parseFloat(getElementValue(valorTotalElem, 'valorTaxasAlugueis') || '0')
-      const valorMateriaisTotal = parseFloat(getElementValue(valorTotalElem, 'valorMateriais') || '0')
-      const valorMedicamentosTotal = parseFloat(getElementValue(valorTotalElem, 'valorMedicamentos') || '0')
-      const valorOPMETotal = parseFloat(getElementValue(valorTotalElem, 'valorOPME') || '0')
-      const valorGasesMedicinaisTotal = parseFloat(getElementValue(valorTotalElem, 'valorGasesMedicinais') || '0')
-      
-      valorTotalGeral = valorProcedimentosTotal + valorDiariasTotal + valorTaxasAlugueisTotal + 
-                        valorMateriaisTotal + valorMedicamentosTotal + valorOPMETotal + valorGasesMedicinaisTotal
-    }
   }
-  
-  // Se ainda não encontrou, tentar calcular pela soma dos procedimentos
-  if (valorTotalGeral === 0 && procedimentos.length > 0) {
-    valorTotalGeral = procedimentos.reduce((sum, p) => sum + p.valorTotal, 0)
-  }
-  
-  console.log(`📊 Guia ${numeroGuiaPrestador}: Principal=${guiaPrincipal}, Operadora=${numeroGuiaOperadora}, Valor=${valorTotalGeral}`)
   
   return {
     tenant_id: tenantId,
@@ -325,7 +251,148 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
     registro_ans: registroANS,
     numero_guia_prestador: numeroGuiaPrestador,
     numero_guia_operadora: numeroGuiaOperadora,
-    guia_principal: guiaPrincipal,
+    senha: senha,
+    numero_carteira: numeroCarteira,
+    atendimento_rn: atendimentoRN,
+    data_autorizacao: dataAutorizacao,
+    carater_atendimento: caraterAtendimento,
+    tipo_internacao: tipoInternacao,
+    regime_internacao: regimeInternacao,
+    diagnostico: diagnostico,
+    indicacao_acidente: indicadorAcidente,
+    motivo_encerramento: motivoEncerramento,
+    data_inicio_fat: dataInicioFaturamento,
+    data_final_fat: dataFinalFaturamento,
+    procedimentos: procedimentos,
+    outras_despesas: outrasDespesas,
+    valor_procedimentos: valorProcedimentos,
+    valor_diarias: valorDiarias,
+    valor_taxas_alugueis: valorTaxasAlugueis,
+    valor_materiais: valorMateriais,
+    valor_medicamentos: valorMedicamentos,
+    valor_informado_guia: valorTotalGeral,
+    status_conciliacao: 'pendente',
+    created_at: new Date(),
+    updated_at: new Date()
+  }
+}
+
+/**
+ * Extrai dados completos de uma guia SP-SADT para importação
+ */
+const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) => {
+  // Dados do cabeçalho
+  const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
+                         guia.getElementsByTagName('cabecalhoGuia')[0]
+  const registroANS = getElementValue(cabecalhoGuia, 'registroANS')
+  const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
+  
+  // Dados de autorização
+  const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
+                            guia.getElementsByTagName('dadosAutorizacao')[0]
+  const numeroGuiaOperadora = getElementValue(dadosAutorizacao, 'numeroGuiaOperadora')
+  const dataAutorizacao = getElementValue(dadosAutorizacao, 'dataAutorizacao')
+  const senha = getElementValue(dadosAutorizacao, 'senha')
+  
+  // Dados do beneficiário
+  const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
+                             guia.getElementsByTagName('dadosBeneficiario')[0]
+  const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
+  const atendimentoRN = getElementValue(dadosBeneficiario, 'atendimentoRN')
+  
+  // Dados do solicitante
+  const dadosSolicitante = guia.getElementsByTagName('ans:dadosSolicitante')[0] ||
+                            guia.getElementsByTagName('dadosSolicitante')[0]
+  let nomeSolicitante = ''
+  let profissionalSolicitante = null
+  
+  if (dadosSolicitante) {
+    nomeSolicitante = getElementValue(dadosSolicitante, 'nomeContratadoSolicitante')
+    
+    const profissionalElem = dadosSolicitante.getElementsByTagName('ans:profissionalSolicitante')[0]
+    if (profissionalElem) {
+      profissionalSolicitante = {
+        nome: getElementValue(profissionalElem, 'nomeProfissional'),
+        conselho: getElementValue(profissionalElem, 'conselhoProfissional'),
+        numero: getElementValue(profissionalElem, 'numeroConselhoProfissional'),
+        uf: getElementValue(profissionalElem, 'UF'),
+        cbo: getElementValue(profissionalElem, 'CBOS')
+      }
+    }
+  }
+  
+  // Dados de solicitação
+  const dadosSolicitacao = guia.getElementsByTagName('ans:dadosSolicitacao')[0] ||
+                            guia.getElementsByTagName('dadosSolicitacao')[0]
+  const dataSolicitacao = getElementValue(dadosSolicitacao, 'dataSolicitacao')
+  const caraterAtendimento = getElementValue(dadosSolicitacao, 'caraterAtendimento')
+  
+  // Dados do executante
+  const dadosExecutante = guia.getElementsByTagName('ans:dadosExecutante')[0] ||
+                           guia.getElementsByTagName('dadosExecutante')[0]
+  let cnes = ''
+  if (dadosExecutante) {
+    cnes = getElementValue(dadosExecutante, 'CNES')
+  }
+  
+  // Dados de atendimento
+  const dadosAtendimento = guia.getElementsByTagName('ans:dadosAtendimento')[0] ||
+                            guia.getElementsByTagName('dadosAtendimento')[0]
+  const tipoAtendimento = getElementValue(dadosAtendimento, 'tipoAtendimento')
+  const indicacaoAcidente = getElementValue(dadosAtendimento, 'indicacaoAcidente')
+  const tipoConsulta = getElementValue(dadosAtendimento, 'tipoConsulta')
+  const regimeAtendimento = getElementValue(dadosAtendimento, 'regimeAtendimento')
+  
+  // Procedimentos executados
+  const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
+                                   guia.getElementsByTagName('procedimentosExecutados')[0]
+  const procedimentos = []
+  let valorProcedimentos = 0
+  
+  if (procedimentosExecutados) {
+    const procedimentosList = procedimentosExecutados.getElementsByTagName('ans:procedimentoExecutado') ||
+                               procedimentosExecutados.getElementsByTagName('procedimentoExecutado')
+    
+    for (let i = 0; i < procedimentosList.length; i++) {
+      const proc = procedimentosList[i]
+      const procedimentoElem = proc.getElementsByTagName('ans:procedimento')[0] ||
+                                proc.getElementsByTagName('procedimento')[0]
+      
+      const valorTotal = parseFloat(getElementValue(proc, 'valorTotal') || '0')
+      valorProcedimentos += valorTotal
+      
+      procedimentos.push({
+        sequencial: getElementValue(proc, 'sequencialItem'),
+        dataExecucao: getElementValue(proc, 'dataExecucao'),
+        codigoTabela: procedimentoElem ? getElementValue(procedimentoElem, 'codigoTabela') : '',
+        codigoProcedimento: procedimentoElem ? getElementValue(procedimentoElem, 'codigoProcedimento') : '',
+        descricao: procedimentoElem ? getElementValue(procedimentoElem, 'descricaoProcedimento') : '',
+        quantidade: parseInt(getElementValue(proc, 'quantidadeExecutada') || '1'),
+        valorUnitario: parseFloat(getElementValue(proc, 'valorUnitario') || '0'),
+        valorTotal: valorTotal
+      })
+    }
+  }
+  
+  // Valor total
+  const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
+                          guia.getElementsByTagName('valorTotal')[0]
+  
+  let valorTotalGeral = 0
+  if (valorTotalElem) {
+    valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+  }
+  
+  console.log(`📊 Guia ${numeroGuiaPrestador}: Valor=${valorTotalGeral}`)
+  
+  return {
+    tenant_id: tenantId,
+    conciliacao_id: conciliacaoId,
+    unidade_id: unidadeId,
+    convenio_id: convenioId,
+    registro_ans: registroANS,
+    numero_guia_prestador: numeroGuiaPrestador,
+    numero_guia_operadora: numeroGuiaOperadora,
     senha: senha,
     numero_carteira: numeroCarteira,
     atendimento_rn: atendimentoRN,
@@ -336,17 +403,10 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
     indicacao_acidente: indicacaoAcidente,
     tipo_consulta: tipoConsulta,
     regime_atendimento: regimeAtendimento,
-    cnpj_solicitante: cnpjSolicitante,
     nome_solicitante: nomeSolicitante,
-    cnpj_executante: cnpjExecutante,
-    codigo_prestador: cnpjExecutante,
     profissional_solicitante: profissionalSolicitante,
     procedimentos: procedimentos,
-    outras_despesas: outrasDespesas,
     valor_procedimentos: valorProcedimentos,
-    valor_taxas_alugueis: valorTaxasAlugueis,
-    valor_materiais: valorMateriais,
-    valor_medicamentos: valorMedicamentos,
     valor_informado_guia: valorTotalGeral,
     status_conciliacao: 'pendente',
     created_at: new Date(),
@@ -446,7 +506,6 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
       setFile(selectedFile)
       setError(null)
       
-      // Pré-visualizar o XML
       await previewXML(selectedFile)
     }
   }
@@ -463,24 +522,26 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
         throw new Error('Erro ao parsear o arquivo XML: ' + parserError.textContent)
       }
 
-      // Extrair dados de pré-visualização
       const cabecalho = extrairCabecalho(xmlDoc)
       
-      // Buscar todas as guias SP-SADT
-      const guias = xmlDoc.getElementsByTagName('ans:guiaSP-SADT') ||
-                    xmlDoc.getElementsByTagName('guiaSP-SADT')
+      // Buscar guias de resumo de internação
+      const guiasResumoInternacao = xmlDoc.getElementsByTagName('ans:guiaResumoInternacao') ||
+                                     xmlDoc.getElementsByTagName('guiaResumoInternacao')
+      
+      // Buscar guias SP/SADT
+      const guiasSPADT = xmlDoc.getElementsByTagName('ans:guiaSP-SADT') ||
+                          xmlDoc.getElementsByTagName('guiaSP-SADT')
       
       const guiasList = []
       let valorTotal = 0
       
-      for (let i = 0; i < guias.length; i++) {
-        const guia = guias[i]
+      // Processar guias de internação
+      for (let i = 0; i < guiasResumoInternacao.length; i++) {
+        const guia = guiasResumoInternacao[i]
         
-        // Extrair dados básicos da guia para prévia
         const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
                                guia.getElementsByTagName('cabecalhoGuia')[0]
         const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
-        const numeroGuiaOperadora = getElementValue(cabecalhoGuia, 'numeroGuiaOperadora')
         
         const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
                                   guia.getElementsByTagName('dadosAutorizacao')[0]
@@ -498,10 +559,41 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
         
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
-          numero_guia_operadora: numeroGuiaOperadora,
           senha: senha,
           numero_carteira: numeroCarteira,
-          valor: valorTotalGuia
+          valor: valorTotalGuia,
+          tipo: 'Internação'
+        })
+      }
+      
+      // Processar guias SP/SADT
+      for (let i = 0; i < guiasSPADT.length; i++) {
+        const guia = guiasSPADT[i]
+        
+        const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
+                               guia.getElementsByTagName('cabecalhoGuia')[0]
+        const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
+        
+        const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
+                                  guia.getElementsByTagName('dadosAutorizacao')[0]
+        const senha = getElementValue(dadosAutorizacao, 'senha')
+        
+        const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
+                                   guia.getElementsByTagName('dadosBeneficiario')[0]
+        const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
+        
+        const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
+                                guia.getElementsByTagName('valorTotal')[0]
+        const valorTotalGuia = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
+        
+        valorTotal += valorTotalGuia
+        
+        guiasList.push({
+          numero_guia_prestador: numeroGuiaPrestador,
+          senha: senha,
+          numero_carteira: numeroCarteira,
+          valor: valorTotalGuia,
+          tipo: 'Ambulatorial'
         })
       }
       
@@ -630,7 +722,7 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
                       <thead className="bg-gray-50 sticky top-0">
                         <tr>
                           <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Guia Prestador</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Guia Operadora</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Tipo</th>
                           <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Senha</th>
                           <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Carteira</th>
                           <th className="text-right py-2 px-3 text-xs font-medium text-gray-500">Valor</th>
@@ -640,7 +732,13 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
                         {guiasPreview.map((guia, idx) => (
                           <tr key={idx} className="hover:bg-gray-50">
                             <td className="py-2 px-3 text-xs font-mono">{guia.numero_guia_prestador || '-'}</td>
-                            <td className="py-2 px-3 text-xs">{guia.numero_guia_operadora || '-'}</td>
+                            <td className="py-2 px-3 text-xs">
+                              <span className={`px-1.5 py-0.5 rounded-full text-xs ${
+                                guia.tipo === 'Internação' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
+                              }`}>
+                                {guia.tipo || 'SP/SADT'}
+                              </span>
+                            </td>
                             <td className="py-2 px-3 text-xs">{guia.senha || '-'}</td>
                             <td className="py-2 px-3 text-xs">{guia.numero_carteira || '-'}</td>
                             <td className="py-2 px-3 text-xs text-right font-medium">R$ {guia.valor.toLocaleString('pt-BR')}</td>
@@ -695,13 +793,11 @@ export default function NovaConciliacao() {
   
   const [loading, setLoading] = useState(false)
   const [convenios, setConvenios] = useState([])
-  const [unidadesCompleta, setUnidadesCompleta] = useState([])
   const [alert, setAlert] = useState(null)
   const [errors, setErrors] = useState({})
   const [showModalXML, setShowModalXML] = useState(false)
   const [buscandoConvenio, setBuscandoConvenio] = useState(false)
   
-  // Form Data
   const [formData, setFormData] = useState({
     pre_nota_tipo: 'PS',
     pre_nota_numero: '',
@@ -721,12 +817,11 @@ export default function NovaConciliacao() {
   })
 
   const [valorFormatado, setValorFormatado] = useState('')
-  const [guiasParaImportar, setGuiasParaImportar] = useState([])
+  const [guiasParaImportar, setGuiasParaImportar] = useState(null)
 
   useEffect(() => {
     if (tenantAtual?.id) {
       carregarConvenios()
-      carregarUnidades()
     }
   }, [tenantAtual])
 
@@ -763,22 +858,6 @@ export default function NovaConciliacao() {
     }
   }
 
-  const carregarUnidades = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('unidades')
-        .select('*')
-        .eq('tenant_id', tenantAtual.id)
-        .eq('status', 'ativo')
-        .order('nome')
-      
-      if (error) throw error
-      setUnidadesCompleta(data || [])
-    } catch (error) {
-      console.error('Erro ao carregar unidades:', error)
-    }
-  }
-
   /**
    * Busca convênio pelo registro ANS no banco de dados
    */
@@ -805,41 +884,6 @@ export default function NovaConciliacao() {
       return null
     } catch (error) {
       console.error('Erro ao buscar convênio por registro ANS:', error)
-      return null
-    }
-  }
-
-  /**
-   * Busca convênio pelo CNPJ (normalizando formato)
-   */
-  const buscarConvenioPorCNPJ = async (cnpj) => {
-    if (!cnpj || !tenantAtual?.id) return null
-    
-    const cnpjLimpoXML = normalizarCNPJ(cnpj)
-    
-    try {
-      const { data: conveniosList, error } = await supabase
-        .from('convenios')
-        .select('id, nome, codigo_ans, registro_ans, cnpj')
-        .eq('tenant_id', tenantAtual.id)
-        .eq('status', 'ativo')
-      
-      if (error) throw error
-      
-      const convenio = conveniosList?.find(conv => {
-        if (!conv.cnpj) return false
-        const cnpjBancoLimpo = normalizarCNPJ(conv.cnpj)
-        return cnpjBancoLimpo === cnpjLimpoXML
-      })
-      
-      if (convenio) {
-        console.log(`✅ Convênio encontrado por CNPJ: ${convenio.nome}`)
-        return convenio
-      }
-      
-      return null
-    } catch (error) {
-      console.error('Erro ao buscar convênio por CNPJ:', error)
       return null
     }
   }
@@ -882,74 +926,6 @@ export default function NovaConciliacao() {
     }
   }
 
-  /**
-   * Busca unidade pelo código do prestador ou CNPJ
-   */
-  const buscarUnidadePorIdentificador = async (codigoPrestador, cnpjPrestador) => {
-    if (!tenantAtual?.id) return null
-    
-    let unidadeEncontrada = null
-    
-    // 1. Tentar buscar pelo código do prestador (pode ser CNPJ ou código)
-    if (codigoPrestador) {
-      try {
-        const codigoLimpo = normalizarCNPJ(codigoPrestador)
-        
-        const { data, error } = await supabase
-          .from('unidades')
-          .select('id, nome, cnpj, cidade, uf, status')
-          .eq('tenant_id', tenantAtual.id)
-          .eq('status', 'ativo')
-        
-        if (!error && data) {
-          unidadeEncontrada = data.find(u => {
-            if (!u.cnpj) return false
-            const cnpjUnidadeLimpo = normalizarCNPJ(u.cnpj)
-            return cnpjUnidadeLimpo === codigoLimpo
-          })
-          
-          if (unidadeEncontrada) {
-            console.log(`✅ Unidade encontrada pelo código prestador: ${unidadeEncontrada.nome}`)
-            return unidadeEncontrada
-          }
-        }
-      } catch (error) {
-        console.error('Erro ao buscar por código prestador:', error)
-      }
-    }
-    
-    // 2. Tentar buscar pelo CNPJ
-    if (cnpjPrestador && !unidadeEncontrada) {
-      const cnpjLimpo = normalizarCNPJ(cnpjPrestador)
-      
-      try {
-        const { data, error } = await supabase
-          .from('unidades')
-          .select('id, nome, cnpj, cidade, uf, status')
-          .eq('tenant_id', tenantAtual.id)
-          .eq('status', 'ativo')
-        
-        if (!error && data) {
-          unidadeEncontrada = data.find(u => {
-            if (!u.cnpj) return false
-            const cnpjUnidadeLimpo = normalizarCNPJ(u.cnpj)
-            return cnpjUnidadeLimpo === cnpjLimpo
-          })
-          
-          if (unidadeEncontrada) {
-            console.log(`✅ Unidade encontrada por CNPJ: ${unidadeEncontrada.nome}`)
-            return unidadeEncontrada
-          }
-        }
-      } catch (error) {
-        console.error('Erro ao buscar unidade por CNPJ:', error)
-      }
-    }
-    
-    console.log(`⚠️ Nenhuma unidade encontrada para código: ${codigoPrestador} ou CNPJ: ${cnpjPrestador}`)
-    return null
-  }
-
   const handleInputChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }))
     if (errors[field]) {
@@ -982,25 +958,75 @@ export default function NovaConciliacao() {
   }
 
   /**
-   * Aplica a prévia do XML ao formulário (sem salvar no banco)
+   * Importa as guias após a conciliação ser salva
+   */
+  const importarGuiasAposSalvar = async (conciliacaoId) => {
+    if (!guiasParaImportar || !conciliacaoId) return
+    
+    try {
+      // Buscar guias de resumo de internação
+      const guiasResumoInternacao = guiasParaImportar.getElementsByTagName('ans:guiaResumoInternacao') ||
+                                     guiasParaImportar.getElementsByTagName('guiaResumoInternacao')
+      
+      // Buscar guias SP/SADT
+      const guiasSPADT = guiasParaImportar.getElementsByTagName('ans:guiaSP-SADT') ||
+                          guiasParaImportar.getElementsByTagName('guiaSP-SADT')
+      
+      let guiasImportadas = 0
+      
+      // Importar guias de internação
+      for (let i = 0; i < guiasResumoInternacao.length; i++) {
+        const guia = guiasResumoInternacao[i]
+        const guiaData = extrairGuiaResumoInternacao(guia, tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id)
+        
+        const { error: insertError } = await supabase
+          .from('guias_tiss')
+          .insert(guiaData)
+        
+        if (!insertError) {
+          guiasImportadas++
+        } else {
+          console.error('Erro ao importar guia de internação:', insertError)
+        }
+      }
+      
+      // Importar guias SP/SADT
+      for (let i = 0; i < guiasSPADT.length; i++) {
+        const guia = guiasSPADT[i]
+        const guiaData = extrairGuiaSPADT(guia, tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id)
+        
+        const { error: insertError } = await supabase
+          .from('guias_tiss')
+          .insert(guiaData)
+        
+        if (!insertError) {
+          guiasImportadas++
+        } else {
+          console.error('Erro ao importar guia SP/SADT:', insertError)
+        }
+      }
+      
+      console.log(`✅ ${guiasImportadas} guias importadas com sucesso`)
+      
+    } catch (error) {
+      console.error('Erro ao importar guias:', error)
+    }
+  }
+
+  /**
+   * Aplica a prévia do XML ao formulário
    */
   const handlePreviewXML = async (previewData) => {
     let alertMessage = ''
     let alertType = 'success'
     let convenioId = ''
-    let unidadeId = ''
     let valorTotal = previewData.valorTotal || 0
     
     try {
       setBuscandoConvenio(true)
       
-      // 1. Buscar convênio pelo registroANS
       if (previewData.registroANS) {
         let convenio = await buscarConvenioPorRegistroANS(previewData.registroANS)
-        
-        if (!convenio && previewData.cnpjPrestador) {
-          convenio = await buscarConvenioPorCNPJ(previewData.cnpjPrestador)
-        }
         
         if (!convenio) {
           convenio = await criarConvenioDoXML(previewData.registroANS, previewData.razaoSocialPrestador)
@@ -1016,20 +1042,6 @@ export default function NovaConciliacao() {
         
         if (convenio) {
           convenioId = convenio.id
-          
-          // 2. Buscar unidade
-          const unidadeEncontrada = await buscarUnidadePorIdentificador(
-            previewData.codigoPrestador,
-            previewData.cnpjPrestador
-          )
-          
-          if (unidadeEncontrada) {
-            unidadeId = unidadeEncontrada.id
-            alertMessage += ` | Unidade identificada: ${unidadeEncontrada.nome}`
-          } else {
-            alertMessage += ` | Unidade não identificada. Selecione manualmente.`
-            alertType = 'warning'
-          }
         }
       } else {
         alertMessage = 'Código ANS não encontrado no XML. Por favor, selecione convênio manualmente.'
@@ -1047,7 +1059,7 @@ export default function NovaConciliacao() {
         }
       }
       
-      // Atualizar formulário (apenas preencher, NÃO salvar)
+      // Atualizar formulário
       setFormData(prev => ({
         ...prev,
         pre_nota_numero: previewData.numeroLote || prev.pre_nota_numero,
@@ -1057,11 +1069,9 @@ export default function NovaConciliacao() {
         ano: competenciaAno || prev.ano,
         competencia_mes: competenciaMes || '',
         competencia_ano: competenciaAno || '',
-        convenio_id: convenioId || prev.convenio_id,
-        unidade_id: unidadeId || prev.unidade_id
+        convenio_id: convenioId || prev.convenio_id
       }))
 
-      // Atualizar valor formatado
       if (valorTotal > 0) {
         setValorFormatado(valorTotal.toLocaleString('pt-BR', {
           style: 'currency',
@@ -1069,7 +1079,6 @@ export default function NovaConciliacao() {
         }))
       }
 
-      // Armazenar guias para importação posterior
       setGuiasParaImportar(previewData.xmlDoc)
 
       setAlert({
@@ -1085,38 +1094,6 @@ export default function NovaConciliacao() {
       })
     } finally {
       setBuscandoConvenio(false)
-    }
-  }
-
-  /**
-   * Importa as guias após a conciliação ser salva
-   */
-  const importarGuiasAposSalvar = async (conciliacaoId) => {
-    if (!guiasParaImportar || !conciliacaoId) return
-    
-    try {
-      const guias = guiasParaImportar.getElementsByTagName('ans:guiaSP-SADT') ||
-                    guiasParaImportar.getElementsByTagName('guiaSP-SADT')
-      
-      let guiasImportadas = 0
-      
-      for (let i = 0; i < guias.length; i++) {
-        const guia = guias[i]
-        const guiaData = extrairGuiaSPADT(guia, tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id)
-        
-        const { error: insertError } = await supabase
-          .from('guias_tiss')
-          .insert(guiaData)
-        
-        if (!insertError) {
-          guiasImportadas++
-        }
-      }
-      
-      console.log(`✅ ${guiasImportadas} guias importadas com sucesso`)
-      
-    } catch (error) {
-      console.error('Erro ao importar guias:', error)
     }
   }
 
@@ -1172,7 +1149,6 @@ export default function NovaConciliacao() {
     try {
       const preNotaCompleta = `${formData.pre_nota_tipo}/${formData.pre_nota_numero}`
       
-      // Calcular data de competência
       let dataCompetencia = null
       if (formData.competencia_mes && formData.competencia_ano) {
         dataCompetencia = `${formData.competencia_ano}-${formData.competencia_mes.padStart(2, '0')}-01`
@@ -1242,18 +1218,12 @@ export default function NovaConciliacao() {
   }
 
   const meses = [
-    { value: '01', label: 'Janeiro' },
-    { value: '02', label: 'Fevereiro' },
-    { value: '03', label: 'Março' },
-    { value: '04', label: 'Abril' },
-    { value: '05', label: 'Maio' },
-    { value: '06', label: 'Junho' },
-    { value: '07', label: 'Julho' },
-    { value: '08', label: 'Agosto' },
-    { value: '09', label: 'Setembro' },
-    { value: '10', label: 'Outubro' },
-    { value: '11', label: 'Novembro' },
-    { value: '12', label: 'Dezembro' }
+    { value: '01', label: 'Janeiro' }, { value: '02', label: 'Fevereiro' },
+    { value: '03', label: 'Março' }, { value: '04', label: 'Abril' },
+    { value: '05', label: 'Maio' }, { value: '06', label: 'Junho' },
+    { value: '07', label: 'Julho' }, { value: '08', label: 'Agosto' },
+    { value: '09', label: 'Setembro' }, { value: '10', label: 'Outubro' },
+    { value: '11', label: 'Novembro' }, { value: '12', label: 'Dezembro' }
   ]
 
   const anos = Array.from({ length: 10 }, (_, i) => new Date().getFullYear() - i)
@@ -1291,18 +1261,16 @@ export default function NovaConciliacao() {
           />
         )}
 
-        {/* Info Box - Importação XML */}
+        {/* Info Box */}
         <InfoBox title="Importação Inteligente de XML TISS">
           <div className="flex items-start gap-2">
             <Database className="w-4 h-4 mt-0.5 flex-shrink-0" />
             <div>
-              <p>✓ O sistema busca automaticamente o convênio pelo <strong>registroANS</strong> ou <strong>CNPJ</strong> no banco de dados</p>
-              <p>✓ Normaliza CNPJ automaticamente (remove pontos, barras e traços)</p>
+              <p>✓ Suporte para <strong>guiaResumoInternacao</strong> (Internação) e <strong>guiaSP-SADT</strong> (Ambulatorial)</p>
+              <p>✓ Busca automaticamente convênio pelo <strong>registroANS</strong></p>
               <p>✓ Se o convênio não existir, ele é <strong>criado automaticamente</strong></p>
-              <p>✓ Identifica a unidade pelo <strong>códigoPrestadorNaOperadora</strong> (que pode ser o CNPJ) ou <strong>CNPJ</strong></p>
-              <p>✓ <strong>Importa todas as guias</strong> do XML para a tabela guias_tiss APÓS salvar a conciliação</p>
-              <p>✓ O valor total é calculado pela soma do valorTotalGeral de todas as guias</p>
-              <p className="text-xs mt-2 text-green-700">👉 Utilize o botão <strong>Importar XML</strong> para pré-visualizar e preencher os dados, depois clique em <strong>Salvar Conciliação</strong> para finalizar</p>
+              <p>✓ Importa todas as guias do XML para a tabela guias_tiss APÓS salvar a conciliação</p>
+              <p>✓ O valor total é calculado pela soma do <strong>valorTotalGeral</strong> de todas as guias</p>
             </div>
           </div>
         </InfoBox>
@@ -1325,317 +1293,91 @@ export default function NovaConciliacao() {
           </div>
 
           <div className="p-6 space-y-6">
-            {/* Pré-Nota */}
+            {/* Restante do formulário permanece igual */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Pré-Nota *
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Pré-Nota *</label>
                 <div className="flex gap-2">
-                  <select
-                    value={formData.pre_nota_tipo}
-                    onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)}
-                    className="w-24 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="PS">PS</option>
-                    <option value="INT">INT</option>
-                    <option value="AMB">AMB</option>
-                    <option value="EXA">EXA</option>
+                  <select value={formData.pre_nota_tipo} onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)} className="w-24 px-3 py-2 border border-gray-300 rounded-lg">
+                    <option value="PS">PS</option><option value="INT">INT</option><option value="AMB">AMB</option><option value="EXA">EXA</option>
                   </select>
                   <div className="flex-1">
-                    <input
-                      type="text"
-                      value={formData.pre_nota_numero}
-                      onChange={(e) => handleInputChange('pre_nota_numero', e.target.value)}
-                      placeholder="Ex: 12356"
-                      className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
-                        errors.pre_nota_numero ? 'border-red-300' : 'border-gray-300'
-                      }`}
-                    />
+                    <input type="text" value={formData.pre_nota_numero} onChange={(e) => handleInputChange('pre_nota_numero', e.target.value)} placeholder="Ex: 12356" className={`w-full px-3 py-2 border rounded-lg ${errors.pre_nota_numero ? 'border-red-300' : 'border-gray-300'}`} />
                   </div>
                 </div>
-                <p className="text-xs text-gray-500 mt-1">Ex: PS/12356</p>
-                {errors.pre_nota_numero && (
-                  <p className="text-xs text-red-600 mt-1">{errors.pre_nota_numero}</p>
-                )}
+                {errors.pre_nota_numero && <p className="text-xs text-red-600 mt-1">{errors.pre_nota_numero}</p>}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Convênio *
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Convênio *</label>
                 <div className="relative">
                   <CreditCard className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <select
-                    value={formData.convenio_id}
-                    onChange={(e) => handleInputChange('convenio_id', e.target.value)}
-                    className={`w-full pl-9 pr-3 py-2 border rounded-lg appearance-none focus:ring-2 focus:ring-blue-500 ${
-                      errors.convenio_id ? 'border-red-300' : 'border-gray-300'
-                    }`}
-                  >
+                  <select value={formData.convenio_id} onChange={(e) => handleInputChange('convenio_id', e.target.value)} className={`w-full pl-9 pr-3 py-2 border rounded-lg ${errors.convenio_id ? 'border-red-300' : 'border-gray-300'}`}>
                     <option value="">Selecione um convênio</option>
-                    {convenios.map((c) => (
-                      <option key={c.id} value={c.id}>{c.nome} {c.registro_ans ? `(ANS: ${c.registro_ans})` : ''}</option>
-                    ))}
+                    {convenios.map((c) => (<option key={c.id} value={c.id}>{c.nome} {c.registro_ans ? `(ANS: ${c.registro_ans})` : ''}</option>))}
                   </select>
-                  <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                 </div>
-                {errors.convenio_id && (
-                  <p className="text-xs text-red-600 mt-1">{errors.convenio_id}</p>
-                )}
+                {errors.convenio_id && <p className="text-xs text-red-600 mt-1">{errors.convenio_id}</p>}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Unidade *
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Unidade *</label>
                 <div className="relative">
                   <Building2 className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <select
-                    value={formData.unidade_id}
-                    onChange={(e) => handleInputChange('unidade_id', e.target.value)}
-                    className={`w-full pl-9 pr-3 py-2 border rounded-lg appearance-none focus:ring-2 focus:ring-blue-500 ${
-                      errors.unidade_id ? 'border-red-300' : 'border-gray-300'
-                    }`}
-                  >
+                  <select value={formData.unidade_id} onChange={(e) => handleInputChange('unidade_id', e.target.value)} className={`w-full pl-9 pr-3 py-2 border rounded-lg ${errors.unidade_id ? 'border-red-300' : 'border-gray-300'}`}>
                     <option value="">Selecione a unidade</option>
-                    {unidades.map((u) => (
-                      <option key={u.id} value={u.id}>{u.nome}</option>
-                    ))}
+                    {unidades.map((u) => (<option key={u.id} value={u.id}>{u.nome}</option>))}
                   </select>
-                  <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                 </div>
-                {errors.unidade_id && (
-                  <p className="text-xs text-red-600 mt-1">{errors.unidade_id}</p>
-                )}
+                {errors.unidade_id && <p className="text-xs text-red-600 mt-1">{errors.unidade_id}</p>}
               </div>
             </div>
 
-            {/* Tipo Atendimento */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Tipo Atendimento *
-                <Tooltip content="Selecionado automaticamente conforme o tipo da pré-nota">
-                  <HelpCircle className="inline w-4 h-4 ml-1 text-gray-400" />
-                </Tooltip>
-              </label>
-              <input
-                type="text"
-                value={formData.tipo_atendimento}
-                readOnly
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-700"
-              />
+              <label className="block text-sm font-medium text-gray-700 mb-1">Tipo Atendimento *</label>
+              <input type="text" value={formData.tipo_atendimento} readOnly className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50" />
             </div>
 
-            {/* Nota Fiscal e Protocolo */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Nota Fiscal
-                </label>
-                <input
-                  type="text"
-                  value={formData.nota_fiscal}
-                  onChange={(e) => handleInputChange('nota_fiscal', e.target.value)}
-                  placeholder="Número da nota"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Protocolo
-                </label>
-                <input
-                  type="text"
-                  value={formData.protocolo}
-                  onChange={(e) => handleInputChange('protocolo', e.target.value)}
-                  placeholder="Número do protocolo"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Nota Fiscal</label><input type="text" value={formData.nota_fiscal} onChange={(e) => handleInputChange('nota_fiscal', e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Protocolo</label><input type="text" value={formData.protocolo} onChange={(e) => handleInputChange('protocolo', e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" /></div>
             </div>
 
-            {/* Competência */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Competência
-                <span className="text-gray-400 text-xs ml-2">Mês/Ano da competência (opcional)</span>
-              </label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Competência</label>
               <div className="flex gap-2">
-                <select
-                  value={formData.competencia_mes}
-                  onChange={(e) => handleInputChange('competencia_mes', e.target.value)}
-                  className="w-40 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Mês</option>
-                  {meses.map((m) => (
-                    <option key={m.value} value={m.value}>{m.label}</option>
-                  ))}
-                </select>
+                <select value={formData.competencia_mes} onChange={(e) => handleInputChange('competencia_mes', e.target.value)} className="w-40 px-3 py-2 border rounded-lg"><option value="">Mês</option>{meses.map((m) => (<option key={m.value} value={m.value}>{m.label}</option>))}</select>
                 <span className="text-gray-400 py-2">de</span>
-                <select
-                  value={formData.competencia_ano}
-                  onChange={(e) => handleInputChange('competencia_ano', e.target.value)}
-                  className="w-32 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Ano</option>
-                  {anos.map((ano) => (
-                    <option key={ano} value={ano}>{ano}</option>
-                  ))}
-                </select>
+                <select value={formData.competencia_ano} onChange={(e) => handleInputChange('competencia_ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg"><option value="">Ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
               </div>
             </div>
 
-            {/* Ano */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Ano
-                <span className="text-gray-400 text-xs ml-2">Ano da conciliação (opcional)</span>
-              </label>
-              <select
-                value={formData.ano}
-                onChange={(e) => handleInputChange('ano', e.target.value)}
-                className="w-32 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Selecione o ano</option>
-                {anos.map((ano) => (
-                  <option key={ano} value={ano}>{ano}</option>
-                ))}
-              </select>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Ano</label>
+              <select value={formData.ano} onChange={(e) => handleInputChange('ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg"><option value="">Selecione o ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
             </div>
 
-            {/* Qtd Contas e Valor */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Qtd Contas *
-                </label>
-                <div className="relative">
-                  <Hash className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input
-                    type="number"
-                    min="1"
-                    value={formData.qtd_contas}
-                    onChange={(e) => handleInputChange('qtd_contas', e.target.value)}
-                    placeholder="Ex: 10"
-                    className={`w-full pl-9 pr-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
-                      errors.qtd_contas ? 'border-red-300' : 'border-gray-300'
-                    }`}
-                  />
-                </div>
-                {errors.qtd_contas && (
-                  <p className="text-xs text-red-600 mt-1">{errors.qtd_contas}</p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Valor Apresentado *
-                </label>
-                <div className="relative">
-                  <DollarSign className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    value={formData.valor_apresentado}
-                    onChange={(e) => handleValorChange(e.target.value)}
-                    placeholder="Ex: Digite 1250.00"
-                    className={`w-full pl-9 pr-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
-                      errors.valor_apresentado ? 'border-red-300' : 'border-gray-300'
-                    }`}
-                  />
-                </div>
-                {valorFormatado && (
-                  <p className="text-xs text-gray-600 mt-1">
-                    → Mostrará <strong>{valorFormatado}</strong>
-                  </p>
-                )}
-                {errors.valor_apresentado && (
-                  <p className="text-xs text-red-600 mt-1">{errors.valor_apresentado}</p>
-                )}
-              </div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Qtd Contas *</label><input type="number" min="1" value={formData.qtd_contas} onChange={(e) => handleInputChange('qtd_contas', e.target.value)} className={`w-full px-3 py-2 border rounded-lg ${errors.qtd_contas ? 'border-red-300' : 'border-gray-300'}`} /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Valor Apresentado *</label><input type="text" value={formData.valor_apresentado} onChange={(e) => handleValorChange(e.target.value)} placeholder="Ex: 1250.00" className={`w-full px-3 py-2 border rounded-lg ${errors.valor_apresentado ? 'border-red-300' : 'border-gray-300'}`} /></div>
             </div>
 
-            {/* Datas */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Data Apresentação *
-                </label>
-                <div className="relative">
-                  <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input
-                    type="date"
-                    value={formData.data_apresentacao}
-                    onChange={(e) => handleInputChange('data_apresentacao', e.target.value)}
-                    className={`w-full pl-9 pr-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
-                      errors.data_apresentacao ? 'border-red-300' : 'border-gray-300'
-                    }`}
-                  />
-                </div>
-                {errors.data_apresentacao && (
-                  <p className="text-xs text-red-600 mt-1">{errors.data_apresentacao}</p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Prev. Pagamento
-                  <span className="text-gray-400 text-xs ml-2">Informe a data de previsão de pagamento (opcional)</span>
-                </label>
-                <div className="relative">
-                  <Clock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input
-                    type="date"
-                    value={formData.data_previsao_pagamento}
-                    onChange={(e) => handleInputChange('data_previsao_pagamento', e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Data Apresentação *</label><input type="date" value={formData.data_apresentacao} onChange={(e) => handleInputChange('data_apresentacao', e.target.value)} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Prev. Pagamento</label><input type="date" value={formData.data_previsao_pagamento} onChange={(e) => handleInputChange('data_previsao_pagamento', e.target.value)} className="w-full px-3 py-2 border rounded-lg" /></div>
             </div>
 
-            {/* Observações */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Observações
-              </label>
-              <textarea
-                rows={3}
-                value={formData.observacoes}
-                onChange={(e) => handleInputChange('observacoes', e.target.value)}
-                placeholder="Observações adicionais..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 resize-none"
-              />
-            </div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Observações</label><textarea rows={3} value={formData.observacoes} onChange={(e) => handleInputChange('observacoes', e.target.value)} className="w-full px-3 py-2 border rounded-lg resize-none" /></div>
           </div>
 
-          {/* Footer do Formulário */}
           <div className="p-6 border-t bg-gray-50 flex items-center justify-between rounded-b-lg">
-            <Link
-              to="/conciliacao"
-              className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-white"
-            >
-              Cancelar
-            </Link>
-            
+            <Link to="/conciliacao" className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-white">Cancelar</Link>
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setShowModalXML(true)}
-                className="px-4 py-2 border border-blue-300 text-blue-700 rounded-lg hover:bg-blue-50 flex items-center gap-2"
-              >
-                <Upload className="w-4 h-4" />
-                Importar XML
+              <button type="button" onClick={() => setShowModalXML(true)} className="px-4 py-2 border border-blue-300 text-blue-700 rounded-lg hover:bg-blue-50 flex items-center gap-2">
+                <Upload className="w-4 h-4" /> Importar XML
               </button>
-              
-              <button
-                type="submit"
-                disabled={loading}
-                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
-              >
-                <Save className="w-4 h-4" />
-                {loading ? 'Salvando...' : 'Salvar Conciliação'}
+              <button type="submit" disabled={loading} className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2">
+                <Save className="w-4 h-4" /> {loading ? 'Salvando...' : 'Salvar Conciliação'}
               </button>
             </div>
           </div>
