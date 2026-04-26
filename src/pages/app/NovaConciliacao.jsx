@@ -65,7 +65,6 @@ const extrairCabecalho = (xmlDoc) => {
   const destino = cabecalho.getElementsByTagName('ans:destino')[0] ||
                   cabecalho.getElementsByTagName('destino')[0]
   
-  // Buscar código do prestador
   let codigoPrestador = ''
   let cnpjPrestador = ''
   let razaoSocialPrestador = ''
@@ -87,7 +86,6 @@ const extrairCabecalho = (xmlDoc) => {
     razaoSocialPrestador = razaoSocialElement?.textContent || ''
   }
   
-  // Buscar número do lote
   const loteGuias = xmlDoc.getElementsByTagName('ans:loteGuias')[0] || 
                     xmlDoc.getElementsByTagName('loteGuias')[0]
   const numeroLote = loteGuias ? getElementValue(loteGuias, 'numeroLote') : ''
@@ -109,26 +107,22 @@ const extrairCabecalho = (xmlDoc) => {
  * Extrai dados completos de uma guia Resumo de Internação
  */
 const extrairGuiaResumoInternacao = (guia, tenantId, conciliacaoId, convenioId, unidadeId) => {
-  // Dados do cabeçalho
   const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
                          guia.getElementsByTagName('cabecalhoGuia')[0]
   const registroANS = getElementValue(cabecalhoGuia, 'registroANS')
   const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
   
-  // Dados de autorização
   const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
                             guia.getElementsByTagName('dadosAutorizacao')[0]
   const numeroGuiaOperadora = getElementValue(dadosAutorizacao, 'numeroGuiaOperadora')
   const dataAutorizacao = getElementValue(dadosAutorizacao, 'dataAutorizacao')
   const senha = getElementValue(dadosAutorizacao, 'senha')
   
-  // Dados do beneficiário
   const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
                              guia.getElementsByTagName('dadosBeneficiario')[0]
   const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
   const atendimentoRN = getElementValue(dadosBeneficiario, 'atendimentoRN')
   
-  // Dados de internação
   const dadosInternacao = guia.getElementsByTagName('ans:dadosInternacao')[0] ||
                            guia.getElementsByTagName('dadosInternacao')[0]
   const caraterAtendimento = getElementValue(dadosInternacao, 'caraterAtendimento')
@@ -140,14 +134,12 @@ const extrairGuiaResumoInternacao = (guia, tenantId, conciliacaoId, convenioId, 
   const tipoInternacao = getElementValue(dadosInternacao, 'tipoInternacao')
   const regimeInternacao = getElementValue(dadosInternacao, 'regimeInternacao')
   
-  // Dados de saída
   const dadosSaidaInternacao = guia.getElementsByTagName('ans:dadosSaidaInternacao')[0] ||
                                 guia.getElementsByTagName('dadosSaidaInternacao')[0]
   const diagnostico = getElementValue(dadosSaidaInternacao, 'diagnostico')
   const indicadorAcidente = getElementValue(dadosSaidaInternacao, 'indicadorAcidente')
   const motivoEncerramento = getElementValue(dadosSaidaInternacao, 'motivoEncerramento')
   
-  // Dados do executante
   const dadosExecutante = guia.getElementsByTagName('ans:dadosExecutante')[0] ||
                            guia.getElementsByTagName('dadosExecutante')[0]
   let cnes = ''
@@ -155,7 +147,6 @@ const extrairGuiaResumoInternacao = (guia, tenantId, conciliacaoId, convenioId, 
     cnes = getElementValue(dadosExecutante, 'CNES')
   }
   
-  // Procedimentos executados
   const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
                                    guia.getElementsByTagName('procedimentosExecutados')[0]
   const procedimentos = []
@@ -192,7 +183,6 @@ const extrairGuiaResumoInternacao = (guia, tenantId, conciliacaoId, convenioId, 
     }
   }
   
-  // Outras despesas
   const outrasDespesasElem = guia.getElementsByTagName('ans:outrasDespesas')[0] ||
                               guia.getElementsByTagName('outrasDespesas')[0]
   const outrasDespesas = []
@@ -234,10 +224,8 @@ const extrairGuiaResumoInternacao = (guia, tenantId, conciliacaoId, convenioId, 
     }
   }
   
-  // Valor total
   const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
                           guia.getElementsByTagName('valorTotal')[0]
-  
   let valorTotalGeral = 0
   if (valorTotalElem) {
     valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
@@ -281,26 +269,22 @@ const extrairGuiaResumoInternacao = (guia, tenantId, conciliacaoId, convenioId, 
  * Extrai dados completos de uma guia SP-SADT para importação
  */
 const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) => {
-  // Dados do cabeçalho
   const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
                          guia.getElementsByTagName('cabecalhoGuia')[0]
   const registroANS = getElementValue(cabecalhoGuia, 'registroANS')
   const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
   
-  // Dados de autorização
   const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
                             guia.getElementsByTagName('dadosAutorizacao')[0]
   const numeroGuiaOperadora = getElementValue(dadosAutorizacao, 'numeroGuiaOperadora')
   const dataAutorizacao = getElementValue(dadosAutorizacao, 'dataAutorizacao')
   const senha = getElementValue(dadosAutorizacao, 'senha')
   
-  // Dados do beneficiário
   const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
                              guia.getElementsByTagName('dadosBeneficiario')[0]
   const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
   const atendimentoRN = getElementValue(dadosBeneficiario, 'atendimentoRN')
   
-  // Dados do solicitante
   const dadosSolicitante = guia.getElementsByTagName('ans:dadosSolicitante')[0] ||
                             guia.getElementsByTagName('dadosSolicitante')[0]
   let nomeSolicitante = ''
@@ -321,13 +305,11 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
     }
   }
   
-  // Dados de solicitação
   const dadosSolicitacao = guia.getElementsByTagName('ans:dadosSolicitacao')[0] ||
                             guia.getElementsByTagName('dadosSolicitacao')[0]
   const dataSolicitacao = getElementValue(dadosSolicitacao, 'dataSolicitacao')
   const caraterAtendimento = getElementValue(dadosSolicitacao, 'caraterAtendimento')
   
-  // Dados do executante
   const dadosExecutante = guia.getElementsByTagName('ans:dadosExecutante')[0] ||
                            guia.getElementsByTagName('dadosExecutante')[0]
   let cnes = ''
@@ -335,7 +317,6 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
     cnes = getElementValue(dadosExecutante, 'CNES')
   }
   
-  // Dados de atendimento
   const dadosAtendimento = guia.getElementsByTagName('ans:dadosAtendimento')[0] ||
                             guia.getElementsByTagName('dadosAtendimento')[0]
   const tipoAtendimento = getElementValue(dadosAtendimento, 'tipoAtendimento')
@@ -343,7 +324,6 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
   const tipoConsulta = getElementValue(dadosAtendimento, 'tipoConsulta')
   const regimeAtendimento = getElementValue(dadosAtendimento, 'regimeAtendimento')
   
-  // Procedimentos executados
   const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
                                    guia.getElementsByTagName('procedimentosExecutados')[0]
   const procedimentos = []
@@ -374,16 +354,12 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
     }
   }
   
-  // Valor total
   const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
                           guia.getElementsByTagName('valorTotal')[0]
-  
   let valorTotalGeral = 0
   if (valorTotalElem) {
     valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
   }
-  
-  console.log(`📊 Guia ${numeroGuiaPrestador}: Valor=${valorTotalGeral}`)
   
   return {
     tenant_id: tenantId,
@@ -524,39 +500,29 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
 
       const cabecalho = extrairCabecalho(xmlDoc)
       
-      // Buscar guias de resumo de internação
       const guiasResumoInternacao = xmlDoc.getElementsByTagName('ans:guiaResumoInternacao') ||
                                      xmlDoc.getElementsByTagName('guiaResumoInternacao')
-      
-      // Buscar guias SP/SADT
       const guiasSPADT = xmlDoc.getElementsByTagName('ans:guiaSP-SADT') ||
                           xmlDoc.getElementsByTagName('guiaSP-SADT')
       
       const guiasList = []
       let valorTotal = 0
       
-      // Processar guias de internação
       for (let i = 0; i < guiasResumoInternacao.length; i++) {
         const guia = guiasResumoInternacao[i]
-        
         const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
                                guia.getElementsByTagName('cabecalhoGuia')[0]
         const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
-        
         const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
                                   guia.getElementsByTagName('dadosAutorizacao')[0]
         const senha = getElementValue(dadosAutorizacao, 'senha')
-        
         const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
                                    guia.getElementsByTagName('dadosBeneficiario')[0]
         const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
-        
         const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
                                 guia.getElementsByTagName('valorTotal')[0]
         const valorTotalGuia = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
-        
         valorTotal += valorTotalGuia
-        
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
           senha: senha,
@@ -566,28 +532,21 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
         })
       }
       
-      // Processar guias SP/SADT
       for (let i = 0; i < guiasSPADT.length; i++) {
         const guia = guiasSPADT[i]
-        
         const cabecalhoGuia = guia.getElementsByTagName('ans:cabecalhoGuia')[0] ||
                                guia.getElementsByTagName('cabecalhoGuia')[0]
         const numeroGuiaPrestador = getElementValue(cabecalhoGuia, 'numeroGuiaPrestador')
-        
         const dadosAutorizacao = guia.getElementsByTagName('ans:dadosAutorizacao')[0] ||
                                   guia.getElementsByTagName('dadosAutorizacao')[0]
         const senha = getElementValue(dadosAutorizacao, 'senha')
-        
         const dadosBeneficiario = guia.getElementsByTagName('ans:dadosBeneficiario')[0] ||
                                    guia.getElementsByTagName('dadosBeneficiario')[0]
         const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
-        
         const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
                                 guia.getElementsByTagName('valorTotal')[0]
         const valorTotalGuia = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
-        
         valorTotal += valorTotalGuia
-        
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
           senha: senha,
@@ -687,7 +646,6 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
               </>
             ) : (
               <>
-                {/* Resumo da Importação */}
                 <div className="bg-blue-50 rounded-lg p-4 mb-4">
                   <h4 className="font-medium text-blue-900 mb-2">Resumo da Importação</h4>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
@@ -710,7 +668,6 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
                   </div>
                 </div>
 
-                {/* Lista de Guias a serem importadas */}
                 <div className="mb-4">
                   <h4 className="font-medium text-gray-900 mb-2 flex items-center gap-2">
                     <FileText className="w-4 h-4 text-blue-600" />
@@ -738,7 +695,7 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
                               }`}>
                                 {guia.tipo || 'SP/SADT'}
                               </span>
-                            </td>
+                            </table>
                             <td className="py-2 px-3 text-xs">{guia.senha || '-'}</td>
                             <td className="py-2 px-3 text-xs">{guia.numero_carteira || '-'}</td>
                             <td className="py-2 px-3 text-xs text-right font-medium">R$ {guia.valor.toLocaleString('pt-BR')}</td>
@@ -755,7 +712,6 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
                   </div>
                 </div>
 
-                {/* Botões de ação */}
                 <div className="mt-6 flex justify-end gap-3">
                   <button
                     type="button"
@@ -797,6 +753,7 @@ export default function NovaConciliacao() {
   const [errors, setErrors] = useState({})
   const [showModalXML, setShowModalXML] = useState(false)
   const [buscandoConvenio, setBuscandoConvenio] = useState(false)
+  const [guiasParaImportar, setGuiasParaImportar] = useState(null)
   
   const [formData, setFormData] = useState({
     pre_nota_tipo: 'PS',
@@ -817,7 +774,6 @@ export default function NovaConciliacao() {
   })
 
   const [valorFormatado, setValorFormatado] = useState('')
-  const [guiasParaImportar, setGuiasParaImportar] = useState(null)
 
   useEffect(() => {
     if (tenantAtual?.id) {
@@ -858,9 +814,6 @@ export default function NovaConciliacao() {
     }
   }
 
-  /**
-   * Busca convênio pelo registro ANS no banco de dados
-   */
   const buscarConvenioPorRegistroANS = async (registroANS) => {
     if (!registroANS || !tenantAtual?.id) return null
     
@@ -888,9 +841,6 @@ export default function NovaConciliacao() {
     }
   }
 
-  /**
-   * Cria um novo convênio a partir dos dados do XML
-   */
   const criarConvenioDoXML = async (registroANS, nomePrestador) => {
     if (!tenantAtual?.id) return null
     
@@ -957,53 +907,29 @@ export default function NovaConciliacao() {
     }
   }
 
-  /**
-   * Importa as guias após a conciliação ser salva
-   */
   const importarGuiasAposSalvar = async (conciliacaoId) => {
     if (!guiasParaImportar || !conciliacaoId) return
     
     try {
-      // Buscar guias de resumo de internação
       const guiasResumoInternacao = guiasParaImportar.getElementsByTagName('ans:guiaResumoInternacao') ||
                                      guiasParaImportar.getElementsByTagName('guiaResumoInternacao')
-      
-      // Buscar guias SP/SADT
       const guiasSPADT = guiasParaImportar.getElementsByTagName('ans:guiaSP-SADT') ||
                           guiasParaImportar.getElementsByTagName('guiaSP-SADT')
       
       let guiasImportadas = 0
       
-      // Importar guias de internação
       for (let i = 0; i < guiasResumoInternacao.length; i++) {
         const guia = guiasResumoInternacao[i]
         const guiaData = extrairGuiaResumoInternacao(guia, tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id)
-        
-        const { error: insertError } = await supabase
-          .from('guias_tiss')
-          .insert(guiaData)
-        
-        if (!insertError) {
-          guiasImportadas++
-        } else {
-          console.error('Erro ao importar guia de internação:', insertError)
-        }
+        const { error } = await supabase.from('guias_tiss').insert(guiaData)
+        if (!error) guiasImportadas++
       }
       
-      // Importar guias SP/SADT
       for (let i = 0; i < guiasSPADT.length; i++) {
         const guia = guiasSPADT[i]
         const guiaData = extrairGuiaSPADT(guia, tenantAtual.id, conciliacaoId, formData.convenio_id, formData.unidade_id)
-        
-        const { error: insertError } = await supabase
-          .from('guias_tiss')
-          .insert(guiaData)
-        
-        if (!insertError) {
-          guiasImportadas++
-        } else {
-          console.error('Erro ao importar guia SP/SADT:', insertError)
-        }
+        const { error } = await supabase.from('guias_tiss').insert(guiaData)
+        if (!error) guiasImportadas++
       }
       
       console.log(`✅ ${guiasImportadas} guias importadas com sucesso`)
@@ -1013,9 +939,6 @@ export default function NovaConciliacao() {
     }
   }
 
-  /**
-   * Aplica a prévia do XML ao formulário
-   */
   const handlePreviewXML = async (previewData) => {
     let alertMessage = ''
     let alertType = 'success'
@@ -1048,7 +971,6 @@ export default function NovaConciliacao() {
         alertType = 'warning'
       }
       
-      // Processar data de competência
       let competenciaMes = ''
       let competenciaAno = ''
       if (previewData.dataTransacao) {
@@ -1059,7 +981,6 @@ export default function NovaConciliacao() {
         }
       }
       
-      // Atualizar formulário
       setFormData(prev => ({
         ...prev,
         pre_nota_numero: previewData.numeroLote || prev.pre_nota_numero,
@@ -1073,10 +994,7 @@ export default function NovaConciliacao() {
       }))
 
       if (valorTotal > 0) {
-        setValorFormatado(valorTotal.toLocaleString('pt-BR', {
-          style: 'currency',
-          currency: 'BRL'
-        }))
+        setValorFormatado(valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
       }
 
       setGuiasParaImportar(previewData.xmlDoc)
@@ -1100,33 +1018,13 @@ export default function NovaConciliacao() {
   const validarFormulario = () => {
     const newErrors = {}
     
-    if (!formData.pre_nota_numero.trim()) {
-      newErrors.pre_nota_numero = 'Pré-nota é obrigatória'
-    }
-    
-    if (!formData.convenio_id) {
-      newErrors.convenio_id = 'Convênio é obrigatório'
-    }
-    
-    if (!formData.unidade_id) {
-      newErrors.unidade_id = 'Unidade é obrigatória'
-    }
-    
-    if (!formData.tipo_atendimento) {
-      newErrors.tipo_atendimento = 'Tipo de atendimento é obrigatório'
-    }
-    
-    if (!formData.qtd_contas || parseInt(formData.qtd_contas) <= 0) {
-      newErrors.qtd_contas = 'Quantidade de contas deve ser maior que zero'
-    }
-    
-    if (!formData.valor_apresentado || parseFloat(formData.valor_apresentado) <= 0) {
-      newErrors.valor_apresentado = 'Valor apresentado deve ser maior que zero'
-    }
-    
-    if (!formData.data_apresentacao) {
-      newErrors.data_apresentacao = 'Data de apresentação é obrigatória'
-    }
+    if (!formData.pre_nota_numero.trim()) newErrors.pre_nota_numero = 'Pré-nota é obrigatória'
+    if (!formData.convenio_id) newErrors.convenio_id = 'Convênio é obrigatório'
+    if (!formData.unidade_id) newErrors.unidade_id = 'Unidade é obrigatória'
+    if (!formData.tipo_atendimento) newErrors.tipo_atendimento = 'Tipo de atendimento é obrigatório'
+    if (!formData.qtd_contas || parseInt(formData.qtd_contas) <= 0) newErrors.qtd_contas = 'Quantidade de contas deve ser maior que zero'
+    if (!formData.valor_apresentado || parseFloat(formData.valor_apresentado) <= 0) newErrors.valor_apresentado = 'Valor apresentado deve ser maior que zero'
+    if (!formData.data_apresentacao) newErrors.data_apresentacao = 'Data de apresentação é obrigatória'
     
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
@@ -1136,10 +1034,7 @@ export default function NovaConciliacao() {
     e.preventDefault()
     
     if (!validarFormulario()) {
-      setAlert({
-        type: 'error',
-        message: 'Por favor, corrija os erros no formulário.'
-      })
+      setAlert({ type: 'error', message: 'Por favor, corrija os erros no formulário.' })
       return
     }
     
@@ -1178,7 +1073,6 @@ export default function NovaConciliacao() {
         created_by: profile?.id
       }
       
-      // Remover campos undefined
       Object.keys(conciliacaoData).forEach(key => {
         if (conciliacaoData[key] === undefined || conciliacaoData[key] === null) {
           delete conciliacaoData[key]
@@ -1192,15 +1086,11 @@ export default function NovaConciliacao() {
       
       if (error) throw error
       
-      // Importar guias após salvar a conciliação
       if (guiasParaImportar) {
         await importarGuiasAposSalvar(data[0].id)
       }
       
-      setAlert({
-        type: 'success',
-        message: 'Conciliação criada com sucesso!'
-      })
+      setAlert({ type: 'success', message: 'Conciliação criada com sucesso!' })
       
       setTimeout(() => {
         navigate('/conciliacao')
@@ -1208,10 +1098,7 @@ export default function NovaConciliacao() {
       
     } catch (error) {
       console.error('Erro ao criar conciliação:', error)
-      setAlert({
-        type: 'error',
-        message: `Erro ao criar conciliação: ${error.message}`
-      })
+      setAlert({ type: 'error', message: `Erro ao criar conciliação: ${error.message}` })
     } finally {
       setLoading(false)
     }
@@ -1231,37 +1118,20 @@ export default function NovaConciliacao() {
   return (
     <div className="p-6 lg:p-8 bg-gray-50 min-h-screen">
       <div className="max-w-4xl mx-auto">
-        {/* Header */}
         <div className="mb-6">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">
-                Criar Conciliação
-              </h1>
-              <p className="text-gray-600 mt-1">
-                Preencha os dados para criar uma nova conciliação
-              </p>
+              <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">Criar Conciliação</h1>
+              <p className="text-gray-600 mt-1">Preencha os dados para criar uma nova conciliação</p>
             </div>
-            <Link
-              to="/conciliacao"
-              className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-            >
-              <X className="w-4 h-4" />
-              Cancelar
+            <Link to="/conciliacao" className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50">
+              <X className="w-4 h-4" /> Cancelar
             </Link>
           </div>
         </div>
 
-        {/* Alertas */}
-        {alert && (
-          <Alert
-            type={alert.type}
-            message={alert.message}
-            onClose={() => setAlert(null)}
-          />
-        )}
+        {alert && <Alert type={alert.type} message={alert.message} onClose={() => setAlert(null)} />}
 
-        {/* Info Box */}
         <InfoBox title="Importação Inteligente de XML TISS">
           <div className="flex items-start gap-2">
             <Database className="w-4 h-4 mt-0.5 flex-shrink-0" />
@@ -1269,13 +1139,12 @@ export default function NovaConciliacao() {
               <p>✓ Suporte para <strong>guiaResumoInternacao</strong> (Internação) e <strong>guiaSP-SADT</strong> (Ambulatorial)</p>
               <p>✓ Busca automaticamente convênio pelo <strong>registroANS</strong></p>
               <p>✓ Se o convênio não existir, ele é <strong>criado automaticamente</strong></p>
-              <p>✓ Importa todas as guias do XML para a tabela guias_tiss APÓS salvar a conciliação</p>
+              <p>✓ Importa todas as guias do XML APÓS salvar a conciliação</p>
               <p>✓ O valor total é calculado pela soma do <strong>valorTotalGeral</strong> de todas as guias</p>
             </div>
           </div>
         </InfoBox>
 
-        {/* Buscando Convênio - Loading Indicator */}
         {buscandoConvenio && (
           <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center gap-3">
             <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
@@ -1283,7 +1152,6 @@ export default function NovaConciliacao() {
           </div>
         )}
 
-        {/* Formulário */}
         <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow">
           <div className="p-6 border-b">
             <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
@@ -1293,7 +1161,6 @@ export default function NovaConciliacao() {
           </div>
 
           <div className="p-6 space-y-6">
-            {/* Restante do formulário permanece igual */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Pré-Nota *</label>
@@ -1384,13 +1251,7 @@ export default function NovaConciliacao() {
         </form>
       </div>
 
-      {/* Modal de Importação XML */}
-      <ModalImportarXML
-        isOpen={showModalXML}
-        onClose={() => setShowModalXML(false)}
-        onImport={() => {}}
-        onPreview={handlePreviewXML}
-      />
+      <ModalImportarXML isOpen={showModalXML} onClose={() => setShowModalXML(false)} onImport={() => {}} onPreview={handlePreviewXML} />
     </div>
   )
 }
