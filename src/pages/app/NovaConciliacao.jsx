@@ -479,6 +479,9 @@ const InfoBox = ({ title, children }) => (
 // =============================================
 // COMPONENTE: Modal de Importação XML com PRÉVIA
 // =============================================
+// =============================================
+// COMPONENTE: Modal de Importação XML com PRÉVIA
+// =============================================
 const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
   const [file, setFile] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -696,41 +699,42 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
                     Guias que serão importadas ({guiasPreview.length})
                   </h4>
                   
-                <div className="border rounded-lg overflow-hidden max-h-96 overflow-y-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 sticky top-0">
-                      <tr>
-                        <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Guia Prestador</th>
-                        <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Tipo</th>
-                        <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Senha</th>
-                        <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Carteira</th>
-                        <th className="text-right py-2 px-3 text-xs font-medium text-gray-500">Valor</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {guiasPreview.map((guia, idx) => (
-                        <tr key={idx} className="hover:bg-gray-50">
-                          <td className="py-2 px-3 text-xs font-mono">{guia.numero_guia_prestador || '-'}</td>
-                          <td className="py-2 px-3 text-xs">
-                            <span className={`px-1.5 py-0.5 rounded-full text-xs ${
-                              guia.tipo === 'Internação' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
-                            }`}>
-                              {guia.tipo || 'SP/SADT'}
-                            </span>
-                          </td>
-                          <td className="py-2 px-3 text-xs">{guia.senha || '-'}</td>
-                          <td className="py-2 px-3 text-xs">{guia.numero_carteira || '-'}</td>
-                          <td className="py-2 px-3 text-xs text-right font-medium">R$ {guia.valor.toLocaleString('pt-BR')}</td>
+                  <div className="border rounded-lg overflow-hidden max-h-96 overflow-y-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-gray-50 sticky top-0">
+                        <tr>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Guia Prestador</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Tipo</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Senha</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Carteira</th>
+                          <th className="text-right py-2 px-3 text-xs font-medium text-gray-500">Valor</th>
                         </tr>
-                      ))}
-                    </tbody>
-                    <tfoot className="bg-gray-50 sticky bottom-0">
-                      <tr className="border-t">
-                        <td colSpan="4" className="py-2 px-3 text-right font-medium">Total:</td>
-                        <td className="py-2 px-3 text-right font-bold text-green-600">R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y">
+                        {guiasPreview.map((guia, idx) => (
+                          <tr key={idx} className="hover:bg-gray-50">
+                            <td className="py-2 px-3 text-xs font-mono">{guia.numero_guia_prestador || '-'}</td>
+                            <td className="py-2 px-3 text-xs">
+                              <span className={`px-1.5 py-0.5 rounded-full text-xs ${
+                                guia.tipo === 'Internação' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
+                              }`}>
+                                {guia.tipo || 'SP/SADT'}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-xs">{guia.senha || '-'}</td>
+                            <td className="py-2 px-3 text-xs">{guia.numero_carteira || '-'}</td>
+                            <td className="py-2 px-3 text-xs text-right font-medium">R$ {guia.valor.toLocaleString('pt-BR')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-gray-50 sticky bottom-0">
+                        <tr className="border-t">
+                          <td colSpan="4" className="py-2 px-3 text-right font-medium">Total:</td>
+                          <td className="py-2 px-3 text-right font-bold text-green-600">R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
                 </div>
 
                 {/* Botões de ação */}
@@ -752,7 +756,7 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
                     Aplicar Dados
                   </button>
                 </div>
-              </div>
+              </>
             )}
           </div>
         </div>
