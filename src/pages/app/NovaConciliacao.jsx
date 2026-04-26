@@ -3,6 +3,8 @@ import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
+import jsPDF from 'jspdf'
+import autoTable from 'jspdf-autotable'
 import { 
   Save, 
   X, 
@@ -22,7 +24,8 @@ import {
   ExternalLink,
   Database,
   RefreshCw,
-  Printer
+  Printer,
+  FileSpreadsheet
 } from 'lucide-react'
 
 // =============================================
@@ -87,6 +90,23 @@ const getElementValue = (parent, tagName) => {
   let element = parent.getElementsByTagName?.(`ans:${tagName}`)?.[0]
   if (!element) element = parent.getElementsByTagName?.(tagName)?.[0]
   return element?.textContent?.trim() || ''
+}
+
+const extrairValorTotalGuia = (guia) => {
+  let valorTotal = 0
+  const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
+                          guia.getElementsByTagName('valorTotal')[0]
+  if (valorTotalElem) {
+    let valorTotalGeralElem = valorTotalElem.getElementsByTagName('ans:valorTotalGeral')[0]
+    if (!valorTotalGeralElem) {
+      valorTotalGeralElem = valorTotalElem.getElementsByTagName('valorTotalGeral')[0]
+    }
+    if (valorTotalGeralElem) {
+      const valorText = valorTotalGeralElem.textContent?.trim() || '0'
+      valorTotal = parseFloat(valorText.replace(',', '.'))
+    }
+  }
+  return valorTotal
 }
 
 const extrairCabecalho = (xmlDoc) => {
@@ -168,12 +188,7 @@ const extrairGuiaResumoInternacao = (guia, tenantId, conciliacaoId, convenioId, 
                                 guia.getElementsByTagName('dadosSaidaInternacao')[0]
   const diagnostico = getElementValue(dadosSaidaInternacao, 'diagnostico')
   
-  const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
-                          guia.getElementsByTagName('valorTotal')[0]
-  let valorTotalGeral = 0
-  if (valorTotalElem) {
-    valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
-  }
+  const valorTotalGeral = extrairValorTotalGuia(guia)
   
   return {
     tenant_id: tenantId,
@@ -233,10 +248,10 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
                             guia.getElementsByTagName('dadosAtendimento')[0]
   const tipoAtendimento = getElementValue(dadosAtendimento, 'tipoAtendimento')
   
-  // CALCULAR VALOR TOTAL DOS PROCEDIMENTOS
-  let valorTotalGeral = 0
-  const procedimentos = []
+  const valorTotalGeral = extrairValorTotalGuia(guia)
   
+  // Extrair procedimentos
+  const procedimentos = []
   const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
                                    guia.getElementsByTagName('procedimentosExecutados')[0]
   
@@ -249,17 +264,12 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
       const procedimentoElem = proc.getElementsByTagName('ans:procedimento')[0] ||
                                 proc.getElementsByTagName('procedimento')[0]
       
-      // Tentar obter valorTotal do procedimento
       let valorTotal = parseFloat(getElementValue(proc, 'valorTotal') || '0')
-      
-      // Se não encontrou valorTotal, tentar calcular com valorUnitario * quantidade
       if (valorTotal === 0) {
         const valorUnitario = parseFloat(getElementValue(proc, 'valorUnitario') || '0')
         const quantidade = parseInt(getElementValue(proc, 'quantidadeExecutada') || '1')
         valorTotal = valorUnitario * quantidade
       }
-      
-      valorTotalGeral += valorTotal
       
       procedimentos.push({
         sequencial: getElementValue(proc, 'sequencialItem'),
@@ -273,17 +283,6 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
       })
     }
   }
-  
-  // Se ainda não encontrou valor, tentar buscar no valorTotal da guia
-  if (valorTotalGeral === 0) {
-    const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
-                            guia.getElementsByTagName('valorTotal')[0]
-    if (valorTotalElem) {
-      valorTotalGeral = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
-    }
-  }
-  
-  console.log(`📊 Guia ${numeroGuiaPrestador}: ${procedimentos.length} procedimento(s) - Valor Total: R$ ${valorTotalGeral.toFixed(2)}`)
   
   return {
     tenant_id: tenantId,
@@ -367,9 +366,6 @@ const InfoBox = ({ title, children }) => (
   </div>
 )
 
-// =============================================
-// COMPONENTE: Card de Resumo da Importação
-// =============================================
 const ResumoImportacao = ({ qtdGuias, valorTotal, convenioNome, unidadeNome }) => {
   if (!qtdGuias && !valorTotal) return null
   
@@ -380,24 +376,10 @@ const ResumoImportacao = ({ qtdGuias, valorTotal, convenioNome, unidadeNome }) =
         XML Processado com Sucesso
       </h4>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-        <div>
-          <span className="text-gray-600">Guias:</span>
-          <strong className="ml-1 text-gray-900">{qtdGuias || 0}</strong>
-        </div>
-        <div>
-          <span className="text-gray-600">Valor Total:</span>
-          <strong className="ml-1 text-green-600">
-            R$ {(valorTotal || 0).toLocaleString('pt-BR')}
-          </strong>
-        </div>
-        <div>
-          <span className="text-gray-600">Convênio:</span>
-          <strong className="ml-1 text-gray-900">{convenioNome || 'Selecionar'}</strong>
-        </div>
-        <div>
-          <span className="text-gray-600">Unidade:</span>
-          <strong className="ml-1 text-gray-900">{unidadeNome || 'Selecionar'}</strong>
-        </div>
+        <div><span className="text-gray-600">Guias:</span><strong className="ml-1 text-gray-900">{qtdGuias || 0}</strong></div>
+        <div><span className="text-gray-600">Valor Total:</span><strong className="ml-1 text-green-600">R$ {(valorTotal || 0).toLocaleString('pt-BR')}</strong></div>
+        <div><span className="text-gray-600">Convênio:</span><strong className="ml-1 text-gray-900">{convenioNome || 'Selecionar'}</strong></div>
+        <div><span className="text-gray-600">Unidade:</span><strong className="ml-1 text-gray-900">{unidadeNome || 'Selecionar'}</strong></div>
       </div>
     </div>
   )
@@ -406,7 +388,7 @@ const ResumoImportacao = ({ qtdGuias, valorTotal, convenioNome, unidadeNome }) =
 // =============================================
 // COMPONENTE: Modal de Importação XML com PRÉVIA
 // =============================================
-const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
+const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
   const [file, setFile] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -465,24 +447,9 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
                                    guia.getElementsByTagName('dadosBeneficiario')[0]
         const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
         
-        // CORREÇÃO: Buscar valorTotalGeral corretamente
-        let valorTotalGuia = 0
-        const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
-                                guia.getElementsByTagName('valorTotal')[0]
-        if (valorTotalElem) {
-          // Tentar buscar com namespace
-          let valorTotalGeralElem = valorTotalElem.getElementsByTagName('ans:valorTotalGeral')[0]
-          if (!valorTotalGeralElem) {
-            valorTotalGeralElem = valorTotalElem.getElementsByTagName('valorTotalGeral')[0]
-          }
-          if (valorTotalGeralElem) {
-            valorTotalGuia = parseFloat(valorTotalGeralElem.textContent?.replace(',', '.') || '0')
-          }
-        }
-        
-        console.log(`📊 Guia ${numeroGuiaPrestador} (Internação): Valor = R$ ${valorTotalGuia.toFixed(2)}`)
-        
+        const valorTotalGuia = extrairValorTotalGuia(guia)
         valorTotal += valorTotalGuia
+        
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
           senha: senha,
@@ -504,42 +471,9 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
                                    guia.getElementsByTagName('dadosBeneficiario')[0]
         const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
         
-        // CALCULAR VALOR TOTAL DOS PROCEDIMENTOS
-        let valorTotalGuia = 0
-        const procedimentosExecutados = guia.getElementsByTagName('ans:procedimentosExecutados')[0] ||
-                                         guia.getElementsByTagName('procedimentosExecutados')[0]
-        
-        if (procedimentosExecutados) {
-          const procedimentosList = procedimentosExecutados.getElementsByTagName('ans:procedimentoExecutado') ||
-                                     procedimentosExecutados.getElementsByTagName('procedimentoExecutado')
-          
-          for (let j = 0; j < procedimentosList.length; j++) {
-            const proc = procedimentosList[j]
-            
-            // Tentar obter valorTotal do procedimento
-            let valorProc = parseFloat(getElementValue(proc, 'valorTotal') || '0')
-            
-            // Se não encontrou, tentar calcular com valorUnitario * quantidade
-            if (valorProc === 0) {
-              const valorUnitario = parseFloat(getElementValue(proc, 'valorUnitario') || '0')
-              const quantidade = parseInt(getElementValue(proc, 'quantidadeExecutada') || '1')
-              valorProc = valorUnitario * quantidade
-            }
-            
-            valorTotalGuia += valorProc
-          }
-        }
-        
-        // Se ainda não encontrou, tentar buscar no valorTotal da guia
-        if (valorTotalGuia === 0) {
-          const valorTotalElem = guia.getElementsByTagName('ans:valorTotal')[0] ||
-                                  guia.getElementsByTagName('valorTotal')[0]
-          if (valorTotalElem) {
-            valorTotalGuia = parseFloat(getElementValue(valorTotalElem, 'valorTotalGeral') || '0')
-          }
-        }
-        
+        const valorTotalGuia = extrairValorTotalGuia(guia)
         valorTotal += valorTotalGuia
+        
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
           senha: senha,
@@ -848,8 +782,7 @@ export default function NovaConciliacao() {
         if (unidade) return unidade
       }
       
-      return null
-    } catch (error) {
+      return null    } catch (error) {
       console.error('Erro ao buscar unidade:', error)
       return null
     }
@@ -1020,8 +953,162 @@ export default function NovaConciliacao() {
     setTimeout(() => setAlert(null), 3000)
   }
 
+  // =============================================
+  // FUNÇÕES DE IMPRESSÃO E PDF
+  // =============================================
+  
+  const gerarPDF = async () => {
+    try {
+      const doc = new jsPDF()
+      const dataAtual = new Date().toLocaleDateString('pt-BR')
+      
+      // Título
+      doc.setFontSize(18)
+      doc.text(`Pré-Nota: ${formData.pre_nota_tipo}/${formData.pre_nota_numero || 'N/A'}`, 14, 20)
+      doc.setFontSize(12)
+      doc.text(`Data de Geração: ${dataAtual}`, 14, 30)
+      doc.text(`Unidade: ${unidades.find(u => u.id === formData.unidade_id)?.nome || 'N/A'}`, 14, 38)
+      doc.text(`Convênio: ${convenios.find(c => c.id === formData.convenio_id)?.nome || 'N/A'}`, 14, 46)
+      
+      // Dados da Conciliação
+      doc.setFontSize(14)
+      doc.text('Dados da Conciliação', 14, 60)
+      
+      autoTable(doc, {
+        startY: 65,
+        head: [['Campo', 'Valor']],
+        body: [
+          ['Pré-Nota', `${formData.pre_nota_tipo}/${formData.pre_nota_numero}`],
+          ['Convênio', convenios.find(c => c.id === formData.convenio_id)?.nome || 'N/A'],
+          ['Unidade', unidades.find(u => u.id === formData.unidade_id)?.nome || 'N/A'],
+          ['Tipo Atendimento', formData.tipo_atendimento],
+          ['Qtd Contas', formData.qtd_contas],
+          ['Valor Apresentado', `R$ ${parseFloat(formData.valor_apresentado || 0).toLocaleString('pt-BR')}`],
+          ['Data Apresentação', new Date(formData.data_apresentacao).toLocaleDateString('pt-BR')],
+          ['Previsão Pagamento', formData.data_previsao_pagamento ? new Date(formData.data_previsao_pagamento).toLocaleDateString('pt-BR') : 'N/A'],
+          ['Protocolo', formData.protocolo || 'N/A'],
+          ['Nota Fiscal', formData.nota_fiscal || 'N/A']
+        ],
+        theme: 'striped',
+        headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+        styles: { fontSize: 10 }
+      })
+      
+      let yFinal = doc.lastAutoTable.finalY + 10
+      
+      // Guias do XML
+      if (guiasPreviewCount > 0 && previewData) {
+        doc.addPage()
+        doc.setFontSize(14)
+        doc.text('Resumo das Guias do XML', 14, 20)
+        
+        autoTable(doc, {
+          startY: 25,
+          head: [['Informação', 'Detalhe']],
+          body: [
+            ['Registro ANS', previewData.registroANS || 'N/A'],
+            ['Número do Lote', previewData.numeroLote || 'N/A'],
+            ['Quantidade de Guias', guiasPreviewCount.toString()],
+            ['Valor Total', `R$ ${totalValor.toLocaleString('pt-BR')}`],
+            ['Data Transação', previewData.dataTransacao || 'N/A']
+          ],
+          theme: 'striped',
+          headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+          styles: { fontSize: 10 }
+        })
+      }
+      
+      // Observações
+      if (formData.observacoes) {
+        yFinal = doc.lastAutoTable?.finalY + 10 || 150
+        doc.setFontSize(12)
+        doc.text('Observações:', 14, yFinal)
+        doc.setFontSize(10)
+        const splitText = doc.splitTextToSize(formData.observacoes, 180)
+        doc.text(splitText, 14, yFinal + 8)
+      }
+      
+      doc.save(`conciliacao_${formData.pre_nota_tipo}_${formData.pre_nota_numero}_${Date.now()}.pdf`)
+      setAlert({ type: 'success', message: 'PDF gerado com sucesso!' })
+      setTimeout(() => setAlert(null), 3000)
+    } catch (error) {
+      console.error('Erro ao gerar PDF:', error)
+      setAlert({ type: 'error', message: 'Erro ao gerar PDF' })
+      setTimeout(() => setAlert(null), 3000)
+    }
+  }
+
   const handlePrint = () => {
-    window.print()
+    const conteudo = document.getElementById('print-conteudo')
+    if (!conteudo) return
+    
+    const janelaPrint = window.open('', '_blank')
+    janelaPrint.document.write(`
+      <html>
+        <head>
+          <title>Conciliação - ${formData.pre_nota_tipo}/${formData.pre_nota_numero}</title>
+          <style>
+            body { font-family: Arial, sans-serif; margin: 20px; }
+            h1 { color: #1e40af; }
+            table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+            th { background-color: #3b82f6; color: white; }
+            .header { text-align: center; margin-bottom: 20px; }
+            .footer { margin-top: 30px; text-align: center; font-size: 12px; color: #666; }
+            .info { background-color: #f0f9ff; padding: 10px; border-radius: 5px; margin: 10px 0; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1>Conciliação Hospitalar</h1>
+            <p>Pré-Nota: ${formData.pre_nota_tipo}/${formData.pre_nota_numero}</p>
+            <p>Data de Emissão: ${new Date().toLocaleDateString('pt-BR')}</p>
+          </div>
+          
+          <div class="info">
+            <h3>Informações da Conciliação</h3>
+            <table>
+              <tr><th>Campo</th><th>Valor</th></tr>
+              <tr><td>Convênio</td><td>${convenios.find(c => c.id === formData.convenio_id)?.nome || 'N/A'}</td></tr>
+              <tr><td>Unidade</td><td>${unidades.find(u => u.id === formData.unidade_id)?.nome || 'N/A'}</td></tr>
+              <tr><td>Tipo Atendimento</td><td>${formData.tipo_atendimento}</td></tr>
+              <tr><td>Qtd Contas</td><td>${formData.qtd_contas}</td></tr>
+              <tr><td>Valor Apresentado</td><td>R$ ${parseFloat(formData.valor_apresentado || 0).toLocaleString('pt-BR')}</td></tr>
+              <tr><td>Data Apresentação</td><td>${new Date(formData.data_apresentacao).toLocaleDateString('pt-BR')}</td></tr>
+              <tr><td>Previsão Pagamento</td><td>${formData.data_previsao_pagamento ? new Date(formData.data_previsao_pagamento).toLocaleDateString('pt-BR') : 'N/A'}</td></tr>
+              <tr><td>Protocolo</td><td>${formData.protocolo || 'N/A'}</td></tr>
+              <tr><td>Nota Fiscal</td><td>${formData.nota_fiscal || 'N/A'}</td></tr>
+            </table>
+          </div>
+          
+          ${guiasPreviewCount > 0 ? `
+          <div class="info">
+            <h3>Resumo do XML Processado</h3>
+            <table>
+              <tr><th>Informação</th><th>Valor</th></tr>
+              <tr><td>Registro ANS</td><td>${previewData?.registroANS || 'N/A'}</td></tr>
+              <tr><td>Número do Lote</td><td>${previewData?.numeroLote || 'N/A'}</td></tr>
+              <tr><td>Quantidade de Guias</td><td>${guiasPreviewCount}</td></tr>
+              <tr><td>Valor Total</td><td>R$ ${totalValor.toLocaleString('pt-BR')}</td></tr>
+            </table>
+          </div>
+          ` : ''}
+          
+          ${formData.observacoes ? `
+          <div class="info">
+            <h3>Observações</h3>
+            <p>${formData.observacoes}</p>
+          </div>
+          ` : ''}
+          
+          <div class="footer">
+            <p>Documento gerado pelo Sistema de Conciliação Hospitalar</p>
+          </div>
+        </body>
+      </html>
+    `)
+    janelaPrint.document.close()
+    janelaPrint.print()
   }
 
   const validarFormulario = () => {
@@ -1118,14 +1205,22 @@ export default function NovaConciliacao() {
           <span className="text-gray-900 font-medium">Nova Conciliação</span>
         </div>
 
-        {/* Header */}
+        {/* Header com botões de ação */}
         <div className="mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">Criar Conciliação</h1>
               <p className="text-gray-600 mt-1">Preencha os dados para criar uma nova conciliação</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setShowModalXML(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition shadow-sm"
+              >
+                <Upload className="w-4 h-4" />
+                Importar XML
+              </button>
               <button
                 type="button"
                 onClick={handleLimparFormulario}
@@ -1141,6 +1236,14 @@ export default function NovaConciliacao() {
               >
                 <Printer className="w-4 h-4" />
                 Imprimir
+              </button>
+              <button
+                type="button"
+                onClick={gerarPDF}
+                className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                Gerar PDF
               </button>
               <Link to="/conciliacao" className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition">
                 <X className="w-4 h-4" />
@@ -1184,102 +1287,98 @@ export default function NovaConciliacao() {
           </div>
         )}
 
-        {/* Formulário */}
-        <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow">
-          <div className="p-4 sm:p-6 border-b">
-            <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-              <FileText className="w-5 h-5 text-blue-600" />
-              Dados da Conciliação
-            </h2>
-          </div>
+        {/* Formulário com ID para impressão */}
+        <div id="print-conteudo">
+          <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow">
+            <div className="p-4 sm:p-6 border-b">
+              <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                <FileText className="w-5 h-5 text-blue-600" />
+                Dados da Conciliação
+              </h2>
+            </div>
 
-          <div className="p-4 sm:p-6 space-y-6">
-            {/* Pré-Nota, Convênio, Unidade */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Pré-Nota *</label>
-                <div className="flex gap-2">
-                  <select value={formData.pre_nota_tipo} onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)} className="w-24 px-3 py-2 border border-gray-300 rounded-lg">
-                    <option value="PS">PS</option><option value="INT">INT</option><option value="AMB">AMB</option><option value="EXA">EXA</option>
-                  </select>
-                  <input type="text" value={formData.pre_nota_numero} onChange={(e) => handleInputChange('pre_nota_numero', e.target.value)} placeholder="Ex: 12356" className={`flex-1 px-3 py-2 border rounded-lg ${errors.pre_nota_numero ? 'border-red-300' : 'border-gray-300'}`} />
+            <div className="p-4 sm:p-6 space-y-6">
+              {/* Pré-Nota, Convênio, Unidade */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Pré-Nota *</label>
+                  <div className="flex gap-2">
+                    <select value={formData.pre_nota_tipo} onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)} className="w-24 px-3 py-2 border border-gray-300 rounded-lg">
+                      <option value="PS">PS</option><option value="INT">INT</option><option value="AMB">AMB</option><option value="EXA">EXA</option>
+                    </select>
+                    <input type="text" value={formData.pre_nota_numero} onChange={(e) => handleInputChange('pre_nota_numero', e.target.value)} placeholder="Ex: 12356" className={`flex-1 px-3 py-2 border rounded-lg ${errors.pre_nota_numero ? 'border-red-300' : 'border-gray-300'}`} />
+                  </div>
+                  {errors.pre_nota_numero && <p className="text-xs text-red-600 mt-1">{errors.pre_nota_numero}</p>}
                 </div>
-                {errors.pre_nota_numero && <p className="text-xs text-red-600 mt-1">{errors.pre_nota_numero}</p>}
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Convênio *</label>
+                  <select value={formData.convenio_id} onChange={(e) => handleInputChange('convenio_id', e.target.value)} className={`w-full px-3 py-2 border rounded-lg ${errors.convenio_id ? 'border-red-300' : 'border-gray-300'}`}>
+                    <option value="">Selecione um convênio</option>
+                    {convenios.map((c) => (<option key={c.id} value={c.id}>{c.nome}{c.registro_ans ? ` (ANS: ${c.registro_ans})` : ''}</option>))}
+                  </select>
+                  {errors.convenio_id && <p className="text-xs text-red-600 mt-1">{errors.convenio_id}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Unidade *</label>
+                  <select value={formData.unidade_id} onChange={(e) => handleInputChange('unidade_id', e.target.value)} className={`w-full px-3 py-2 border rounded-lg ${errors.unidade_id ? 'border-red-300' : 'border-gray-300'}`}>
+                    <option value="">Selecione a unidade</option>
+                    {unidades.map((u) => (<option key={u.id} value={u.id}>{u.nome}</option>))}
+                  </select>
+                  {errors.unidade_id && <p className="text-xs text-red-600 mt-1">{errors.unidade_id}</p>}
+                </div>
               </div>
 
+              {/* Tipo Atendimento */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Convênio *</label>
-                <select value={formData.convenio_id} onChange={(e) => handleInputChange('convenio_id', e.target.value)} className={`w-full px-3 py-2 border rounded-lg ${errors.convenio_id ? 'border-red-300' : 'border-gray-300'}`}>
-                  <option value="">Selecione um convênio</option>
-                  {convenios.map((c) => (<option key={c.id} value={c.id}>{c.nome}{c.registro_ans ? ` (ANS: ${c.registro_ans})` : ''}</option>))}
-                </select>
-                {errors.convenio_id && <p className="text-xs text-red-600 mt-1">{errors.convenio_id}</p>}
+                <label className="block text-sm font-medium text-gray-700 mb-1">Tipo Atendimento *</label>
+                <input type="text" value={formData.tipo_atendimento} readOnly className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50" />
               </div>
 
+              {/* Nota Fiscal e Protocolo */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">Nota Fiscal</label><input type="text" value={formData.nota_fiscal} onChange={(e) => handleInputChange('nota_fiscal', e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" /></div>
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">Protocolo</label><input type="text" value={formData.protocolo} onChange={(e) => handleInputChange('protocolo', e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" /></div>
+              </div>
+
+              {/* Competência */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Unidade *</label>
-                <select value={formData.unidade_id} onChange={(e) => handleInputChange('unidade_id', e.target.value)} className={`w-full px-3 py-2 border rounded-lg ${errors.unidade_id ? 'border-red-300' : 'border-gray-300'}`}>
-                  <option value="">Selecione a unidade</option>
-                  {unidades.map((u) => (<option key={u.id} value={u.id}>{u.nome}</option>))}
-                </select>
-                {errors.unidade_id && <p className="text-xs text-red-600 mt-1">{errors.unidade_id}</p>}
+                <label className="block text-sm font-medium text-gray-700 mb-1">Competência</label>
+                <div className="flex flex-wrap gap-2">
+                  <select value={formData.competencia_mes} onChange={(e) => handleInputChange('competencia_mes', e.target.value)} className="w-40 px-3 py-2 border rounded-lg"><option value="">Mês</option>{meses.map((m) => (<option key={m.value} value={m.value}>{m.label}</option>))}</select>
+                  <span className="text-gray-400 py-2">de</span>
+                  <select value={formData.competencia_ano} onChange={(e) => handleInputChange('competencia_ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg"><option value="">Ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
+                </div>
               </div>
-            </div>
 
-            {/* Tipo Atendimento */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Tipo Atendimento *</label>
-              <input type="text" value={formData.tipo_atendimento} readOnly className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50" />
-            </div>
-
-            {/* Nota Fiscal e Protocolo */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">Nota Fiscal</label><input type="text" value={formData.nota_fiscal} onChange={(e) => handleInputChange('nota_fiscal', e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">Protocolo</label><input type="text" value={formData.protocolo} onChange={(e) => handleInputChange('protocolo', e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" /></div>
-            </div>
-
-            {/* Competência */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Competência</label>
-              <div className="flex flex-wrap gap-2">
-                <select value={formData.competencia_mes} onChange={(e) => handleInputChange('competencia_mes', e.target.value)} className="w-40 px-3 py-2 border rounded-lg"><option value="">Mês</option>{meses.map((m) => (<option key={m.value} value={m.value}>{m.label}</option>))}</select>
-                <span className="text-gray-400 py-2">de</span>
-                <select value={formData.competencia_ano} onChange={(e) => handleInputChange('competencia_ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg"><option value="">Ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
+              {/* Ano */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Ano</label>
+                <select value={formData.ano} onChange={(e) => handleInputChange('ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg"><option value="">Selecione o ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
               </div>
+
+              {/* Qtd Contas e Valor */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">Qtd Contas *</label><input type="number" min="1" value={formData.qtd_contas} onChange={(e) => handleInputChange('qtd_contas', e.target.value)} className={`w-full px-3 py-2 border rounded-lg ${errors.qtd_contas ? 'border-red-300' : 'border-gray-300'}`} /></div>
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">Valor Apresentado *</label><input type="text" value={formData.valor_apresentado} onChange={(e) => handleValorChange(e.target.value)} placeholder="Ex: 1250.00" className={`w-full px-3 py-2 border rounded-lg ${errors.valor_apresentado ? 'border-red-300' : 'border-gray-300'}`} /></div>
+              </div>
+
+              {/* Datas */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">Data Apresentação *</label><input type="date" value={formData.data_apresentacao} onChange={(e) => handleInputChange('data_apresentacao', e.target.value)} className="w-full px-3 py-2 border rounded-lg" /></div>
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">Prev. Pagamento</label><input type="date" value={formData.data_previsao_pagamento} onChange={(e) => handleInputChange('data_previsao_pagamento', e.target.value)} className="w-full px-3 py-2 border rounded-lg" /></div>
+              </div>
+
+              {/* Observações */}
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Observações</label><textarea rows={3} value={formData.observacoes} onChange={(e) => handleInputChange('observacoes', e.target.value)} className="w-full px-3 py-2 border rounded-lg resize-none" /></div>
             </div>
 
-            {/* Ano */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Ano</label>
-              <select value={formData.ano} onChange={(e) => handleInputChange('ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg"><option value="">Selecione o ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
-            </div>
-
-            {/* Qtd Contas e Valor */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">Qtd Contas *</label><input type="number" min="1" value={formData.qtd_contas} onChange={(e) => handleInputChange('qtd_contas', e.target.value)} className={`w-full px-3 py-2 border rounded-lg ${errors.qtd_contas ? 'border-red-300' : 'border-gray-300'}`} /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">Valor Apresentado *</label><input type="text" value={formData.valor_apresentado} onChange={(e) => handleValorChange(e.target.value)} placeholder="Ex: 1250.00" className={`w-full px-3 py-2 border rounded-lg ${errors.valor_apresentado ? 'border-red-300' : 'border-gray-300'}`} /></div>
-            </div>
-
-            {/* Datas */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">Data Apresentação *</label><input type="date" value={formData.data_apresentacao} onChange={(e) => handleInputChange('data_apresentacao', e.target.value)} className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">Prev. Pagamento</label><input type="date" value={formData.data_previsao_pagamento} onChange={(e) => handleInputChange('data_previsao_pagamento', e.target.value)} className="w-full px-3 py-2 border rounded-lg" /></div>
-            </div>
-
-            {/* Observações */}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1">Observações</label><textarea rows={3} value={formData.observacoes} onChange={(e) => handleInputChange('observacoes', e.target.value)} className="w-full px-3 py-2 border rounded-lg resize-none" /></div>
-          </div>
-
-          {/* Footer do Formulário */}
-          <div className="p-4 sm:p-6 border-t bg-gray-50 flex flex-col sm:flex-row items-center justify-between gap-3 rounded-b-lg">
-            <div className="text-sm text-gray-500 hidden sm:block">
-              Campos marcados com * são obrigatórios
-            </div>
-            <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
-              <button type="button" onClick={() => setShowModalXML(true)} className="w-full sm:w-auto px-4 py-2 border border-blue-300 text-blue-700 rounded-lg hover:bg-blue-50 flex items-center justify-center gap-2 transition">
-                <Upload className="w-4 h-4" />
-                Importar XML
-              </button>
+            {/* Footer do Formulário */}
+            <div className="p-4 sm:p-6 border-t bg-gray-50 flex flex-col sm:flex-row items-center justify-between gap-3 rounded-b-lg">
+              <div className="text-sm text-gray-500 hidden sm:block">
+                Campos marcados com * são obrigatórios
+              </div>
               <button type="submit" disabled={loading} className="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2 transition">
                 {loading ? (
                   <>
@@ -1294,12 +1393,12 @@ export default function NovaConciliacao() {
                 )}
               </button>
             </div>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
 
       {/* Modal de Importação XML */}
-      <ModalImportarXML isOpen={showModalXML} onClose={() => setShowModalXML(false)} onImport={() => {}} onPreview={handlePreviewXML} />
+      <ModalImportarXML isOpen={showModalXML} onClose={() => setShowModalXML(false)} onPreview={handlePreviewXML} />
     </div>
   )
 }
