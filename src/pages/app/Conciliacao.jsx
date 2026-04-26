@@ -122,9 +122,25 @@ const FilterDropdown = ({ options, value, onChange, label }) => {
   )
 }
 
-const StatCard = ({ title, value, icon: Icon, color, onClick, active }) => {
-  const colors = { blue: 'border-blue-200 bg-blue-50', green: 'border-green-200 bg-green-50', yellow: 'border-yellow-200 bg-yellow-50', red: 'border-red-200 bg-red-50', orange: 'border-orange-200 bg-orange-50', purple: 'border-purple-200 bg-purple-50', teal: 'border-teal-200 bg-teal-50' }
-  const textColors = { blue: 'text-blue-600', green: 'text-green-600', yellow: 'text-yellow-600', red: 'text-red-600', orange: 'text-orange-600', purple: 'text-purple-600', teal: 'text-teal-600' }
+const StatCard = ({ title, value, icon: Icon, color, onClick, active, subtitle }) => {
+  const colors = { 
+    blue: 'border-blue-200 bg-blue-50', 
+    green: 'border-green-200 bg-green-50', 
+    yellow: 'border-yellow-200 bg-yellow-50', 
+    red: 'border-red-200 bg-red-50', 
+    orange: 'border-orange-200 bg-orange-50', 
+    purple: 'border-purple-200 bg-purple-50', 
+    teal: 'border-teal-200 bg-teal-50' 
+  }
+  const textColors = { 
+    blue: 'text-blue-600', 
+    green: 'text-green-600', 
+    yellow: 'text-yellow-600', 
+    red: 'text-red-600', 
+    orange: 'text-orange-600', 
+    purple: 'text-purple-600', 
+    teal: 'text-teal-600' 
+  }
   
   return (
     <div className={`bg-white rounded-lg border p-3 cursor-pointer transition-all duration-200 hover:shadow-md ${active ? 'ring-2 ring-blue-500 shadow-md' : ''}`} onClick={onClick}>
@@ -132,6 +148,7 @@ const StatCard = ({ title, value, icon: Icon, color, onClick, active }) => {
         <div>
           <p className="text-xs text-gray-500">{title}</p>
           <p className={`text-xl font-bold ${active ? textColors[color] : 'text-gray-900'}`}>{value}</p>
+          {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
         </div>
         <div className={`p-2 rounded-lg ${colors[color]}`}>
           <Icon className={`w-4 h-4 ${textColors[color]}`} />
@@ -192,11 +209,17 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
     } catch (error) { setPodeFinalizar(false) }
   }
 
-  const handleFinalizar = async () => {
-    if (!podeFinalizar) { notify.error('Não é possível finalizar: Existem glosas ou recursos pendentes'); return }
-    if (!confirm('Confirmar finalização?')) return
-    try { await supabase.from('conciliacoes').update({ status: 'conciliada' }).eq('id', id); notify.success('Conciliação finalizada!'); onRefresh() } 
-    catch (error) { notify.error('Erro ao finalizar') }
+  const handleFinalizar = async (id) => {
+    const loadingToast = notify.loading('Finalizando conciliação...')
+    try {
+      await supabase.from('conciliacoes').update({ status: 'conciliada' }).eq('id', id)
+      notify.dismiss(loadingToast)
+      notify.success('✅ Conciliação finalizada com sucesso!')
+      onRefresh()
+    } catch (error) {
+      notify.dismiss(loadingToast)
+      notify.error('❌ Erro ao finalizar conciliação')
+    }
   }
 
   const handleDelete = async () => {
@@ -774,6 +797,7 @@ export default function Conciliacao() {
   const [showAlerts, setShowAlerts] = useState(false)
   const [selectedRows, setSelectedRows] = useState(new Set())
   const [selectAll, setSelectAll] = useState(false)
+  const [massActionLoading, setMassActionLoading] = useState(false)
   
   const [viewMode, setViewMode] = useState(() => localStorage.getItem(STORAGE_KEYS.VIEW_MODE) || 'table')
   const [sortField, setSortField] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_FIELD) || 'created_at')
@@ -882,54 +906,173 @@ export default function Conciliacao() {
     else setSelectedRows(new Set(filteredConciliacoes.map(c => c.id)))
   }
   
-  const handleMassExport = () => {
+  const handleMassExport = async () => {
     const selected = conciliacoes.filter(c => selectedRows.has(c.id))
-    const headers = ['ID', 'Pré-Nota', 'Convênio', 'Valor Cobrado', 'Valor Pago', 'Glosa', 'Recurso', 'Status', 'Unidade']
-    const rows = selected.map(c => [c.id?.substring(0, 8), c.numero_lote || '', c.convenios?.nome || '', c.valor_cobrado?.toFixed(2), c.valor_pago?.toFixed(2), c.valor_glosa?.toFixed(2), c.valor_recurso?.toFixed(2), c.status, c.unidades?.nome || ''])
-    const csv = [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
-    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a'); a.href = url; a.download = `conciliacoes_selecionadas_${new Date().toISOString().split('T')[0]}.csv`; a.click()
-    notify.success(`${selected.length} conciliação(ões) exportada(s) com sucesso!`)
+    
+    if (selected.length === 0) {
+      notify.error('Nenhuma conciliação selecionada para exportar')
+      return
+    }
+    
+    try {
+      const headers = ['ID', 'Pré-Nota', 'Convênio', 'Valor Cobrado', 'Valor Pago', 'Glosa', 'Recurso', 'Status', 'Unidade', 'Data Apresentação', 'Previsão Pagamento']
+      const rows = selected.map(c => [
+        c.id?.substring(0, 8),
+        c.numero_lote || '',
+        c.convenios?.nome || '',
+        (c.valor_cobrado || 0).toFixed(2),
+        (c.valor_pago || 0).toFixed(2),
+        (c.valor_glosa || 0).toFixed(2),
+        (c.valor_recurso || 0).toFixed(2),
+        c.status,
+        c.unidades?.nome || '',
+        c.data_processamento ? new Date(c.data_processamento).toLocaleDateString('pt-BR') : '',
+        c.data_pagamento ? new Date(c.data_pagamento).toLocaleDateString('pt-BR') : ''
+      ])
+      
+      const csv = [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
+      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `conciliacoes_exportadas_${new Date().toISOString().split('T')[0]}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+      
+      notify.success(`${selected.length} conciliação(ões) exportada(s) com sucesso!`)
+    } catch (error) {
+      console.error('Erro na exportação:', error)
+      notify.error('Erro ao exportar conciliações')
+    }
   }
   
   const handleMassDelete = async () => {
-    if (!confirm(`Tem certeza que deseja excluir ${selectedRows.size} conciliação(ões)?`)) return
-    try { for (const id of selectedRows) await supabase.from('conciliacoes').delete().eq('id', id); notify.success(`${selectedRows.size} conciliação(ões) excluída(s) com sucesso!`); setSelectedRows(new Set()); carregarConciliacoes() } 
-    catch (error) { notify.error('Erro ao excluir conciliações') }
+    if (selectedRows.size === 0) {
+      notify.error('Nenhuma conciliação selecionada para excluir')
+      return
+    }
+    
+    if (!confirm(`⚠️ Atenção!\n\nDeseja excluir permanentemente ${selectedRows.size} conciliação(ões)?\n\nEsta ação não pode ser desfeita.`)) {
+      return
+    }
+    
+    const loadingToast = notify.loading(`Excluindo ${selectedRows.size} conciliação(ões)...`)
+    
+    try {
+      let successCount = 0
+      let errorCount = 0
+      
+      for (const id of selectedRows) {
+        const { error } = await supabase.from('conciliacoes').delete().eq('id', id)
+        if (error) {
+          console.error(`Erro ao excluir ${id}:`, error)
+          errorCount++
+        } else {
+          successCount++
+        }
+      }
+      
+      notify.dismiss(loadingToast)
+      
+      if (errorCount === 0) {
+        notify.success(`✅ ${successCount} conciliação(ões) excluída(s) com sucesso!`)
+      } else {
+        notify.warning(`⚠️ ${successCount} excluída(s), ${errorCount} erro(s)`)
+      }
+      
+      setSelectedRows(new Set())
+      carregarConciliacoes()
+    } catch (error) {
+      notify.dismiss(loadingToast)
+      console.error('Erro ao excluir conciliações:', error)
+      notify.error('Erro ao excluir conciliações')
+    }
   }
   
   const handleMassArchive = async () => {
-    if (!confirm(`Arquivar ${selectedRows.size} conciliação(ões)?`)) return
-    try { for (const id of selectedRows) await supabase.from('conciliacoes').update({ status: 'cancelada' }).eq('id', id); notify.success(`${selectedRows.size} conciliação(ões) arquivada(s) com sucesso!`); setSelectedRows(new Set()); carregarConciliacoes() } 
-    catch (error) { notify.error('Erro ao arquivar conciliações') }
+    if (selectedRows.size === 0) {
+      notify.error('Nenhuma conciliação selecionada para arquivar')
+      return
+    }
+    
+    if (!confirm(`Arquivar ${selectedRows.size} conciliação(ões)?\n\nAs conciliações serão movidas para o status "Cancelada".`)) {
+      return
+    }
+    
+    const loadingToast = notify.loading(`Arquivando ${selectedRows.size} conciliação(ões)...`)
+    
+    try {
+      let successCount = 0
+      let errorCount = 0
+      
+      for (const id of selectedRows) {
+        const { error } = await supabase.from('conciliacoes').update({ status: 'cancelada' }).eq('id', id)
+        if (error) {
+          errorCount++
+        } else {
+          successCount++
+        }
+      }
+      
+      notify.dismiss(loadingToast)
+      
+      if (errorCount === 0) {
+        notify.success(`📦 ${successCount} conciliação(ões) arquivada(s) com sucesso!`)
+      } else {
+        notify.warning(`⚠️ ${successCount} arquivada(s), ${errorCount} erro(s)`)
+      }
+      
+      setSelectedRows(new Set())
+      carregarConciliacoes()
+    } catch (error) {
+      notify.dismiss(loadingToast)
+      console.error('Erro ao arquivar conciliações:', error)
+      notify.error('Erro ao arquivar conciliações')
+    }
   }
   
   const handleExport = () => {
-    const visibleCols = COLUMNS.filter(col => visibleColumns[col.key])
-    const headers = visibleCols.map(col => col.label)
-    const rows = filteredConciliacoes.map(c => {
-      const row = []
-      visibleCols.forEach(col => {
-        switch(col.key) {
-          case 'id': row.push(c.id?.substring(0, 8)); break
-          case 'pre_nota': row.push(c.numero_lote || ''); break
-          case 'convenio': row.push(c.convenios?.nome || ''); break
-          case 'valor': row.push(c.valor_cobrado?.toFixed(2) || '0.00'); break
-          case 'apresentacao': row.push(c.data_processamento ? new Date(c.data_processamento).toLocaleDateString('pt-BR') : ''); break
-          case 'previsao': row.push(c.data_pagamento ? new Date(c.data_pagamento).toLocaleDateString('pt-BR') : ''); break
-          case 'competencia': row.push(c.data_competencia ? new Date(c.data_competencia).toLocaleDateString('pt-BR') : ''); break
-          case 'status': row.push(c.status); break
-          case 'unidade': row.push(c.unidades?.nome || ''); break
-          default: row.push('')
-        }
+    if (filteredConciliacoes.length === 0) {
+      notify.error('Nenhuma conciliação para exportar')
+      return
+    }
+    
+    try {
+      const visibleCols = COLUMNS.filter(col => visibleColumns[col.key])
+      const headers = visibleCols.map(col => col.label)
+      const rows = filteredConciliacoes.map(c => {
+        const row = []
+        visibleCols.forEach(col => {
+          switch(col.key) {
+            case 'id': row.push(c.id?.substring(0, 8)); break
+            case 'pre_nota': row.push(c.numero_lote || ''); break
+            case 'convenio': row.push(c.convenios?.nome || ''); break
+            case 'valor': row.push((c.valor_cobrado || 0).toFixed(2)); break
+            case 'apresentacao': row.push(c.data_processamento ? new Date(c.data_processamento).toLocaleDateString('pt-BR') : ''); break
+            case 'previsao': row.push(c.data_pagamento ? new Date(c.data_pagamento).toLocaleDateString('pt-BR') : ''); break
+            case 'competencia': row.push(c.data_competencia ? new Date(c.data_competencia).toLocaleDateString('pt-BR') : ''); break
+            case 'status': row.push(c.status); break
+            case 'unidade': row.push(c.unidades?.nome || ''); break
+            default: row.push('')
+          }
+        })
+        return row
       })
-      return row
-    })
-    const csv = [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
-    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a'); a.href = url; a.download = `conciliacoes_${new Date().toISOString().split('T')[0]}.csv`; a.click()
+      
+      const csv = [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
+      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `conciliacoes_${new Date().toISOString().split('T')[0]}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+      
+      notify.success(`📊 ${filteredConciliacoes.length} conciliação(ões) exportada(s) com sucesso!`)
+    } catch (error) {
+      console.error('Erro na exportação:', error)
+      notify.error('Erro ao exportar conciliações')
+    }
   }
   
   const handleViewConciliacao = (conc) => { setConciliacaoSelecionada(conc); setModalOpen(true) }
@@ -979,8 +1122,9 @@ export default function Conciliacao() {
             <button onClick={carregarConciliacoes} className="p-2 border rounded-lg hover:bg-gray-50">
               <RefreshCw className="w-4 h-4" />
             </button>
-            <button onClick={handleExport} className="flex items-center gap-1.5 px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm">
-              <Download className="w-4 h-4" /> Exportar
+            <button onClick={handleMassExport} disabled={massActionLoading} className="...">
+              {massActionLoading ? <Loader className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              Exportar
             </button>
             <button onClick={() => setAjudaModalOpen(true)} className="p-2 border rounded-lg hover:bg-gray-50 text-gray-600 hover:text-blue-600">
               <HelpCircle className="w-4 h-4" />
