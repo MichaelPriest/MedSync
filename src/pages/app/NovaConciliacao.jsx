@@ -34,6 +34,51 @@ const normalizarCNPJ = (cnpj) => {
 }
 
 // =============================================
+// FUNÇÕES DE VALIDAÇÃO
+// =============================================
+const validarCNPJ = (cnpj) => {
+  const cnpjLimpo = cnpj.replace(/[^\d]/g, '')
+  if (cnpjLimpo.length !== 14) return false
+  if (/^(\d)\1{13}$/.test(cnpjLimpo)) return false
+  
+  let tamanho = cnpjLimpo.length - 2
+  let numeros = cnpjLimpo.substring(0, tamanho)
+  const digitos = cnpjLimpo.substring(tamanho)
+  let soma = 0
+  let pos = tamanho - 7
+  
+  for (let i = tamanho; i >= 1; i--) {
+    soma += numeros.charAt(tamanho - i) * pos--
+    if (pos < 2) pos = 9
+  }
+  
+  let resultado = soma % 11 < 2 ? 0 : 11 - (soma % 11)
+  if (resultado !== parseInt(digitos.charAt(0))) return false
+  
+  tamanho = tamanho + 1
+  numeros = cnpjLimpo.substring(0, tamanho)
+  soma = 0
+  pos = tamanho - 7
+  
+  for (let i = tamanho; i >= 1; i--) {
+    soma += numeros.charAt(tamanho - i) * pos--
+    if (pos < 2) pos = 9
+  }
+  
+  resultado = soma % 11 < 2 ? 0 : 11 - (soma % 11)
+  return resultado === parseInt(digitos.charAt(1))
+}
+
+const formatarCNPJ = (value) => {
+  const cnpjLimpo = value.replace(/[^\d]/g, '')
+  if (cnpjLimpo.length <= 2) return cnpjLimpo
+  if (cnpjLimpo.length <= 5) return cnpjLimpo.replace(/^(\d{2})(\d{0,3})/, '$1.$2')
+  if (cnpjLimpo.length <= 8) return cnpjLimpo.replace(/^(\d{2})(\d{3})(\d{0,3})/, '$1.$2.$3')
+  if (cnpjLimpo.length <= 12) return cnpjLimpo.replace(/^(\d{2})(\d{3})(\d{3})(\d{0,4})/, '$1.$2.$3/$4')
+  return cnpjLimpo.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{0,2})/, '$1.$2.$3/$4-$5')
+}
+
+// =============================================
 // FUNÇÕES DE AUXÍLIO PARA EXTRAIR DADOS DO XML
 // =============================================
 
@@ -41,7 +86,7 @@ const getElementValue = (parent, tagName) => {
   if (!parent) return ''
   let element = parent.getElementsByTagName?.(`ans:${tagName}`)?.[0]
   if (!element) element = parent.getElementsByTagName?.(tagName)?.[0]
-  return element?.textContent || ''
+  return element?.textContent?.trim() || ''
 }
 
 const extrairCabecalho = (xmlDoc) => {
@@ -276,6 +321,42 @@ const InfoBox = ({ title, children }) => (
 )
 
 // =============================================
+// COMPONENTE: Card de Resumo da Importação
+// =============================================
+const ResumoImportacao = ({ qtdGuias, valorTotal, convenioNome, unidadeNome }) => {
+  if (!qtdGuias && !valorTotal) return null
+  
+  return (
+    <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
+      <h4 className="font-medium text-green-800 mb-2 flex items-center gap-2">
+        <CheckCircle className="w-4 h-4" />
+        XML Processado com Sucesso
+      </h4>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+        <div>
+          <span className="text-gray-600">Guias:</span>
+          <strong className="ml-1 text-gray-900">{qtdGuias || 0}</strong>
+        </div>
+        <div>
+          <span className="text-gray-600">Valor Total:</span>
+          <strong className="ml-1 text-green-600">
+            R$ {(valorTotal || 0).toLocaleString('pt-BR')}
+          </strong>
+        </div>
+        <div>
+          <span className="text-gray-600">Convênio:</span>
+          <strong className="ml-1 text-gray-900">{convenioNome || 'Selecionar'}</strong>
+        </div>
+        <div>
+          <span className="text-gray-600">Unidade:</span>
+          <strong className="ml-1 text-gray-900">{unidadeNome || 'Selecionar'}</strong>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE: Modal de Importação XML com PRÉVIA
 // =============================================
 const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
@@ -285,7 +366,6 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
   const [preview, setPreview] = useState(null)
   const [showPreview, setShowPreview] = useState(false)
   const [guiasPreview, setGuiasPreview] = useState([])
-  const [totalValor, setTotalValor] = useState(0)
   const fileInputRef = useRef(null)
 
   if (!isOpen) return null
@@ -381,7 +461,6 @@ const ModalImportarXML = ({ isOpen, onClose, onImport, onPreview }) => {
       }
       
       setGuiasPreview(guiasList)
-      setTotalValor(valorTotal)
       setPreview({
         registroANS: cabecalho.registroANS,
         numeroLote: cabecalho.numeroLote,
@@ -552,6 +631,9 @@ export default function NovaConciliacao() {
   const [showModalXML, setShowModalXML] = useState(false)
   const [buscandoConvenio, setBuscandoConvenio] = useState(false)
   const [guiasParaImportar, setGuiasParaImportar] = useState(null)
+  const [previewData, setPreviewData] = useState(null)
+  const [totalValor, setTotalValor] = useState(0)
+  const [guiasPreviewCount, setGuiasPreviewCount] = useState(0)
   
   const [formData, setFormData] = useState({
     pre_nota_tipo: 'PS',
@@ -659,7 +741,6 @@ export default function NovaConciliacao() {
       if (error) throw error
       if (!unidadesData) return null
       
-      // Tentar por código prestador (pode ser CNPJ)
       if (codigoPrestador) {
         const codigoLimpo = normalizarCNPJ(codigoPrestador)
         const unidade = unidadesData.find(u => {
@@ -669,7 +750,6 @@ export default function NovaConciliacao() {
         if (unidade) return unidade
       }
       
-      // Tentar por CNPJ
       if (cnpjPrestador) {
         const cnpjLimpo = normalizarCNPJ(cnpjPrestador)
         const unidade = unidadesData.find(u => {
@@ -742,7 +822,6 @@ export default function NovaConciliacao() {
         
         if (convenio) convenioId = convenio.id
         
-        // Buscar unidade automaticamente
         if (previewData.codigoPrestador || previewData.cnpjPrestador) {
           const unidade = await buscarUnidadePorIdentificador(
             previewData.codigoPrestador,
@@ -785,6 +864,14 @@ export default function NovaConciliacao() {
       }
 
       setGuiasParaImportar(previewData.xmlDoc)
+      setPreviewData({
+        registroANS: previewData.registroANS,
+        numeroLote: previewData.numeroLote,
+        dataTransacao: previewData.dataTransacao,
+        codigoPrestador: previewData.codigoPrestador
+      })
+      setTotalValor(valorTotal)
+      setGuiasPreviewCount(previewData.qtdGuias)
 
       setAlert({
         type: alertType,
@@ -837,8 +924,15 @@ export default function NovaConciliacao() {
     setValorFormatado('')
     setErrors({})
     setGuiasParaImportar(null)
+    setPreviewData(null)
+    setTotalValor(0)
+    setGuiasPreviewCount(0)
     setAlert({ type: 'info', message: 'Formulário limpo com sucesso!' })
     setTimeout(() => setAlert(null), 3000)
+  }
+
+  const handlePrint = () => {
+    window.print()
   }
 
   const validarFormulario = () => {
@@ -951,6 +1045,14 @@ export default function NovaConciliacao() {
                 <RefreshCw className="w-4 h-4" />
                 Limpar
               </button>
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition"
+              >
+                <Printer className="w-4 h-4" />
+                Imprimir
+              </button>
               <Link to="/conciliacao" className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition">
                 <X className="w-4 h-4" />
                 Cancelar
@@ -961,6 +1063,14 @@ export default function NovaConciliacao() {
 
         {/* Alertas */}
         {alert && <Alert type={alert.type} message={alert.message} onClose={() => setAlert(null)} />}
+
+        {/* Resumo da Importação */}
+        <ResumoImportacao 
+          qtdGuias={guiasPreviewCount}
+          valorTotal={totalValor}
+          convenioNome={convenios.find(c => c.id === formData.convenio_id)?.nome}
+          unidadeNome={unidades.find(u => u.id === formData.unidade_id)?.nome}
+        />
 
         {/* Info Box */}
         <InfoBox title="Importação Inteligente de XML TISS">
