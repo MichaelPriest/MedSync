@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase/client'
 import { 
   Building2, Plus, Search, Edit, Trash2, X, Save, 
   Phone, Mail, Globe, Hash, RefreshCw, CreditCard, Loader, MapPin,
-  Link2, Unlink, Check, Filter
+  Link2, Unlink, Check, Filter, CheckCircle, Circle
 } from 'lucide-react'
 
 // =============================================
@@ -34,7 +34,7 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
   const { tenantAtual } = useTenant()
   const [loading, setLoading] = useState(false)
   const [unidades, setUnidades] = useState([])
-  const [unidadesAssociadas, setUnidadesAssociadas] = useState(new Set())
+  const [associacoes, setAssociacoes] = useState({}) // { unidadeId: { associada: bool, codigoPrestador: string } }
   const [searchTerm, setSearchTerm] = useState('')
 
   useEffect(() => {
@@ -57,80 +57,85 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
   const carregarAssociacoes = async () => {
     const { data } = await supabase
       .from('convenios_unidades')
-      .select('unidade_id')
+      .select('unidade_id, codigo_prestador')
       .eq('convenio_id', convenio.id)
     
-    const associadas = new Set((data || []).map(a => a.unidade_id))
-    setUnidadesAssociadas(associadas)
-  }
-
-  const handleToggleUnidade = async (unidadeId) => {
-    const isAssociated = unidadesAssociadas.has(unidadeId)
-    
-    try {
-      if (isAssociated) {
-        // Remover associação
-        await supabase
-          .from('convenios_unidades')
-          .delete()
-          .eq('convenio_id', convenio.id)
-          .eq('unidade_id', unidadeId)
-        
-        setUnidadesAssociadas(prev => {
-          const next = new Set(prev)
-          next.delete(unidadeId)
-          return next
-        })
-      } else {
-        // Adicionar associação
-        await supabase
-          .from('convenios_unidades')
-          .insert({
-            tenant_id: tenantAtual.id,
-            convenio_id: convenio.id,
-            unidade_id: unidadeId
-          })
-        
-        setUnidadesAssociadas(prev => new Set([...prev, unidadeId]))
+    const associacoesMap = {}
+    ;(data || []).forEach(item => {
+      associacoesMap[item.unidade_id] = {
+        associada: true,
+        codigoPrestador: item.codigo_prestador || ''
       }
-    } catch (error) {
-      console.error('Erro ao alterar associação:', error)
-      alert('Erro ao alterar associação')
-    }
+    })
+    // Inicializar as que não estão associadas
+    setAssociacoes(prev => {
+      const novas = { ...prev }
+      unidades.forEach(u => {
+        if (!novas[u.id]) {
+          novas[u.id] = { associada: false, codigoPrestador: '' }
+        }
+      })
+      return novas
+    })
+    setAssociacoes(associacoesMap)
   }
 
-  const handleAssociarTodas = async () => {
-    const naoAssociadas = unidades.filter(u => !unidadesAssociadas.has(u.id))
-    if (naoAssociadas.length === 0) return
-
-    try {
-      const insercoes = naoAssociadas.map(u => ({
-        tenant_id: tenantAtual.id,
-        convenio_id: convenio.id,
-        unidade_id: u.id
-      }))
-
-      await supabase.from('convenios_unidades').insert(insercoes)
-      carregarAssociacoes()
-    } catch (error) {
-      console.error('Erro ao associar:', error)
-      alert('Erro ao associar unidades')
-    }
+  const handleToggleUnidade = (unidadeId) => {
+    setAssociacoes(prev => ({
+      ...prev,
+      [unidadeId]: {
+        ...prev[unidadeId],
+        associada: !prev[unidadeId]?.associada
+      }
+    }))
   }
 
-  const handleDesassociarTodas = async () => {
-    if (unidadesAssociadas.size === 0) return
+  const handleCodigoChange = (unidadeId, valor) => {
+    setAssociacoes(prev => ({
+      ...prev,
+      [unidadeId]: {
+        ...prev[unidadeId],
+        codigoPrestador: valor
+      }
+    }))
+  }
 
+  const salvarAssociacoes = async () => {
+    setLoading(true)
     try {
+      // Remover todas associações atuais
       await supabase
         .from('convenios_unidades')
         .delete()
         .eq('convenio_id', convenio.id)
-      
-      setUnidadesAssociadas(new Set())
+
+      // Inserir apenas as que estão marcadas como associadas
+      const insercoes = []
+      for (const [unidadeId, dados] of Object.entries(associacoes)) {
+        if (dados.associada) {
+          insercoes.push({
+            tenant_id: tenantAtual.id,
+            convenio_id: convenio.id,
+            unidade_id: unidadeId,
+            codigo_prestador: dados.codigoPrestador || null
+          })
+        }
+      }
+
+      if (insercoes.length > 0) {
+        const { error } = await supabase
+          .from('convenios_unidades')
+          .insert(insercoes)
+        if (error) throw error
+      }
+
+      onSave()
+      onClose()
     } catch (error) {
-      console.error('Erro ao desassociar:', error)
-      alert('Erro ao desassociar unidades')
+      console.error('Erro ao salvar associações:', error)
+      alert('Erro ao salvar associações')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -143,7 +148,7 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden mx-4">
+      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[80vh] overflow-hidden mx-4">
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-purple-50 to-pink-50">
           <div>
             <h3 className="font-bold text-gray-900">Associar Unidades</h3>
@@ -155,37 +160,16 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
         </div>
 
         <div className="p-4">
-          {/* Barra de busca e ações */}
-          <div className="flex items-center gap-3 mb-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Buscar unidade..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
-              />
-            </div>
-            <button
-              onClick={handleAssociarTodas}
-              className="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs hover:bg-blue-700"
-            >
-              Associar Todas
-            </button>
-            <button
-              onClick={handleDesassociarTodas}
-              className="px-3 py-2 border border-red-300 text-red-600 rounded-lg text-xs hover:bg-red-50"
-            >
-              Desassociar Todas
-            </button>
-          </div>
-
-          {/* Estatísticas */}
-          <div className="flex items-center gap-4 mb-3 text-sm">
-            <span className="text-gray-600">
-              {unidadesAssociadas.size} de {unidades.length} unidades associadas
-            </span>
+          {/* Busca */}
+          <div className="relative mb-4">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Buscar unidade..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
+            />
           </div>
 
           {/* Lista de unidades */}
@@ -193,40 +177,60 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
             {unidadesFiltradas.length === 0 ? (
               <p className="text-center py-8 text-gray-500">Nenhuma unidade encontrada</p>
             ) : (
-              <div className="divide-y">
-                {unidadesFiltradas.map((unidade) => {
-                  const isAssociated = unidadesAssociadas.has(unidade.id)
-                  return (
-                    <div
-                      key={unidade.id}
-                      className={`p-3 flex items-center justify-between hover:bg-gray-50 cursor-pointer transition ${
-                        isAssociated ? 'bg-green-50' : ''
-                      }`}
-                      onClick={() => handleToggleUnidade(unidade.id)}
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className={`p-2 rounded-lg ${isAssociated ? 'bg-green-100' : 'bg-gray-100'}`}>
-                          <Building2 className={`w-4 h-4 ${isAssociated ? 'text-green-600' : 'text-gray-500'}`} />
-                        </div>
-                        <div>
-                          <p className="font-medium text-sm">{unidade.nome}</p>
-                          <p className="text-xs text-gray-500">{unidade.cidade}/{unidade.uf}</p>
-                        </div>
-                      </div>
-                      {isAssociated && (
-                        <Check className="w-5 h-5 text-green-600" />
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 sticky top-0">
+                  <tr>
+                    <th className="text-left py-2 px-3">Unidade</th>
+                    <th className="text-left py-2 px-3">Localização</th>
+                    <th className="text-left py-2 px-3">Código Prestador</th>
+                    <th className="text-center py-2 px-3">Associar</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {unidadesFiltradas.map((unidade) => {
+                    const dados = associacoes[unidade.id] || { associada: false, codigoPrestador: '' }
+                    return (
+                      <tr key={unidade.id} className="hover:bg-gray-50">
+                        <td className="py-2 px-3 font-medium">{unidade.nome}</td>
+                        <td className="py-2 px-3 text-gray-500">{unidade.cidade}/{unidade.uf}</td>
+                        <td className="py-2 px-3">
+                          <input
+                            type="text"
+                            value={dados.codigoPrestador}
+                            onChange={(e) => handleCodigoChange(unidade.id, e.target.value)}
+                            disabled={!dados.associada}
+                            placeholder="Código do prestador"
+                            className={`w-40 px-2 py-1 border rounded text-sm ${!dados.associada ? 'bg-gray-100 text-gray-400' : 'border-gray-300'}`}
+                          />
+                        </td>
+                        <td className="py-2 px-3 text-center">
+                          <button
+                            onClick={() => handleToggleUnidade(unidade.id)}
+                            className={`p-1 rounded transition ${dados.associada ? 'text-green-600 bg-green-100' : 'text-gray-400 hover:text-gray-600'}`}
+                          >
+                            {dados.associada ? <CheckCircle className="w-5 h-5" /> : <Circle className="w-5 h-5" />}
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             )}
           </div>
         </div>
 
-        <div className="p-4 border-t bg-gray-50 flex justify-end">
-          <button onClick={onClose} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
-            Concluir
+        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+            Cancelar
+          </button>
+          <button
+            onClick={salvarAssociacoes}
+            disabled={loading}
+            className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm flex items-center gap-2"
+          >
+            {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            Salvar
           </button>
         </div>
       </div>
@@ -845,6 +849,14 @@ export default function Convenios() {
                       <Phone className="w-3.5 h-3.5" /> {convenio.telefone}
                     </p>
                   )}
+                  
+                  {/* CÓDIGO PRESTADOR - Exibe apenas se houver unidade selecionada e código prestador associado */}
+                  {unidadeAtual && associacoes[convenio.id]?.codigo_prestador && (
+                    <p className="text-xs text-blue-600 flex items-center gap-1 mt-1">
+                      <Hash className="w-3 h-3" /> 
+                      Código Prestador: {associacoes[convenio.id].codigo_prestador}
+                    </p>
+                  )}
                 </div>
                 
                 <div className="flex justify-end gap-1 mt-3 pt-3 border-t">
@@ -874,7 +886,6 @@ export default function Convenios() {
             ))
           )}
         </div>
-      </div>
 
       <ModalConvenio
         isOpen={modalOpen}
