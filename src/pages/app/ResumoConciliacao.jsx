@@ -269,54 +269,115 @@ export default function ResumoConciliacao() {
   const carregarDados = async () => {
     setLoading(true)
     try {
-      const { data: conc } = await supabase.from('conciliacoes').select('*, unidades(nome), convenios(nome)').eq('id', id).single()
-      setConciliacao(conc)
-
-      const { data: guiasData } = await supabase.from('guias_tiss').select('*').eq('conciliacao_id', id)
-      setGuias(guiasData || [])
-
-      const { data: glosasData } = await supabase.from('glosas').select('*').eq('conciliacao_id', id)
-      setGlosas(glosasData || [])
-
-      const { data: recursosData } = await supabase.from('recursos').select('*').eq('conciliacao_id', id)
-      setRecursos(recursosData || [])
-
+      // Carregar conciliação
+      const { data: conc, error: concError } = await supabase
+        .from('conciliacoes')
+        .select('*, unidades(nome), convenios(nome)')
+        .eq('id', id)
+        .single()
+      
+      if (concError) throw concError
+      if (!conc) throw new Error('Conciliação não encontrada')
+  
+      // Carregar guias
+      const { data: guiasData } = await supabase
+        .from('guias_tiss')
+        .select('*')
+        .eq('conciliacao_id', id)
       const guiasList = guiasData || []
+  
+      // Carregar glosas
+      const { data: glosasData } = await supabase
+        .from('glosas')
+        .select('*')
+        .eq('conciliacao_id', id)
       const glosasList = glosasData || []
+  
+      // Carregar recursos
+      const { data: recursosData } = await supabase
+        .from('recursos')
+        .select('*')
+        .eq('conciliacao_id', id)
       const recursosList = recursosData || []
-
-      // Glosas
-      const glosasValor = glosasList.reduce((sum, g) => sum + (g.valor || 0), 0)
+  
+      // CALCULAR VALORES REAIS a partir dos dados
+      const totalGlosaReal = glosasList.reduce((sum, g) => sum + (g.valor || 0), 0)
+      const totalRecursoSolicitadoReal = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+      const totalRecursoDeferidoReal = recursosList
+        .filter(r => r.status === 'deferido' || r.status === 'parcialmente_deferido')
+        .reduce((sum, r) => sum + (r.valor_deferido || r.valor_solicitado || 0), 0)
+      const totalRecursoIndeferidoReal = recursosList
+        .filter(r => r.status === 'indeferido')
+        .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+  
+      // Atualizar conciliacao com os valores calculados
+      const conciliacaoAtualizada = {
+        ...conc,
+        valor_glosa: totalGlosaReal,
+        valor_recurso: totalRecursoSolicitadoReal
+      }
+  
+      setConciliacao(conciliacaoAtualizada)
+      setGuias(guiasList)
+      setGlosas(glosasList)
+      setRecursos(recursosList)
+  
+      // Estatísticas Glosas
+      const glosasValor = totalGlosaReal
       const glosasPendentes = glosasList.filter(g => g.status === 'pendente').length
       const glosasDeferidas = glosasList.filter(g => g.status === 'deferida').length
       const glosasEmRecurso = glosasList.filter(g => g.status === 'em_recurso').length
       const glosasAceitas = glosasList.filter(g => g.status === 'deferida' || g.status === 'aceita').length
       const glosasParciais = glosasList.filter(g => g.status === 'parcial' || (g.valor > 0 && g.status !== 'deferida')).length
-
-      // Recursos
-      const recursosValorSolicitado = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-      const recursosValorDeferido = recursosList.filter(r => r.status === 'deferido' || r.status === 'parcialmente_deferido').reduce((sum, r) => sum + (r.valor_deferido || r.valor_solicitado || 0), 0)
-      const recursosValorIndeferido = recursosList.filter(r => r.status === 'indeferido').reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+  
+      // Estatísticas Recursos
       const recursosAbertos = recursosList.filter(r => r.status === 'aberto' || r.status === 'em_analise').length
       const recursosDeferidos = recursosList.filter(r => r.status === 'deferido').length
       const recursosIndeferidos = recursosList.filter(r => r.status === 'indeferido').length
       const recursosParciais = recursosList.filter(r => r.status === 'parcialmente_deferido').length
-
-      // Guias
+  
+      // Estatísticas Guias
       const guiasComGlosa = guiasList.filter(g => g.valor_glosa_guia > 0).length
       const guiasConciliadas = guiasList.filter(g => g.status_conciliacao === 'conciliada' || g.valor_pago_guia > 0).length
       const guiasPendentes = guiasList.filter(g => (g.status_conciliacao === 'pendente' || !g.status_conciliacao) && (g.valor_glosa_guia === 0 || !g.valor_glosa_guia) && (!g.valor_pago_guia || g.valor_pago_guia === 0)).length
       const guiasPagas = guiasList.filter(g => g.valor_pago_guia > 0).length
       const valorTotalGuias = guiasList.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
       const valorPagoGuias = guiasList.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
-
+  
       setStats({
-        glosas: { count: glosasList.length, valor: glosasValor, pendentes: glosasPendentes, deferidas: glosasDeferidas, emRecurso: glosasEmRecurso, aceitas: glosasAceitas, parciais: glosasParciais },
-        recursos: { count: recursosList.length, valorSolicitado: recursosValorSolicitado, valorDeferido: recursosValorDeferido, valorIndeferido: recursosValorIndeferido, abertos: recursosAbertos, deferidos: recursosDeferidos, indeferidos: recursosIndeferidos, parciais: recursosParciais },
-        guias: { count: guiasList.length, comGlosa: guiasComGlosa, conciliadas: guiasConciliadas, pendentes: guiasPendentes, pagas: guiasPagas, valorTotal: valorTotalGuias, valorPago: valorPagoGuias }
+        glosas: { 
+          count: glosasList.length, 
+          valor: glosasValor,
+          pendentes: glosasPendentes,
+          deferidas: glosasDeferidas,
+          emRecurso: glosasEmRecurso,
+          aceitas: glosasAceitas,
+          parciais: glosasParciais
+        },
+        recursos: { 
+          count: recursosList.length, 
+          valorSolicitado: totalRecursoSolicitadoReal,
+          valorDeferido: totalRecursoDeferidoReal,
+          valorIndeferido: totalRecursoIndeferidoReal,
+          abertos: recursosAbertos,
+          deferidos: recursosDeferidos,
+          indeferidos: recursosIndeferidos,
+          parciais: recursosParciais
+        },
+        guias: {
+          count: guiasList.length,
+          comGlosa: guiasComGlosa,
+          conciliadas: guiasConciliadas,
+          pendentes: guiasPendentes,
+          pagas: guiasPagas,
+          valorTotal: valorTotalGuias,
+          valorPago: valorPagoGuias
+        }
       })
+  
     } catch (error) {
       console.error('Erro ao carregar:', error)
+      notify?.error('Erro ao carregar dados da conciliação')
     } finally {
       setLoading(false)
     }
@@ -383,31 +444,40 @@ export default function ResumoConciliacao() {
               <p className="text-2xl font-bold text-gray-900">R$ {conciliacao?.valor_cobrado?.toLocaleString('pt-BR') || '0,00'}</p>
               <p className="text-xs text-gray-500 mt-1">Total faturado</p>
             </div>
-
+          
             <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200">
               <div className="flex items-center gap-2 mb-2"><CheckCircle className="w-5 h-5 text-green-600" /><span className="text-sm font-medium text-gray-700">Valor Pago</span></div>
               <p className="text-2xl font-bold text-green-600">R$ {conciliacao?.valor_pago?.toLocaleString('pt-BR') || '0,00'}</p>
               <p className="text-xs text-gray-500 mt-1">Total recebido</p>
             </div>
-
+          
             <div className="bg-gradient-to-br from-red-50 to-red-100 rounded-lg p-4 border border-red-200">
               <div className="flex items-center gap-2 mb-2"><AlertCircle className="w-5 h-5 text-red-600" /><span className="text-sm font-medium text-gray-700">Valor Glosa</span></div>
-              <p className="text-2xl font-bold text-red-600">R$ {conciliacao?.valor_glosa?.toLocaleString('pt-BR') || '0,00'}</p>
-              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-red-500">Taxa: {taxaGlosa}%</p><Tooltip content="Percentual do valor cobrado que foi glosado"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
+              <p className="text-2xl font-bold text-red-600">R$ {stats.glosas.valor.toLocaleString('pt-BR')}</p>
+              <div className="flex items-center gap-1 mt-1">
+                <p className="text-xs text-red-500">Taxa: {conciliacao?.valor_cobrado > 0 ? ((stats.glosas.valor / conciliacao.valor_cobrado) * 100).toFixed(2) : 0}%</p>
+                <Tooltip content="Percentual do valor cobrado que foi glosado"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip>
+              </div>
             </div>
-
+          
             <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-4 border border-purple-200">
               <div className="flex items-center gap-2 mb-2"><Scale className="w-5 h-5 text-purple-600" /><span className="text-sm font-medium text-gray-700">Recurso Solicitado</span></div>
               <p className="text-2xl font-bold text-purple-600">R$ {stats.recursos.valorSolicitado.toLocaleString('pt-BR')}</p>
-              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-purple-500">Contestação: {taxaRecurso}%</p><Tooltip content="Percentual do valor glosado que foi contestado"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
+              <div className="flex items-center gap-1 mt-1">
+                <p className="text-xs text-purple-500">Contestação: {stats.glosas.valor > 0 ? ((stats.recursos.valorSolicitado / stats.glosas.valor) * 100).toFixed(2) : 0}%</p>
+                <Tooltip content="Percentual do valor glosado que foi contestado"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip>
+              </div>
             </div>
-
+          
             <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200">
               <div className="flex items-center gap-2 mb-2"><CheckCircle className="w-5 h-5 text-green-600" /><span className="text-sm font-medium text-gray-700">Recurso Deferido</span></div>
               <p className="text-2xl font-bold text-green-600">R$ {stats.recursos.valorDeferido.toLocaleString('pt-BR')}</p>
-              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-green-500">Recuperação: {taxaRecuperacao}%</p><Tooltip content="Percentual do valor glosado que foi recuperado via recurso"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
+              <div className="flex items-center gap-1 mt-1">
+                <p className="text-xs text-green-500">Recuperação: {stats.glosas.valor > 0 ? ((stats.recursos.valorDeferido / stats.glosas.valor) * 100).toFixed(2) : 0}%</p>
+                <Tooltip content="Percentual do valor glosado que foi recuperado via recurso"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip>
+              </div>
             </div>
-
+          
             <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border border-orange-200">
               <div className="flex items-center gap-2 mb-2"><XCircle className="w-5 h-5 text-orange-600" /><span className="text-sm font-medium text-gray-700">Recurso Indeferido</span></div>
               <p className="text-2xl font-bold text-orange-600">R$ {stats.recursos.valorIndeferido.toLocaleString('pt-BR')}</p>
