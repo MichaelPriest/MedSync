@@ -382,7 +382,7 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
 }
 
 // =============================================
-// COMPONENTES DE UI
+// COMPONENTES DE UI COM TEMAS
 // =============================================
 
 const Tooltip = ({ children, content }) => {
@@ -393,9 +393,9 @@ const Tooltip = ({ children, content }) => {
         {children}
       </span>
       {show && (
-        <div className="absolute z-50 w-64 px-3 py-2 text-xs text-white bg-gray-900 rounded-lg shadow-lg -top-2 left-full ml-2">
+        <div className="absolute z-50 w-64 px-3 py-2 text-xs text-white bg-gray-900 dark:bg-gray-700 rounded-lg shadow-lg -top-2 left-full ml-2">
           {content}
-          <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -left-1 top-3"></div>
+          <div className="absolute w-2 h-2 bg-gray-900 dark:bg-gray-700 transform rotate-45 -left-1 top-3"></div>
         </div>
       )}
     </div>
@@ -404,23 +404,23 @@ const Tooltip = ({ children, content }) => {
 
 const Alert = ({ type, message, onClose }) => {
   const styles = {
-    success: 'bg-green-50 border-green-200 text-green-800',
-    error: 'bg-red-50 border-red-200 text-red-800',
-    warning: 'bg-yellow-50 border-yellow-200 text-yellow-800',
-    info: 'bg-blue-50 border-blue-200 text-blue-800'
+    success: 'bg-success-soft border-success text-success',
+    error: 'bg-danger-soft border-danger text-danger',
+    warning: 'bg-warning-soft border-warning text-warning',
+    info: 'bg-primary-soft border-primary text-primary'
   }
   const icons = {
-    success: <CheckCircle className="w-5 h-5 text-green-600" />,
-    error: <AlertCircle className="w-5 h-5 text-red-600" />,
-    warning: <AlertCircle className="w-5 h-5 text-yellow-600" />,
-    info: <Info className="w-5 h-5 text-blue-600" />
+    success: <CheckCircle className="w-5 h-5 text-success" />,
+    error: <AlertCircle className="w-5 h-5 text-danger" />,
+    warning: <AlertCircle className="w-5 h-5 text-warning" />,
+    info: <Info className="w-5 h-5 text-primary" />
   }
   return (
     <div className={`${styles[type]} border rounded-lg p-4 mb-4 flex items-start gap-3`}>
       {icons[type]}
       <div className="flex-1 text-sm">{message}</div>
       {onClose && (
-        <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
+        <button onClick={onClose} className="text-muted hover:text-default">
           <X className="w-4 h-4" />
         </button>
       )}
@@ -429,12 +429,12 @@ const Alert = ({ type, message, onClose }) => {
 }
 
 const InfoBox = ({ title, children }) => (
-  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-    <h3 className="font-medium text-blue-900 mb-2 flex items-center gap-2">
+  <div className="bg-primary-soft border border-primary rounded-lg p-4 mb-6">
+    <h3 className="font-medium text-primary mb-2 flex items-center gap-2">
       <Info className="w-4 h-4" />
       {title}
     </h3>
-    <div className="text-sm text-blue-800 space-y-1">{children}</div>
+    <div className="text-sm text-default space-y-1">{children}</div>
   </div>
 )
 
@@ -442,23 +442,23 @@ const ResumoImportacao = ({ qtdGuias, valorTotal, convenioNome, unidadeNome }) =
   if (!qtdGuias && !valorTotal) return null
   
   return (
-    <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
-      <h4 className="font-medium text-green-800 mb-2 flex items-center gap-2">
+    <div className="mb-4 p-4 bg-success-soft border border-success rounded-lg">
+      <h4 className="font-medium text-success mb-2 flex items-center gap-2">
         <CheckCircle className="w-4 h-4" />
         XML Processado com Sucesso
       </h4>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-        <div><span className="text-gray-600">Guias:</span><strong className="ml-1 text-gray-900">{qtdGuias || 0}</strong></div>
-        <div><span className="text-gray-600">Valor Total:</span><strong className="ml-1 text-green-600">R$ {(valorTotal || 0).toLocaleString('pt-BR')}</strong></div>
-        <div><span className="text-gray-600">Convênio:</span><strong className="ml-1 text-gray-900">{convenioNome || 'Selecionar'}</strong></div>
-        <div><span className="text-gray-600">Unidade:</span><strong className="ml-1 text-gray-900">{unidadeNome || 'Selecionar'}</strong></div>
+        <div><span className="text-muted">Guias:</span><strong className="ml-1 text-strong">{qtdGuias || 0}</strong></div>
+        <div><span className="text-muted">Valor Total:</span><strong className="ml-1 text-success">R$ {(valorTotal || 0).toLocaleString('pt-BR')}</strong></div>
+        <div><span className="text-muted">Convênio:</span><strong className="ml-1 text-strong">{convenioNome || 'Selecionar'}</strong></div>
+        <div><span className="text-muted">Unidade:</span><strong className="ml-1 text-strong">{unidadeNome || 'Selecionar'}</strong></div>
       </div>
     </div>
   )
 }
 
 // =============================================
-// COMPONENTE: Modal de Importação XML com PRÉVIA
+// COMPONENTE: Modal de Importação XML com PRÉVIA (ATUALIZADO COM TEMAS)
 // =============================================
 const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
   const [file, setFile] = useState(null)
@@ -606,93 +606,93 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="fixed inset-0 bg-black bg-opacity-25" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
       <div className="flex min-h-full items-center justify-center p-4 text-center">
-        <div className="relative w-full max-w-4xl transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-xl transition-all">
-          <h3 className="text-lg font-medium leading-6 text-gray-900 flex items-center gap-2">
-            <Upload className="w-5 h-5 text-blue-600" />
+        <div className="relative w-full max-w-4xl transform overflow-hidden rounded-2xl bg-surface p-6 text-left align-middle shadow-xl transition-all animate-scaleIn">
+          <h3 className="text-lg font-medium leading-6 text-strong flex items-center gap-2">
+            <Upload className="w-5 h-5 text-primary" />
             Importar XML TISS
           </h3>
           
           <div className="mt-4">
             {!showPreview ? (
               <>
-                <p className="text-sm text-gray-500 mb-4">
+                <p className="text-sm text-muted mb-4">
                   Selecione um arquivo XML no formato TISS (versão 4.02.00) para importar os dados da conciliação e as guias.
                 </p>
                 <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Arquivo XML</label>
+                  <label className="block text-sm font-medium text-default mb-2">Arquivo XML</label>
                   <input
                     ref={fileInputRef}
                     type="file"
                     accept=".xml"
                     onChange={handleFileChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                    className="w-full px-3 py-2 border border rounded-lg focus:ring-2 focus:ring-primary bg-surface file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-primary-soft file:text-primary hover:file:bg-primary-soft/80"
                   />
                 </div>
                 {error && (
-                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+                  <div className="mb-4 p-3 bg-danger-soft border border-danger rounded-lg text-sm text-danger">
                     {error}
                   </div>
                 )}
                 <div className="mt-6 flex justify-end gap-3">
-                  <button type="button" onClick={onClose} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50">
+                  <button type="button" onClick={onClose} className="px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover">
                     Cancelar
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <div className="bg-blue-50 rounded-lg p-4 mb-4">
-                  <h4 className="font-medium text-blue-900 mb-2">Resumo da Importação</h4>
+                <div className="bg-primary-soft rounded-lg p-4 mb-4">
+                  <h4 className="font-medium text-primary mb-2">Resumo da Importação</h4>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                    <div><span className="text-gray-600">Registro ANS:</span><p className="font-medium">{preview?.registroANS || 'N/A'}</p></div>
-                    <div><span className="text-gray-600">Número do Lote:</span><p className="font-medium">{preview?.numeroLote || 'N/A'}</p></div>
-                    <div><span className="text-gray-600">Quantidade de Guias:</span><p className="font-medium text-blue-700">{preview?.qtdGuias || 0}</p></div>
-                    <div><span className="text-gray-600">Valor Total:</span><p className="font-medium text-green-600">R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}</p></div>
+                    <div><span className="text-muted">Registro ANS:</span><p className="font-medium text-default">{preview?.registroANS || 'N/A'}</p></div>
+                    <div><span className="text-muted">Número do Lote:</span><p className="font-medium text-default">{preview?.numeroLote || 'N/A'}</p></div>
+                    <div><span className="text-muted">Quantidade de Guias:</span><p className="font-medium text-primary">{preview?.qtdGuias || 0}</p></div>
+                    <div><span className="text-muted">Valor Total:</span><p className="font-medium text-success">R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}</p></div>
                   </div>
                 </div>
 
                 <div className="mb-4">
-                  <h4 className="font-medium text-gray-900 mb-2 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-blue-600" />
+                  <h4 className="font-medium text-strong mb-2 flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-primary" />
                     Guias que serão importadas ({guiasPreview.length})
                   </h4>
                   
                   <div className="border rounded-lg overflow-hidden max-h-96 overflow-y-auto">
                     <table className="w-full text-sm">
-                      <thead className="bg-gray-50 sticky top-0">
+                      <thead className="bg-surface-soft sticky top-0">
                         <tr>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Guia</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Tipo</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Senha</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-gray-500">Carteira</th>
-                          <th className="text-right py-2 px-3 text-xs font-medium text-gray-500">Valor</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-muted">Guia</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-muted">Tipo</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-muted">Senha</th>
+                          <th className="text-left py-2 px-3 text-xs font-medium text-muted">Carteira</th>
+                          <th className="text-right py-2 px-3 text-xs font-medium text-muted">Valor</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y">
+                      <tbody className="divide-y divide-border">
                         {guiasPreview.map((guia, idx) => (
-                          <tr key={idx} className="hover:bg-gray-50">
-                            <td className="py-2 px-3 text-xs font-mono">{guia.numero_guia_prestador || '-'}</td>
+                          <tr key={idx} className="hover:bg-surface-hover">
+                            <td className="py-2 px-3 text-xs font-mono text-default">{guia.numero_guia_prestador || '-'}</td>
                             <td className="py-2 px-3 text-xs">
                               <span className={`px-1.5 py-0.5 rounded-full text-xs ${
-                                guia.tipo === 'Internação' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
+                                guia.tipo === 'Internação' ? 'bg-primary-soft text-primary' : 'bg-success-soft text-success'
                               }`}>
                                 {guia.tipo || 'Ambulatorial'}
                               </span>
                             </td>
-                            <td className="py-2 px-3 text-xs">{guia.senha || '-'}</td>
-                            <td className="py-2 px-3 text-xs">{guia.numero_carteira || '-'}</td>
-                            <td className="py-2 px-3 text-xs text-right font-medium text-green-600">
+                            <td className="py-2 px-3 text-xs text-default">{guia.senha || '-'}</td>
+                            <td className="py-2 px-3 text-xs text-default">{guia.numero_carteira || '-'}</td>
+                            <td className="py-2 px-3 text-xs text-right font-medium text-success">
                               R$ {guia.valor.toLocaleString('pt-BR')}
                             </td>
                           </tr>
                         ))}
                       </tbody>
-                      <tfoot className="bg-gray-50 sticky bottom-0 border-t">
+                      <tfoot className="bg-surface-soft sticky bottom-0 border-t">
                         <tr>
-                          <td colSpan="4" className="py-2 px-3 text-right font-medium">Total:</td>
-                          <td className="py-2 px-3 text-right font-bold text-green-600">
+                          <td colSpan="4" className="py-2 px-3 text-right font-medium text-default">Total:</td>
+                          <td className="py-2 px-3 text-right font-bold text-success">
                             R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}
                           </td>
                         </tr>
@@ -702,10 +702,10 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
                 </div>
 
                 <div className="mt-6 flex justify-end gap-3">
-                  <button type="button" onClick={handleCancelPreview} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50">
+                  <button type="button" onClick={handleCancelPreview} className="px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover">
                     Voltar
                   </button>
-                  <button type="button" onClick={handleConfirmPreview} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-2">
+                  <button type="button" onClick={handleConfirmPreview} disabled={loading} className="px-4 py-2 bg-success text-white rounded-lg hover:bg-success/80 disabled:opacity-50 flex items-center gap-2">
                     <CheckCircle className="w-4 h-4" />
                     Aplicar Dados
                   </button>
@@ -720,7 +720,7 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
 }
 
 // =============================================
-// COMPONENTE PRINCIPAL
+// COMPONENTE PRINCIPAL (ATUALIZADO COM TEMAS)
 // =============================================
 export default function NovaConciliacao() {
   const navigate = useNavigate()
@@ -1128,7 +1128,7 @@ export default function NovaConciliacao() {
         <head>
           <title>Conciliação - ${formData.pre_nota_tipo}/${formData.pre_nota_numero}</title>
           <style>
-            body { font-family: Arial, sans-serif; margin: 20px; }
+            body { font-family: Arial, sans-serif; margin: 20px; background-color: white; color: #111827; }
             h1 { color: #1e40af; }
             table { width: 100%; border-collapse: collapse; margin: 10px 0; }
             th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
@@ -1147,7 +1147,7 @@ export default function NovaConciliacao() {
           
           <div class="info">
             <h3>Informações da Conciliação</h3>
-            <table>
+            </table>
               <tr><th>Campo</th><th>Valor</th></tr>
               <tr><td>Convênio</td><td>${convenios.find(c => c.id === formData.convenio_id)?.nome || 'N/A'}</td></tr>
               <tr><td>Unidade</td><td>${unidades.find(u => u.id === formData.unidade_id)?.nome || 'N/A'}</td></tr>
@@ -1276,27 +1276,27 @@ export default function NovaConciliacao() {
   const anos = Array.from({ length: 10 }, (_, i) => new Date().getFullYear() - i)
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-surface-muted">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
         {/* Breadcrumb */}
-        <div className="flex items-center gap-2 text-sm text-gray-500 mb-4">
-          <Link to="/conciliacao" className="hover:text-gray-700 transition">Conciliações</Link>
+        <div className="flex items-center gap-2 text-sm text-muted mb-4">
+          <Link to="/conciliacao" className="hover:text-default transition">Conciliações</Link>
           <span>/</span>
-          <span className="text-gray-900 font-medium">Nova Conciliação</span>
+          <span className="text-strong font-medium">Nova Conciliação</span>
         </div>
 
         {/* Header com botões de ação */}
         <div className="mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">Criar Conciliação</h1>
-              <p className="text-gray-600 mt-1">Preencha os dados para criar uma nova conciliação</p>
+              <h1 className="text-2xl lg:text-3xl font-bold text-strong">Criar Conciliação</h1>
+              <p className="text-muted mt-1">Preencha os dados para criar uma nova conciliação</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setShowModalXML(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition shadow-sm"
+                className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition shadow-sm"
               >
                 <Upload className="w-4 h-4" />
                 Importar XML
@@ -1304,7 +1304,7 @@ export default function NovaConciliacao() {
               <button
                 type="button"
                 onClick={handleLimparFormulario}
-                className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition"
+                className="flex items-center gap-2 px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover transition"
               >
                 <RefreshCw className="w-4 h-4" />
                 Limpar
@@ -1312,7 +1312,7 @@ export default function NovaConciliacao() {
               <button
                 type="button"
                 onClick={handlePrint}
-                className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition"
+                className="flex items-center gap-2 px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover transition"
               >
                 <Printer className="w-4 h-4" />
                 Imprimir
@@ -1320,12 +1320,12 @@ export default function NovaConciliacao() {
               <button
                 type="button"
                 onClick={gerarPDF}
-                className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition"
+                className="flex items-center gap-2 px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover transition"
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 Gerar PDF
               </button>
-              <Link to="/conciliacao" className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition">
+              <Link to="/conciliacao" className="flex items-center gap-2 px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover transition">
                 <X className="w-4 h-4" />
                 Cancelar
               </Link>
@@ -1347,7 +1347,7 @@ export default function NovaConciliacao() {
         {/* Info Box */}
         <InfoBox title="Importação Inteligente de XML TISS">
           <div className="flex items-start gap-2">
-            <Database className="w-4 h-4 mt-0.5 flex-shrink-0" />
+            <Database className="w-4 h-4 mt-0.5 flex-shrink-0 text-primary" />
             <div>
               <p>✓ Suporte para <strong>guiaResumoInternacao</strong> (Internação) e <strong>guiaSP-SADT</strong> (Ambulatorial)</p>
               <p>✓ Busca automaticamente convênio pelo <strong>registroANS</strong></p>
@@ -1361,18 +1361,18 @@ export default function NovaConciliacao() {
 
         {/* Buscando Convênio/Unidade */}
         {buscandoConvenio && (
-          <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center gap-3">
-            <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm text-blue-800">Processando XML e identificando convênio/unidade...</span>
+          <div className="mb-4 p-3 bg-primary-soft border border-primary rounded-lg flex items-center gap-3">
+            <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            <span className="text-sm text-primary">Processando XML e identificando convênio/unidade...</span>
           </div>
         )}
 
         {/* Formulário com ID para impressão */}
         <div id="print-conteudo">
-          <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow">
-            <div className="p-4 sm:p-6 border-b">
-              <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                <FileText className="w-5 h-5 text-blue-600" />
+          <form onSubmit={handleSubmit} className="bg-surface rounded-lg shadow">
+            <div className="p-4 sm:p-6 border-b border">
+              <h2 className="text-lg font-semibold text-strong flex items-center gap-2">
+                <FileText className="w-5 h-5 text-primary" />
                 Dados da Conciliação
               </h2>
             </div>
@@ -1381,85 +1381,85 @@ export default function NovaConciliacao() {
               {/* Pré-Nota, Convênio, Unidade */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Pré-Nota *</label>
+                  <label className="block text-sm font-medium text-default mb-1">Pré-Nota *</label>
                   <div className="flex gap-2">
-                    <select value={formData.pre_nota_tipo} onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)} className="w-24 px-3 py-2 border border-gray-300 rounded-lg">
+                    <select value={formData.pre_nota_tipo} onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)} className="w-24 px-3 py-2 border border rounded-lg bg-surface text-default">
                       <option value="PS">PS</option><option value="INT">INT</option><option value="AMB">AMB</option><option value="EXA">EXA</option>
                     </select>
-                    <input type="text" value={formData.pre_nota_numero} onChange={(e) => handleInputChange('pre_nota_numero', e.target.value)} placeholder="Ex: 12356" className={`flex-1 px-3 py-2 border rounded-lg ${errors.pre_nota_numero ? 'border-red-300' : 'border-gray-300'}`} />
+                    <input type="text" value={formData.pre_nota_numero} onChange={(e) => handleInputChange('pre_nota_numero', e.target.value)} placeholder="Ex: 12356" className={`flex-1 px-3 py-2 border rounded-lg bg-surface text-default ${errors.pre_nota_numero ? 'border-danger' : 'border'}`} />
                   </div>
-                  {errors.pre_nota_numero && <p className="text-xs text-red-600 mt-1">{errors.pre_nota_numero}</p>}
+                  {errors.pre_nota_numero && <p className="text-xs text-danger mt-1">{errors.pre_nota_numero}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Convênio *</label>
-                  <select value={formData.convenio_id} onChange={(e) => handleInputChange('convenio_id', e.target.value)} className={`w-full px-3 py-2 border rounded-lg ${errors.convenio_id ? 'border-red-300' : 'border-gray-300'}`}>
+                  <label className="block text-sm font-medium text-default mb-1">Convênio *</label>
+                  <select value={formData.convenio_id} onChange={(e) => handleInputChange('convenio_id', e.target.value)} className={`w-full px-3 py-2 border rounded-lg bg-surface text-default ${errors.convenio_id ? 'border-danger' : 'border'}`}>
                     <option value="">Selecione um convênio</option>
                     {convenios.map((c) => (<option key={c.id} value={c.id}>{c.nome}{c.registro_ans ? ` (ANS: ${c.registro_ans})` : ''}</option>))}
                   </select>
-                  {errors.convenio_id && <p className="text-xs text-red-600 mt-1">{errors.convenio_id}</p>}
+                  {errors.convenio_id && <p className="text-xs text-danger mt-1">{errors.convenio_id}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Unidade *</label>
-                  <select value={formData.unidade_id} onChange={(e) => handleInputChange('unidade_id', e.target.value)} className={`w-full px-3 py-2 border rounded-lg ${errors.unidade_id ? 'border-red-300' : 'border-gray-300'}`}>
+                  <label className="block text-sm font-medium text-default mb-1">Unidade *</label>
+                  <select value={formData.unidade_id} onChange={(e) => handleInputChange('unidade_id', e.target.value)} className={`w-full px-3 py-2 border rounded-lg bg-surface text-default ${errors.unidade_id ? 'border-danger' : 'border'}`}>
                     <option value="">Selecione a unidade</option>
                     {unidades.map((u) => (<option key={u.id} value={u.id}>{u.nome}</option>))}
                   </select>
-                  {errors.unidade_id && <p className="text-xs text-red-600 mt-1">{errors.unidade_id}</p>}
+                  {errors.unidade_id && <p className="text-xs text-danger mt-1">{errors.unidade_id}</p>}
                 </div>
               </div>
 
               {/* Tipo Atendimento */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Tipo Atendimento *</label>
-                <input type="text" value={formData.tipo_atendimento} readOnly className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50" />
+                <label className="block text-sm font-medium text-default mb-1">Tipo Atendimento *</label>
+                <input type="text" value={formData.tipo_atendimento} readOnly className="w-full px-3 py-2 border border rounded-lg bg-surface-soft text-default" />
               </div>
 
               {/* Nota Fiscal e Protocolo */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">Nota Fiscal</label><input type="text" value={formData.nota_fiscal} onChange={(e) => handleInputChange('nota_fiscal', e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" /></div>
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">Protocolo</label><input type="text" value={formData.protocolo} onChange={(e) => handleInputChange('protocolo', e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" /></div>
+                <div><label className="block text-sm font-medium text-default mb-1">Nota Fiscal</label><input type="text" value={formData.nota_fiscal} onChange={(e) => handleInputChange('nota_fiscal', e.target.value)} className="w-full px-3 py-2 border border rounded-lg bg-surface text-default" /></div>
+                <div><label className="block text-sm font-medium text-default mb-1">Protocolo</label><input type="text" value={formData.protocolo} onChange={(e) => handleInputChange('protocolo', e.target.value)} className="w-full px-3 py-2 border border rounded-lg bg-surface text-default" /></div>
               </div>
 
               {/* Competência */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Competência</label>
+                <label className="block text-sm font-medium text-default mb-1">Competência</label>
                 <div className="flex flex-wrap gap-2">
-                  <select value={formData.competencia_mes} onChange={(e) => handleInputChange('competencia_mes', e.target.value)} className="w-40 px-3 py-2 border rounded-lg"><option value="">Mês</option>{meses.map((m) => (<option key={m.value} value={m.value}>{m.label}</option>))}</select>
-                  <span className="text-gray-400 py-2">de</span>
-                  <select value={formData.competencia_ano} onChange={(e) => handleInputChange('competencia_ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg"><option value="">Ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
+                  <select value={formData.competencia_mes} onChange={(e) => handleInputChange('competencia_mes', e.target.value)} className="w-40 px-3 py-2 border rounded-lg bg-surface text-default"><option value="">Mês</option>{meses.map((m) => (<option key={m.value} value={m.value}>{m.label}</option>))}</select>
+                  <span className="text-muted py-2">de</span>
+                  <select value={formData.competencia_ano} onChange={(e) => handleInputChange('competencia_ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg bg-surface text-default"><option value="">Ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
                 </div>
               </div>
 
               {/* Ano */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Ano</label>
-                <select value={formData.ano} onChange={(e) => handleInputChange('ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg"><option value="">Selecione o ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
+                <label className="block text-sm font-medium text-default mb-1">Ano</label>
+                <select value={formData.ano} onChange={(e) => handleInputChange('ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg bg-surface text-default"><option value="">Selecione o ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
               </div>
 
               {/* Qtd Contas e Valor */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">Qtd Contas *</label><input type="number" min="1" value={formData.qtd_contas} onChange={(e) => handleInputChange('qtd_contas', e.target.value)} className={`w-full px-3 py-2 border rounded-lg ${errors.qtd_contas ? 'border-red-300' : 'border-gray-300'}`} /></div>
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">Valor Apresentado *</label><input type="text" value={formData.valor_apresentado} onChange={(e) => handleValorChange(e.target.value)} placeholder="Ex: 1250.00" className={`w-full px-3 py-2 border rounded-lg ${errors.valor_apresentado ? 'border-red-300' : 'border-gray-300'}`} /></div>
+                <div><label className="block text-sm font-medium text-default mb-1">Qtd Contas *</label><input type="number" min="1" value={formData.qtd_contas} onChange={(e) => handleInputChange('qtd_contas', e.target.value)} className={`w-full px-3 py-2 border rounded-lg bg-surface text-default ${errors.qtd_contas ? 'border-danger' : 'border'}`} /></div>
+                <div><label className="block text-sm font-medium text-default mb-1">Valor Apresentado *</label><input type="text" value={formData.valor_apresentado} onChange={(e) => handleValorChange(e.target.value)} placeholder="Ex: 1250.00" className={`w-full px-3 py-2 border rounded-lg bg-surface text-default ${errors.valor_apresentado ? 'border-danger' : 'border'}`} /></div>
               </div>
 
               {/* Datas */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">Data Apresentação *</label><input type="date" value={formData.data_apresentacao} onChange={(e) => handleInputChange('data_apresentacao', e.target.value)} className="w-full px-3 py-2 border rounded-lg" /></div>
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">Prev. Pagamento</label><input type="date" value={formData.data_previsao_pagamento} onChange={(e) => handleInputChange('data_previsao_pagamento', e.target.value)} className="w-full px-3 py-2 border rounded-lg" /></div>
+                <div><label className="block text-sm font-medium text-default mb-1">Data Apresentação *</label><input type="date" value={formData.data_apresentacao} onChange={(e) => handleInputChange('data_apresentacao', e.target.value)} className="w-full px-3 py-2 border rounded-lg bg-surface text-default" /></div>
+                <div><label className="block text-sm font-medium text-default mb-1">Prev. Pagamento</label><input type="date" value={formData.data_previsao_pagamento} onChange={(e) => handleInputChange('data_previsao_pagamento', e.target.value)} className="w-full px-3 py-2 border rounded-lg bg-surface text-default" /></div>
               </div>
 
               {/* Observações */}
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">Observações</label><textarea rows={3} value={formData.observacoes} onChange={(e) => handleInputChange('observacoes', e.target.value)} className="w-full px-3 py-2 border rounded-lg resize-none" /></div>
+              <div><label className="block text-sm font-medium text-default mb-1">Observações</label><textarea rows={3} value={formData.observacoes} onChange={(e) => handleInputChange('observacoes', e.target.value)} className="w-full px-3 py-2 border rounded-lg resize-none bg-surface text-default" /></div>
             </div>
 
             {/* Footer do Formulário */}
-            <div className="p-4 sm:p-6 border-t bg-gray-50 flex flex-col sm:flex-row items-center justify-between gap-3 rounded-b-lg">
-              <div className="text-sm text-gray-500 hidden sm:block">
+            <div className="p-4 sm:p-6 border-t border bg-surface-muted flex flex-col sm:flex-row items-center justify-between gap-3 rounded-b-lg">
+              <div className="text-sm text-muted hidden sm:block">
                 Campos marcados com * são obrigatórios
               </div>
-              <button type="submit" disabled={loading} className="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2 transition">
+              <button type="submit" disabled={loading} className="w-full sm:w-auto px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover disabled:opacity-50 flex items-center justify-center gap-2 transition">
                 {loading ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
