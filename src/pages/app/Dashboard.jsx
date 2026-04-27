@@ -261,6 +261,32 @@ const UltimasConciliacoes = ({ data, onView }) => {
 // COMPONENTE: GlosasRecentes
 // =============================================
 const GlosasRecentes = ({ data, onViewGlosa }) => {
+  // Agrupa glosas por conciliacao_id
+  const glosasPorLote = data.reduce((acc, glosa) => {
+    const loteId = glosa.conciliacao_id
+    if (!acc[loteId]) {
+      acc[loteId] = {
+        conciliacao_id: loteId,
+        unidade: glosa.unidades?.nome || 'N/A',
+        convenio: glosa.convenios?.nome || 'N/A',
+        total_valor: 0,
+        quantidade: 0,
+        glosas: [],
+        status: glosa.status,
+        data_primeira_glosa: glosa.created_at
+      }
+    }
+    acc[loteId].total_valor += (glosa.valor || 0)
+    acc[loteId].quantidade += 1
+    acc[loteId].glosas.push(glosa)
+    return acc
+  }, {})
+
+  // Converte para array e ordena por data da primeira glosa (mais recente primeiro)
+  const lotesComGlosas = Object.values(glosasPorLote).sort((a, b) => 
+    new Date(b.data_primeira_glosa) - new Date(a.data_primeira_glosa)
+  )
+
   const getStatusBadge = (status) => {
     const styles = {
       pendente: 'bg-yellow-100 text-yellow-700',
@@ -284,33 +310,84 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
       </span>
     )
   }
-  
+
+  if (lotesComGlosas.length === 0) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-500">Nenhuma glosa encontrada</p>
+      </div>
+    )
+  }
+
   return (
-    <div className="space-y-3 max-h-[400px] overflow-y-auto">
-      {data.map((glosa) => (
+    <div className="space-y-4 max-h-[500px] overflow-y-auto">
+      {lotesComGlosas.map((lote) => (
         <div 
-          key={glosa.id} 
-          className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 transition cursor-pointer"
-          onClick={() => onViewGlosa && onViewGlosa(glosa)}
+          key={lote.conciliacao_id}
+          className="border rounded-lg overflow-hidden hover:shadow-md transition-all cursor-pointer"
+          onClick={() => onViewGlosa && onViewGlosa({ conciliacao_id: lote.conciliacao_id })}
         >
-          <div className="flex-1">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-medium text-sm">{glosa.unidades?.nome || 'N/A'}</span>
-              <span className="text-xs text-gray-400">•</span>
-              <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
-            </div>
-            <p className="text-xs text-gray-600 mb-1">{glosa.descricao || glosa.motivo}</p>
-            <div className="flex items-center gap-2">
-              {getStatusBadge(glosa.status)}
-              <span className="text-xs text-gray-400">Cód: {glosa.codigo_glosa}</span>
+          {/* Cabeçalho do Lote */}
+          <div className="bg-gradient-to-r from-gray-50 to-gray-100 p-4 border-b">
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-semibold text-gray-900">
+                    {lote.unidade}
+                  </span>
+                  <span className="text-xs text-gray-400">•</span>
+                  <span className="text-sm text-gray-600">
+                    {lote.convenio}
+                  </span>
+                  <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
+                    {lote.quantidade} glosa{lote.quantidade !== 1 ? 's' : ''}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Lote #{lote.conciliacao_id?.slice(-8) || 'N/A'}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-lg font-bold text-red-600">
+                  R$ {lote.total_valor.toLocaleString('pt-BR')}
+                </p>
+                {getStatusBadge(lote.status)}
+              </div>
             </div>
           </div>
-          <div className="text-right">
-            <p className="font-semibold text-red-600">
-              R$ {(glosa.valor || 0).toLocaleString('pt-BR')}
-            </p>
-            {glosa.possui_recurso && (
-              <span className="text-xs text-blue-600">Possui recurso</span>
+
+          {/* Detalhes das Glosas (expansível) */}
+          <div className="bg-white p-3 space-y-2 max-h-[200px] overflow-y-auto">
+            {lote.glosas.slice(0, 3).map((glosa, idx) => (
+              <div key={glosa.id} className="flex items-start justify-between text-sm border-l-2 border-yellow-400 pl-3 py-1 hover:bg-gray-50 rounded-r">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono text-xs text-gray-500">
+                      Cód: {glosa.codigo_glosa}
+                    </span>
+                    <span className="text-xs text-gray-400">•</span>
+                    <span className="text-xs text-gray-600 line-clamp-1">
+                      {glosa.descricao || glosa.motivo || 'Sem descrição'}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right ml-3">
+                  <p className="font-semibold text-red-600 text-sm">
+                    R$ {(glosa.valor || 0).toLocaleString('pt-BR')}
+                  </p>
+                  {glosa.possui_recurso && (
+                    <span className="text-xs text-blue-600">Em recurso</span>
+                  )}
+                </div>
+              </div>
+            ))}
+            
+            {lote.glosas.length > 3 && (
+              <div className="text-center pt-1">
+                <span className="text-xs text-blue-600 hover:text-blue-800">
+                  + {lote.glosas.length - 3} outra{lote.glosas.length - 3 !== 1 ? 's' : ''} glosa(s)
+                </span>
+              </div>
             )}
           </div>
         </div>
@@ -1794,18 +1871,14 @@ export default function Dashboard() {
               Ver todas <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-          {glosasRecentes.length > 0 ? (
-            <GlosasRecentes 
-              data={glosasRecentes.slice(0, 5)} 
-              onViewGlosa={(glosa) => {
-                if (glosa.conciliacao_id) {
-                  navigate(`/conciliacao/glosas/${glosa.conciliacao_id}`)
-                }
-              }}
-            />
-          ) : (
-            <p className="text-gray-500 text-center py-8">Nenhuma glosa encontrada</p>
-          )}
+          <GlosasRecentes 
+            data={glosasRecentes} 
+            onViewGlosa={(item) => {
+              if (item.conciliacao_id) {
+                navigate(`/conciliacao/glosas/${item.conciliacao_id}`)
+              }
+            }}
+          />
         </div>
       </div>
 
