@@ -13,31 +13,31 @@ import {
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTE: QuickStatCard
+// COMPONENTE: QuickStatCard (com modo escuro)
 // =============================================
 const QuickStatCard = ({ title, value, subtitle, icon: Icon, color, onClick }) => {
   const colors = {
-    yellow: 'bg-yellow-50 border-yellow-200 hover:bg-yellow-100',
-    blue: 'bg-blue-50 border-blue-200 hover:bg-blue-100',
-    green: 'bg-green-50 border-green-200 hover:bg-green-100',
-    red: 'bg-red-50 border-red-200 hover:bg-red-100',
-    purple: 'bg-purple-50 border-purple-200 hover:bg-purple-100',
-    orange: 'bg-orange-50 border-orange-200 hover:bg-orange-100',
-    gray: 'bg-gray-50 border-gray-200 hover:bg-gray-100',
-    indigo: 'bg-indigo-50 border-indigo-200 hover:bg-indigo-100',
-    teal: 'bg-teal-50 border-teal-200 hover:bg-teal-100'
+    yellow: 'bg-yellow-50 border-yellow-200 hover:bg-yellow-100 dark:bg-yellow-900/20 dark:border-yellow-800 dark:hover:bg-yellow-900/30',
+    blue: 'bg-blue-50 border-blue-200 hover:bg-blue-100 dark:bg-blue-900/20 dark:border-blue-800 dark:hover:bg-blue-900/30',
+    green: 'bg-green-50 border-green-200 hover:bg-green-100 dark:bg-green-900/20 dark:border-green-800 dark:hover:bg-green-900/30',
+    red: 'bg-red-50 border-red-200 hover:bg-red-100 dark:bg-red-900/20 dark:border-red-800 dark:hover:bg-red-900/30',
+    purple: 'bg-purple-50 border-purple-200 hover:bg-purple-100 dark:bg-purple-900/20 dark:border-purple-800 dark:hover:bg-purple-900/30',
+    orange: 'bg-orange-50 border-orange-200 hover:bg-orange-100 dark:bg-orange-900/20 dark:border-orange-800 dark:hover:bg-orange-900/30',
+    gray: 'bg-gray-50 border-gray-200 hover:bg-gray-100 dark:bg-gray-800 dark:border-gray-700 dark:hover:bg-gray-700',
+    indigo: 'bg-indigo-50 border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-900/20 dark:border-indigo-800 dark:hover:bg-indigo-900/30',
+    teal: 'bg-teal-50 border-teal-200 hover:bg-teal-100 dark:bg-teal-900/20 dark:border-teal-800 dark:hover:bg-teal-900/30'
   }
 
   const iconColors = {
-    yellow: 'text-yellow-600',
-    blue: 'text-blue-600',
-    green: 'text-green-600',
-    red: 'text-red-600',
-    purple: 'text-purple-600',
-    orange: 'text-orange-600',
-    gray: 'text-gray-600',
-    indigo: 'text-indigo-600',
-    teal: 'text-teal-600'
+    yellow: 'text-yellow-600 dark:text-yellow-400',
+    blue: 'text-blue-600 dark:text-blue-400',
+    green: 'text-green-600 dark:text-green-400',
+    red: 'text-red-600 dark:text-red-400',
+    purple: 'text-purple-600 dark:text-purple-400',
+    orange: 'text-orange-600 dark:text-orange-400',
+    gray: 'text-gray-600 dark:text-gray-400',
+    indigo: 'text-indigo-600 dark:text-indigo-400',
+    teal: 'text-teal-600 dark:text-teal-400'
   }
 
   return (
@@ -47,11 +47,11 @@ const QuickStatCard = ({ title, value, subtitle, icon: Icon, color, onClick }) =
     >
       <div className="flex items-start justify-between">
         <div className="flex-1">
-          <p className="text-sm font-medium opacity-75">{title}</p>
-          <p className="text-3xl font-bold mt-2">{value}</p>
-          <p className="text-xs opacity-65 mt-1">{subtitle}</p>
+          <p className="text-sm font-medium opacity-75 dark:text-gray-300">{title}</p>
+          <p className="text-3xl font-bold mt-2 dark:text-white">{value}</p>
+          <p className="text-xs opacity-65 mt-1 dark:text-gray-400">{subtitle}</p>
         </div>
-        <div className={`p-2 rounded-lg ${colors[color]} bg-white/50`}>
+        <div className={`p-2 rounded-lg ${colors[color]} bg-white/50 dark:bg-gray-800/50`}>
           <Icon className={`w-5 h-5 ${iconColors[color]}`} />
         </div>
       </div>
@@ -60,35 +60,35 @@ const QuickStatCard = ({ title, value, subtitle, icon: Icon, color, onClick }) =
 }
 
 // =============================================
-// COMPONENTE: MetricCard
+// COMPONENTE: MetricCard (com modo escuro)
 // =============================================
 const MetricCard = ({ title, value, icon: Icon, color, change, prefix = '' }) => {
   const colors = {
-    blue: 'bg-blue-50 text-blue-600',
-    green: 'bg-green-50 text-green-600',
-    yellow: 'bg-yellow-50 text-yellow-600',
-    red: 'bg-red-50 text-red-600',
-    purple: 'bg-purple-50 text-purple-600',
-    indigo: 'bg-indigo-50 text-indigo-600',
-    orange: 'bg-orange-50 text-orange-600',
-    teal: 'bg-teal-50 text-teal-600'
+    blue: 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400',
+    green: 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400',
+    yellow: 'bg-yellow-50 dark:bg-yellow-900/20 text-yellow-600 dark:text-yellow-400',
+    red: 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400',
+    purple: 'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400',
+    indigo: 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400',
+    orange: 'bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400',
+    teal: 'bg-teal-50 dark:bg-teal-900/20 text-teal-600 dark:text-teal-400'
   }
 
   return (
-    <div className="bg-white rounded-lg shadow p-6 hover:shadow-lg transition">
+    <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 hover:shadow-lg transition">
       <div className="flex items-center justify-between mb-4">
         <div className={`p-3 rounded-lg ${colors[color] || colors.blue}`}>
           <Icon className="w-6 h-6" />
         </div>
         {change !== undefined && (
-          <span className={`text-xs font-medium flex items-center gap-1 ${change > 0 ? 'text-green-600' : 'text-red-600'}`}>
+          <span className={`text-xs font-medium flex items-center gap-1 ${change > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
             {change > 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
             {change > 0 ? '+' : ''}{change}%
           </span>
         )}
       </div>
-      <h3 className="text-sm font-medium text-gray-500">{title}</h3>
-      <p className="text-2xl font-bold text-gray-900 mt-1">
+      <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</h3>
+      <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">
         {prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}
       </p>
     </div>
@@ -96,7 +96,7 @@ const MetricCard = ({ title, value, icon: Icon, color, change, prefix = '' }) =>
 }
 
 // =============================================
-// COMPONENTE: SimpleBarChart
+// COMPONENTE: SimpleBarChart (com modo escuro)
 // =============================================
 const SimpleBarChart = ({ data }) => {
   const maxValue = Math.max(...data.map(d => d.valor || 0), 1)
@@ -106,12 +106,12 @@ const SimpleBarChart = ({ data }) => {
       {data.map((item, index) => (
         <div key={index}>
           <div className="flex justify-between text-sm mb-1">
-            <span className="text-gray-600 truncate max-w-[150px]">{item.nome || item.label}</span>
-            <span className="font-medium text-gray-900">
+            <span className="text-gray-600 dark:text-gray-400 truncate max-w-[150px]">{item.nome || item.label}</span>
+            <span className="font-medium text-gray-900 dark:text-white">
               R$ {(item.valor || 0).toLocaleString('pt-BR')}
             </span>
           </div>
-          <div className="w-full bg-gray-200 rounded-full h-2">
+          <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
             <div 
               className={`h-2 rounded-full ${item.color || 'bg-blue-600'} transition-all duration-500`}
               style={{ width: `${((item.valor || 0) / maxValue) * 100}%` }}
@@ -124,7 +124,7 @@ const SimpleBarChart = ({ data }) => {
 }
 
 // =============================================
-// COMPONENTE: LineChart
+// COMPONENTE: LineChart (com modo escuro)
 // =============================================
 const LineChart = ({ data }) => {
   const maxValue = Math.max(...data.map(d => d.valor || 0), 1)
@@ -180,7 +180,7 @@ const LineChart = ({ data }) => {
           </linearGradient>
         </defs>
       </svg>
-      <div className="flex justify-between mt-2 text-xs text-gray-500">
+      <div className="flex justify-between mt-2 text-xs text-gray-500 dark:text-gray-400">
         {data.map((item, index) => (
           <span key={index}>{item.mes}</span>
         ))}
@@ -190,16 +190,16 @@ const LineChart = ({ data }) => {
 }
 
 // =============================================
-// COMPONENTE: UltimasConciliacoes
+// COMPONENTE: UltimasConciliacoes (com modo escuro)
 // =============================================
 const UltimasConciliacoes = ({ data, onView }) => {
   const getStatusBadge = (status) => {
     const styles = {
-      conciliada: 'bg-green-100 text-green-700',
-      pendente: 'bg-yellow-100 text-yellow-700',
-      processada: 'bg-blue-100 text-blue-700',
-      em_andamento: 'bg-blue-100 text-blue-700',
-      cancelada: 'bg-red-100 text-red-700'
+      conciliada: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+      pendente: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
+      processada: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+      em_andamento: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+      cancelada: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
     }
     
     const labels = {
@@ -211,7 +211,7 @@ const UltimasConciliacoes = ({ data, onView }) => {
     }
     
     return (
-      <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100 text-gray-700'}`}>
+      <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400'}`}>
         {labels[status] || status}
       </span>
     )
@@ -221,20 +221,20 @@ const UltimasConciliacoes = ({ data, onView }) => {
     <div className="overflow-x-auto">
       <table className="w-full">
         <thead>
-          <tr className="border-b">
-            <th className="text-left py-3 px-2 text-xs font-medium text-gray-500">UNIDADE</th>
-            <th className="text-left py-3 px-2 text-xs font-medium text-gray-500">CONVÊNIO</th>
-            <th className="text-right py-3 px-2 text-xs font-medium text-gray-500">VALOR</th>
-            <th className="text-center py-3 px-2 text-xs font-medium text-gray-500">STATUS</th>
-            <th className="text-right py-3 px-2 text-xs font-medium text-gray-500">AÇÕES</th>
-            </tr>
+          <tr className="border-b dark:border-gray-700">
+            <th className="text-left py-3 px-2 text-xs font-medium text-gray-500 dark:text-gray-400">UNIDADE</th>
+            <th className="text-left py-3 px-2 text-xs font-medium text-gray-500 dark:text-gray-400">CONVÊNIO</th>
+            <th className="text-right py-3 px-2 text-xs font-medium text-gray-500 dark:text-gray-400">VALOR</th>
+            <th className="text-center py-3 px-2 text-xs font-medium text-gray-500 dark:text-gray-400">STATUS</th>
+            <th className="text-right py-3 px-2 text-xs font-medium text-gray-500 dark:text-gray-400">AÇÕES</th>
+          </tr>
         </thead>
         <tbody>
           {data.map((item) => (
-            <tr key={item.id} className="border-b hover:bg-gray-50">
-              <td className="py-3 px-2 text-sm">{item.unidades?.nome || 'N/A'}</td>
-              <td className="py-3 px-2 text-sm text-gray-600">{item.convenios?.nome || 'N/A'}</td>
-              <td className="py-3 px-2 text-sm text-right font-medium">
+            <tr key={item.id} className="border-b hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800">
+              <td className="py-3 px-2 text-sm dark:text-gray-300">{item.unidades?.nome || 'N/A'}</td>
+              <td className="py-3 px-2 text-sm text-gray-600 dark:text-gray-400">{item.convenios?.nome || 'N/A'}</td>
+              <td className="py-3 px-2 text-sm text-right font-medium dark:text-white">
                 R$ {(item.valor_cobrado || 0).toLocaleString('pt-BR')}
               </td>
               <td className="py-3 px-2 text-center">
@@ -243,7 +243,7 @@ const UltimasConciliacoes = ({ data, onView }) => {
               <td className="py-3 px-2 text-right">
                 <button 
                   onClick={() => onView && onView(item)}
-                  className="text-blue-600 hover:text-blue-800 p-1 hover:bg-blue-50 rounded transition"
+                  className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 p-1 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded transition"
                   title="Ver detalhes"
                 >
                   <Eye className="w-4 h-4" />
@@ -258,16 +258,16 @@ const UltimasConciliacoes = ({ data, onView }) => {
 }
 
 // =============================================
-// COMPONENTE: GlosasRecentes
+// COMPONENTE: GlosasRecentes (com modo escuro)
 // =============================================
 const GlosasRecentes = ({ data, onViewGlosa }) => {
   const getStatusBadge = (status) => {
     const styles = {
-      pendente: 'bg-yellow-100 text-yellow-700',
-      em_recurso: 'bg-blue-100 text-blue-700',
-      deferida: 'bg-green-100 text-green-700',
-      indeferida: 'bg-red-100 text-red-700',
-      cancelada: 'bg-gray-100 text-gray-700'
+      pendente: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
+      em_recurso: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+      deferida: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+      indeferida: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+      cancelada: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400'
     }
     
     const labels = {
@@ -279,7 +279,7 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
     }
     
     return (
-      <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100'}`}>
+      <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400'}`}>
         {labels[status] || status}
       </span>
     )
@@ -290,27 +290,27 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
       {data.map((glosa) => (
         <div 
           key={glosa.id} 
-          className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 transition cursor-pointer"
+          className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800 transition cursor-pointer"
           onClick={() => onViewGlosa && onViewGlosa(glosa)}
         >
           <div className="flex-1">
             <div className="flex items-center gap-2 mb-1">
-              <span className="font-medium text-sm">{glosa.unidades?.nome || 'N/A'}</span>
-              <span className="text-xs text-gray-400">•</span>
-              <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
+              <span className="font-medium text-sm dark:text-white">{glosa.unidades?.nome || 'N/A'}</span>
+              <span className="text-xs text-gray-400 dark:text-gray-500">•</span>
+              <span className="text-xs text-gray-500 dark:text-gray-400">{glosa.convenios?.nome || 'N/A'}</span>
             </div>
-            <p className="text-xs text-gray-600 mb-1">{glosa.descricao || glosa.motivo}</p>
+            <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">{glosa.descricao || glosa.motivo}</p>
             <div className="flex items-center gap-2">
               {getStatusBadge(glosa.status)}
-              <span className="text-xs text-gray-400">Cód: {glosa.codigo_glosa}</span>
+              <span className="text-xs text-gray-400 dark:text-gray-500">Cód: {glosa.codigo_glosa}</span>
             </div>
           </div>
           <div className="text-right">
-            <p className="font-semibold text-red-600">
+            <p className="font-semibold text-red-600 dark:text-red-400">
               R$ {(glosa.valor || 0).toLocaleString('pt-BR')}
             </p>
             {glosa.possui_recurso && (
-              <span className="text-xs text-blue-600">Possui recurso</span>
+              <span className="text-xs text-blue-600 dark:text-blue-400">Possui recurso</span>
             )}
           </div>
         </div>
@@ -320,7 +320,7 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
 }
 
 // =============================================
-// COMPONENTE: DateFilter
+// COMPONENTE: DateFilter (com modo escuro)
 // =============================================
 const DateFilter = ({ dataInicio, dataFim, setDataInicio, setDataFim, onFilter }) => (
   <div className="flex items-center gap-2">
@@ -328,14 +328,14 @@ const DateFilter = ({ dataInicio, dataFim, setDataInicio, setDataFim, onFilter }
       type="date"
       value={dataInicio}
       onChange={(e) => setDataInicio(e.target.value)}
-      className="px-3 py-2 border rounded-lg text-sm bg-white"
+      className="px-3 py-2 border rounded-lg text-sm bg-white dark:bg-gray-800 dark:border-gray-700 dark:text-white"
     />
-    <span className="text-gray-400">até</span>
+    <span className="text-gray-400 dark:text-gray-500">até</span>
     <input
       type="date"
       value={dataFim}
       onChange={(e) => setDataFim(e.target.value)}
-      className="px-3 py-2 border rounded-lg text-sm bg-white"
+      className="px-3 py-2 border rounded-lg text-sm bg-white dark:bg-gray-800 dark:border-gray-700 dark:text-white"
     />
     <button
       onClick={onFilter}
@@ -348,32 +348,32 @@ const DateFilter = ({ dataInicio, dataFim, setDataInicio, setDataFim, onFilter }
 )
 
 // =============================================
-// COMPONENTE: ModalDetalhes
+// COMPONENTE: ModalDetalhes (com modo escuro)
 // =============================================
 const ModalDetalhes = ({ isOpen, onClose, title, children, onNavigate }) => {
   if (!isOpen) return null
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden mx-4">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold text-gray-900">{title}</h2>
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden mx-4">
+        <div className="flex items-center justify-between p-6 border-b dark:border-gray-700">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white">{title}</h2>
           <div className="flex items-center gap-2">
             {onNavigate && (
               <button
                 onClick={onNavigate}
-                className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                className="p-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition"
                 title="Ver todos"
               >
                 <ExternalLink className="w-5 h-5" />
               </button>
             )}
-            <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg">
-              <X className="w-5 h-5" />
+            <button onClick={onClose} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">
+              <X className="w-5 h-5 text-gray-600 dark:text-gray-400" />
             </button>
           </div>
         </div>
-        <div className="p-6 overflow-y-auto max-h-[calc(90vh-80px)]">
+        <div className="p-6 overflow-y-auto max-h-[calc(90vh-80px)] dark:text-gray-300">
           {children}
         </div>
       </div>
@@ -382,7 +382,7 @@ const ModalDetalhes = ({ isOpen, onClose, title, children, onNavigate }) => {
 }
 
 // =============================================
-// COMPONENTE: ModalDetalhesConciliacao
+// COMPONENTE: ModalDetalhesConciliacao (com modo escuro)
 // =============================================
 const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) => {
   const [detalhesCompletos, setDetalhesCompletos] = useState(null)
@@ -434,11 +434,11 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
 
   const getStatusBadge = (status) => {
     const styles = {
-      conciliada: 'bg-green-100 text-green-700',
-      pendente: 'bg-yellow-100 text-yellow-700',
-      processada: 'bg-blue-100 text-blue-700',
-      em_andamento: 'bg-blue-100 text-blue-700',
-      cancelada: 'bg-red-100 text-red-700'
+      conciliada: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+      pendente: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
+      processada: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+      em_andamento: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+      cancelada: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
     }
     
     const labels = {
@@ -450,7 +450,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
     }
     
     return (
-      <span className={`px-3 py-1 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100 text-gray-700'}`}>
+      <span className={`px-3 py-1 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400'}`}>
         {labels[status] || status}
       </span>
     )
@@ -461,29 +461,29 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden mx-4">
-        <div className="flex items-center justify-between p-6 border-b bg-gradient-to-r from-blue-50 to-indigo-50">
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden mx-4">
+        <div className="flex items-center justify-between p-6 border-b bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-gray-800 dark:to-gray-800 dark:border-gray-700">
           <div>
-            <h2 className="text-xl font-bold text-gray-900">Detalhes da Conciliação</h2>
-            <p className="text-sm text-gray-600 mt-0.5">Lote: {conciliacao.numero_lote || 'N/A'}</p>
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Detalhes da Conciliação</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mt-0.5">Lote: {conciliacao.numero_lote || 'N/A'}</p>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={() => onNavigate && onNavigate(`/conciliacao/resumo/${conciliacao.id}`)}
-              className="p-2 text-blue-600 hover:bg-white/50 rounded-lg transition"
+              className="p-2 text-blue-600 dark:text-blue-400 hover:bg-white/50 dark:hover:bg-gray-700 rounded-lg transition"
               title="Ver resumo completo"
             >
               <PieChart className="w-5 h-5" />
             </button>
             <button
               onClick={() => onNavigate && onNavigate(`/conciliacao/guias/${conciliacao.id}`)}
-              className="p-2 text-blue-600 hover:bg-white/50 rounded-lg transition"
+              className="p-2 text-blue-600 dark:text-blue-400 hover:bg-white/50 dark:hover:bg-gray-700 rounded-lg transition"
               title="Ver guias"
             >
               <List className="w-5 h-5" />
             </button>
-            <button onClick={onClose} className="p-2 hover:bg-white/50 rounded-lg transition">
-              <X className="w-5 h-5 text-gray-600" />
+            <button onClick={onClose} className="p-2 hover:bg-white/50 dark:hover:bg-gray-700 rounded-lg transition">
+              <X className="w-5 h-5 text-gray-600 dark:text-gray-400" />
             </button>
           </div>
         </div>
@@ -496,60 +496,60 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
           ) : (
             <>
               <div className="grid grid-cols-2 gap-4 mb-6">
-                <div className="bg-gray-50 p-4 rounded-lg">
-                  <p className="text-xs text-gray-500 mb-1">Unidade</p>
-                  <p className="font-medium text-gray-900">{conciliacao.unidades?.nome || 'N/A'}</p>
+                <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Unidade</p>
+                  <p className="font-medium text-gray-900 dark:text-white">{conciliacao.unidades?.nome || 'N/A'}</p>
                 </div>
-                <div className="bg-gray-50 p-4 rounded-lg">
-                  <p className="text-xs text-gray-500 mb-1">Convênio</p>
-                  <p className="font-medium text-gray-900">{conciliacao.convenios?.nome || 'N/A'}</p>
+                <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Convênio</p>
+                  <p className="font-medium text-gray-900 dark:text-white">{conciliacao.convenios?.nome || 'N/A'}</p>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-4 mb-6">
-                <div className="bg-gray-50 p-3 rounded-lg">
-                  <p className="text-xs text-gray-500 mb-1">Competência</p>
-                  <p className="font-medium text-gray-900">
+                <div className="bg-gray-50 dark:bg-gray-700 p-3 rounded-lg">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Competência</p>
+                  <p className="font-medium text-gray-900 dark:text-white">
                     {conciliacao.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}
                   </p>
                 </div>
-                <div className="bg-gray-50 p-3 rounded-lg">
-                  <p className="text-xs text-gray-500 mb-1">Processamento</p>
-                  <p className="font-medium text-gray-900">
+                <div className="bg-gray-50 dark:bg-gray-700 p-3 rounded-lg">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Processamento</p>
+                  <p className="font-medium text-gray-900 dark:text-white">
                     {conciliacao.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}
                   </p>
                 </div>
-                <div className="bg-gray-50 p-3 rounded-lg">
-                  <p className="text-xs text-gray-500 mb-1">Previsão Pagamento</p>
-                  <p className="font-medium text-gray-900">
+                <div className="bg-gray-50 dark:bg-gray-700 p-3 rounded-lg">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Previsão Pagamento</p>
+                  <p className="font-medium text-gray-900 dark:text-white">
                     {conciliacao.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}
                   </p>
                 </div>
               </div>
 
-              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-4 mb-6">
+              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-gray-800 dark:to-gray-800 rounded-lg p-4 mb-6">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <p className="text-xs text-gray-600 mb-1">Valor Cobrado</p>
-                    <p className="text-2xl font-bold text-gray-900">
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">Valor Cobrado</p>
+                    <p className="text-2xl font-bold text-gray-900 dark:text-white">
                       R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-600 mb-1">Valor Pago</p>
-                    <p className="text-2xl font-bold text-green-600">
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">Valor Pago</p>
+                    <p className="text-2xl font-bold text-green-600 dark:text-green-400">
                       R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-600 mb-1">Valor Líquido</p>
-                    <p className="text-lg font-bold text-blue-600">
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">Valor Líquido</p>
+                    <p className="text-lg font-bold text-blue-600 dark:text-blue-400">
                       R$ {valorLiquido.toLocaleString('pt-BR')}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-600 mb-1">Saldo Pendente</p>
-                    <p className="text-lg font-bold text-orange-600">
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">Saldo Pendente</p>
+                    <p className="text-lg font-bold text-orange-600 dark:text-orange-400">
                       R$ {saldoPendente.toLocaleString('pt-BR')}
                     </p>
                   </div>
@@ -557,29 +557,29 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
               </div>
 
               <div className="grid grid-cols-2 gap-4 mb-6">
-                <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
-                  <p className="text-xs text-yellow-700 mb-1">Valor em Glosa</p>
-                  <p className="text-xl font-bold text-yellow-800">
+                <div className="bg-yellow-50 dark:bg-yellow-900/20 p-4 rounded-lg border border-yellow-200 dark:border-yellow-800">
+                  <p className="text-xs text-yellow-700 dark:text-yellow-400 mb-1">Valor em Glosa</p>
+                  <p className="text-xl font-bold text-yellow-800 dark:text-yellow-400">
                     R$ {(conciliacao.valor_glosa || 0).toLocaleString('pt-BR')}
                   </p>
                   {detalhesCompletos?.qtd_glosas_pendentes > 0 && (
                     <button 
                       onClick={() => onNavigate && onNavigate(`/conciliacao/glosas/${conciliacao.id}`)}
-                      className="mt-2 text-xs text-yellow-700 hover:text-yellow-900 underline flex items-center gap-1"
+                      className="mt-2 text-xs text-yellow-700 dark:text-yellow-400 hover:text-yellow-900 underline flex items-center gap-1"
                     >
                       {detalhesCompletos.qtd_glosas_pendentes} glosa(s) pendente(s) →
                     </button>
                   )}
                 </div>
-                <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
-                  <p className="text-xs text-purple-700 mb-1">Valor em Recurso</p>
-                  <p className="text-xl font-bold text-purple-800">
+                <div className="bg-purple-50 dark:bg-purple-900/20 p-4 rounded-lg border border-purple-200 dark:border-purple-800">
+                  <p className="text-xs text-purple-700 dark:text-purple-400 mb-1">Valor em Recurso</p>
+                  <p className="text-xl font-bold text-purple-800 dark:text-purple-400">
                     R$ {(conciliacao.valor_recurso || 0).toLocaleString('pt-BR')}
                   </p>
                   {detalhesCompletos?.qtd_recursos_abertos > 0 && (
                     <button 
                       onClick={() => onNavigate && onNavigate(`/conciliacao/recursos/${conciliacao.id}`)}
-                      className="mt-2 text-xs text-purple-700 hover:text-purple-900 underline flex items-center gap-1"
+                      className="mt-2 text-xs text-purple-700 dark:text-purple-400 hover:text-purple-900 underline flex items-center gap-1"
                     >
                       {detalhesCompletos.qtd_recursos_abertos} recurso(s) aberto(s) →
                     </button>
@@ -588,45 +588,45 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
               </div>
 
               {detalhesCompletos && (
-                <div className="bg-gray-50 rounded-lg p-4 mb-6">
-                  <h4 className="font-medium text-sm mb-3">Resumo das Guias</h4>
+                <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 mb-6">
+                  <h4 className="font-medium text-sm mb-3 dark:text-white">Resumo das Guias</h4>
                   <div className="grid grid-cols-3 gap-3 text-center">
                     <div>
-                      <p className="text-xs text-gray-500">Total de Guias</p>
-                      <p className="text-lg font-bold">{detalhesCompletos.qtd_guias}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">Total de Guias</p>
+                      <p className="text-lg font-bold dark:text-white">{detalhesCompletos.qtd_guias}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-gray-500">Valor Pago nas Guias</p>
-                      <p className="text-lg font-bold text-green-600">
+                      <p className="text-xs text-gray-500 dark:text-gray-400">Valor Pago nas Guias</p>
+                      <p className="text-lg font-bold text-green-600 dark:text-green-400">
                         R$ {detalhesCompletos.total_pago_guias.toLocaleString('pt-BR')}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-gray-500">Valor Total Glosas</p>
-                      <p className="text-lg font-bold text-red-600">
+                      <p className="text-xs text-gray-500 dark:text-gray-400">Valor Total Glosas</p>
+                      <p className="text-lg font-bold text-red-600 dark:text-red-400">
                         R$ {detalhesCompletos.total_glosas.toLocaleString('pt-BR')}
                       </p>
                     </div>
                   </div>
                   <button 
                     onClick={() => onNavigate && onNavigate(`/conciliacao/guias/${conciliacao.id}`)}
-                    className="mt-3 w-full text-center text-sm text-blue-600 hover:text-blue-800 flex items-center justify-center gap-1"
+                    className="mt-3 w-full text-center text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 flex items-center justify-center gap-1"
                   >
                     <List className="w-4 h-4" /> Ver todas as guias
                   </button>
                 </div>
               )}
 
-              <div className="border-t pt-4">
+              <div className="border-t dark:border-gray-700 pt-4">
                 <div className="flex items-center justify-between mb-4">
-                  <p className="text-sm font-medium text-gray-700">Status</p>
+                  <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Status</p>
                   {getStatusBadge(conciliacao.status)}
                 </div>
                 
                 {conciliacao.observacoes && (
-                  <div className="bg-gray-50 p-4 rounded-lg">
-                    <p className="text-xs text-gray-500 mb-1">Observações</p>
-                    <p className="text-sm text-gray-700">{conciliacao.observacoes}</p>
+                  <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Observações</p>
+                    <p className="text-sm text-gray-700 dark:text-gray-300">{conciliacao.observacoes}</p>
                   </div>
                 )}
               </div>
@@ -634,7 +634,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
           )}
         </div>
         
-        <div className="p-6 border-t bg-gray-50 flex justify-end gap-3">
+        <div className="p-6 border-t bg-gray-50 dark:bg-gray-900 dark:border-gray-700 flex justify-end gap-3">
           <button
             onClick={() => onNavigate && onNavigate(`/conciliacao/detalhes/${conciliacao.id}`)}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition flex items-center gap-2"
@@ -643,7 +643,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
           </button>
           <button
             onClick={onClose}
-            className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-white transition"
+            className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-white dark:hover:bg-gray-800 transition"
           >
             Fechar
           </button>
@@ -729,7 +729,8 @@ export default function Dashboard() {
           data_competencia,
           status,
           unidades (id, nome),
-          convenios (id, nome)
+          convenios (id, nome),
+          metadata
         `)
         .eq('tenant_id', tenantId)
         .in('status', ['processada', 'conciliada'])
@@ -742,10 +743,11 @@ export default function Dashboard() {
       const { data, error } = await query
       if (error) throw error
       
+      // 🔧 CORREÇÃO: Verifica se a nota fiscal realmente NÃO existe
       const semNota = (data || []).filter(conc => {
-        return !conc.metadata?.nota_fiscal?.numero && 
-               !conc.metadata?.nota_fiscal &&
-               !conc.nota_fiscal
+        const notaFiscal = conc.metadata?.nota_fiscal
+        return !notaFiscal || 
+               (!notaFiscal.numero && !notaFiscal.url_arquivo)
       })
       return semNota
     } catch (error) {
@@ -923,6 +925,7 @@ export default function Dashboard() {
           valor_cobrado,
           data_competencia,
           status,
+          data_pagamento,
           unidades (id, nome),
           convenios (id, nome)
         `)
@@ -1159,305 +1162,301 @@ export default function Dashboard() {
     alert('Relatório exportado com sucesso!')
   }
 
-const handleQuickStatClick = (type) => {
-  switch(type) {
-    case 'glosas':
-      setModalTitle(`Glosas em Aberto (${todasGlosasData.length})`)
-      setModalNavigateTo('/conciliacao')
-      setModalContent(
-        <div className="space-y-3">
-          {todasGlosasData.map((glosa) => (
-            <div 
-              key={glosa.id} 
-              className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
-              onClick={() => {
-                setModalOpen(false)
-                if (glosa.conciliacao_id) {
-                  navigate(`/conciliacao/glosas/${glosa.conciliacao_id}`)
-                }
-              }}
-            >
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="font-medium">{glosa.unidades?.nome || 'N/A'}</span>
-                  <span className="text-xs text-gray-400">•</span>
-                  <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
-                </div>
-                <p className="text-sm text-gray-600">{glosa.descricao || glosa.motivo}</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className="text-xs text-gray-400">Cód: {glosa.codigo_glosa}</span>
-                  {glosa.status === 'em_recurso' && (
-                    <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">Em Recurso</span>
-                  )}
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="font-semibold text-red-600">
-                  R$ {glosa.valor?.toLocaleString('pt-BR')}
-                </p>
-                <p className="text-xs text-gray-400 mt-1">
-                  {new Date(glosa.created_at).toLocaleDateString('pt-BR')}
-                </p>
-              </div>
-            </div>
-          ))}
-          {todasGlosasData.length === 0 && (
-            <p className="text-center text-gray-500 py-8">Nenhuma glosa em aberto</p>
-          )}
-        </div>
-      )
-      break
-      
-    case 'pagamentos':
-      setModalTitle(`Pagamentos Pendentes (${conciliacoesPendentesData.length})`)
-      setModalNavigateTo('/conciliacao')
-      setModalContent(
-        <div className="space-y-3">
-          {conciliacoesPendentesData.map((conc) => {
-            // Calcular dias de atraso ou dias para vencer
-            const dataPrevisao = conc.data_pagamento ? new Date(conc.data_pagamento) : null
-            const hoje = new Date()
-            let statusPagamento = ''
-            let statusColor = ''
-            let diasInfo = ''
-            
-            if (dataPrevisao) {
-              const diffTime = dataPrevisao - hoje
-              const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-              
-              if (diffDays < 0) {
-                statusPagamento = `Atrasado há ${Math.abs(diffDays)} dias`
-                statusColor = 'text-red-600'
-              } else if (diffDays === 0) {
-                statusPagamento = 'Vence hoje!'
-                statusColor = 'text-orange-600 font-bold'
-              } else if (diffDays <= 5) {
-                statusPagamento = `Vence em ${diffDays} dias`
-                statusColor = 'text-orange-500'
-              } else {
-                statusPagamento = `Previsão: ${dataPrevisao.toLocaleDateString('pt-BR')}`
-                statusColor = 'text-gray-500'
-              }
-              diasInfo = `${diffDays > 0 ? `Faltam ${diffDays} dias` : `Atrasado ${Math.abs(diffDays)} dias`}`
-            } else {
-              statusPagamento = 'Sem previsão'
-              statusColor = 'text-gray-400'
-            }
-            
-            return (
+  const handleQuickStatClick = (type) => {
+    switch(type) {
+      case 'glosas':
+        setModalTitle(`Glosas em Aberto (${todasGlosasData.length})`)
+        setModalNavigateTo('/conciliacao')
+        setModalContent(
+          <div className="space-y-3">
+            {todasGlosasData.map((glosa) => (
               <div 
-                key={conc.id} 
-                className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
+                key={glosa.id} 
+                className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800 cursor-pointer"
                 onClick={() => {
                   setModalOpen(false)
-                  navigate(`/conciliacao/detalhes/${conc.id}`)
+                  if (glosa.conciliacao_id) {
+                    navigate(`/conciliacao/glosas/${glosa.conciliacao_id}`)
+                  }
                 }}
               >
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="font-medium">{conc.unidades?.nome || 'N/A'}</span>
-                    <span className="text-xs text-gray-400">•</span>
-                    <span className="text-xs text-gray-500">{conc.convenios?.nome || 'N/A'}</span>
+                    <span className="font-medium dark:text-white">{glosa.unidades?.nome || 'N/A'}</span>
+                    <span className="text-xs text-gray-400 dark:text-gray-500">•</span>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">{glosa.convenios?.nome || 'N/A'}</span>
                   </div>
-                  <p className="text-xs text-gray-500">Lote: {conc.numero_lote || 'Não informado'}</p>
-                  <p className="text-xs text-gray-500">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
-                  {conc.data_pagamento && (
-                    <p className={`text-xs font-medium ${statusColor} mt-1 flex items-center gap-1`}>
-                      <Calendar className="w-3 h-3" />
-                      {statusPagamento}
-                    </p>
-                  )}
+                  <p className="text-sm text-gray-600 dark:text-gray-400">{glosa.descricao || glosa.motivo}</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-xs text-gray-400 dark:text-gray-500">Cód: {glosa.codigo_glosa}</span>
+                    {glosa.status === 'em_recurso' && (
+                      <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 px-1.5 py-0.5 rounded">Em Recurso</span>
+                    )}
+                  </div>
                 </div>
                 <div className="text-right">
-                  <p className="font-semibold text-orange-600">
-                    R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}
+                  <p className="font-semibold text-red-600 dark:text-red-400">
+                    R$ {glosa.valor?.toLocaleString('pt-BR')}
                   </p>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${
-                    conc.status === 'pendente' ? 'bg-yellow-100 text-yellow-700' : 'bg-blue-100 text-blue-700'
-                  }`}>
-                    {conc.status === 'pendente' ? 'Aguardando' : 'Em processamento'}
-                  </span>
-                  {conc.data_pagamento && (
-                    <p className="text-xs text-gray-400 mt-1">
-                      Prev: {new Date(conc.data_pagamento).toLocaleDateString('pt-BR')}
-                    </p>
-                  )}
+                  <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                    {new Date(glosa.created_at).toLocaleDateString('pt-BR')}
+                  </p>
                 </div>
               </div>
-            )
-          })}
-          {conciliacoesPendentesData.length === 0 && (
-            <p className="text-center text-gray-500 py-8">Nenhum pagamento pendente</p>
-          )}
-        </div>
-      )
-      break
-      
-    case 'recursos':
-      setModalTitle(`Recursos em Aberto (${recursosData.length})`)
-      setModalNavigateTo('/conciliacao')
-      setModalContent(
-        <div className="space-y-3">
-          {recursosData.map((recurso) => {
-            // Calcular dias desde abertura
-            const dataAbertura = recurso.created_at ? new Date(recurso.created_at) : null
-            let diasAberto = ''
-            if (dataAbertura) {
-              const diffTime = new Date() - dataAbertura
-              const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-              diasAberto = `Aberto há ${diffDays} dias`
-            }
-            
-            return (
-              <div 
-                key={recurso.id} 
-                className="p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
-                onClick={() => {
-                  setModalOpen(false)
-                  if (recurso.conciliacao_id) {
-                    navigate(`/conciliacao/recursos/${recurso.conciliacao_id}`)
-                  }
-                }}
-              >
-                <div className="flex items-start justify-between mb-2">
+            ))}
+            {todasGlosasData.length === 0 && (
+              <p className="text-center text-gray-500 dark:text-gray-400 py-8">Nenhuma glosa em aberto</p>
+            )}
+          </div>
+        )
+        break
+        
+      case 'pagamentos':
+        setModalTitle(`Pagamentos Pendentes (${conciliacoesPendentesData.length})`)
+        setModalNavigateTo('/conciliacao')
+        setModalContent(
+          <div className="space-y-3">
+            {conciliacoesPendentesData.map((conc) => {
+              const dataPrevisao = conc.data_pagamento ? new Date(conc.data_pagamento) : null
+              const hoje = new Date()
+              let statusPagamento = ''
+              let statusColor = ''
+              let diasInfo = ''
+              
+              if (dataPrevisao) {
+                const diffTime = dataPrevisao - hoje
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+                
+                if (diffDays < 0) {
+                  statusPagamento = `Atrasado há ${Math.abs(diffDays)} dias`
+                  statusColor = 'text-red-600 dark:text-red-400'
+                } else if (diffDays === 0) {
+                  statusPagamento = 'Vence hoje!'
+                  statusColor = 'text-orange-600 dark:text-orange-400 font-bold'
+                } else if (diffDays <= 5) {
+                  statusPagamento = `Vence em ${diffDays} dias`
+                  statusColor = 'text-orange-500 dark:text-orange-400'
+                } else {
+                  statusPagamento = `Previsão: ${dataPrevisao.toLocaleDateString('pt-BR')}`
+                  statusColor = 'text-gray-500 dark:text-gray-400'
+                }
+                diasInfo = `${diffDays > 0 ? `Faltam ${diffDays} dias` : `Atrasado ${Math.abs(diffDays)} dias`}`
+              } else {
+                statusPagamento = 'Sem previsão'
+                statusColor = 'text-gray-400 dark:text-gray-500'
+              }
+              
+              return (
+                <div 
+                  key={conc.id} 
+                  className="flex items-start justify-between p-3 border rounded-lg hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800 cursor-pointer"
+                  onClick={() => {
+                    setModalOpen(false)
+                    navigate(`/conciliacao/detalhes/${conc.id}`)
+                  }}
+                >
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-medium dark:text-white">{conc.unidades?.nome || 'N/A'}</span>
+                      <span className="text-xs text-gray-400 dark:text-gray-500">•</span>
+                      <span className="text-xs text-gray-500 dark:text-gray-400">{conc.convenios?.nome || 'N/A'}</span>
+                    </div>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">Lote: {conc.numero_lote || 'Não informado'}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">Data: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
+                    {conc.data_pagamento && (
+                      <p className={`text-xs font-medium ${statusColor} mt-1 flex items-center gap-1`}>
+                        <Calendar className="w-3 h-3" />
+                        {statusPagamento}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <p className="font-semibold text-orange-600 dark:text-orange-400">
+                      R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}
+                    </p>
+                    <span className={`text-xs px-2 py-0.5 rounded-full dark:text-gray-300 ${
+                      conc.status === 'pendente' ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                    }`}>
+                      {conc.status === 'pendente' ? 'Aguardando' : 'Em processamento'}
+                    </span>
+                    {conc.data_pagamento && (
+                      <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                        Prev: {new Date(conc.data_pagamento).toLocaleDateString('pt-BR')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+            {conciliacoesPendentesData.length === 0 && (
+              <p className="text-center text-gray-500 dark:text-gray-400 py-8">Nenhum pagamento pendente</p>
+            )}
+          </div>
+        )
+        break
+        
+      case 'recursos':
+        setModalTitle(`Recursos em Aberto (${recursosData.length})`)
+        setModalNavigateTo('/conciliacao')
+        setModalContent(
+          <div className="space-y-3">
+            {recursosData.map((recurso) => {
+              const dataAbertura = recurso.created_at ? new Date(recurso.created_at) : null
+              let diasAberto = ''
+              if (dataAbertura) {
+                const diffTime = new Date() - dataAbertura
+                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+                diasAberto = `Aberto há ${diffDays} dias`
+              }
+              
+              return (
+                <div 
+                  key={recurso.id} 
+                  className="p-3 border rounded-lg hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800 cursor-pointer"
+                  onClick={() => {
+                    setModalOpen(false)
+                    if (recurso.conciliacao_id) {
+                      navigate(`/conciliacao/recursos/${recurso.conciliacao_id}`)
+                    }
+                  }}
+                >
+                  <div className="flex items-start justify-between mb-2">
+                    <div>
+                      <p className="font-medium dark:text-white">{recurso.unidades?.nome || 'N/A'}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
+                      {diasAberto && <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">📅 {diasAberto}</p>}
+                    </div>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${
+                      recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                    }`}>
+                      {recurso.status === 'aberto' ? 'Aberto' : 'Em Análise'}
+                    </span>
+                  </div>
+                  <div className="bg-gray-50 dark:bg-gray-800 p-2 rounded text-sm mb-2">
+                    <p className="text-gray-600 dark:text-gray-400 line-clamp-2">{recurso.justificativa || 'Sem justificativa'}</p>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-600 dark:text-gray-400">
+                      Glosa original: R$ {recurso.glosas?.valor?.toLocaleString('pt-BR') || '0'}
+                    </span>
+                    <p className="font-semibold text-green-600 dark:text-green-400">
+                      Solicitação: R$ {recurso.valor_solicitado?.toLocaleString('pt-BR') || '0'}
+                    </p>
+                  </div>
+                </div>
+              )
+            })}
+            {recursosData.length === 0 && (
+              <p className="text-center text-gray-500 dark:text-gray-400 py-8">Nenhum recurso em aberto</p>
+            )}
+          </div>
+        )
+        break
+        
+      case 'notas':
+        setModalTitle(`Notas Fiscais Pendentes (${conciliacoesSemNotaData.length})`)
+        setModalNavigateTo('/conciliacao')
+        setModalContent(
+          <div className="space-y-3">
+            {conciliacoesSemNotaData.map((conc) => {
+              const dataProcessamento = conc.data_processamento ? new Date(conc.data_processamento) : null
+              let diasProcessado = ''
+              if (dataProcessamento) {
+                const diffTime = new Date() - dataProcessamento
+                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+                diasProcessado = `Processado há ${diffDays} dias`
+              }
+              
+              return (
+                <div key={conc.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800">
                   <div>
-                    <p className="font-medium">{recurso.unidades?.nome || 'N/A'}</p>
-                    <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
-                    {diasAberto && <p className="text-xs text-gray-400 mt-1">📅 {diasAberto}</p>}
+                    <p className="font-medium dark:text-white">{conc.unidades?.nome || 'N/A'}</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{conc.convenios?.nome || 'N/A'}</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">Lote: {conc.numero_lote || 'N/A'}</p>
+                    {diasProcessado && <p className="text-xs text-orange-500 dark:text-orange-400 mt-1">⚠️ {diasProcessado}</p>}
                   </div>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${
-                    recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 'bg-blue-100 text-blue-700'
-                  }`}>
-                    {recurso.status === 'aberto' ? 'Aberto' : 'Em Análise'}
-                  </span>
+                  <div className="text-right">
+                    <p className="font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                      R$ {conc.valor_cobrado?.toLocaleString('pt-BR') || '0'}
+                    </p>
+                    <button 
+                      onClick={() => {
+                        setModalOpen(false)
+                        navigate(`/conciliacao/upload-nota-fiscal/${conc.id}`)
+                      }}
+                      className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700"
+                    >
+                      Adicionar Nota Fiscal
+                    </button>
+                  </div>
                 </div>
-                <div className="bg-gray-50 p-2 rounded text-sm mb-2">
-                  <p className="text-gray-600 line-clamp-2">{recurso.justificativa || 'Sem justificativa'}</p>
+              )
+            })}
+            {conciliacoesSemNotaData.length === 0 && (
+              <p className="text-center text-gray-500 dark:text-gray-400 py-8">Nenhuma nota fiscal pendente</p>
+            )}
+          </div>
+        )
+        break
+        
+      case 'protocolos':
+        setModalTitle(`Registros sem Protocolo (${conciliacoesSemProtocoloData.length})`)
+        setModalNavigateTo('/conciliacao')
+        setModalContent(
+          <div className="space-y-3">
+            {conciliacoesSemProtocoloData.map((conc) => {
+              const dataCriacao = conc.created_at ? new Date(conc.created_at) : null
+              let diasCriado = ''
+              if (dataCriacao) {
+                const diffTime = new Date() - dataCriacao
+                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+                diasCriado = `Criado há ${diffDays} dias`
+              }
+              
+              return (
+                <div key={conc.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800">
+                  <div>
+                    <p className="font-medium dark:text-white">{conc.unidades?.nome || 'N/A'}</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{conc.convenios?.nome || 'N/A'}</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">Lote: {conc.numero_lote || 'N/A'}</p>
+                    {diasCriado && <p className="text-xs text-orange-500 dark:text-orange-400 mt-1">⚠️ {diasCriado}</p>}
+                  </div>
+                  <div className="text-right">
+                    <p className="font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                      R$ {conc.valor_cobrado?.toLocaleString('pt-BR') || '0'}
+                    </p>
+                    <button 
+                      onClick={() => {
+                        setModalOpen(false)
+                        navigate(`/conciliacao/upload-protocolo/${conc.id}`)
+                      }}
+                      className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700"
+                    >
+                      Adicionar Protocolo
+                    </button>
+                  </div>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-gray-600">
-                    Glosa original: R$ {recurso.glosas?.valor?.toLocaleString('pt-BR') || '0'}
-                  </span>
-                  <p className="font-semibold text-green-600">
-                    Solicitação: R$ {recurso.valor_solicitado?.toLocaleString('pt-BR') || '0'}
-                  </p>
-                </div>
-              </div>
-            )
-          })}
-          {recursosData.length === 0 && (
-            <p className="text-center text-gray-500 py-8">Nenhum recurso em aberto</p>
-          )}
-        </div>
-      )
-      break
-      
-    case 'notas':
-      setModalTitle(`Notas Fiscais Pendentes (${conciliacoesSemNotaData.length})`)
-      setModalNavigateTo('/conciliacao')
-      setModalContent(
-        <div className="space-y-3">
-          {conciliacoesSemNotaData.map((conc) => {
-            // Calcular dias desde processamento
-            const dataProcessamento = conc.data_processamento ? new Date(conc.data_processamento) : null
-            let diasProcessado = ''
-            if (dataProcessamento) {
-              const diffTime = new Date() - dataProcessamento
-              const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-              diasProcessado = `Processado há ${diffDays} dias`
-            }
-            
-            return (
-              <div key={conc.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50">
-                <div>
-                  <p className="font-medium">{conc.unidades?.nome || 'N/A'}</p>
-                  <p className="text-sm text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
-                  <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
-                  <p className="text-xs text-gray-400">Lote: {conc.numero_lote || 'N/A'}</p>
-                  {diasProcessado && <p className="text-xs text-orange-500 mt-1">⚠️ {diasProcessado}</p>}
-                </div>
-                <div className="text-right">
-                  <p className="font-semibold text-gray-700 mb-2">
-                    R$ {conc.valor_cobrado?.toLocaleString('pt-BR') || '0'}
-                  </p>
-                  <button 
-                    onClick={() => {
-                      setModalOpen(false)
-                      navigate(`/conciliacao/upload-nota-fiscal/${conc.id}`)
-                    }}
-                    className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700"
-                  >
-                    Adicionar Nota Fiscal
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-          {conciliacoesSemNotaData.length === 0 && (
-            <p className="text-center text-gray-500 py-8">Nenhuma nota fiscal pendente</p>
-          )}
-        </div>
-      )
-      break
-      
-    case 'protocolos':
-      setModalTitle(`Registros sem Protocolo (${conciliacoesSemProtocoloData.length})`)
-      setModalNavigateTo('/conciliacao')
-      setModalContent(
-        <div className="space-y-3">
-          {conciliacoesSemProtocoloData.map((conc) => {
-            // Calcular dias desde criação
-            const dataCriacao = conc.created_at ? new Date(conc.created_at) : null
-            let diasCriado = ''
-            if (dataCriacao) {
-              const diffTime = new Date() - dataCriacao
-              const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-              diasCriado = `Criado há ${diffDays} dias`
-            }
-            
-            return (
-              <div key={conc.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50">
-                <div>
-                  <p className="font-medium">{conc.unidades?.nome || 'N/A'}</p>
-                  <p className="text-sm text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
-                  <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
-                  <p className="text-xs text-gray-400">Lote: {conc.numero_lote || 'N/A'}</p>
-                  {diasCriado && <p className="text-xs text-orange-500 mt-1">⚠️ {diasCriado}</p>}
-                </div>
-                <div className="text-right">
-                  <p className="font-semibold text-gray-700 mb-2">
-                    R$ {conc.valor_cobrado?.toLocaleString('pt-BR') || '0'}
-                  </p>
-                  <button 
-                    onClick={() => {
-                      setModalOpen(false)
-                      navigate(`/conciliacao/upload-protocolo/${conc.id}`)
-                    }}
-                    className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700"
-                  >
-                    Adicionar Protocolo
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-          {conciliacoesSemProtocoloData.length === 0 && (
-            <p className="text-center text-gray-500 py-8">Nenhum registro sem protocolo</p>
-          )}
-        </div>
-      )
-      break
+              )
+            })}
+            {conciliacoesSemProtocoloData.length === 0 && (
+              <p className="text-center text-gray-500 dark:text-gray-400 py-8">Nenhum registro sem protocolo</p>
+            )}
+          </div>
+        )
+        break
+    }
+    
+    setModalOpen(true)
   }
-  
-  setModalOpen(true)
-}
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-gray-50">
+      <div className="flex items-center justify-center h-screen bg-gray-50 dark:bg-gray-900">
         <div className="text-center">
           <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Carregando dashboard...</p>
+          <p className="mt-4 text-gray-600 dark:text-gray-400">Carregando dashboard...</p>
         </div>
       </div>
     )
@@ -1466,15 +1465,15 @@ const handleQuickStatClick = (type) => {
   const saldoReceber = (stats.total_cobrado || 0) - (stats.total_conciliado || 0)
 
   return (
-    <div className="p-6 lg:p-8 bg-gray-50 min-h-screen">
+    <div className="p-6 lg:p-8 bg-gray-50 dark:bg-gray-900 min-h-screen">
       {/* Header */}
       <div className="mb-6">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
-            <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">
+            <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white">
               Dashboard Financeiro
             </h1>
-            <p className="text-gray-600 mt-1">
+            <p className="text-gray-600 dark:text-gray-400 mt-1">
               {tenantAtual?.nome || 'Grupo Hospitalar'} • 
               {unidadeAtual ? unidadeAtual.nome : `${unidades.length} unidade${unidades.length !== 1 ? 's' : ''}`} • 
               <span className="inline-flex items-center ml-2">
@@ -1488,7 +1487,7 @@ const handleQuickStatClick = (type) => {
             <select 
               value={periodo}
               onChange={(e) => setPeriodo(e.target.value)}
-              className="px-3 py-2 border rounded-lg text-sm bg-white"
+              className="px-3 py-2 border rounded-lg text-sm bg-white dark:bg-gray-800 dark:border-gray-700 dark:text-white"
             >
               <option value="mes">Este mês</option>
               <option value="trimestre">Este trimestre</option>
@@ -1498,7 +1497,7 @@ const handleQuickStatClick = (type) => {
             
             <button 
               onClick={handleRefresh}
-              className="p-2 border rounded-lg hover:bg-gray-100 transition"
+              className="p-2 border rounded-lg hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800 dark:text-white transition"
               title="Atualizar dados"
             >
               <RefreshCw className="w-4 h-4" />
@@ -1687,12 +1686,12 @@ const handleQuickStatClick = (type) => {
 
       {/* Gráficos */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        <div className="bg-white rounded-lg shadow p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold">Faturamento por Convênio</h3>
+            <h3 className="text-lg font-semibold dark:text-white">Faturamento por Convênio</h3>
             <button 
               onClick={() => navigate('/relatorios/convenios')}
-              className="text-blue-600 hover:text-blue-700"
+              className="text-blue-600 hover:text-blue-700 dark:text-blue-400"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -1700,16 +1699,16 @@ const handleQuickStatClick = (type) => {
           {faturamentoConvenio.length > 0 ? (
             <SimpleBarChart data={faturamentoConvenio.slice(0, 5)} />
           ) : (
-            <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+            <p className="text-gray-500 dark:text-gray-400 text-center py-8">Nenhum dado disponível</p>
           )}
         </div>
 
-        <div className="bg-white rounded-lg shadow p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold">Faturamento por Unidade</h3>
+            <h3 className="text-lg font-semibold dark:text-white">Faturamento por Unidade</h3>
             <button 
               onClick={() => navigate('/unidades')}
-              className="text-blue-600 hover:text-blue-700"
+              className="text-blue-600 hover:text-blue-700 dark:text-blue-400"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -1717,15 +1716,15 @@ const handleQuickStatClick = (type) => {
           {faturamentoUnidade.length > 0 ? (
             <SimpleBarChart data={faturamentoUnidade} />
           ) : (
-            <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+            <p className="text-gray-500 dark:text-gray-400 text-center py-8">Nenhum dado disponível</p>
           )}
         </div>
       </div>
 
       {/* Evolução Mensal */}
-      <div className="bg-white rounded-lg shadow p-6 mb-6">
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 mb-6">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold">Evolução do Faturamento</h3>
+          <h3 className="text-lg font-semibold dark:text-white">Evolução do Faturamento</h3>
           <DateFilter 
             dataInicio={dataInicio}
             dataFim={dataFim}
@@ -1737,18 +1736,18 @@ const handleQuickStatClick = (type) => {
         {evolucaoMensal.length > 0 ? (
           <LineChart data={evolucaoMensal} />
         ) : (
-          <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+          <p className="text-gray-500 dark:text-gray-400 text-center py-8">Nenhum dado disponível</p>
         )}
       </div>
 
       {/* Tabelas: Conciliações e Glosas */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-lg shadow p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold">Últimas Conciliações</h3>
+            <h3 className="text-lg font-semibold dark:text-white">Últimas Conciliações</h3>
             <button 
               onClick={() => navigate('/conciliacao')}
-              className="text-sm text-blue-600 hover:underline flex items-center gap-1"
+              className="text-sm text-blue-600 hover:underline dark:text-blue-400 flex items-center gap-1"
             >
               Ver todas <ChevronRight className="w-4 h-4" />
             </button>
@@ -1759,16 +1758,16 @@ const handleQuickStatClick = (type) => {
               onView={handleViewConciliacao}
             />
           ) : (
-            <p className="text-gray-500 text-center py-8">Nenhuma conciliação encontrada</p>
+            <p className="text-gray-500 dark:text-gray-400 text-center py-8">Nenhuma conciliação encontrada</p>
           )}
         </div>
         
-        <div className="bg-white rounded-lg shadow p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold">Glosas Recentes</h3>
+            <h3 className="text-lg font-semibold dark:text-white">Glosas Recentes</h3>
             <button 
               onClick={() => handleQuickStatClick('glosas')}
-              className="text-sm text-blue-600 hover:underline flex items-center gap-1"
+              className="text-sm text-blue-600 hover:underline dark:text-blue-400 flex items-center gap-1"
             >
               Ver todas <ChevronRight className="w-4 h-4" />
             </button>
@@ -1783,7 +1782,7 @@ const handleQuickStatClick = (type) => {
               }}
             />
           ) : (
-            <p className="text-gray-500 text-center py-8">Nenhuma glosa encontrada</p>
+            <p className="text-gray-500 dark:text-gray-400 text-center py-8">Nenhuma glosa encontrada</p>
           )}
         </div>
       </div>
