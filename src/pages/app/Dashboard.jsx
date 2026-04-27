@@ -442,7 +442,11 @@ export default function Dashboard() {
 
   const handleSelectRow = (id) => {
     const newSet = new Set(selectedRows)
-    if (newSet.has(id)) newSet.delete(id) else newSet.add(id)
+    if (newSet.has(id)) {
+      newSet.delete(id)
+    } else {
+      newSet.add(id)
+    }
     setSelectedRows(newSet)
   }
 
