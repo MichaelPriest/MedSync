@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import { 
+import {  
   FileText, Search, Filter, ChevronDown, ChevronRight, ChevronUp,
   Eye, Edit, Trash2, Download, CheckCircle, Clock,
   AlertCircle, DollarSign, Calendar, X,
@@ -12,7 +12,8 @@ import {
   Plus, FileWarning, Check, Receipt, Hash, List, PieChart,
   FileCode, Upload, RefreshCw as RecursosIcon, HelpCircle,
   TrendingUp, TrendingDown, Grid, LayoutGrid, AlertTriangle,
-  Info, Bell, Columns, Layout, Archive, Loader
+  Info, Bell, Columns, Layout, Archive, Loader,
+  Palette, Lightbulb  // ← Adicione estes
 } from 'lucide-react'
 
 // =============================================
@@ -833,41 +834,136 @@ const AlertsPanel = ({ conciliacoes, onClose }) => {
 }
 
 // =============================================
-// MODAL DE AJUDA (ATUALIZADO)
+// MODAL DE AJUDA (COMPLETO COM TODOS OS BOTÕES)
 // =============================================
 const AjudaModal = ({ isOpen, onClose }) => {
   if (!isOpen) return null
   
   const botoesInfo = [
-    { icone: <Eye className="w-5 h-5" />, nome: "Visualizar", descricao: "Exibe todos os detalhes da conciliação" },
-    { icone: <DollarSign className="w-5 h-5" />, nome: "Registrar Recebimento", descricao: "Registra o valor pago pela operadora" },
-    { icone: <FileText className="w-5 h-5" />, nome: "Adicionar Glosa", descricao: "Registra valores glosados" },
-    { icone: <RecursosIcon className="w-5 h-5" />, nome: "Registrar Recurso", descricao: "Cria recurso contestando glosa" },
-    { icone: <CheckCircle className="w-5 h-5" />, nome: "Finalizar", descricao: "Finaliza a conciliação" },
+    // Botões de Visualização
+    { icone: <Eye className="w-5 h-5" />, nome: "Visualizar Detalhes", descricao: "Exibe todos os detalhes completos da conciliação em uma página dedicada", cor: "text-primary", bg: "bg-primary-soft" },
+    { icone: <Info className="w-5 h-5" />, nome: "Visualização Rápida", descricao: "Abre um modal sobreposto com as principais informações da conciliação, sem sair da página", cor: "text-info", bg: "bg-info-soft" },
+    { icone: <List className="w-5 h-5" />, nome: "Listar Conciliações", descricao: "Lista todas as conciliações associadas a este lote", cor: "text-primary", bg: "bg-primary-soft" },
+    { icone: <PieChart className="w-5 h-5" />, nome: "Resumo Estatístico", descricao: "Exibe gráficos e estatísticas detalhadas da conciliação", cor: "text-purple-600", bg: "bg-purple-100" },
+    
+    // Botões de Financeiro
+    { icone: <DollarSign className="w-5 h-5" />, nome: "Registrar Recebimento", descricao: "Registra o valor pago pela operadora referente a esta conciliação", cor: "text-success", bg: "bg-success-soft" },
+    { icone: <FileText className="w-5 h-5" />, nome: "Gerenciar Glosas", descricao: "Visualiza, adiciona e gerencia todas as glosas da conciliação", cor: "text-warning", bg: "bg-warning-soft" },
+    { icone: <RecursosIcon className="w-5 h-5" />, nome: "Gerenciar Recursos", descricao: "Cria e acompanha recursos contestando glosas aplicadas", cor: "text-orange-600", bg: "bg-orange-100" },
+    { icone: <CheckCircle className="w-5 h-5" />, nome: "Recebimento de Recurso", descricao: "Registra o valor recebido referente a recursos deferidos", cor: "text-success", bg: "bg-success-soft" },
+    
+    // Botões de Documentos
+    { icone: <Receipt className="w-5 h-5" />, nome: "Nota Fiscal", descricao: "Adiciona ou visualiza a nota fiscal eletrônica da conciliação", cor: "text-primary", bg: "bg-primary-soft" },
+    { icone: <Hash className="w-5 h-5" />, nome: "Protocolo", descricao: "Adiciona ou visualiza o número de protocolo da conciliação", cor: "text-purple-600", bg: "bg-purple-100" },
+    { icone: <FileCode className="w-5 h-5" />, nome: "Upload XML", descricao: "Faz upload do arquivo XML TISS da conciliação", cor: "text-indigo-600", bg: "bg-indigo-100" },
+    
+    // Botões de Ações
+    { icone: <CheckCircle className="w-5 h-5" />, nome: "Finalizar Conciliação", descricao: "Finaliza a conciliação após todas as pendências resolvidas", cor: "text-success", bg: "bg-success-soft" },
+    { icone: <Edit className="w-5 h-5" />, nome: "Editar", descricao: "Edita as informações da conciliação (admin/financeiro)", cor: "text-warning", bg: "bg-warning-soft" },
+    { icone: <Trash2 className="w-5 h-5" />, nome: "Excluir", descricao: "Exclui permanentemente a conciliação (admin/financeiro)", cor: "text-danger", bg: "bg-danger-soft" },
+  ]
+  
+  const legendasCores = [
+    { cor: "bg-primary-soft text-primary", nome: "Visualização", descricao: "Botões para visualizar informações" },
+    { cor: "bg-success-soft text-success", nome: "Financeiro", descricao: "Botões relacionados a valores e recebimentos" },
+    { cor: "bg-warning-soft text-warning", nome: "Glosas/Recursos", descricao: "Botões para gerenciar glosas e recursos" },
+    { cor: "bg-danger-soft text-danger", nome: "Ações Críticas", descricao: "Botões que exigem atenção (excluir)" },
   ]
   
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 animate-fadeIn">
-      <div className="bg-surface rounded-xl shadow-lg max-w-4xl w-full max-h-[85vh] overflow-hidden mx-4">
+      <div className="bg-surface rounded-xl shadow-lg max-w-5xl w-full max-h-[90vh] overflow-hidden mx-4">
+        {/* Header */}
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-primary to-primary-hover">
-          <h3 className="text-xl font-bold text-white">📖 Guia dos Botões</h3>
-          <button onClick={onClose} className="text-white hover:text-white/80"><X className="w-5 h-5" /></button>
+          <div>
+            <h3 className="text-xl font-bold text-white flex items-center gap-2">
+              <HelpCircle className="w-6 h-6" />
+              Guia de Botões - Conciliações
+            </h3>
+            <p className="text-white/80 text-sm mt-1">Clique nos botões para executar ações específicas</p>
+          </div>
+          <button onClick={onClose} className="text-white hover:text-white/80 transition-colors p-1">
+            <X className="w-5 h-5" />
+          </button>
         </div>
-        <div className="p-6 overflow-y-auto max-h-[calc(85vh-70px)]">
+        
+        {/* Conteúdo com scroll */}
+        <div className="p-6 overflow-y-auto max-h-[calc(90vh-120px)]">
+          {/* Legenda de Cores */}
+          <div className="mb-6 p-4 bg-surface-soft rounded-lg">
+            <h4 className="font-semibold text-strong mb-3 flex items-center gap-2">
+              <Palette className="w-4 h-4" />
+              Legenda de Cores
+            </h4>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {legendasCores.map((legenda, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <div className={`w-8 h-8 rounded-lg ${legenda.cor} flex items-center justify-center`}>
+                    <div className="w-3 h-3 rounded-full bg-current"></div>
+                  </div>
+                  <div>
+                    <p className="text-xs font-medium text-strong">{legenda.nome}</p>
+                    <p className="text-xs text-muted">{legenda.descricao}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          
+          {/* Grid de Botões */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {botoesInfo.map((botao, idx) => (
-              <div key={idx} className="border rounded-lg p-4 bg-surface">
+              <div key={idx} className="border rounded-lg p-4 bg-surface hover:shadow-md transition-all group">
                 <div className="flex items-center gap-3 mb-2">
-                  <div className="p-2 rounded-lg bg-surface-soft text-primary">{botao.icone}</div>
+                  <div className={`p-2 rounded-lg ${botao.bg} ${botao.cor} group-hover:scale-110 transition-transform`}>
+                    {botao.icone}
+                  </div>
                   <h4 className="font-semibold text-strong">{botao.nome}</h4>
                 </div>
-                <p className="text-sm text-muted">{botao.descricao}</p>
+                <p className="text-sm text-muted pl-11">{botao.descricao}</p>
               </div>
             ))}
           </div>
+          
+          {/* Dicas adicionais */}
+          <div className="mt-6 p-4 bg-primary-soft rounded-lg border border-primary/20">
+            <h4 className="font-semibold text-strong mb-2 flex items-center gap-2">
+              <Lightbulb className="w-4 h-4 text-primary" />
+              Dicas Importantes
+            </h4>
+            <ul className="space-y-1 text-sm text-muted">
+              <li className="flex items-start gap-2">
+                <span className="text-primary mt-1">•</span>
+                <span>O fluxo recomendado é: <strong>Recebimento → Glosas → Recursos → Finalização</strong></span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-warning mt-1">•</span>
+                <span>Botões desabilitados (opacos) indicam ações que dependem de etapas anteriores</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-success mt-1">•</span>
+                <span>Botões verdes indicam ações de confirmação ou finalização</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-danger mt-1">•</span>
+                <span>Botões vermelhos são ações irreversíveis (exclusão)</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-primary mt-1">•</span>
+                <span>Use a <strong>Visualização Rápida</strong> para ver informações sem sair da lista</span>
+              </li>
+            </ul>
+          </div>
         </div>
-        <div className="p-4 border-t bg-surface-muted flex justify-end">
-          <button onClick={onClose} className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover">Entendi</button>
+        
+        {/* Footer */}
+        <div className="p-4 border-t bg-surface-muted flex justify-between items-center">
+          <p className="text-xs text-muted">
+            Versão 2.0 • Conciliações TISS
+          </p>
+          <button onClick={onClose} className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors font-medium">
+            Entendi
+          </button>
         </div>
       </div>
     </div>
