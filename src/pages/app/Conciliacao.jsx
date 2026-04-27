@@ -159,9 +159,9 @@ const StatCard = ({ title, value, icon: Icon, color, onClick, active, subtitle }
 }
 
 // =============================================
-// ACTION BUTTONS (COMPLETO)
+// ACTION BUTTONS (COM QUICK VIEW EM OVERLAY)
 // =============================================
-const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
+const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   const [recursoRecebido, setRecursoRecebido] = useState(false)
   const [hasGlosa, setHasGlosa] = useState(false)
   const [hasRecurso, setHasRecurso] = useState(false)
@@ -209,17 +209,11 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
     } catch (error) { setPodeFinalizar(false) }
   }
 
-  const handleFinalizar = async (id) => {
-    const loadingToast = notify.loading('Finalizando conciliação...')
-    try {
-      await supabase.from('conciliacoes').update({ status: 'conciliada' }).eq('id', id)
-      notify.dismiss(loadingToast)
-      notify.success('✅ Conciliação finalizada com sucesso!')
-      onRefresh()
-    } catch (error) {
-      notify.dismiss(loadingToast)
-      notify.error('❌ Erro ao finalizar conciliação')
-    }
+  const handleFinalizar = async () => {
+    if (!podeFinalizar) { notify.error('Não é possível finalizar: Existem glosas ou recursos pendentes'); return }
+    if (!confirm('Confirmar finalização?')) return
+    try { await supabase.from('conciliacoes').update({ status: 'conciliada' }).eq('id', id); notify.success('Conciliação finalizada!'); onRefresh() } 
+    catch (error) { notify.error('Erro ao finalizar') }
   }
 
   const handleDelete = async () => {
@@ -246,25 +240,114 @@ const ActionButtons = ({ conciliacao, onRefresh, profile }) => {
         </button>
       </Tooltip>
       
-      {/* Quick View */}
+      {/* Quick View - Versão em overlay (por cima) */}
       <div className="relative">
         <Tooltip content="Visualização rápida">
-          <button onMouseEnter={() => setShowQuickView(true)} onMouseLeave={() => setShowQuickView(false)} className="p-1.5 text-gray-600 hover:bg-gray-50 rounded">
+          <button 
+            onMouseEnter={() => setShowQuickView(true)} 
+            onMouseLeave={() => setShowQuickView(false)} 
+            className="p-1.5 text-gray-600 hover:bg-gray-50 rounded"
+          >
             <Info className="w-4 h-4" />
           </button>
         </Tooltip>
+        
         {showQuickView && (
-          <div onMouseEnter={() => setShowQuickView(true)} onMouseLeave={() => setShowQuickView(false)} className="absolute z-50 bg-white rounded-lg shadow-xl p-3 w-72 border top-full left-0 mt-1">
-            <div className="flex justify-between items-center mb-2">
-              <h4 className="font-bold text-sm">Prévia Rápida</h4>
+          <div 
+            onMouseEnter={() => setShowQuickView(true)} 
+            onMouseLeave={() => setShowQuickView(false)} 
+            className="fixed z-50 bg-white rounded-lg shadow-2xl p-4 w-96 border-2"
+            style={{
+              top: '50%',
+              left: '50%',
+              transform: 'translate(-50%, -50%)',
+              maxHeight: '80vh',
+              overflowY: 'auto'
+            }}
+          >
+            <div className="flex justify-between items-center mb-3 sticky top-0 bg-white pb-2 border-b">
+              <h4 className="font-bold text-base">Prévia Rápida</h4>
+              <button onClick={() => setShowQuickView(false)} className="p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100">
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div className="space-y-1 text-xs">
-              <div className="flex justify-between"><span className="text-gray-500">Pré-Nota:</span><span className="font-medium">{conciliacao.numero_lote || 'N/A'}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Convênio:</span><span className="font-medium">{conciliacao.convenios?.nome || 'N/A'}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Valor:</span><span className="font-bold">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Status:</span><StatusBadge status={conciliacao.status} /></div>
-              <button onClick={() => { setShowQuickView(false); navigate(`/conciliacao/detalhes/${id}`) }} className="mt-2 w-full px-2 py-1 bg-blue-600 text-white rounded text-xs">
-                Ver Detalhes
+            
+            <div className="space-y-3 text-sm">
+              <div className="bg-gray-50 p-3 rounded-lg">
+                <p className="text-xs text-gray-500 uppercase mb-2">Informações Gerais</p>
+                <div className="space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Pré-Nota:</span>
+                    <span className="font-medium">{conciliacao.numero_lote || 'N/A'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Convênio:</span>
+                    <span className="font-medium">{conciliacao.convenios?.nome || 'N/A'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Unidade:</span>
+                    <span className="font-medium">{conciliacao.unidades?.nome || 'N/A'}</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="bg-gray-50 p-3 rounded-lg">
+                <p className="text-xs text-gray-500 uppercase mb-2">Valores</p>
+                <div className="space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Valor Cobrado:</span>
+                    <span className="font-bold text-blue-600">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Valor Pago:</span>
+                    <span className="font-medium text-green-600">R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Valor Glosa:</span>
+                    <span className="font-medium text-red-600">R$ {(conciliacao.valor_glosa || 0).toLocaleString('pt-BR')}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Valor Recurso:</span>
+                    <span className="font-medium text-purple-600">R$ {(conciliacao.valor_recurso || 0).toLocaleString('pt-BR')}</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="bg-gray-50 p-3 rounded-lg">
+                <p className="text-xs text-gray-500 uppercase mb-2">Datas</p>
+                <div className="space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Apresentação:</span>
+                    <span>{conciliacao.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Previsão:</span>
+                    <span>{conciliacao.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Competência:</span>
+                    <span>{conciliacao.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500">Status:</span>
+                <StatusBadge status={conciliacao.status} />
+              </div>
+              
+              {conciliacao.observacoes && (
+                <div className="bg-yellow-50 p-3 rounded-lg">
+                  <p className="text-xs text-gray-500 uppercase mb-1">Observações</p>
+                  <p className="text-xs text-gray-700">{conciliacao.observacoes}</p>
+                </div>
+              )}
+              
+              <button 
+                onClick={() => { setShowQuickView(false); onViewDetails && onViewDetails(conciliacao) }} 
+                className="mt-2 w-full px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition font-medium"
+              >
+                Ver Detalhes Completos
               </button>
             </div>
           </div>
