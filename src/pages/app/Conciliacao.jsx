@@ -12,7 +12,7 @@ import {
   Plus, FileWarning, Check, Receipt, Hash, List, PieChart,
   FileCode, Upload, RefreshCw as RecursosIcon, HelpCircle,
   TrendingUp, TrendingDown, Grid, LayoutGrid, AlertTriangle,
-  Info, Bell, Columns, Layout, Archive
+  Info, Bell, Columns, Layout, Archive, Loader
 } from 'lucide-react'
 
 // =============================================
@@ -52,7 +52,7 @@ const COLUMNS = [
 ]
 
 // =============================================
-// COMPONENTES REUTILIZÁVEIS
+// COMPONENTES REUTILIZÁVEIS COM TEMAS
 // =============================================
 
 const Tooltip = ({ children, content }) => {
@@ -63,9 +63,9 @@ const Tooltip = ({ children, content }) => {
         {children}
       </span>
       {show && (
-        <div className="absolute z-50 px-2 py-1 text-xs text-white bg-gray-900 rounded shadow-lg -top-8 left-1/2 transform -translate-x-1/2 whitespace-nowrap">
+        <div className="absolute z-50 px-2 py-1 text-xs text-white bg-gray-900 dark:bg-gray-700 rounded shadow-lg -top-8 left-1/2 transform -translate-x-1/2 whitespace-nowrap">
           {content}
-          <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -bottom-1 left-1/2 -translate-x-1/2"></div>
+          <div className="absolute w-2 h-2 bg-gray-900 dark:bg-gray-700 transform rotate-45 -bottom-1 left-1/2 -translate-x-1/2"></div>
         </div>
       )}
     </div>
@@ -74,14 +74,14 @@ const Tooltip = ({ children, content }) => {
 
 const StatusBadge = ({ status }) => {
   const styles = {
-    conciliada: 'bg-green-100 text-green-700 border-green-200',
-    pendente: 'bg-yellow-100 text-yellow-700 border-yellow-200',
-    processada: 'bg-blue-100 text-blue-700 border-blue-200',
-    cancelada: 'bg-red-100 text-red-700 border-red-200'
+    conciliada: 'bg-success-soft text-success border-success',
+    pendente: 'bg-warning-soft text-warning border-warning',
+    processada: 'bg-primary-soft text-primary border-primary',
+    cancelada: 'bg-danger-soft text-danger border-danger'
   }
   const labels = { conciliada: 'Conciliada', pendente: 'Pendente', processada: 'Processada', cancelada: 'Cancelada' }
   return (
-    <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${styles[status] || 'bg-gray-100'}`}>
+    <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${styles[status] || 'bg-surface-soft text-muted border'}`}>
       {labels[status] || status}
     </span>
   )
@@ -103,17 +103,17 @@ const FilterDropdown = ({ options, value, onChange, label }) => {
   
   return (
     <div className="relative" ref={dropdownRef}>
-      <button onClick={() => setIsOpen(!isOpen)} className="flex items-center gap-2 px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm">
+      <button onClick={() => setIsOpen(!isOpen)} className="flex items-center gap-2 px-3 py-1.5 border border rounded-lg hover:bg-surface-hover text-default text-sm">
         <Filter className="w-4 h-4" />
         <span>{selected?.label || label || 'Filtrar'}</span>
         <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
       {isOpen && (
-        <div className="absolute left-0 mt-1 w-44 bg-white rounded-lg shadow-lg border py-1 z-50">
+        <div className="absolute left-0 mt-1 w-44 bg-surface rounded-lg shadow-lg border py-1 z-50">
           {options.map((o) => (
-            <button key={o.value} onClick={() => { onChange(o.value); setIsOpen(false) }} className="w-full px-3 py-1.5 text-left text-sm hover:bg-gray-50 flex items-center justify-between">
+            <button key={o.value} onClick={() => { onChange(o.value); setIsOpen(false) }} className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface-hover text-default flex items-center justify-between">
               {o.label}
-              {value === o.value && <Check className="w-4 h-4 text-blue-600" />}
+              {value === o.value && <Check className="w-4 h-4 text-primary" />}
             </button>
           ))}
         </div>
@@ -123,35 +123,43 @@ const FilterDropdown = ({ options, value, onChange, label }) => {
 }
 
 const StatCard = ({ title, value, icon: Icon, color, onClick, active, subtitle }) => {
-  const colors = { 
-    blue: 'border-blue-200 bg-blue-50', 
-    green: 'border-green-200 bg-green-50', 
-    yellow: 'border-yellow-200 bg-yellow-50', 
-    red: 'border-red-200 bg-red-50', 
-    orange: 'border-orange-200 bg-orange-50', 
-    purple: 'border-purple-200 bg-purple-50', 
-    teal: 'border-teal-200 bg-teal-50' 
-  }
-  const textColors = { 
-    blue: 'text-blue-600', 
-    green: 'text-green-600', 
-    yellow: 'text-yellow-600', 
-    red: 'text-red-600', 
-    orange: 'text-orange-600', 
-    purple: 'text-purple-600', 
-    teal: 'text-teal-600' 
+  const getColors = (color) => {
+    const colorsMap = {
+      blue: 'border-primary bg-primary-soft',
+      green: 'border-success bg-success-soft',
+      yellow: 'border-warning bg-warning-soft',
+      red: 'border-danger bg-danger-soft',
+      orange: 'border-warning bg-warning-soft',
+      purple: 'border-primary bg-primary-soft',
+      teal: 'border-success bg-success-soft'
+    }
+    const textColorsMap = {
+      blue: 'text-primary',
+      green: 'text-success',
+      yellow: 'text-warning',
+      red: 'text-danger',
+      orange: 'text-warning',
+      purple: 'text-primary',
+      teal: 'text-success'
+    }
+    return {
+      bg: colorsMap[color] || 'border bg-surface-soft',
+      text: textColorsMap[color] || 'text-primary'
+    }
   }
   
+  const colors = getColors(color)
+  
   return (
-    <div className={`bg-white rounded-lg border p-3 cursor-pointer transition-all duration-200 hover:shadow-md ${active ? 'ring-2 ring-blue-500 shadow-md' : ''}`} onClick={onClick}>
+    <div className={`bg-surface rounded-lg border p-3 cursor-pointer transition-all duration-200 hover:shadow-md ${active ? 'ring-2 ring-primary shadow-md' : ''} ${colors.bg}`} onClick={onClick}>
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs text-gray-500">{title}</p>
-          <p className={`text-xl font-bold ${active ? textColors[color] : 'text-gray-900'}`}>{value}</p>
-          {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
+          <p className="text-xs text-muted">{title}</p>
+          <p className={`text-xl font-bold ${active ? colors.text : 'text-strong'}`}>{value}</p>
+          {subtitle && <p className="text-xs text-muted mt-0.5">{subtitle}</p>}
         </div>
-        <div className={`p-2 rounded-lg ${colors[color]}`}>
-          <Icon className={`w-4 h-4 ${textColors[color]}`} />
+        <div className={`p-2 rounded-lg ${colors.bg} ${colors.text}`}>
+          <Icon className={`w-4 h-4`} />
         </div>
       </div>
     </div>
@@ -159,7 +167,7 @@ const StatCard = ({ title, value, icon: Icon, color, onClick, active, subtitle }
 }
 
 // =============================================
-// ACTION BUTTONS (COM QUICK VIEW EM OVERLAY)
+// ACTION BUTTONS (COM QUICK VIEW EM OVERLAY) - ATUALIZADO
 // =============================================
 const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   const [recursoRecebido, setRecursoRecebido] = useState(false)
@@ -224,18 +232,18 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   }
 
   const isAdmin = profile?.role === 'admin_grupo' || profile?.role === 'financeiro'
-  const getButtonClass = (ativo, corAtivo, corRegistrado, corDesabilitado = 'text-gray-300', registrado = false) => {
+  const getButtonClass = (ativo, corAtivo, corRegistrado, corDesabilitado = 'text-muted opacity-40', registrado = false) => {
     if (registrado) return `${corRegistrado} opacity-40 saturate-50`
     if (ativo) return corAtivo
     return `${corDesabilitado} opacity-50 cursor-not-allowed`
   }
 
-  if (loading) return <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+  if (loading) return <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
 
   return (
     <div className="flex items-center gap-0.5 relative">
       <Tooltip content="Visualizar detalhes">
-        <button onClick={() => navigate(`/conciliacao/detalhes/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded">
+        <button onClick={() => navigate(`/conciliacao/detalhes/${id}`)} className="p-1.5 text-primary hover:bg-primary-soft rounded">
           <Eye className="w-4 h-4" />
         </button>
       </Tooltip>
@@ -246,7 +254,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
           <button 
             onMouseEnter={() => setShowQuickView(true)} 
             onMouseLeave={() => setShowQuickView(false)} 
-            className="p-1.5 text-gray-600 hover:bg-gray-50 rounded"
+            className="p-1.5 text-muted hover:bg-surface-hover rounded"
           >
             <Info className="w-4 h-4" />
           </button>
@@ -256,7 +264,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
           <div 
             onMouseEnter={() => setShowQuickView(true)} 
             onMouseLeave={() => setShowQuickView(false)} 
-            className="fixed z-50 bg-white rounded-lg shadow-2xl p-4 w-96 border-2"
+            className="fixed z-50 bg-surface rounded-lg shadow-lg p-4 w-96 border"
             style={{
               top: '50%',
               left: '50%',
@@ -265,87 +273,87 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
               overflowY: 'auto'
             }}
           >
-            <div className="flex justify-between items-center mb-3 sticky top-0 bg-white pb-2 border-b">
-              <h4 className="font-bold text-base">Prévia Rápida</h4>
-              <button onClick={() => setShowQuickView(false)} className="p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100">
+            <div className="flex justify-between items-center mb-3 sticky top-0 bg-surface pb-2 border-b">
+              <h4 className="font-bold text-base text-strong">Prévia Rápida</h4>
+              <button onClick={() => setShowQuickView(false)} className="p-1 text-muted hover:text-default rounded-full hover:bg-surface-hover">
                 <X className="w-4 h-4" />
               </button>
             </div>
             
             <div className="space-y-3 text-sm">
-              <div className="bg-gray-50 p-3 rounded-lg">
-                <p className="text-xs text-gray-500 uppercase mb-2">Informações Gerais</p>
+              <div className="bg-surface-soft p-3 rounded-lg">
+                <p className="text-xs text-muted uppercase mb-2">Informações Gerais</p>
                 <div className="space-y-2">
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Pré-Nota:</span>
-                    <span className="font-medium">{conciliacao.numero_lote || 'N/A'}</span>
+                    <span className="text-muted">Pré-Nota:</span>
+                    <span className="font-medium text-default">{conciliacao.numero_lote || 'N/A'}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Convênio:</span>
-                    <span className="font-medium">{conciliacao.convenios?.nome || 'N/A'}</span>
+                    <span className="text-muted">Convênio:</span>
+                    <span className="font-medium text-default">{conciliacao.convenios?.nome || 'N/A'}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Unidade:</span>
-                    <span className="font-medium">{conciliacao.unidades?.nome || 'N/A'}</span>
+                    <span className="text-muted">Unidade:</span>
+                    <span className="font-medium text-default">{conciliacao.unidades?.nome || 'N/A'}</span>
                   </div>
                 </div>
               </div>
               
-              <div className="bg-gray-50 p-3 rounded-lg">
-                <p className="text-xs text-gray-500 uppercase mb-2">Valores</p>
+              <div className="bg-surface-soft p-3 rounded-lg">
+                <p className="text-xs text-muted uppercase mb-2">Valores</p>
                 <div className="space-y-2">
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Valor Cobrado:</span>
-                    <span className="font-bold text-blue-600">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</span>
+                    <span className="text-muted">Valor Cobrado:</span>
+                    <span className="font-bold text-primary">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Valor Pago:</span>
-                    <span className="font-medium text-green-600">R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}</span>
+                    <span className="text-muted">Valor Pago:</span>
+                    <span className="font-medium text-success">R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Valor Glosa:</span>
-                    <span className="font-medium text-red-600">R$ {(conciliacao.valor_glosa || 0).toLocaleString('pt-BR')}</span>
+                    <span className="text-muted">Valor Glosa:</span>
+                    <span className="font-medium text-danger">R$ {(conciliacao.valor_glosa || 0).toLocaleString('pt-BR')}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Valor Recurso:</span>
-                    <span className="font-medium text-purple-600">R$ {(conciliacao.valor_recurso || 0).toLocaleString('pt-BR')}</span>
+                    <span className="text-muted">Valor Recurso:</span>
+                    <span className="font-medium text-primary">R$ {(conciliacao.valor_recurso || 0).toLocaleString('pt-BR')}</span>
                   </div>
                 </div>
               </div>
               
-              <div className="bg-gray-50 p-3 rounded-lg">
-                <p className="text-xs text-gray-500 uppercase mb-2">Datas</p>
+              <div className="bg-surface-soft p-3 rounded-lg">
+                <p className="text-xs text-muted uppercase mb-2">Datas</p>
                 <div className="space-y-2">
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Apresentação:</span>
-                    <span>{conciliacao.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}</span>
+                    <span className="text-muted">Apresentação:</span>
+                    <span className="text-default">{conciliacao.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Previsão:</span>
-                    <span>{conciliacao.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}</span>
+                    <span className="text-muted">Previsão:</span>
+                    <span className="text-default">{conciliacao.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Competência:</span>
-                    <span>{conciliacao.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</span>
+                    <span className="text-muted">Competência:</span>
+                    <span className="text-default">{conciliacao.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</span>
                   </div>
                 </div>
               </div>
               
               <div className="flex justify-between items-center">
-                <span className="text-gray-500">Status:</span>
+                <span className="text-muted">Status:</span>
                 <StatusBadge status={conciliacao.status} />
               </div>
               
               {conciliacao.observacoes && (
-                <div className="bg-yellow-50 p-3 rounded-lg">
-                  <p className="text-xs text-gray-500 uppercase mb-1">Observações</p>
-                  <p className="text-xs text-gray-700">{conciliacao.observacoes}</p>
+                <div className="bg-warning-soft p-3 rounded-lg">
+                  <p className="text-xs text-muted uppercase mb-1">Observações</p>
+                  <p className="text-xs text-default">{conciliacao.observacoes}</p>
                 </div>
               )}
               
               <button 
                 onClick={() => { setShowQuickView(false); onViewDetails && onViewDetails(conciliacao) }} 
-                className="mt-2 w-full px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition font-medium"
+                className="mt-2 w-full px-3 py-2 bg-primary text-white rounded-lg text-sm hover:bg-primary-hover transition font-medium"
               >
                 Ver Detalhes Completos
               </button>
@@ -355,63 +363,63 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
       </div>
 
       <Tooltip content={recebido ? 'Recebimento já registrado' : 'Registrar recebimento'}>
-        <button onClick={() => navigate(`/conciliacao/recebimento/${id}`)} className={`p-1.5 rounded ${getButtonClass(!recebido, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50', 'text-gray-300', recebido)}`}>
+        <button onClick={() => navigate(`/conciliacao/recebimento/${id}`)} className={`p-1.5 rounded ${getButtonClass(!recebido, 'text-success hover:bg-success-soft', 'text-success bg-success-soft', 'text-gray-300', recebido)}`}>
           <DollarSign className="w-4 h-4" />
         </button>
       </Tooltip>
       
       <Tooltip content={!recebido ? '⚠️ Registrar recebimento primeiro' : 'Glosas'}>
-        <button onClick={() => { if (!recebido) return notify.error('Registre o recebimento antes'); navigate(`/conciliacao/glosas/${id}`) }} className={`p-1.5 rounded ${getButtonClass(recebido, 'text-blue-600 hover:bg-blue-50', 'text-green-600 bg-green-50', 'text-gray-300', hasGlosa || hasRecurso)}`}>
+        <button onClick={() => { if (!recebido) return notify.error('Registre o recebimento antes'); navigate(`/conciliacao/glosas/${id}`) }} className={`p-1.5 rounded ${getButtonClass(recebido, 'text-primary hover:bg-primary-soft', 'text-success bg-success-soft', 'text-gray-300', hasGlosa || hasRecurso)}`}>
           <FileText className="w-4 h-4" />
         </button>
       </Tooltip>
       
       <Tooltip content={!hasGlosa ? '⚠️ Registrar glosa primeiro' : 'Recursos'}>
-        <button onClick={() => { if (!hasGlosa) return notify.error('Registre uma glosa antes'); navigate(`/conciliacao/recursos/${id}`) }} className={`p-1.5 rounded ${getButtonClass(hasGlosa, 'bg-orange-100 text-orange-700 hover:bg-orange-200', 'text-green-600 bg-green-50', 'text-gray-300', hasRecurso)}`}>
+        <button onClick={() => { if (!hasGlosa) return notify.error('Registre uma glosa antes'); navigate(`/conciliacao/recursos/${id}`) }} className={`p-1.5 rounded ${getButtonClass(hasGlosa, 'bg-warning-soft text-warning hover:bg-warning-soft/80', 'text-success bg-success-soft', 'text-gray-300', hasRecurso)}`}>
           <RecursosIcon className="w-4 h-4" />
         </button>
       </Tooltip>
       
       <Tooltip content={!hasRecurso ? 'Nenhum recurso' : 'Pagamento do recurso'}>
-        <button onClick={() => { if (!hasRecurso) return notify.error('Nenhum recurso registrado'); navigate(`/conciliacao/recebimento-recurso/${id}`) }} className={`p-1.5 rounded ${getButtonClass(hasRecurso, 'text-green-600 hover:bg-green-50', 'text-green-600 bg-green-50', 'text-gray-300', recursoRecebido)}`}>
+        <button onClick={() => { if (!hasRecurso) return notify.error('Nenhum recurso registrado'); navigate(`/conciliacao/recebimento-recurso/${id}`) }} className={`p-1.5 rounded ${getButtonClass(hasRecurso, 'text-success hover:bg-success-soft', 'text-success bg-success-soft', 'text-gray-300', recursoRecebido)}`}>
           <CheckCircle className="w-4 h-4" />
         </button>
       </Tooltip>
       
       <Tooltip content={nota_fiscal ? 'Nota fiscal já adicionada' : 'Adicionar nota fiscal'}>
-        <button onClick={() => navigate(`/conciliacao/upload-nota-fiscal/${id}`)} className={`p-1.5 rounded ${getButtonClass(!nota_fiscal, 'text-blue-600 hover:bg-blue-50', 'text-blue-600 bg-blue-50', 'text-gray-300', Boolean(nota_fiscal))}`}>
+        <button onClick={() => navigate(`/conciliacao/upload-nota-fiscal/${id}`)} className={`p-1.5 rounded ${getButtonClass(!nota_fiscal, 'text-primary hover:bg-primary-soft', 'text-primary bg-primary-soft', 'text-gray-300', Boolean(nota_fiscal))}`}>
           <Receipt className="w-4 h-4" />
         </button>
       </Tooltip>
       
       <Tooltip content={protocolo ? 'Protocolo já adicionado' : 'Adicionar protocolo'}>
-        <button onClick={() => navigate(`/conciliacao/upload-protocolo/${id}`)} className={`p-1.5 rounded ${getButtonClass(!protocolo, 'text-purple-600 hover:bg-purple-50', 'text-purple-600 bg-purple-50', 'text-gray-300', Boolean(protocolo))}`}>
+        <button onClick={() => navigate(`/conciliacao/upload-protocolo/${id}`)} className={`p-1.5 rounded ${getButtonClass(!protocolo, 'text-primary hover:bg-primary-soft', 'text-primary bg-primary-soft', 'text-gray-300', Boolean(protocolo))}`}>
           <Hash className="w-4 h-4" />
         </button>
       </Tooltip>
       
       <Tooltip content={arquivo_xml_url ? 'XML já enviado' : 'Upload XML'}>
-        <button onClick={() => navigate(`/conciliacao/upload-xml/${id}`)} className={`p-1.5 rounded ${getButtonClass(!arquivo_xml_url, 'text-indigo-600 hover:bg-indigo-50', 'text-indigo-600 bg-indigo-50', 'text-gray-300', Boolean(arquivo_xml_url))}`}>
+        <button onClick={() => navigate(`/conciliacao/upload-xml/${id}`)} className={`p-1.5 rounded ${getButtonClass(!arquivo_xml_url, 'text-primary hover:bg-primary-soft', 'text-primary bg-primary-soft', 'text-gray-300', Boolean(arquivo_xml_url))}`}>
           <FileCode className="w-4 h-4" />
         </button>
       </Tooltip>
       
       {isAdmin && (
         <Tooltip content={isConciliada ? 'Finalizada' : !recebido ? 'Registre o recebimento' : !podeFinalizar ? 'Pendências' : 'Finalizar'}>
-          <button onClick={() => !isConciliada && podeFinalizar && handleFinalizar()} disabled={isConciliada || !podeFinalizar} className={`p-1.5 rounded ${getButtonClass(!isConciliada && podeFinalizar, 'text-green-600 hover:bg-green-50', isConciliada ? 'text-gray-300' : 'text-green-300')}`}>
+          <button onClick={() => !isConciliada && podeFinalizar && handleFinalizar()} disabled={isConciliada || !podeFinalizar} className={`p-1.5 rounded ${getButtonClass(!isConciliada && podeFinalizar, 'text-success hover:bg-success-soft', isConciliada ? 'text-gray-300' : 'text-success-soft', 'text-gray-300')}`}>
             <CheckCircle className="w-4 h-4" />
           </button>
         </Tooltip>
       )}
       
       <Tooltip content="Listar conciliações associadas">
-        <button onClick={() => navigate(`/conciliacao/listar/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded">
+        <button onClick={() => navigate(`/conciliacao/listar/${id}`)} className="p-1.5 text-primary hover:bg-primary-soft rounded">
           <List className="w-4 h-4" />
         </button>
       </Tooltip>
       
       <Tooltip content="Ver resumo estatístico">
-        <button onClick={() => navigate(`/conciliacao/resumo/${id}`)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded">
+        <button onClick={() => navigate(`/conciliacao/resumo/${id}`)} className="p-1.5 text-primary hover:bg-primary-soft rounded">
           <PieChart className="w-4 h-4" />
         </button>
       </Tooltip>
@@ -419,12 +427,12 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
       {isAdmin && (
         <>
           <Tooltip content={isConciliada ? 'Finalizada' : 'Editar'}>
-            <button onClick={() => !isConciliada && navigate(`/conciliacao/editar/${id}`)} disabled={isConciliada} className={`p-1.5 rounded ${getButtonClass(!isConciliada, 'text-orange-600 hover:bg-orange-50', 'text-gray-300')}`}>
+            <button onClick={() => !isConciliada && navigate(`/conciliacao/editar/${id}`)} disabled={isConciliada} className={`p-1.5 rounded ${getButtonClass(!isConciliada, 'text-warning hover:bg-warning-soft', 'text-gray-300')}`}>
               <Edit className="w-4 h-4" />
             </button>
           </Tooltip>
           <Tooltip content={isConciliada ? 'Finalizada' : 'Excluir'}>
-            <button onClick={() => !isConciliada && handleDelete()} disabled={isConciliada} className={`p-1.5 rounded ${getButtonClass(!isConciliada, 'text-red-600 hover:bg-red-50', 'text-gray-300')}`}>
+            <button onClick={() => !isConciliada && handleDelete()} disabled={isConciliada} className={`p-1.5 rounded ${getButtonClass(!isConciliada, 'text-danger hover:bg-danger-soft', 'text-gray-300')}`}>
               <Trash2 className="w-4 h-4" />
             </button>
           </Tooltip>
@@ -435,7 +443,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
 }
 
 // =============================================
-// VISUALIZAÇÃO: Tabela
+// VISUALIZAÇÃO: Tabela (ATUALIZADA COM TEMAS)
 // =============================================
 const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortField, sortDirection, onSort, onResizeColumn, onViewDetails, onRefresh, profile, selectedRows, onSelectRow, onSelectAll, selectAll, pagination, onPageChange, onItemsPerPageChange }) => {
   const renderSortIcon = (field) => {
@@ -448,21 +456,21 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
   const totalPages = Math.ceil(conciliacoes.length / pagination.itemsPerPage)
 
   return (
-    <div className="bg-white rounded-lg border overflow-hidden">
+    <div className="bg-surface rounded-lg border overflow-hidden">
       <div className="overflow-x-auto" style={{ maxHeight: 'calc(100vh - 280px)' }}>
         <table className="w-full">
-          <thead className="bg-gray-50 border-b">
+          <thead className="bg-surface-soft border-b">
             <tr>
               <th className="w-8 py-2.5 px-2">
-                <input type="checkbox" checked={selectAll && paginatedData.length > 0} onChange={onSelectAll} className="w-4 h-4 rounded border-gray-300" />
+                <input type="checkbox" checked={selectAll && paginatedData.length > 0} onChange={onSelectAll} className="w-4 h-4 rounded border" />
               </th>
               {columns.filter(col => visibleColumns[col.key]).map(col => (
-                <th key={col.key} className="text-left py-2.5 px-2 text-xs font-medium text-gray-500 cursor-pointer hover:text-gray-700 group relative" style={{ width: columnWidths[col.key] }} onClick={() => col.key !== 'acoes' && onSort(col.key)}>
+                <th key={col.key} className="text-left py-2.5 px-2 text-xs font-medium text-muted cursor-pointer hover:text-default group relative" style={{ width: columnWidths[col.key] }} onClick={() => col.key !== 'acoes' && onSort(col.key)}>
                   <div className="flex items-center gap-1">
                     {col.label}
                     {col.key !== 'acoes' && renderSortIcon(col.key)}
                     {col.key !== 'acoes' && (
-                      <div className="w-1 h-6 bg-gray-300 absolute right-0 top-1/2 transform -translate-y-1/2 cursor-col-resize opacity-0 group-hover:opacity-100 transition"
+                      <div className="w-1 h-6 bg-border absolute right-0 top-1/2 transform -translate-y-1/2 cursor-col-resize opacity-0 group-hover:opacity-100 transition"
                         onMouseDown={(e) => {
                           e.preventDefault()
                           const startX = e.clientX
@@ -478,28 +486,28 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody className="divide-y divide-border">
             {paginatedData.length === 0 ? (
               <tr>
-                <td colSpan={columns.filter(c => visibleColumns[c.key]).length + 1} className="text-center py-8 text-gray-500">
+                <td colSpan={columns.filter(c => visibleColumns[c.key]).length + 1} className="text-center py-8 text-muted">
                   Nenhuma conciliação encontrada
                 </td>
               </tr>
             ) : (
               paginatedData.map((conc) => (
-                <tr key={conc.id} className="hover:bg-gray-50">
+                <tr key={conc.id} className="hover:bg-surface-hover">
                   <td className="py-2.5 px-2">
-                    <input type="checkbox" checked={selectedRows.has(conc.id)} onChange={() => onSelectRow(conc.id)} className="w-4 h-4 rounded border-gray-300" />
+                    <input type="checkbox" checked={selectedRows.has(conc.id)} onChange={() => onSelectRow(conc.id)} className="w-4 h-4 rounded border" />
                   </td>
-                  {visibleColumns.id && <td className="py-2.5 px-2 text-xs font-mono text-gray-500">{conc.id?.substring(0, 8)}...</td>}
-                  {visibleColumns.pre_nota && <td className="py-2.5 px-2 text-sm">{conc.numero_lote || '-'}</td>}
-                  {visibleColumns.convenio && <td className="py-2.5 px-2 text-sm">{conc.convenios?.nome || '-'}</td>}
-                  {visibleColumns.valor && <td className="py-2.5 px-2 text-sm text-right font-medium">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR')}</td>}
-                  {visibleColumns.apresentacao && <td className="py-2.5 px-2 text-sm">{conc.data_processamento ? new Date(conc.data_processamento).toLocaleDateString('pt-BR') : '-'}</td>}
-                  {visibleColumns.previsao && <td className="py-2.5 px-2 text-sm">{conc.data_pagamento ? new Date(conc.data_pagamento).toLocaleDateString('pt-BR') : '-'}</td>}
-                  {visibleColumns.competencia && <td className="py-2.5 px-2 text-sm">{conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : '-'}</td>}
+                  {visibleColumns.id && <td className="py-2.5 px-2 text-xs font-mono text-muted">{conc.id?.substring(0, 8)}...</td>}
+                  {visibleColumns.pre_nota && <td className="py-2.5 px-2 text-sm text-default">{conc.numero_lote || '-'}</td>}
+                  {visibleColumns.convenio && <td className="py-2.5 px-2 text-sm text-default">{conc.convenios?.nome || '-'}</td>}
+                  {visibleColumns.valor && <td className="py-2.5 px-2 text-sm text-right font-medium text-strong">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR')}</td>}
+                  {visibleColumns.apresentacao && <td className="py-2.5 px-2 text-sm text-default">{conc.data_processamento ? new Date(conc.data_processamento).toLocaleDateString('pt-BR') : '-'}</td>}
+                  {visibleColumns.previsao && <td className="py-2.5 px-2 text-sm text-default">{conc.data_pagamento ? new Date(conc.data_pagamento).toLocaleDateString('pt-BR') : '-'}</td>}
+                  {visibleColumns.competencia && <td className="py-2.5 px-2 text-sm text-default">{conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : '-'}</td>}
                   {visibleColumns.status && <td className="py-2.5 px-2 text-center"><StatusBadge status={conc.status} /></td>}
-                  {visibleColumns.unidade && <td className="py-2.5 px-2 text-sm">{conc.unidades?.nome || '-'}</td>}
+                  {visibleColumns.unidade && <td className="py-2.5 px-2 text-sm text-default">{conc.unidades?.nome || '-'}</td>}
                   {visibleColumns.acoes && <td className="py-2.5 px-2"><ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} /></td>}
                 </tr>
               ))
@@ -508,19 +516,19 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
         </table>
       </div>
       {conciliacoes.length > 0 && (
-        <div className="flex items-center justify-between px-4 py-2.5 border-t">
-          <div className="flex items-center gap-2 text-sm text-gray-600">
+        <div className="flex items-center justify-between px-4 py-2.5 border-t border bg-surface-muted">
+          <div className="flex items-center gap-2 text-sm text-muted">
             <span>Mostrar</span>
-            <select value={pagination.itemsPerPage} onChange={(e) => onItemsPerPageChange(Number(e.target.value))} className="px-2 py-1 border rounded">
+            <select value={pagination.itemsPerPage} onChange={(e) => onItemsPerPageChange(Number(e.target.value))} className="px-2 py-1 border rounded bg-surface text-default">
               <option value={10}>10</option><option value={25}>25</option><option value={50}>50</option>
             </select>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => onPageChange(pagination.current - 1)} disabled={pagination.current === 1} className="p-1.5 border rounded disabled:opacity-50">
+            <button onClick={() => onPageChange(pagination.current - 1)} disabled={pagination.current === 1} className="p-1.5 border rounded disabled:opacity-50 hover:bg-surface-hover">
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-sm">{pagination.current} / {totalPages || 1}</span>
-            <button onClick={() => onPageChange(pagination.current + 1)} disabled={pagination.current === totalPages} className="p-1.5 border rounded disabled:opacity-50">
+            <span className="text-sm text-default">{pagination.current} / {totalPages || 1}</span>
+            <button onClick={() => onPageChange(pagination.current + 1)} disabled={pagination.current === totalPages} className="p-1.5 border rounded disabled:opacity-50 hover:bg-surface-hover">
               <ChevronRightIcon className="w-4 h-4" />
             </button>
           </div>
@@ -531,7 +539,7 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
 }
 
 // =============================================
-// VISUALIZAÇÃO: Kanban
+// VISUALIZAÇÃO: Kanban (ATUALIZADA COM TEMAS)
 // =============================================
 const KanbanView = ({ conciliacoes, onViewDetails, onRefresh, profile }) => {
   const groups = {
@@ -540,23 +548,28 @@ const KanbanView = ({ conciliacoes, onViewDetails, onRefresh, profile }) => {
     conciliada: conciliacoes.filter(c => c.status === 'conciliada'),
     cancelada: conciliacoes.filter(c => c.status === 'cancelada')
   }
-  const config = { pendente: { title: 'Pendentes', color: 'bg-yellow-50' }, processada: { title: 'Processadas', color: 'bg-blue-50' }, conciliada: { title: 'Conciliadas', color: 'bg-green-50' }, cancelada: { title: 'Canceladas', color: 'bg-red-50' } }
+  const config = { 
+    pendente: { title: 'Pendentes', bg: 'bg-warning-soft', border: 'border-warning' }, 
+    processada: { title: 'Processadas', bg: 'bg-primary-soft', border: 'border-primary' }, 
+    conciliada: { title: 'Conciliadas', bg: 'bg-success-soft', border: 'border-success' }, 
+    cancelada: { title: 'Canceladas', bg: 'bg-danger-soft', border: 'border-danger' } 
+  }
   
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       {Object.entries(groups).map(([status, items]) => (
-        <div key={status} className={`rounded-lg border ${config[status].color} p-3`}>
+        <div key={status} className={`rounded-lg border ${config[status].bg} ${config[status].border} p-3`}>
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-semibold">{config[status].title}</h3>
-            <span className="px-2 py-0.5 bg-white rounded-full text-xs font-medium">{items.length}</span>
+            <h3 className="font-semibold text-strong">{config[status].title}</h3>
+            <span className="px-2 py-0.5 bg-surface rounded-full text-xs font-medium text-muted">{items.length}</span>
           </div>
           <div className="space-y-2 max-h-[70vh] overflow-y-auto">
             {items.map(conc => (
-              <div key={conc.id} className="bg-white rounded-lg p-3 shadow-sm border hover:shadow-md transition-all cursor-pointer" onClick={() => onViewDetails(conc)}>
-                <p className="font-medium text-sm">{conc.numero_lote || 'Sem número'}</p>
-                <p className="text-xs text-gray-500 mt-1">{conc.convenios?.nome}</p>
-                <p className="text-xs font-bold mt-2">R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}</p>
-                <div className="mt-2 pt-2 border-t">
+              <div key={conc.id} className="bg-surface rounded-lg p-3 shadow-sm border hover:shadow-md transition-all cursor-pointer" onClick={() => onViewDetails(conc)}>
+                <p className="font-medium text-sm text-strong">{conc.numero_lote || 'Sem número'}</p>
+                <p className="text-xs text-muted mt-1">{conc.convenios?.nome}</p>
+                <p className="text-xs font-bold mt-2 text-strong">R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}</p>
+                <div className="mt-2 pt-2 border-t border">
                   <ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} />
                 </div>
               </div>
@@ -569,7 +582,7 @@ const KanbanView = ({ conciliacoes, onViewDetails, onRefresh, profile }) => {
 }
 
 // =============================================
-// VISUALIZAÇÃO: Calendário
+// VISUALIZAÇÃO: Calendário (ATUALIZADA COM TEMAS)
 // =============================================
 const CalendarView = ({ conciliacoes, onViewDetails }) => {
   const [currentDate, setCurrentDate] = useState(new Date())
@@ -591,35 +604,35 @@ const CalendarView = ({ conciliacoes, onViewDetails }) => {
   const { daysInMonth, startingDayOfWeek } = getDaysInMonth(currentDate)
   
   return (
-    <div className="bg-white rounded-lg border p-4">
+    <div className="bg-surface rounded-lg border p-4">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold">{monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}</h3>
+        <h3 className="font-semibold text-strong">{monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}</h3>
         <div className="flex gap-2">
-          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))} className="p-1.5 border rounded-lg hover:bg-gray-50">
+          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))} className="p-1.5 border rounded hover:bg-surface-hover">
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))} className="p-1.5 border rounded-lg hover:bg-gray-50">
+          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))} className="p-1.5 border rounded hover:bg-surface-hover">
             <ChevronRightIcon className="w-4 h-4" />
           </button>
         </div>
       </div>
       <div className="grid grid-cols-7 gap-1 mb-2">
-        {weekDays.map(day => (<div key={day} className="text-center text-xs font-medium text-gray-500 py-2">{day}</div>))}
+        {weekDays.map(day => (<div key={day} className="text-center text-xs font-medium text-muted py-2">{day}</div>))}
       </div>
       <div className="grid grid-cols-7 gap-1">
-        {Array.from({ length: startingDayOfWeek }).map((_, i) => (<div key={`empty-${i}`} className="h-24 bg-gray-50 rounded-lg"></div>))}
+        {Array.from({ length: startingDayOfWeek }).map((_, i) => (<div key={`empty-${i}`} className="h-24 bg-surface-soft rounded-lg"></div>))}
         {Array.from({ length: daysInMonth }).map((_, i) => {
           const date = new Date(currentDate.getFullYear(), currentDate.getMonth(), i + 1)
           const concs = getConciliacoesByDate(date)
           const isToday = new Date().toDateString() === date.toDateString()
           return (
-            <div key={i} className={`h-24 border rounded-lg p-1 cursor-pointer hover:shadow-md ${isToday ? 'bg-blue-50' : ''}`} onClick={() => concs.length === 1 && onViewDetails(concs[0])}>
+            <div key={i} className={`h-24 border rounded-lg p-1 cursor-pointer hover:shadow-md ${isToday ? 'bg-primary-soft border-primary' : 'bg-surface'}`} onClick={() => concs.length === 1 && onViewDetails(concs[0])}>
               <div className="flex justify-between items-start">
-                <span className={`text-xs font-medium ${isToday ? 'text-blue-600' : 'text-gray-700'}`}>{i + 1}</span>
-                {concs.length > 0 && <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs">{concs.length}</span>}
+                <span className={`text-xs font-medium ${isToday ? 'text-primary' : 'text-muted'}`}>{i + 1}</span>
+                {concs.length > 0 && <span className="px-1.5 py-0.5 bg-primary-soft text-primary rounded-full text-xs">{concs.length}</span>}
               </div>
               <div className="mt-1 space-y-1">
-                {concs.slice(0, 2).map(conc => (<div key={conc.id} className="text-xs truncate hover:underline" onClick={(e) => { e.stopPropagation(); onViewDetails(conc) }}>{conc.numero_lote}</div>))}
+                {concs.slice(0, 2).map(conc => (<div key={conc.id} className="text-xs truncate hover:underline text-default" onClick={(e) => { e.stopPropagation(); onViewDetails(conc) }}>{conc.numero_lote}</div>))}
               </div>
             </div>
           )
@@ -630,7 +643,7 @@ const CalendarView = ({ conciliacoes, onViewDetails }) => {
 }
 
 // =============================================
-// VISUALIZAÇÃO: Gantt
+// VISUALIZAÇÃO: Gantt (ATUALIZADA COM TEMAS)
 // =============================================
 const GanttView = ({ conciliacoes, onViewDetails }) => {
   const [zoom, setZoom] = useState(7)
@@ -649,33 +662,37 @@ const GanttView = ({ conciliacoes, onViewDetails }) => {
     return { left: Math.max(0, (diffDays / zoom) * 100), width: 100 }
   }
   
-  const getStatusColor = (status) => ({ conciliada: 'bg-green-500', pendente: 'bg-yellow-500', processada: 'bg-blue-500' }[status] || 'bg-gray-500')
+  const getStatusColor = (status) => ({ 
+    conciliada: 'bg-success', 
+    pendente: 'bg-warning', 
+    processada: 'bg-primary' 
+  }[status] || 'bg-gray-500')
   
   return (
-    <div className="bg-white rounded-lg border overflow-hidden">
-      <div className="p-3 border-b bg-gray-50 flex justify-between items-center">
-        <h3 className="font-semibold">Cronograma de Pagamentos</h3>
-        <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="px-2 py-1 border rounded text-sm">
+    <div className="bg-surface rounded-lg border overflow-hidden">
+      <div className="p-3 border-b bg-surface-soft flex justify-between items-center">
+        <h3 className="font-semibold text-strong">Cronograma de Pagamentos</h3>
+        <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="px-2 py-1 border rounded text-sm bg-surface text-default">
           <option value={3}>3 dias</option><option value={7}>7 dias</option><option value={14}>14 dias</option><option value={30}>30 dias</option>
         </select>
       </div>
       <div className="overflow-x-auto">
         <div className="min-w-[800px]">
           <div className="flex border-b">
-            <div className="w-48 flex-shrink-0 p-2 bg-gray-50 font-medium text-sm">Conciliação</div>
+            <div className="w-48 flex-shrink-0 p-2 bg-surface-soft font-medium text-sm text-strong">Conciliação</div>
             <div className="flex-1 flex">
-              {columnDates.map((date, idx) => (<div key={idx} className="flex-1 text-center text-xs text-gray-500 p-2 border-l" style={{ minWidth: '60px' }}>{date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</div>))}
+              {columnDates.map((date, idx) => (<div key={idx} className="flex-1 text-center text-xs text-muted p-2 border-l" style={{ minWidth: '60px' }}>{date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</div>))}
             </div>
           </div>
           {conciliacoes.map(conc => {
             const { left, width } = getPosition(conc.data_pagamento)
             const diasRestantes = conc.data_pagamento ? Math.ceil((new Date(conc.data_pagamento) - new Date()) / (1000 * 60 * 60 * 24)) : null
             return (
-              <div key={conc.id} className="flex border-b hover:bg-gray-50 cursor-pointer" onClick={() => onViewDetails(conc)}>
+              <div key={conc.id} className="flex border-b hover:bg-surface-hover cursor-pointer" onClick={() => onViewDetails(conc)}>
                 <div className="w-48 flex-shrink-0 p-2">
-                  <p className="font-medium text-sm truncate">{conc.numero_lote || 'N/A'}</p>
-                  <p className="text-xs text-gray-500">{conc.convenios?.nome}</p>
-                  {diasRestantes !== null && <p className={`text-xs ${diasRestantes < 0 ? 'text-red-600' : 'text-green-600'}`}>{diasRestantes < 0 ? `${Math.abs(diasRestantes)} dias atrás` : `${diasRestantes} dias restantes`}</p>}
+                  <p className="font-medium text-sm text-strong truncate">{conc.numero_lote || 'N/A'}</p>
+                  <p className="text-xs text-muted">{conc.convenios?.nome}</p>
+                  {diasRestantes !== null && <p className={`text-xs ${diasRestantes < 0 ? 'text-danger' : 'text-success'}`}>{diasRestantes < 0 ? `${Math.abs(diasRestantes)} dias atrás` : `${diasRestantes} dias restantes`}</p>}
                 </div>
                 <div className="flex-1 relative p-2">
                   <div className={`absolute h-8 rounded-full ${getStatusColor(conc.status)} opacity-80 hover:opacity-100 transition`} style={{ left: `${left}%`, width: `${width}%`, top: '8px' }}>
@@ -692,31 +709,31 @@ const GanttView = ({ conciliacoes, onViewDetails }) => {
 }
 
 // =============================================
-// MODAL: Personalizar Colunas
+// MODAL: Personalizar Colunas (ATUALIZADO)
 // =============================================
 const ColumnVisibilityModal = ({ isOpen, onClose, columns, visibleColumns, onToggleColumn, onReset }) => {
   if (!isOpen) return null
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 animate-fadeIn">
+      <div className="bg-surface rounded-xl shadow-lg max-w-md w-full mx-4 animate-scaleIn">
         <div className="flex items-center justify-between p-4 border-b">
-          <h3 className="font-bold flex items-center gap-2"><Columns className="w-5 h-5" /> Personalizar Colunas</h3>
-          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded"><X className="w-5 h-5" /></button>
+          <h3 className="font-bold flex items-center gap-2 text-strong"><Columns className="w-5 h-5" /> Personalizar Colunas</h3>
+          <button onClick={onClose} className="p-1 hover:bg-surface-hover rounded"><X className="w-5 h-5 text-muted" /></button>
         </div>
         <div className="p-4">
-          <p className="text-sm text-gray-600 mb-4">Selecione as colunas que deseja exibir:</p>
+          <p className="text-sm text-muted mb-4">Selecione as colunas que deseja exibir:</p>
           <div className="space-y-2 max-h-96 overflow-y-auto">
             {columns.map(col => (
               <label key={col.key} className="flex items-center justify-between py-2 border-b">
-                <span className="text-sm text-gray-700">{col.label}</span>
-                <input type="checkbox" checked={visibleColumns[col.key]} onChange={() => onToggleColumn(col.key)} className="w-4 h-4 text-blue-600 rounded" />
+                <span className="text-sm text-default">{col.label}</span>
+                <input type="checkbox" checked={visibleColumns[col.key]} onChange={() => onToggleColumn(col.key)} className="w-4 h-4 text-primary rounded" />
               </label>
             ))}
           </div>
         </div>
-        <div className="p-4 border-t bg-gray-50 flex justify-between">
-          <button onClick={onReset} className="px-4 py-2 text-gray-600 hover:text-gray-800 text-sm">Restaurar Padrão</button>
-          <button onClick={onClose} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">Aplicar</button>
+        <div className="p-4 border-t bg-surface-muted flex justify-between">
+          <button onClick={onReset} className="px-4 py-2 text-muted hover:text-default text-sm">Restaurar Padrão</button>
+          <button onClick={onClose} className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover text-sm">Aplicar</button>
         </div>
       </div>
     </div>
@@ -724,23 +741,23 @@ const ColumnVisibilityModal = ({ isOpen, onClose, columns, visibleColumns, onTog
 }
 
 // =============================================
-// BARRA DE AÇÕES EM MASSA
+// BARRA DE AÇÕES EM MASSA (ATUALIZADA)
 // =============================================
 const MassActionsBar = ({ selectedCount, onExport, onDelete, onArchive, onClear }) => {
   return (
-    <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-lg shadow-xl p-3 flex items-center gap-4 z-50 animate-slide-up">
+    <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-primary to-primary-hover text-white rounded-lg shadow-xl p-3 flex items-center gap-4 z-50 animate-slideIn">
       <div className="flex items-center gap-2">
         <CheckCircle className="w-5 h-5" />
         <span className="font-medium">{selectedCount} conciliação(ões) selecionada(s)</span>
       </div>
       <div className="w-px h-6 bg-white/30"></div>
-      <button onClick={onExport} className="flex items-center gap-1.5 px-3 py-1.5 bg-white text-blue-700 rounded-lg text-sm hover:bg-gray-100 transition font-medium">
+      <button onClick={onExport} className="flex items-center gap-1.5 px-3 py-1.5 bg-white text-primary rounded-lg text-sm hover:bg-gray-100 transition font-medium">
         <Download className="w-4 h-4" /> Exportar
       </button>
-      <button onClick={onArchive} className="flex items-center gap-1.5 px-3 py-1.5 bg-yellow-600 text-white rounded-lg text-sm hover:bg-yellow-700 transition">
+      <button onClick={onArchive} className="flex items-center gap-1.5 px-3 py-1.5 bg-warning text-white rounded-lg text-sm hover:bg-warning/80 transition">
         <Archive className="w-4 h-4" /> Arquivar
       </button>
-      <button onClick={onDelete} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 transition">
+      <button onClick={onDelete} className="flex items-center gap-1.5 px-3 py-1.5 bg-danger text-white rounded-lg text-sm hover:bg-danger/80 transition">
         <Trash2 className="w-4 h-4" /> Excluir
       </button>
       <button onClick={onClear} className="p-1.5 hover:bg-white/20 rounded transition">
@@ -751,7 +768,7 @@ const MassActionsBar = ({ selectedCount, onExport, onDelete, onArchive, onClear 
 }
 
 // =============================================
-// PAINEL DE ALERTAS
+// PAINEL DE ALERTAS (ATUALIZADO)
 // =============================================
 const AlertsPanel = ({ conciliacoes, onClose }) => {
   const [alerts, setAlerts] = useState([])
@@ -775,27 +792,27 @@ const AlertsPanel = ({ conciliacoes, onClose }) => {
     setAlerts(novosAlertas)
   }, [conciliacoes])
   
-  const getAlertIcon = (type) => type === 'error' ? <AlertCircle className="w-5 h-5 text-red-500" /> : <AlertTriangle className="w-5 h-5 text-yellow-500" />
-  const getAlertBg = (severity) => severity === 'high' ? 'bg-red-50 border-red-200' : 'bg-yellow-50 border-yellow-200'
+  const getAlertIcon = (type) => type === 'error' ? <AlertCircle className="w-5 h-5 text-danger" /> : <AlertTriangle className="w-5 h-5 text-warning" />
+  const getAlertBg = (severity) => severity === 'high' ? 'bg-danger-soft border-danger' : 'bg-warning-soft border-warning'
   
   return (
-    <div className="fixed right-4 top-20 w-96 z-50 space-y-2 max-h-[80vh] overflow-y-auto">
-      <div className="bg-white rounded-lg shadow-lg border p-3 sticky top-0">
+    <div className="fixed right-4 top-20 w-96 z-50 space-y-2 max-h-[80vh] overflow-y-auto animate-fadeIn">
+      <div className="bg-surface rounded-lg shadow-lg border p-3 sticky top-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Bell className="w-5 h-5 text-blue-600" />
-            <h3 className="font-bold text-gray-900">Alertas e Notificações</h3>
-            <span className="px-2 py-0.5 bg-red-100 text-red-600 rounded-full text-xs">{alerts.length}</span>
+            <Bell className="w-5 h-5 text-primary" />
+            <h3 className="font-bold text-strong">Alertas e Notificações</h3>
+            <span className="px-2 py-0.5 bg-danger-soft text-danger rounded-full text-xs">{alerts.length}</span>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+          <button onClick={onClose} className="text-muted hover:text-default">
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
       {alerts.length === 0 ? (
-        <div className="bg-white rounded-lg shadow-sm border p-8 text-center">
-          <CheckCircle className="w-12 h-12 text-green-500 mx-auto mb-2" />
-          <p className="text-gray-500">Nenhum alerta no momento</p>
+        <div className="bg-surface rounded-lg shadow-sm border p-8 text-center">
+          <CheckCircle className="w-12 h-12 text-success mx-auto mb-2" />
+          <p className="text-muted">Nenhum alerta no momento</p>
         </div>
       ) : (
         alerts.map((alert) => (
@@ -803,9 +820,9 @@ const AlertsPanel = ({ conciliacoes, onClose }) => {
             <div className="flex items-start gap-3">
               {getAlertIcon(alert.type)}
               <div className="flex-1">
-                <p className="font-medium text-gray-900 text-sm">{alert.title}</p>
-                <p className="text-xs text-gray-600 mt-1">{alert.message}</p>
-                <p className="text-xs text-gray-400 mt-2">{alert.conciliacao.unidades?.nome} • {alert.conciliacao.convenios?.nome}</p>
+                <p className="font-medium text-strong text-sm">{alert.title}</p>
+                <p className="text-xs text-default mt-1">{alert.message}</p>
+                <p className="text-xs text-muted mt-2">{alert.conciliacao.unidades?.nome} • {alert.conciliacao.convenios?.nome}</p>
               </div>
             </div>
           </div>
@@ -816,7 +833,7 @@ const AlertsPanel = ({ conciliacoes, onClose }) => {
 }
 
 // =============================================
-// MODAL DE AJUDA
+// MODAL DE AJUDA (ATUALIZADO)
 // =============================================
 const AjudaModal = ({ isOpen, onClose }) => {
   if (!isOpen) return null
@@ -830,27 +847,27 @@ const AjudaModal = ({ isOpen, onClose }) => {
   ]
   
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[85vh] overflow-hidden mx-4">
-        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-600 to-indigo-700">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 animate-fadeIn">
+      <div className="bg-surface rounded-xl shadow-lg max-w-4xl w-full max-h-[85vh] overflow-hidden mx-4">
+        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-primary to-primary-hover">
           <h3 className="text-xl font-bold text-white">📖 Guia dos Botões</h3>
-          <button onClick={onClose} className="text-white hover:text-blue-200"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} className="text-white hover:text-white/80"><X className="w-5 h-5" /></button>
         </div>
         <div className="p-6 overflow-y-auto max-h-[calc(85vh-70px)]">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {botoesInfo.map((botao, idx) => (
-              <div key={idx} className="border rounded-lg p-4">
+              <div key={idx} className="border rounded-lg p-4 bg-surface">
                 <div className="flex items-center gap-3 mb-2">
-                  <div className="p-2 rounded-lg bg-gray-100 text-blue-600">{botao.icone}</div>
-                  <h4 className="font-semibold text-gray-900">{botao.nome}</h4>
+                  <div className="p-2 rounded-lg bg-surface-soft text-primary">{botao.icone}</div>
+                  <h4 className="font-semibold text-strong">{botao.nome}</h4>
                 </div>
-                <p className="text-sm text-gray-600">{botao.descricao}</p>
+                <p className="text-sm text-muted">{botao.descricao}</p>
               </div>
             ))}
           </div>
         </div>
-        <div className="p-4 border-t bg-gray-50 flex justify-end">
-          <button onClick={onClose} className="px-4 py-2 bg-blue-600 text-white rounded-lg">Entendi</button>
+        <div className="p-4 border-t bg-surface-muted flex justify-end">
+          <button onClick={onClose} className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover">Entendi</button>
         </div>
       </div>
     </div>
@@ -858,7 +875,7 @@ const AjudaModal = ({ isOpen, onClose }) => {
 }
 
 // =============================================
-// COMPONENTE PRINCIPAL
+// COMPONENTE PRINCIPAL (ATUALIZADO)
 // =============================================
 export default function Conciliacao() {
   const navigate = useNavigate()
@@ -1166,53 +1183,52 @@ export default function Conciliacao() {
   
   const pagination = { current: currentPage, itemsPerPage, totalPages: Math.ceil(filteredConciliacoes.length / itemsPerPage) }
   
-  if (loading) return <div className="flex items-center justify-center h-screen bg-gray-50"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div></div>
+  if (loading) return <div className="flex items-center justify-center h-screen bg-surface-muted"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary"></div></div>
   
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b px-4 py-3 sticky top-0 z-10">
+    <div className="min-h-screen bg-surface-muted">
+      <div className="bg-surface border-b px-4 py-3 sticky top-0 z-10">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-              <FileText className="w-5 h-5 text-blue-600" />
+            <h1 className="text-lg font-bold text-strong flex items-center gap-2">
+              <FileText className="w-5 h-5 text-primary" />
               Conciliações
             </h1>
-            <p className="text-sm text-gray-600">Total: {stats.total} conciliações</p>
+            <p className="text-sm text-muted">Total: {stats.total} conciliações</p>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => setShowAlerts(!showAlerts)} className="relative p-2 border rounded-lg hover:bg-gray-50">
-              <Bell className="w-4 h-4" />
+            <button onClick={() => setShowAlerts(!showAlerts)} className="relative p-2 border rounded-lg hover:bg-surface-hover">
+              <Bell className="w-4 h-4 text-default" />
             </button>
             <div className="flex border rounded-lg overflow-hidden">
-              <button onClick={() => setViewMode('table')} className={`p-1.5 px-3 text-sm ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+              <button onClick={() => setViewMode('table')} className={`p-1.5 px-3 text-sm ${viewMode === 'table' ? 'bg-primary text-white' : 'bg-surface text-default hover:bg-surface-hover'}`}>
                 <List className="w-4 h-4" />
               </button>
-              <button onClick={() => setViewMode('kanban')} className={`p-1.5 px-3 text-sm ${viewMode === 'kanban' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+              <button onClick={() => setViewMode('kanban')} className={`p-1.5 px-3 text-sm ${viewMode === 'kanban' ? 'bg-primary text-white' : 'bg-surface text-default hover:bg-surface-hover'}`}>
                 <LayoutGrid className="w-4 h-4" />
               </button>
-              <button onClick={() => setViewMode('calendar')} className={`p-1.5 px-3 text-sm ${viewMode === 'calendar' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+              <button onClick={() => setViewMode('calendar')} className={`p-1.5 px-3 text-sm ${viewMode === 'calendar' ? 'bg-primary text-white' : 'bg-surface text-default hover:bg-surface-hover'}`}>
                 <Calendar className="w-4 h-4" />
               </button>
-              <button onClick={() => setViewMode('gantt')} className={`p-1.5 px-3 text-sm ${viewMode === 'gantt' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+              <button onClick={() => setViewMode('gantt')} className={`p-1.5 px-3 text-sm ${viewMode === 'gantt' ? 'bg-primary text-white' : 'bg-surface text-default hover:bg-surface-hover'}`}>
                 <Layout className="w-4 h-4" />
               </button>
             </div>
             {viewMode === 'table' && (
-              <button onClick={() => setShowColumnModal(true)} className="p-2 border rounded-lg hover:bg-gray-50">
-                <Columns className="w-4 h-4" />
+              <button onClick={() => setShowColumnModal(true)} className="p-2 border rounded-lg hover:bg-surface-hover">
+                <Columns className="w-4 h-4 text-default" />
               </button>
             )}
-            <button onClick={carregarConciliacoes} className="p-2 border rounded-lg hover:bg-gray-50">
-              <RefreshCw className="w-4 h-4" />
+            <button onClick={carregarConciliacoes} className="p-2 border rounded-lg hover:bg-surface-hover">
+              <RefreshCw className="w-4 h-4 text-default" />
             </button>
-            <button onClick={handleMassExport} disabled={massActionLoading} className="...">
-              {massActionLoading ? <Loader className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-              Exportar
+            <button onClick={handleExport} className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white rounded-lg hover:bg-primary-hover text-sm">
+              <Download className="w-4 h-4" /> Exportar
             </button>
-            <button onClick={() => setAjudaModalOpen(true)} className="p-2 border rounded-lg hover:bg-gray-50 text-gray-600 hover:text-blue-600">
+            <button onClick={() => setAjudaModalOpen(true)} className="p-2 border rounded-lg hover:bg-surface-hover text-muted hover:text-primary">
               <HelpCircle className="w-4 h-4" />
             </button>
-            <button onClick={() => navigate('/conciliacao/nova')} className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+            <button onClick={() => navigate('/conciliacao/nova')} className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white rounded-lg hover:bg-primary-hover text-sm">
               <Plus className="w-4 h-4" /> Nova
             </button>
           </div>
@@ -1231,15 +1247,15 @@ export default function Conciliacao() {
           <StatCard title="% Conciliação" value={`${stats.total > 0 ? ((stats.conciliadas / stats.total) * 100).toFixed(0) : 0}%`} icon={TrendingUp} color="teal" active={false} onClick={() => {}} />
         </div>
         
-        <div className="bg-white rounded-lg border p-3 mb-4">
+        <div className="bg-surface rounded-lg border p-3 mb-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input type="text" placeholder="Buscar..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-9 pr-3 py-1.5 border rounded-lg text-sm" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+              <input type="text" placeholder="Buscar..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-9 pr-3 py-1.5 border rounded-lg text-sm bg-surface text-default" />
             </div>
             <FilterDropdown options={[{ value: 'todas', label: 'Todas' }, { value: 'pendentes', label: 'Pendentes' }, { value: 'processadas', label: 'Processadas' }, { value: 'conciliadas', label: 'Conciliadas' }, { value: 'canceladas', label: 'Canceladas' }, { value: 'com_glosa', label: 'Com Glosa' }, { value: 'com_recurso', label: 'Com Recurso' }]} value={statusFilter} onChange={(val) => { setStatusFilter(val); setActiveFilter(val === 'todas' ? null : val) }} label="Status" />
             <FilterDropdown options={[{ value: 'todos', label: 'Todos' }, { value: 'hoje', label: 'Hoje' }, { value: 'semana', label: 'Esta Semana' }, { value: 'mes', label: 'Este Mês' }]} value={dateFilter} onChange={setDateFilter} label="Período" />
-            <div className="flex items-center gap-2 text-sm text-gray-500">
+            <div className="flex items-center gap-2 text-sm text-muted">
               <Calendar className="w-4 h-4" />
               {new Date().toLocaleDateString('pt-BR')}
             </div>
@@ -1286,36 +1302,36 @@ export default function Conciliacao() {
       {showAlerts && <AlertsPanel conciliacoes={conciliacoes} onClose={() => setShowAlerts(false)} />}
       
       {modalOpen && conciliacaoSelecionada && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 animate-fadeIn">
+          <div className="bg-surface rounded-xl shadow-lg max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4 animate-scaleIn">
             <div className="flex items-center justify-between p-4 border-b">
-              <h2 className="font-bold text-gray-900">Detalhes da Conciliação</h2>
-              <button onClick={() => setModalOpen(false)} className="p-1.5 hover:bg-gray-100 rounded"><X className="w-5 h-5" /></button>
+              <h2 className="font-bold text-strong">Detalhes da Conciliação</h2>
+              <button onClick={() => setModalOpen(false)} className="p-1.5 hover:bg-surface-hover rounded"><X className="w-5 h-5 text-muted" /></button>
             </div>
             <div className="p-4 overflow-y-auto max-h-[calc(85vh-70px)]">
               <div className="grid grid-cols-2 gap-3 mb-4">
-                <div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Unidade</p><p className="font-medium">{conciliacaoSelecionada.unidades?.nome || 'N/A'}</p></div>
-                <div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Convênio</p><p className="font-medium">{conciliacaoSelecionada.convenios?.nome || 'N/A'}</p></div>
+                <div className="bg-surface-soft p-3 rounded"><p className="text-xs text-muted">Unidade</p><p className="font-medium text-strong">{conciliacaoSelecionada.unidades?.nome || 'N/A'}</p></div>
+                <div className="bg-surface-soft p-3 rounded"><p className="text-xs text-muted">Convênio</p><p className="font-medium text-strong">{conciliacaoSelecionada.convenios?.nome || 'N/A'}</p></div>
               </div>
               <div className="grid grid-cols-2 gap-3 mb-4">
-                <div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Pré-Nota</p><p className="font-medium">{conciliacaoSelecionada.numero_lote || 'N/A'}</p></div>
-                <div className="bg-gray-50 p-3 rounded"><p className="text-xs text-gray-500">Protocolo</p><p className="font-medium">{conciliacaoSelecionada.protocolo || 'N/A'}</p></div>
+                <div className="bg-surface-soft p-3 rounded"><p className="text-xs text-muted">Pré-Nota</p><p className="font-medium text-strong">{conciliacaoSelecionada.numero_lote || 'N/A'}</p></div>
+                <div className="bg-surface-soft p-3 rounded"><p className="text-xs text-muted">Protocolo</p><p className="font-medium text-strong">{conciliacaoSelecionada.protocolo || 'N/A'}</p></div>
               </div>
-              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-3 mb-4">
+              <div className="bg-gradient-to-r from-primary-soft to-info-soft rounded-lg p-3 mb-4">
                 <div className="grid grid-cols-2 gap-3">
-                  <div><p className="text-xs text-gray-600">Valor Cobrado</p><p className="text-lg font-bold">R$ {(conciliacaoSelecionada.valor_cobrado || 0).toLocaleString('pt-BR')}</p></div>
-                  <div><p className="text-xs text-gray-600">Valor Pago</p><p className="text-lg font-bold text-green-600">R$ {(conciliacaoSelecionada.valor_pago || 0).toLocaleString('pt-BR')}</p></div>
-                  <div><p className="text-xs text-gray-600">Valor Glosa</p><p className="text-lg font-bold text-red-600">R$ {(conciliacaoSelecionada.valor_glosa || 0).toLocaleString('pt-BR')}</p></div>
-                  <div><p className="text-xs text-gray-600">Valor Recurso</p><p className="text-lg font-bold text-purple-600">R$ {(conciliacaoSelecionada.valor_recurso || 0).toLocaleString('pt-BR')}</p></div>
+                  <div><p className="text-xs text-muted">Valor Cobrado</p><p className="text-lg font-bold text-strong">R$ {(conciliacaoSelecionada.valor_cobrado || 0).toLocaleString('pt-BR')}</p></div>
+                  <div><p className="text-xs text-muted">Valor Pago</p><p className="text-lg font-bold text-success">R$ {(conciliacaoSelecionada.valor_pago || 0).toLocaleString('pt-BR')}</p></div>
+                  <div><p className="text-xs text-muted">Valor Glosa</p><p className="text-lg font-bold text-danger">R$ {(conciliacaoSelecionada.valor_glosa || 0).toLocaleString('pt-BR')}</p></div>
+                  <div><p className="text-xs text-muted">Valor Recurso</p><p className="text-lg font-bold text-primary">R$ {(conciliacaoSelecionada.valor_recurso || 0).toLocaleString('pt-BR')}</p></div>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <p className="text-sm text-gray-600">Status:</p>
+                <p className="text-sm text-muted">Status:</p>
                 <StatusBadge status={conciliacaoSelecionada.status} />
               </div>
             </div>
-            <div className="p-4 border-t bg-gray-50 flex justify-end">
-              <button onClick={() => setModalOpen(false)} className="px-4 py-1.5 border rounded-lg hover:bg-white text-sm">Fechar</button>
+            <div className="p-4 border-t bg-surface-muted flex justify-end">
+              <button onClick={() => setModalOpen(false)} className="px-4 py-1.5 border rounded-lg hover:bg-surface text-sm text-default">Fechar</button>
             </div>
           </div>
         </div>
