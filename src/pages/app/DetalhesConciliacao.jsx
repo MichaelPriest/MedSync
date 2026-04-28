@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import * as XLSX from 'xlsx';
+import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { 
@@ -14,11 +14,12 @@ import {
   User, Package, TrendingUp, TrendingDown,
   CheckCircle, XCircle, BarChart3, ExternalLink,
   Copy, Check, Info, Wallet, PieChart, Activity,
-  Upload, Send, FileUp, Scale, FileSpreadsheet, FileJson
+  Upload, Send, FileUp, Scale, FileSpreadsheet, FileJson,
+  Sparkles, Shield, Zap
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTE: StatusBadge (com suporte a modo escuro)
+// COMPONENTE: StatusBadge Moderno
 // =============================================
 const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
   let finalStatus = status
@@ -50,20 +51,20 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
     displayStatus = 'Com Glosa'
   }
   
-  const styles = {
-    conciliada: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800',
-    pendente: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:border-yellow-800',
-    processada: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800',
-    cancelada: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700',
-    enviado: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800',
-    processando: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:border-yellow-800',
-    erro: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800',
-    com_glosa: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800',
-    em_recurso: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800',
-    deferido: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800',
-    parcialmente_deferido: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:border-yellow-800',
-    indeferido: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800',
-    parcial: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 dark:border-orange-800'
+  const config = {
+    conciliada: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    pendente: 'bg-amber-100 text-amber-700 border-amber-200',
+    processada: 'bg-sky-100 text-sky-700 border-sky-200',
+    cancelada: 'bg-gray-100 text-gray-700 border-gray-200',
+    enviado: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    processando: 'bg-amber-100 text-amber-700 border-amber-200',
+    erro: 'bg-rose-100 text-rose-700 border-rose-200',
+    com_glosa: 'bg-rose-100 text-rose-700 border-rose-200',
+    em_recurso: 'bg-sky-100 text-sky-700 border-sky-200',
+    deferido: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    parcialmente_deferido: 'bg-amber-100 text-amber-700 border-amber-200',
+    indeferido: 'bg-rose-100 text-rose-700 border-rose-200',
+    parcial: 'bg-orange-100 text-orange-700 border-orange-200'
   }
   
   const labels = {
@@ -82,80 +83,73 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
     parcial: 'Parcial'
   }
   
+  const style = config[finalStatus] || 'bg-gray-100 text-gray-700 border-gray-200'
+  
   return (
-    <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${styles[finalStatus] || 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400'}`}>
+    <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${style}`}>
       {labels[displayStatus] || displayStatus}
     </span>
   )
 }
 
 // =============================================
-// COMPONENTE: InfoCard (com suporte a modo escuro)
+// COMPONENTE: InfoCard Moderno
 // =============================================
 const InfoCard = ({ title, value, icon: Icon, color, subtitle }) => {
-  const colors = {
-    blue: {
-      light: 'bg-blue-50 border-blue-200',
-      dark: 'dark:bg-blue-900/20 dark:border-blue-800'
-    },
-    green: {
-      light: 'bg-green-50 border-green-200',
-      dark: 'dark:bg-green-900/20 dark:border-green-800'
-    },
-    red: {
-      light: 'bg-red-50 border-red-200',
-      dark: 'dark:bg-red-900/20 dark:border-red-800'
-    },
-    yellow: {
-      light: 'bg-yellow-50 border-yellow-200',
-      dark: 'dark:bg-yellow-900/20 dark:border-yellow-800'
-    },
-    purple: {
-      light: 'bg-purple-50 border-purple-200',
-      dark: 'dark:bg-purple-900/20 dark:border-purple-800'
-    },
-    orange: {
-      light: 'bg-orange-50 border-orange-200',
-      dark: 'dark:bg-orange-900/20 dark:border-orange-800'
-    }
+  const gradients = {
+    blue: 'from-sky-100 to-indigo-100',
+    green: 'from-emerald-100 to-teal-100',
+    red: 'from-rose-100 to-red-100',
+    yellow: 'from-amber-100 to-orange-100',
+    purple: 'from-purple-100 to-indigo-100',
+    orange: 'from-orange-100 to-amber-100'
   }
   
   const iconColors = {
-    blue: 'text-blue-600 dark:text-blue-400',
-    green: 'text-green-600 dark:text-green-400',
-    red: 'text-red-600 dark:text-red-400',
-    yellow: 'text-yellow-600 dark:text-yellow-400',
-    purple: 'text-purple-600 dark:text-purple-400',
-    orange: 'text-orange-600 dark:text-orange-400'
+    blue: 'text-sky-600',
+    green: 'text-emerald-600',
+    red: 'text-rose-600',
+    yellow: 'text-amber-600',
+    purple: 'text-purple-600',
+    orange: 'text-orange-600'
   }
   
+  const gradient = gradients[color] || gradients.blue
+  const iconColor = iconColors[color] || iconColors.blue
+  
   return (
-    <div className={`${colors[color].light} ${colors[color].dark} border rounded-lg p-3 transition-colors`}>
+    <div className={`bg-gradient-to-r ${gradient} border rounded-xl p-3 transition-all hover:shadow-md`}>
       <div className="flex items-center gap-2 mb-1">
-        <Icon className={`w-4 h-4 ${iconColors[color]}`} />
-        <span className="text-xs font-medium text-gray-600 dark:text-gray-400">{title}</span>
+        <Icon className={`w-4 h-4 ${iconColor}`} />
+        <span className="text-xs font-medium text-gray-600">{title}</span>
       </div>
-      <p className="text-lg font-bold text-gray-900 dark:text-white">{value}</p>
-      {subtitle && <p className="text-xs text-gray-500 dark:text-gray-500 mt-0.5">{subtitle}</p>}
+      <p className="text-lg font-bold text-gray-900">{value}</p>
+      {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
     </div>
   )
 }
 
 // =============================================
-// COMPONENTE: ProgressBar (com suporte a modo escuro)
+// COMPONENTE: ProgressBar Moderno
 // =============================================
 const ProgressBar = ({ value, max, color, label }) => {
   const percent = max > 0 ? (value / max) * 100 : 0
+  const colors = {
+    green: 'bg-emerald-500',
+    red: 'bg-rose-500',
+    purple: 'bg-purple-500',
+    blue: 'bg-sky-500'
+  }
   
   return (
     <div>
       <div className="flex justify-between text-xs mb-1">
-        <span className="text-gray-600 dark:text-gray-400">{label}</span>
-        <span className="font-medium text-gray-700 dark:text-gray-300">{percent.toFixed(1)}%</span>
+        <span className="text-gray-600">{label}</span>
+        <span className="font-medium text-gray-700">{percent.toFixed(1)}%</span>
       </div>
-      <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
+      <div className="w-full bg-gray-200 rounded-full h-2.5">
         <div 
-          className={`h-2 rounded-full ${color}`}
+          className={`h-2.5 rounded-full ${colors[color] || 'bg-sky-500'} transition-all duration-500`}
           style={{ width: `${Math.min(percent, 100)}%` }}
         />
       </div>
@@ -164,7 +158,7 @@ const ProgressBar = ({ value, max, color, label }) => {
 }
 
 // =============================================
-// COMPONENTE: UploadAnexo (com suporte a modo escuro)
+// COMPONENTE: UploadAnexo Moderno
 // =============================================
 const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
   const [uploading, setUploading] = useState(false)
@@ -203,9 +197,10 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
       setDescricao('')
       setShowForm(false)
       onUploaded()
+      notify.success('Arquivo enviado com sucesso!')
     } catch (error) {
       console.error('Erro ao enviar:', error)
-      alert('Erro ao enviar arquivo')
+      notify.error('Erro ao enviar arquivo')
     } finally {
       setUploading(false)
     }
@@ -214,19 +209,27 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
   return (
     <div>
       {!showForm ? (
-        <button onClick={() => setShowForm(true)} className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
+        <button onClick={() => setShowForm(true)} className="flex items-center gap-1.5 text-xs text-sky-600 hover:text-sky-700 font-medium">
           <Plus className="w-3.5 h-3.5" /> Adicionar anexo
         </button>
       ) : (
-        <div className="border rounded-lg p-3 bg-gray-50 dark:bg-gray-700 dark:border-gray-600">
+        <div className="border border-gray-200 rounded-xl p-3 bg-gray-50">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-gray-700 dark:text-gray-300">Novo Anexo</span>
-            <button onClick={() => setShowForm(false)}><XCircle className="w-3.5 h-3.5 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300" /></button>
+            <span className="text-xs font-medium text-gray-700">Novo Anexo</span>
+            <button onClick={() => setShowForm(false)}>
+              <XCircle className="w-3.5 h-3.5 text-gray-400 hover:text-gray-600" />
+            </button>
           </div>
-          <input type="text" placeholder="Descrição (opcional)" value={descricao} onChange={(e) => setDescricao(e.target.value)} className="w-full px-2.5 py-1.5 border rounded-lg mb-2 text-xs bg-white dark:bg-gray-800 dark:border-gray-600 dark:text-white" />
+          <input 
+            type="text" 
+            placeholder="Descrição (opcional)" 
+            value={descricao} 
+            onChange={(e) => setDescricao(e.target.value)} 
+            className="w-full px-3 py-2 border border-gray-200 rounded-lg mb-2 text-sm bg-white focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+          />
           <div className="flex items-center gap-2">
             <input type="file" onChange={handleFileSelect} className="hidden" id={`upload-${categoria}-${Date.now()}`} />
-            <label htmlFor={`upload-${categoria}-${Date.now()}`} className="flex-1 px-3 py-1.5 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg text-center cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 text-xs text-gray-600 dark:text-gray-400">
+            <label htmlFor={`upload-${categoria}-${Date.now()}`} className="flex-1 px-3 py-2 border-2 border-dashed border-gray-300 rounded-lg text-center cursor-pointer hover:border-sky-400 transition text-xs text-gray-600">
               <Upload className="w-3.5 h-3.5 inline mr-1" />
               {uploading ? 'Enviando...' : 'Selecionar arquivo'}
             </label>
@@ -238,50 +241,59 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
 }
 
 // =============================================
-// COMPONENTE: SecaoAnexos (com suporte a modo escuro)
+// COMPONENTE: SecaoAnexos Moderno
 // =============================================
 const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRefresh }) => {
   const [expanded, setExpanded] = useState(true)
   const anexosFiltrados = anexos.filter(a => a.categoria === categoria)
 
   return (
-    <div className="border rounded-lg overflow-hidden bg-white dark:bg-gray-800 shadow-sm transition-colors">
-      <button onClick={() => setExpanded(!expanded)} className="w-full flex items-center justify-between px-3 lg:px-4 py-2.5 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 transition">
+    <div className="border border-gray-100 rounded-xl overflow-hidden bg-white shadow-sm">
+      <button onClick={() => setExpanded(!expanded)} className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 transition">
         <div className="flex items-center gap-2">
-          <Paperclip className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-          <span className="font-medium text-sm text-gray-700 dark:text-gray-300">{titulo}</span>
-          {anexosFiltrados.length > 0 && <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 text-xs rounded-full">{anexosFiltrados.length}</span>}
+          <Paperclip className="w-4 h-4 text-gray-500" />
+          <span className="font-medium text-sm text-gray-700">{titulo}</span>
+          {anexosFiltrados.length > 0 && (
+            <span className="px-2 py-0.5 bg-sky-100 text-sky-700 text-xs rounded-full">{anexosFiltrados.length}</span>
+          )}
         </div>
-        {expanded ? <ChevronDown className="w-4 h-4 text-gray-500 dark:text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-500 dark:text-gray-400" />}
+        {expanded ? <ChevronDown className="w-4 h-4 text-gray-500" /> : <ChevronRight className="w-4 h-4 text-gray-500" />}
       </button>
+      
       {expanded && (
-        <div className="p-3">
+        <div className="p-4">
           {anexosFiltrados.length === 0 ? (
-            <div className="text-center py-4">
-              <Paperclip className="w-6 h-6 text-gray-300 dark:text-gray-600 mx-auto mb-1" />
-              <p className="text-xs text-gray-500 dark:text-gray-400">Nenhum anexo</p>
+            <div className="text-center py-6">
+              <Paperclip className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+              <p className="text-sm text-gray-500">Nenhum anexo</p>
             </div>
           ) : (
-            <div className="space-y-2 mb-3 max-h-64 overflow-y-auto">
+            <div className="space-y-2 mb-4 max-h-64 overflow-y-auto">
               {anexosFiltrados.map((anexo) => (
-                <div key={anexo.id} className="flex items-center justify-between p-2 border rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 dark:border-gray-700 transition-colors">
+                <div key={anexo.id} className="flex items-center justify-between p-2 border border-gray-100 rounded-lg hover:bg-gray-50 transition">
                   <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <div className="p-1.5 bg-gray-100 dark:bg-gray-700 rounded flex-shrink-0">
-                      {anexo.tipo?.includes('image') ? <Image className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" /> : 
-                       anexo.tipo?.includes('pdf') ? <File className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" /> : 
-                       anexo.tipo?.includes('xml') ? <FileCode className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" /> : 
-                       <Paperclip className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />}
+                    <div className="p-1.5 bg-gray-100 rounded-lg flex-shrink-0">
+                      {anexo.tipo?.includes('image') ? <Image className="w-3.5 h-3.5 text-gray-500" /> : 
+                       anexo.tipo?.includes('pdf') ? <File className="w-3.5 h-3.5 text-gray-500" /> : 
+                       anexo.tipo?.includes('xml') ? <FileCode className="w-3.5 h-3.5 text-gray-500" /> : 
+                       <Paperclip className="w-3.5 h-3.5 text-gray-500" />}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium text-xs text-gray-700 dark:text-gray-300 truncate">{anexo.nome}</p>
-                      <p className="text-xs text-gray-400 dark:text-gray-500">{new Date(anexo.created_at).toLocaleDateString('pt-BR')}</p>
+                      <p className="font-medium text-xs text-gray-700 truncate">{anexo.nome}</p>
+                      <p className="text-xs text-gray-400">{new Date(anexo.created_at).toLocaleDateString('pt-BR')}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1 flex-shrink-0">
-                    <button onClick={() => window.open(anexo.url, '_blank')} className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded transition" title="Visualizar">
+                    <button onClick={() => window.open(anexo.url, '_blank')} className="p-1.5 text-gray-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition" title="Visualizar">
                       <Eye className="w-3.5 h-3.5" />
                     </button>
-                    <button onClick={async () => { if (confirm('Excluir este anexo?')) { await supabase.from('anexos').delete().eq('id', anexo.id); onRefresh() } }} className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded transition" title="Excluir">
+                    <button onClick={async () => { 
+                      if (confirm('Excluir este anexo?')) { 
+                        await supabase.from('anexos').delete().eq('id', anexo.id)
+                        onRefresh()
+                        notify.success('Anexo excluído')
+                      } 
+                    }} className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Excluir">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -349,11 +361,8 @@ export default function DetalhesConciliacao() {
     navigator.clipboard?.writeText(id)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
+    notify.success('ID copiado!')
   }
-
-  // =============================================
-  // FUNÇÕES DE EXPORTAÇÃO
-  // =============================================
 
   // Exportar para CSV
   const exportToCSV = () => {
@@ -497,7 +506,7 @@ export default function DetalhesConciliacao() {
           ['Saldo a Receber', `R$ ${saldoReceber.toLocaleString('pt-BR')}`]
         ],
         theme: 'striped',
-        headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+        headStyles: { fillColor: [14, 165, 233], textColor: 255 },
         styles: { fontSize: 9 }
       })
       
@@ -515,7 +524,7 @@ export default function DetalhesConciliacao() {
             g.status || 'pendente'
           ]),
           theme: 'striped',
-          headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+          headStyles: { fillColor: [14, 165, 233], textColor: 255 },
           styles: { fontSize: 8 }
         })
         yFinal = 100 + (glosas.length * 15) + 20
@@ -535,7 +544,7 @@ export default function DetalhesConciliacao() {
             new Date(r.data_abertura).toLocaleDateString('pt-BR')
           ]),
           theme: 'striped',
-          headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+          headStyles: { fillColor: [14, 165, 233], textColor: 255 },
           styles: { fontSize: 8 }
         })
       }
@@ -555,7 +564,7 @@ export default function DetalhesConciliacao() {
             g.status_conciliacao || (g.valor_glosa_guia > 0 ? 'Com Glosa' : 'Pendente')
           ]),
           theme: 'striped',
-          headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+          headStyles: { fillColor: [14, 165, 233], textColor: 255 },
           styles: { fontSize: 7 }
         })
       }
@@ -568,7 +577,6 @@ export default function DetalhesConciliacao() {
     }
   }
 
-  // Coloque estas variáveis DENTRO do componente, antes do return
   const totalGlosas = glosas?.reduce((sum, g) => sum + (g.valor || 0), 0) || 0
   const totalRecursos = recursos?.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
   const totalRecursosDeferidos = recursos?.reduce((sum, r) => sum + (r.valor_deferido || 0), 0) || 0
@@ -583,15 +591,15 @@ export default function DetalhesConciliacao() {
   const taxaGlosa = conciliacao?.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
 
   if (loading) return (
-    <div className="flex items-center justify-center h-screen bg-gray-50 dark:bg-gray-900">
-      <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+    <div className="flex items-center justify-center h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-sky-600"></div>
     </div>
   )
   
   if (!conciliacao) return (
     <div className="p-8 text-center">
-      <p className="text-gray-500 dark:text-gray-400">Conciliação não encontrada</p>
-      <Link to="/conciliacao" className="text-blue-600 hover:underline mt-4 block">Voltar</Link>
+      <p className="text-gray-500">Conciliação não encontrada</p>
+      <Link to="/conciliacao" className="text-sky-600 hover:underline mt-4 inline-block">Voltar</Link>
     </div>
   )
 
@@ -605,23 +613,28 @@ export default function DetalhesConciliacao() {
   ]
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors">
-      {/* Header com gradiente */}
-      <div className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white px-4 py-4">
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+      {/* Header com gradiente moderno */}
+      <div className="bg-gradient-to-r from-sky-600 to-indigo-700 text-white px-6 py-5">
         <div className="flex items-start justify-between">
           <div>
-            <div className="flex items-center gap-3 mb-2">
-              <Link to="/conciliacao" className="p-1.5 hover:bg-white/20 rounded-lg transition">
+            <div className="flex items-center gap-3 mb-2 flex-wrap">
+              <Link to="/conciliacao" className="p-1.5 hover:bg-white/20 rounded-xl transition">
                 <ChevronLeft className="w-5 h-5" />
               </Link>
-              <h1 className="text-xl font-bold">{conciliacao.numero_lote || 'N/A'}</h1>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <h1 className="text-2xl font-bold">{conciliacao.numero_lote || 'N/A'}</h1>
+              </div>
               <StatusBadge 
                 status={conciliacao.status} 
                 valorPago={conciliacao.valor_pago}
                 valorInformado={conciliacao.valor_cobrado}
               />
             </div>
-            <div className="flex items-center gap-4 text-sm text-blue-100">
+            <div className="flex items-center gap-4 text-sm text-sky-100 ml-14">
               <span className="flex items-center gap-1">
                 <Building2 className="w-4 h-4" />
                 {conciliacao.unidades?.nome}
@@ -632,48 +645,34 @@ export default function DetalhesConciliacao() {
               </span>
             </div>
           </div>
+          
           <div className="flex gap-2">
             <div className="relative">
               <button
                 onClick={() => setShowExportMenu(!showExportMenu)}
-                className="px-3 py-1.5 bg-white/20 rounded-lg hover:bg-white/30 text-sm flex items-center gap-1.5 transition"
+                className="px-4 py-2 bg-white/20 rounded-xl hover:bg-white/30 text-sm flex items-center gap-2 transition backdrop-blur-sm font-medium"
               >
                 <Download className="w-4 h-4" /> Exportar
               </button>
               {showExportMenu && (
-                <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-lg border dark:border-gray-700 z-10">
-                  <button
-                    onClick={() => { exportToCSV(); setShowExportMenu(false) }}
-                    className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
-                  >
-                    <FileJson className="w-4 h-4 text-green-600 dark:text-green-400" />
-                    Exportar CSV
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-100 z-10 animate-fadeIn">
+                  <button onClick={() => { exportToCSV(); setShowExportMenu(false) }} className="w-full px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 rounded-t-xl">
+                    <FileJson className="w-4 h-4 text-emerald-600" /> CSV
                   </button>
-                  <button
-                    onClick={() => { exportToExcel(); setShowExportMenu(false) }}
-                    className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
-                  >
-                    <FileSpreadsheet className="w-4 h-4 text-green-700 dark:text-green-500" />
-                    Exportar Excel
+                  <button onClick={() => { exportToExcel(); setShowExportMenu(false) }} className="w-full px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-700" /> Excel
                   </button>
-                  <button
-                    onClick={() => { exportToPDF(); setShowExportMenu(false) }}
-                    className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
-                  >
-                    <FileText className="w-4 h-4 text-red-600 dark:text-red-400" />
-                    Exportar PDF
+                  <button onClick={() => { exportToPDF(); setShowExportMenu(false) }} className="w-full px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 rounded-b-xl">
+                    <FileText className="w-4 h-4 text-rose-600" /> PDF
                   </button>
                 </div>
               )}
             </div>
-            <button
-              onClick={handleCopyId}
-              className="px-3 py-1.5 bg-white/20 rounded-lg hover:bg-white/30 text-sm flex items-center gap-1.5 transition"
-            >
+            <button onClick={handleCopyId} className="px-4 py-2 bg-white/20 rounded-xl hover:bg-white/30 text-sm flex items-center gap-2 transition backdrop-blur-sm font-medium">
               {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               {copied ? 'Copiado!' : 'Copiar ID'}
             </button>
-            <Link to={`/conciliacao/editar/${id}`} className="px-3 py-1.5 bg-white text-blue-700 rounded-lg hover:bg-blue-50 flex items-center gap-1.5 text-sm transition">
+            <Link to={`/conciliacao/editar/${id}`} className="px-4 py-2 bg-white text-sky-700 rounded-xl hover:bg-sky-50 flex items-center gap-2 text-sm font-medium transition shadow-md">
               <Edit className="w-4 h-4" /> Editar
             </Link>
           </div>
@@ -681,7 +680,7 @@ export default function DetalhesConciliacao() {
       </div>
 
       {/* Cards de Resumo Rápido */}
-      <div className="px-4 py-3 bg-white dark:bg-gray-800 border-b dark:border-gray-700">
+      <div className="px-6 py-4 bg-white border-b border-gray-100">
         <div className="grid grid-cols-2 lg:grid-cols-9 gap-3">
           <InfoCard title="Cobrado" value={`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}`} icon={DollarSign} color="blue" />
           <InfoCard title="Pago" value={`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}`} icon={CheckCircle} color="green" />
@@ -695,19 +694,20 @@ export default function DetalhesConciliacao() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="px-4 pt-3 border-b bg-white dark:bg-gray-800 dark:border-gray-700">
-        <nav className="flex overflow-x-auto gap-1">
+      {/* Tabs Modernas */}
+      <div className="px-6 pt-4 bg-white border-b border-gray-100">
+        <nav className="flex gap-1 overflow-x-auto">
           {tabs.map((tab) => { 
             const Icon = tab.icon
+            const isActive = activeTab === tab.id
             return (
               <button 
                 key={tab.id} 
                 onClick={() => setActiveTab(tab.id)} 
-                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  activeTab === tab.id 
-                    ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400' 
-                    : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
+                className={`flex items-center gap-2 px-5 py-3 text-sm font-medium rounded-t-xl transition-all whitespace-nowrap ${
+                  isActive 
+                    ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-md' 
+                    : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
                 }`}
               >
                 <Icon className="w-4 h-4" /> {tab.label}
@@ -717,87 +717,91 @@ export default function DetalhesConciliacao() {
         </nav>
       </div>
 
-      {/* Conteúdo das Tabs - mantenha o mesmo código das tabs que já funciona */}
-      <div className="p-4">
-        <div className="space-y-4">
+      {/* Conteúdo das Tabs */}
+      <div className="p-6">
+        <div className="space-y-5">
           {/* Tab Geral */}
           {activeTab === 'geral' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="lg:col-span-2 space-y-4">
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border dark:border-gray-700">
-                  <div className="px-4 py-3 border-b bg-gray-50 dark:bg-gray-700 dark:border-gray-600">
-                    <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                      <Info className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <div className="lg:col-span-2 space-y-5">
+                {/* Informações da Conciliação */}
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
+                  <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl">
+                    <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                      <Info className="w-4 h-4 text-sky-600" />
                       Informações da Conciliação
                     </h2>
                   </div>
-                  <div className="p-4">
-                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Protocolo</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.protocolo || 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Competência</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Apresentação</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Pagamento</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Criado em</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.created_at ? new Date(conciliacao.created_at).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Atualizado</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.updated_at ? new Date(conciliacao.updated_at).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
+                  <div className="p-5">
+                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-5">
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Protocolo</p><p className="font-medium text-gray-900 mt-1">{conciliacao.protocolo || 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Competência</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Apresentação</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Pagamento</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Criado em</p><p className="font-medium text-gray-900 mt-1">{new Date(conciliacao.created_at).toLocaleDateString('pt-BR')}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Atualizado</p><p className="font-medium text-gray-900 mt-1">{new Date(conciliacao.updated_at).toLocaleDateString('pt-BR')}</p></div>
                     </div>
                     {conciliacao.observacoes && (
-                      <div className="mt-4 pt-4 border-t dark:border-gray-700">
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Observações</p>
-                        <p className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-700 p-3 rounded-lg">{conciliacao.observacoes}</p>
+                      <div className="mt-5 pt-4 border-t border-gray-100">
+                        <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Observações</p>
+                        <p className="text-sm text-gray-700 bg-gray-50 p-4 rounded-xl">{conciliacao.observacoes}</p>
                       </div>
                     )}
                   </div>
                 </div>
 
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border dark:border-gray-700">
-                  <div className="px-4 py-3 border-b bg-gray-50 dark:bg-gray-700 dark:border-gray-600">
-                    <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                      <Building2 className="w-4 h-4 text-green-600 dark:text-green-400" />
+                {/* Unidade */}
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
+                  <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl">
+                    <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                      <Building2 className="w-4 h-4 text-emerald-600" />
                       Unidade
                     </h2>
                   </div>
-                  <div className="p-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Nome</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.unidades?.nome || 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">CNPJ</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.unidades?.cnpj || 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Cidade/UF</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.unidades?.cidade}/{conciliacao.unidades?.uf}</p></div>
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Telefone</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.unidades?.telefone || 'N/A'}</p></div>
-                      <div className="col-span-2"><p className="text-xs text-gray-500 dark:text-gray-400">Email</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.unidades?.email || 'N/A'}</p></div>
+                  <div className="p-5">
+                    <div className="grid grid-cols-2 gap-5">
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Nome</p><p className="font-medium text-gray-900 mt-1">{conciliacao.unidades?.nome || 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">CNPJ</p><p className="font-mono text-sm text-gray-900 mt-1">{conciliacao.unidades?.cnpj || 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Cidade/UF</p><p className="font-medium text-gray-900 mt-1">{conciliacao.unidades?.cidade}/{conciliacao.unidades?.uf}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Telefone</p><p className="font-medium text-gray-900 mt-1">{conciliacao.unidades?.telefone || 'N/A'}</p></div>
+                      <div className="col-span-2"><p className="text-xs text-gray-500 uppercase tracking-wide">Email</p><p className="font-medium text-gray-900 mt-1">{conciliacao.unidades?.email || 'N/A'}</p></div>
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border dark:border-gray-700">
-                  <div className="px-4 py-3 border-b bg-gray-50 dark:bg-gray-700 dark:border-gray-600">
-                    <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                      <CreditCard className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                {/* Convênio */}
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
+                  <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl">
+                    <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                      <CreditCard className="w-4 h-4 text-purple-600" />
                       Convênio
                     </h2>
                   </div>
-                  <div className="p-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Nome</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.convenios?.nome || 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">CNPJ</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.convenios?.cnpj || 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 dark:text-gray-400">Código ANS</p><p className="font-medium text-gray-900 dark:text-white">{conciliacao.convenios?.codigo_ans || 'N/A'}</p></div>
+                  <div className="p-5">
+                    <div className="grid grid-cols-2 gap-5">
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Nome</p><p className="font-medium text-gray-900 mt-1">{conciliacao.convenios?.nome || 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">CNPJ</p><p className="font-mono text-sm text-gray-900 mt-1">{conciliacao.convenios?.cnpj || 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Código ANS</p><p className="font-medium text-gray-900 mt-1">{conciliacao.convenios?.codigo_ans || 'N/A'}</p></div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-4">
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border dark:border-gray-700">
-                  <div className="px-4 py-3 border-b bg-gray-50 dark:bg-gray-700 dark:border-gray-600">
-                    <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                      <Receipt className="w-4 h-4 text-orange-600 dark:text-orange-400" />
+              <div className="space-y-5">
+                {/* Nota Fiscal */}
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
+                  <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl">
+                    <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                      <Receipt className="w-4 h-4 text-amber-600" />
                       Nota Fiscal
                     </h2>
                   </div>
-                  <div className="p-4">
+                  <div className="p-5">
                     {conciliacao.metadata?.nota_fiscal ? (
                       <div className="space-y-3">
                         <div className="flex justify-between">
-                          <span className="text-xs text-gray-500 dark:text-gray-400">Número</span>
-                          <span className="font-medium text-sm text-gray-900 dark:text-white">
+                          <span className="text-xs text-gray-500">Número</span>
+                          <span className="font-medium text-sm text-gray-900">
                             {typeof conciliacao.metadata.nota_fiscal === 'string' 
                               ? conciliacao.metadata.nota_fiscal 
                               : conciliacao.metadata.nota_fiscal.numero || 'N/A'}
@@ -805,16 +809,16 @@ export default function DetalhesConciliacao() {
                         </div>
                         {conciliacao.metadata.nota_fiscal.data_emissao && (
                           <div className="flex justify-between">
-                            <span className="text-xs text-gray-500 dark:text-gray-400">Data Emissão</span>
-                            <span className="font-medium text-sm text-gray-900 dark:text-white">
+                            <span className="text-xs text-gray-500">Data Emissão</span>
+                            <span className="font-medium text-sm text-gray-900">
                               {new Date(conciliacao.metadata.nota_fiscal.data_emissao).toLocaleDateString('pt-BR')}
                             </span>
                           </div>
                         )}
                         {conciliacao.metadata.nota_fiscal.valor_total && (
                           <div className="flex justify-between">
-                            <span className="text-xs text-gray-500 dark:text-gray-400">Valor Total</span>
-                            <span className="font-medium text-sm text-green-600 dark:text-green-400">
+                            <span className="text-xs text-gray-500">Valor Total</span>
+                            <span className="font-medium text-sm text-emerald-600">
                               R$ {parseFloat(conciliacao.metadata.nota_fiscal.valor_total).toLocaleString('pt-BR')}
                             </span>
                           </div>
@@ -824,7 +828,7 @@ export default function DetalhesConciliacao() {
                             href={conciliacao.metadata.nota_fiscal.url_arquivo} 
                             target="_blank" 
                             rel="noopener noreferrer"
-                            className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50 text-sm"
+                            className="mt-3 inline-flex items-center gap-2 px-4 py-2 bg-sky-50 text-sky-700 rounded-xl hover:bg-sky-100 transition text-sm font-medium"
                           >
                             <ExternalLink className="w-4 h-4" />
                             Visualizar PDF
@@ -832,9 +836,9 @@ export default function DetalhesConciliacao() {
                         )}
                       </div>
                     ) : (
-                      <div className="text-center py-4">
-                        <Receipt className="w-8 h-8 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
-                        <p className="text-sm text-gray-500 dark:text-gray-400">Nenhuma nota fiscal</p>
+                      <div className="text-center py-6">
+                        <Receipt className="w-10 h-10 text-gray-300 mx-auto mb-2" />
+                        <p className="text-sm text-gray-500">Nenhuma nota fiscal</p>
                       </div>
                     )}
                   </div>
@@ -847,104 +851,99 @@ export default function DetalhesConciliacao() {
 
           {/* Tab Valores */}
           {activeTab === 'valores' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="lg:col-span-2 space-y-4">
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border dark:border-gray-700">
-                  <div className="px-4 py-3 border-b bg-gray-50 dark:bg-gray-700 dark:border-gray-600">
-                    <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                      <BarChart3 className="w-4 h-4 text-green-600 dark:text-green-400" />
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <div className="lg:col-span-2 space-y-5">
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
+                  <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl">
+                    <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                      <BarChart3 className="w-4 h-4 text-emerald-600" />
                       Resumo Financeiro
                     </h2>
                   </div>
-                  <div className="p-4">
-                    <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-lg p-4 mb-4">
+                  <div className="p-5">
+                    <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl p-5 mb-5">
                       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div><p className="text-xs text-gray-600 dark:text-gray-400">Valor Cobrado</p><p className="text-xl font-bold text-gray-900 dark:text-white">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</p></div>
-                        <div><p className="text-xs text-gray-600 dark:text-gray-400">Valor Pago</p><p className="text-xl font-bold text-green-600 dark:text-green-400">R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}</p></div>
-                        <div><p className="text-xs text-gray-600 dark:text-gray-400">Valor Glosa</p><p className="text-xl font-bold text-red-600 dark:text-red-400">R$ {totalGlosas.toLocaleString('pt-BR')}</p></div>
-                        <div><p className="text-xs text-gray-600 dark:text-gray-400">Valor Recurso</p><p className="text-xl font-bold text-purple-600 dark:text-purple-400">R$ {totalRecursos.toLocaleString('pt-BR')}</p></div>
+                        <div><p className="text-xs text-gray-500">Valor Cobrado</p><p className="text-xl font-bold text-gray-900">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</p></div>
+                        <div><p className="text-xs text-gray-500">Valor Pago</p><p className="text-xl font-bold text-emerald-600">R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}</p></div>
+                        <div><p className="text-xs text-gray-500">Valor Glosa</p><p className="text-xl font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR')}</p></div>
+                        <div><p className="text-xs text-gray-500">Valor Recurso</p><p className="text-xl font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR')}</p></div>
                       </div>
                     </div>
                     
-                    <div className="space-y-3">
-                      <ProgressBar value={conciliacao.valor_pago || 0} max={conciliacao.valor_cobrado || 1} color="bg-green-600" label="Percentual Pago" />
-                      <ProgressBar value={totalGlosas} max={conciliacao.valor_cobrado || 1} color="bg-red-600" label="Percentual Glosado" />
-                      <ProgressBar value={totalRecursos} max={totalGlosas || 1} color="bg-purple-600" label="Percentual em Recurso" />
-                      <ProgressBar value={totalRecursosDeferidos} max={totalRecursos || 1} color="bg-blue-600" label="Percentual Deferido" />
+                    <div className="space-y-4">
+                      <ProgressBar value={conciliacao.valor_pago || 0} max={conciliacao.valor_cobrado || 1} color="green" label="Percentual Pago" />
+                      <ProgressBar value={totalGlosas} max={conciliacao.valor_cobrado || 1} color="red" label="Percentual Glosado" />
+                      <ProgressBar value={totalRecursos} max={totalGlosas || 1} color="purple" label="Percentual em Recurso" />
+                      <ProgressBar value={totalRecursosDeferidos} max={totalRecursos || 1} color="blue" label="Percentual Deferido" />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4 mt-6 pt-4 border-t dark:border-gray-700">
-                      <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg">
-                        <p className="text-xs text-gray-600 dark:text-gray-400">Saldo a Receber</p>
-                        <p className="text-xl font-bold text-green-600 dark:text-green-400">R$ {saldoReceber.toLocaleString('pt-BR')}</p>
+                    <div className="grid grid-cols-2 gap-4 mt-6 pt-5 border-t border-gray-100">
+                      <div className="bg-emerald-50 p-4 rounded-xl">
+                        <p className="text-xs text-gray-500">Saldo a Receber</p>
+                        <p className="text-xl font-bold text-emerald-600">R$ {saldoReceber.toLocaleString('pt-BR')}</p>
                       </div>
-                      <div className="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg">
-                        <p className="text-xs text-gray-600 dark:text-gray-400">Valor Líquido</p>
-                        <p className="text-xl font-bold text-blue-600 dark:text-blue-400">R$ {((conciliacao.valor_cobrado || 0) - totalGlosas + totalRecursosDeferidos).toLocaleString('pt-BR')}</p>
+                      <div className="bg-sky-50 p-4 rounded-xl">
+                        <p className="text-xs text-gray-500">Valor Líquido</p>
+                        <p className="text-xl font-bold text-sky-600">R$ {((conciliacao.valor_cobrado || 0) - totalGlosas + totalRecursosDeferidos).toLocaleString('pt-BR')}</p>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
-              <div className="space-y-4">
+              <div className="space-y-5">
                 <SecaoAnexos titulo="Comprovantes de Pagamento" categoria="pagamento" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
               </div>
             </div>
           )}
 
-          {/* Tab Glosas, Recursos e Guias - mantenha o mesmo código que funciona */}
+          {/* Tab Glosas */}
           {activeTab === 'glosas' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2">
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border dark:border-gray-700">
-                  <div className="px-4 py-3 border-b bg-gray-50 dark:bg-gray-700 dark:border-gray-600 flex items-center justify-between">
-                    <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400" />
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
+                  <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl flex items-center justify-between">
+                    <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-rose-600" />
                       Glosas ({glosas.length})
                     </h2>
-                    <Link to={`/conciliacao/glosas/${id}`} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1.5 text-sm">
+                    <Link to={`/conciliacao/glosas/${id}`} className="px-4 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 flex items-center gap-1.5 text-sm font-medium shadow-sm">
                       <Plus className="w-3.5 h-3.5" /> Adicionar
                     </Link>
                   </div>
-                  <div className="divide-y dark:divide-gray-700">
+                  <div className="divide-y divide-gray-100">
                     {glosas.length === 0 ? (
-                      <p className="p-6 text-center text-gray-500 dark:text-gray-400 text-sm">Nenhuma glosa registrada</p>
+                      <p className="p-8 text-center text-gray-500 text-sm">Nenhuma glosa registrada</p>
                     ) : (
                       glosas.map((glosa) => (
-                        <div key={glosa.id} className="p-4 hover:bg-gray-50 dark:hover:bg-gray-700">
+                        <div key={glosa.id} className="p-4 hover:bg-gray-50 transition">
                           <div className="flex items-start justify-between">
                             <div className="flex-1">
-                              <p className="font-medium text-gray-900 dark:text-white">{glosa.descricao}</p>
-                              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Código: {glosa.codigo_glosa}</p>
-                              {glosa.motivo && <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">{glosa.motivo}</p>}
-                              <div className="flex items-center gap-3 mt-2">
-                                <span className={`px-2 py-0.5 rounded-full text-xs ${
-                                  glosa.status === 'pendente' ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' :
-                                  glosa.status === 'deferida' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
-                                  glosa.status === 'em_recurso' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' :
-                                  'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-400'
-                                }`}>
-                                  {glosa.status}
-                                </span>
-                                <span className="text-xs text-gray-400 dark:text-gray-500">{new Date(glosa.data_identificacao).toLocaleDateString('pt-BR')}</span>
-                                {glosa.possui_recurso && <span className="text-xs text-purple-600 bg-purple-50 px-2 py-0.5 rounded dark:bg-purple-900/30 dark:text-purple-400">Possui recurso</span>}
+                              <p className="font-medium text-gray-900">{glosa.descricao}</p>
+                              <p className="text-xs text-gray-500 mt-1">Código: {glosa.codigo_glosa}</p>
+                              {glosa.motivo && <p className="text-sm text-gray-600 mt-2 bg-gray-50 p-2 rounded-lg">{glosa.motivo}</p>}
+                              <div className="flex items-center gap-3 mt-3">
+                                <StatusBadge status={glosa.status} />
+                                <span className="text-xs text-gray-400">{new Date(glosa.data_identificacao).toLocaleDateString('pt-BR')}</span>
+                                {glosa.possui_recurso && (
+                                  <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">Possui recurso</span>
+                                )}
                               </div>
                             </div>
-                            <p className="text-lg font-bold text-red-600 dark:text-red-400">R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
+                            <p className="text-lg font-bold text-rose-600">R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
                           </div>
                         </div>
                       ))
                     )}
                   </div>
                   {glosas.length > 0 && (
-                    <div className="px-4 py-3 border-t bg-gray-50 dark:bg-gray-700 dark:border-gray-600 flex justify-between">
-                      <span className="font-medium text-gray-700 dark:text-gray-300">Total</span>
-                      <span className="font-bold text-red-600 dark:text-red-400">R$ {totalGlosas.toLocaleString('pt-BR')}</span>
+                    <div className="px-5 py-4 border-t bg-gray-50 rounded-b-2xl flex justify-between">
+                      <span className="font-medium text-gray-700">Total</span>
+                      <span className="font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR')}</span>
                     </div>
                   )}
                 </div>
               </div>
-              <div className="space-y-4">
+              <div className="space-y-5">
                 <SecaoAnexos titulo="Documentos de Glosa" categoria="glosa" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
               </div>
             </div>
@@ -952,54 +951,43 @@ export default function DetalhesConciliacao() {
 
           {/* Tab Recursos */}
           {activeTab === 'recursos' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2">
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border dark:border-gray-700">
-                  <div className="px-4 py-3 border-b bg-gray-50 dark:bg-gray-700 dark:border-gray-600 flex items-center justify-between">
-                    <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                      <Scale className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
+                  <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl flex items-center justify-between">
+                    <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                      <Scale className="w-4 h-4 text-purple-600" />
                       Recursos ({recursos.length})
                     </h2>
-                    <Link to={`/conciliacao/recursos/${id}`} className="px-3 py-1.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 flex items-center gap-1.5 text-sm">
+                    <Link to={`/conciliacao/recursos/${id}`} className="px-4 py-2 bg-gradient-to-r from-purple-500 to-indigo-500 text-white rounded-xl hover:from-purple-600 hover:to-indigo-600 flex items-center gap-1.5 text-sm font-medium shadow-sm">
                       <Plus className="w-3.5 h-3.5" /> Adicionar
                     </Link>
                   </div>
-                  <div className="divide-y dark:divide-gray-700">
+                  <div className="divide-y divide-gray-100">
                     {recursos.length === 0 ? (
-                      <p className="p-6 text-center text-gray-500 dark:text-gray-400 text-sm">Nenhum recurso registrado</p>
+                      <p className="p-8 text-center text-gray-500 text-sm">Nenhum recurso registrado</p>
                     ) : (
                       recursos.map((recurso) => (
-                        <div key={recurso.id} className="p-4 hover:bg-gray-50 dark:hover:bg-gray-700">
+                        <div key={recurso.id} className="p-4 hover:bg-gray-50 transition">
                           <div className="mb-3">
-                            <p className="font-medium text-gray-900 dark:text-white">{recurso.glosas?.descricao || 'N/A'}</p>
-                            <p className="text-xs text-gray-500 dark:text-gray-400">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
+                            <p className="font-medium text-gray-900">{recurso.glosas?.descricao || 'N/A'}</p>
+                            <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
                           </div>
-                          <div className="bg-gray-50 dark:bg-gray-700 p-3 rounded-lg mb-3">
-                            <p className="text-sm text-gray-600 dark:text-gray-400">{recurso.justificativa || 'Sem justificativa'}</p>
+                          <div className="bg-gray-50 p-3 rounded-xl mb-3">
+                            <p className="text-sm text-gray-600">{recurso.justificativa || 'Sem justificativa'}</p>
                           </div>
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                              <span className={`px-2 py-0.5 rounded-full text-xs ${
-                                recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' :
-                                recurso.status === 'deferido' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
-                                recurso.status === 'parcialmente_deferido' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' :
-                                recurso.status === 'indeferido' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' :
-                                'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-400'
-                              }`}>
-                                {recurso.status === 'aberto' ? 'Em aberto' : 
-                                 recurso.status === 'deferido' ? 'Deferido' :
-                                 recurso.status === 'parcialmente_deferido' ? 'Parcialmente Deferido' : 
-                                 recurso.status === 'indeferido' ? 'Indeferido' : recurso.status}
-                              </span>
-                              <span className="text-xs text-gray-400 dark:text-gray-500">{new Date(recurso.data_abertura).toLocaleDateString('pt-BR')}</span>
+                              <StatusBadge status={recurso.status} />
+                              <span className="text-xs text-gray-400">{new Date(recurso.data_abertura).toLocaleDateString('pt-BR')}</span>
                             </div>
                             <div className="text-right">
-                              <p className="text-xs text-gray-500 dark:text-gray-400">Solicitado</p>
-                              <p className="font-bold text-purple-600 dark:text-purple-400">R$ {recurso.valor_solicitado?.toLocaleString('pt-BR')}</p>
+                              <p className="text-xs text-gray-500">Solicitado</p>
+                              <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toLocaleString('pt-BR')}</p>
                               {recurso.valor_deferido > 0 && (
                                 <>
-                                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Deferido</p>
-                                  <p className="font-bold text-green-600 dark:text-green-400">R$ {recurso.valor_deferido?.toLocaleString('pt-BR')}</p>
+                                  <p className="text-xs text-gray-500 mt-1">Deferido</p>
+                                  <p className="font-bold text-emerald-600">R$ {recurso.valor_deferido?.toLocaleString('pt-BR')}</p>
                                 </>
                               )}
                             </div>
@@ -1009,24 +997,24 @@ export default function DetalhesConciliacao() {
                     )}
                   </div>
                   {recursos.length > 0 && (
-                    <div className="px-4 py-3 border-t bg-gray-50 dark:bg-gray-700 dark:border-gray-600 space-y-2">
+                    <div className="px-5 py-4 border-t bg-gray-50 rounded-b-2xl space-y-2">
                       <div className="flex justify-between">
-                        <span className="font-medium text-gray-700 dark:text-gray-300">Total Solicitado</span>
-                        <span className="font-bold text-purple-600 dark:text-purple-400">R$ {totalRecursos.toLocaleString('pt-BR')}</span>
+                        <span className="font-medium text-gray-700">Total Solicitado</span>
+                        <span className="font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR')}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="font-medium text-gray-700 dark:text-gray-300">Total Deferido</span>
-                        <span className="font-bold text-green-600 dark:text-green-400">R$ {totalRecursosDeferidos.toLocaleString('pt-BR')}</span>
+                        <span className="font-medium text-gray-700">Total Deferido</span>
+                        <span className="font-bold text-emerald-600">R$ {totalRecursosDeferidos.toLocaleString('pt-BR')}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="font-medium text-gray-700 dark:text-gray-300">Total Indeferido</span>
-                        <span className="font-bold text-red-600 dark:text-red-400">R$ {totalRecursosIndeferidos.toLocaleString('pt-BR')}</span>
+                        <span className="font-medium text-gray-700">Total Indeferido</span>
+                        <span className="font-bold text-rose-600">R$ {totalRecursosIndeferidos.toLocaleString('pt-BR')}</span>
                       </div>
                     </div>
                   )}
                 </div>
               </div>
-              <div className="space-y-4">
+              <div className="space-y-5">
                 <SecaoAnexos titulo="Documentos de Recurso" categoria="recurso" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
               </div>
             </div>
@@ -1034,83 +1022,68 @@ export default function DetalhesConciliacao() {
 
           {/* Tab Guias */}
           {activeTab === 'guias' && (
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border dark:border-gray-700 overflow-hidden">
-              <div className="px-4 py-3 border-b bg-gray-50 dark:bg-gray-700 dark:border-gray-600 flex items-center justify-between">
-                <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                  <FileCode className="w-4 h-4 text-green-600 dark:text-green-400" />
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white flex items-center justify-between">
+                <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                  <FileCode className="w-4 h-4 text-emerald-600" />
                   Guias TISS ({guias.length})
                 </h2>
-                <Link to={`/conciliacao/guias/${id}`} className="text-sm text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1">
+                <Link to={`/conciliacao/guias/${id}`} className="text-sm text-sky-600 hover:text-sky-700 flex items-center gap-1 font-medium">
                   Ver todas <ExternalLink className="w-3 h-3" />
                 </Link>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full">
-                  <thead className="bg-gray-50 dark:bg-gray-700 border-b dark:border-gray-600">
+                  <thead className="bg-gray-50 border-b border-gray-100">
                     <tr>
-                      <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 dark:text-gray-400">Guia</th>
-                      <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 dark:text-gray-400">Senha</th>
-                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500 dark:text-gray-400">Valor Info.</th>
-                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500 dark:text-gray-400">Valor Pago</th>
-                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500 dark:text-gray-400">Valor Glosa</th>
-                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500 dark:text-gray-400">Glosa Original</th>
-                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500 dark:text-gray-400">Recurso Deferido</th>
-                      <th className="text-center py-3 px-4 text-xs font-medium text-gray-500 dark:text-gray-400">Status Recurso</th>
-                      <th className="text-center py-3 px-4 text-xs font-medium text-gray-500 dark:text-gray-400">Status Guia</th>
+                      <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Guia</th>
+                      <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Senha</th>
+                      <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Valor Info.</th>
+                      <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Valor Pago</th>
+                      <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Valor Glosa</th>
+                      <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Glosa Original</th>
+                      <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Recurso Deferido</th>
+                      <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status Recurso</th>
+                      <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status Guia</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y dark:divide-gray-700">
+                  <tbody className="divide-y divide-gray-100">
                     {guias.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="text-center py-8 text-gray-500 dark:text-gray-400">
+                        <td colSpan={9} className="text-center py-12 text-gray-500">
+                          <FileCode className="w-12 h-12 text-gray-300 mx-auto mb-2" />
                           Nenhuma guia importada
                         </td>
                       </tr>
                     ) : (
                       guias.map((guia) => (
-                        <tr key={guia.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                          <td className="py-3 px-4 text-sm text-gray-900 dark:text-white font-mono">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td>
-                          <td className="py-3 px-4 text-sm text-gray-900 dark:text-white">{guia.senha || '-'}</td>
-                          <td className="py-3 px-4 text-sm text-right text-gray-900 dark:text-white">
-                            R$ {(guia.valor_informado_guia || 0).toLocaleString('pt-BR')}
-                          </td>
+                        <tr key={guia.id} className="hover:bg-gray-50 transition">
+                          <td className="py-3 px-4 text-sm text-gray-900 font-mono">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td>
+                          <td className="py-3 px-4 text-sm text-gray-900">{guia.senha || '-'}</td>
+                          <td className="py-3 px-4 text-sm text-right text-gray-900">R$ {(guia.valor_informado_guia || 0).toLocaleString('pt-BR')}</td>
                           <td className="py-3 px-4 text-sm text-right">
-                            <span className={(guia.valor_pago_guia || 0) > 0 ? 'text-green-600 dark:text-green-400 font-bold' : 'text-gray-900 dark:text-white'}>
+                            <span className={(guia.valor_pago_guia || 0) > 0 ? 'text-emerald-600 font-bold' : 'text-gray-900'}>
                               R$ {(guia.valor_pago_guia || 0).toLocaleString('pt-BR')}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-sm text-right">
-                            <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 dark:text-red-400 font-medium' : 'text-gray-900 dark:text-white'}>
+                            <span className={guia.valor_glosa_guia > 0 ? 'text-rose-600 font-medium' : 'text-gray-900'}>
                               R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR')}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-sm text-right">
                             {guia.valor_glosa_original > 0 ? (
-                              <span className="text-gray-500 dark:text-gray-400 line-through">
-                                R$ {guia.valor_glosa_original.toLocaleString('pt-BR')}
-                              </span>
+                              <span className="text-gray-400 line-through">R$ {guia.valor_glosa_original.toLocaleString('pt-BR')}</span>
                             ) : '-'}
                           </td>
                           <td className="py-3 px-4 text-sm text-right">
-                            <span className="text-green-600 dark:text-green-400">
-                              R$ {guia.valor_recurso_deferido?.toLocaleString('pt-BR') || '0,00'}
-                            </span>
+                            <span className="text-emerald-600">R$ {guia.valor_recurso_deferido?.toLocaleString('pt-BR') || '0,00'}</span>
                           </td>
                           <td className="py-3 px-4 text-center">
-                            <StatusBadge 
-                              status={guia.status_recurso || '-'}
-                              valorPago={guia.valor_pago_guia}
-                              valorInformado={guia.valor_informado_guia}
-                              statusRecurso={guia.status_recurso}
-                            />
+                            <StatusBadge status={guia.status_recurso} />
                           </td>
                           <td className="py-3 px-4 text-center">
-                            <StatusBadge 
-                              status={guia.status_conciliacao}
-                              valorPago={guia.valor_pago_guia}
-                              valorInformado={guia.valor_informado_guia}
-                              statusRecurso={guia.status_recurso}
-                            />
+                            <StatusBadge status={guia.status_conciliacao} />
                           </td>
                         </tr>
                       ))
@@ -1123,7 +1096,7 @@ export default function DetalhesConciliacao() {
 
           {/* Tab Anexos */}
           {activeTab === 'anexos' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <SecaoAnexos titulo="Documentos Gerais" categoria="geral" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
               <SecaoAnexos titulo="Comprovantes de Pagamento" categoria="pagamento" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
               <SecaoAnexos titulo="Notas Fiscais" categoria="nota_fiscal" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
