@@ -3,37 +3,40 @@ import { useNavigate, Link, useParams } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
+import { notify } from '../../lib/notify'
 import { 
   Save, X, FileText, Building2, CreditCard, Calendar,
   DollarSign, Hash, Clock, AlertCircle, CheckCircle,
   Info, ChevronDown, Trash2, ArrowLeft, Receipt,
-  FileCode, Package, User, MapPin, Phone, Mail
+  FileCode, Package, User, MapPin, Phone, Mail,
+  Scale, FileWarning, TrendingUp, TrendingDown, Wallet,
+  Shield, Sparkles, Zap
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTE: Alert
+// COMPONENTE: Alert Moderno
 // =============================================
 const Alert = ({ type, message, onClose }) => {
-  const styles = {
-    success: 'bg-green-50 border-green-200 text-green-800',
-    error: 'bg-red-50 border-red-200 text-red-800',
-    warning: 'bg-yellow-50 border-yellow-200 text-yellow-800',
-    info: 'bg-blue-50 border-blue-200 text-blue-800'
+  const config = {
+    success: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+    error: 'bg-rose-50 border-rose-200 text-rose-800',
+    warning: 'bg-amber-50 border-amber-200 text-amber-800',
+    info: 'bg-sky-50 border-sky-200 text-sky-800'
   }
   
   const icons = {
-    success: <CheckCircle className="w-5 h-5 text-green-600" />,
-    error: <AlertCircle className="w-5 h-5 text-red-600" />,
-    warning: <AlertCircle className="w-5 h-5 text-yellow-600" />,
-    info: <Info className="w-5 h-5 text-blue-600" />
+    success: <CheckCircle className="w-5 h-5 text-emerald-600" />,
+    error: <AlertCircle className="w-5 h-5 text-rose-600" />,
+    warning: <AlertCircle className="w-5 h-5 text-amber-600" />,
+    info: <Info className="w-5 h-5 text-sky-600" />
   }
   
   return (
-    <div className={`${styles[type]} border rounded-lg p-3 mb-3 flex items-start gap-3`}>
+    <div className={`${config[type]} border rounded-xl p-4 mb-4 flex items-start gap-3 shadow-sm`}>
       {icons[type]}
       <div className="flex-1 text-sm">{message}</div>
       {onClose && (
-        <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
+        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition">
           <X className="w-4 h-4" />
         </button>
       )}
@@ -42,14 +45,14 @@ const Alert = ({ type, message, onClose }) => {
 }
 
 // =============================================
-// COMPONENTE: StatusBadge
+// COMPONENTE: StatusBadge Moderno
 // =============================================
 const StatusBadge = ({ status }) => {
-  const styles = {
-    conciliada: 'bg-green-100 text-green-700',
-    pendente: 'bg-yellow-100 text-yellow-700',
-    processada: 'bg-blue-100 text-blue-700',
-    cancelada: 'bg-red-100 text-red-700'
+  const config = {
+    conciliada: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    pendente: 'bg-amber-100 text-amber-700 border-amber-200',
+    processada: 'bg-sky-100 text-sky-700 border-sky-200',
+    cancelada: 'bg-rose-100 text-rose-700 border-rose-200'
   }
   
   const labels = {
@@ -57,31 +60,75 @@ const StatusBadge = ({ status }) => {
     processada: 'Processada', cancelada: 'Cancelada'
   }
   
+  const style = config[status] || 'bg-gray-100 text-gray-700 border-gray-200'
+  
   return (
-    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${styles[status] || 'bg-gray-100'}`}>
+    <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${style}`}>
       {labels[status] || status}
     </span>
   )
 }
 
 // =============================================
-// COMPONENTE: ModalConfirmacao
+// COMPONENTE: InfoCard
+// =============================================
+const InfoCard = ({ title, value, icon: Icon, color }) => {
+  const gradients = {
+    blue: 'from-sky-100 to-indigo-100',
+    green: 'from-emerald-100 to-teal-100',
+    red: 'from-rose-100 to-red-100',
+    yellow: 'from-amber-100 to-orange-100',
+    purple: 'from-purple-100 to-indigo-100'
+  }
+  
+  const iconColors = {
+    blue: 'text-sky-600',
+    green: 'text-emerald-600',
+    red: 'text-rose-600',
+    yellow: 'text-amber-600',
+    purple: 'text-purple-600'
+  }
+  
+  return (
+    <div className={`bg-gradient-to-r ${gradients[color]} rounded-xl p-3 transition-all hover:shadow-md`}>
+      <div className="flex items-center gap-2 mb-1">
+        <Icon className={`w-4 h-4 ${iconColors[color]}`} />
+        <span className="text-xs font-medium text-gray-600">{title}</span>
+      </div>
+      <p className="text-lg font-bold text-gray-900">{value}</p>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: ModalConfirmacao Moderno
 // =============================================
 const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, confirmText = 'Confirmar', confirmColor = 'red' }) => {
   if (!isOpen) return null
 
+  const colorConfig = {
+    red: 'bg-gradient-to-r from-rose-500 to-red-500 hover:from-rose-600 hover:to-red-600',
+    blue: 'bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-600 hover:to-indigo-600',
+    green: 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600'
+  }
+
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 animate-scaleIn">
         <div className="p-6">
-          <h3 className="text-lg font-bold text-gray-900 mb-2">{title}</h3>
-          <p className="text-gray-600">{message}</p>
+          <div className="flex items-center gap-3 mb-3">
+            <div className="p-2 bg-rose-100 rounded-xl">
+              <AlertCircle className="w-5 h-5 text-rose-600" />
+            </div>
+            <h3 className="text-xl font-bold text-gray-900">{title}</h3>
+          </div>
+          <p className="text-gray-600 pl-11">{message}</p>
         </div>
-        <div className="p-6 border-t bg-gray-50 flex justify-end gap-3 rounded-b-xl">
-          <button onClick={onClose} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-white">
+        <div className="p-5 border-t bg-gray-50 flex justify-end gap-3 rounded-b-2xl">
+          <button onClick={onClose} className="px-5 py-2 border border-gray-200 text-gray-700 rounded-xl hover:bg-white transition font-medium">
             Cancelar
           </button>
-          <button onClick={onConfirm} className={`px-4 py-2 bg-${confirmColor}-600 text-white rounded-lg hover:bg-${confirmColor}-700`}>
+          <button onClick={onConfirm} className={`px-5 py-2 ${colorConfig[confirmColor]} text-white rounded-xl transition shadow-sm font-medium`}>
             {confirmText}
           </button>
         </div>
@@ -105,6 +152,8 @@ export default function EditarConciliacao() {
   const [alert, setAlert] = useState(null)
   const [errors, setErrors] = useState({})
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [unidadeInfo, setUnidadeInfo] = useState(null)
+  const [convenioInfo, setConvenioInfo] = useState(null)
   
   const [formData, setFormData] = useState({
     pre_nota_tipo: 'PS',
@@ -131,6 +180,8 @@ export default function EditarConciliacao() {
 
   const [valorFormatado, setValorFormatado] = useState('')
   const [valorPagoFormatado, setValorPagoFormatado] = useState('')
+  const [valorGlosaFormatado, setValorGlosaFormatado] = useState('')
+  const [valorRecursoFormatado, setValorRecursoFormatado] = useState('')
 
   useEffect(() => {
     if (tenantAtual?.id && id) {
@@ -143,7 +194,7 @@ export default function EditarConciliacao() {
     try {
       const { data } = await supabase
         .from('convenios')
-        .select('id, nome, codigo_ans')
+        .select('id, nome, codigo_ans, cnpj')
         .eq('tenant_id', tenantAtual.id)
         .eq('status', 'ativo')
         .order('nome')
@@ -158,11 +209,30 @@ export default function EditarConciliacao() {
     try {
       const { data, error } = await supabase
         .from('conciliacoes')
-        .select(`*, unidades (id, nome), convenios (id, nome)`)
+        .select(`*, unidades (id, nome, cidade, uf, cnpj, telefone, email), convenios (id, nome, codigo_ans, cnpj)`)
         .eq('id', id)
         .single()
       
       if (error) throw error
+      
+      // Buscar informações adicionais
+      if (data.unidade_id) {
+        const { data: unidadeInfoData } = await supabase
+          .from('unidades')
+          .select('nome, cidade, uf, cnpj')
+          .eq('id', data.unidade_id)
+          .single()
+        setUnidadeInfo(unidadeInfoData)
+      }
+      
+      if (data.convenio_id) {
+        const { data: convenioInfoData } = await supabase
+          .from('convenios')
+          .select('nome, codigo_ans, cnpj')
+          .eq('id', data.convenio_id)
+          .single()
+        setConvenioInfo(convenioInfoData)
+      }
       
       const preNotaParts = data.numero_lote?.split('/') || ['PS', '']
       const competenciaParts = data.data_competencia?.split('-') || []
@@ -197,10 +267,16 @@ export default function EditarConciliacao() {
       if (data.valor_pago) {
         setValorPagoFormatado(data.valor_pago.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
       }
+      if (data.valor_glosa) {
+        setValorGlosaFormatado(data.valor_glosa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
+      }
+      if (data.valor_recurso) {
+        setValorRecursoFormatado(data.valor_recurso.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
+      }
       
     } catch (error) {
       console.error('Erro ao carregar:', error)
-      setAlert({ type: 'error', message: 'Erro ao carregar dados da conciliação' })
+      notify.error('Erro ao carregar dados da conciliação')
     } finally {
       setLoading(false)
     }
@@ -224,6 +300,8 @@ export default function EditarConciliacao() {
         const formatado = num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
         if (field === 'valor_apresentado') setValorFormatado(formatado)
         else if (field === 'valor_pago') setValorPagoFormatado(formatado)
+        else if (field === 'valor_glosa') setValorGlosaFormatado(formatado)
+        else if (field === 'valor_recurso') setValorRecursoFormatado(formatado)
       }
     }
   }
@@ -245,12 +323,11 @@ export default function EditarConciliacao() {
     e.preventDefault()
     
     if (!validarFormulario()) {
-      setAlert({ type: 'error', message: 'Por favor, corrija os erros no formulário.' })
+      notify.error('Por favor, corrija os erros no formulário.')
       return
     }
     
     setSaving(true)
-    setAlert(null)
     
     try {
       const preNotaCompleta = `${formData.pre_nota_tipo}/${formData.pre_nota_numero}`
@@ -282,12 +359,12 @@ export default function EditarConciliacao() {
       const { error } = await supabase.from('conciliacoes').update(conciliacaoData).eq('id', id)
       if (error) throw error
       
-      setAlert({ type: 'success', message: 'Conciliação atualizada com sucesso!' })
+      notify.success('Conciliação atualizada com sucesso!')
       setTimeout(() => navigate('/conciliacao'), 1500)
       
     } catch (error) {
       console.error('Erro ao atualizar:', error)
-      setAlert({ type: 'error', message: `Erro ao atualizar conciliação: ${error.message}` })
+      notify.error(`Erro ao atualizar conciliação: ${error.message}`)
     } finally {
       setSaving(false)
     }
@@ -297,10 +374,10 @@ export default function EditarConciliacao() {
     try {
       const { error } = await supabase.from('conciliacoes').delete().eq('id', id)
       if (error) throw error
-      setAlert({ type: 'success', message: 'Conciliação excluída com sucesso!' })
+      notify.success('Conciliação excluída com sucesso!')
       setTimeout(() => navigate('/conciliacao'), 1500)
     } catch (error) {
-      setAlert({ type: 'error', message: `Erro ao excluir conciliação: ${error.message}` })
+      notify.error(`Erro ao excluir conciliação: ${error.message}`)
     }
     setShowDeleteModal(false)
   }
@@ -315,86 +392,109 @@ export default function EditarConciliacao() {
   const anos = Array.from({ length: 10 }, (_, i) => new Date().getFullYear() - i)
   
   const statusOptions = [
-    { value: 'pendente', label: 'Pendente' },
-    { value: 'processada', label: 'Processada' },
-    { value: 'conciliada', label: 'Conciliada' },
-    { value: 'cancelada', label: 'Cancelada' }
+    { value: 'pendente', label: 'Pendente', color: 'bg-amber-100 text-amber-700' },
+    { value: 'processada', label: 'Processada', color: 'bg-sky-100 text-sky-700' },
+    { value: 'conciliada', label: 'Conciliada', color: 'bg-emerald-100 text-emerald-700' },
+    { value: 'cancelada', label: 'Cancelada', color: 'bg-rose-100 text-rose-700' }
   ]
+
+  const totalLiquido = (parseFloat(formData.valor_apresentado) || 0) - (parseFloat(formData.valor_glosa) || 0) + (parseFloat(formData.valor_recurso) || 0)
+  const saldoPendente = (parseFloat(formData.valor_apresentado) || 0) - (parseFloat(formData.valor_pago) || 0)
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-gray-50">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+      <div className="flex items-center justify-center h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-sky-600"></div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b px-4 py-3">
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+      {/* Header Moderno */}
+      <div className="bg-white border-b border-gray-100 px-6 py-4 sticky top-0 z-10 shadow-sm">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
-              <ArrowLeft className="w-5 h-5 text-gray-600" />
+            <Link to="/conciliacao" className="p-2 hover:bg-gray-100 rounded-xl transition group">
+              <ArrowLeft className="w-5 h-5 text-gray-500 group-hover:text-sky-600" />
             </Link>
             <div>
-              <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                <FileText className="w-5 h-5 text-blue-600" />
+              <h1 className="text-2xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
+                <div className="p-1.5 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-md">
+                  <FileText className="w-4 h-4 text-white" />
+                </div>
                 Editar Conciliação
               </h1>
-              <p className="text-sm text-gray-600">
-                ID: {id?.substring(0, 8)}... • <StatusBadge status={formData.status} />
+              <p className="text-sm text-gray-500 mt-0.5 flex items-center gap-2">
+                ID: {id?.substring(0, 8)}...
+                <span className="w-1 h-1 bg-gray-300 rounded-full"></span>
+                <StatusBadge status={formData.status} />
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowDeleteModal(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 text-sm"
-            >
-              <Trash2 className="w-4 h-4" /> Excluir
-            </button>
-          </div>
+          <button
+            onClick={() => setShowDeleteModal(true)}
+            className="flex items-center gap-2 px-4 py-2 border border-rose-200 text-rose-700 rounded-xl hover:bg-rose-50 transition font-medium"
+          >
+            <Trash2 className="w-4 h-4" /> Excluir
+          </button>
         </div>
       </div>
 
-      <div className="p-4">
-        <div className="max-w-4xl mx-auto">
+      <div className="p-6">
+        <div className="max-w-5xl mx-auto">
+          {/* Cards de Resumo */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+            <InfoCard title="Valor Cobrado" value={valorFormatado || 'R$ 0,00'} icon={DollarSign} color="blue" />
+            <InfoCard title="Valor Pago" value={valorPagoFormatado || 'R$ 0,00'} icon={CheckCircle} color="green" />
+            <InfoCard title="Saldo Pendente" value={saldoPendente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} icon={Wallet} color="yellow" />
+            <InfoCard title="Valor Líquido" value={totalLiquido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} icon={TrendingUp} color="purple" />
+          </div>
+
           {alert && <Alert type={alert.type} message={alert.message} onClose={() => setAlert(null)} />}
 
-          <form onSubmit={handleSubmit} className="bg-white rounded-lg border">
-            <div className="px-4 py-3 border-b bg-gray-50">
+          {/* Formulário Moderno */}
+          <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div className="px-6 py-4 border-b bg-gradient-to-r from-gray-50 to-white">
               <h2 className="font-semibold text-gray-900 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-blue-600" />
+                <div className="p-1.5 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-lg">
+                  <FileText className="w-4 h-4 text-white" />
+                </div>
                 Dados da Conciliação
               </h2>
             </div>
 
-            <div className="p-4 space-y-4">
+            <div className="p-6 space-y-5">
               {/* Status */}
               <div>
-                <label className="block text-xs font-medium mb-1">Status *</label>
-                <select
-                  value={formData.status}
-                  onChange={(e) => handleInputChange('status', e.target.value)}
-                  className="w-full md:w-48 px-3 py-1.5 border rounded-lg text-sm"
-                >
+                <label className="block text-sm font-medium text-gray-700 mb-2">Status *</label>
+                <div className="flex flex-wrap gap-2">
                   {statusOptions.map((s) => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
+                    <button
+                      key={s.value}
+                      type="button"
+                      onClick={() => handleInputChange('status', s.value)}
+                      className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
+                        formData.status === s.value
+                          ? `${s.color} ring-2 ring-offset-2 ring-sky-500 shadow-md`
+                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
                   ))}
-                </select>
+                </div>
               </div>
 
               {/* Pré-Nota, Convênio, Unidade */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-medium mb-1">Pré-Nota *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Pré-Nota *</label>
                   <div className="flex gap-2">
                     <select
                       value={formData.pre_nota_tipo}
                       onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)}
-                      className="w-20 px-2 py-1.5 border rounded-lg text-sm"
+                      className="w-24 px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 bg-gray-50 text-gray-700"
                     >
                       <option value="PS">PS</option>
                       <option value="INT">INT</option>
@@ -405,195 +505,272 @@ export default function EditarConciliacao() {
                       type="text"
                       value={formData.pre_nota_numero}
                       onChange={(e) => handleInputChange('pre_nota_numero', e.target.value)}
-                      className={`flex-1 px-3 py-1.5 border rounded-lg text-sm ${errors.pre_nota_numero ? 'border-red-300' : ''}`}
+                      className={`flex-1 px-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.pre_nota_numero ? 'border-rose-300 bg-rose-50' : 'border-gray-200'}`}
                     />
                   </div>
-                  {errors.pre_nota_numero && <p className="text-xs text-red-600 mt-0.5">{errors.pre_nota_numero}</p>}
+                  {errors.pre_nota_numero && <p className="text-xs text-rose-600 mt-1">{errors.pre_nota_numero}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">Convênio *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Convênio *</label>
                   <div className="relative">
+                    <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <select
                       value={formData.convenio_id}
                       onChange={(e) => handleInputChange('convenio_id', e.target.value)}
-                      className={`w-full px-3 py-1.5 border rounded-lg text-sm appearance-none ${errors.convenio_id ? 'border-red-300' : ''}`}
+                      className={`w-full pl-10 pr-10 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 appearance-none ${errors.convenio_id ? 'border-rose-300 bg-rose-50' : 'border-gray-200'}`}
                     >
-                      <option value="">Selecione</option>
+                      <option value="">Selecione um convênio</option>
                       {convenios.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
                     </select>
-                    <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                   </div>
-                  {errors.convenio_id && <p className="text-xs text-red-600 mt-0.5">{errors.convenio_id}</p>}
+                  {errors.convenio_id && <p className="text-xs text-rose-600 mt-1">{errors.convenio_id}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">Unidade *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Unidade *</label>
                   <div className="relative">
+                    <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <select
                       value={formData.unidade_id}
                       onChange={(e) => handleInputChange('unidade_id', e.target.value)}
-                      className={`w-full px-3 py-1.5 border rounded-lg text-sm appearance-none ${errors.unidade_id ? 'border-red-300' : ''}`}
+                      className={`w-full pl-10 pr-10 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 appearance-none ${errors.unidade_id ? 'border-rose-300 bg-rose-50' : 'border-gray-200'}`}
                     >
-                      <option value="">Selecione</option>
+                      <option value="">Selecione a unidade</option>
                       {unidades.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
                     </select>
-                    <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                   </div>
-                  {errors.unidade_id && <p className="text-xs text-red-600 mt-0.5">{errors.unidade_id}</p>}
+                  {errors.unidade_id && <p className="text-xs text-rose-600 mt-1">{errors.unidade_id}</p>}
                 </div>
               </div>
 
+              {/* Informações da Unidade selecionada */}
+              {unidadeInfo && (
+                <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl p-4 border border-sky-200">
+                  <p className="text-xs font-semibold text-sky-700 uppercase tracking-wide mb-2 flex items-center gap-1">
+                    <MapPin className="w-3 h-3" /> Informações da Unidade
+                  </p>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                    <div><span className="text-gray-500">Cidade/UF:</span> <span className="font-medium text-gray-700">{unidadeInfo.cidade}/{unidadeInfo.uf}</span></div>
+                    <div><span className="text-gray-500">CNPJ:</span> <span className="font-mono text-gray-700">{unidadeInfo.cnpj}</span></div>
+                  </div>
+                </div>
+              )}
+
+              {/* Informações do Convênio selecionado */}
+              {convenioInfo && (
+                <div className="bg-gradient-to-r from-purple-50 to-indigo-50 rounded-xl p-4 border border-purple-200">
+                  <p className="text-xs font-semibold text-purple-700 uppercase tracking-wide mb-2 flex items-center gap-1">
+                    <CreditCard className="w-3 h-3" /> Informações do Convênio
+                  </p>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                    <div><span className="text-gray-500">Código ANS:</span> <span className="font-medium text-gray-700">{convenioInfo.codigo_ans || 'N/A'}</span></div>
+                    <div><span className="text-gray-500">CNPJ:</span> <span className="font-mono text-gray-700">{convenioInfo.cnpj || 'N/A'}</span></div>
+                  </div>
+                </div>
+              )}
+
               {/* Tipo Atendimento */}
               <div>
-                <label className="block text-xs font-medium mb-1">Tipo Atendimento</label>
-                <input
-                  type="text"
-                  value={formData.tipo_atendimento}
-                  onChange={(e) => handleInputChange('tipo_atendimento', e.target.value)}
-                  className="w-full md:w-64 px-3 py-1.5 border rounded-lg text-sm"
-                />
+                <label className="block text-sm font-medium text-gray-700 mb-2">Tipo Atendimento</label>
+                <div className="relative">
+                  <Package className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <input
+                    type="text"
+                    value={formData.tipo_atendimento}
+                    onChange={(e) => handleInputChange('tipo_atendimento', e.target.value)}
+                    className="w-full md:w-80 pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
+                    placeholder="Ex: Pronto Socorro, Internação, Ambulatorial"
+                  />
+                </div>
               </div>
 
               {/* Nota Fiscal e Protocolo */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium mb-1">Nota Fiscal</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Nota Fiscal</label>
                   <div className="relative">
-                    <Receipt className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Receipt className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="text"
                       value={formData.nota_fiscal}
                       onChange={(e) => handleInputChange('nota_fiscal', e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 border rounded-lg text-sm"
+                      className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
+                      placeholder="Número da NF"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">Protocolo</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Protocolo</label>
                   <div className="relative">
-                    <Hash className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="text"
                       value={formData.protocolo}
                       onChange={(e) => handleInputChange('protocolo', e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 border rounded-lg text-sm"
+                      className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
+                      placeholder="Número do protocolo"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Valores */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {/* Competência e Ano */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-medium mb-1">Valor Cobrado *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Mês Competência</label>
+                  <select
+                    value={formData.competencia_mes}
+                    onChange={(e) => handleInputChange('competencia_mes', e.target.value)}
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                  >
+                    <option value="">Selecione</option>
+                    {meses.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Ano Competência</label>
+                  <select
+                    value={formData.competencia_ano}
+                    onChange={(e) => handleInputChange('competencia_ano', e.target.value)}
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                  >
+                    <option value="">Selecione</option>
+                    {anos.map((ano) => <option key={ano} value={ano}>{ano}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Ano Referência</label>
+                  <select
+                    value={formData.ano}
+                    onChange={(e) => handleInputChange('ano', e.target.value)}
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                  >
+                    <option value="">Selecione</option>
+                    {anos.map((ano) => <option key={ano} value={ano}>{ano}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              {/* Qtd Contas e Valores */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Qtd Contas *</label>
                   <div className="relative">
-                    <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <input
+                      type="number"
+                      min="1"
+                      value={formData.qtd_contas}
+                      onChange={(e) => handleInputChange('qtd_contas', e.target.value)}
+                      className={`w-full pl-10 pr-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.qtd_contas ? 'border-rose-300 bg-rose-50' : 'border-gray-200'}`}
+                    />
+                  </div>
+                  {errors.qtd_contas && <p className="text-xs text-rose-600 mt-1">{errors.qtd_contas}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Valor Cobrado *</label>
+                  <div className="relative">
+                    <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="text"
                       value={formData.valor_apresentado}
                       onChange={(e) => handleValorChange('valor_apresentado', e.target.value)}
-                      className={`w-full pl-8 pr-3 py-1.5 border rounded-lg text-sm ${errors.valor_apresentado ? 'border-red-300' : ''}`}
+                      className={`w-full pl-10 pr-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.valor_apresentado ? 'border-rose-300 bg-rose-50' : 'border-gray-200'}`}
+                      placeholder="0,00"
                     />
                   </div>
-                  {valorFormatado && <p className="text-xs text-gray-500 mt-0.5">{valorFormatado}</p>}
+                  {valorFormatado && <p className="text-xs text-emerald-600 mt-1">{valorFormatado}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">Valor Pago</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Valor Pago</label>
                   <div className="relative">
-                    <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <CheckCircle className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="text"
                       value={formData.valor_pago}
                       onChange={(e) => handleValorChange('valor_pago', e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 border rounded-lg text-sm"
+                      className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
+                      placeholder="0,00"
                     />
                   </div>
-                  {valorPagoFormatado && <p className="text-xs text-gray-500 mt-0.5">{valorPagoFormatado}</p>}
+                  {valorPagoFormatado && <p className="text-xs text-emerald-600 mt-1">{valorPagoFormatado}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">Valor Glosa</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Valor Glosa</label>
                   <div className="relative">
-                    <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <AlertCircle className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="text"
                       value={formData.valor_glosa}
-                      onChange={(e) => handleInputChange('valor_glosa', e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 border rounded-lg text-sm"
+                      onChange={(e) => handleValorChange('valor_glosa', e.target.value)}
+                      className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
+                      placeholder="0,00"
                     />
                   </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium mb-1">Valor Recurso</label>
-                  <div className="relative">
-                    <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input
-                      type="text"
-                      value={formData.valor_recurso}
-                      onChange={(e) => handleInputChange('valor_recurso', e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 border rounded-lg text-sm"
-                    />
-                  </div>
+                  {valorGlosaFormatado && <p className="text-xs text-rose-600 mt-1">{valorGlosaFormatado}</p>}
                 </div>
               </div>
 
-              {/* Qtd Contas */}
-              <div>
-                <label className="block text-xs font-medium mb-1">Qtd Contas *</label>
-                <div className="relative w-full md:w-32">
-                  <Hash className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              {/* Valor Recurso */}
+              <div className="w-full md:w-1/2">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Valor Recurso</label>
+                <div className="relative">
+                  <Scale className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input
-                    type="number"
-                    min="1"
-                    value={formData.qtd_contas}
-                    onChange={(e) => handleInputChange('qtd_contas', e.target.value)}
-                    className={`w-full pl-8 pr-3 py-1.5 border rounded-lg text-sm ${errors.qtd_contas ? 'border-red-300' : ''}`}
+                    type="text"
+                    value={formData.valor_recurso}
+                    onChange={(e) => handleValorChange('valor_recurso', e.target.value)}
+                    className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
+                    placeholder="0,00"
                   />
                 </div>
-                {errors.qtd_contas && <p className="text-xs text-red-600 mt-0.5">{errors.qtd_contas}</p>}
+                {valorRecursoFormatado && <p className="text-xs text-purple-600 mt-1">{valorRecursoFormatado}</p>}
               </div>
 
               {/* Datas */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-medium mb-1">Data Apresentação *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Data Apresentação *</label>
                   <div className="relative">
-                    <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="date"
                       value={formData.data_apresentacao}
                       onChange={(e) => handleInputChange('data_apresentacao', e.target.value)}
-                      className={`w-full pl-8 pr-3 py-1.5 border rounded-lg text-sm ${errors.data_apresentacao ? 'border-red-300' : ''}`}
+                      className={`w-full pl-10 pr-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.data_apresentacao ? 'border-rose-300 bg-rose-50' : 'border-gray-200'}`}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">Previsão Pagamento</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Previsão Pagamento</label>
                   <div className="relative">
-                    <Clock className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Clock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="date"
                       value={formData.data_previsao_pagamento}
                       onChange={(e) => handleInputChange('data_previsao_pagamento', e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 border rounded-lg text-sm"
+                      className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">Data Pagamento</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Data Pagamento Real</label>
                   <div className="relative">
-                    <CheckCircle className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <CheckCircle className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="date"
                       value={formData.data_pagamento}
                       onChange={(e) => handleInputChange('data_pagamento', e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 border rounded-lg text-sm"
+                      className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
                     />
                   </div>
                 </div>
@@ -601,24 +778,26 @@ export default function EditarConciliacao() {
 
               {/* Observações */}
               <div>
-                <label className="block text-xs font-medium mb-1">Observações</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Observações</label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   value={formData.observacoes}
                   onChange={(e) => handleInputChange('observacoes', e.target.value)}
-                  className="w-full px-3 py-1.5 border rounded-lg text-sm resize-none"
+                  className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition resize-none"
+                  placeholder="Informações adicionais sobre esta conciliação..."
                 />
               </div>
             </div>
 
-            <div className="px-4 py-3 border-t bg-gray-50 flex justify-end gap-2 rounded-b-lg">
-              <Link to="/conciliacao" className="px-4 py-1.5 border rounded-lg text-sm hover:bg-white">
+            {/* Footer */}
+            <div className="px-6 py-4 border-t bg-gradient-to-r from-gray-50 to-white flex justify-end gap-3">
+              <Link to="/conciliacao" className="px-5 py-2.5 border border-gray-200 text-gray-700 rounded-xl hover:bg-white transition font-medium">
                 Cancelar
               </Link>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm flex items-center gap-1.5"
+                className="px-6 py-2.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 disabled:opacity-50 flex items-center gap-2 transition shadow-md font-medium"
               >
                 <Save className="w-4 h-4" />
                 {saving ? 'Salvando...' : 'Salvar Alterações'}
