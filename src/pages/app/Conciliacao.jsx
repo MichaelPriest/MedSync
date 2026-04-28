@@ -1069,7 +1069,7 @@ const AjudaModal = ({ isOpen, onClose }) => {
 export default function Conciliacao() {
   const navigate = useNavigate()
   const { profile } = useAuth()
-  const { tenantAtual, unidadeAtual } = useTenant() // unidadeAtual já é observado
+  const { tenantAtual, unidadeAtual, unidades } = useTenant()
   
   const [loading, setLoading] = useState(true)
   const [conciliacoes, setConciliacoes] = useState([])
@@ -1109,16 +1109,7 @@ export default function Conciliacao() {
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.VISIBLE_COLUMNS, JSON.stringify(visibleColumns)) }, [visibleColumns])
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.COLUMN_WIDTHS, JSON.stringify(columnWidths)) }, [columnWidths])
   
-  // 🔧 CORREÇÃO: Carregar quando tenant ou unidade mudar
-  useEffect(() => { 
-    if (tenantAtual?.id) {
-      carregarConciliacoes()
-    }
-  }, [tenantAtual, unidadeAtual, sortField, sortDirection]) // ← Adicionado unidadeAtual como dependência
-  
-  useEffect(() => { filtrarConciliacoes() }, [conciliacoes, searchTerm, statusFilter, dateFilter])
-  useEffect(() => { setSelectAll(selectedRows.size === filteredConciliacoes.length && filteredConciliacoes.length > 0) }, [selectedRows, filteredConciliacoes])
-  
+  // 🔧 CORREÇÃO: Função para recarregar com a unidade atual
   const carregarConciliacoes = async () => {
     setLoading(true)
     try {
@@ -1130,7 +1121,9 @@ export default function Conciliacao() {
         return 
       }
       
-      // 🔧 CORREÇÃO: Construir query com filtro de unidade
+      console.log('🔄 Carregando conciliações para unidade:', unidadeAtual?.id || 'TODAS')
+      
+      // Construir query com filtro de unidade
       let query = supabase
         .from('conciliacoes')
         .select('*')
@@ -1179,12 +1172,41 @@ export default function Conciliacao() {
         comGlosa: conciliacoesCompletas.filter(c => c.valor_glosa > 0).length,
         comRecurso: conciliacoesCompletas.filter(c => c.valor_recurso > 0).length
       })
+      
+      console.log(`✅ ${conciliacoesCompletas.length} conciliações carregadas`)
     } catch (error) { 
       console.error('Erro ao carregar conciliações:', error)
       notify.error('Erro ao carregar conciliações')
     } finally { 
       setLoading(false)
     }
+  }
+  
+  // 🔧 CORREÇÃO: Recarregar quando tenant, unidade, ordenação ou filtros mudarem
+  useEffect(() => { 
+    if (tenantAtual?.id) {
+      carregarConciliacoes()
+    }
+  }, [tenantAtual?.id, unidadeAtual?.id, sortField, sortDirection])
+  
+  // 🔧 CORREÇÃO: Quando o perfil da unidade mudar (via contexto), recarregar também
+  useEffect(() => {
+    if (tenantAtual?.id) {
+      carregarConciliacoes()
+    }
+  }, [unidadeAtual]) // Dependência específica para a unidade
+  
+  useEffect(() => { 
+    filtrarConciliacoes() 
+  }, [conciliacoes, searchTerm, statusFilter, dateFilter])
+  
+  useEffect(() => { 
+    setSelectAll(selectedRows.size === filteredConciliacoes.length && filteredConciliacoes.length > 0) 
+  }, [selectedRows, filteredConciliacoes])
+  
+  // Função para forçar recarregamento (usada no botão de refresh)
+  const handleRefresh = () => {
+    carregarConciliacoes()
   }
   
   const filtrarConciliacoes = () => {
@@ -1347,7 +1369,10 @@ export default function Conciliacao() {
               </div>
               Conciliações
             </h1>
-            <p className="text-sm text-gray-500 mt-1">Total: {stats.total} conciliações cadastradas</p>
+            <p className="text-sm text-gray-500 mt-1">
+              Total: {stats.total} conciliações 
+              {unidadeAtual?.nome ? ` • Unidade: ${unidadeAtual.nome}` : ' • Todas as unidades'}
+            </p>
           </div>
           <div className="flex items-center gap-3">
             <button onClick={() => setShowAlerts(!showAlerts)} className="relative p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
@@ -1375,7 +1400,7 @@ export default function Conciliacao() {
                 <Columns className="w-4 h-4 text-gray-600" />
               </button>
             )}
-            <button onClick={carregarConciliacoes} className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
+            <button onClick={handleRefresh} className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
               <RefreshCw className="w-4 h-4 text-gray-600" />
             </button>
             <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition shadow-md font-medium">
