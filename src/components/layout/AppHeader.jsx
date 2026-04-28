@@ -1,4 +1,4 @@
-﻿import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { 
@@ -13,7 +13,13 @@ import {
   Database,
   HelpCircle,
   LayoutDashboard,
-  Crown
+  Crown,
+  Sparkles,
+  Shield,
+  Zap,
+  Moon,
+  Sun,
+  Palette
 } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import NotificationDropdown from '../notificacoes/NotificationDropdown'
@@ -57,7 +63,7 @@ export default function AppHeader() {
   const handleSelectUnidade = (unidadeId) => {
     setUnidadeAtual(unidadeId)
     setShowUnidadeMenu(false)
-    // Não recarregar a página, apenas atualizar o contexto
+    // Recarregar a página para atualizar todos os dados
     window.location.reload()
   }
 
@@ -107,29 +113,56 @@ export default function AppHeader() {
   // Verificar se é admin do tenant (cliente)
   const isTenantAdmin = profile?.role === 'admin_grupo'
 
+  // Obter cor do plano
+  const getPlanColor = () => {
+    const plan = getTenantPlan()
+    switch(plan) {
+      case 'ENTERPRISE': return 'from-purple-500 to-indigo-500'
+      case 'PRO': return 'from-sky-500 to-blue-500'
+      case 'BASIC': return 'from-emerald-500 to-teal-500'
+      default: return 'from-gray-500 to-gray-600'
+    }
+  }
+
   return (
-    <header className="bg-white border-b px-4 lg:px-6 py-3 sticky top-0 z-40">
+    <header className="bg-white/80 backdrop-blur-md border-b border-gray-100 px-4 lg:px-6 py-3 sticky top-0 z-40 shadow-sm">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg lg:text-xl font-semibold text-gray-800">
-            Bem-vindo, {getUserFirstName()}
-          </h1>
-          <p className="text-sm text-gray-600">
-            {getTenantName()} • Plano {getTenantPlan()}
-          </p>
+        {/* Logo e Saudação */}
+        <div className="flex items-center gap-4">
+          <div className="hidden lg:block">
+            <div className="w-10 h-10 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl flex items-center justify-center shadow-md">
+              <Shield className="w-5 h-5 text-white" />
+            </div>
+          </div>
+          <div>
+            <h1 className="text-xl lg:text-2xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
+              Olá, {getUserFirstName()}
+              <Sparkles className="w-4 h-4 text-amber-500" />
+            </h1>
+            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                <Building2 className="w-3 h-3" />
+                {getTenantName()}
+              </p>
+              <span className="text-gray-300 hidden sm:inline">•</span>
+              <span className={`text-xs px-2 py-0.5 rounded-full bg-gradient-to-r ${getPlanColor()} text-white shadow-sm`}>
+                {getTenantPlan()}
+              </span>
+            </div>
+          </div>
         </div>
         
-        <div className="flex items-center space-x-2 lg:space-x-4">
+        <div className="flex items-center gap-2 lg:gap-3">
           {/* Seletor de Unidade - Apenas para clientes */}
           {!isSystemAdmin && unidades.length > 0 && (
             <div className="relative" ref={unidadeMenuRef}>
               <button
                 onClick={() => setShowUnidadeMenu(!showUnidadeMenu)}
-                className="flex items-center space-x-2 px-2 lg:px-3 py-2 border rounded-lg hover:bg-gray-50 transition"
+                className="flex items-center gap-2 px-3 lg:px-4 py-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm"
                 disabled={loadingUnidades}
               >
-                <Building2 className="w-4 h-4 text-gray-600" />
-                <span className="text-sm font-medium hidden sm:inline">
+                <Building2 className="w-4 h-4 text-gray-500" />
+                <span className="text-sm font-medium text-gray-700 hidden sm:inline">
                   {loadingUnidades ? (
                     <span className="flex items-center gap-1">
                       <Loader className="w-3 h-3 animate-spin" />
@@ -139,43 +172,50 @@ export default function AppHeader() {
                     unidadeAtual?.nome || 'Todas as Unidades'
                   )}
                 </span>
-                <ChevronDown className={`w-4 h-4 text-gray-600 transition-transform ${showUnidadeMenu ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${showUnidadeMenu ? 'rotate-180' : ''}`} />
               </button>
               
               {showUnidadeMenu && unidades.length > 0 && (
-                <div className="absolute right-0 mt-2 w-72 bg-white rounded-lg shadow-lg border py-1 z-50">
-                  <div className="px-3 py-2 text-xs font-medium text-gray-500 uppercase border-b">
+                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-50 animate-fadeIn">
+                  <div className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider border-b border-gray-100">
                     Selecione a Unidade
                   </div>
                   
                   <button
                     onClick={handleSelectTodasUnidades}
-                    className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center justify-between"
+                    className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center justify-between group"
                   >
-                    <div className="flex items-center space-x-2">
-                      <Building2 className="w-4 h-4 text-gray-500" />
-                      <span>Todas as Unidades</span>
+                    <div className="flex items-center gap-3">
+                      <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
+                        <Building2 className="w-4 h-4" />
+                      </div>
+                      <span className="text-gray-700">Todas as Unidades</span>
                     </div>
                     {!unidadeAtual && (
-                      <Check className="w-4 h-4 text-blue-600" />
+                      <Check className="w-4 h-4 text-sky-600" />
                     )}
                   </button>
                   
-                  <hr className="my-1" />
+                  <hr className="my-2 border-gray-100" />
                   
-                  <div className="max-h-64 overflow-y-auto">
+                  <div className="max-h-80 overflow-y-auto">
                     {unidades.map((unidade) => (
                       <button
                         key={unidade.id}
                         onClick={() => handleSelectUnidade(unidade.id)}
-                        className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center justify-between"
+                        className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center justify-between group"
                       >
-                        <div>
-                          <p className="font-medium">{unidade.nome}</p>
-                          <p className="text-xs text-gray-500">{unidade.cidade}/{unidade.uf}</p>
+                        <div className="flex items-center gap-3">
+                          <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
+                            <Building2 className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <p className="font-medium text-gray-900">{unidade.nome}</p>
+                            <p className="text-xs text-gray-500">{unidade.cidade}/{unidade.uf}</p>
+                          </div>
                         </div>
                         {unidadeAtual?.id === unidade.id && (
-                          <Check className="w-4 h-4 text-blue-600" />
+                          <Check className="w-4 h-4 text-sky-600" />
                         )}
                       </button>
                     ))}
@@ -192,9 +232,9 @@ export default function AppHeader() {
           <div className="relative" ref={userMenuRef}>
             <button 
               onClick={() => setShowUserMenu(!showUserMenu)}
-              className="flex items-center space-x-2 lg:space-x-3 p-1.5 lg:p-2 hover:bg-gray-100 rounded-lg transition"
+              className="flex items-center gap-2 lg:gap-3 p-1.5 lg:p-2 hover:bg-gray-100 rounded-xl transition group"
             >
-              <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center overflow-hidden flex-shrink-0">
+              <div className="w-9 h-9 bg-gradient-to-br from-sky-500 to-indigo-500 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0 shadow-md group-hover:shadow-lg transition">
                 {showAvatar ? (
                   <img 
                     src={profile.avatar_url} 
@@ -203,30 +243,42 @@ export default function AppHeader() {
                     onError={() => setAvatarError(true)}
                   />
                 ) : (
-                  <span className="text-white font-medium text-sm">
+                  <span className="text-white font-semibold text-sm">
                     {getUserInitials()}
                   </span>
                 )}
               </div>
               
               <div className="hidden lg:block text-left">
-                <p className="text-sm font-medium text-gray-900 truncate max-w-[120px]">
+                <p className="text-sm font-semibold text-gray-900 truncate max-w-[120px]">
                   {getUserFirstName()}
                 </p>
-                <p className="text-xs text-gray-500 truncate max-w-[120px]">
-                  {isSystemAdmin ? 'Gestor do Sistema' : (isTenantAdmin ? 'Administrador' : 'Usuário')}
+                <p className="text-xs text-gray-500 truncate max-w-[120px] flex items-center gap-1">
+                  {isSystemAdmin ? (
+                    <>
+                      <Crown className="w-3 h-3 text-amber-500" />
+                      Gestor do Sistema
+                    </>
+                  ) : isTenantAdmin ? (
+                    <>
+                      <Shield className="w-3 h-3 text-sky-500" />
+                      Administrador
+                    </>
+                  ) : (
+                    'Usuário'
+                  )}
                 </p>
               </div>
               
-              <ChevronDown className={`w-4 h-4 text-gray-600 transition-transform ${showUserMenu ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`} />
             </button>
             
             {showUserMenu && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border py-1 z-50">
+              <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-50 animate-fadeIn">
                 {/* Cabeçalho do menu */}
-                <div className="px-4 py-3 border-b">
+                <div className="px-4 py-4 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white rounded-t-2xl">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center overflow-hidden flex-shrink-0">
+                    <div className="w-12 h-12 bg-gradient-to-br from-sky-500 to-indigo-500 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0 shadow-md">
                       {showAvatar ? (
                         <img 
                           src={profile.avatar_url} 
@@ -235,26 +287,26 @@ export default function AppHeader() {
                           onError={() => setAvatarError(true)}
                         />
                       ) : (
-                        <span className="text-white font-medium">
+                        <span className="text-white font-bold text-lg">
                           {getUserInitials()}
                         </span>
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium text-sm truncate">{profile?.nome_completo || 'Usuário'}</p>
+                      <p className="font-bold text-gray-900 truncate">{profile?.nome_completo || 'Usuário'}</p>
                       <p className="text-xs text-gray-500 truncate">{profile?.email || 'N/A'}</p>
                     </div>
                   </div>
-                  <div className="mt-2 flex items-center gap-2 flex-wrap">
-                    <span className={`px-2 py-0.5 text-xs rounded-full ${
-                      isSystemAdmin ? 'bg-purple-100 text-purple-700' :
-                      isTenantAdmin ? 'bg-blue-100 text-blue-700' :
+                  <div className="mt-3 flex items-center gap-2 flex-wrap">
+                    <span className={`px-2.5 py-1 text-xs font-medium rounded-full ${
+                      isSystemAdmin ? 'bg-gradient-to-r from-purple-100 to-indigo-100 text-purple-700' :
+                      isTenantAdmin ? 'bg-gradient-to-r from-sky-100 to-blue-100 text-sky-700' :
                       'bg-gray-100 text-gray-700'
                     }`}>
-                      {isSystemAdmin ? 'Gestor SaaS' : (isTenantAdmin ? 'Administrador' : 'Usuário')}
+                      {isSystemAdmin ? '👑 Gestor SaaS' : (isTenantAdmin ? '🛡️ Administrador' : '👤 Usuário')}
                     </span>
                     {tenantAtual?.plano && !isSystemAdmin && (
-                      <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-700">
+                      <span className={`px-2.5 py-1 text-xs font-medium rounded-full bg-gradient-to-r ${getPlanColor()} text-white shadow-sm`}>
                         {tenantAtual.plano.toUpperCase()}
                       </span>
                     )}
@@ -266,18 +318,22 @@ export default function AppHeader() {
                   <>
                     <button 
                       onClick={() => { navigate('/dashboard'); setShowUserMenu(false) }}
-                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                      className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
                     >
-                      <LayoutDashboard className="w-4 h-4 text-gray-500" />
-                      Dashboard
+                      <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
+                        <LayoutDashboard className="w-4 h-4" />
+                      </div>
+                      <span className="text-gray-700 group-hover:text-gray-900">Dashboard</span>
                     </button>
                     
                     <button 
                       onClick={() => { navigate('/configuracoes/sistema'); setShowUserMenu(false) }}
-                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                      className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
                     >
-                      <Settings className="w-4 h-4 text-gray-500" />
-                      Configurações do Sistema
+                      <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
+                        <Settings className="w-4 h-4" />
+                      </div>
+                      <span className="text-gray-700 group-hover:text-gray-900">Configurações do Sistema</span>
                     </button>
                   </>
                 )}
@@ -287,34 +343,42 @@ export default function AppHeader() {
                   <>
                     <button 
                       onClick={() => { navigate('/dashboard-saas'); setShowUserMenu(false) }}
-                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                      className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
                     >
-                      <LayoutDashboard className="w-4 h-4 text-gray-500" />
-                      Dashboard do Gestor
+                      <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-purple-100 group-hover:text-purple-600 transition">
+                        <LayoutDashboard className="w-4 h-4" />
+                      </div>
+                      <span className="text-gray-700 group-hover:text-gray-900">Dashboard do Gestor</span>
                     </button>
                     
                     <button 
                       onClick={() => { navigate('/tenants'); setShowUserMenu(false) }}
-                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                      className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
                     >
-                      <Database className="w-4 h-4 text-gray-500" />
-                      Gerenciar Empresas
+                      <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-emerald-100 group-hover:text-emerald-600 transition">
+                        <Database className="w-4 h-4" />
+                      </div>
+                      <span className="text-gray-700 group-hover:text-gray-900">Gerenciar Empresas</span>
                     </button>
                     
                     <button 
                       onClick={() => { navigate('/planos'); setShowUserMenu(false) }}
-                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                      className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
                     >
-                      <Crown className="w-4 h-4 text-gray-500" />
-                      Planos e Assinaturas
+                      <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-amber-100 group-hover:text-amber-600 transition">
+                        <Crown className="w-4 h-4" />
+                      </div>
+                      <span className="text-gray-700 group-hover:text-gray-900">Planos e Assinaturas</span>
                     </button>
                     
                     <button 
                       onClick={() => { navigate('/configuracoes/conta'); setShowUserMenu(false) }}
-                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                      className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
                     >
-                      <Settings className="w-4 h-4 text-gray-500" />
-                      Configurações da Conta
+                      <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
+                        <Settings className="w-4 h-4" />
+                      </div>
+                      <span className="text-gray-700 group-hover:text-gray-900">Configurações da Conta</span>
                     </button>
                   </>
                 )}
@@ -322,28 +386,34 @@ export default function AppHeader() {
                 {/* Opções comuns */}
                 <button 
                   onClick={() => { navigate('/notificacoes'); setShowUserMenu(false) }}
-                  className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                  className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
                 >
-                  <Bell className="w-4 h-4 text-gray-500" />
-                  Notificações
+                  <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
+                    <Bell className="w-4 h-4" />
+                  </div>
+                  <span className="text-gray-700 group-hover:text-gray-900">Notificações</span>
                 </button>
                 
                 <button 
                   onClick={() => { navigate('/ajuda'); setShowUserMenu(false) }}
-                  className="w-full px-4 py-2.5 text-left text-sm hover:bg-gray-50 flex items-center gap-3"
+                  className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
                 >
-                  <HelpCircle className="w-4 h-4 text-gray-500" />
-                  Central de Ajuda
+                  <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
+                    <HelpCircle className="w-4 h-4" />
+                  </div>
+                  <span className="text-gray-700 group-hover:text-gray-900">Central de Ajuda</span>
                 </button>
                 
-                <hr className="my-1" />
+                <hr className="my-2 border-gray-100" />
                 
                 <button 
                   onClick={handleLogout}
-                  className="w-full px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-3"
+                  className="w-full px-4 py-3 text-left text-sm hover:bg-rose-50 transition flex items-center gap-3 group"
                 >
-                  <LogOut className="w-4 h-4 text-red-500" />
-                  Sair
+                  <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-rose-100 group-hover:text-rose-600 transition">
+                    <LogOut className="w-4 h-4" />
+                  </div>
+                  <span className="text-gray-700 group-hover:text-rose-600">Sair</span>
                 </button>
               </div>
             )}
