@@ -25,7 +25,10 @@ import {
   Database,
   RefreshCw,
   Printer,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Sparkles,
+  Shield,
+  Zap
 } from 'lucide-react'
 
 // =============================================
@@ -382,7 +385,7 @@ const extrairGuiaSPADT = (guia, tenantId, conciliacaoId, convenioId, unidadeId) 
 }
 
 // =============================================
-// COMPONENTES DE UI COM TEMAS
+// COMPONENTES DE UI MODERNIZADOS
 // =============================================
 
 const Tooltip = ({ children, content }) => {
@@ -393,9 +396,9 @@ const Tooltip = ({ children, content }) => {
         {children}
       </span>
       {show && (
-        <div className="absolute z-50 w-64 px-3 py-2 text-xs text-white bg-gray-900 dark:bg-gray-700 rounded-lg shadow-lg -top-2 left-full ml-2">
+        <div className="absolute z-50 px-3 py-2 text-xs text-white bg-gray-900 rounded-lg shadow-lg -top-2 left-full ml-2 backdrop-blur-sm">
           {content}
-          <div className="absolute w-2 h-2 bg-gray-900 dark:bg-gray-700 transform rotate-45 -left-1 top-3"></div>
+          <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -left-1 top-3"></div>
         </div>
       )}
     </div>
@@ -403,24 +406,41 @@ const Tooltip = ({ children, content }) => {
 }
 
 const Alert = ({ type, message, onClose }) => {
-  const styles = {
-    success: 'bg-success-soft border-success text-success',
-    error: 'bg-danger-soft border-danger text-danger',
-    warning: 'bg-warning-soft border-warning text-warning',
-    info: 'bg-primary-soft border-primary text-primary'
+  const config = {
+    success: {
+      bg: 'bg-emerald-50',
+      border: 'border-emerald-200',
+      text: 'text-emerald-800',
+      icon: <CheckCircle className="w-5 h-5 text-emerald-600" />
+    },
+    error: {
+      bg: 'bg-rose-50',
+      border: 'border-rose-200',
+      text: 'text-rose-800',
+      icon: <AlertCircle className="w-5 h-5 text-rose-600" />
+    },
+    warning: {
+      bg: 'bg-amber-50',
+      border: 'border-amber-200',
+      text: 'text-amber-800',
+      icon: <AlertCircle className="w-5 h-5 text-amber-600" />
+    },
+    info: {
+      bg: 'bg-sky-50',
+      border: 'border-sky-200',
+      text: 'text-sky-800',
+      icon: <Info className="w-5 h-5 text-sky-600" />
+    }
   }
-  const icons = {
-    success: <CheckCircle className="w-5 h-5 text-success" />,
-    error: <AlertCircle className="w-5 h-5 text-danger" />,
-    warning: <AlertCircle className="w-5 h-5 text-warning" />,
-    info: <Info className="w-5 h-5 text-primary" />
-  }
+  
+  const style = config[type] || config.info
+  
   return (
-    <div className={`${styles[type]} border rounded-lg p-4 mb-4 flex items-start gap-3`}>
-      {icons[type]}
-      <div className="flex-1 text-sm">{message}</div>
+    <div className={`${style.bg} ${style.border} border rounded-xl p-4 mb-4 flex items-start gap-3 shadow-sm animate-fadeIn`}>
+      {style.icon}
+      <div className={`flex-1 text-sm ${style.text}`}>{message}</div>
       {onClose && (
-        <button onClick={onClose} className="text-muted hover:text-default">
+        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition">
           <X className="w-4 h-4" />
         </button>
       )}
@@ -429,12 +449,12 @@ const Alert = ({ type, message, onClose }) => {
 }
 
 const InfoBox = ({ title, children }) => (
-  <div className="bg-primary-soft border border-primary rounded-lg p-4 mb-6">
-    <h3 className="font-medium text-primary mb-2 flex items-center gap-2">
-      <Info className="w-4 h-4" />
+  <div className="bg-gradient-to-r from-sky-50 to-indigo-50 border border-sky-200 rounded-xl p-5 mb-6 shadow-sm">
+    <h3 className="font-semibold text-sky-900 mb-3 flex items-center gap-2">
+      <Sparkles className="w-5 h-5" />
       {title}
     </h3>
-    <div className="text-sm text-default space-y-1">{children}</div>
+    <div className="text-sm text-sky-800 space-y-1.5">{children}</div>
   </div>
 )
 
@@ -442,23 +462,35 @@ const ResumoImportacao = ({ qtdGuias, valorTotal, convenioNome, unidadeNome }) =
   if (!qtdGuias && !valorTotal) return null
   
   return (
-    <div className="mb-4 p-4 bg-success-soft border border-success rounded-lg">
-      <h4 className="font-medium text-success mb-2 flex items-center gap-2">
-        <CheckCircle className="w-4 h-4" />
+    <div className="mb-4 p-5 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-xl shadow-sm animate-fadeIn">
+      <h4 className="font-semibold text-emerald-800 mb-3 flex items-center gap-2">
+        <CheckCircle className="w-5 h-5" />
         XML Processado com Sucesso
       </h4>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-        <div><span className="text-muted">Guias:</span><strong className="ml-1 text-strong">{qtdGuias || 0}</strong></div>
-        <div><span className="text-muted">Valor Total:</span><strong className="ml-1 text-success">R$ {(valorTotal || 0).toLocaleString('pt-BR')}</strong></div>
-        <div><span className="text-muted">Convênio:</span><strong className="ml-1 text-strong">{convenioNome || 'Selecionar'}</strong></div>
-        <div><span className="text-muted">Unidade:</span><strong className="ml-1 text-strong">{unidadeNome || 'Selecionar'}</strong></div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+        <div className="bg-white/60 rounded-lg p-3 backdrop-blur-sm">
+          <span className="text-emerald-600 block text-xs mb-1">📄 Guias</span>
+          <strong className="text-xl text-emerald-900">{qtdGuias || 0}</strong>
+        </div>
+        <div className="bg-white/60 rounded-lg p-3 backdrop-blur-sm">
+          <span className="text-emerald-600 block text-xs mb-1">💰 Valor Total</span>
+          <strong className="text-xl text-emerald-700">R$ {(valorTotal || 0).toLocaleString('pt-BR')}</strong>
+        </div>
+        <div className="bg-white/60 rounded-lg p-3 backdrop-blur-sm">
+          <span className="text-emerald-600 block text-xs mb-1">🏥 Convênio</span>
+          <strong className="text-emerald-900">{convenioNome || 'Selecionar'}</strong>
+        </div>
+        <div className="bg-white/60 rounded-lg p-3 backdrop-blur-sm">
+          <span className="text-emerald-600 block text-xs mb-1">📍 Unidade</span>
+          <strong className="text-emerald-900">{unidadeNome || 'Selecionar'}</strong>
+        </div>
       </div>
     </div>
   )
 }
 
 // =============================================
-// COMPONENTE: Modal de Importação XML com PRÉVIA (ATUALIZADO COM TEMAS)
+// COMPONENTE: Modal de Importação XML (MODERNIZADO)
 // =============================================
 const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
   const [file, setFile] = useState(null)
@@ -519,12 +551,7 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
                                    guia.getElementsByTagName('dadosBeneficiario')[0]
         const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
         
-        // Debug: Verificar se a guia é válida
-        console.log(`🔍 Processando guia de internação: ${numeroGuiaPrestador}`)
-        
         const valorTotalGuia = extrairValorTotalGuia(guia)
-        console.log(`📊 Guia ${numeroGuiaPrestador} (Internação) - Valor final: R$ ${valorTotalGuia.toFixed(2)}`)
-        
         valorTotal += valorTotalGuia
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
@@ -547,12 +574,7 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
                                    guia.getElementsByTagName('dadosBeneficiario')[0]
         const numeroCarteira = getElementValue(dadosBeneficiario, 'numeroCarteira')
         
-        // Debug: Verificar se a guia é válida
-        console.log(`🔍 Processando guia ambulatorial: ${numeroGuiaPrestador}`)
-        
         const valorTotalGuia = extrairValorTotalGuia(guia)
-        console.log(`📊 Guia ${numeroGuiaPrestador} (Ambulatorial) - Valor final: R$ ${valorTotalGuia.toFixed(2)}`)
-        
         valorTotal += valorTotalGuia
         guiasList.push({
           numero_guia_prestador: numeroGuiaPrestador,
@@ -606,93 +628,111 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="flex min-h-full items-center justify-center p-4 text-center">
-        <div className="relative w-full max-w-4xl transform overflow-hidden rounded-2xl bg-surface p-6 text-left align-middle shadow-xl transition-all animate-scaleIn">
-          <h3 className="text-lg font-medium leading-6 text-strong flex items-center gap-2">
-            <Upload className="w-5 h-5 text-primary" />
+        <div className="relative w-full max-w-5xl transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-2xl transition-all animate-scaleIn">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-sky-100/30 to-indigo-100/30 rounded-full blur-3xl -z-10" />
+          
+          <h3 className="text-xl font-bold text-gray-900 flex items-center gap-3">
+            <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-lg">
+              <Upload className="w-5 h-5 text-white" />
+            </div>
             Importar XML TISS
           </h3>
           
-          <div className="mt-4">
+          <div className="mt-6">
             {!showPreview ? (
               <>
-                <p className="text-sm text-muted mb-4">
+                <p className="text-gray-600 mb-6">
                   Selecione um arquivo XML no formato TISS (versão 4.02.00) para importar os dados da conciliação e as guias.
                 </p>
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-default mb-2">Arquivo XML</label>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".xml"
-                    onChange={handleFileChange}
-                    className="w-full px-3 py-2 border border rounded-lg focus:ring-2 focus:ring-primary bg-surface file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-primary-soft file:text-primary hover:file:bg-primary-soft/80"
-                  />
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Arquivo XML</label>
+                  <div className="relative">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".xml"
+                      onChange={handleFileChange}
+                      className="w-full px-4 py-3 border-2 border-dashed border-gray-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100 transition-all"
+                    />
+                  </div>
                 </div>
                 {error && (
-                  <div className="mb-4 p-3 bg-danger-soft border border-danger rounded-lg text-sm text-danger">
+                  <div className="mb-4 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm">
                     {error}
                   </div>
                 )}
                 <div className="mt-6 flex justify-end gap-3">
-                  <button type="button" onClick={onClose} className="px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover">
+                  <button type="button" onClick={onClose} className="px-5 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium">
                     Cancelar
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <div className="bg-primary-soft rounded-lg p-4 mb-4">
-                  <h4 className="font-medium text-primary mb-2">Resumo da Importação</h4>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                    <div><span className="text-muted">Registro ANS:</span><p className="font-medium text-default">{preview?.registroANS || 'N/A'}</p></div>
-                    <div><span className="text-muted">Número do Lote:</span><p className="font-medium text-default">{preview?.numeroLote || 'N/A'}</p></div>
-                    <div><span className="text-muted">Quantidade de Guias:</span><p className="font-medium text-primary">{preview?.qtdGuias || 0}</p></div>
-                    <div><span className="text-muted">Valor Total:</span><p className="font-medium text-success">R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}</p></div>
+                <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl p-5 mb-5">
+                  <h4 className="font-semibold text-sky-900 mb-3">Resumo da Importação</h4>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="bg-white/60 rounded-lg p-3">
+                      <span className="text-gray-500 text-xs block">Registro ANS</span>
+                      <p className="font-medium text-gray-900">{preview?.registroANS || 'N/A'}</p>
+                    </div>
+                    <div className="bg-white/60 rounded-lg p-3">
+                      <span className="text-gray-500 text-xs block">Número do Lote</span>
+                      <p className="font-medium text-gray-900">{preview?.numeroLote || 'N/A'}</p>
+                    </div>
+                    <div className="bg-white/60 rounded-lg p-3">
+                      <span className="text-gray-500 text-xs block">Quantidade de Guias</span>
+                      <p className="font-medium text-sky-600 text-xl">{preview?.qtdGuias || 0}</p>
+                    </div>
+                    <div className="bg-white/60 rounded-lg p-3">
+                      <span className="text-gray-500 text-xs block">Valor Total</span>
+                      <p className="font-medium text-emerald-600">R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}</p>
+                    </div>
                   </div>
                 </div>
 
-                <div className="mb-4">
-                  <h4 className="font-medium text-strong mb-2 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-primary" />
+                <div className="mb-5">
+                  <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-sky-600" />
                     Guias que serão importadas ({guiasPreview.length})
                   </h4>
                   
-                  <div className="border rounded-lg overflow-hidden max-h-96 overflow-y-auto">
+                  <div className="border border-gray-200 rounded-xl overflow-hidden max-h-96 overflow-y-auto">
                     <table className="w-full text-sm">
-                      <thead className="bg-surface-soft sticky top-0">
+                      <thead className="bg-gray-50 sticky top-0">
                         <tr>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-muted">Guia</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-muted">Tipo</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-muted">Senha</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-muted">Carteira</th>
-                          <th className="text-right py-2 px-3 text-xs font-medium text-muted">Valor</th>
+                          <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Guia</th>
+                          <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Tipo</th>
+                          <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Senha</th>
+                          <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Carteira</th>
+                          <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Valor</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-border">
+                      <tbody className="divide-y divide-gray-100">
                         {guiasPreview.map((guia, idx) => (
-                          <tr key={idx} className="hover:bg-surface-hover">
-                            <td className="py-2 px-3 text-xs font-mono text-default">{guia.numero_guia_prestador || '-'}</td>
-                            <td className="py-2 px-3 text-xs">
-                              <span className={`px-1.5 py-0.5 rounded-full text-xs ${
-                                guia.tipo === 'Internação' ? 'bg-primary-soft text-primary' : 'bg-success-soft text-success'
+                          <tr key={idx} className="hover:bg-gray-50 transition">
+                            <td className="py-3 px-4 text-xs font-mono text-gray-600">{guia.numero_guia_prestador || '-'}</td>
+                            <td className="py-3 px-4">
+                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                guia.tipo === 'Internação' ? 'bg-sky-100 text-sky-700' : 'bg-emerald-100 text-emerald-700'
                               }`}>
                                 {guia.tipo || 'Ambulatorial'}
                               </span>
                             </td>
-                            <td className="py-2 px-3 text-xs text-default">{guia.senha || '-'}</td>
-                            <td className="py-2 px-3 text-xs text-default">{guia.numero_carteira || '-'}</td>
-                            <td className="py-2 px-3 text-xs text-right font-medium text-success">
+                            <td className="py-3 px-4 text-xs text-gray-600">{guia.senha || '-'}</td>
+                            <td className="py-3 px-4 text-xs text-gray-600">{guia.numero_carteira || '-'}</td>
+                            <td className="py-3 px-4 text-xs text-right font-medium text-emerald-600">
                               R$ {guia.valor.toLocaleString('pt-BR')}
                             </td>
                           </tr>
                         ))}
                       </tbody>
-                      <tfoot className="bg-surface-soft sticky bottom-0 border-t">
+                      <tfoot className="bg-gray-50 sticky bottom-0 border-t">
                         <tr>
-                          <td colSpan="4" className="py-2 px-3 text-right font-medium text-default">Total:</td>
-                          <td className="py-2 px-3 text-right font-bold text-success">
+                          <td colSpan="4" className="py-3 px-4 text-right font-semibold text-gray-900">Total:</td>
+                          <td className="py-3 px-4 text-right font-bold text-emerald-600">
                             R$ {(preview?.valorTotal || 0).toLocaleString('pt-BR')}
                           </td>
                         </tr>
@@ -702,10 +742,10 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
                 </div>
 
                 <div className="mt-6 flex justify-end gap-3">
-                  <button type="button" onClick={handleCancelPreview} className="px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover">
+                  <button type="button" onClick={handleCancelPreview} className="px-5 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium">
                     Voltar
                   </button>
-                  <button type="button" onClick={handleConfirmPreview} disabled={loading} className="px-4 py-2 bg-success text-white rounded-lg hover:bg-success/80 disabled:opacity-50 flex items-center gap-2">
+                  <button type="button" onClick={handleConfirmPreview} disabled={loading} className="px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 disabled:opacity-50 flex items-center gap-2 transition shadow-md font-medium">
                     <CheckCircle className="w-4 h-4" />
                     Aplicar Dados
                   </button>
@@ -720,7 +760,7 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
 }
 
 // =============================================
-// COMPONENTE PRINCIPAL (ATUALIZADO COM TEMAS)
+// COMPONENTE PRINCIPAL (MODERNIZADO)
 // =============================================
 export default function NovaConciliacao() {
   const navigate = useNavigate()
@@ -1275,28 +1315,37 @@ export default function NovaConciliacao() {
 
   const anos = Array.from({ length: 10 }, (_, i) => new Date().getFullYear() - i)
 
+
   return (
-    <div className="min-h-screen bg-surface-muted">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-2 text-sm text-muted mb-4">
-          <Link to="/conciliacao" className="hover:text-default transition">Conciliações</Link>
-          <span>/</span>
-          <span className="text-strong font-medium">Nova Conciliação</span>
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-50">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+        {/* Breadcrumb Moderno */}
+        <div className="flex items-center gap-2 text-sm text-gray-500 mb-6">
+          <Link to="/conciliacao" className="hover:text-sky-600 transition flex items-center gap-1">
+            <FileText className="w-4 h-4" />
+            Conciliações
+          </Link>
+          <span className="text-gray-300">›</span>
+          <span className="text-gray-900 font-medium">Nova Conciliação</span>
         </div>
 
-        {/* Header com botões de ação */}
-        <div className="mb-6">
+        {/* Header com gradiente */}
+        <div className="mb-8">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <h1 className="text-2xl lg:text-3xl font-bold text-strong">Criar Conciliação</h1>
-              <p className="text-muted mt-1">Preencha os dados para criar uma nova conciliação</p>
+              <h1 className="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent">
+                Criar Conciliação
+              </h1>
+              <p className="text-gray-500 mt-2 flex items-center gap-2">
+                <Zap className="w-4 h-4 text-sky-500" />
+                Preencha os dados para criar uma nova conciliação financeira
+              </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-3">
               <button
                 type="button"
                 onClick={() => setShowModalXML(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition shadow-sm"
+                className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition shadow-md font-medium"
               >
                 <Upload className="w-4 h-4" />
                 Importar XML
@@ -1304,7 +1353,7 @@ export default function NovaConciliacao() {
               <button
                 type="button"
                 onClick={handleLimparFormulario}
-                className="flex items-center gap-2 px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover transition"
+                className="flex items-center gap-2 px-5 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium"
               >
                 <RefreshCw className="w-4 h-4" />
                 Limpar
@@ -1312,7 +1361,7 @@ export default function NovaConciliacao() {
               <button
                 type="button"
                 onClick={handlePrint}
-                className="flex items-center gap-2 px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover transition"
+                className="flex items-center gap-2 px-5 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium"
               >
                 <Printer className="w-4 h-4" />
                 Imprimir
@@ -1320,12 +1369,12 @@ export default function NovaConciliacao() {
               <button
                 type="button"
                 onClick={gerarPDF}
-                className="flex items-center gap-2 px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover transition"
+                className="flex items-center gap-2 px-5 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium"
               >
                 <FileSpreadsheet className="w-4 h-4" />
-                Gerar PDF
+                PDF
               </button>
-              <Link to="/conciliacao" className="flex items-center gap-2 px-4 py-2 border border text-default rounded-lg hover:bg-surface-hover transition">
+              <Link to="/conciliacao" className="flex items-center gap-2 px-5 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium">
                 <X className="w-4 h-4" />
                 Cancelar
               </Link>
@@ -1344,122 +1393,266 @@ export default function NovaConciliacao() {
           unidadeNome={unidades.find(u => u.id === formData.unidade_id)?.nome}
         />
 
-        {/* Info Box */}
+        {/* Info Box Moderno */}
         <InfoBox title="Importação Inteligente de XML TISS">
-          <div className="flex items-start gap-2">
-            <Database className="w-4 h-4 mt-0.5 flex-shrink-0 text-primary" />
-            <div>
-              <p>✓ Suporte para <strong>guiaResumoInternacao</strong> (Internação) e <strong>guiaSP-SADT</strong> (Ambulatorial)</p>
-              <p>✓ Busca automaticamente convênio pelo <strong>registroANS</strong></p>
-              <p>✓ Busca automaticamente unidade pelo <strong>CNPJ</strong> ou <strong>código prestador</strong></p>
-              <p>✓ Se o convênio não existir, ele é <strong>criado automaticamente</strong></p>
-              <p>✓ Importa todas as guias do XML APÓS salvar a conciliação</p>
-              <p>✓ O valor total é calculado pela soma do <strong>valorTotalGeral</strong> de todas as guias</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="flex items-start gap-2">
+              <Shield className="w-4 h-4 text-sky-600 mt-0.5" />
+              <span>Suporte para <strong>guiaResumoInternacao</strong> e <strong>guiaSP-SADT</strong></span>
+            </div>
+            <div className="flex items-start gap-2">
+              <Database className="w-4 h-4 text-sky-600 mt-0.5" />
+              <span>Busca automática de convênio pelo <strong>registroANS</strong></span>
+            </div>
+            <div className="flex items-start gap-2">
+              <Building2 className="w-4 h-4 text-sky-600 mt-0.5" />
+              <span>Identificação automática da unidade pelo <strong>CNPJ</strong></span>
+            </div>
+            <div className="flex items-start gap-2">
+              <Sparkles className="w-4 h-4 text-sky-600 mt-0.5" />
+              <span>Criação automática de convênios não cadastrados</span>
             </div>
           </div>
         </InfoBox>
 
         {/* Buscando Convênio/Unidade */}
         {buscandoConvenio && (
-          <div className="mb-4 p-3 bg-primary-soft border border-primary rounded-lg flex items-center gap-3">
-            <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm text-primary">Processando XML e identificando convênio/unidade...</span>
+          <div className="mb-4 p-4 bg-sky-50 border border-sky-200 rounded-xl flex items-center gap-3">
+            <div className="w-5 h-5 border-2 border-sky-600 border-t-transparent rounded-full animate-spin" />
+            <span className="text-sm text-sky-700">Processando XML e identificando convênio/unidade...</span>
           </div>
         )}
 
-        {/* Formulário com ID para impressão */}
+        {/* Formulário Moderno */}
         <div id="print-conteudo">
-          <form onSubmit={handleSubmit} className="bg-surface rounded-lg shadow">
-            <div className="p-4 sm:p-6 border-b border">
-              <h2 className="text-lg font-semibold text-strong flex items-center gap-2">
-                <FileText className="w-5 h-5 text-primary" />
+          <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl overflow-hidden">
+            <div className="p-6 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100">
+              <h2 className="text-xl font-bold text-gray-900 flex items-center gap-3">
+                <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-md">
+                  <FileText className="w-5 h-5 text-white" />
+                </div>
                 Dados da Conciliação
               </h2>
             </div>
 
-            <div className="p-4 sm:p-6 space-y-6">
-              {/* Pré-Nota, Convênio, Unidade */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="p-6 space-y-6">
+              {/* Linha 1: Pré-Nota, Convênio, Unidade */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                 <div>
-                  <label className="block text-sm font-medium text-default mb-1">Pré-Nota *</label>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Pré-Nota <span className="text-red-500">*</span>
+                  </label>
                   <div className="flex gap-2">
-                    <select value={formData.pre_nota_tipo} onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)} className="w-24 px-3 py-2 border border rounded-lg bg-surface text-default">
-                      <option value="PS">PS</option><option value="INT">INT</option><option value="AMB">AMB</option><option value="EXA">EXA</option>
+                    <select 
+                      value={formData.pre_nota_tipo} 
+                      onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)} 
+                      className="w-24 px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 bg-gray-50"
+                    >
+                      <option value="PS">PS</option>
+                      <option value="INT">INT</option>
+                      <option value="AMB">AMB</option>
+                      <option value="EXA">EXA</option>
                     </select>
-                    <input type="text" value={formData.pre_nota_numero} onChange={(e) => handleInputChange('pre_nota_numero', e.target.value)} placeholder="Ex: 12356" className={`flex-1 px-3 py-2 border rounded-lg bg-surface text-default ${errors.pre_nota_numero ? 'border-danger' : 'border'}`} />
+                    <input 
+                      type="text" 
+                      value={formData.pre_nota_numero} 
+                      onChange={(e) => handleInputChange('pre_nota_numero', e.target.value)} 
+                      placeholder="Ex: 12356" 
+                      className={`flex-1 px-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.pre_nota_numero ? 'border-red-300 bg-red-50' : 'border-gray-200'}`} 
+                    />
                   </div>
-                  {errors.pre_nota_numero && <p className="text-xs text-danger mt-1">{errors.pre_nota_numero}</p>}
+                  {errors.pre_nota_numero && <p className="text-xs text-red-500 mt-1">{errors.pre_nota_numero}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-default mb-1">Convênio *</label>
-                  <select value={formData.convenio_id} onChange={(e) => handleInputChange('convenio_id', e.target.value)} className={`w-full px-3 py-2 border rounded-lg bg-surface text-default ${errors.convenio_id ? 'border-danger' : 'border'}`}>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Convênio <span className="text-red-500">*</span>
+                  </label>
+                  <select 
+                    value={formData.convenio_id} 
+                    onChange={(e) => handleInputChange('convenio_id', e.target.value)} 
+                    className={`w-full px-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.convenio_id ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}
+                  >
                     <option value="">Selecione um convênio</option>
-                    {convenios.map((c) => (<option key={c.id} value={c.id}>{c.nome}{c.registro_ans ? ` (ANS: ${c.registro_ans})` : ''}</option>))}
+                    {convenios.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nome}{c.registro_ans ? ` (ANS: ${c.registro_ans})` : ''}
+                      </option>
+                    ))}
                   </select>
-                  {errors.convenio_id && <p className="text-xs text-danger mt-1">{errors.convenio_id}</p>}
+                  {errors.convenio_id && <p className="text-xs text-red-500 mt-1">{errors.convenio_id}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-default mb-1">Unidade *</label>
-                  <select value={formData.unidade_id} onChange={(e) => handleInputChange('unidade_id', e.target.value)} className={`w-full px-3 py-2 border rounded-lg bg-surface text-default ${errors.unidade_id ? 'border-danger' : 'border'}`}>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Unidade <span className="text-red-500">*</span>
+                  </label>
+                  <select 
+                    value={formData.unidade_id} 
+                    onChange={(e) => handleInputChange('unidade_id', e.target.value)} 
+                    className={`w-full px-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.unidade_id ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}
+                  >
                     <option value="">Selecione a unidade</option>
                     {unidades.map((u) => (<option key={u.id} value={u.id}>{u.nome}</option>))}
                   </select>
-                  {errors.unidade_id && <p className="text-xs text-danger mt-1">{errors.unidade_id}</p>}
+                  {errors.unidade_id && <p className="text-xs text-red-500 mt-1">{errors.unidade_id}</p>}
                 </div>
               </div>
 
-              {/* Tipo Atendimento */}
+              {/* Linha 2: Tipo Atendimento */}
               <div>
-                <label className="block text-sm font-medium text-default mb-1">Tipo Atendimento *</label>
-                <input type="text" value={formData.tipo_atendimento} readOnly className="w-full px-3 py-2 border border rounded-lg bg-surface-soft text-default" />
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Tipo Atendimento <span className="text-red-500">*</span>
+                </label>
+                <input 
+                  type="text" 
+                  value={formData.tipo_atendimento} 
+                  readOnly 
+                  className="w-full px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 text-gray-600" 
+                />
               </div>
 
-              {/* Nota Fiscal e Protocolo */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-default mb-1">Nota Fiscal</label><input type="text" value={formData.nota_fiscal} onChange={(e) => handleInputChange('nota_fiscal', e.target.value)} className="w-full px-3 py-2 border border rounded-lg bg-surface text-default" /></div>
-                <div><label className="block text-sm font-medium text-default mb-1">Protocolo</label><input type="text" value={formData.protocolo} onChange={(e) => handleInputChange('protocolo', e.target.value)} className="w-full px-3 py-2 border border rounded-lg bg-surface text-default" /></div>
-              </div>
-
-              {/* Competência */}
-              <div>
-                <label className="block text-sm font-medium text-default mb-1">Competência</label>
-                <div className="flex flex-wrap gap-2">
-                  <select value={formData.competencia_mes} onChange={(e) => handleInputChange('competencia_mes', e.target.value)} className="w-40 px-3 py-2 border rounded-lg bg-surface text-default"><option value="">Mês</option>{meses.map((m) => (<option key={m.value} value={m.value}>{m.label}</option>))}</select>
-                  <span className="text-muted py-2">de</span>
-                  <select value={formData.competencia_ano} onChange={(e) => handleInputChange('competencia_ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg bg-surface text-default"><option value="">Ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
+              {/* Linha 3: Nota Fiscal e Protocolo */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Nota Fiscal</label>
+                  <input 
+                    type="text" 
+                    value={formData.nota_fiscal} 
+                    onChange={(e) => handleInputChange('nota_fiscal', e.target.value)} 
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" 
+                    placeholder="NF-12345"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Protocolo</label>
+                  <input 
+                    type="text" 
+                    value={formData.protocolo} 
+                    onChange={(e) => handleInputChange('protocolo', e.target.value)} 
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" 
+                    placeholder="PROTO-123"
+                  />
                 </div>
               </div>
 
-              {/* Ano */}
-              <div>
-                <label className="block text-sm font-medium text-default mb-1">Ano</label>
-                <select value={formData.ano} onChange={(e) => handleInputChange('ano', e.target.value)} className="w-32 px-3 py-2 border rounded-lg bg-surface text-default"><option value="">Selecione o ano</option>{anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}</select>
+              {/* Linha 4: Competência e Ano */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Mês Competência</label>
+                  <select 
+                    value={formData.competencia_mes} 
+                    onChange={(e) => handleInputChange('competencia_mes', e.target.value)} 
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                  >
+                    <option value="">Selecione</option>
+                    {meses.map((m) => (<option key={m.value} value={m.value}>{m.label}</option>))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Ano Competência</label>
+                  <select 
+                    value={formData.competencia_ano} 
+                    onChange={(e) => handleInputChange('competencia_ano', e.target.value)} 
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                  >
+                    <option value="">Selecione</option>
+                    {anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Ano Referência</label>
+                  <select 
+                    value={formData.ano} 
+                    onChange={(e) => handleInputChange('ano', e.target.value)} 
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                  >
+                    <option value="">Selecione</option>
+                    {anos.map((ano) => (<option key={ano} value={ano}>{ano}</option>))}
+                  </select>
+                </div>
               </div>
 
-              {/* Qtd Contas e Valor */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-default mb-1">Qtd Contas *</label><input type="number" min="1" value={formData.qtd_contas} onChange={(e) => handleInputChange('qtd_contas', e.target.value)} className={`w-full px-3 py-2 border rounded-lg bg-surface text-default ${errors.qtd_contas ? 'border-danger' : 'border'}`} /></div>
-                <div><label className="block text-sm font-medium text-default mb-1">Valor Apresentado *</label><input type="text" value={formData.valor_apresentado} onChange={(e) => handleValorChange(e.target.value)} placeholder="Ex: 1250.00" className={`w-full px-3 py-2 border rounded-lg bg-surface text-default ${errors.valor_apresentado ? 'border-danger' : 'border'}`} /></div>
+              {/* Linha 5: Qtd Contas e Valor */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Quantidade de Contas <span className="text-red-500">*</span>
+                  </label>
+                  <input 
+                    type="number" 
+                    min="1" 
+                    value={formData.qtd_contas} 
+                    onChange={(e) => handleInputChange('qtd_contas', e.target.value)} 
+                    className={`w-full px-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.qtd_contas ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}
+                    placeholder="Ex: 150"
+                  />
+                  {errors.qtd_contas && <p className="text-xs text-red-500 mt-1">{errors.qtd_contas}</p>}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Valor Apresentado <span className="text-red-500">*</span>
+                  </label>
+                  <input 
+                    type="text" 
+                    value={formData.valor_apresentado} 
+                    onChange={(e) => handleValorChange(e.target.value)} 
+                    placeholder="Ex: 1250.00" 
+                    className={`w-full px-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.valor_apresentado ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}
+                  />
+                  {valorFormatado && <p className="text-xs text-emerald-600 mt-1">Formatado: {valorFormatado}</p>}
+                  {errors.valor_apresentado && <p className="text-xs text-red-500 mt-1">{errors.valor_apresentado}</p>}
+                </div>
               </div>
 
-              {/* Datas */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-default mb-1">Data Apresentação *</label><input type="date" value={formData.data_apresentacao} onChange={(e) => handleInputChange('data_apresentacao', e.target.value)} className="w-full px-3 py-2 border rounded-lg bg-surface text-default" /></div>
-                <div><label className="block text-sm font-medium text-default mb-1">Prev. Pagamento</label><input type="date" value={formData.data_previsao_pagamento} onChange={(e) => handleInputChange('data_previsao_pagamento', e.target.value)} className="w-full px-3 py-2 border rounded-lg bg-surface text-default" /></div>
+              {/* Linha 6: Datas */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Data Apresentação <span className="text-red-500">*</span>
+                  </label>
+                  <input 
+                    type="date" 
+                    value={formData.data_apresentacao} 
+                    onChange={(e) => handleInputChange('data_apresentacao', e.target.value)} 
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" 
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Previsão de Pagamento</label>
+                  <input 
+                    type="date" 
+                    value={formData.data_previsao_pagamento} 
+                    onChange={(e) => handleInputChange('data_previsao_pagamento', e.target.value)} 
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" 
+                  />
+                </div>
               </div>
 
               {/* Observações */}
-              <div><label className="block text-sm font-medium text-default mb-1">Observações</label><textarea rows={3} value={formData.observacoes} onChange={(e) => handleInputChange('observacoes', e.target.value)} className="w-full px-3 py-2 border rounded-lg resize-none bg-surface text-default" /></div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Observações</label>
+                <textarea 
+                  rows={3} 
+                  value={formData.observacoes} 
+                  onChange={(e) => handleInputChange('observacoes', e.target.value)} 
+                  className="w-full px-3 py-2.5 border border-gray-200 rounded-xl resize-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" 
+                  placeholder="Informações adicionais sobre esta conciliação..."
+                />
+              </div>
             </div>
 
             {/* Footer do Formulário */}
-            <div className="p-4 sm:p-6 border-t border bg-surface-muted flex flex-col sm:flex-row items-center justify-between gap-3 rounded-b-lg">
-              <div className="text-sm text-muted hidden sm:block">
-                Campos marcados com * são obrigatórios
+            <div className="p-6 bg-gradient-to-r from-gray-50 to-white border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="text-sm text-gray-500 flex items-center gap-2">
+                <Shield className="w-4 h-4 text-sky-500" />
+                Campos marcados com <span className="text-red-500 font-semibold">*</span> são obrigatórios
               </div>
-              <button type="submit" disabled={loading} className="w-full sm:w-auto px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover disabled:opacity-50 flex items-center justify-center gap-2 transition">
+              <button 
+                type="submit" 
+                disabled={loading} 
+                className="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 disabled:opacity-50 flex items-center justify-center gap-2 transition shadow-md font-semibold"
+              >
                 {loading ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
