@@ -532,6 +532,465 @@ const KanbanView = ({ conciliacoes, onViewDetails, onRefresh, profile }) => {
 }
 
 // =============================================
+// VISUALIZAÇÃO: Calendário (MODERNIZADO)
+// =============================================
+const CalendarView = ({ conciliacoes, onViewDetails }) => {
+  const [currentDate, setCurrentDate] = useState(new Date())
+  const monthNames = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+  const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+  
+  const getDaysInMonth = (date) => {
+    const year = date.getFullYear(), month = date.getMonth()
+    const firstDay = new Date(year, month, 1)
+    const daysInMonth = new Date(year, month + 1, 0).getDate()
+    return { daysInMonth, startingDayOfWeek: firstDay.getDay() }
+  }
+  
+  const getConciliacoesByDate = (date) => {
+    const dateStr = date.toISOString().split('T')[0]
+    return conciliacoes.filter(c => c.data_processamento === dateStr || c.data_pagamento === dateStr)
+  }
+  
+  const { daysInMonth, startingDayOfWeek } = getDaysInMonth(currentDate)
+  
+  const getStatusColor = (status) => {
+    const colors = {
+      conciliada: 'bg-emerald-500',
+      pendente: 'bg-amber-500',
+      processada: 'bg-sky-500',
+      cancelada: 'bg-rose-500'
+    }
+    return colors[status] || 'bg-gray-500'
+  }
+  
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
+      <div className="flex items-center justify-between mb-5">
+        <h3 className="font-semibold text-lg text-gray-900">{monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}</h3>
+        <div className="flex gap-2">
+          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button onClick={() => setCurrentDate(new Date())} className="px-3 py-2 text-sm bg-gray-100 rounded-xl hover:bg-gray-200 transition">
+            Hoje
+          </button>
+          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
+            <ChevronRightIcon className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+      
+      <div className="grid grid-cols-7 gap-2 mb-3">
+        {weekDays.map(day => (
+          <div key={day} className="text-center text-xs font-semibold text-gray-500 py-2 uppercase tracking-wide">
+            {day}
+          </div>
+        ))}
+      </div>
+      
+      <div className="grid grid-cols-7 gap-2">
+        {Array.from({ length: startingDayOfWeek }).map((_, i) => (
+          <div key={`empty-${i}`} className="h-28 bg-gray-50 rounded-xl border border-gray-100"></div>
+        ))}
+        {Array.from({ length: daysInMonth }).map((_, i) => {
+          const date = new Date(currentDate.getFullYear(), currentDate.getMonth(), i + 1)
+          const concs = getConciliacoesByDate(date)
+          const isToday = new Date().toDateString() === date.toDateString()
+          const valorTotalDia = concs.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
+          
+          return (
+            <div 
+              key={i} 
+              className={`h-28 border rounded-xl p-2 cursor-pointer transition-all hover:shadow-md ${isToday ? 'bg-gradient-to-r from-sky-50 to-indigo-50 border-sky-300' : 'bg-white border-gray-100'}`} 
+              onClick={() => concs.length === 1 && onViewDetails(concs[0])}
+            >
+              <div className="flex justify-between items-start">
+                <span className={`text-sm font-semibold ${isToday ? 'text-sky-600' : 'text-gray-700'}`}>{i + 1}</span>
+                {concs.length > 0 && (
+                  <span className="px-2 py-0.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-full text-xs font-medium shadow-sm">
+                    {concs.length}
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 space-y-1">
+                {concs.slice(0, 2).map(conc => (
+                  <div 
+                    key={conc.id} 
+                    className="text-xs truncate hover:underline flex items-center gap-1"
+                    onClick={(e) => { e.stopPropagation(); onViewDetails(conc) }}
+                  >
+                    <div className={`w-1.5 h-1.5 rounded-full ${getStatusColor(conc.status)}`}></div>
+                    <span className="text-gray-600">{conc.numero_lote?.substring(0, 12)}...</span>
+                  </div>
+                ))}
+                {concs.length > 2 && (
+                  <div className="text-xs text-gray-400 text-center mt-1">
+                    +{concs.length - 2} outras
+                  </div>
+                )}
+                {concs.length > 0 && valorTotalDia > 0 && (
+                  <div className="text-xs font-semibold text-emerald-600 mt-1 text-right">
+                    R$ {valorTotalDia.toLocaleString('pt-BR')}
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      
+      {/* Legenda de Status */}
+      <div className="mt-5 pt-4 border-t border-gray-100 flex flex-wrap gap-4">
+        <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-emerald-500"></div><span className="text-xs text-gray-600">Conciliada</span></div>
+        <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-amber-500"></div><span className="text-xs text-gray-600">Pendente</span></div>
+        <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-sky-500"></div><span className="text-xs text-gray-600">Processada</span></div>
+        <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-rose-500"></div><span className="text-xs text-gray-600">Cancelada</span></div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// VISUALIZAÇÃO: Gantt Moderno
+// =============================================
+const GanttView = ({ conciliacoes, onViewDetails }) => {
+  const [zoom, setZoom] = useState(7)
+  const dates = conciliacoes.map(c => c.data_pagamento).filter(Boolean)
+  const minDate = dates.length ? new Date(Math.min(...dates.map(d => new Date(d)))) : new Date()
+  const maxDate = dates.length ? new Date(Math.max(...dates.map(d => new Date(d)))) : new Date()
+  const totalDays = Math.ceil((maxDate - minDate) / (1000 * 60 * 60 * 24)) + 30
+  const columns = Math.ceil(totalDays / zoom)
+  
+  const columnDates = []
+  for (let i = 0; i <= columns; i++) { 
+    const date = new Date(minDate); 
+    date.setDate(minDate.getDate() + (i * zoom)); 
+    columnDates.push(date) 
+  }
+  
+  const getPosition = (date) => {
+    if (!date) return { left: 0, width: 0 }
+    const diffDays = Math.ceil((new Date(date) - minDate) / (1000 * 60 * 60 * 24))
+    return { left: Math.max(0, (diffDays / zoom) * 100), width: 100 }
+  }
+  
+  const getStatusColor = (status) => ({ 
+    conciliada: 'bg-gradient-to-r from-emerald-500 to-teal-500', 
+    pendente: 'bg-gradient-to-r from-amber-500 to-orange-500', 
+    processada: 'bg-gradient-to-r from-sky-500 to-indigo-500',
+    cancelada: 'bg-gradient-to-r from-rose-500 to-red-500'
+  }[status] || 'bg-gradient-to-r from-gray-500 to-gray-600')
+  
+  const hoje = new Date()
+  hoje.setHours(0, 0, 0, 0)
+  
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+      <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+        <div className="flex items-center gap-2">
+          <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-sm">
+            <Layout className="w-4 h-4 text-white" />
+          </div>
+          <h3 className="font-semibold text-gray-900">Cronograma de Pagamentos</h3>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-gray-500">Zoom:</span>
+          <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white text-gray-700">
+            <option value={3}>3 dias</option>
+            <option value={7}>7 dias</option>
+            <option value={14}>14 dias</option>
+            <option value={30}>30 dias</option>
+          </select>
+        </div>
+      </div>
+      
+      <div className="overflow-x-auto">
+        <div className="min-w-[1000px]">
+          {/* Cabeçalho com datas */}
+          <div className="flex border-b border-gray-200 bg-gray-50">
+            <div className="w-56 flex-shrink-0 p-3 font-semibold text-sm text-gray-700">Conciliação</div>
+            <div className="flex-1 flex">
+              {columnDates.map((date, idx) => {
+                const isHoje = date.toDateString() === hoje.toDateString()
+                const isFimDeSemana = date.getDay() === 0 || date.getDay() === 6
+                return (
+                  <div 
+                    key={idx} 
+                    className={`flex-1 text-center text-xs p-2 border-l border-gray-200 ${isHoje ? 'bg-sky-100' : isFimDeSemana ? 'bg-gray-100' : ''}`} 
+                    style={{ minWidth: '70px' }}
+                  >
+                    <div className="font-medium">{date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</div>
+                    <div className="text-gray-400 text-[10px]">{date.toLocaleDateString('pt-BR', { weekday: 'short' })}</div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+          
+          {/* Linhas das conciliações */}
+          {conciliacoes.map(conc => {
+            const { left, width } = getPosition(conc.data_pagamento)
+            const dataPagamento = conc.data_pagamento ? new Date(conc.data_pagamento) : null
+            const diasRestantes = dataPagamento ? Math.ceil((dataPagamento - hoje) / (1000 * 60 * 60 * 24)) : null
+            const isAtrasado = diasRestantes !== null && diasRestantes < 0
+            const isProximo = diasRestantes !== null && diasRestantes >= 0 && diasRestantes <= 7
+            
+            return (
+              <div 
+                key={conc.id} 
+                className="flex border-b border-gray-100 hover:bg-gray-50 cursor-pointer transition group"
+                onClick={() => onViewDetails(conc)}
+              >
+                <div className="w-56 flex-shrink-0 p-3">
+                  <p className="font-semibold text-sm text-gray-900 truncate">{conc.numero_lote || 'N/A'}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">{conc.convenios?.nome}</p>
+                  <p className="text-xs font-semibold mt-1">
+                    <span className="text-gray-700">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR')}</span>
+                  </p>
+                  {diasRestantes !== null && (
+                    <p className={`text-xs mt-1 font-medium ${isAtrasado ? 'text-rose-600' : isProximo ? 'text-amber-600' : 'text-emerald-600'}`}>
+                      {isAtrasado ? `⏰ Atrasado ${Math.abs(diasRestantes)} dias` : `📅 ${diasRestantes} dias restantes`}
+                    </p>
+                  )}
+                </div>
+                
+                <div className="flex-1 relative p-3">
+                  {left > 0 && (
+                    <div 
+                      className={`absolute h-9 rounded-lg ${getStatusColor(conc.status)} opacity-90 hover:opacity-100 transition-all shadow-sm group-hover:shadow-md`} 
+                      style={{ left: `${left}%`, width: `${width}%`, top: '12px' }}
+                    >
+                      <div className="px-3 py-2 text-xs text-white truncate font-medium">
+                        R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR')}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Linha do tempo atual */}
+                  {new Date() >= minDate && new Date() <= maxDate && (
+                    <div 
+                      className="absolute w-0.5 h-full bg-rose-500 z-10 shadow-sm"
+                      style={{ 
+                        left: `${((new Date() - minDate) / (1000 * 60 * 60 * 24) / zoom) * 100}%`, 
+                        top: 0 
+                      }}
+                    >
+                      <div className="absolute -top-1 -left-1 w-2 h-2 bg-rose-500 rounded-full"></div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+          
+          {conciliacoes.length === 0 && (
+            <div className="text-center py-12 text-gray-500">
+              <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+              <p>Nenhuma conciliação com data de pagamento</p>
+            </div>
+          )}
+        </div>
+      </div>
+      
+      {/* Legenda */}
+      <div className="p-4 border-t border-gray-100 bg-gray-50 flex flex-wrap gap-4">
+        <div className="flex items-center gap-2"><div className="w-4 h-4 rounded bg-gradient-to-r from-emerald-500 to-teal-500"></div><span className="text-xs text-gray-600">Conciliada</span></div>
+        <div className="flex items-center gap-2"><div className="w-4 h-4 rounded bg-gradient-to-r from-amber-500 to-orange-500"></div><span className="text-xs text-gray-600">Pendente</span></div>
+        <div className="flex items-center gap-2"><div className="w-4 h-4 rounded bg-gradient-to-r from-sky-500 to-indigo-500"></div><span className="text-xs text-gray-600">Processada</span></div>
+        <div className="flex items-center gap-2"><div className="w-4 h-4 rounded bg-gradient-to-r from-rose-500 to-red-500"></div><span className="text-xs text-gray-600">Cancelada</span></div>
+        <div className="flex items-center gap-2 ml-4"><div className="w-4 h-0.5 bg-rose-500"></div><span className="text-xs text-gray-600">Hoje</span></div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// MODAL: Personalizar Colunas (MODERNIZADO)
+// =============================================
+const ColumnVisibilityModal = ({ isOpen, onClose, columns, visibleColumns, onToggleColumn, onReset }) => {
+  if (!isOpen) return null
+  return (
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 animate-scaleIn">
+        <div className="flex items-center justify-between p-5 border-b">
+          <h3 className="font-bold text-lg flex items-center gap-2 text-gray-900">
+            <Columns className="w-5 h-5 text-sky-600" /> 
+            Personalizar Colunas
+          </h3>
+          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg transition">
+            <X className="w-5 h-5 text-gray-500" />
+          </button>
+        </div>
+        <div className="p-5">
+          <p className="text-sm text-gray-500 mb-4">Selecione as colunas que deseja exibir na tabela:</p>
+          <div className="space-y-3 max-h-96 overflow-y-auto">
+            {columns.map(col => (
+              <label key={col.key} className="flex items-center justify-between py-2 border-b border-gray-100">
+                <span className="text-sm text-gray-700">{col.label}</span>
+                <input 
+                  type="checkbox" 
+                  checked={visibleColumns[col.key]} 
+                  onChange={() => onToggleColumn(col.key)} 
+                  className="w-4 h-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500" 
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="p-5 border-t bg-gray-50 flex justify-between rounded-b-2xl">
+          <button onClick={onReset} className="px-4 py-2 text-gray-600 hover:text-gray-800 text-sm font-medium transition">
+            Restaurar Padrão
+          </button>
+          <button onClick={onClose} className="px-5 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition font-medium shadow-sm">
+            Aplicar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// BARRA DE AÇÕES EM MASSA MODERNA
+// =============================================
+const MassActionsBar = ({ selectedCount, onExport, onDelete, onArchive, onClear }) => {
+  return (
+    <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-white rounded-2xl shadow-2xl p-3 flex items-center gap-4 z-50 animate-slideIn border border-gray-100">
+      <div className="flex items-center gap-2">
+        <CheckCircle className="w-5 h-5 text-emerald-500" />
+        <span className="font-medium text-gray-900">{selectedCount} conciliação(ões) selecionada(s)</span>
+      </div>
+      <div className="w-px h-6 bg-gray-200"></div>
+      <button onClick={onExport} className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl text-sm hover:from-sky-600 hover:to-indigo-600 transition font-medium shadow-sm">
+        <Download className="w-4 h-4" /> Exportar
+      </button>
+      <button onClick={onArchive} className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-xl text-sm hover:from-amber-600 hover:to-orange-600 transition font-medium shadow-sm">
+        <Archive className="w-4 h-4" /> Arquivar
+      </button>
+      <button onClick={onDelete} className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-rose-500 to-red-500 text-white rounded-xl text-sm hover:from-rose-600 hover:to-red-600 transition font-medium shadow-sm">
+        <Trash2 className="w-4 h-4" /> Excluir
+      </button>
+      <button onClick={onClear} className="p-1.5 hover:bg-gray-100 rounded-lg transition">
+        <X className="w-4 h-4 text-gray-500" />
+      </button>
+    </div>
+  )
+}
+
+// =============================================
+// PAINEL DE ALERTAS MODERNO
+// =============================================
+const AlertsPanel = ({ conciliacoes, onClose }) => {
+  const [alerts, setAlerts] = useState([])
+  
+  useEffect(() => {
+    const novosAlertas = []
+    conciliacoes.forEach(conc => {
+      if (conc.data_pagamento) {
+        const dias = Math.ceil((new Date(conc.data_pagamento) - new Date()) / (1000 * 60 * 60 * 24))
+        if (dias <= 5 && dias >= 0) {
+          novosAlertas.push({ 
+            id: conc.id, 
+            type: 'warning', 
+            title: 'Vencimento Próximo', 
+            message: `Conciliação ${conc.numero_lote} vence em ${dias} dias`, 
+            conciliacao: conc, 
+            severity: dias <= 2 ? 'high' : 'medium' 
+          })
+        }
+        if (dias < 0) {
+          novosAlertas.push({ 
+            id: conc.id, 
+            type: 'error', 
+            title: 'Pagamento Atrasado', 
+            message: `Conciliação ${conc.numero_lote} está atrasada há ${Math.abs(dias)} dias`, 
+            conciliacao: conc, 
+            severity: 'high' 
+          })
+        }
+      }
+      if (conc.valor_glosa > 0 && conc.valor_recurso === 0) {
+        novosAlertas.push({ 
+          id: `${conc.id}-glosa`, 
+          type: 'warning', 
+          title: 'Glosa Pendente', 
+          message: `Conciliação ${conc.numero_lote} possui glosa de R$ ${conc.valor_glosa.toLocaleString('pt-BR')}`, 
+          conciliacao: conc, 
+          severity: 'medium' 
+        })
+      }
+    })
+    setAlerts(novosAlertas)
+  }, [conciliacoes])
+  
+  const getAlertConfig = (type, severity) => {
+    if (type === 'error' || severity === 'high') {
+      return {
+        bg: 'bg-gradient-to-r from-rose-50 to-red-50',
+        border: 'border-rose-200',
+        icon: <AlertCircle className="w-5 h-5 text-rose-600" />,
+        text: 'text-rose-800'
+      }
+    }
+    return {
+      bg: 'bg-gradient-to-r from-amber-50 to-orange-50',
+      border: 'border-amber-200',
+      icon: <AlertTriangle className="w-5 h-5 text-amber-600" />,
+      text: 'text-amber-800'
+    }
+  }
+  
+  return (
+    <div className="fixed right-6 top-20 w-96 z-50 space-y-3 max-h-[80vh] overflow-y-auto animate-fadeIn">
+      <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-4 sticky top-0">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="p-1.5 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl">
+              <Bell className="w-4 h-4 text-white" />
+            </div>
+            <h3 className="font-bold text-gray-900">Alertas e Notificações</h3>
+            <span className="px-2 py-0.5 bg-rose-100 text-rose-600 rounded-full text-xs font-medium">{alerts.length}</span>
+          </div>
+          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg transition">
+            <X className="w-4 h-4 text-gray-500" />
+          </button>
+        </div>
+      </div>
+      
+      {alerts.length === 0 ? (
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 text-center">
+          <CheckCircle className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
+          <p className="text-gray-500">Nenhum alerta no momento</p>
+          <p className="text-xs text-gray-400 mt-1">Todas as conciliações estão em dia</p>
+        </div>
+      ) : (
+        alerts.map((alert) => {
+          const config = getAlertConfig(alert.type, alert.severity)
+          return (
+            <div 
+              key={alert.id} 
+              className={`${config.bg} ${config.border} rounded-xl border p-4 cursor-pointer hover:shadow-md transition-all`} 
+              onClick={() => window.open(`/conciliacao/detalhes/${alert.conciliacao.id}`, '_blank')}
+            >
+              <div className="flex items-start gap-3">
+                {config.icon}
+                <div className="flex-1">
+                  <p className="font-semibold text-gray-900 text-sm">{alert.title}</p>
+                  <p className="text-xs text-gray-600 mt-1">{alert.message}</p>
+                  <p className="text-xs text-gray-400 mt-2">
+                    {alert.conciliacao.unidades?.nome} • {alert.conciliacao.convenios?.nome}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )
+        })
+      )}
+    </div>
+  )
+}
+
+// =============================================
 // MODAL DE AJUDA MODERNO
 // =============================================
 const AjudaModal = ({ isOpen, onClose }) => {
