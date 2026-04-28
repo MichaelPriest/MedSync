@@ -456,7 +456,7 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
                   {visibleColumns.competencia && <td className="py-3 px-3 text-sm text-gray-500">{conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : '-'}</td>}
                   {visibleColumns.status && <td className="py-3 px-3"><StatusBadge status={conc.status} /></td>}
                   {visibleColumns.unidade && <td className="py-3 px-3 text-sm text-gray-600">{conc.unidades?.nome || '-'}</td>}
-                  {visibleColumns.acoes && <td className="py-3 px-3"><ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} /></td>}
+                  {visibleColumns.acoes && <td className="py-3 px-3"><ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} onViewDetails={onViewDetails} /></td>}
                 </tr>
               ))
             )}
@@ -1064,7 +1064,7 @@ const AjudaModal = ({ isOpen, onClose }) => {
 }
 
 // =============================================
-// COMPONENTE PRINCIPAL MODERNO
+// COMPONENTE PRINCIPAL MODERNO (COMPLETO)
 // =============================================
 export default function Conciliacao() {
   const navigate = useNavigate()
@@ -1102,12 +1102,14 @@ export default function Conciliacao() {
   const [itemsPerPage, setItemsPerPage] = useState(25)
   const [currentPage, setCurrentPage] = useState(1)
   
+  // Persistência
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.VIEW_MODE, viewMode) }, [viewMode])
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.SORT_FIELD, sortField) }, [sortField])
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.SORT_DIRECTION, sortDirection) }, [sortDirection])
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.VISIBLE_COLUMNS, JSON.stringify(visibleColumns)) }, [visibleColumns])
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.COLUMN_WIDTHS, JSON.stringify(columnWidths)) }, [columnWidths])
   
+  // Carregamento inicial
   useEffect(() => { if (tenantAtual?.id) carregarConciliacoes() }, [tenantAtual, unidadeAtual, sortField, sortDirection])
   useEffect(() => { filtrarConciliacoes() }, [conciliacoes, searchTerm, statusFilter, dateFilter])
   useEffect(() => { setSelectAll(selectedRows.size === filteredConciliacoes.length && filteredConciliacoes.length > 0) }, [selectedRows, filteredConciliacoes])
@@ -1317,6 +1319,9 @@ export default function Conciliacao() {
           <div className="flex items-center gap-3">
             <button onClick={() => setShowAlerts(!showAlerts)} className="relative p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
               <Bell className="w-4 h-4 text-gray-600" />
+              {showAlerts && (
+                <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+              )}
             </button>
             <div className="flex bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
               <button onClick={() => setViewMode('table')} className={`p-2 px-4 text-sm transition ${viewMode === 'table' ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
@@ -1382,7 +1387,7 @@ export default function Conciliacao() {
           </div>
         </div>
         
-        {/* Views */}
+        {/* Views - CORRIGIDO: Agora todas as 4 views funcionam */}
         {viewMode === 'table' && (
           <TableView 
             conciliacoes={filteredConciliacoes} 
@@ -1405,30 +1410,48 @@ export default function Conciliacao() {
             onItemsPerPageChange={setItemsPerPage} 
           />
         )}
-        {viewMode === 'kanban' && <KanbanView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} onRefresh={carregarConciliacoes} profile={profile} />}
+        
+        {viewMode === 'kanban' && (
+          <KanbanView 
+            conciliacoes={filteredConciliacoes} 
+            onViewDetails={handleViewConciliacao} 
+            onRefresh={carregarConciliacoes} 
+            profile={profile} 
+          />
+        )}
+        
+        {viewMode === 'calendar' && (
+          <CalendarView 
+            conciliacoes={filteredConciliacoes} 
+            onViewDetails={handleViewConciliacao} 
+          />
+        )}
+        
+        {viewMode === 'gantt' && (
+          <GanttView 
+            conciliacoes={filteredConciliacoes} 
+            onViewDetails={handleViewConciliacao} 
+          />
+        )}
       </div>
       
-      {/* Mass Actions Bar */}
+      {/* Mass Actions Bar - aparece quando há seleções */}
       {selectedRows.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-white rounded-2xl shadow-2xl p-3 flex items-center gap-4 z-50 animate-slideIn border border-gray-100">
-          <div className="flex items-center gap-2">
-            <CheckCircle className="w-5 h-5 text-emerald-500" />
-            <span className="font-medium text-gray-900">{selectedRows.size} conciliação(ões) selecionada(s)</span>
-          </div>
-          <div className="w-px h-6 bg-gray-200"></div>
-          <button onClick={handleMassExport} className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl text-sm hover:from-sky-600 hover:to-indigo-600 transition font-medium">
-            <Download className="w-4 h-4" /> Exportar
-          </button>
-          <button onClick={handleMassArchive} className="flex items-center gap-1.5 px-4 py-1.5 bg-amber-500 text-white rounded-xl text-sm hover:bg-amber-600 transition font-medium">
-            <Archive className="w-4 h-4" /> Arquivar
-          </button>
-          <button onClick={handleMassDelete} className="flex items-center gap-1.5 px-4 py-1.5 bg-rose-500 text-white rounded-xl text-sm hover:bg-rose-600 transition font-medium">
-            <Trash2 className="w-4 h-4" /> Excluir
-          </button>
-          <button onClick={() => { setSelectedRows(new Set()); setSelectAll(false) }} className="p-1.5 hover:bg-gray-100 rounded-lg transition">
-            <X className="w-4 h-4 text-gray-500" />
-          </button>
-        </div>
+        <MassActionsBar 
+          selectedCount={selectedRows.size} 
+          onExport={handleMassExport} 
+          onDelete={handleMassDelete} 
+          onArchive={handleMassArchive} 
+          onClear={() => { setSelectedRows(new Set()); setSelectAll(false) }} 
+        />
+      )}
+      
+      {/* Painel de Alertas - CORRIGIDO: agora abre/fecha corretamente */}
+      {showAlerts && (
+        <AlertsPanel 
+          conciliacoes={conciliacoes} 
+          onClose={() => setShowAlerts(false)} 
+        />
       )}
       
       {/* Modal de Detalhes */}
@@ -1468,33 +1491,19 @@ export default function Conciliacao() {
         </div>
       )}
       
-      {/* Modals */}
+      {/* Modal de Personalização de Colunas */}
       {showColumnModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4">
-            <div className="flex items-center justify-between p-5 border-b">
-              <h3 className="font-bold text-lg flex items-center gap-2"><Columns className="w-5 h-5 text-sky-600" /> Personalizar Colunas</h3>
-              <button onClick={() => setShowColumnModal(false)} className="p-1 hover:bg-gray-100 rounded-lg"><X className="w-5 h-5 text-gray-500" /></button>
-            </div>
-            <div className="p-5">
-              <p className="text-sm text-gray-500 mb-4">Selecione as colunas que deseja exibir:</p>
-              <div className="space-y-3 max-h-96 overflow-y-auto">
-                {COLUMNS.map(col => (
-                  <label key={col.key} className="flex items-center justify-between py-2 border-b border-gray-100">
-                    <span className="text-sm text-gray-700">{col.label}</span>
-                    <input type="checkbox" checked={visibleColumns[col.key]} onChange={() => handleToggleColumn(col.key)} className="w-4 h-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500" />
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div className="p-5 border-t bg-gray-50 flex justify-between">
-              <button onClick={handleResetColumns} className="px-4 py-2 text-gray-600 hover:text-gray-800 text-sm">Restaurar Padrão</button>
-              <button onClick={() => setShowColumnModal(false)} className="px-5 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition font-medium">Aplicar</button>
-            </div>
-          </div>
-        </div>
+        <ColumnVisibilityModal 
+          isOpen={showColumnModal} 
+          onClose={() => setShowColumnModal(false)} 
+          columns={COLUMNS} 
+          visibleColumns={visibleColumns} 
+          onToggleColumn={handleToggleColumn} 
+          onReset={handleResetColumns} 
+        />
       )}
       
+      {/* Modal de Ajuda */}
       <AjudaModal isOpen={ajudaModalOpen} onClose={() => setAjudaModalOpen(false)} />
     </div>
   )
