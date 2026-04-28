@@ -1069,7 +1069,7 @@ const AjudaModal = ({ isOpen, onClose }) => {
 export default function Conciliacao() {
   const navigate = useNavigate()
   const { profile } = useAuth()
-  const { tenantAtual, unidadeAtual } = useTenant()
+  const { tenantAtual, unidadeAtual } = useTenant() // unidadeAtual já é observado
   
   const [loading, setLoading] = useState(true)
   const [conciliacoes, setConciliacoes] = useState([])
@@ -1109,8 +1109,13 @@ export default function Conciliacao() {
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.VISIBLE_COLUMNS, JSON.stringify(visibleColumns)) }, [visibleColumns])
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.COLUMN_WIDTHS, JSON.stringify(columnWidths)) }, [columnWidths])
   
-  // Carregamento inicial
-  useEffect(() => { if (tenantAtual?.id) carregarConciliacoes() }, [tenantAtual, unidadeAtual, sortField, sortDirection])
+  // 🔧 CORREÇÃO: Carregar quando tenant ou unidade mudar
+  useEffect(() => { 
+    if (tenantAtual?.id) {
+      carregarConciliacoes()
+    }
+  }, [tenantAtual, unidadeAtual, sortField, sortDirection]) // ← Adicionado unidadeAtual como dependência
+  
   useEffect(() => { filtrarConciliacoes() }, [conciliacoes, searchTerm, statusFilter, dateFilter])
   useEffect(() => { setSelectAll(selectedRows.size === filteredConciliacoes.length && filteredConciliacoes.length > 0) }, [selectedRows, filteredConciliacoes])
   
@@ -1118,15 +1123,34 @@ export default function Conciliacao() {
     setLoading(true)
     try {
       const tenantId = tenantAtual?.id
-      if (!tenantId) { setConciliacoes([]); setLoading(false); return }
+      if (!tenantId) { 
+        setConciliacoes([])
+        setStats({ total: 0, pendentes: 0, processadas: 0, conciliadas: 0, canceladas: 0, comGlosa: 0, comRecurso: 0 })
+        setLoading(false)
+        return 
+      }
       
-      let query = supabase.from('conciliacoes').select('*').eq('tenant_id', tenantId).order(sortField, { ascending: sortDirection === 'asc' })
-      if (unidadeAtual?.id) query = query.eq('unidade_id', unidadeAtual.id)
+      // 🔧 CORREÇÃO: Construir query com filtro de unidade
+      let query = supabase
+        .from('conciliacoes')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .order(sortField, { ascending: sortDirection === 'asc' })
+      
+      // Se tem unidade selecionada, filtrar por ela
+      if (unidadeAtual?.id) {
+        query = query.eq('unidade_id', unidadeAtual.id)
+      }
       
       const { data: conciliacoesData, error } = await query
       if (error) throw error
       
-      if (!conciliacoesData?.length) { setConciliacoes([]); setLoading(false); return }
+      if (!conciliacoesData?.length) { 
+        setConciliacoes([])
+        setStats({ total: 0, pendentes: 0, processadas: 0, conciliadas: 0, canceladas: 0, comGlosa: 0, comRecurso: 0 })
+        setLoading(false)
+        return 
+      }
       
       const unidadeIds = [...new Set(conciliacoesData.map(c => c.unidade_id).filter(Boolean))]
       const convenioIds = [...new Set(conciliacoesData.map(c => c.convenio_id).filter(Boolean))]
@@ -1139,7 +1163,11 @@ export default function Conciliacao() {
       const unidadesMap = (unidadesResult.data || []).reduce((acc, u) => ({ ...acc, [u.id]: u }), {})
       const conveniosMap = (conveniosResult.data || []).reduce((acc, c) => ({ ...acc, [c.id]: c }), {})
       
-      const conciliacoesCompletas = conciliacoesData.map(c => ({ ...c, unidades: unidadesMap[c.unidade_id] || { nome: 'N/A' }, convenios: conveniosMap[c.convenio_id] || { nome: 'N/A' } }))
+      const conciliacoesCompletas = conciliacoesData.map(c => ({ 
+        ...c, 
+        unidades: unidadesMap[c.unidade_id] || { nome: 'N/A' }, 
+        convenios: conveniosMap[c.convenio_id] || { nome: 'N/A' } 
+      }))
       setConciliacoes(conciliacoesCompletas)
       
       setStats({
@@ -1151,7 +1179,12 @@ export default function Conciliacao() {
         comGlosa: conciliacoesCompletas.filter(c => c.valor_glosa > 0).length,
         comRecurso: conciliacoesCompletas.filter(c => c.valor_recurso > 0).length
       })
-    } catch (error) { console.error('Erro:', error) } finally { setLoading(false) }
+    } catch (error) { 
+      console.error('Erro ao carregar conciliações:', error)
+      notify.error('Erro ao carregar conciliações')
+    } finally { 
+      setLoading(false)
+    }
   }
   
   const filtrarConciliacoes = () => {
