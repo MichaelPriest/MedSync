@@ -1,9 +1,10 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { 
   Mail, ArrowLeft, CheckCircle, AlertCircle, Loader, Building2
 } from 'lucide-react'
+import toast from 'react-hot-toast'
 
 export default function EsqueciSenha() {
   const [email, setEmail] = useState('')
@@ -18,15 +19,22 @@ export default function EsqueciSenha() {
     setSuccess(false)
 
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/redefinir-senha`
-      })
+      // Opção 1: Sem redirectTo (usa o padrão do Supabase)
+      const { error } = await supabase.auth.resetPasswordForEmail(email)
+      
+      // Opção 2: Com redirectTo (descomente se precisar)
+      // const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      //   redirectTo: 'https://medsyncconciliacao.vercel.app/redefinir-senha'
+      // })
 
       if (error) throw error
 
       setSuccess(true)
+      toast.success('Email de recuperação enviado!')
     } catch (err) {
+      console.error('Erro ao enviar email:', err)
       setError(err.message || 'Erro ao enviar email de recuperação')
+      toast.error(err.message || 'Erro ao enviar email de recuperação')
     } finally {
       setLoading(false)
     }
@@ -86,6 +94,7 @@ export default function EsqueciSenha() {
                   className="w-full pl-10 pr-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder="seu@email.com"
                   required
+                  disabled={loading}
                 />
               </div>
             </div>
