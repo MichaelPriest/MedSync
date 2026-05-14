@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { 
   Lock, ArrowLeft, CheckCircle, AlertCircle, Loader, Eye, EyeOff, Building2
@@ -14,12 +14,10 @@ export default function ResetPassword() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
-  const [validToken, setValidToken] = useState(null)
+  const [isValidToken, setIsValidToken] = useState(null)
   
   const navigate = useNavigate()
-  const location = useLocation()
 
-  // Verificar se o token de recuperação é válido
   useEffect(() => {
     const checkSession = async () => {
       try {
@@ -27,29 +25,23 @@ export default function ResetPassword() {
         
         if (sessionError) {
           console.error('Erro na sessão:', sessionError)
-          setValidToken(false)
+          setIsValidToken(false)
           return
         }
         
         if (session) {
-          setValidToken(true)
+          setIsValidToken(true)
         } else {
-          setValidToken(false)
+          setIsValidToken(false)
         }
       } catch (err) {
         console.error('Erro ao verificar sessão:', err)
-        setValidToken(false)
+        setIsValidToken(false)
       }
     }
     
     checkSession()
-  }, [location])
-
-  const validatePassword = (pass) => {
-    const errors = []
-    if (pass.length < 6) errors.push('mínimo de 6 caracteres')
-    return errors
-  }
+  }, [])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -92,7 +84,7 @@ export default function ResetPassword() {
   }
 
   // Loading enquanto verifica o token
-  if (validToken === null) {
+  if (isValidToken === null) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md text-center">
@@ -104,7 +96,7 @@ export default function ResetPassword() {
   }
 
   // Token inválido ou expirado
-  if (validToken === false) {
+  if (isValidToken === false) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md text-center">
