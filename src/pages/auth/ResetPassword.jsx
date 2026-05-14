@@ -14,40 +14,44 @@ export default function ResetPassword() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
+  const [validToken, setValidToken] = useState(null)
   
   const navigate = useNavigate()
   const location = useLocation()
 
+  // Verificar se o token de recuperação é válido
   useEffect(() => {
-    // O Supabase já gerencia a sessão automaticamente via URL
     const checkSession = async () => {
       try {
         const { data: { session }, error: sessionError } = await supabase.auth.getSession()
         
         if (sessionError) {
           console.error('Erro na sessão:', sessionError)
-          setError('Link inválido ou expirado. Solicite uma nova recuperação de senha.')
+          setValidToken(false)
           return
         }
         
-        if (!session) {
-          // Tenta recuperar a sessão do hash da URL
-          const { data, error: recoveryError } = await supabase.auth.getSession()
-          
-          if (recoveryError || !data.session) {
-            setError('Link inválido ou expirado. Solicite uma nova recuperação de senha.')
-          }
+        if (session) {
+          setValidToken(true)
+        } else {
+          setValidToken(false)
         }
       } catch (err) {
-        console.error('Erro:', err)
-        setError('Erro ao verificar link de recuperação')
+        console.error('Erro ao verificar sessão:', err)
+        setValidToken(false)
       }
     }
     
     checkSession()
   }, [location])
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const validatePassword = (pass) => {
+    const errors = []
+    if (pass.length < 6) errors.push('mínimo de 6 caracteres')
+    return errors
+  }
+
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
     
@@ -64,7 +68,6 @@ export default function ResetPassword() {
     setLoading(true)
 
     try {
-      // Atualiza a senha do usuário
       const { error: updateError } = await supabase.auth.updateUser({
         password: password
       })
@@ -74,19 +77,54 @@ export default function ResetPassword() {
       setSuccess(true)
       toast.success('Senha redefinida com sucesso!')
       
-      // Faz logout para forçar login com nova senha
       setTimeout(async () => {
         await supabase.auth.signOut()
         navigate('/login')
       }, 3000)
       
-    } catch (err: any) {
+    } catch (err) {
       console.error('Erro ao redefinir senha:', err)
       setError(err.message || 'Erro ao redefinir senha. O link pode ter expirado.')
       toast.error(err.message || 'Erro ao redefinir senha')
     } finally {
       setLoading(false)
     }
+  }
+
+  // Loading enquanto verifica o token
+  if (validToken === null) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md text-center">
+          <Loader className="w-10 h-10 animate-spin text-blue-600 mx-auto mb-4" />
+          <p className="text-gray-600">Verificando link de recuperação...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Token inválido ou expirado
+  if (validToken === false) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md text-center">
+          <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <AlertCircle className="w-8 h-8 text-red-600" />
+          </div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">Link Inválido</h1>
+          <p className="text-gray-600 mb-6">
+            Este link de recuperação de senha é inválido ou expirou.
+            Solicite um novo link de recuperação.
+          </p>
+          <Link
+            to="/esqueci-senha"
+            className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700"
+          >
+            Solicitar novo link
+          </Link>
+        </div>
+      </div>
+    )
   }
 
   return (
