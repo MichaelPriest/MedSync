@@ -3,15 +3,18 @@ import { useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
-import { Building2, Mail, Lock, Eye, EyeOff, Shield, Loader } from 'lucide-react'
+import { Building2, Mail, Lock, Eye, EyeOff, Shield, Loader, Sparkles } from 'lucide-react'
+import toast from 'react-hot-toast'
 
 export default function Login() {
   const navigate = useNavigate()
   const { login, user, profile, loading: authLoading } = useAuth()
   const { tenantAtual, loading: tenantLoading } = useTenant()
   const [loading, setLoading] = useState(false)
+  const [magicLinkLoading, setMagicLinkLoading] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [magicLinkSent, setMagicLinkSent] = useState(false)
   const [formData, setFormData] = useState({
     email: '',
     senha: ''
@@ -23,6 +26,45 @@ export default function Login() {
       redirecionarPorTipoUsuario()
     }
   }, [user, profile, authLoading, tenantAtual, tenantLoading])
+
+  // Verificar se veio de um magic link
+  useEffect(() => {
+    const handleMagicLink = async () => {
+      const params = new URLSearchParams(window.location.search)
+      const tokenHash = params.get('token_hash')
+      const type = params.get('type')
+      
+      if (tokenHash && type === 'magiclink') {
+        console.log('🔗 Processando magic link...')
+        setLoading(true)
+        
+        try {
+          const { data, error } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: 'magiclink'
+          })
+          
+          if (error) throw error
+          
+          toast.success('Login realizado com sucesso!')
+          // Aguardar o perfil carregar
+          setTimeout(() => {
+            redirecionarPorTipoUsuario()
+          }, 1000)
+        } catch (err) {
+          console.error('Erro no magic link:', err)
+          setError('Link inválido ou expirado. Solicite um novo link.')
+          toast.error('Link inválido ou expirado')
+        } finally {
+          setLoading(false)
+          // Limpar URL
+          window.history.replaceState({}, document.title, '/login')
+        }
+      }
+    }
+    
+    handleMagicLink()
+  }, [])
 
   const redirecionarPorTipoUsuario = () => {
     // Verificar se é gestor do sistema (SaaS Admin)
@@ -65,6 +107,37 @@ export default function Login() {
     }
   }
 
+  const handleMagicLink = async (e) => {
+    e.preventDefault()
+    if (!formData.email) {
+      setError('Digite seu email para receber o link mágico')
+      return
+    }
+    
+    setMagicLinkLoading(true)
+    setError('')
+    
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: formData.email,
+        options: {
+          emailRedirectTo: 'https://medsyncconciliacao.vercel.app/login'
+        }
+      })
+      
+      if (error) throw error
+      
+      setMagicLinkSent(true)
+      toast.success(`Link mágico enviado para ${formData.email}!`)
+    } catch (err) {
+      console.error('Erro no magic link:', err)
+      setError(err.message || 'Erro ao enviar link mágico')
+      toast.error('Erro ao enviar link mágico')
+    } finally {
+      setMagicLinkLoading(false)
+    }
+  }
+
   // Se já estiver logado, mostrar loading
   if (!authLoading && user && profile && !tenantLoading) {
     return (
@@ -96,6 +169,30 @@ export default function Login() {
           </div>
         )}
 
+        {/* Magic Link Enviado */}
+        {magicLinkSent && (
+          <div className="bg-green-50 text-green-700 p-3 rounded-lg mb-4 text-sm border border-green-200">
+            <p className="font-medium">✨ Link mágico enviado!</p>
+            <p className="text-xs mt-1">
+              Enviamos um link de acesso para <strong>{formData.email}</strong>. 
+              Verifique sua caixa de entrada e spam.
+            </p>
+          </div>
+        )}
+
+        {/* Abas de Login */}
+        <div className="flex border-b mb-6">
+          <button className="flex-1 py-2 text-center font-medium text-blue-600 border-b-2 border-blue-600">
+            Senha
+          </button>
+          <button 
+            onClick={() => setMagicLinkSent(false)}
+            className="flex-1 py-2 text-center font-medium text-gray-500 hover:text-gray-700"
+          >
+            Link Mágico
+          </button>
+        </div>
+
         {/* Informação sobre acesso */}
         <div className="bg-blue-50 p-3 rounded-lg mb-4 text-sm border border-blue-200">
           <p className="text-blue-800 font-medium mb-1">🔐 Acessos disponíveis:</p>
@@ -105,7 +202,7 @@ export default function Login() {
           </ul>
         </div>
 
-        {/* Formulário */}
+        {/* Formulário de Login com Senha */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -178,10 +275,29 @@ export default function Login() {
                 Entrando...
               </span>
             ) : (
-              'Entrar'
+              'Entrar com senha'
             )}
           </button>
         </form>
+
+        {/* Botão de Magic Link */}
+        <div className="mt-4">
+          <button
+            onClick={handleMagicLink}
+            disabled={magicLinkLoading || !formData.email}
+            className="w-full border border-gray-300 text-gray-700 py-2.5 rounded-lg hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed font-medium flex items-center justify-center gap-2"
+          >
+            {magicLinkLoading ? (
+              <Loader className="animate-spin h-4 w-4" />
+            ) : (
+              <Sparkles className="w-4 h-4" />
+            )}
+            Enviar Link Mágico
+          </button>
+          <p className="text-xs text-gray-500 text-center mt-2">
+            Receba um link no email para acessar sem senha
+          </p>
+        </div>
 
         {/* Link para Registro */}
         <p className="mt-6 text-center text-sm text-gray-600">
