@@ -20,46 +20,44 @@ export default function ResetPassword() {
   const location = useLocation()
 
   useEffect(() => {
-    const handleRecoveryToken = async () => {
+    // Verificar se o usuário já está logado via token de recuperação
+    const checkSession = async () => {
       try {
-        // Extrair parâmetros da URL
-        const params = new URLSearchParams(location.search)
-        const tokenHash = params.get('token_hash')
-        const type = params.get('type')
-
-        console.log('Token Hash:', tokenHash)
-        console.log('Type:', type)
-        console.log('URL completa:', window.location.href)
-
-        // Se tem token_hash na URL e é recovery
-        if (tokenHash && type === 'recovery') {
-          // Trocar o token por uma sessão válida
-          const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(tokenHash)
-          
-          if (exchangeError) {
-            console.error('Erro ao trocar token:', exchangeError)
-            setIsValidToken(false)
-            setError('Link inválido ou expirado. Solicite uma nova recuperação.')
-            return
-          }
-          
-          console.log('Sessão criada com sucesso:', data)
+        // O Supabase automaticamente processa o token_hash da URL
+        // Só precisamos verificar se há uma sessão ativa
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+        
+        console.log('Sessão encontrada:', !!session)
+        
+        if (sessionError) {
+          console.error('Erro na sessão:', sessionError)
+          setIsValidToken(false)
+          return
+        }
+        
+        if (session) {
           setIsValidToken(true)
         } else {
-          // Fallback: verificar se já existe sessão ativa
-          const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+          // Verificar se tem token na URL (pode ser que o Supabase não processou automaticamente)
+          const params = new URLSearchParams(location.search)
+          const tokenHash = params.get('token_hash')
+          const type = params.get('type')
           
-          if (sessionError) {
-            console.error('Erro ao verificar sessão:', sessionError)
-            setIsValidToken(false)
-            return
-          }
-          
-          if (session) {
-            console.log('Sessão existente encontrada')
-            setIsValidToken(true)
+          if (tokenHash && type === 'recovery') {
+            // Tentar definir a sessão manualmente
+            const { data, error: verifyError } = await supabase.auth.verifyOtp({
+              token_hash: tokenHash,
+              type: 'recovery'
+            })
+            
+            if (verifyError) {
+              console.error('Erro ao verificar OTP:', verifyError)
+              setIsValidToken(false)
+            } else {
+              console.log('OTP verificado com sucesso')
+              setIsValidToken(true)
+            }
           } else {
-            console.log('Nenhum token encontrado na URL ou sessão')
             setIsValidToken(false)
           }
         }
@@ -69,7 +67,7 @@ export default function ResetPassword() {
       }
     }
 
-    handleRecoveryToken()
+    checkSession()
   }, [location.search])
 
   const handleSubmit = async (e) => {
@@ -206,6 +204,7 @@ export default function ResetPassword() {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              <p className="text-xs text-gray-500 mt-1">Mínimo de 6 caracteres</p>
             </div>
 
             <div>
