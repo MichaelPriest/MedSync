@@ -1078,7 +1078,7 @@ const handleAvatarUpload = async (e) => {
 }
 
 // =============================================
-// COMPONENTE: Usuarios Tab
+// COMPONENTE: Usuarios Tab (ATUALIZADO)
 // =============================================
 const UsuariosTab = ({ tenant, setShowSuccess }) => {
   const [usuarios, setUsuarios] = useState([])
@@ -1128,6 +1128,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
 
     try {
       if (editando) {
+        // Editar usuário existente
         const { error } = await supabase
           .from('profiles')
           .update({
@@ -1143,28 +1144,27 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
         if (error) throw error
         setShowSuccess('Usuário atualizado com sucesso!')
       } else {
-        const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-          email: formData.email,
-          password: senha,
-          email_confirm: true
-        })
-
-        if (authError) throw authError
-
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .insert({
-            id: authData.user.id,
-            tenant_id: tenant?.id,
+        // Criar novo usuário via Edge Function
+        const response = await fetch('/api/create-user', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
             email: formData.email,
+            password: senha,
             nome_completo: formData.nome_completo,
             cargo: formData.cargo,
             telefone: formData.telefone,
             role: formData.role,
-            status: formData.status
+            tenant_id: tenant?.id
           })
+        })
 
-        if (profileError) throw profileError
+        const result = await response.json()
+
+        if (!response.ok) throw new Error(result.error)
+
         setShowSuccess('Usuário criado com sucesso!')
       }
 
@@ -1208,13 +1208,25 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
   const handleExcluir = async (id) => {
     if (confirm('Tem certeza que deseja excluir este usuário?')) {
       try {
-        await supabase.auth.admin.deleteUser(id)
-        await supabase.from('profiles').delete().eq('id', id)
+        // Excluir via Edge Function
+        const response = await fetch('/api/delete-user', {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ user_id: id })
+        })
+
+        if (!response.ok) {
+          const result = await response.json()
+          throw new Error(result.error)
+        }
+
         setShowSuccess('Usuário excluído com sucesso!')
         carregarUsuarios()
       } catch (error) {
         console.error('Erro ao excluir usuário:', error)
-        alert('Erro ao excluir usuário')
+        alert('Erro ao excluir usuário: ' + error.message)
       }
     }
   }
