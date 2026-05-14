@@ -1125,7 +1125,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
   const handleSalvar = async (e) => {
     e.preventDefault()
     setLoading(true)
-
+  
     try {
       if (editando) {
         // Editar usuário existente
@@ -1140,15 +1140,19 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
             updated_at: new Date()
           })
           .eq('id', editando)
-
+  
         if (error) throw error
         setShowSuccess('Usuário atualizado com sucesso!')
       } else {
         // Criar novo usuário via Edge Function
-        const response = await fetch('/api/create-user', {
+        const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
+        const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
+        
+        const response = await fetch(`${SUPABASE_URL}/functions/v1/create-user`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
           },
           body: JSON.stringify({
             email: formData.email,
@@ -1160,14 +1164,30 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
             tenant_id: tenant?.id
           })
         })
-
-        const result = await response.json()
-
-        if (!response.ok) throw new Error(result.error)
-
+  
+        // Verificar se a resposta é OK
+        if (!response.ok) {
+          const text = await response.text()
+          console.error('Resposta de erro:', text)
+          throw new Error(`Erro ${response.status}: ${text}`)
+        }
+        
+        // Tentar parsear o JSON
+        let result
+        try {
+          result = await response.json()
+        } catch (parseError) {
+          console.error('Erro ao parsear JSON:', parseError)
+          const text = await response.text()
+          console.error('Resposta bruta:', text)
+          throw new Error('Resposta inválida do servidor')
+        }
+        
+        if (result.error) throw new Error(result.error)
+        
         setShowSuccess('Usuário criado com sucesso!')
       }
-
+  
       setShowModal(false)
       setEditando(null)
       resetForm()
