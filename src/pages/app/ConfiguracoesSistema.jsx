@@ -1144,48 +1144,24 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
         if (error) throw error
         setShowSuccess('Usuário atualizado com sucesso!')
       } else {
-        // Criar novo usuário via Edge Function
-        const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
-        const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
-        
-        const response = await fetch(`${SUPABASE_URL}/functions/v1/create-user`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-          },
-          body: JSON.stringify({
-            email: formData.email,
-            password: senha,
-            nome_completo: formData.nome_completo,
-            cargo: formData.cargo,
-            telefone: formData.telefone,
-            role: formData.role,
-            tenant_id: tenant?.id
-          })
+        // Criar novo usuário com signUp (funciona com o trigger)
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: formData.email,
+          password: senha,
+          options: {
+            data: {
+              nome_completo: formData.nome_completo,
+              cargo: formData.cargo,
+              telefone: formData.telefone,
+              role: formData.role,
+              tenant_id: tenant?.id
+            }
+          }
         })
   
-        // Verificar se a resposta é OK
-        if (!response.ok) {
-          const text = await response.text()
-          console.error('Resposta de erro:', text)
-          throw new Error(`Erro ${response.status}: ${text}`)
-        }
+        if (signUpError) throw signUpError
         
-        // Tentar parsear o JSON
-        let result
-        try {
-          result = await response.json()
-        } catch (parseError) {
-          console.error('Erro ao parsear JSON:', parseError)
-          const text = await response.text()
-          console.error('Resposta bruta:', text)
-          throw new Error('Resposta inválida do servidor')
-        }
-        
-        if (result.error) throw new Error(result.error)
-        
-        setShowSuccess('Usuário criado com sucesso!')
+        setShowSuccess('Usuário criado! Um email de confirmação foi enviado.')
       }
   
       setShowModal(false)
