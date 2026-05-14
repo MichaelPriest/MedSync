@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { 
   Lock, ArrowLeft, CheckCircle, AlertCircle, Loader, Eye, EyeOff, Building2
@@ -17,31 +17,60 @@ export default function ResetPassword() {
   const [isValidToken, setIsValidToken] = useState(null)
   
   const navigate = useNavigate()
+  const location = useLocation()
 
   useEffect(() => {
-    const checkSession = async () => {
+    const handleRecoveryToken = async () => {
       try {
-        const { data: { session }, error: sessionError } = await supabase.auth.getSession()
-        
-        if (sessionError) {
-          console.error('Erro na sessão:', sessionError)
-          setIsValidToken(false)
-          return
-        }
-        
-        if (session) {
+        // Extrair parâmetros da URL
+        const params = new URLSearchParams(location.search)
+        const tokenHash = params.get('token_hash')
+        const type = params.get('type')
+
+        console.log('Token Hash:', tokenHash)
+        console.log('Type:', type)
+        console.log('URL completa:', window.location.href)
+
+        // Se tem token_hash na URL e é recovery
+        if (tokenHash && type === 'recovery') {
+          // Trocar o token por uma sessão válida
+          const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(tokenHash)
+          
+          if (exchangeError) {
+            console.error('Erro ao trocar token:', exchangeError)
+            setIsValidToken(false)
+            setError('Link inválido ou expirado. Solicite uma nova recuperação.')
+            return
+          }
+          
+          console.log('Sessão criada com sucesso:', data)
           setIsValidToken(true)
         } else {
-          setIsValidToken(false)
+          // Fallback: verificar se já existe sessão ativa
+          const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+          
+          if (sessionError) {
+            console.error('Erro ao verificar sessão:', sessionError)
+            setIsValidToken(false)
+            return
+          }
+          
+          if (session) {
+            console.log('Sessão existente encontrada')
+            setIsValidToken(true)
+          } else {
+            console.log('Nenhum token encontrado na URL ou sessão')
+            setIsValidToken(false)
+          }
         }
       } catch (err) {
-        console.error('Erro ao verificar sessão:', err)
+        console.error('Erro inesperado:', err)
         setIsValidToken(false)
       }
     }
-    
-    checkSession()
-  }, [])
+
+    handleRecoveryToken()
+  }, [location.search])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -76,14 +105,14 @@ export default function ResetPassword() {
       
     } catch (err) {
       console.error('Erro ao redefinir senha:', err)
-      setError(err.message || 'Erro ao redefinir senha. O link pode ter expirado.')
+      setError(err.message || 'Erro ao redefinir senha. Tente novamente.')
       toast.error(err.message || 'Erro ao redefinir senha')
     } finally {
       setLoading(false)
     }
   }
 
-  // Loading enquanto verifica o token
+  // Loading
   if (isValidToken === null) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
@@ -95,7 +124,7 @@ export default function ResetPassword() {
     )
   }
 
-  // Token inválido ou expirado
+  // Token inválido
   if (isValidToken === false) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
@@ -110,7 +139,7 @@ export default function ResetPassword() {
           </p>
           <Link
             to="/esqueci-senha"
-            className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700"
+            className="inline-flex items-center gap-2 bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition"
           >
             Solicitar novo link
           </Link>
@@ -119,10 +148,10 @@ export default function ResetPassword() {
     )
   }
 
+  // Token válido - mostrar formulário
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
-        {/* Logo */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl mb-4">
             <Building2 className="w-8 h-8 text-white" />
@@ -141,26 +170,20 @@ export default function ResetPassword() {
             <h2 className="text-lg font-semibold text-gray-900 mb-2">Senha alterada!</h2>
             <p className="text-gray-600 mb-6">
               Sua senha foi redefinida com sucesso.
-              Você será redirecionado para o login em instantes.
+              Você será redirecionado para o login.
             </p>
-            <Link
-              to="/login"
-              className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700"
-            >
-              <ArrowLeft className="w-4 h-4" />
+            <Link to="/login" className="text-blue-600 hover:text-blue-700">
               Ir para o login
             </Link>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
             {error && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-red-700">{error}</p>
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+                {error}
               </div>
             )}
 
-            {/* Nova Senha */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Nova Senha
@@ -171,26 +194,23 @@ export default function ResetPassword() {
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                   placeholder="••••••"
                   required
-                  disabled={loading}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  className="absolute right-3 top-1/2 transform -translate-y-1/2"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              <p className="text-xs text-gray-500 mt-1">Mínimo de 6 caracteres</p>
             </div>
 
-            {/* Confirmar Senha */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Confirmar Nova Senha
+                Confirmar Senha
               </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
@@ -198,15 +218,14 @@ export default function ResetPassword() {
                   type={showConfirmPassword ? "text" : "password"}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                   placeholder="••••••"
                   required
-                  disabled={loading}
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  className="absolute right-3 top-1/2 transform -translate-y-1/2"
                 >
                   {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -216,27 +235,10 @@ export default function ResetPassword() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 text-white py-2.5 rounded-lg hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed font-medium flex items-center justify-center gap-2"
+              className="w-full bg-blue-600 text-white py-2.5 rounded-lg hover:bg-blue-700 font-medium"
             >
-              {loading ? (
-                <>
-                  <Loader className="w-4 h-4 animate-spin" />
-                  Redefinindo...
-                </>
-              ) : (
-                'Redefinir Senha'
-              )}
+              {loading ? 'Redefinindo...' : 'Redefinir Senha'}
             </button>
-
-            <div className="text-center">
-              <Link
-                to="/login"
-                className="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Voltar para o login
-              </Link>
-            </div>
           </form>
         )}
       </div>
