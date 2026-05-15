@@ -7,7 +7,8 @@ import {
   Activity, AlertCircle, CheckCircle, Clock, FileText,
   ArrowUp, ArrowDown, Calendar, Download, Filter, Zap,
   UserPlus, UserCheck, UserX, Wallet, RefreshCw,
-  ChevronRight, Crown, Star, Target, Award, BarChart3
+  ChevronRight, Crown, Star, Target, Award, BarChart3,
+  Sparkles, Shield, LayoutGrid, PieChart, LineChart as LineChartIcon
 } from 'lucide-react'
 import { 
   LineChart, Line, AreaChart, Area, BarChart, Bar,
@@ -53,7 +54,6 @@ export default function DashboardSaaS() {
   const carregarDadosDashboard = async () => {
     setLoading(true)
     try {
-      // Buscar todos os tenants
       const { data: tenants, error: tenantsError } = await supabase
         .from('tenants')
         .select('*')
@@ -61,20 +61,17 @@ export default function DashboardSaaS() {
 
       if (tenantsError) throw tenantsError
 
-      // Buscar assinaturas
       const { data: assinaturas, error: assinaturasError } = await supabase
         .from('assinaturas')
         .select('*')
 
       if (assinaturasError) console.error('Erro ao buscar assinaturas:', assinaturasError)
 
-      // Calcular estatísticas dos tenants
       const tenantsAtivos = tenants?.filter(t => t.status === 'ativo') || []
       const tenantsInativos = tenants?.filter(t => t.status === 'inativo') || []
       const tenantsTrial = tenants?.filter(t => t.plano === 'trial' || !t.plano) || []
       const assinaturasAtivas = assinaturas?.filter(a => a.status === 'ativa') || []
 
-      // Distribuição por plano
       const planosDist = { trial: 0, basic: 0, pro: 0, enterprise: 0 }
       tenants?.forEach(tenant => {
         const plano = (tenant.plano || 'trial').toLowerCase()
@@ -82,7 +79,6 @@ export default function DashboardSaaS() {
       })
       setPlanosStats(planosDist)
 
-      // Dados para gráfico de distribuição
       const planosChartData = Object.keys(planosDist)
         .filter(plano => planosDist[plano] > 0)
         .map(plano => ({
@@ -91,14 +87,12 @@ export default function DashboardSaaS() {
         }))
       setDistribuicaoPlanos(planosChartData)
 
-      // Calcular faturamento potencial (baseado nos planos ativos)
       const valoresPlanos = { basic: 297, pro: 597, enterprise: 1997, trial: 0 }
       const faturamentoPotencial = tenantsAtivos.reduce((total, tenant) => {
         const plano = (tenant.plano || 'trial').toLowerCase()
         return total + (valoresPlanos[plano] || 0)
       }, 0)
 
-      // Dados de crescimento mensal (últimos 6 ou 12 meses)
       const meses = []
       const hoje = new Date()
       const mesesCount = selectedPeriod === '12months' ? 12 : 6
@@ -126,7 +120,6 @@ export default function DashboardSaaS() {
       }
       setCrescimentoMensal(meses)
 
-      // Calcular crescimento percentual
       const ultimosMeses = meses.slice(-3)
       const somaUltimos = ultimosMeses.reduce((sum, m) => sum + m.novosTenants, 0)
       const mesesAnteriores = meses.slice(0, 3)
@@ -135,7 +128,6 @@ export default function DashboardSaaS() {
         ? ((somaUltimos - somaAnteriores) / somaAnteriores) * 100 
         : 0
 
-      // Projeção para próximos 3 meses
       const projecao = []
       const mediaMensal = meses.slice(-3).reduce((sum, m) => sum + m.novosTenants, 0) / 3
       const totalAtual = tenants?.length || 0
@@ -156,7 +148,6 @@ export default function DashboardSaaS() {
       }
       setProjecaoMensal(projecao)
 
-      // Atualizar stats
       setStats({
         totalTenants: tenants?.length || 0,
         tenantsAtivos: tenantsAtivos.length,
@@ -168,7 +159,6 @@ export default function DashboardSaaS() {
         crescimentoPercentual: Math.round(crescimentoPercentual)
       })
 
-      // Últimos 5 tenants cadastrados
       setUltimosTenants(tenants?.slice(0, 5) || [])
 
     } catch (error) {
@@ -207,88 +197,123 @@ export default function DashboardSaaS() {
   }
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Dashboard SaaS</h1>
-          <p className="text-gray-600 mt-1">Métricas de crescimento e gestão de clientes</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <select
-            value={selectedPeriod}
-            onChange={(e) => setSelectedPeriod(e.target.value)}
-            className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="6months">Últimos 6 meses</option>
-            <option value="12months">Últimos 12 meses</option>
-          </select>
-          <button 
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            Atualizar
-          </button>
+    <div className="space-y-8">
+      {/* Header com gradiente */}
+      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl p-6 text-white">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <LayoutGrid className="w-6 h-6" />
+              <span className="text-sm font-medium text-blue-200">Visão Geral</span>
+            </div>
+            <h1 className="text-2xl lg:text-3xl font-bold">Dashboard SaaS</h1>
+            <p className="text-blue-100 mt-1">Métricas de crescimento e gestão de clientes</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <select
+              value={selectedPeriod}
+              onChange={(e) => setSelectedPeriod(e.target.value)}
+              className="px-4 py-2 bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl text-white text-sm focus:outline-none focus:ring-2 focus:ring-white/50"
+            >
+              <option value="6months" className="text-gray-900">Últimos 6 meses</option>
+              <option value="12months" className="text-gray-900">Últimos 12 meses</option>
+            </select>
+            <button 
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-sm rounded-xl hover:bg-white/20 transition disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+              Atualizar
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Cards Principais */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl p-6 text-white">
-          <div className="flex items-center justify-between mb-3">
-            <Building2 className="w-8 h-8 opacity-80" />
-            <TrendingUp className={`w-5 h-5 ${stats.crescimentoPercentual >= 0 ? 'text-green-300' : 'text-red-300'}`} />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        {/* Total Clientes */}
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-110 transition-transform">
+              <Building2 className="w-6 h-6 text-white" />
+            </div>
+            <div className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${
+              stats.crescimentoPercentual >= 0 
+                ? 'bg-green-100 text-green-700' 
+                : 'bg-red-100 text-red-700'
+            }`}>
+              {stats.crescimentoPercentual >= 0 ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
+              {Math.abs(stats.crescimentoPercentual)}%
+            </div>
           </div>
-          <p className="text-3xl font-bold">{formatNumber(stats.totalTenants)}</p>
-          <p className="text-sm opacity-90 mt-1">Total de Clientes</p>
-          <div className="mt-3 flex items-center gap-1 text-xs">
-            <span className={stats.crescimentoPercentual >= 0 ? 'text-green-300' : 'text-red-300'}>
-              {stats.crescimentoPercentual >= 0 ? '+' : ''}{stats.crescimentoPercentual}%
-            </span>
-            <span className="opacity-75">vs período anterior</span>
+          <p className="text-3xl font-bold text-gray-900">{formatNumber(stats.totalTenants)}</p>
+          <p className="text-gray-600 text-sm mt-1">Total de Clientes</p>
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <div className="flex justify-between text-xs">
+              <span className="text-gray-500">vs período anterior</span>
+              <span className={stats.crescimentoPercentual >= 0 ? 'text-green-600' : 'text-red-600'}>
+                {stats.crescimentoPercentual >= 0 ? '+' : ''}{stats.crescimentoPercentual}%
+              </span>
+            </div>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl p-6 shadow-sm border hover:shadow-md transition">
-          <div className="flex items-center justify-between mb-3">
-            <Users className="w-8 h-8 text-green-600" />
-            <Activity className="w-5 h-5 text-gray-400" />
+        {/* Clientes Ativos */}
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg shadow-green-500/20 group-hover:scale-110 transition-transform">
+              <Users className="w-6 h-6 text-white" />
+            </div>
+            <span className="text-xs text-gray-400">Ativos</span>
           </div>
-          <p className="text-2xl font-bold text-gray-900">{formatNumber(stats.tenantsAtivos)}</p>
+          <p className="text-3xl font-bold text-gray-900">{formatNumber(stats.tenantsAtivos)}</p>
           <p className="text-gray-600 text-sm mt-1">Clientes Ativos</p>
-          <div className="mt-3 flex items-center gap-2 text-xs">
-            <span className="text-green-600 bg-green-50 px-2 py-1 rounded">
-              {Math.round((stats.tenantsAtivos / stats.totalTenants) * 100)}% do total
+          <div className="mt-4 flex items-center gap-2">
+            <div className="flex-1 bg-gray-200 rounded-full h-1.5">
+              <div 
+                className="bg-green-500 h-1.5 rounded-full transition-all duration-500"
+                style={{ width: `${(stats.tenantsAtivos / stats.totalTenants) * 100}%` }}
+              />
+            </div>
+            <span className="text-xs font-medium text-gray-600">
+              {Math.round((stats.tenantsAtivos / stats.totalTenants) * 100)}%
             </span>
-            <span className="text-gray-500">{stats.tenantsTrial} em trial</span>
           </div>
+          <p className="text-xs text-gray-500 mt-2">{stats.tenantsTrial} em período de trial</p>
         </div>
 
-        <div className="bg-white rounded-xl p-6 shadow-sm border hover:shadow-md transition">
-          <div className="flex items-center justify-between mb-3">
-            <DollarSign className="w-8 h-8 text-purple-600" />
-            <Crown className="w-5 h-5 text-yellow-500" />
+        {/* Receita Potencial */}
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/20 group-hover:scale-110 transition-transform">
+              <DollarSign className="w-6 h-6 text-white" />
+            </div>
+            <Crown className="w-5 h-5 text-amber-400" />
           </div>
-          <p className="text-2xl font-bold text-gray-900">{formatCurrency(stats.faturamentoPotencial)}</p>
+          <p className="text-3xl font-bold text-gray-900">{formatCurrency(stats.faturamentoPotencial)}</p>
           <p className="text-gray-600 text-sm mt-1">Receita Potencial Mensal</p>
-          <div className="mt-3 text-xs text-blue-600">
-            {stats.assinaturasAtivas} assinaturas ativas
+          <div className="mt-4 flex items-center gap-2 text-xs">
+            <span className="text-purple-600 bg-purple-50 px-2 py-1 rounded-full">
+              {stats.assinaturasAtivas} assinaturas ativas
+            </span>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl p-6 shadow-sm border hover:shadow-md transition">
-          <div className="flex items-center justify-between mb-3">
-            <Target className="w-8 h-8 text-yellow-600" />
+        {/* Taxa de Conversão */}
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-amber-500 to-amber-600 rounded-xl flex items-center justify-center shadow-lg shadow-amber-500/20 group-hover:scale-110 transition-transform">
+              <Target className="w-6 h-6 text-white" />
+            </div>
             <Award className="w-5 h-5 text-gray-400" />
           </div>
-          <p className="text-2xl font-bold text-gray-900">
+          <p className="text-3xl font-bold text-gray-900">
             {Math.round((stats.tenantsAtivos / stats.totalTenants) * 100)}%
           </p>
           <p className="text-gray-600 text-sm mt-1">Taxa de Conversão</p>
-          <div className="mt-3 text-xs text-green-600">
-            {stats.tenantsAtivos} de {stats.totalTenants} ativos
+          <div className="mt-4 text-xs text-green-600">
+            {stats.tenantsAtivos} de {stats.totalTenants} clientes ativos
           </div>
         </div>
       </div>
@@ -296,24 +321,39 @@ export default function DashboardSaaS() {
       {/* Gráficos */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Crescimento de Clientes */}
-        <div className="bg-white rounded-xl p-6 shadow-sm border">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="text-lg font-semibold text-gray-900">Crescimento de Clientes</h3>
-            <BarChart3 className="w-5 h-5 text-gray-400" />
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+          <div className="flex justify-between items-center mb-6">
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900">Crescimento de Clientes</h3>
+              <p className="text-sm text-gray-500 mt-0.5">Novos clientes por período</p>
+            </div>
+            <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center">
+              <LineChartIcon className="w-5 h-5 text-blue-600" />
+            </div>
           </div>
           {crescimentoMensal.length > 0 ? (
             <ResponsiveContainer width="100%" height={300}>
               <AreaChart data={crescimentoMensal}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="mes" />
-                <YAxis />
-                <Tooltip />
+                <defs>
+                  <linearGradient id="colorNewClients" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#3B82F6" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                <XAxis dataKey="mes" stroke="#9CA3AF" />
+                <YAxis stroke="#9CA3AF" />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#fff', borderRadius: '12px', border: '1px solid #E5E7EB' }}
+                  formatter={(value) => [`${value} clientes`, 'Novos']}
+                />
                 <Area 
                   type="monotone" 
                   dataKey="novosTenants" 
                   stroke="#3B82F6" 
-                  fill="#93C5FD" 
+                  fill="url(#colorNewClients)" 
                   name="Novos Clientes"
+                  strokeWidth={2}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -323,8 +363,16 @@ export default function DashboardSaaS() {
         </div>
 
         {/* Distribuição por Plano */}
-        <div className="bg-white rounded-xl p-6 shadow-sm border">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Distribuição por Plano</h3>
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+          <div className="flex justify-between items-center mb-6">
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900">Distribuição por Plano</h3>
+              <p className="text-sm text-gray-500 mt-0.5">Segmentação de clientes</p>
+            </div>
+            <div className="w-10 h-10 bg-purple-50 rounded-xl flex items-center justify-center">
+              <PieChart className="w-5 h-5 text-purple-600" />
+            </div>
+          </div>
           {distribuicaoPlanos.length > 0 ? (
             <>
               <ResponsiveContainer width="100%" height={250}>
@@ -339,29 +387,23 @@ export default function DashboardSaaS() {
                     dataKey="value"
                   >
                     {distribuicaoPlanos.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} strokeWidth={2} stroke="#fff" />
                     ))}
                   </Pie>
-                  <Tooltip />
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: '#fff', borderRadius: '12px', border: '1px solid #E5E7EB' }}
+                  />
                 </PieChart>
               </ResponsiveContainer>
-              <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t">
-                <div className="flex justify-between items-center p-2 bg-gray-50 rounded">
-                  <span className="text-gray-600">Trial:</span>
-                  <span className="font-bold text-gray-900">{planosStats.trial}</span>
-                </div>
-                <div className="flex justify-between items-center p-2 bg-gray-50 rounded">
-                  <span className="text-gray-600">Basic:</span>
-                  <span className="font-bold text-gray-900">{planosStats.basic}</span>
-                </div>
-                <div className="flex justify-between items-center p-2 bg-gray-50 rounded">
-                  <span className="text-gray-600">Pro:</span>
-                  <span className="font-bold text-gray-900">{planosStats.pro}</span>
-                </div>
-                <div className="flex justify-between items-center p-2 bg-gray-50 rounded">
-                  <span className="text-gray-600">Enterprise:</span>
-                  <span className="font-bold text-gray-900">{planosStats.enterprise}</span>
-                </div>
+              <div className="grid grid-cols-2 gap-3 mt-6 pt-4 border-t border-gray-100">
+                {Object.entries(planosStats).map(([plano, count]) => (
+                  count > 0 && (
+                    <div key={plano} className="flex justify-between items-center p-3 bg-gray-50 rounded-xl">
+                      <span className="text-sm font-medium capitalize">{plano}</span>
+                      <span className="font-bold text-gray-900">{count}</span>
+                    </div>
+                  )
+                ))}
               </div>
             </>
           ) : (
@@ -371,17 +413,25 @@ export default function DashboardSaaS() {
       </div>
 
       {/* Projeção de Crescimento */}
-      <div className="bg-white rounded-xl p-6 shadow-sm border">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Projeção para Próximos Meses</h3>
+      <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-6 border border-blue-100">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20">
+            <Sparkles className="w-5 h-5 text-white" />
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900">Projeção para Próximos Meses</h3>
+            <p className="text-sm text-gray-600">Estimativa baseada no crescimento atual</p>
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {projecaoMensal.map((item, index) => (
-            <div key={index} className="p-4 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border border-blue-100">
-              <div className="flex justify-between items-center mb-3">
-                <span className="font-semibold text-gray-900">{item.mes}</span>
+            <div key={index} className="bg-white rounded-xl p-5 shadow-sm hover:shadow-md transition-all">
+              <div className="flex justify-between items-center mb-4">
+                <span className="font-semibold text-gray-900 capitalize">{item.mes}</span>
                 <TrendingUp className="w-4 h-4 text-blue-500" />
               </div>
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
+              <div className="space-y-3">
+                <div className="flex justify-between items-center pb-2 border-b border-gray-100">
                   <span className="text-sm text-gray-600">Clientes:</span>
                   <span className="font-bold text-gray-900">{formatNumber(item.clientes)}</span>
                 </div>
@@ -389,10 +439,10 @@ export default function DashboardSaaS() {
                   <span className="text-sm text-gray-600">Receita:</span>
                   <span className="font-bold text-green-600">{formatCurrency(item.receita)}</span>
                 </div>
-                <div className="mt-2 pt-2 border-t border-blue-200">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-gray-500">Crescimento:</span>
-                    <span className="text-xs text-green-600">
+                <div className="mt-3 pt-2">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-gray-500">Crescimento projetado:</span>
+                    <span className="text-green-600 font-medium">
                       +{Math.round((item.clientes / stats.totalTenants - 1) * 100)}%
                     </span>
                   </div>
@@ -404,18 +454,24 @@ export default function DashboardSaaS() {
       </div>
 
       {/* Últimos Clientes Cadastrados */}
-      <div className="bg-white rounded-xl shadow-sm border">
-        <div className="p-6 border-b">
-          <h3 className="text-lg font-semibold text-gray-900">Últimos Clientes Cadastrados</h3>
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="p-6 border-b border-gray-100">
+          <div className="flex justify-between items-center">
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900">Últimos Clientes Cadastrados</h3>
+              <p className="text-sm text-gray-500 mt-0.5">Clientes mais recentes na plataforma</p>
+            </div>
+            <UserPlus className="w-5 h-5 text-gray-400" />
+          </div>
         </div>
-        <div className="divide-y">
+        <div className="divide-y divide-gray-100">
           {ultimosTenants.length > 0 ? (
             ultimosTenants.map((tenant) => (
-              <div key={tenant.id} className="p-4 hover:bg-gray-50 transition">
+              <div key={tenant.id} className="p-5 hover:bg-gray-50 transition-all">
                 <div className="flex justify-between items-start">
                   <div className="flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-medium text-gray-900">{tenant.nome}</p>
+                    <div className="flex items-center gap-3 flex-wrap mb-2">
+                      <p className="font-semibold text-gray-900">{tenant.nome}</p>
                       <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
                         tenant.status === 'ativo' ? 'bg-green-100 text-green-700' :
                         tenant.status === 'inativo' ? 'bg-red-100 text-red-700' :
@@ -432,13 +488,14 @@ export default function DashboardSaaS() {
                         {tenant.plano || 'trial'}
                       </span>
                     </div>
-                    <p className="text-sm text-gray-500 mt-1">{tenant.email_administrativo || 'Sem email'}</p>
+                    <p className="text-sm text-gray-500">{tenant.email_administrativo || 'Sem email cadastrado'}</p>
                     {tenant.cnpj && (
                       <p className="text-xs text-gray-400 mt-1">CNPJ: {tenant.cnpj}</p>
                     )}
                   </div>
                   <div className="text-right">
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-gray-500 flex items-center gap-1">
+                      <Calendar className="w-3 h-3" />
                       {new Date(tenant.created_at || tenant.data_criacao).toLocaleDateString('pt-BR')}
                     </p>
                   </div>
@@ -446,7 +503,11 @@ export default function DashboardSaaS() {
               </div>
             ))
           ) : (
-            <div className="p-8 text-center text-gray-500">Nenhum cliente cadastrado ainda</div>
+            <div className="p-12 text-center text-gray-500">
+              <Building2 className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+              <p>Nenhum cliente cadastrado ainda</p>
+              <p className="text-sm mt-1">Os clientes aparecerão aqui após o cadastro</p>
+            </div>
           )}
         </div>
       </div>
