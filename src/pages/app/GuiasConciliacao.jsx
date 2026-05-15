@@ -11,7 +11,9 @@ import {
   PieChart, CalendarDays, MessageSquare, Flag, Shield, AlertTriangle,
   Printer, Mail, Share2, Copy, FileSpreadsheet, FileJson, Upload,
   History, Bell, Star, Users, Target, Award, Zap, Brain,
-  Wallet, PiggyBank, Banknote, PercentCircle, Settings, Handshake
+  Wallet, PiggyBank, Banknote, PercentCircle, Settings, 
+  HandCoins, // Substitui Handshake
+  FileWarning // Alternativa
 } from 'lucide-react'
 
 // =============================================
@@ -68,7 +70,7 @@ const StatusBadge = ({ status, possuiRecurso, statusRecurso }) => {
     pendente: <Clock className="w-3 h-3" />,
     com_glosa: <AlertCircle className="w-3 h-3" />,
     conciliada: <CheckCircle className="w-3 h-3" />,
-    conciliada_parcial: <Handshake className="w-3 h-3" />,
+    conciliada_parcial: <FileWarning className="w-3 h-3" />,
     cancelada: <XCircle className="w-3 h-3" />,
     em_recurso: <Scale className="w-3 h-3" />,
     recursada: <Flag className="w-3 h-3" />
