@@ -20,11 +20,11 @@ import {
   Sun, Moon, Monitor, Cloud, CloudOff, Database, HardDrive,
   Share, Bookmark, BookmarkCheck, FolderOpen, FolderSync,
   DownloadCloud, UploadCloud, ArrowRightLeft, Merge, Split,
-  HandCoins, HandMetal, HandHeart, HandHelp
+  Hand, Handshake
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTE: StatusBadge
+// COMPONENTE: StatusBadge - SEM ÍCONES PROBLEMÁTICOS
 // =============================================
 const StatusBadge = ({ status, possuiRecurso, statusRecurso }) => {
   let finalStatus = status || 'pendente'
@@ -74,7 +74,7 @@ const StatusBadge = ({ status, possuiRecurso, statusRecurso }) => {
     pendente: <Clock className="w-3 h-3" />,
     com_glosa: <AlertCircle className="w-3 h-3" />,
     conciliada: <CheckCircle className="w-3 h-3" />,
-    conciliada_parcial: <HandCoins className="w-3 h-3" />,
+    conciliada_parcial: <Receipt className="w-3 h-3" />,
     cancelada: <Ban className="w-3 h-3" />,
     em_recurso: <Scale className="w-3 h-3" />,
     recursada: <Flag className="w-3 h-3" />
@@ -162,7 +162,7 @@ const ModalBatchUpdate = ({ isOpen, onClose, onConfirm, selectedCount, loading }
   const statusOptions = [
     { value: 'pendente', label: 'Pendente', icon: <Clock className="w-4 h-4" />, color: 'bg-yellow-100 text-yellow-700' },
     { value: 'com_glosa', label: 'Com Glosa', icon: <AlertCircle className="w-4 h-4" />, color: 'bg-red-100 text-red-700' },
-    { value: 'conciliada_parcial', label: 'Conciliada com Glosa', icon: <HandCoins className="w-4 h-4" />, color: 'bg-blue-100 text-blue-700' },
+    { value: 'conciliada_parcial', label: 'Conciliada com Glosa', icon: <Receipt className="w-4 h-4" />, color: 'bg-blue-100 text-blue-700' },
     { value: 'conciliada', label: 'Conciliada Total', icon: <CheckCircle className="w-4 h-4" />, color: 'bg-green-100 text-green-700' },
     { value: 'cancelada', label: 'Cancelada', icon: <Ban className="w-4 h-4" />, color: 'bg-gray-100 text-gray-700' },
     { value: 'em_recurso', label: 'Em Recurso', icon: <Scale className="w-4 h-4" />, color: 'bg-purple-100 text-purple-700' }
@@ -297,7 +297,7 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
   const statusOptions = [
     { value: 'pendente', label: 'Pendente', icon: <Clock className="w-4 h-4" />, color: 'text-yellow-600', bgColor: 'bg-yellow-50' },
     { value: 'com_glosa', label: 'Com Glosa (0% pago)', icon: <AlertCircle className="w-4 h-4" />, color: 'text-red-600', bgColor: 'bg-red-50' },
-    { value: 'conciliada_parcial', label: 'Conciliada com Glosa (parcial)', icon: <HandCoins className="w-4 h-4" />, color: 'text-blue-600', bgColor: 'bg-blue-50' },
+    { value: 'conciliada_parcial', label: 'Conciliada com Glosa (parcial)', icon: <Receipt className="w-4 h-4" />, color: 'text-blue-600', bgColor: 'bg-blue-50' },
     { value: 'conciliada', label: 'Conciliada Total (100% pago)', icon: <CheckCircle className="w-4 h-4" />, color: 'text-green-600', bgColor: 'bg-green-50' },
     { value: 'cancelada', label: 'Cancelada', icon: <Ban className="w-4 h-4" />, color: 'text-gray-600', bgColor: 'bg-gray-50' },
     { value: 'em_recurso', label: 'Em Recurso', icon: <Scale className="w-4 h-4" />, color: 'text-purple-600', bgColor: 'bg-purple-50' }
@@ -1226,7 +1226,6 @@ export default function GuiasConciliacao() {
     }
   }
 
-  // Função para atualização em massa de status
   const handleBatchStatusUpdate = async (novoStatus) => {
     setProcessing(true)
     const guiasIds = Array.from(selectedGuias)
@@ -1610,8 +1609,8 @@ export default function GuiasConciliacao() {
                     <td colSpan="12" className="text-center py-8 text-gray-500">
                       <FileText className="w-12 h-12 mx-auto mb-2 text-gray-300" />
                       Nenhuma guia encontrada
-                     </td>
-                   </tr>
+                    </td>
+                  </tr>
                 ) : (
                   filteredGuias.map((guia) => {
                     const temRecurso = !!recursosInfo[guia.id]
