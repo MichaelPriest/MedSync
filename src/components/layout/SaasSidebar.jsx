@@ -18,7 +18,7 @@ import {
   Star
 } from 'lucide-react'
 import { useState, useEffect } from 'react'
-import { useAuth } from '../contexts/AuthContext'
+import { useAuth } from '../../contexts/AuthContext'
 
 export default function SaasSidebar() {
   const [collapsed, setCollapsed] = useState(false)
