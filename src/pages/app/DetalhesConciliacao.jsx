@@ -15,7 +15,8 @@ import {
   CheckCircle, XCircle, BarChart3, ExternalLink,
   Copy, Check, Info, Wallet, PieChart, Activity,
   Upload, Send, FileUp, Scale, FileSpreadsheet, FileJson,
-  Sparkles, Shield, Zap
+  Sparkles, Shield, Zap, UploadCloud, XCircle as XCircleIcon,
+  Loader, FolderOpen, FolderSync, UploadCloud
 } from 'lucide-react'
 
 // =============================================
