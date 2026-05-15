@@ -34,6 +34,7 @@ import Assinaturas from './pages/saas/assinaturas'
 import Faturamento from './pages/saas/faturamento'
 import Tenants from './pages/saas/tenants'
 import DashboardSaaS from './pages/saas/dashboard'
+import RelatoriosSaaS from './pages/saas/relatorios'
 
 // Páginas do Sistema
 import Dashboard from './pages/app/Dashboard'
@@ -187,6 +188,11 @@ const AppRoutes = () => {
               <DashboardSaaS />
             </ProtectedRoute>
           } />
+          <Route path="/relatoriod-saas" element={
+            <ProtectedRoute>
+              <RelatoriosSaaS />
+            </ProtectedRoute>
+          } />          
         </Route>
 
         {/* Rotas do Sistema (requer autenticação) */}
