@@ -158,81 +158,286 @@ const ProgressBar = ({ value, max, color, label }) => {
 }
 
 // =============================================
-// COMPONENTE: UploadAnexo Moderno
+// COMPONENTE: UploadAnexo Moderno (COM MÚLTIPLOS ARQUIVOS)
 // =============================================
 const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
   const [uploading, setUploading] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [descricao, setDescricao] = useState('')
+  const [arquivosSelecionados, setArquivosSelecionados] = useState([])
+  const [uploadProgress, setUploadProgress] = useState({})
+  const [error, setError] = useState(null)
 
-  const handleFileSelect = async (e) => {
-    const file = e.target.files[0]
-    if (!file) return
+  const handleFilesSelect = (e) => {
+    const files = Array.from(e.target.files)
+    setArquivosSelecionados(files)
+    setUploadProgress({})
+    setError(null)
+  }
+
+  const formatFileSize = (bytes) => {
+    if (bytes === 0) return '0 Bytes'
+    const k = 1024
+    const sizes = ['Bytes', 'KB', 'MB', 'GB']
+    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+  }
+
+  const getFileIcon = (tipo) => {
+    if (tipo?.includes('image')) return <Image className="w-3.5 h-3.5 text-blue-500" />
+    if (tipo?.includes('pdf')) return <File className="w-3.5 h-3.5 text-red-500" />
+    if (tipo?.includes('sheet') || tipo?.includes('excel')) return <FileSpreadsheet className="w-3.5 h-3.5 text-green-500" />
+    if (tipo?.includes('document') || tipo?.includes('word')) return <FileText className="w-3.5 h-3.5 text-blue-500" />
+    if (tipo?.includes('xml')) return <FileCode className="w-3.5 h-3.5 text-purple-500" />
+    return <Paperclip className="w-3.5 h-3.5 text-gray-500" />
+  }
+
+  const limparSelecao = () => {
+    setArquivosSelecionados([])
+    setUploadProgress({})
+    setError(null)
+  }
+
+  const handleUploadMultiplos = async () => {
+    if (arquivosSelecionados.length === 0) {
+      notify.warning('Selecione pelo menos um arquivo')
+      return
+    }
 
     setUploading(true)
-    try {
-      const fileName = `${tenantId}/${categoria}/${Date.now()}_${file.name}`
-      
-      const { error } = await supabase.storage
-        .from('anexos')
-        .upload(fileName, file)
-      
-      if (error) throw error
+    setError(null)
+    
+    let sucesso = 0
+    let falhas = 0
 
-      const { data: { publicUrl } } = supabase.storage
-        .from('anexos')
-        .getPublicUrl(fileName)
+    for (const file of arquivosSelecionados) {
+      try {
+        setUploadProgress(prev => ({ ...prev, [file.name]: 'uploading' }))
+        
+        const fileName = `${tenantId}/${categoria}/${conciliacaoId}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`
+        
+        const { error: uploadError } = await supabase.storage
+          .from('anexos')
+          .upload(fileName, file, {
+            cacheControl: '3600',
+            upsert: false
+          })
+        
+        if (uploadError) throw uploadError
 
-      await supabase.from('anexos').insert({
-        tenant_id: tenantId,
-        conciliacao_id: conciliacaoId,
-        categoria: categoria,
-        nome: file.name,
-        descricao: descricao,
-        url: publicUrl,
-        tipo: file.type,
-        tamanho: file.size
-      })
+        const { data: { publicUrl } } = supabase.storage
+          .from('anexos')
+          .getPublicUrl(fileName)
 
+        const anexoData = {
+          tenant_id: tenantId,
+          conciliacao_id: conciliacaoId,
+          categoria: categoria,
+          nome: file.name,
+          descricao: descricao || null,
+          url: publicUrl,
+          tipo: file.type,
+          tamanho: file.size,
+          created_at: new Date(),
+          updated_at: new Date()
+        }
+
+        const { error: insertError } = await supabase
+          .from('anexos')
+          .insert(anexoData)
+        
+        if (insertError) throw insertError
+        
+        setUploadProgress(prev => ({ ...prev, [file.name]: 'success' }))
+        sucesso++
+        
+      } catch (error) {
+        console.error(`Erro ao enviar ${file.name}:`, error)
+        setUploadProgress(prev => ({ ...prev, [file.name]: 'error', error: error.message }))
+        falhas++
+      }
+    }
+    
+    setTimeout(() => {
+      setUploadProgress({})
+      setArquivosSelecionados([])
       setDescricao('')
       setShowForm(false)
       onUploaded()
-      notify.success('Arquivo enviado com sucesso!')
-    } catch (error) {
-      console.error('Erro ao enviar:', error)
-      notify.error('Erro ao enviar arquivo')
-    } finally {
-      setUploading(false)
-    }
+      
+      if (sucesso > 0) {
+        notify.success(`${sucesso} arquivo(s) enviado(s) com sucesso!${falhas > 0 ? ` ${falhas} falha(s).` : ''}`)
+      } else {
+        notify.error(`Falha ao enviar ${falhas} arquivo(s)`)
+      }
+    }, 1500)
+    
+    setUploading(false)
+  }
+
+  const limparArquivoComErro = (fileName) => {
+    setUploadProgress(prev => {
+      const newProgress = { ...prev }
+      delete newProgress[fileName]
+      return newProgress
+    })
+    setArquivosSelecionados(prev => prev.filter(f => f.name !== fileName))
   }
 
   return (
     <div>
       {!showForm ? (
-        <button onClick={() => setShowForm(true)} className="flex items-center gap-1.5 text-xs text-sky-600 hover:text-sky-700 font-medium">
-          <Plus className="w-3.5 h-3.5" /> Adicionar anexo
+        <button 
+          onClick={() => setShowForm(true)} 
+          className="flex items-center gap-1.5 text-xs text-sky-600 hover:text-sky-700 font-medium transition"
+        >
+          <Upload className="w-3.5 h-3.5" /> Adicionar anexos
         </button>
       ) : (
-        <div className="border border-gray-200 rounded-xl p-3 bg-gray-50">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-gray-700">Novo Anexo</span>
-            <button onClick={() => setShowForm(false)}>
-              <XCircle className="w-3.5 h-3.5 text-gray-400 hover:text-gray-600" />
+        <div className="border border-gray-200 rounded-xl p-4 bg-gray-50 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-gray-700 flex items-center gap-2">
+              <UploadCloud className="w-4 h-4 text-sky-500" />
+              Upload de Arquivos
+            </span>
+            <button 
+              onClick={() => {
+                setShowForm(false)
+                setArquivosSelecionados([])
+                setUploadProgress({})
+                setDescricao('')
+                setError(null)
+              }} 
+              className="p-1 hover:bg-gray-200 rounded-lg transition"
+            >
+              <XCircle className="w-4 h-4 text-gray-400 hover:text-gray-600" />
             </button>
           </div>
-          <input 
-            type="text" 
-            placeholder="Descrição (opcional)" 
-            value={descricao} 
-            onChange={(e) => setDescricao(e.target.value)} 
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg mb-2 text-sm bg-white focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-          />
-          <div className="flex items-center gap-2">
-            <input type="file" onChange={handleFileSelect} className="hidden" id={`upload-${categoria}-${Date.now()}`} />
-            <label htmlFor={`upload-${categoria}-${Date.now()}`} className="flex-1 px-3 py-2 border-2 border-dashed border-gray-300 rounded-lg text-center cursor-pointer hover:border-sky-400 transition text-xs text-gray-600">
-              <Upload className="w-3.5 h-3.5 inline mr-1" />
-              {uploading ? 'Enviando...' : 'Selecionar arquivo'}
+          
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">
+              Descrição (opcional - será aplicada a todos)
             </label>
+            <input 
+              type="text" 
+              placeholder="Ex: Documentação da conciliação, comprovantes..." 
+              value={descricao} 
+              onChange={(e) => setDescricao(e.target.value)} 
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
+            />
+          </div>
+          
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">
+              Selecionar Arquivos
+            </label>
+            <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-sky-400 transition cursor-pointer bg-white">
+              <input 
+                type="file" 
+                multiple
+                onChange={handleFilesSelect} 
+                className="hidden" 
+                id={`multi-upload-${categoria}-${Date.now()}`} 
+                accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx,.doc,.docx,.txt,.xml"
+              />
+              <label 
+                htmlFor={`multi-upload-${categoria}-${Date.now()}`} 
+                className="cursor-pointer flex flex-col items-center gap-2"
+              >
+                <UploadCloud className="w-10 h-10 text-gray-400" />
+                <span className="text-sm text-gray-600 font-medium">Clique para selecionar ou arraste arquivos</span>
+                <span className="text-xs text-gray-400">PDF, imagens, planilhas, documentos, XML - até 10MB por arquivo</span>
+              </label>
+            </div>
+          </div>
+          
+          {/* Lista de arquivos selecionados com progresso */}
+          {arquivosSelecionados.length > 0 && (
+            <div className="space-y-2 max-h-48 overflow-y-auto">
+              <div className="flex items-center justify-between text-xs font-medium text-gray-600 mb-1">
+                <span>{arquivosSelecionados.length} arquivo(s) selecionado(s)</span>
+                <button 
+                  onClick={limparSelecao}
+                  className="text-rose-500 hover:text-rose-600 text-xs flex items-center gap-1"
+                >
+                  <Trash2 className="w-3 h-3" /> Limpar todos
+                </button>
+              </div>
+              {arquivosSelecionados.map((file, idx) => {
+                const status = uploadProgress[file.name]
+                return (
+                  <div key={idx} className="flex items-center justify-between p-2 bg-white rounded-lg border border-gray-100">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <div className="p-1.5 bg-gray-100 rounded-lg flex-shrink-0">
+                        {getFileIcon(file.type)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium text-gray-700 truncate">{file.name}</p>
+                        <p className="text-xs text-gray-400">{formatFileSize(file.size)}</p>
+                        {status === 'error' && uploadProgress[file.name]?.error && (
+                          <p className="text-xs text-rose-500 truncate mt-0.5">{uploadProgress[file.name].error}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 ml-2">
+                      {status === 'uploading' && (
+                        <Loader className="w-4 h-4 animate-spin text-sky-500" />
+                      )}
+                      {status === 'success' && (
+                        <CheckCircle className="w-4 h-4 text-emerald-500" />
+                      )}
+                      {status === 'error' && (
+                        <button onClick={() => limparArquivoComErro(file.name)} title="Remover">
+                          <XCircle className="w-4 h-4 text-rose-500 hover:text-rose-600" />
+                        </button>
+                      )}
+                      {!status && (
+                        <div className="w-4 h-4" />
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          
+          {error && (
+            <div className="p-2 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-1">
+              <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          
+          <div className="flex gap-2 pt-2">
+            <button
+              onClick={handleUploadMultiplos}
+              disabled={uploading || arquivosSelecionados.length === 0}
+              className="flex-1 px-3 py-2 bg-gradient-to-r from-sky-600 to-indigo-600 text-white rounded-xl hover:from-sky-700 hover:to-indigo-700 text-sm flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
+            >
+              {uploading ? (
+                <Loader className="w-4 h-4 animate-spin" />
+              ) : (
+                <Upload className="w-4 h-4" />
+              )}
+              {uploading ? 'Enviando...' : `Enviar ${arquivosSelecionados.length} arquivo(s)`}
+            </button>
+            <button
+              onClick={() => {
+                setShowForm(false)
+                setArquivosSelecionados([])
+                setUploadProgress({})
+                setDescricao('')
+                setError(null)
+              }}
+              className="px-3 py-2 border border-gray-200 rounded-xl hover:bg-gray-100 text-sm transition"
+            >
+              Cancelar
+            </button>
+          </div>
+          
+          <div className="text-xs text-gray-400 text-center flex items-center justify-center gap-2">
+            <Zap className="w-3 h-3" />
+            Dica: Você pode selecionar múltiplos arquivos de uma vez (Ctrl+Click ou Shift+Click)
           </div>
         </div>
       )}
@@ -241,15 +446,35 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
 }
 
 // =============================================
-// COMPONENTE: SecaoAnexos Moderno
+// COMPONENTE: SecaoAnexos Moderno (COM MÚLTIPLOS ARQUIVOS)
 // =============================================
 const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRefresh }) => {
   const [expanded, setExpanded] = useState(true)
   const anexosFiltrados = anexos.filter(a => a.categoria === categoria)
 
+  const formatFileSize = (bytes) => {
+    if (bytes === 0) return '0 Bytes'
+    const k = 1024
+    const sizes = ['Bytes', 'KB', 'MB', 'GB']
+    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+  }
+
+  const getFileIcon = (tipo) => {
+    if (tipo?.includes('image')) return <Image className="w-3.5 h-3.5 text-blue-500" />
+    if (tipo?.includes('pdf')) return <File className="w-3.5 h-3.5 text-red-500" />
+    if (tipo?.includes('sheet') || tipo?.includes('excel')) return <FileSpreadsheet className="w-3.5 h-3.5 text-green-500" />
+    if (tipo?.includes('document') || tipo?.includes('word')) return <FileText className="w-3.5 h-3.5 text-blue-500" />
+    if (tipo?.includes('xml')) return <FileCode className="w-3.5 h-3.5 text-purple-500" />
+    return <Paperclip className="w-3.5 h-3.5 text-gray-500" />
+  }
+
   return (
     <div className="border border-gray-100 rounded-xl overflow-hidden bg-white shadow-sm">
-      <button onClick={() => setExpanded(!expanded)} className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 transition">
+      <button 
+        onClick={() => setExpanded(!expanded)} 
+        className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 transition"
+      >
         <div className="flex items-center gap-2">
           <Paperclip className="w-4 h-4 text-gray-500" />
           <span className="font-medium text-sm text-gray-700">{titulo}</span>
@@ -266,34 +491,47 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
             <div className="text-center py-6">
               <Paperclip className="w-8 h-8 text-gray-300 mx-auto mb-2" />
               <p className="text-sm text-gray-500">Nenhum anexo</p>
+              <p className="text-xs text-gray-400 mt-1">Clique em "Adicionar anexos" para fazer upload</p>
             </div>
           ) : (
             <div className="space-y-2 mb-4 max-h-64 overflow-y-auto">
               {anexosFiltrados.map((anexo) => (
-                <div key={anexo.id} className="flex items-center justify-between p-2 border border-gray-100 rounded-lg hover:bg-gray-50 transition">
+                <div key={anexo.id} className="flex items-center justify-between p-2 border border-gray-100 rounded-lg hover:bg-gray-50 transition group">
                   <div className="flex items-center gap-2 flex-1 min-w-0">
                     <div className="p-1.5 bg-gray-100 rounded-lg flex-shrink-0">
-                      {anexo.tipo?.includes('image') ? <Image className="w-3.5 h-3.5 text-gray-500" /> : 
-                       anexo.tipo?.includes('pdf') ? <File className="w-3.5 h-3.5 text-gray-500" /> : 
-                       anexo.tipo?.includes('xml') ? <FileCode className="w-3.5 h-3.5 text-gray-500" /> : 
-                       <Paperclip className="w-3.5 h-3.5 text-gray-500" />}
+                      {getFileIcon(anexo.tipo)}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-xs text-gray-700 truncate">{anexo.nome}</p>
-                      <p className="text-xs text-gray-400">{new Date(anexo.created_at).toLocaleDateString('pt-BR')}</p>
+                      <div className="flex items-center gap-2 text-xs text-gray-400">
+                        <span>{new Date(anexo.created_at).toLocaleDateString('pt-BR')}</span>
+                        <span>•</span>
+                        <span>{formatFileSize(anexo.tamanho)}</span>
+                      </div>
+                      {anexo.descricao && (
+                        <p className="text-xs text-gray-500 truncate mt-0.5">{anexo.descricao}</p>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    <button onClick={() => window.open(anexo.url, '_blank')} className="p-1.5 text-gray-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition" title="Visualizar">
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                    <button 
+                      onClick={() => window.open(anexo.url, '_blank')} 
+                      className="p-1.5 text-gray-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition" 
+                      title="Visualizar"
+                    >
                       <Eye className="w-3.5 h-3.5" />
                     </button>
-                    <button onClick={async () => { 
-                      if (confirm('Excluir este anexo?')) { 
-                        await supabase.from('anexos').delete().eq('id', anexo.id)
-                        onRefresh()
-                        notify.success('Anexo excluído')
-                      } 
-                    }} className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Excluir">
+                    <button 
+                      onClick={async () => { 
+                        if (confirm(`Excluir "${anexo.nome}"?`)) { 
+                          await supabase.from('anexos').delete().eq('id', anexo.id)
+                          onRefresh()
+                          notify.success('Anexo excluído')
+                        } 
+                      }} 
+                      className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" 
+                      title="Excluir"
+                    >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -301,7 +539,12 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
               ))}
             </div>
           )}
-          <UploadAnexo conciliacaoId={conciliacaoId} categoria={categoria} tenantId={tenantId} onUploaded={onRefresh} />
+          <UploadAnexo 
+            conciliacaoId={conciliacaoId} 
+            categoria={categoria} 
+            tenantId={tenantId} 
+            onUploaded={onRefresh} 
+          />
         </div>
       )}
     </div>
