@@ -188,7 +188,7 @@ const AppRoutes = () => {
               <DashboardSaaS />
             </ProtectedRoute>
           } />
-          <Route path="/relatoriod-saas" element={
+          <Route path="/relatorios-saas" element={
             <ProtectedRoute>
               <RelatoriosSaaS />
             </ProtectedRoute>
