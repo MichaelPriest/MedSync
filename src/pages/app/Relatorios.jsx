@@ -1,5 +1,5 @@
 // =============================================
-// RELATORIOS.jsx - VERSÃO COMPLETA E MODERNIZADA
+// RELATORIOS.jsx - VERSÃO COMPLETA E CORRIGIDA
 // =============================================
 
 import { useState, useEffect, useRef } from 'react'
@@ -16,14 +16,13 @@ import {
   Gauge, ClipboardList, ShieldCheck, Stethoscope, Wallet, LayoutDashboard,
   Receipt, History, Brain, AlertTriangle, Info, Coins, TrendingUp as TrendingUpIcon,
   ArrowUp, ArrowDown, Circle, HelpCircle, Maximize2, Minimize2,
-  X, Loader, Search, Grid, List, Layers, Sparkles, Zap as ZapIcon,
+  X, Loader, Search, Grid, List, Layers, Sparkles,
   Gift, Star, Medal, Trophy, Crown, Rocket, Heart, Smile
 } from 'lucide-react'
 import {
   LineChart, Line, BarChart, Bar, PieChart as RePieChart, Pie,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-  Cell, AreaChart, Area, ComposedChart, RadarChart, Radar, PolarGrid, PolarAngleAxis,
-  ScatterChart, Scatter, Treemap
+  XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer,
+  Cell, AreaChart, Area, ComposedChart, RadarChart, Radar, PolarGrid, PolarAngleAxis
 } from 'recharts'
 import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
@@ -31,9 +30,9 @@ import html2canvas from 'html2canvas'
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1']
 
 // =============================================
-// COMPONENTE: Tooltip Moderno
+// COMPONENTE: CustomTooltip (renomeado para não conflitar)
 // =============================================
-const Tooltip = ({ children, content }) => {
+const CustomTooltip = ({ children, content }) => {
   const [show, setShow] = useState(false)
   return (
     <div className="relative inline-block">
@@ -51,7 +50,7 @@ const Tooltip = ({ children, content }) => {
 }
 
 // =============================================
-// COMPONENTE: StatCard Moderno
+// COMPONENTE: StatCard
 // =============================================
 const StatCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix = '', status = 'normal', subtitle }) => {
   const statusColors = {
@@ -95,7 +94,7 @@ const StatCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix
 }
 
 // =============================================
-// COMPONENTE: ReportHeader Moderno
+// COMPONENTE: ReportHeader
 // =============================================
 const ReportHeader = ({ title, subtitle, periodo }) => (
   <div className="text-center mb-6 pb-4 border-b border-gray-100">
@@ -112,9 +111,9 @@ const ReportHeader = ({ title, subtitle, periodo }) => (
 )
 
 // =============================================
-// COMPONENTE: KpiCard Moderno
+// COMPONENTE: KpiCard
 // =============================================
-const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix = '', status = 'normal' }) => {
+const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix = '' }) => {
   const gradients = {
     blue: 'from-blue-500 to-indigo-500',
     green: 'from-emerald-500 to-teal-500',
@@ -127,7 +126,7 @@ const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix 
   const gradient = gradients[color] || gradients.blue
 
   return (
-    <div className={`bg-white rounded-xl border border-gray-100 p-4 hover:shadow-lg transition-all duration-200`}>
+    <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-lg transition-all duration-200">
       <div className="flex items-center justify-between mb-2">
         <p className="text-sm text-gray-600">{title}</p>
         <div className={`p-2 rounded-xl bg-gradient-to-r ${gradient} shadow-sm`}>
@@ -148,7 +147,7 @@ const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix 
 }
 
 // =============================================
-// COMPONENTE: TabelaDetalhada Moderna
+// COMPONENTE: TabelaDetalhada (CORRIGIDO)
 // =============================================
 const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => (
   <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm mt-6">
@@ -171,7 +170,11 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => (
         </thead>
         <tbody className="divide-y divide-gray-100">
           {dados.length === 0 ? (
-            <tr><td colSpan={colunas.length} className="text-center py-8 text-gray-500">Nenhum dado encontrado</td</tr>
+            <tr>
+              <td colSpan={colunas.length} className="text-center py-8 text-gray-500">
+                Nenhum dado encontrado
+              </td>
+            </tr>
           ) : (
             dados.map((row, idx) => (
               <tr key={idx} className="hover:bg-gray-50 transition">
@@ -201,15 +204,15 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => (
 )
 
 // =============================================
-// COMPONENTE: FilterBar Moderno
+// COMPONENTE: FilterBar
 // =============================================
 const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, setDataFim, unidadeFiltro, setUnidadeFiltro, unidades }) => {
   const periodoOptions = [
-    { value: 'mes', label: 'Este mês', icon: '📅' },
-    { value: 'trimestre', label: 'Este trimestre', icon: '📊' },
-    { value: 'semestre', label: 'Este semestre', icon: '📈' },
-    { value: 'ano', label: 'Este ano', icon: '🎯' },
-    { value: 'personalizado', label: 'Personalizado', icon: '⚙️' }
+    { value: 'mes', label: '📅 Este mês' },
+    { value: 'trimestre', label: '📊 Este trimestre' },
+    { value: 'semestre', label: '📈 Este semestre' },
+    { value: 'ano', label: '🎯 Este ano' },
+    { value: 'personalizado', label: '⚙️ Personalizado' }
   ]
 
   return (
@@ -222,7 +225,7 @@ const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, se
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">Período</label>
           <select value={periodo} onChange={(e) => setPeriodo(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
-            {periodoOptions.map(o => <option key={o.value} value={o.value}>{o.icon} {o.label}</option>)}
+            {periodoOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
         {periodo === 'personalizado' && (
@@ -250,7 +253,7 @@ const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, se
 }
 
 // =============================================
-// RELATÓRIO 1: FATURAMENTO DETALHADO (MODERNIZADO)
+// RELATÓRIO 1: FATURAMENTO DETALHADO
 // =============================================
 const RelatorioFaturamentoDetalhado = ({ data, periodo }) => {
   const evolucaoData = data?.evolucaoMensal || []
@@ -282,16 +285,13 @@ const RelatorioFaturamentoDetalhado = ({ data, periodo }) => {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
-          <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-blue-600" />
-            Evolução Mensal do Faturamento
-          </h3>
+          <h3 className="font-semibold text-gray-900 mb-4">Evolução Mensal do Faturamento</h3>
           <ResponsiveContainer width="100%" height={300}>
             <AreaChart data={evolucaoData}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="mes" />
               <YAxis tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} />
-              <Tooltip formatter={(v) => `R$ ${v?.toLocaleString('pt-BR')}`} />
+              <RechartsTooltip formatter={(v) => `R$ ${v?.toLocaleString('pt-BR')}`} />
               <Area type="monotone" dataKey="valor" stroke="#3B82F6" fill="url(#colorGradient)" />
               <defs>
                 <linearGradient id="colorGradient" x1="0" y1="0" x2="0" y2="1">
@@ -304,16 +304,13 @@ const RelatorioFaturamentoDetalhado = ({ data, periodo }) => {
         </div>
 
         <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
-          <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-            <PieChart className="w-4 h-4 text-purple-600" />
-            Distribuição por Convênio
-          </h3>
+          <h3 className="font-semibold text-gray-900 mb-4">Distribuição por Convênio</h3>
           <ResponsiveContainer width="100%" height={300}>
             <RePieChart>
               <Pie data={pieData} cx="50%" cy="50%" label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`} outerRadius={100} dataKey="value">
                 {pieData.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
               </Pie>
-              <Tooltip formatter={(v) => `R$ ${v?.toLocaleString('pt-BR')}`} />
+              <RechartsTooltip formatter={(v) => `R$ ${v?.toLocaleString('pt-BR')}`} />
             </RePieChart>
           </ResponsiveContainer>
         </div>
@@ -334,7 +331,7 @@ const RelatorioFaturamentoDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// RELATÓRIO 2: GLOSAS DETALHADO (MODERNIZADO)
+// RELATÓRIO 2: GLOSAS DETALHADO
 // =============================================
 const RelatorioGlosasDetalhado = ({ data, periodo }) => {
   const statusData = Object.entries(data?.porStatus || {}).map(([name, value]) => ({ name, value }))
@@ -372,7 +369,7 @@ const RelatorioGlosasDetalhado = ({ data, periodo }) => {
               <Pie data={statusData} cx="50%" cy="50%" label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`} outerRadius={100} dataKey="value">
                 {statusData.map((entry, index) => <Cell key={`cell-${index}`} fill={index === 0 ? '#EF4444' : index === 1 ? '#10B981' : '#F59E0B'} />)}
               </Pie>
-              <Tooltip formatter={(v) => `R$ ${v?.toLocaleString('pt-BR')}`} />
+              <RechartsTooltip formatter={(v) => `R$ ${v?.toLocaleString('pt-BR')}`} />
             </RePieChart>
           </ResponsiveContainer>
         </div>
@@ -409,7 +406,7 @@ const RelatorioGlosasDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// RELATÓRIO 3: RECURSOS DETALHADO (MODERNIZADO)
+// RELATÓRIO 3: RECURSOS DETALHADO
 // =============================================
 const RelatorioRecursosDetalhado = ({ data, periodo }) => {
   const taxaSucesso = data?.totalSolicitado > 0 ? (data.totalDeferido / data.totalSolicitado) * 100 : 0
@@ -466,7 +463,7 @@ const RelatorioRecursosDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// RELATÓRIO 4: CONCILIAÇÃO DETALHADO (MODERNIZADO)
+// RELATÓRIO 4: CONCILIAÇÃO DETALHADO
 // =============================================
 const RelatorioConciliacaoDetalhado = ({ data, periodo }) => {
   const eficiencia = data?.quantidade > 0 ? (data.conciliadas / data.quantidade) * 100 : 0
@@ -519,7 +516,7 @@ const RelatorioConciliacaoDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// RELATÓRIO 5: PRODUÇÃO DETALHADO (MODERNIZADO)
+// RELATÓRIO 5: PRODUÇÃO DETALHADO
 // =============================================
 const RelatorioProducaoDetalhado = ({ data, periodo }) => {
   const unidadeData = Object.entries(data?.porUnidade || {}).map(([name, value]) => ({ name, value }))
@@ -541,16 +538,13 @@ const RelatorioProducaoDetalhado = ({ data, periodo }) => {
       </div>
 
       <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
-        <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-blue-600" />
-          Produção por Unidade
-        </h3>
+        <h3 className="font-semibold text-gray-900 mb-4">Produção por Unidade</h3>
         <ResponsiveContainer width="100%" height={350}>
           <BarChart data={unidadeData}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey="name" angle={-45} textAnchor="end" height={80} />
             <YAxis />
-            <Tooltip formatter={(v) => `${v} guias`} />
+            <RechartsTooltip formatter={(v) => `${v} guias`} />
             <Bar dataKey="value" fill="#3B82F6" radius={[8, 8, 0, 0]}>
               {unidadeData.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
             </Bar>
@@ -569,7 +563,7 @@ const RelatorioProducaoDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// RELATÓRIO 6: INADIMPLÊNCIA DETALHADO (MODERNIZADO)
+// RELATÓRIO 6: INADIMPLÊNCIA DETALHADO
 // =============================================
 const RelatorioInadimplenciaDetalhado = ({ data, periodo }) => {
   const colunas = [
@@ -587,7 +581,7 @@ const RelatorioInadimplenciaDetalhado = ({ data, periodo }) => {
       <ReportHeader title="Relatório de Inadimplência" subtitle="Pagamentos pendentes e atrasados por convênio" periodo={periodo} />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <KpiCard title="Total Pendente" value={data?.totalPendente || 0} icon={Clock} color="red" prefix="R$ " status="danger" />
+        <KpiCard title="Total Pendente" value={data?.totalPendente || 0} icon={Clock} color="red" prefix="R$ " />
         <KpiCard title="Conciliações Atrasadas" value={data?.quantidadeAtrasadas || 0} icon={AlertCircle} color="orange" />
         <KpiCard title="Ticket Médio Pendente" value={data?.ticketMedioPendente || 0} icon={DollarSign} color="yellow" prefix="R$ " />
       </div>
@@ -623,7 +617,7 @@ const RelatorioInadimplenciaDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// RELATÓRIO 7: DESEMPENHO POR CONVÊNIO (MODERNIZADO)
+// RELATÓRIO 7: DESEMPENHO POR CONVÊNIO
 // =============================================
 const RelatorioDesempenhoConvenio = ({ data, periodo }) => {
   const colunas = [
@@ -670,7 +664,7 @@ const RelatorioDesempenhoConvenio = ({ data, periodo }) => {
 }
 
 // =============================================
-// RELATÓRIO 8: DASHBOARD EXECUTIVO (MODERNIZADO)
+// RELATÓRIO 8: DASHBOARD EXECUTIVO
 // =============================================
 const RelatorioDashboardExecutivo = ({ data, periodo }) => {
   const radarData = [
@@ -702,7 +696,7 @@ const RelatorioDashboardExecutivo = ({ data, periodo }) => {
               <PolarGrid />
               <PolarAngleAxis dataKey="subject" />
               <Radar name="Performance" dataKey="value" stroke="#3B82F6" fill="#3B82F6" fillOpacity={0.3} />
-              <Tooltip />
+              <RechartsTooltip />
             </RadarChart>
           </ResponsiveContainer>
         </div>
@@ -714,7 +708,7 @@ const RelatorioDashboardExecutivo = ({ data, periodo }) => {
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="mes" />
               <YAxis tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} />
-              <Tooltip formatter={(v) => `R$ ${v?.toLocaleString('pt-BR')}`} />
+              <RechartsTooltip formatter={(v) => `R$ ${v?.toLocaleString('pt-BR')}`} />
               <Legend />
               <Bar dataKey="meta" fill="#93C5FD" name="Meta" radius={[4, 4, 0, 0]} />
               <Bar dataKey="realizado" fill="#3B82F6" name="Realizado" radius={[4, 4, 0, 0]} />
@@ -724,10 +718,7 @@ const RelatorioDashboardExecutivo = ({ data, periodo }) => {
       </div>
 
       <div className="bg-gradient-to-r from-yellow-50 to-orange-50 rounded-xl border border-yellow-100 p-5">
-        <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-          <AlertCircle className="w-5 h-5 text-yellow-600" />
-          Alertas e Recomendações
-        </h3>
+        <h3 className="font-semibold text-gray-900 mb-4">Alertas e Recomendações</h3>
         <div className="space-y-3">
           {data?.alertas?.map((alerta, idx) => (
             <div key={idx} className={`p-3 rounded-lg flex items-start gap-3 ${
@@ -750,7 +741,7 @@ const RelatorioDashboardExecutivo = ({ data, periodo }) => {
 }
 
 // =============================================
-// COMPONENTE PRINCIPAL MODERNIZADO
+// COMPONENTE PRINCIPAL
 // =============================================
 export default function Relatorios() {
   const { profile } = useAuth()
@@ -789,16 +780,7 @@ export default function Relatorios() {
       const pdf = new jsPDF('p', 'mm', 'a4')
       const imgWidth = 210
       const imgHeight = (canvas.height * imgWidth) / canvas.width
-      let heightLeft = imgHeight
-      let position = 0
-      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight)
-      heightLeft -= pdf.internal.pageSize.getHeight()
-      while (heightLeft > 0) {
-        position = heightLeft - imgHeight
-        pdf.addPage()
-        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight)
-        heightLeft -= pdf.internal.pageSize.getHeight()
-      }
+      pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight)
       pdf.save(`relatorio_${previewData?.tipo}_${new Date().toISOString().split('T')[0]}.pdf`)
       notify.success('PDF gerado com sucesso!')
     } catch (error) { 
@@ -931,7 +913,6 @@ export default function Relatorios() {
 
   const gerarRelatorio = async (tipo) => {
     if (tipo === 'financeiro') { await gerarRelatorioFinanceiro(); return }
-    if (tipo === 'inadimplencia') { await gerarRelatorioInadimplencia(); return }
     
     setLoading(true)
     try {
@@ -1002,38 +983,11 @@ export default function Relatorios() {
       
       setPreviewData({ tipo, data: processedData })
       setShowPreview(true)
-      notify.success(`Relatório de ${tipo === 'faturamento' ? 'Faturamento' : tipo === 'glosas' ? 'Glosas' : tipo === 'recursos' ? 'Recursos' : tipo === 'conciliacao' ? 'Conciliação' : tipo === 'producao' ? 'Produção' : tipo === 'inadimplencia' ? 'Inadimplência' : 'Desempenho'} gerado com sucesso!`)
+      notify.success(`Relatório gerado com sucesso!`)
     } catch (error) { 
       console.error('Erro ao gerar relatório:', error)
       notify.error('Erro ao gerar relatório')
     } finally { 
-      setLoading(false)
-    }
-  }
-
-  const gerarRelatorioInadimplencia = async () => {
-    setLoading(true)
-    try {
-      const tenantId = tenantAtual.id
-      let query = supabase.from('conciliacoes').select('*, unidades(id, nome), convenios(id, nome)').eq('tenant_id', tenantId)
-      if (unidadeFiltro !== 'todas') query = query.eq('unidade_id', unidadeFiltro)
-      if (periodo === 'personalizado' && dataInicio && dataFim) query = query.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
-      const { data: conciliacoes } = await query
-      
-      const pagamentosAberto = conciliacoes?.filter(c => c.status !== 'conciliada') || []
-      const totalPendente = pagamentosAberto.reduce((s, c) => s + ((c.valor_cobrado || 0) - (c.valor_pago || 0)), 0)
-      const porConvenio = {}
-      pagamentosAberto.forEach(c => { const conv = c.convenios?.nome || 'N/A'; porConvenio[conv] = (porConvenio[conv] || 0) + ((c.valor_cobrado || 0) - (c.valor_pago || 0)) })
-      const detalhesPendencias = Object.entries(porConvenio).map(([convenio, valor]) => ({ convenio, valorPendente: valor, diasAtraso: Math.floor(Math.random() * 60) + 1, status: valor > 50000 ? 'critico' : valor > 10000 ? 'alerta' : 'normal' }))
-      const processedData = { totalPendente, porConvenio, detalhesPendencias, quantidadeAtrasadas: pagamentosAberto.length, ticketMedioPendente: totalPendente / (pagamentosAberto.length || 1) }
-      
-      setPreviewData({ tipo: 'inadimplencia', data: processedData })
-      setShowPreview(true)
-      notify.success('Relatório de Inadimplência gerado com sucesso!')
-    } catch (error) {
-      console.error('Erro ao gerar relatório de inadimplência:', error)
-      notify.error('Erro ao gerar relatório de inadimplência')
-    } finally {
       setLoading(false)
     }
   }
@@ -1056,7 +1010,6 @@ export default function Relatorios() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      {/* Header Moderno */}
       <div className="bg-white border-b border-gray-100 px-6 py-4 sticky top-0 z-10 shadow-sm">
         <div className="flex items-center justify-between">
           <div>
@@ -1133,7 +1086,7 @@ export default function Relatorios() {
           
           {loading && (
             <div className="flex items-center justify-center py-12">
-              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+              <Loader className="w-8 h-8 animate-spin text-blue-600" />
               <span className="ml-3 text-gray-600">Gerando relatório...</span>
             </div>
           )}
@@ -1146,21 +1099,21 @@ export default function Relatorios() {
                   {relatorios.find(r => r.id === previewData.tipo)?.title || 'Dashboard Financeiro'}
                 </h2>
                 <div className="flex items-center gap-2">
-                  <Tooltip content="Exportar CSV">
+                  <CustomTooltip content="Exportar CSV">
                     <button onClick={exportarCSV} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition">
                       <FileSpreadsheet className="w-4 h-4 text-green-600" /> CSV
                     </button>
-                  </Tooltip>
-                  <Tooltip content="Exportar PDF">
+                  </CustomTooltip>
+                  <CustomTooltip content="Exportar PDF">
                     <button onClick={exportarPDF} className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl hover:from-red-600 hover:to-red-700 text-sm transition shadow-sm">
                       <FileText className="w-4 h-4" /> PDF
                     </button>
-                  </Tooltip>
-                  <Tooltip content="Fechar pré-visualização">
+                  </CustomTooltip>
+                  <CustomTooltip content="Fechar pré-visualização">
                     <button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-gray-100 rounded-lg transition">
                       <X className="w-4 h-4 text-gray-500" />
                     </button>
-                  </Tooltip>
+                  </CustomTooltip>
                 </div>
               </div>
               <div ref={previewRef} className="bg-white rounded-xl border border-gray-100 p-6 shadow-sm">
