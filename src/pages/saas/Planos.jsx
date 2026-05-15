@@ -1,453 +1,786 @@
-﻿import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../../contexts/AuthContext'
-import { useTenant } from '../../contexts/TenantContext'
+import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase/client'
 import { 
-  Check, X, FileText, 
-  CreditCard, Loader, ArrowLeft,
-  CheckCircle, AlertCircle
+  Crown, Zap, CreditCard, Plus, Edit, Trash2, Save, X,
+  Check, AlertCircle, DollarSign, Users, Building2, 
+  Database, Settings, FileText, Mail, Headphones,
+  TrendingUp, BarChart3, Shield, Award, Sparkles,
+  RefreshCw, Eye, EyeOff, Copy
 } from 'lucide-react'
 
-export default function Planos() {
-  const navigate = useNavigate()
-  const { profile } = useAuth()
-  const { tenantAtual } = useTenant()
-  const [loading, setLoading] = useState(false)
-  const [selectedPlan, setSelectedPlan] = useState(null)
-  const [billingCycle, setBillingCycle] = useState('monthly')
-  const [showPaymentModal, setShowPaymentModal] = useState(false)
-  const [success, setSuccess] = useState(false)
-  const [paymentMethod, setPaymentMethod] = useState('credit')
-
-  const planoAtual = tenantAtual?.plano || 'trial'
-
-  const planos = [
-    {
-      nome: 'Trial',
-      precoMensal: 0,
-      precoAnual: 0,
-      descricao: 'Perfeito para testar o sistema',
-      features: [
-        '1 unidade (hospital/clínica)',
-        'Processamento de XML TISS',
-        'Conciliação básica',
-        '1 usuário',
-        'Suporte por email'
-      ],
-      limitacoes: [
-        'Sem relatórios avançados',
-        'Sem API de integração'
-      ],
-      popular: false,
+export default function AdminPlanosConfig() {
+  const [planos, setPlanos] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [showModal, setShowModal] = useState(false)
+  const [selectedPlano, setSelectedPlano] = useState(null)
+  const [formData, setFormData] = useState({
+    nome: '',
+    descricao: '',
+    preco_mensal: 0,
+    preco_anual: 0,
+    features: [],
+    limites: {
+      unidades: 0,
+      usuarios: 0,
+      processamento_mensal: 0,
+      armazenamento_gb: 0,
+      api_acessos: 0
     },
-    {
-      nome: 'Basic',
-      precoMensal: 297,
-      precoAnual: 2970,
-      descricao: 'Para clínicas em crescimento',
-      features: [
-        'Até 3 unidades',
-        'Processamento ilimitado de XML',
-        'Conciliação avançada',
-        '5 usuários',
-        'Relatórios personalizados',
-        'Suporte prioritário'
-      ],
-      popular: false,
-    },
-    {
-      nome: 'Pro',
-      precoMensal: 597,
-      precoAnual: 5970,
-      descricao: 'Para grupos hospitalares',
-      features: [
-        'Até 10 unidades',
-        'Processamento ilimitado de XML',
-        'Conciliação com IA',
-        'Usuários ilimitados',
-        'Dashboard multi-unidade',
-        'API de integração',
-        'Suporte 24/7'
-      ],
-      popular: true,
-    },
-    {
-      nome: 'Enterprise',
-      precoMensal: null,
-      precoAnual: null,
-      descricao: 'Para grandes redes',
-      features: [
-        'Unidades ilimitadas',
-        'SLA garantido',
-        'Integrações personalizadas',
-        'Treinamento dedicado',
-        'Gerente de conta exclusivo',
-        'Segurança avançada'
-      ],
-      popular: false,
-    }
-  ]
+    suporte: 'email',
+    popular: false,
+    ativo: true,
+    ordem: 0
+  })
+  const [novoFeature, setNovoFeature] = useState('')
+  const [novaLimitacao, setNovaLimitacao] = useState('')
+  const [planoAtual, setPlanoAtual] = useState(null)
 
-  const featuresComparison = [
-    { name: 'Unidades', trial: '1', basic: '3', pro: '10', enterprise: 'Ilimitado' },
-    { name: 'Usuários', trial: '1', basic: '5', pro: 'Ilimitado', enterprise: 'Ilimitado' },
-    { name: 'Processamento XML', trial: '100/mês', basic: 'Ilimitado', pro: 'Ilimitado', enterprise: 'Ilimitado' },
-    { name: 'Relatórios Avançados', trial: false, basic: true, pro: true, enterprise: true },
-    { name: 'API de Integração', trial: false, basic: false, pro: true, enterprise: true },
-    { name: 'Conciliação com IA', trial: false, basic: false, pro: true, enterprise: true },
-    { name: 'Suporte', trial: 'Email', basic: 'Prioritário', pro: '24/7', enterprise: 'Dedicado' },
-  ]
+  useEffect(() => {
+    carregarPlanos()
+    carregarPlanoAtual()
+  }, [])
 
-  const handleSelectPlan = (plano) => {
-    if (plano.nome === 'Enterprise') {
-      window.location.href = 'mailto:comercial@conciliasaas.com.br?subject=Plano Enterprise'
-      return
-    }
-    if (plano.nome === 'Trial') {
-      return
-    }
-    if (plano.nome.toLowerCase() === planoAtual) {
-      return
-    }
-    setSelectedPlan(plano)
-    setShowPaymentModal(true)
-  }
-
-  const handleConfirmPayment = async () => {
+  const carregarPlanos = async () => {
     setLoading(true)
     try {
-      await new Promise(resolve => setTimeout(resolve, 2000))
-      
-      const { error } = await supabase
-        .from('tenants')
-        .update({ 
-          plano: selectedPlan.nome.toLowerCase(),
-          updated_at: new Date()
-        })
-        .eq('id', tenantAtual.id)
-      
+      const { data, error } = await supabase
+        .from('planos_config')
+        .select('*')
+        .order('ordem', { ascending: true })
+
       if (error) throw error
       
-      setSuccess(true)
-      setShowPaymentModal(false)
-      
-      setTimeout(() => {
-        navigate('/dashboard')
-      }, 3000)
+      if (data && data.length > 0) {
+        setPlanos(data)
+      } else {
+        carregarPlanosPadrao()
+      }
     } catch (error) {
-      console.error('Erro ao processar pagamento:', error)
-      alert('Erro ao processar pagamento. Tente novamente.')
+      console.error('Erro ao carregar planos:', error)
+      carregarPlanosPadrao()
     } finally {
       setLoading(false)
     }
   }
 
-  const getPreco = (plano) => {
-    if (plano.precoMensal === null) return 'Personalizado'
-    const preco = billingCycle === 'monthly' ? plano.precoMensal : plano.precoAnual / 12
-    return `R$ ${preco.toFixed(0)}`
+  const carregarPlanosPadrao = () => {
+    const planosPadrao = [
+      {
+        id: 'trial',
+        nome: 'Trial',
+        descricao: 'Perfeito para testar o sistema',
+        preco_mensal: 0,
+        preco_anual: 0,
+        features: [
+          '1 unidade (hospital/clínica)',
+          'Processamento de XML TISS',
+          'Conciliação básica',
+          '1 usuário',
+          'Suporte por email',
+          '7 dias de histórico'
+        ],
+        limites: {
+          unidades: 1,
+          usuarios: 1,
+          processamento_mensal: 100,
+          armazenamento_gb: 1,
+          api_acessos: 0
+        },
+        suporte: 'email',
+        popular: false,
+        ativo: true,
+        ordem: 1
+      },
+      {
+        id: 'basic',
+        nome: 'Basic',
+        descricao: 'Para clínicas em crescimento',
+        preco_mensal: 297,
+        preco_anual: 2970,
+        features: [
+          'Até 3 unidades',
+          'Processamento ilimitado de XML',
+          'Conciliação avançada',
+          '5 usuários',
+          'Relatórios personalizados',
+          'Suporte prioritário',
+          '90 dias de histórico'
+        ],
+        limites: {
+          unidades: 3,
+          usuarios: 5,
+          processamento_mensal: -1,
+          armazenamento_gb: 10,
+          api_acessos: 1000
+        },
+        suporte: 'prioritario',
+        popular: false,
+        ativo: true,
+        ordem: 2
+      },
+      {
+        id: 'pro',
+        nome: 'Pro',
+        descricao: 'Para grupos hospitalares',
+        preco_mensal: 597,
+        preco_anual: 5970,
+        features: [
+          'Até 10 unidades',
+          'Processamento ilimitado de XML',
+          'Conciliação com IA',
+          'Usuários ilimitados',
+          'Dashboard multi-unidade',
+          'API de integração',
+          'Suporte 24/7',
+          'Histórico ilimitado'
+        ],
+        limites: {
+          unidades: 10,
+          usuarios: -1,
+          processamento_mensal: -1,
+          armazenamento_gb: 50,
+          api_acessos: 10000
+        },
+        suporte: '24h',
+        popular: true,
+        ativo: true,
+        ordem: 3
+      },
+      {
+        id: 'enterprise',
+        nome: 'Enterprise',
+        descricao: 'Para grandes redes',
+        preco_mensal: null,
+        preco_anual: null,
+        features: [
+          'Unidades ilimitadas',
+          'SLA garantido',
+          'Integrações personalizadas',
+          'Treinamento dedicado',
+          'Gerente de conta exclusivo',
+          'Segurança avançada',
+          'On-premise opcional'
+        ],
+        limites: {
+          unidades: -1,
+          usuarios: -1,
+          processamento_mensal: -1,
+          armazenamento_gb: -1,
+          api_acessos: -1
+        },
+        suporte: 'dedicado',
+        popular: false,
+        ativo: true,
+        ordem: 4
+      }
+    ]
+    setPlanos(planosPadrao)
   }
 
-  const getPrecoTotal = () => {
-    if (!selectedPlan) return 0
-    if (billingCycle === 'monthly') return selectedPlan.precoMensal
-    return selectedPlan.precoAnual
+  const carregarPlanoAtual = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('tenants')
+        .select('plano')
+        .single()
+      
+      if (!error && data) {
+        setPlanoAtual(data.plano)
+      }
+    } catch (error) {
+      console.error('Erro ao carregar plano atual:', error)
+    }
   }
 
-  if (success) {
+  const handleSalvar = async () => {
+    setSaving(true)
+    try {
+      const dadosParaSalvar = {
+        nome: formData.nome,
+        descricao: formData.descricao,
+        preco_mensal: formData.preco_mensal === 0 ? 0 : formData.preco_mensal,
+        preco_anual: formData.preco_anual === 0 ? 0 : formData.preco_anual,
+        features: formData.features,
+        limites: formData.limites,
+        suporte: formData.suporte,
+        popular: formData.popular,
+        ativo: formData.ativo,
+        ordem: formData.ordem,
+        updated_at: new Date().toISOString()
+      }
+
+      let result
+      if (selectedPlano) {
+        result = await supabase
+          .from('planos_config')
+          .update(dadosParaSalvar)
+          .eq('id', selectedPlano.id)
+      } else {
+        dadosParaSalvar.created_at = new Date().toISOString()
+        result = await supabase
+          .from('planos_config')
+          .insert([dadosParaSalvar])
+      }
+
+      if (result.error) throw result.error
+
+      setShowModal(false)
+      setSelectedPlano(null)
+      resetForm()
+      carregarPlanos()
+      alert(selectedPlano ? 'Plano atualizado com sucesso!' : 'Plano criado com sucesso!')
+    } catch (error) {
+      console.error('Erro ao salvar plano:', error)
+      alert('Erro ao salvar plano. Tente novamente.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const resetForm = () => {
+    setFormData({
+      nome: '',
+      descricao: '',
+      preco_mensal: 0,
+      preco_anual: 0,
+      features: [],
+      limites: {
+        unidades: 0,
+        usuarios: 0,
+        processamento_mensal: 0,
+        armazenamento_gb: 0,
+        api_acessos: 0
+      },
+      suporte: 'email',
+      popular: false,
+      ativo: true,
+      ordem: planos.length + 1
+    })
+    setNovoFeature('')
+    setNovaLimitacao('')
+  }
+
+  const editarPlano = (plano) => {
+    setSelectedPlano(plano)
+    setFormData({
+      nome: plano.nome,
+      descricao: plano.descricao,
+      preco_mensal: plano.preco_mensal || 0,
+      preco_anual: plano.preco_anual || 0,
+      features: plano.features || [],
+      limites: plano.limites || {
+        unidades: 0,
+        usuarios: 0,
+        processamento_mensal: 0,
+        armazenamento_gb: 0,
+        api_acessos: 0
+      },
+      suporte: plano.suporte || 'email',
+      popular: plano.popular || false,
+      ativo: plano.ativo !== false,
+      ordem: plano.ordem || 0
+    })
+    setShowModal(true)
+  }
+
+  const adicionarFeature = () => {
+    if (novoFeature.trim()) {
+      setFormData({
+        ...formData,
+        features: [...formData.features, novoFeature.trim()]
+      })
+      setNovoFeature('')
+    }
+  }
+
+  const removerFeature = (index) => {
+    setFormData({
+      ...formData,
+      features: formData.features.filter((_, i) => i !== index)
+    })
+  }
+
+  const getIconePlano = (nome) => {
+    switch(nome?.toLowerCase()) {
+      case 'trial': return <Sparkles className="w-6 h-6" />
+      case 'basic': return <CreditCard className="w-6 h-6" />
+      case 'pro': return <Zap className="w-6 h-6" />
+      case 'enterprise': return <Crown className="w-6 h-6" />
+      default: return <Award className="w-6 h-6" />
+    }
+  }
+
+  const getCorPlano = (nome) => {
+    switch(nome?.toLowerCase()) {
+      case 'trial': return 'from-gray-500 to-gray-600'
+      case 'basic': return 'from-blue-500 to-blue-600'
+      case 'pro': return 'from-purple-500 to-purple-600'
+      case 'enterprise': return 'from-amber-500 to-amber-600'
+      default: return 'from-indigo-500 to-indigo-600'
+    }
+  }
+
+  const formatPreco = (valor) => {
+    if (valor === null) return 'Sob consulta'
+    if (valor === 0) return 'Grátis'
+    return `R$ ${valor.toLocaleString()}`
+  }
+
+  const formatLimite = (valor) => {
+    if (valor === -1) return 'Ilimitado'
+    if (valor === 0) return 'Não disponível'
+    return valor.toString()
+  }
+
+  if (loading) {
     return (
-      <div className="flex items-center justify-center p-4 min-h-[calc(100vh-200px)]">
-        <div className="bg-white rounded-2xl shadow-xl p-8 max-w-md text-center">
-          <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-            <CheckCircle className="w-10 h-10 text-green-600" />
-          </div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">Assinatura Confirmada!</h2>
-          <p className="text-gray-600 mb-6">
-            Seu plano <strong>{selectedPlan?.nome}</strong> foi ativado com sucesso.
-          </p>
-          <p className="text-sm text-gray-500 mb-6">
-            Você será redirecionado para o dashboard...
-          </p>
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Carregando configurações de planos...</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="p-6">
+    <div className="space-y-8">
       {/* Header */}
-      <div className="mb-6">
-        <button
-          onClick={() => navigate('/dashboard')}
-          className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-4"
-        >
-          <ArrowLeft className="w-5 h-5" />
-          Voltar
-        </button>
-        <h1 className="text-2xl font-bold text-gray-900">Planos e Preços</h1>
-        <p className="text-gray-600">Escolha o plano ideal para sua instituição</p>
-      </div>
-
-      {/* Plano Atual */}
-      <div className="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-2xl p-6 mb-8 text-white">
-        <div className="flex items-center justify-between">
+      <div className="bg-gradient-to-r from-purple-600 to-indigo-600 rounded-2xl p-6 text-white">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
           <div>
-            <p className="text-blue-100 text-sm mb-1">Plano Atual</p>
-            <p className="text-3xl font-bold">{planoAtual.toUpperCase()}</p>
+            <div className="flex items-center gap-2 mb-2">
+              <Crown className="w-6 h-6" />
+              <span className="text-sm font-medium text-purple-200">Configuração do Sistema</span>
+            </div>
+            <h1 className="text-2xl lg:text-3xl font-bold">Configuração de Planos</h1>
+            <p className="text-purple-100 mt-1">Gerencie os preços, funcionalidades e limites de cada plano</p>
           </div>
-          <div className="text-right">
-            <p className="text-blue-100 text-sm">Próxima cobrança</p>
-            <p className="font-medium">15/05/2024</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Billing Toggle */}
-      <div className="flex justify-center mb-8">
-        <div className="inline-flex items-center gap-3 bg-white rounded-full p-1 shadow-sm border">
           <button
-            onClick={() => setBillingCycle('monthly')}
-            className={`px-6 py-2 rounded-full text-sm font-medium transition ${
-              billingCycle === 'monthly' 
-                ? 'bg-blue-600 text-white' 
-                : 'text-gray-600 hover:bg-gray-50'
-            }`}
+            onClick={() => {
+              setSelectedPlano(null)
+              resetForm()
+              setShowModal(true)
+            }}
+            className="flex items-center gap-2 px-4 py-2 bg-white text-purple-600 rounded-xl hover:bg-purple-50 transition font-medium shadow-lg"
           >
-            Mensal
-          </button>
-          <button
-            onClick={() => setBillingCycle('yearly')}
-            className={`px-6 py-2 rounded-full text-sm font-medium transition flex items-center gap-2 ${
-              billingCycle === 'yearly' 
-                ? 'bg-blue-600 text-white' 
-                : 'text-gray-600 hover:bg-gray-50'
-            }`}
-          >
-            Anual
-            <span className="bg-green-500 text-white text-xs px-2 py-0.5 rounded-full">
-              -20%
-            </span>
+            <Plus className="w-4 h-4" />
+            Novo Plano
           </button>
         </div>
       </div>
 
-      {/* Cards de Planos */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+      {/* Cards dos Planos */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {planos.map((plano) => (
           <div
-            key={plano.nome}
-            className={`bg-white rounded-2xl shadow-lg overflow-hidden relative ${
-              plano.popular ? 'ring-2 ring-purple-500' : ''
+            key={plano.id}
+            className={`bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 ${
+              !plano.ativo ? 'opacity-60' : ''
             }`}
           >
-            {plano.popular && (
-              <div className="absolute top-0 right-0 bg-purple-500 text-white px-4 py-1 text-sm font-medium rounded-bl-lg">
-                Mais Popular
+            <div className={`bg-gradient-to-r ${getCorPlano(plano.nome)} p-5 text-white relative`}>
+              {plano.popular && (
+                <div className="absolute top-0 right-0 bg-amber-500 text-white px-3 py-1 text-xs font-medium rounded-bl-xl rounded-tr-xl">
+                  Mais Popular
+                </div>
+              )}
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
+                  {getIconePlano(plano.nome)}
+                </div>
+                <div>
+                  <h3 className="text-xl font-bold">{plano.nome}</h3>
+                  <p className="text-xs opacity-90">{plano.descricao}</p>
+                </div>
               </div>
-            )}
-            
-            <div className="p-6">
-              <h3 className="text-xl font-bold text-gray-900 mb-2">{plano.nome}</h3>
-              <p className="text-gray-600 text-sm mb-4">{plano.descricao}</p>
-              
-              <div className="mb-6">
-                <span className="text-3xl font-bold text-gray-900">
-                  {getPreco(plano)}
-                </span>
-                {plano.precoMensal !== null && (
-                  <span className="text-gray-600">/mês</span>
-                )}
+              <div className="mt-4">
+                <span className="text-3xl font-bold">{formatPreco(plano.preco_mensal)}</span>
+                {plano.preco_mensal > 0 && <span className="text-sm opacity-90">/mês</span>}
               </div>
-              
-              <button
-                onClick={() => handleSelectPlan(plano)}
-                disabled={planoAtual === plano.nome.toLowerCase() || plano.nome === 'Trial'}
-                className={`w-full py-2.5 rounded-lg font-medium transition ${
-                  planoAtual === plano.nome.toLowerCase()
-                    ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
-                    : plano.nome === 'Trial'
-                      ? 'bg-gray-100 text-gray-500 cursor-not-allowed'
-                      : plano.popular
-                        ? 'bg-gradient-to-r from-purple-600 to-purple-700 text-white hover:from-purple-700 hover:to-purple-800'
-                        : 'bg-blue-600 text-white hover:bg-blue-700'
-                }`}
-              >
-                {planoAtual === plano.nome.toLowerCase() ? 'Plano Atual' : 
-                 plano.nome === 'Enterprise' ? 'Falar com Vendas' : 
-                 plano.nome === 'Trial' ? 'Plano Trial' : 'Fazer Upgrade'}
-              </button>
             </div>
             
-            <div className="border-t p-6 bg-gray-50">
-              <ul className="space-y-3">
-                {plano.features.map((feature, idx) => (
-                  <li key={idx} className="flex items-start gap-2 text-sm">
-                    <Check className="w-5 h-5 text-green-500 flex-shrink-0" />
-                    <span className="text-gray-700">{feature}</span>
-                  </li>
-                ))}
-                {plano.limitacoes?.map((limitacao, idx) => (
-                  <li key={idx} className="flex items-start gap-2 text-sm text-gray-400">
-                    <X className="w-5 h-5 text-gray-400 flex-shrink-0" />
-                    <span>{limitacao}</span>
-                  </li>
-                ))}
-              </ul>
+            <div className="p-5">
+              <div className="space-y-2 mb-4">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-500 flex items-center gap-1">
+                    <Building2 className="w-3 h-3" /> Unidades
+                  </span>
+                  <span className="font-semibold">{formatLimite(plano.limites?.unidades)}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-500 flex items-center gap-1">
+                    <Users className="w-3 h-3" /> Usuários
+                  </span>
+                  <span className="font-semibold">{formatLimite(plano.limites?.usuarios)}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-500 flex items-center gap-1">
+                    <FileText className="w-3 h-3" /> Processamento
+                  </span>
+                  <span className="font-semibold">{formatLimite(plano.limites?.processamento_mensal)}/mês</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-500 flex items-center gap-1">
+                    <Headphones className="w-3 h-3" /> Suporte
+                  </span>
+                  <span className="font-semibold capitalize">{plano.suporte}</span>
+                </div>
+              </div>
+              
+              <div className="flex gap-2">
+                <button
+                  onClick={() => editarPlano(plano)}
+                  className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition text-sm"
+                >
+                  <Edit className="w-3 h-3" />
+                  Editar
+                </button>
+                <button
+                  onClick={async () => {
+                    const { error } = await supabase
+                      .from('planos_config')
+                      .update({ ativo: !plano.ativo })
+                      .eq('id', plano.id)
+                    if (!error) carregarPlanos()
+                  }}
+                  className={`px-3 py-2 rounded-xl transition text-sm ${
+                    plano.ativo 
+                      ? 'bg-green-100 text-green-700 hover:bg-green-200' 
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  {plano.ativo ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                </button>
+              </div>
             </div>
           </div>
         ))}
       </div>
 
-      {/* Tabela Comparativa */}
-      <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
-        <div className="p-6 border-b">
-          <h2 className="text-xl font-bold text-gray-900">Comparativo de Funcionalidades</h2>
+      {/* Tabela de Comparação de Planos */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="p-6 border-b border-gray-100">
+          <h2 className="text-lg font-semibold text-gray-900">Comparação Detalhada de Planos</h2>
+          <p className="text-sm text-gray-500 mt-0.5">Funcionalidades e limites por plano</p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50">
               <tr>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Funcionalidade</th>
-                <th className="text-center py-4 px-6 text-sm font-medium text-gray-500">Trial</th>
-                <th className="text-center py-4 px-6 text-sm font-medium text-gray-500">Basic</th>
-                <th className="text-center py-4 px-6 text-sm font-medium text-gray-500">Pro</th>
-                <th className="text-center py-4 px-6 text-sm font-medium text-gray-500">Enterprise</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Funcionalidade</th>
+                {planos.filter(p => p.ativo).map((plano) => (
+                  <th key={plano.id} className="text-center py-4 px-6 text-sm font-semibold text-gray-600">
+                    {plano.nome}
+                  </th>
+                ))}
               </tr>
             </thead>
-            <tbody className="divide-y">
-              {featuresComparison.map((feature, idx) => (
-                <tr key={idx}>
-                  <td className="py-4 px-6 text-sm font-medium text-gray-900">{feature.name}</td>
-                  <td className="py-4 px-6 text-center text-sm text-gray-600">
-                    {typeof feature.trial === 'boolean' 
-                      ? (feature.trial ? <Check className="w-5 h-5 text-green-500 mx-auto" /> : <X className="w-5 h-5 text-gray-400 mx-auto" />)
-                      : feature.trial}
+            <tbody className="divide-y divide-gray-100">
+              <tr className="hover:bg-gray-50">
+                <td className="py-3 px-6 text-sm font-medium text-gray-900">Preço Mensal</td>
+                {planos.filter(p => p.ativo).map((plano) => (
+                  <td key={plano.id} className="py-3 px-6 text-center text-sm text-gray-600">
+                    {formatPreco(plano.preco_mensal)}
                   </td>
-                  <td className="py-4 px-6 text-center text-sm text-gray-600">
-                    {typeof feature.basic === 'boolean'
-                      ? (feature.basic ? <Check className="w-5 h-5 text-green-500 mx-auto" /> : <X className="w-5 h-5 text-gray-400 mx-auto" />)
-                      : feature.basic}
+                ))}
+              </tr>
+              <tr className="hover:bg-gray-50">
+                <td className="py-3 px-6 text-sm font-medium text-gray-900">Preço Anual</td>
+                {planos.filter(p => p.ativo).map((plano) => (
+                  <td key={plano.id} className="py-3 px-6 text-center text-sm text-gray-600">
+                    {formatPreco(plano.preco_anual)}
                   </td>
-                  <td className="py-4 px-6 text-center text-sm text-gray-600">
-                    {typeof feature.pro === 'boolean'
-                      ? (feature.pro ? <Check className="w-5 h-5 text-green-500 mx-auto" /> : <X className="w-5 h-5 text-gray-400 mx-auto" />)
-                      : feature.pro}
+                ))}
+              </tr>
+              <tr className="hover:bg-gray-50">
+                <td className="py-3 px-6 text-sm font-medium text-gray-900">Unidades</td>
+                {planos.filter(p => p.ativo).map((plano) => (
+                  <td key={plano.id} className="py-3 px-6 text-center text-sm text-gray-600">
+                    {formatLimite(plano.limites?.unidades)}
                   </td>
-                  <td className="py-4 px-6 text-center text-sm text-gray-600">
-                    {typeof feature.enterprise === 'boolean'
-                      ? (feature.enterprise ? <Check className="w-5 h-5 text-green-500 mx-auto" /> : <X className="w-5 h-5 text-gray-400 mx-auto" />)
-                      : feature.enterprise}
+                ))}
+              </tr>
+              <tr className="hover:bg-gray-50">
+                <td className="py-3 px-6 text-sm font-medium text-gray-900">Usuários</td>
+                {planos.filter(p => p.ativo).map((plano) => (
+                  <td key={plano.id} className="py-3 px-6 text-center text-sm text-gray-600">
+                    {formatLimite(plano.limites?.usuarios)}
                   </td>
-                </tr>
-              ))}
+                ))}
+              </tr>
+              <tr className="hover:bg-gray-50">
+                <td className="py-3 px-6 text-sm font-medium text-gray-900">Processamento Mensal</td>
+                {planos.filter(p => p.ativo).map((plano) => (
+                  <td key={plano.id} className="py-3 px-6 text-center text-sm text-gray-600">
+                    {formatLimite(plano.limites?.processamento_mensal)}
+                  </td>
+                ))}
+              </tr>
+              <tr className="hover:bg-gray-50">
+                <td className="py-3 px-6 text-sm font-medium text-gray-900">Armazenamento</td>
+                {planos.filter(p => p.ativo).map((plano) => (
+                  <td key={plano.id} className="py-3 px-6 text-center text-sm text-gray-600">
+                    {formatLimite(plano.limites?.armazenamento_gb)} GB
+                  </td>
+                ))}
+              </tr>
+              <tr className="hover:bg-gray-50">
+                <td className="py-3 px-6 text-sm font-medium text-gray-900">API Acessos/mês</td>
+                {planos.filter(p => p.ativo).map((plano) => (
+                  <td key={plano.id} className="py-3 px-6 text-center text-sm text-gray-600">
+                    {formatLimite(plano.limites?.api_acessos)}
+                  </td>
+                ))}
+              </tr>
+              <tr className="hover:bg-gray-50">
+                <td className="py-3 px-6 text-sm font-medium text-gray-900">Suporte</td>
+                {planos.filter(p => p.ativo).map((plano) => (
+                  <td key={plano.id} className="py-3 px-6 text-center text-sm text-gray-600 capitalize">
+                    {plano.suporte}
+                  </td>
+                ))}
+              </tr>
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Modal de Pagamento */}
-      {showPaymentModal && selectedPlan && (
+      {/* Modal de Edição/Criação de Plano */}
+      {showModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4">
-            <div className="fixed inset-0 bg-gray-500 opacity-75" onClick={() => setShowPaymentModal(false)}></div>
-            <div className="relative bg-white rounded-2xl max-w-lg w-full p-6">
-              <h3 className="text-xl font-bold text-gray-900 mb-4">Finalizar Assinatura</h3>
-              
-              <div className="bg-gray-50 rounded-lg p-4 mb-4">
-                <div className="flex justify-between mb-2">
-                  <span className="font-medium">Plano:</span>
-                  <span className="font-bold text-blue-600">{selectedPlan.nome}</span>
+          <div className="flex items-center justify-center min-h-screen px-4 pt-20 pb-20">
+            <div className="fixed inset-0 bg-gray-900/75 backdrop-blur-sm" onClick={() => setShowModal(false)}></div>
+            <div className="relative bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-center mb-6 sticky top-0 bg-white pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center">
+                    <Crown className="w-5 h-5 text-white" />
+                  </div>
+                  <h3 className="text-xl font-bold text-gray-900">
+                    {selectedPlano ? 'Editar Plano' : 'Novo Plano'}
+                  </h3>
                 </div>
-                <div className="flex justify-between mb-2">
-                  <span>Ciclo:</span>
-                  <span>{billingCycle === 'monthly' ? 'Mensal' : 'Anual (20% off)'}</span>
+                <button onClick={() => setShowModal(false)} className="p-2 hover:bg-gray-100 rounded-xl transition">
+                  <X className="w-5 h-5 text-gray-500" />
+                </button>
+              </div>
+
+              <div className="space-y-6">
+                {/* Informações Básicas */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Nome do Plano</label>
+                    <input
+                      type="text"
+                      value={formData.nome}
+                      onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      placeholder="Ex: Professional"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Descrição</label>
+                    <input
+                      type="text"
+                      value={formData.descricao}
+                      onChange={(e) => setFormData({ ...formData, descricao: e.target.value })}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      placeholder="Breve descrição do plano"
+                    />
+                  </div>
                 </div>
-                <div className="border-t pt-3 mt-2">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-lg">Total:</span>
-                    <span className="text-2xl font-bold text-green-600">
-                      R$ {getPrecoTotal()},00
-                    </span>
+
+                {/* Preços */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Preço Mensal (R$)</label>
+                    <input
+                      type="number"
+                      value={formData.preco_mensal === 0 ? '' : formData.preco_mensal}
+                      onChange={(e) => setFormData({ ...formData, preco_mensal: e.target.value === '' ? 0 : Number(e.target.value) })}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      placeholder="0 para grátis"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Preço Anual (R$)</label>
+                    <input
+                      type="number"
+                      value={formData.preco_anual === 0 ? '' : formData.preco_anual}
+                      onChange={(e) => setFormData({ ...formData, preco_anual: e.target.value === '' ? 0 : Number(e.target.value) })}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      placeholder="Com desconto anual"
+                    />
+                  </div>
+                </div>
+
+                {/* Limites */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-3">Limites do Plano</label>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">Unidades</label>
+                      <input
+                        type="number"
+                        value={formData.limites.unidades}
+                        onChange={(e) => setFormData({
+                          ...formData,
+                          limites: { ...formData.limites, unidades: e.target.value === '' ? 0 : Number(e.target.value) }
+                        })}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                        placeholder="-1 = Ilimitado"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">Usuários</label>
+                      <input
+                        type="number"
+                        value={formData.limites.usuarios}
+                        onChange={(e) => setFormData({
+                          ...formData,
+                          limites: { ...formData.limites, usuarios: e.target.value === '' ? 0 : Number(e.target.value) }
+                        })}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                        placeholder="-1 = Ilimitado"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">Processamento/mês</label>
+                      <input
+                        type="number"
+                        value={formData.limites.processamento_mensal}
+                        onChange={(e) => setFormData({
+                          ...formData,
+                          limites: { ...formData.limites, processamento_mensal: e.target.value === '' ? 0 : Number(e.target.value) }
+                        })}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                        placeholder="-1 = Ilimitado"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">Armazenamento (GB)</label>
+                      <input
+                        type="number"
+                        value={formData.limites.armazenamento_gb}
+                        onChange={(e) => setFormData({
+                          ...formData,
+                          limites: { ...formData.limites, armazenamento_gb: e.target.value === '' ? 0 : Number(e.target.value) }
+                        })}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">API Acessos/mês</label>
+                      <input
+                        type="number"
+                        value={formData.limites.api_acessos}
+                        onChange={(e) => setFormData({
+                          ...formData,
+                          limites: { ...formData.limites, api_acessos: e.target.value === '' ? 0 : Number(e.target.value) }
+                        })}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                        placeholder="-1 = Ilimitado"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">Tipo de Suporte</label>
+                      <select
+                        value={formData.suporte}
+                        onChange={(e) => setFormData({ ...formData, suporte: e.target.value })}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      >
+                        <option value="email">Email</option>
+                        <option value="prioritario">Prioritário</option>
+                        <option value="24h">24/7</option>
+                        <option value="dedicado">Dedicado</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Features */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Funcionalidades</label>
+                  <div className="flex gap-2 mb-3">
+                    <input
+                      type="text"
+                      value={novoFeature}
+                      onChange={(e) => setNovoFeature(e.target.value)}
+                      placeholder="Nova funcionalidade"
+                      className="flex-1 px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      onKeyPress={(e) => e.key === 'Enter' && adicionarFeature()}
+                    />
+                    <button
+                      onClick={adicionarFeature}
+                      className="px-4 py-2 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                    {formData.features.map((feature, index) => (
+                      <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
+                        <span className="text-sm text-gray-700 flex items-center gap-2">
+                          <Check className="w-4 h-4 text-green-500" />
+                          {feature}
+                        </span>
+                        <button
+                          onClick={() => removerFeature(index)}
+                          className="text-red-500 hover:text-red-700"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Configurações Adicionais */}
+                <div className="flex items-center gap-6">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.popular}
+                      onChange={(e) => setFormData({ ...formData, popular: e.target.checked })}
+                      className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
+                    />
+                    <span className="text-sm text-gray-700">Marcar como Popular</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.ativo}
+                      onChange={(e) => setFormData({ ...formData, ativo: e.target.checked })}
+                      className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+                    />
+                    <span className="text-sm text-gray-700">Plano Ativo</span>
+                  </label>
+                  <div>
+                    <label className="text-sm text-gray-700 mr-2">Ordem:</label>
+                    <input
+                      type="number"
+                      value={formData.ordem}
+                      onChange={(e) => setFormData({ ...formData, ordem: Number(e.target.value) })}
+                      className="w-20 px-2 py-1 border border-gray-200 rounded-lg text-center"
+                    />
                   </div>
                 </div>
               </div>
 
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Método de Pagamento
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    onClick={() => setPaymentMethod('credit')}
-                    className={`p-3 border rounded-lg text-center transition ${
-                      paymentMethod === 'credit'
-                        ? 'border-blue-500 bg-blue-50'
-                        : 'border-gray-300 hover:bg-gray-50'
-                    }`}
-                  >
-                    <CreditCard className={`w-5 h-5 mx-auto mb-1 ${
-                      paymentMethod === 'credit' ? 'text-blue-600' : 'text-gray-400'
-                    }`} />
-                    <span className="text-sm">Cartão de Crédito</span>
-                  </button>
-                  <button
-                    onClick={() => setPaymentMethod('boleto')}
-                    className={`p-3 border rounded-lg text-center transition ${
-                      paymentMethod === 'boleto'
-                        ? 'border-blue-500 bg-blue-50'
-                        : 'border-gray-300 hover:bg-gray-50'
-                    }`}
-                  >
-                    <FileText className={`w-5 h-5 mx-auto mb-1 ${
-                      paymentMethod === 'boleto' ? 'text-blue-600' : 'text-gray-400'
-                    }`} />
-                    <span className="text-sm">Boleto Bancário</span>
-                  </button>
-                </div>
-              </div>
-
-              {paymentMethod === 'credit' && (
-                <div className="space-y-3 mb-4">
-                  <input
-                    type="text"
-                    placeholder="Número do Cartão"
-                    className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                  <div className="grid grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      placeholder="Validade (MM/AA)"
-                      className="px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
-                    <input
-                      type="text"
-                      placeholder="CVV"
-                      className="px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {paymentMethod === 'boleto' && (
-                <div className="bg-blue-50 rounded-lg p-3 mb-4">
-                  <p className="text-sm text-blue-800">
-                    Após confirmar, você receberá o boleto por email para pagamento.
-                  </p>
-                </div>
-              )}
-
-              <div className="flex gap-3">
+              <div className="flex gap-3 mt-8 pt-4 border-t border-gray-100">
                 <button
-                  onClick={handleConfirmPayment}
-                  disabled={loading}
-                  className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                  onClick={handleSalvar}
+                  disabled={saving}
+                  className="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-2.5 rounded-xl hover:from-purple-700 hover:to-indigo-700 transition font-medium disabled:opacity-50 flex items-center justify-center gap-2"
                 >
-                  {loading ? <Loader className="animate-spin w-5 h-5 mx-auto" /> : 'Confirmar Pagamento'}
+                  {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  {selectedPlano ? 'Atualizar Plano' : 'Criar Plano'}
                 </button>
                 <button
-                  onClick={() => setShowPaymentModal(false)}
-                  className="flex-1 border py-2 rounded-lg hover:bg-gray-50"
+                  onClick={() => setShowModal(false)}
+                  className="flex-1 border border-gray-200 py-2.5 rounded-xl hover:bg-gray-50 transition font-medium"
                 >
                   Cancelar
                 </button>
