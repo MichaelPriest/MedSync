@@ -18,44 +18,72 @@ import {
 // COMPONENTE: StatusBadge
 // =============================================
 const StatusBadge = ({ status, valorGlosa, valorPago, valorInformado, possuiRecurso, quantidadeRecursos, statusRecurso }) => {
-  let finalStatus = status
+  // REGRA IMPORTANTE: PRIORIZAR O STATUS DO BANCO (status_conciliacao)
+  // Só recalcular se o status do banco for nulo/indefinido ou se for 'pendente' com valores inconsistentes
+  
+  let finalStatus = status // Começa com o status do banco
   let tooltip = ''
   let valorLiquido = (valorInformado || 0) - (valorGlosa || 0)
   
-  if ((valorGlosa && valorGlosa > 0) && (!valorPago || valorPago < valorLiquido)) {
-    finalStatus = 'com_glosa'
-    if (valorPago && valorPago > 0) {
-      tooltip = `⚠️ Glosa parcial - Pago: R$ ${valorPago.toLocaleString('pt-BR')} | Glosa: R$ ${valorGlosa.toLocaleString('pt-BR')}`
-    } else {
-      tooltip = `⚠️ Guia com glosa de R$ ${valorGlosa.toLocaleString('pt-BR')}`
+  // Se o status do banco já está definido e não é 'pendente', usa ele diretamente
+  // Isso garante que status alterados manualmente sejam respeitados
+  if (status && status !== 'pendente') {
+    // Usa o status do banco, mas adiciona tooltips informativos
+    finalStatus = status
+    
+    if (status === 'com_glosa') {
+      if (valorPago && valorPago > 0 && valorPago < valorLiquido) {
+        tooltip = `⚠️ Status definido manualmente como "Com Glosa" - Pago: R$ ${valorPago.toLocaleString('pt-BR')} | Glosa: R$ ${valorGlosa.toLocaleString('pt-BR')}`
+      } else if (valorPago && valorPago >= valorLiquido) {
+        tooltip = `⚠️ Status definido manualmente como "Com Glosa" - Apesar de estar totalmente pago (R$ ${valorPago.toLocaleString('pt-BR')})`
+      } else {
+        tooltip = `⚠️ Status definido manualmente como "Com Glosa" - Valor da glosa: R$ ${valorGlosa.toLocaleString('pt-BR')}`
+      }
+    }
+    else if (status === 'conciliada') {
+      tooltip = `✅ Status definido manualmente como "Conciliada" - Pago: R$ ${valorPago.toLocaleString('pt-BR')}`
+    }
+    else if (status === 'cancelada') {
+      tooltip = `✗ Status definido manualmente como "Cancelada"`
+    }
+    else if (status === 'em_recurso') {
+      tooltip = `⚖️ Status definido manualmente como "Em Recurso" - Aguardando decisão`
+    }
+    else if (status === 'pendente') {
+      tooltip = `⏳ Status definido manualmente como "Pendente"`
     }
   } 
-  else if (valorPago && valorPago >= valorLiquido && valorLiquido > 0) {
-    finalStatus = 'conciliada'
-    tooltip = `✅ Guia conciliada`
-  }
-  else if (possuiRecurso) {
-    finalStatus = 'em_recurso'
-    if (statusRecurso === 'deferido') {
-      finalStatus = 'conciliada'
-      tooltip = '✅ Recurso deferido'
-    } else if (statusRecurso === 'parcialmente_deferido') {
-      finalStatus = 'conciliada'
-      tooltip = '⚠️ Recurso deferido parcialmente'
-    } else if (statusRecurso === 'indeferido') {
+  else {
+    // Só recalcula automaticamente se o status do banco for 'pendente' ou nulo
+    // Isso é para compatibilidade com dados antigos que não tinham status definido
+    
+    if ((valorGlosa && valorGlosa > 0) && (!valorPago || valorPago < valorLiquido)) {
       finalStatus = 'com_glosa'
-      tooltip = '✗ Recurso indeferido'
-    } else {
-      tooltip = '⏳ Aguardando decisão do recurso'
+      if (valorPago && valorPago > 0) {
+        tooltip = `⚠️ Glosa parcial (automático) - Pago: R$ ${valorPago.toLocaleString('pt-BR')} | Glosa: R$ ${valorGlosa.toLocaleString('pt-BR')}`
+      } else {
+        tooltip = `⚠️ Guia com glosa (automático) - R$ ${valorGlosa.toLocaleString('pt-BR')}`
+      }
+    } 
+    else if (valorPago && valorPago >= valorLiquido && valorLiquido > 0) {
+      finalStatus = 'conciliada'
+      tooltip = `✅ Guia conciliada (automático) - Pago: R$ ${valorPago.toLocaleString('pt-BR')}`
     }
-  } 
-  else if (status === 'pendente') {
-    finalStatus = 'pendente'
-    tooltip = '⏳ Aguardando processamento'
-  } 
-  else if (status === 'cancelada') {
-    finalStatus = 'cancelada'
-    tooltip = '✗ Guia cancelada'
+    else if (possuiRecurso) {
+      finalStatus = 'em_recurso'
+      if (statusRecurso === 'deferido') {
+        finalStatus = 'conciliada'
+        tooltip = '✅ Recurso deferido - glosa cancelada'
+      } else if (statusRecurso === 'parcialmente_deferido') {
+        finalStatus = 'conciliada'
+        tooltip = '⚠️ Recurso deferido parcialmente - glosa reduzida'
+      } else if (statusRecurso === 'indeferido') {
+        finalStatus = 'com_glosa'
+        tooltip = '✗ Recurso indeferido - glosa mantida'
+      } else {
+        tooltip = '⏳ Aguardando decisão do recurso'
+      }
+    }
   }
   
   const styles = {
