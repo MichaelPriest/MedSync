@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTE: StatusBadge MELHORADO COM GLOSA PARCIAL
+// COMPONENTE: StatusBadge
 // =============================================
 const StatusBadge = ({ status, valorGlosa, valorPago, valorInformado, possuiRecurso, quantidadeRecursos, statusRecurso }) => {
   let finalStatus = status
@@ -157,16 +157,31 @@ const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading,
 }
 
 // =============================================
-// COMPONENTE: ModalVisualizarDetalhes (MANTIDO ORIGINAL)
+// COMPONENTE: ModalVisualizarDetalhes (CORRIGIDO)
 // =============================================
-const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatusChange }) => {
+const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatusChange, onRefresh }) => {
   const [editandoStatus, setEditandoStatus] = useState(false)
   const [novoStatus, setNovoStatus] = useState('')
   const [salvando, setSalvando] = useState(false)
+  const [mensagemErro, setMensagemErro] = useState('')
   
   useEffect(() => {
     if (guia) {
-      setNovoStatus(guia.status_conciliacao || 'pendente')
+      let statusInicial = guia.status_conciliacao || 'pendente'
+      
+      const valorInformado = Number(guia.valor_informado_guia) || 0
+      const valorGlosa = Number(guia.valor_glosa_guia) || 0
+      const valorPago = Number(guia.valor_pago_guia) || 0
+      const valorLiquido = valorInformado - valorGlosa
+      
+      if (valorGlosa > 0 && (valorPago === 0 || valorPago < valorLiquido)) {
+        statusInicial = 'com_glosa'
+      } else if (valorPago >= valorLiquido && valorLiquido > 0) {
+        statusInicial = 'conciliada'
+      }
+      
+      setNovoStatus(statusInicial)
+      setMensagemErro('')
     }
   }, [guia])
   
@@ -182,21 +197,36 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
   const saldoPendente = valorLiquido - valorPago
   
   const statusOptions = [
-    { value: 'pendente', label: 'Pendente', icon: <Clock className="w-4 h-4" />, color: 'text-yellow-600' },
-    { value: 'com_glosa', label: 'Com Glosa', icon: <AlertCircle className="w-4 h-4" />, color: 'text-red-600' },
-    { value: 'conciliada', label: 'Conciliada', icon: <CheckCircle className="w-4 h-4" />, color: 'text-green-600' },
-    { value: 'cancelada', label: 'Cancelada', icon: <XCircle className="w-4 h-4" />, color: 'text-gray-600' },
-    { value: 'em_recurso', label: 'Em Recurso', icon: <Scale className="w-4 h-4" />, color: 'text-blue-600' }
+    { value: 'pendente', label: 'Pendente', icon: <Clock className="w-4 h-4" />, color: 'text-yellow-600', bgColor: 'bg-yellow-50' },
+    { value: 'com_glosa', label: 'Com Glosa', icon: <AlertCircle className="w-4 h-4" />, color: 'text-red-600', bgColor: 'bg-red-50' },
+    { value: 'conciliada', label: 'Conciliada', icon: <CheckCircle className="w-4 h-4" />, color: 'text-green-600', bgColor: 'bg-green-50' },
+    { value: 'cancelada', label: 'Cancelada', icon: <XCircle className="w-4 h-4" />, color: 'text-gray-600', bgColor: 'bg-gray-50' },
+    { value: 'em_recurso', label: 'Em Recurso', icon: <Scale className="w-4 h-4" />, color: 'text-blue-600', bgColor: 'bg-blue-50' }
   ]
   
   const handleSalvarStatus = async () => {
     setSalvando(true)
+    setMensagemErro('')
+    
     try {
-      await onStatusChange(guia.id, novoStatus)
-      setEditandoStatus(false)
-      notify.success(`Status alterado para ${statusOptions.find(s => s.value === novoStatus)?.label}`)
+      const resultado = await onStatusChange(guia.id, novoStatus)
+      
+      if (resultado && resultado.success) {
+        setEditandoStatus(false)
+        notify.success(`Status alterado para ${statusOptions.find(s => s.value === novoStatus)?.label}`)
+        if (onRefresh) {
+          await onRefresh()
+        }
+        setTimeout(() => {
+          onClose()
+        }, 1000)
+      } else {
+        throw new Error(resultado?.error || 'Erro ao alterar status')
+      }
     } catch (error) {
-      notify.error('Erro ao alterar status')
+      console.error('Erro detalhado:', error)
+      setMensagemErro(error.message || 'Erro ao alterar status. Tente novamente.')
+      notify.error(error.message || 'Erro ao alterar status')
     } finally {
       setSalvando(false)
     }
@@ -205,7 +235,6 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-        {/* Cabeçalho */}
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50 sticky top-0">
           <div>
             <h3 className="font-bold text-gray-900 flex items-center gap-2">
@@ -222,7 +251,6 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
         </div>
         
         <div className="p-4 space-y-4">
-          {/* Status Section com edição manual */}
           <div className="bg-gray-50 p-4 rounded-lg">
             <div className="flex items-center justify-between mb-3">
               <h4 className="font-medium text-gray-700 flex items-center gap-2">
@@ -232,14 +260,17 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
               {!editandoStatus ? (
                 <button
                   onClick={() => setEditandoStatus(true)}
-                  className="text-sm text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                  className="text-sm text-blue-600 hover:text-blue-700 flex items-center gap-1 transition-all"
                 >
                   <Edit3 className="w-3 h-3" />
                   Alterar Status
                 </button>
               ) : (
                 <button
-                  onClick={() => setEditandoStatus(false)}
+                  onClick={() => {
+                    setEditandoStatus(false)
+                    setMensagemErro('')
+                  }}
                   className="text-sm text-gray-500 hover:text-gray-700"
                 >
                   Cancelar
@@ -258,9 +289,9 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                   quantidadeRecursos={temRecurso ? 1 : 0}
                   statusRecurso={guia.status_recurso}
                 />
-                {guia.status_conciliacao && (
+                {guia.updated_at && (
                   <span className="text-xs text-gray-400">
-                    Última atualização: {guia.updated_at ? new Date(guia.updated_at).toLocaleString() : 'N/A'}
+                    Última atualização: {new Date(guia.updated_at).toLocaleString()}
                   </span>
                 )}
               </div>
@@ -273,7 +304,7 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                       onClick={() => setNovoStatus(option.value)}
                       className={`p-2 rounded-lg border text-left flex items-center gap-2 transition-all ${
                         novoStatus === option.value
-                          ? 'border-blue-500 bg-blue-50'
+                          ? `${option.bgColor} border-blue-500 ring-2 ring-blue-200`
                           : 'border-gray-200 hover:bg-gray-50'
                       }`}
                     >
@@ -285,27 +316,37 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                     </button>
                   ))}
                 </div>
+                
+                {mensagemErro && (
+                  <div className="bg-red-50 border border-red-200 rounded-lg p-2 text-sm text-red-700">
+                    <AlertCircle className="w-4 h-4 inline mr-1" />
+                    {mensagemErro}
+                  </div>
+                )}
+                
                 <div className="flex justify-end gap-2 pt-2">
                   <button
-                    onClick={() => setEditandoStatus(false)}
-                    className="px-3 py-1 text-sm border rounded-lg hover:bg-gray-50"
+                    onClick={() => {
+                      setEditandoStatus(false)
+                      setMensagemErro('')
+                    }}
+                    className="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-50 transition-all"
                   >
                     Cancelar
                   </button>
                   <button
                     onClick={handleSalvarStatus}
                     disabled={salvando}
-                    className="px-3 py-1 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1"
+                    className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1 transition-all disabled:opacity-50"
                   >
                     {salvando ? <Loader className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                    Salvar
+                    {salvando ? 'Salvando...' : 'Salvar'}
                   </button>
                 </div>
               </div>
             )}
           </div>
           
-          {/* Informações da Guia */}
           <div className="grid grid-cols-2 gap-4">
             <div className="bg-gray-50 p-3 rounded-lg">
               <p className="text-xs text-gray-500 mb-1">Número da Guia (Prestador)</p>
@@ -333,7 +374,6 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
             </div>
           </div>
           
-          {/* Valores Financeiros */}
           <div className="bg-gradient-to-r from-gray-50 to-white p-4 rounded-lg">
             <h4 className="font-medium text-gray-700 mb-3 flex items-center gap-2">
               <DollarSign className="w-4 h-4 text-green-600" />
@@ -384,7 +424,6 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
             </div>
           </div>
           
-          {/* Informações do Recurso */}
           {temRecurso && recurso && (
             <div className="bg-purple-50 p-4 rounded-lg">
               <h4 className="font-medium text-purple-800 mb-3 flex items-center gap-2">
@@ -435,7 +474,6 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
             </div>
           )}
           
-          {/* Datas de Registro */}
           <div className="bg-gray-50 p-3 rounded-lg text-xs text-gray-500">
             <div className="flex justify-between">
               <span>Criado em:</span>
@@ -448,7 +486,6 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
           </div>
         </div>
         
-        {/* Footer */}
         <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 sticky bottom-0">
           <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm transition-all">
             Fechar
@@ -460,7 +497,7 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
 }
 
 // =============================================
-// COMPONENTE: ModalPagamento (COM RECURSO E PARCIAL)
+// COMPONENTE: ModalPagamento
 // =============================================
 const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [valorPago, setValorPago] = useState('')
@@ -1062,25 +1099,89 @@ export default function GuiasConciliacao() {
     }
   }
 
-  // Função para alterar status manualmente
+  // FUNÇÃO CORRIGIDA PARA ALTERAR STATUS MANUALMENTE
   const handleStatusChange = async (guiaId, novoStatus) => {
     try {
-      const { error } = await supabase
+      console.log('Alterando status da guia:', guiaId, 'para:', novoStatus)
+      
+      const { data: guiaAtual, error: fetchError } = await supabase
         .from('guias_tiss')
-        .update({
-          status_conciliacao: novoStatus,
-          updated_at: new Date()
-        })
+        .select('*')
+        .eq('id', guiaId)
+        .single()
+      
+      if (fetchError) {
+        console.error('Erro ao buscar guia:', fetchError)
+        return { success: false, error: fetchError.message }
+      }
+      
+      if (!guiaAtual) {
+        return { success: false, error: 'Guia não encontrada' }
+      }
+      
+      const updateData = {
+        status_conciliacao: novoStatus,
+        updated_at: new Date().toISOString()
+      }
+      
+      if (novoStatus === 'conciliada') {
+        const valorInformado = Number(guiaAtual.valor_informado_guia) || 0
+        const valorGlosa = Number(guiaAtual.valor_glosa_guia) || 0
+        const valorLiquido = valorInformado - valorGlosa
+        
+        if (updateData.valor_pago_guia === undefined || updateData.valor_pago_guia < valorLiquido) {
+          updateData.valor_pago_guia = valorLiquido
+          updateData.data_pagamento = new Date().toISOString().split('T')[0]
+        }
+      }
+      
+      if (novoStatus === 'com_glosa') {
+        const valorGlosa = Number(guiaAtual.valor_glosa_guia) || 0
+        if (valorGlosa === 0) {
+          return { success: false, error: 'Não é possível marcar como "Com Glosa" pois não há glosa registrada' }
+        }
+      }
+      
+      if (novoStatus === 'em_recurso') {
+        const { data: recursoExistente } = await supabase
+          .from('recursos')
+          .select('id')
+          .eq('metadata->>guia_id', guiaId)
+          .maybeSingle()
+        
+        if (!recursoExistente) {
+          return { success: false, error: 'Para marcar como "Em Recurso", primeiro registre um recurso' }
+        }
+        
+        updateData.status_recurso = 'pendente'
+      }
+      
+      console.log('Dados para atualização:', updateData)
+      
+      const { error: updateError } = await supabase
+        .from('guias_tiss')
+        .update(updateData)
         .eq('id', guiaId)
       
-      if (error) throw error
+      if (updateError) {
+        console.error('Erro ao atualizar:', updateError)
+        return { success: false, error: updateError.message }
+      }
       
+      await recalcularTotaisConciliacao()
       await carregarDados()
-      return true
+      
+      console.log('Status alterado com sucesso!')
+      return { success: true }
+      
     } catch (error) {
-      console.error('Erro ao alterar status:', error)
-      throw error
+      console.error('Erro inesperado:', error)
+      return { success: false, error: error.message }
     }
+  }
+
+  const handleRefreshDados = async () => {
+    await carregarDados()
   }
 
   const handleConciliarGuia = async (guiaId, valorPago, possuiRecurso, recursoInfo, isPartial, valorGlosaAtual, valorInformado) => {
@@ -1352,7 +1453,6 @@ export default function GuiasConciliacao() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Cabeçalho */}
       <div className="bg-white border-b px-4 py-3 sticky top-0 z-30">
         <div className="flex items-center gap-3 mb-2">
           <Link to={`/conciliacao/glosas/${id}`} className="p-1.5 hover:bg-gray-100 rounded-lg transition-all">
@@ -1401,7 +1501,6 @@ export default function GuiasConciliacao() {
       </div>
 
       <div className="p-4">
-        {/* Cards de estatísticas */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
           <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-lg p-4 text-white">
             <div className="flex items-center justify-between mb-2">
@@ -1444,7 +1543,6 @@ export default function GuiasConciliacao() {
           </div>
         </div>
 
-        {/* Filtros */}
         <div className="bg-white rounded-lg shadow-sm p-3 mb-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[250px]">
@@ -1475,7 +1573,6 @@ export default function GuiasConciliacao() {
           </div>
         </div>
 
-        {/* Tabela de Guias */}
         <div className="bg-white rounded-lg shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -1604,7 +1701,6 @@ export default function GuiasConciliacao() {
         </div>
       </div>
 
-      {/* Modals */}
       <ModalConfirmacao 
         isOpen={modalConfirmOpen} 
         onClose={() => setModalConfirmOpen(false)} 
@@ -1636,10 +1732,15 @@ export default function GuiasConciliacao() {
 
       <ModalVisualizarDetalhes 
         isOpen={modalDetalhesOpen} 
-        onClose={() => { setModalDetalhesOpen(false); setGuiaSelecionada(null) }} 
+        onClose={() => { 
+          setModalDetalhesOpen(false)
+          setGuiaSelecionada(null)
+          carregarDados()
+        }} 
         guia={guiaSelecionada} 
         recursosInfo={recursosInfo}
         onStatusChange={handleStatusChange}
+        onRefresh={handleRefreshDados}
       />
     </div>
   )
