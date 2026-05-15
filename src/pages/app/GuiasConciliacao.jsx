@@ -11,103 +11,67 @@ import {
   PieChart, CalendarDays, MessageSquare, Flag, Shield, AlertTriangle,
   Printer, Mail, Share2, Copy, FileSpreadsheet, FileJson, Upload,
   History, Bell, Star, Users, Target, Award, Zap, Brain,
-  Wallet, PiggyBank, Banknote, PercentCircle, Settings
+  Wallet, PiggyBank, Banknote, PercentCircle, Settings, Handshake
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTE: StatusBadge
+// COMPONENTE: StatusBadge - COM NOVO STATUS "CONCILIADA COM GLOSA"
 // =============================================
-const StatusBadge = ({ status, valorGlosa, valorPago, valorInformado, possuiRecurso, quantidadeRecursos, statusRecurso }) => {
-  // REGRA IMPORTANTE: PRIORIZAR O STATUS DO BANCO (status_conciliacao)
-  // Só recalcular se o status do banco for nulo/indefinido ou se for 'pendente' com valores inconsistentes
-  
-  let finalStatus = status // Começa com o status do banco
+const StatusBadge = ({ status, possuiRecurso, statusRecurso }) => {
+  // USA EXATAMENTE O STATUS DO BANCO DE DADOS
+  let finalStatus = status || 'pendente'
   let tooltip = ''
-  let valorLiquido = (valorInformado || 0) - (valorGlosa || 0)
   
-  // Se o status do banco já está definido e não é 'pendente', usa ele diretamente
-  // Isso garante que status alterados manualmente sejam respeitados
-  if (status && status !== 'pendente') {
-    // Usa o status do banco, mas adiciona tooltips informativos
-    finalStatus = status
-    
-    if (status === 'com_glosa') {
-      if (valorPago && valorPago > 0 && valorPago < valorLiquido) {
-        tooltip = `⚠️ Status definido manualmente como "Com Glosa" - Pago: R$ ${valorPago.toLocaleString('pt-BR')} | Glosa: R$ ${valorGlosa.toLocaleString('pt-BR')}`
-      } else if (valorPago && valorPago >= valorLiquido) {
-        tooltip = `⚠️ Status definido manualmente como "Com Glosa" - Apesar de estar totalmente pago (R$ ${valorPago.toLocaleString('pt-BR')})`
-      } else {
-        tooltip = `⚠️ Status definido manualmente como "Com Glosa" - Valor da glosa: R$ ${valorGlosa.toLocaleString('pt-BR')}`
-      }
-    }
-    else if (status === 'conciliada') {
-      tooltip = `✅ Status definido manualmente como "Conciliada" - Pago: R$ ${valorPago.toLocaleString('pt-BR')}`
-    }
-    else if (status === 'cancelada') {
-      tooltip = `✗ Status definido manualmente como "Cancelada"`
-    }
-    else if (status === 'em_recurso') {
-      tooltip = `⚖️ Status definido manualmente como "Em Recurso" - Aguardando decisão`
-    }
-    else if (status === 'pendente') {
-      tooltip = `⏳ Status definido manualmente como "Pendente"`
-    }
-  } 
-  else {
-    // Só recalcula automaticamente se o status do banco for 'pendente' ou nulo
-    // Isso é para compatibilidade com dados antigos que não tinham status definido
-    
-    if ((valorGlosa && valorGlosa > 0) && (!valorPago || valorPago < valorLiquido)) {
-      finalStatus = 'com_glosa'
-      if (valorPago && valorPago > 0) {
-        tooltip = `⚠️ Glosa parcial (automático) - Pago: R$ ${valorPago.toLocaleString('pt-BR')} | Glosa: R$ ${valorGlosa.toLocaleString('pt-BR')}`
-      } else {
-        tooltip = `⚠️ Guia com glosa (automático) - R$ ${valorGlosa.toLocaleString('pt-BR')}`
-      }
-    } 
-    else if (valorPago && valorPago >= valorLiquido && valorLiquido > 0) {
-      finalStatus = 'conciliada'
-      tooltip = `✅ Guia conciliada (automático) - Pago: R$ ${valorPago.toLocaleString('pt-BR')}`
-    }
-    else if (possuiRecurso) {
-      finalStatus = 'em_recurso'
-      if (statusRecurso === 'deferido') {
-        finalStatus = 'conciliada'
-        tooltip = '✅ Recurso deferido - glosa cancelada'
-      } else if (statusRecurso === 'parcialmente_deferido') {
-        finalStatus = 'conciliada'
-        tooltip = '⚠️ Recurso deferido parcialmente - glosa reduzida'
-      } else if (statusRecurso === 'indeferido') {
-        finalStatus = 'com_glosa'
-        tooltip = '✗ Recurso indeferido - glosa mantida'
-      } else {
-        tooltip = '⏳ Aguardando decisão do recurso'
-      }
-    }
+  // Adiciona tooltips baseados no status do banco
+  if (status === 'com_glosa') {
+    tooltip = '⚠️ Status: Com Glosa - Nenhum valor foi pago'
+  } else if (status === 'conciliada') {
+    tooltip = '✅ Status: Conciliada Total - Valor integral pago'
+  } else if (status === 'conciliada_parcial') {
+    tooltip = '🤝 Status: Conciliada com Glosa - Valor parcial pago com glosa'
+  } else if (status === 'pendente') {
+    tooltip = '⏳ Status: Pendente - Aguardando processamento'
+  } else if (status === 'cancelada') {
+    tooltip = '✗ Status: Cancelada'
+  } else if (status === 'em_recurso') {
+    tooltip = '⚖️ Status: Em Recurso - Aguardando decisão'
+  } else if (status === 'recursada') {
+    tooltip = '⚡ Status: Recursada - Recurso protocolado'
+  }
+  
+  // Se tem recurso pendente, ajusta o tooltip
+  if (possuiRecurso && statusRecurso === 'pendente' && status !== 'em_recurso') {
+    tooltip = '⚖️ Possui recurso protocolado aguardando decisão'
   }
   
   const styles = {
     pendente: 'bg-yellow-100 text-yellow-700 border-yellow-200',
     com_glosa: 'bg-red-100 text-red-700 border-red-200',
     conciliada: 'bg-green-100 text-green-700 border-green-200',
+    conciliada_parcial: 'bg-blue-100 text-blue-700 border-blue-200',
     cancelada: 'bg-gray-100 text-gray-700 border-gray-200',
-    em_recurso: 'bg-blue-100 text-blue-700 border-blue-200'
+    em_recurso: 'bg-purple-100 text-purple-700 border-purple-200',
+    recursada: 'bg-indigo-100 text-indigo-700 border-indigo-200'
   }
   
   const labels = {
     pendente: 'Pendente',
     com_glosa: 'Com Glosa',
-    conciliada: 'Conciliada',
+    conciliada: 'Conciliada Total',
+    conciliada_parcial: 'Conciliada c/ Glosa',
     cancelada: 'Cancelada',
-    em_recurso: 'Em Recurso'
+    em_recurso: 'Em Recurso',
+    recursada: 'Recursada'
   }
   
   const icons = {
     pendente: <Clock className="w-3 h-3" />,
     com_glosa: <AlertCircle className="w-3 h-3" />,
     conciliada: <CheckCircle className="w-3 h-3" />,
+    conciliada_parcial: <Handshake className="w-3 h-3" />,
     cancelada: <XCircle className="w-3 h-3" />,
-    em_recurso: <Scale className="w-3 h-3" />
+    em_recurso: <Scale className="w-3 h-3" />,
+    recursada: <Flag className="w-3 h-3" />
   }
   
   return (
@@ -115,7 +79,7 @@ const StatusBadge = ({ status, valorGlosa, valorPago, valorInformado, possuiRecu
       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${styles[finalStatus] || 'bg-gray-100 text-gray-700 border-gray-200'}`}
       title={tooltip}
     >
-      {icons[finalStatus]}
+      {icons[finalStatus] || icons.pendente}
       {labels[finalStatus] || finalStatus}
     </span>
   )
@@ -176,7 +140,7 @@ const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading 
 }
 
 // =============================================
-// COMPONENTE: ModalVisualizarDetalhes (CORRIGIDO - VERSÃO FINAL)
+// COMPONENTE: ModalVisualizarDetalhes
 // =============================================
 const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatusChange, onRefresh }) => {
   const [editandoStatus, setEditandoStatus] = useState(false)
@@ -187,21 +151,8 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
   
   useEffect(() => {
     if (guia) {
-      const valorInformado = Number(guia.valor_informado_guia) || 0
-      const valorGlosa = Number(guia.valor_glosa_guia) || 0
-      const valorPago = Number(guia.valor_pago_guia) || 0
-      const valorLiquido = valorInformado - valorGlosa
-      
-      let statusCalculado = guia.status_conciliacao || 'pendente'
-      
-      if (valorGlosa > 0 && (valorPago === 0 || valorPago < valorLiquido)) {
-        statusCalculado = 'com_glosa'
-      } else if (valorPago >= valorLiquido && valorLiquido > 0) {
-        statusCalculado = 'conciliada'
-      }
-      
-      setStatusAtual(statusCalculado)
-      setNovoStatus(statusCalculado)
+      setStatusAtual(guia.status_conciliacao || 'pendente')
+      setNovoStatus(guia.status_conciliacao || 'pendente')
       setMensagemErro('')
     }
   }, [guia])
@@ -217,12 +168,16 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
   const valorLiquido = valorInformado - valorGlosa
   const saldoPendente = valorLiquido - valorPago
   
+  // Determina se é conciliação parcial com glosa
+  const isConciliadaParcial = valorPago > 0 && valorGlosa > 0 && valorPago < valorInformado
+  
   const statusOptions = [
     { value: 'pendente', label: 'Pendente', icon: <Clock className="w-4 h-4" />, color: 'text-yellow-600', bgColor: 'bg-yellow-50' },
-    { value: 'com_glosa', label: 'Com Glosa', icon: <AlertCircle className="w-4 h-4" />, color: 'text-red-600', bgColor: 'bg-red-50' },
-    { value: 'conciliada', label: 'Conciliada', icon: <CheckCircle className="w-4 h-4" />, color: 'text-green-600', bgColor: 'bg-green-50' },
+    { value: 'com_glosa', label: 'Com Glosa (0% pago)', icon: <AlertCircle className="w-4 h-4" />, color: 'text-red-600', bgColor: 'bg-red-50' },
+    { value: 'conciliada_parcial', label: 'Conciliada com Glosa (parcial)', icon: <Handshake className="w-4 h-4" />, color: 'text-blue-600', bgColor: 'bg-blue-50' },
+    { value: 'conciliada', label: 'Conciliada Total (100% pago)', icon: <CheckCircle className="w-4 h-4" />, color: 'text-green-600', bgColor: 'bg-green-50' },
     { value: 'cancelada', label: 'Cancelada', icon: <XCircle className="w-4 h-4" />, color: 'text-gray-600', bgColor: 'bg-gray-50' },
-    { value: 'em_recurso', label: 'Em Recurso', icon: <Scale className="w-4 h-4" />, color: 'text-blue-600', bgColor: 'bg-blue-50' }
+    { value: 'em_recurso', label: 'Em Recurso', icon: <Scale className="w-4 h-4" />, color: 'text-purple-600', bgColor: 'bg-purple-50' }
   ]
   
   const handleSalvarStatus = async () => {
@@ -230,20 +185,18 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
     setMensagemErro('')
     
     try {
-      // Chamar a função de atualização
       const resultado = await onStatusChange(guia.id, novoStatus)
       
       if (resultado && resultado.success) {
         setEditandoStatus(false)
         setStatusAtual(novoStatus)
-        notify.success(`Status alterado para ${statusOptions.find(s => s.value === novoStatus)?.label}`)
+        const statusLabel = statusOptions.find(s => s.value === novoStatus)?.label
+        notify.success(`Status alterado para ${statusLabel}`)
         
-        // Recarregar dados
         if (onRefresh) {
           await onRefresh()
         }
         
-        // Fechar modal após 1 segundo
         setTimeout(() => {
           onClose()
         }, 1000)
@@ -311,11 +264,7 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
               <div className="flex items-center justify-between">
                 <StatusBadge 
                   status={statusAtual}
-                  valorGlosa={valorGlosa}
-                  valorPago={valorPago}
-                  valorInformado={valorInformado}
                   possuiRecurso={temRecurso}
-                  quantidadeRecursos={temRecurso ? 1 : 0}
                   statusRecurso={guia.status_recurso}
                 />
                 {guia.updated_at && (
@@ -345,6 +294,14 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                     </button>
                   ))}
                 </div>
+                
+                {isConciliadaParcial && (
+                  <div className="bg-blue-50 p-2 rounded-lg text-xs text-blue-700">
+                    <Info className="w-3 h-3 inline mr-1" />
+                    💡 Esta guia tem pagamento parcial (R$ {valorPago.toLocaleString('pt-BR')}) e glosa (R$ {valorGlosa.toLocaleString('pt-BR')}). 
+                    Recomendado status: "Conciliada com Glosa"
+                  </div>
+                )}
                 
                 {mensagemErro && (
                   <div className="bg-red-50 border border-red-200 rounded-lg p-2 text-sm text-red-700">
@@ -395,14 +352,6 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
               <p className="text-xs text-gray-500 mb-1">Número da Carteira</p>
               <p className="font-mono font-medium">{guia.numero_carteira || '-'}</p>
             </div>
-            <div className="bg-gray-50 p-3 rounded-lg">
-              <p className="text-xs text-gray-500 mb-1">Data de Início</p>
-              <p className="font-medium">{guia.data_inicio_fat ? new Date(guia.data_inicio_fat).toLocaleDateString('pt-BR') : '-'}</p>
-            </div>
-            <div className="bg-gray-50 p-3 rounded-lg">
-              <p className="text-xs text-gray-500 mb-1">Data de Fim</p>
-              <p className="font-medium">{guia.data_fim_fat ? new Date(guia.data_fim_fat).toLocaleDateString('pt-BR') : '-'}</p>
-            </div>
           </div>
           
           {/* Valores Financeiros */}
@@ -416,30 +365,51 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                 <span className="text-gray-600">Valor Informado:</span>
                 <span className="font-bold text-lg text-blue-600">R$ {valorInformado.toLocaleString('pt-BR')}</span>
               </div>
-              {guia.valor_glosa_original > 0 && guia.valor_glosa_original !== valorGlosa && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Glosa Original:</span>
-                  <span className="text-gray-500 line-through">R$ {guia.valor_glosa_original.toLocaleString('pt-BR')}</span>
+              
+              {valorGlosa > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Valor Glosa:</span>
+                  <span className="font-medium text-red-600">- R$ {valorGlosa.toLocaleString('pt-BR')}</span>
                 </div>
               )}
+              
               <div className="flex justify-between">
-                <span className="text-gray-600">Valor Glosa:</span>
-                <span className="font-medium text-red-600">- R$ {valorGlosa.toLocaleString('pt-BR')}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Valor Líquido:</span>
+                <span className="text-gray-600">Valor Líquido Esperado:</span>
                 <span className="font-bold text-blue-600">R$ {valorLiquido.toLocaleString('pt-BR')}</span>
               </div>
+              
               <div className="flex justify-between">
                 <span className="text-gray-600">Valor Pago:</span>
                 <span className="font-bold text-green-600">R$ {valorPago.toLocaleString('pt-BR')}</span>
               </div>
+              
               {saldoPendente > 0 && (
                 <div className="flex justify-between bg-orange-50 p-2 rounded">
                   <span className="text-orange-700">Saldo Pendente:</span>
                   <span className="font-bold text-orange-700">R$ {saldoPendente.toLocaleString('pt-BR')}</span>
                 </div>
               )}
+              
+              {/* Resumo da situação */}
+              <div className="mt-3 pt-3 border-t border-dashed">
+                <h5 className="text-sm font-medium text-gray-700 mb-2">📊 Resumo da Situação:</h5>
+                {valorPago === 0 && valorGlosa > 0 && (
+                  <p className="text-sm text-red-600">❌ Nada foi pago. Há uma glosa de R$ {valorGlosa.toLocaleString('pt-BR')}</p>
+                )}
+                {valorPago > 0 && valorGlosa === 0 && valorPago < valorInformado && (
+                  <p className="text-sm text-yellow-600">⚠️ Pagamento parcial de R$ {valorPago.toLocaleString('pt-BR')}. Faltam R$ {(valorInformado - valorPago).toLocaleString('pt-BR')}</p>
+                )}
+                {valorPago > 0 && valorGlosa > 0 && valorPago < valorInformado && (
+                  <p className="text-sm text-blue-600">🤝 Conciliação parcial com glosa. Pago: R$ {valorPago.toLocaleString('pt-BR')} | Glosa: R$ {valorGlosa.toLocaleString('pt-BR')}</p>
+                )}
+                {valorPago >= valorInformado && (
+                  <p className="text-sm text-green-600">✅ Totalmente conciliado! Valor integral pago.</p>
+                )}
+                {valorPago >= valorLiquido && valorLiquido > 0 && valorGlosa > 0 && (
+                  <p className="text-sm text-green-600">✅ Conciliação total realizada! O valor líquido foi pago integralmente.</p>
+                )}
+              </div>
+              
               {valorPago > 0 && valorLiquido > 0 && (
                 <div className="mt-2">
                   <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
@@ -449,7 +419,7 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                     ></div>
                   </div>
                   <p className="text-xs text-gray-500 mt-1 text-center">
-                    {((valorPago / valorLiquido) * 100).toFixed(1)}% pago
+                    {((valorPago / valorLiquido) * 100).toFixed(1)}% do valor líquido pago
                   </p>
                 </div>
               )}
@@ -487,37 +457,9 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                     <span className="font-medium">+ R$ {Number(recurso.valor_deferido).toLocaleString('pt-BR')}</span>
                   </div>
                 )}
-                <div className="flex justify-between">
-                  <span className="text-purple-700">Data Protocolo:</span>
-                  <span>{recurso.data_protocolo ? new Date(recurso.data_protocolo).toLocaleDateString('pt-BR') : '-'}</span>
-                </div>
-                {recurso.numero_protocolo && (
-                  <div className="flex justify-between">
-                    <span className="text-purple-700">Nº Protocolo:</span>
-                    <span className="font-mono">{recurso.numero_protocolo}</span>
-                  </div>
-                )}
-                {recurso.motivo && (
-                  <div className="mt-2 pt-2 border-t border-purple-200">
-                    <p className="text-purple-700 mb-1">Motivo:</p>
-                    <p className="text-sm text-gray-700">{recurso.motivo}</p>
-                  </div>
-                )}
               </div>
             </div>
           )}
-          
-          {/* Datas de Registro */}
-          <div className="bg-gray-50 p-3 rounded-lg text-xs text-gray-500">
-            <div className="flex justify-between">
-              <span>Criado em:</span>
-              <span>{guia.created_at ? new Date(guia.created_at).toLocaleString() : '-'}</span>
-            </div>
-            <div className="flex justify-between mt-1">
-              <span>Atualizado em:</span>
-              <span>{guia.updated_at ? new Date(guia.updated_at).toLocaleString() : '-'}</span>
-            </div>
-          </div>
         </div>
         
         <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 sticky bottom-0">
@@ -669,6 +611,14 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               autoFocus
             />
           </div>
+          
+          {valorGlosa > 0 && (
+            <div className="bg-yellow-50 p-3 rounded-lg">
+              <p className="text-xs text-yellow-700">
+                ⚠️ Esta guia possui glosa. O valor a pagar é o valor líquido (informado - glosa).
+              </p>
+            </div>
+          )}
         </div>
         
         <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
@@ -784,7 +734,6 @@ const ModalRecursoGlosa = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               value={valorRecurso}
               onChange={(e) => setValorRecurso(e.target.value)}
               className="w-full px-3 py-2 border rounded-lg"
-              placeholder="Valor da glosa a ser contestada"
             />
           </div>
           
@@ -805,7 +754,6 @@ const ModalRecursoGlosa = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               value={numeroProtocolo}
               onChange={(e) => setNumeroProtocolo(e.target.value)}
               className="w-full px-3 py-2 border rounded-lg"
-              placeholder="Número do protocolo"
             />
           </div>
           
@@ -816,7 +764,6 @@ const ModalRecursoGlosa = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               onChange={(e) => setMotivoRecurso(e.target.value)}
               rows={3}
               className="w-full px-3 py-2 border rounded-lg"
-              placeholder="Descreva o motivo do recurso..."
             />
           </div>
         </div>
@@ -855,7 +802,10 @@ export default function GuiasConciliacao() {
   const [guiaSelecionada, setGuiaSelecionada] = useState(null)
   const [confirmAction, setConfirmAction] = useState(null)
   const [recursosInfo, setRecursosInfo] = useState({})
-  const [stats, setStats] = useState({ total: 0, comGlosa: 0, conciliadas: 0, pendentes: 0, pagas: 0, emRecurso: 0, totalRecursos: 0 })
+  const [stats, setStats] = useState({ 
+    total: 0, comGlosa: 0, conciliadas: 0, conciliadasParciais: 0,
+    pendentes: 0, pagas: 0, emRecurso: 0, totalRecursos: 0 
+  })
 
   useEffect(() => {
     carregarDados()
@@ -915,33 +865,17 @@ export default function GuiasConciliacao() {
       const recursosMap = await carregarRecursosInfo(guiasList)
 
       const total = guiasList.length
-      const comGlosa = guiasList.filter(g => {
-        const valorGlosa = Number(g.valor_glosa_guia) || 0
-        const valorInformado = Number(g.valor_informado_guia) || 0
-        const valorPago = Number(g.valor_pago_guia) || 0
-        const valorLiquido = valorInformado - valorGlosa
-        return valorGlosa > 0 && (valorPago === 0 || valorPago < valorLiquido)
-      }).length
       
-      const conciliadas = guiasList.filter(g => {
-        const valorInformado = Number(g.valor_informado_guia) || 0
-        const valorGlosa = Number(g.valor_glosa_guia) || 0
-        const valorPago = Number(g.valor_pago_guia) || 0
-        const valorLiquido = valorInformado - valorGlosa
-        return valorPago >= valorLiquido && valorLiquido > 0
-      }).length
-      
-      const pendentes = guiasList.filter(g => {
-        const valorGlosa = Number(g.valor_glosa_guia) || 0
-        const valorPago = Number(g.valor_pago_guia) || 0
-        return valorGlosa === 0 && valorPago === 0
-      }).length
-      
+      // Estatísticas baseadas no status do banco
+      const comGlosa = guiasList.filter(g => g.status_conciliacao === 'com_glosa').length
+      const conciliadas = guiasList.filter(g => g.status_conciliacao === 'conciliada').length
+      const conciliadasParciais = guiasList.filter(g => g.status_conciliacao === 'conciliada_parcial').length
+      const pendentes = guiasList.filter(g => g.status_conciliacao === 'pendente').length
       const pagas = guiasList.filter(g => (g.valor_pago_guia || 0) > 0).length
-      const emRecurso = guiasList.filter(g => recursosMap[g.id] && g.status_recurso === 'pendente').length
+      const emRecurso = guiasList.filter(g => g.status_conciliacao === 'em_recurso' || recursosMap[g.id]).length
       const totalRecursos = Object.keys(recursosMap).length
 
-      setStats({ total, comGlosa, conciliadas, pendentes, pagas, emRecurso, totalRecursos })
+      setStats({ total, comGlosa, conciliadas, conciliadasParciais, pendentes, pagas, emRecurso, totalRecursos })
     } catch (error) {
       console.error('Erro ao carregar:', error)
       notify.error('Erro ao carregar dados')
@@ -962,34 +896,9 @@ export default function GuiasConciliacao() {
       )
     }
 
+    // Filtro baseado no status do banco
     if (statusFilter !== 'todas') {
-      if (statusFilter === 'com_glosa') {
-        filtered = filtered.filter(g => {
-          const valorGlosa = Number(g.valor_glosa_guia) || 0
-          const valorInformado = Number(g.valor_informado_guia) || 0
-          const valorPago = Number(g.valor_pago_guia) || 0
-          const valorLiquido = valorInformado - valorGlosa
-          return valorGlosa > 0 && (valorPago === 0 || valorPago < valorLiquido)
-        })
-      } else if (statusFilter === 'em_recurso') {
-        filtered = filtered.filter(g => recursosInfo[g.id] && g.status_recurso === 'pendente')
-      } else if (statusFilter === 'conciliada') {
-        filtered = filtered.filter(g => {
-          const valorInformado = Number(g.valor_informado_guia) || 0
-          const valorGlosa = Number(g.valor_glosa_guia) || 0
-          const valorPago = Number(g.valor_pago_guia) || 0
-          const valorLiquido = valorInformado - valorGlosa
-          return valorPago >= valorLiquido && valorLiquido > 0
-        })
-      } else if (statusFilter === 'paga') {
-        filtered = filtered.filter(g => (g.valor_pago_guia || 0) > 0)
-      } else if (statusFilter === 'pendente') {
-        filtered = filtered.filter(g => {
-          const valorGlosa = Number(g.valor_glosa_guia) || 0
-          const valorPago = Number(g.valor_pago_guia) || 0
-          return valorGlosa === 0 && valorPago === 0 && !recursosInfo[g.id]
-        })
-      }
+      filtered = filtered.filter(g => g.status_conciliacao === statusFilter)
     }
 
     setFilteredGuias(filtered)
@@ -1047,12 +956,28 @@ export default function GuiasConciliacao() {
     }
   }
 
-  // FUNÇÃO CORRIGIDA - AGORA FUNCIONA!
+  // Função para determinar o status correto baseado nos valores
+  const determinarStatus = (valorInformado, valorPago, valorGlosa) => {
+    if (valorPago === 0 && valorGlosa > 0) {
+      return 'com_glosa' // Nada pago, tem glosa
+    } else if (valorPago >= valorInformado) {
+      return 'conciliada' // Pagou tudo (ou mais)
+    } else if (valorPago > 0 && valorGlosa > 0 && valorPago < valorInformado) {
+      return 'conciliada_parcial' // Pagou parte, tem glosa
+    } else if (valorPago > 0 && valorPago < valorInformado && valorGlosa === 0) {
+      return 'pendente' // Pagou parte, sem glosa - ainda pendente
+    } else if (valorGlosa > 0 && valorPago === 0) {
+      return 'com_glosa' // Tem glosa e nada pago
+    } else {
+      return 'pendente' // Padrão
+    }
+  }
+
+  // Função para alterar status manualmente
   const handleStatusChange = async (guiaId, novoStatus) => {
-    console.log('🔧 Iniciando alteração de status:', { guiaId, novoStatus })
+    console.log('Alterando status da guia:', guiaId, 'para:', novoStatus)
     
     try {
-      // 1. Buscar a guia atual
       const { data: guiaAtual, error: fetchError } = await supabase
         .from('guias_tiss')
         .select('*')
@@ -1060,33 +985,20 @@ export default function GuiasConciliacao() {
         .single()
       
       if (fetchError) {
-        console.error('❌ Erro ao buscar guia:', fetchError)
+        console.error('Erro ao buscar guia:', fetchError)
         return { success: false, error: fetchError.message }
       }
       
       if (!guiaAtual) {
-        console.error('❌ Guia não encontrada')
         return { success: false, error: 'Guia não encontrada' }
       }
       
-      console.log('📋 Guia encontrada:', guiaAtual.id, 'Status atual:', guiaAtual.status_conciliacao)
-      
-      // 2. Preparar dados para atualização
       const updateData = {
         status_conciliacao: novoStatus,
         updated_at: new Date().toISOString()
       }
       
-      // 3. Validações específicas
-      if (novoStatus === 'com_glosa') {
-        const valorGlosa = Number(guiaAtual.valor_glosa_guia) || 0
-        if (valorGlosa === 0) {
-          const errorMsg = 'Não é possível marcar como "Com Glosa" pois não há glosa registrada'
-          console.error('❌', errorMsg)
-          return { success: false, error: errorMsg }
-        }
-      }
-      
+      // Se for conciliada total, garantir que o valor pago está correto
       if (novoStatus === 'conciliada') {
         const valorInformado = Number(guiaAtual.valor_informado_guia) || 0
         const valorGlosa = Number(guiaAtual.valor_glosa_guia) || 0
@@ -1098,47 +1010,54 @@ export default function GuiasConciliacao() {
         }
       }
       
-      if (novoStatus === 'em_recurso') {
-        const { data: recursoExistente } = await supabase
-          .from('recursos')
-          .select('id')
-          .eq('metadata->>guia_id', guiaId)
-          .maybeSingle()
+      // Se for conciliada parcial com glosa
+      if (novoStatus === 'conciliada_parcial') {
+        const valorInformado = Number(guiaAtual.valor_informado_guia) || 0
+        const valorGlosa = Number(guiaAtual.valor_glosa_guia) || 0
         
-        if (!recursoExistente) {
-          const errorMsg = 'Para marcar como "Em Recurso", primeiro registre um recurso'
-          console.error('❌', errorMsg)
-          return { success: false, error: errorMsg }
+        // Se não tem glosa, não pode ser conciliada_parcial
+        if (valorGlosa === 0) {
+          return { success: false, error: 'Para "Conciliada com Glosa" é necessário ter uma glosa registrada' }
         }
         
-        updateData.status_recurso = 'pendente'
+        // Se já tem valor pago, mantém; senão, sugere um valor
+        if (!guiaAtual.valor_pago_guia || guiaAtual.valor_pago_guia === 0) {
+          const valorSugerido = valorInformado - valorGlosa
+          updateData.valor_pago_guia = valorSugerido
+          updateData.data_pagamento = new Date().toISOString().split('T')[0]
+        }
       }
       
-      console.log('📝 Dados para atualização:', updateData)
+      // Se for com glosa, garantir que não tem pagamento
+      if (novoStatus === 'com_glosa') {
+        const valorGlosa = Number(guiaAtual.valor_glosa_guia) || 0
+        if (valorGlosa === 0) {
+          return { success: false, error: 'Não é possível marcar como "Com Glosa" pois não há glosa registrada' }
+        }
+        updateData.valor_pago_guia = 0
+        updateData.data_pagamento = null
+      }
       
-      // 4. Executar a atualização
+      console.log('Atualizando com dados:', updateData)
+      
       const { error: updateError } = await supabase
         .from('guias_tiss')
         .update(updateData)
         .eq('id', guiaId)
       
       if (updateError) {
-        console.error('❌ Erro ao atualizar:', updateError)
+        console.error('Erro ao atualizar:', updateError)
         return { success: false, error: updateError.message }
       }
       
-      console.log('✅ Status atualizado com sucesso!')
-      
-      // 5. Recalcular totais da conciliação
       await recalcularTotaisConciliacao()
-      
-      // 6. Recarregar os dados
       await carregarDados()
       
+      console.log('Status alterado com sucesso!')
       return { success: true }
       
     } catch (error) {
-      console.error('❌ Erro inesperado:', error)
+      console.error('Erro inesperado:', error)
       return { success: false, error: error.message }
     }
   }
@@ -1157,74 +1076,59 @@ export default function GuiasConciliacao() {
       const valorGlosaNum = Number(valorGlosaAtual) || Number(guia.valor_glosa_guia) || 0
       const valorLiquido = valorInformadoNum - valorGlosaNum
       
-      let updateData = {
-        updated_at: new Date(),
-        valor_pago_guia: valorPago
+      // Determinar o status baseado nos valores
+      let novoStatus = determinarStatus(valorInformadoNum, valorPago, valorGlosaNum)
+      
+      // Se tem recurso e está decidido, ajusta
+      if (possuiRecurso && recursoInfo && recursoInfo.status !== 'aberto') {
+        if (recursoInfo.status === 'deferido') {
+          novoStatus = 'conciliada'
+          valorPago = valorInformadoNum
+        } else if (recursoInfo.status === 'parcialmente_deferido') {
+          const novoValorGlosa = Math.max(0, valorGlosaNum - (recursoInfo.valor_deferido || 0))
+          if (novoValorGlosa === 0) {
+            novoStatus = 'conciliada'
+          } else if (valorPago > 0 && valorPago < valorInformadoNum) {
+            novoStatus = 'conciliada_parcial'
+          } else {
+            novoStatus = 'com_glosa'
+          }
+        } else if (recursoInfo.status === 'indeferido') {
+          novoStatus = 'com_glosa'
+          valorPago = 0
+        }
       }
       
+      const updateData = {
+        updated_at: new Date(),
+        valor_pago_guia: valorPago,
+        status_conciliacao: novoStatus,
+        data_pagamento: valorPago > 0 ? new Date().toISOString().split('T')[0] : null
+      }
+      
+      // Salvar glosa original se necessário
+      if (valorGlosaNum > 0 && !guia.valor_glosa_original) {
+        updateData.valor_glosa_original = valorGlosaNum
+      }
+      
+      // Se tem recurso e foi decidido
       if (possuiRecurso && recursoInfo && recursoInfo.status !== 'aberto') {
-        const recursoDeferido = recursoInfo.status === 'deferido'
-        const recursoParcial = recursoInfo.status === 'parcialmente_deferido'
-        const recursoIndeferido = recursoInfo.status === 'indeferido'
-        const valorDeferido = Number(recursoInfo.valor_deferido) || 0
-        
-        if (!guia.valor_glosa_original || guia.valor_glosa_original === 0) {
-          updateData.valor_glosa_original = valorGlosaNum
-        }
-        
-        if (recursoDeferido) {
+        if (recursoInfo.status === 'deferido') {
           updateData.valor_glosa_guia = 0
-          updateData.valor_pago_guia = valorInformadoNum
-          updateData.status_conciliacao = 'conciliada'
           updateData.valor_recurso_deferido = valorInformadoNum
           updateData.status_recurso = 'deferido'
           updateData.data_decisao_recurso = new Date().toISOString().split('T')[0]
-          notify.success(`✅ Recurso deferido! Glosa zerada.`)
-        } 
-        else if (recursoParcial && valorDeferido > 0) {
-          const novoValorGlosa = Math.max(0, valorGlosaNum - valorDeferido)
-          const novoValorLiquido = valorInformadoNum - novoValorGlosa
+        } else if (recursoInfo.status === 'parcialmente_deferido') {
+          const novoValorGlosa = Math.max(0, valorGlosaNum - (recursoInfo.valor_deferido || 0))
           updateData.valor_glosa_guia = novoValorGlosa
-          updateData.valor_pago_guia = Math.min(valorPago, novoValorLiquido)
-          updateData.status_conciliacao = updateData.valor_pago_guia >= novoValorLiquido ? 'conciliada' : 'com_glosa'
-          updateData.valor_recurso_deferido = valorDeferido
+          updateData.valor_recurso_deferido = recursoInfo.valor_deferido
           updateData.status_recurso = 'parcialmente_deferido'
           updateData.data_decisao_recurso = new Date().toISOString().split('T')[0]
-          notify.success(`⚠️ Recurso deferido parcialmente!`)
-        }
-        else if (recursoIndeferido) {
+        } else if (recursoInfo.status === 'indeferido') {
           updateData.valor_glosa_guia = guia.valor_glosa_original || valorGlosaNum
-          updateData.valor_pago_guia = valorPago
-          updateData.status_conciliacao = valorPago >= (valorInformadoNum - updateData.valor_glosa_guia) ? 'conciliada' : 'com_glosa'
           updateData.valor_recurso_deferido = 0
           updateData.status_recurso = 'indeferido'
           updateData.data_decisao_recurso = new Date().toISOString().split('T')[0]
-          notify.warning('✗ Recurso indeferido! Glosa mantida.')
-        }
-      } 
-      else if (valorPago > 0) {
-        updateData.valor_glosa_guia = valorGlosaNum
-        
-        const pagamentoTotal = valorPago >= valorLiquido
-        
-        if (valorGlosaNum > 0 && !pagamentoTotal) {
-          updateData.status_conciliacao = 'com_glosa'
-          notify.warning(`⚠️ Glosa parcial - Pago: R$ ${valorPago.toLocaleString('pt-BR')}`)
-        } else if (pagamentoTotal) {
-          updateData.status_conciliacao = 'conciliada'
-          notify.success(`✅ Guia conciliada com sucesso!`)
-        } else if (valorGlosaNum === 0) {
-          updateData.status_conciliacao = valorPago >= valorInformadoNum ? 'conciliada' : 'pendente'
-          notify.success(`💰 Pagamento registrado!`)
-        } else {
-          updateData.status_conciliacao = 'com_glosa'
-          notify.info(`💳 Pagamento parcial registrado!`)
-        }
-        
-        updateData.data_pagamento = valorPago > 0 ? new Date().toISOString().split('T')[0] : null
-        
-        if (valorGlosaNum > 0 && !guia.valor_glosa_original) {
-          updateData.valor_glosa_original = valorGlosaNum
         }
       }
       
@@ -1235,11 +1139,38 @@ export default function GuiasConciliacao() {
       
       if (error) throw error
       
+      // Se o recurso estava em aberto e foi pago, atualizar o recurso
+      if (possuiRecurso && recursoInfo && recursoInfo.status === 'aberto' && valorPago > 0) {
+        const valorSolicitado = Number(recursoInfo.valor_solicitado) || 0
+        const novoStatusRecurso = valorPago >= valorSolicitado ? 'deferido' : 'parcialmente_deferido'
+        
+        await supabase
+          .from('recursos')
+          .update({
+            valor_deferido: valorPago,
+            status: novoStatusRecurso,
+            data_resposta: new Date().toISOString().split('T')[0],
+            updated_at: new Date()
+          })
+          .eq('id', recursoInfo.id)
+      }
+      
       await recalcularTotaisConciliacao()
       await carregarDados()
       
       setModalPagamentoOpen(false)
       setGuiaSelecionada(null)
+      
+      // Mensagem de feedback
+      if (novoStatus === 'conciliada') {
+        notify.success(`✅ Guia conciliada com sucesso!`)
+      } else if (novoStatus === 'conciliada_parcial') {
+        notify.success(`🤝 Conciliação parcial com glosa registrada! Pago: R$ ${valorPago.toLocaleString('pt-BR')} | Glosa: R$ ${valorGlosaNum.toLocaleString('pt-BR')}`)
+      } else if (novoStatus === 'com_glosa') {
+        notify.warning(`⚠️ Glosa registrada. Nenhum valor foi pago.`)
+      } else {
+        notify.success(`💰 Operação realizada com sucesso!`)
+      }
       
     } catch (error) {
       console.error('Erro ao conciliar:', error)
@@ -1255,6 +1186,7 @@ export default function GuiasConciliacao() {
       const guia = guias.find(g => g.id === guiaId)
       if (!guia) throw new Error('Guia não encontrada')
       
+      // Inserir o recurso
       const { error: recursoError } = await supabase
         .from('recursos')
         .insert({
@@ -1276,6 +1208,7 @@ export default function GuiasConciliacao() {
       
       if (recursoError) throw recursoError
       
+      // Atualizar a guia para status "em_recurso"
       await supabase
         .from('guias_tiss')
         .update({
@@ -1310,17 +1243,13 @@ export default function GuiasConciliacao() {
     if (tipo === 'todas') {
       idsParaConciliar = filteredGuias.map(g => g.id)
     } else if (tipo === 'sem_glosa') {
-      idsParaConciliar = filteredGuias.filter(g => (g.valor_glosa_guia || 0) === 0 && !recursosInfo[g.id] && g.status_recurso !== 'deferido').map(g => g.id)
+      idsParaConciliar = filteredGuias.filter(g => (g.valor_glosa_guia || 0) === 0 && !recursosInfo[g.id]).map(g => g.id)
     } else if (tipo === 'selecionadas') {
       idsParaConciliar = Array.from(selectedGuias)
     }
     
     if (idsParaConciliar.length === 0) {
       notify.error('Nenhuma guia selecionada para conciliar')
-      return
-    }
-    
-    if (!confirm(`Deseja conciliar ${idsParaConciliar.length} guia(s) com o valor líquido?`)) {
       return
     }
     
@@ -1335,9 +1264,10 @@ export default function GuiasConciliacao() {
         const valorPago = Math.max(0, valorInformado - valorGlosa)
         const temRecurso = !!recursosInfo[guiaId]
         
-        let status = temRecurso ? 'em_recurso' : 'conciliada'
-        if (valorGlosa > 0 && valorPago < (valorInformado - valorGlosa)) {
-          status = 'com_glosa'
+        // Determinar o status
+        let status = determinarStatus(valorInformado, valorPago, valorGlosa)
+        if (temRecurso && status !== 'conciliada') {
+          status = 'em_recurso'
         }
         
         await supabase
@@ -1365,29 +1295,19 @@ export default function GuiasConciliacao() {
   }
 
   const handleExport = () => {
-    const headers = ['Guia Prestador', 'Guia Operadora', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Pago', 'Valor Glosa Original', 'Valor Glosa Atual', 'Valor Líquido', 'Saldo Pendente', 'Status']
-    const rows = filteredGuias.map(g => {
-      const valorInformado = Number(g.valor_informado_guia) || 0
-      const valorGlosa = Number(g.valor_glosa_guia) || 0
-      const valorPago = Number(g.valor_pago_guia) || 0
-      const valorLiquido = valorInformado - valorGlosa
-      const saldoPendente = valorLiquido - valorPago
-      
-      return [
-        g.numero_guia_prestador || '',
-        g.numero_guia_operadora || '',
-        g.senha || '',
-        g.numero_carteira || '',
-        g.data_inicio_fat ? new Date(g.data_inicio_fat).toLocaleDateString('pt-BR') : '',
-        ((valorInformado).toFixed(2)),
-        ((valorPago).toFixed(2)),
-        ((g.valor_glosa_original || 0).toFixed(2)),
-        ((valorGlosa).toFixed(2)),
-        ((valorLiquido).toFixed(2)),
-        ((saldoPendente).toFixed(2)),
-        g.status_conciliacao || (valorGlosa > 0 ? 'com_glosa' : (valorPago > 0 ? 'conciliada' : 'pendente'))
-      ]
-    })
+    const headers = ['Guia Prestador', 'Guia Operadora', 'Senha', 'Carteira', 'Valor Informado', 'Valor Pago', 'Valor Glosa', 'Status', 'Status Recurso', 'Data Atualização']
+    const rows = filteredGuias.map(g => [
+      g.numero_guia_prestador || '',
+      g.numero_guia_operadora || '',
+      g.senha || '',
+      g.numero_carteira || '',
+      ((g.valor_informado_guia || 0).toFixed(2)),
+      ((g.valor_pago_guia || 0).toFixed(2)),
+      ((g.valor_glosa_guia || 0).toFixed(2)),
+      g.status_conciliacao || 'pendente',
+      g.status_recurso || '-',
+      g.updated_at ? new Date(g.updated_at).toLocaleString() : ''
+    ])
     const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n')
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
@@ -1448,35 +1368,72 @@ export default function GuiasConciliacao() {
           )}
         </div>
         
-        <div className="grid grid-cols-5 gap-3 mt-3 pt-3 border-t">
-          <div><p className="text-xs text-gray-500">Total Guias</p><p className="text-lg font-bold">{stats.total}</p></div>
-          <div><p className="text-xs text-gray-500">Com Glosa</p><p className="text-lg font-bold text-red-600">{stats.comGlosa}</p></div>
-          <div><p className="text-xs text-gray-500">Conciliadas</p><p className="text-lg font-bold text-green-600">{stats.conciliadas}</p></div>
-          <div><p className="text-xs text-gray-500">Em Recurso</p><p className="text-lg font-bold text-blue-600">{stats.emRecurso}</p></div>
-          <div><p className="text-xs text-gray-500">Pendentes</p><p className="text-lg font-bold text-yellow-600">{stats.pendentes}</p></div>
+        {/* Cards de estatísticas */}
+        <div className="grid grid-cols-6 gap-3 mt-3 pt-3 border-t">
+          <div className="bg-blue-50 rounded-lg p-2 text-center">
+            <p className="text-xs text-gray-500">Total</p>
+            <p className="text-lg font-bold text-blue-600">{stats.total}</p>
+          </div>
+          <div className="bg-red-50 rounded-lg p-2 text-center">
+            <p className="text-xs text-gray-500">Com Glosa</p>
+            <p className="text-lg font-bold text-red-600">{stats.comGlosa}</p>
+          </div>
+          <div className="bg-green-50 rounded-lg p-2 text-center">
+            <p className="text-xs text-gray-500">Conciliadas Total</p>
+            <p className="text-lg font-bold text-green-600">{stats.conciliadas}</p>
+          </div>
+          <div className="bg-blue-100 rounded-lg p-2 text-center">
+            <p className="text-xs text-gray-500">Conciliada c/ Glosa</p>
+            <p className="text-lg font-bold text-blue-600">{stats.conciliadasParciais}</p>
+          </div>
+          <div className="bg-purple-50 rounded-lg p-2 text-center">
+            <p className="text-xs text-gray-500">Em Recurso</p>
+            <p className="text-lg font-bold text-purple-600">{stats.emRecurso}</p>
+          </div>
+          <div className="bg-yellow-50 rounded-lg p-2 text-center">
+            <p className="text-xs text-gray-500">Pendentes</p>
+            <p className="text-lg font-bold text-yellow-600">{stats.pendentes}</p>
+          </div>
         </div>
       </div>
 
       <div className="p-4">
+        {/* Filtros */}
         <div className="bg-white rounded-lg shadow-sm p-3 mb-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[250px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input type="text" placeholder="Buscar por guia, senha ou carteira..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-9 pr-3 py-1.5 border rounded-lg text-sm" />
+              <input 
+                type="text" 
+                placeholder="Buscar por guia, senha ou carteira..." 
+                value={searchTerm} 
+                onChange={(e) => setSearchTerm(e.target.value)} 
+                className="w-full pl-9 pr-3 py-1.5 border rounded-lg text-sm" 
+              />
             </div>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-1.5 border rounded-lg text-sm bg-white">
-              <option value="todas">Todas</option>
-              <option value="pendente">Pendentes</option>
-              <option value="com_glosa">Com Glosa</option>
-              <option value="em_recurso">Em Recurso</option>
-              <option value="conciliada">Conciliadas</option>
-              <option value="paga">Pagas</option>
+            <select 
+              value={statusFilter} 
+              onChange={(e) => setStatusFilter(e.target.value)} 
+              className="px-3 py-1.5 border rounded-lg text-sm bg-white"
+            >
+              <option value="todas">📋 Todos os Status</option>
+              <option value="pendente">⏳ Pendente</option>
+              <option value="com_glosa">⚠️ Com Glosa</option>
+              <option value="conciliada_parcial">🤝 Conciliada com Glosa</option>
+              <option value="conciliada">✅ Conciliada Total</option>
+              <option value="em_recurso">⚖️ Em Recurso</option>
+              <option value="cancelada">✗ Cancelada</option>
             </select>
-            <button onClick={carregarDados} className="p-2 border rounded-lg hover:bg-gray-50"><RefreshCw className="w-4 h-4" /></button>
-            <button onClick={handleExport} className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5"><Download className="w-4 h-4" /> Exportar</button>
+            <button onClick={carregarDados} className="p-2 border rounded-lg hover:bg-gray-50">
+              <RefreshCw className="w-4 h-4" />
+            </button>
+            <button onClick={handleExport} className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5">
+              <Download className="w-4 h-4" /> Exportar
+            </button>
           </div>
         </div>
 
+        {/* Tabela de Guias */}
         <div className="bg-white rounded-lg shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -1495,14 +1452,19 @@ export default function GuiasConciliacao() {
                   <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Informado</th>
                   <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Pago</th>
                   <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Glosa</th>
-                  <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Líquido</th>
+                  <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">% Pago</th>
                   <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Status</th>
                   <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {filteredGuias.length === 0 ? (
-                  <tr><td colSpan="9" className="text-center py-8 text-gray-500">Nenhuma guia encontrada</td></tr>
+                  <tr>
+                    <td colSpan="9" className="text-center py-8 text-gray-500">
+                      <FileText className="w-12 h-12 mx-auto mb-2 text-gray-300" />
+                      Nenhuma guia encontrada
+                    </td>
+                  </tr>
                 ) : (
                   filteredGuias.map((guia) => {
                     const temRecurso = !!recursosInfo[guia.id]
@@ -1510,9 +1472,13 @@ export default function GuiasConciliacao() {
                     const valorGlosa = Number(guia.valor_glosa_guia) || 0
                     const valorPago = Number(guia.valor_pago_guia) || 0
                     const valorLiquido = valorInformado - valorGlosa
+                    const percentualPago = valorLiquido > 0 ? (valorPago / valorLiquido) * 100 : 0
                     
                     return (
-                      <tr key={guia.id} className="hover:bg-gray-50">
+                      <tr key={guia.id} className={`hover:bg-gray-50 transition-colors ${
+                        guia.status_conciliacao === 'conciliada_parcial' ? 'bg-blue-50' : 
+                        guia.status_conciliacao === 'com_glosa' ? 'bg-red-50' : ''
+                      }`}>
                         <td className="py-3 px-3 text-center">
                           <button onClick={() => handleSelectGuia(guia.id)} className="p-1">
                             {selectedGuias.has(guia.id) ? 
@@ -1523,28 +1489,30 @@ export default function GuiasConciliacao() {
                         </td>
                         <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || '-'}</td>
                         <td className="py-3 px-3 text-sm">{guia.numero_guia_operadora || '-'}</td>
-                        <td className="py-3 px-3 text-sm text-right">R$ {valorInformado.toLocaleString('pt-BR')}</td>
+                        <td className="py-3 px-3 text-sm text-right font-medium">R$ {valorInformado.toLocaleString('pt-BR')}</td>
                         <td className="py-3 px-3 text-sm text-right">
-                          <span className={valorPago > 0 ? 'text-green-600 font-bold' : ''}>
+                          <span className={valorPago > 0 ? 'text-green-600 font-bold' : 'text-gray-500'}>
                             R$ {valorPago.toLocaleString('pt-BR')}
                           </span>
                         </td>
                         <td className="py-3 px-3 text-sm text-right">
-                          <span className={valorGlosa > 0 ? 'text-red-600 font-medium' : ''}>
+                          <span className={valorGlosa > 0 ? 'text-red-600 font-medium' : 'text-gray-500'}>
                             R$ {valorGlosa.toLocaleString('pt-BR')}
                           </span>
                         </td>
-                        <td className="py-3 px-3 text-sm text-right font-medium text-blue-600">
-                          R$ {valorLiquido.toLocaleString('pt-BR')}
+                        <td className="py-3 px-3 text-sm text-right">
+                          <div className="w-full bg-gray-200 rounded-full h-2">
+                            <div 
+                              className={`h-2 rounded-full ${percentualPago >= 100 ? 'bg-green-500' : percentualPago > 0 ? 'bg-blue-500' : 'bg-gray-400'}`}
+                              style={{ width: `${Math.min(percentualPago, 100)}%` }}
+                            ></div>
+                          </div>
+                          <span className="text-xs">{percentualPago.toFixed(0)}%</span>
                         </td>
                         <td className="py-3 px-3 text-center">
                           <StatusBadge 
                             status={guia.status_conciliacao}
-                            valorGlosa={valorGlosa}
-                            valorPago={valorPago}
-                            valorInformado={valorInformado}
                             possuiRecurso={temRecurso}
-                            quantidadeRecursos={temRecurso ? 1 : 0}
                             statusRecurso={guia.status_recurso}
                           />
                         </td>
@@ -1589,7 +1557,9 @@ export default function GuiasConciliacao() {
                     <td className="py-3 px-3 text-right font-bold text-blue-600">R$ {totalInformado.toLocaleString('pt-BR')}</td>
                     <td className="py-3 px-3 text-right font-bold text-green-600">R$ {totalPago.toLocaleString('pt-BR')}</td>
                     <td className="py-3 px-3 text-right font-bold text-red-600">R$ {totalGlosa.toLocaleString('pt-BR')}</td>
-                    <td className="py-3 px-3 text-right font-bold text-blue-600">R$ {(totalInformado - totalGlosa).toLocaleString('pt-BR')}</td>
+                    <td className="py-3 px-3 text-right font-bold">
+                      {totalInformado > 0 ? ((totalPago / totalInformado) * 100).toFixed(1) : 0}%
+                    </td>
                     <td colSpan="2"></td>
                   </tr>
                 </tfoot>
@@ -1599,6 +1569,7 @@ export default function GuiasConciliacao() {
         </div>
       </div>
 
+      {/* Modals */}
       <ModalConfirmacao 
         isOpen={modalConfirmOpen} 
         onClose={() => setModalConfirmOpen(false)} 
