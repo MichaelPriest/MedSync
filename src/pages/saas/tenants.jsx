@@ -4,7 +4,8 @@ import {
   Building2, Users, CreditCard, Calendar, Search, Filter, 
   Plus, Edit, Trash2, Eye, RefreshCw, Download, X,
   CheckCircle, AlertCircle, Clock, MoreVertical, Mail,
-  Phone, MapPin, UserPlus, Crown, Zap, DollarSign
+  Phone, MapPin, UserPlus, Crown, Zap, DollarSign,
+  TrendingUp, Target, Award, Sparkles, Shield, LayoutGrid
 } from 'lucide-react'
 
 export default function AdminTenants() {
@@ -49,7 +50,6 @@ export default function AdminTenants() {
   const handleSalvar = async () => {
     try {
       if (selectedTenant) {
-        // Atualizar tenant existente
         const { error } = await supabase
           .from('tenants')
           .update({
@@ -66,7 +66,6 @@ export default function AdminTenants() {
 
         if (error) throw error
       } else {
-        // Criar novo tenant
         const { error } = await supabase
           .from('tenants')
           .insert([{
@@ -137,19 +136,19 @@ export default function AdminTenants() {
 
   const getStatusColor = (status) => {
     switch(status) {
-      case 'ativo': return 'bg-green-100 text-green-700'
-      case 'inativo': return 'bg-red-100 text-red-700'
-      case 'pendente': return 'bg-yellow-100 text-yellow-700'
-      default: return 'bg-gray-100 text-gray-700'
+      case 'ativo': return 'bg-green-100 text-green-700 border-green-200'
+      case 'inativo': return 'bg-red-100 text-red-700 border-red-200'
+      case 'pendente': return 'bg-yellow-100 text-yellow-700 border-yellow-200'
+      default: return 'bg-gray-100 text-gray-700 border-gray-200'
     }
   }
 
   const getPlanoColor = (plano) => {
     switch(plano) {
-      case 'pro': return 'bg-purple-100 text-purple-700'
-      case 'enterprise': return 'bg-indigo-100 text-indigo-700'
-      case 'basic': return 'bg-blue-100 text-blue-700'
-      default: return 'bg-gray-100 text-gray-700'
+      case 'pro': return 'bg-purple-100 text-purple-700 border-purple-200'
+      case 'enterprise': return 'bg-indigo-100 text-indigo-700 border-indigo-200'
+      case 'basic': return 'bg-blue-100 text-blue-700 border-blue-200'
+      default: return 'bg-gray-100 text-gray-700 border-gray-200'
     }
   }
 
@@ -162,7 +161,15 @@ export default function AdminTenants() {
     }
   }
 
-  // Filtrar tenants
+  const getPlanoPreco = (plano) => {
+    switch(plano) {
+      case 'basic': return 'R$ 297/mês'
+      case 'pro': return 'R$ 597/mês'
+      case 'enterprise': return 'Sob consulta'
+      default: return 'Grátis 30 dias'
+    }
+  }
+
   const tenantsFiltrados = tenants.filter(tenant => {
     const matchSearch = searchTerm === '' || 
       tenant.nome?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -175,7 +182,6 @@ export default function AdminTenants() {
     return matchSearch && matchPlano && matchStatus
   })
 
-  // Estatísticas
   const stats = {
     total: tenants.length,
     ativos: tenants.filter(t => t.status === 'ativo').length,
@@ -187,90 +193,115 @@ export default function AdminTenants() {
     enterprise: tenants.filter(t => t.plano === 'enterprise').length
   }
 
-  const formatCurrency = (value) => {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL'
-    }).format(value)
-  }
-
   const formatDate = (date) => {
     if (!date) return '-'
     return new Date(date).toLocaleDateString('pt-BR')
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Empresas (Tenants)</h1>
-          <p className="text-gray-600 mt-1">Gerencie todas as empresas clientes da plataforma</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={carregarTenants}
-            className="flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-gray-50 transition"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Atualizar
-          </button>
-          <button 
-            onClick={() => {
-              setSelectedTenant(null)
-              resetForm()
-              setShowModal(true)
-            }}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-          >
-            <Plus className="w-4 h-4" />
-            Nova Empresa
-          </button>
-        </div>
-      </div>
-
-      {/* Cards de Estatísticas */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-sm">Total de Empresas</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
+    <div className="space-y-8">
+      {/* Header com gradiente */}
+      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl p-6 text-white">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <LayoutGrid className="w-6 h-6" />
+              <span className="text-sm font-medium text-blue-200">Gestão de Clientes</span>
             </div>
-            <Building2 className="w-8 h-8 text-blue-500" />
+            <h1 className="text-2xl lg:text-3xl font-bold">Empresas (Tenants)</h1>
+            <p className="text-blue-100 mt-1">Gerencie todas as empresas clientes da plataforma</p>
           </div>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-sm">Ativas</p>
-              <p className="text-2xl font-bold text-green-600">{stats.ativos}</p>
-            </div>
-            <CheckCircle className="w-8 h-8 text-green-500" />
-          </div>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-sm">Em Trial</p>
-              <p className="text-2xl font-bold text-yellow-600">{stats.trial}</p>
-            </div>
-            <Clock className="w-8 h-8 text-yellow-500" />
-          </div>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-sm">Planos Pagos</p>
-              <p className="text-2xl font-bold text-purple-600">{stats.basic + stats.pro + stats.enterprise}</p>
-            </div>
-            <DollarSign className="w-8 h-8 text-purple-500" />
+          <div className="flex items-center gap-3">
+            <button 
+              onClick={carregarTenants}
+              className="flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-sm rounded-xl hover:bg-white/20 transition"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Atualizar
+            </button>
+            <button 
+              onClick={() => {
+                setSelectedTenant(null)
+                resetForm()
+                setShowModal(true)
+              }}
+              className="flex items-center gap-2 px-4 py-2 bg-white text-blue-600 rounded-xl hover:bg-blue-50 transition font-medium"
+            >
+              <Plus className="w-4 h-4" />
+              Nova Empresa
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Filtros */}
-      <div className="bg-white rounded-xl p-4 shadow-sm border">
+      {/* Cards de Estatísticas Aprimorados */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-110 transition-transform">
+              <Building2 className="w-6 h-6 text-white" />
+            </div>
+            <TrendingUp className="w-5 h-5 text-green-500" />
+          </div>
+          <p className="text-3xl font-bold text-gray-900">{stats.total}</p>
+          <p className="text-gray-600 text-sm mt-1">Total de Empresas</p>
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <div className="flex justify-between text-xs">
+              <span className="text-gray-500">Ativas: {stats.ativos}</span>
+              <span className="text-gray-500">Inativas: {stats.inativos}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg shadow-green-500/20 group-hover:scale-110 transition-transform">
+              <CheckCircle className="w-6 h-6 text-white" />
+            </div>
+            <Target className="w-5 h-5 text-gray-400" />
+          </div>
+          <p className="text-3xl font-bold text-green-600">{stats.ativos}</p>
+          <p className="text-gray-600 text-sm mt-1">Empresas Ativas</p>
+          <div className="mt-4 flex items-center gap-2">
+            <div className="flex-1 bg-gray-200 rounded-full h-1.5">
+              <div 
+                className="bg-green-500 h-1.5 rounded-full transition-all duration-500"
+                style={{ width: `${(stats.ativos / stats.total) * 100}%` }}
+              />
+            </div>
+            <span className="text-xs font-medium text-gray-600">
+              {Math.round((stats.ativos / stats.total) * 100)}%
+            </span>
+          </div>
+        </div>
+
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-amber-500 to-amber-600 rounded-xl flex items-center justify-center shadow-lg shadow-amber-500/20 group-hover:scale-110 transition-transform">
+              <Clock className="w-6 h-6 text-white" />
+            </div>
+            <Award className="w-5 h-5 text-gray-400" />
+          </div>
+          <p className="text-3xl font-bold text-amber-600">{stats.trial}</p>
+          <p className="text-gray-600 text-sm mt-1">Em Período Trial</p>
+          <p className="text-xs text-gray-500 mt-2">{stats.basic + stats.pro + stats.enterprise} planos pagos</p>
+        </div>
+
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/20 group-hover:scale-110 transition-transform">
+              <DollarSign className="w-6 h-6 text-white" />
+            </div>
+            <Sparkles className="w-5 h-5 text-amber-400" />
+          </div>
+          <p className="text-3xl font-bold text-purple-600">{stats.pro + stats.enterprise}</p>
+          <p className="text-gray-600 text-sm mt-1">Planos Pro/Enterprise</p>
+          <p className="text-xs text-gray-500 mt-2">Maior receita recorrente</p>
+        </div>
+      </div>
+
+      {/* Filtros Aprimorados */}
+      <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -279,114 +310,147 @@ export default function AdminTenants() {
               placeholder="Buscar por nome, CNPJ ou email..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
             />
           </div>
           <select
             value={filterPlano}
             onChange={(e) => setFilterPlano(e.target.value)}
-            className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           >
             <option value="todos">Todos os planos</option>
             <option value="trial">Trial</option>
-            <option value="basic">Basic</option>
-            <option value="pro">Pro</option>
+            <option value="basic">Basic - R$ 297</option>
+            <option value="pro">Pro - R$ 597</option>
             <option value="enterprise">Enterprise</option>
           </select>
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           >
             <option value="todos">Todos os status</option>
             <option value="ativo">Ativo</option>
             <option value="inativo">Inativo</option>
             <option value="pendente">Pendente</option>
           </select>
+          <button 
+            onClick={() => {
+              setSearchTerm('')
+              setFilterPlano('todos')
+              setFilterStatus('todos')
+            }}
+            className="px-4 py-2.5 text-gray-600 hover:text-gray-900 border border-gray-200 rounded-xl hover:bg-gray-50 transition"
+          >
+            Limpar filtros
+          </button>
         </div>
       </div>
 
-      {/* Tabela de Empresas */}
-      <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
+      {/* Tabela de Empresas Aprimorada */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead className="bg-gray-50">
+            <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Empresa</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">CNPJ</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Contato</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Plano</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Status</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Cadastro</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Ações</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Empresa</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">CNPJ</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Contato</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Plano</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Status</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Cadastro</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-gray-500">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
+                  <td colSpan="7" className="py-16 text-center text-gray-500">
+                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto mb-3"></div>
                     Carregando empresas...
                   </td>
                 </tr>
               ) : tenantsFiltrados.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-gray-500">
-                    Nenhuma empresa encontrada
+                  <td colSpan="7" className="py-16 text-center">
+                    <Building2 className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                    <p className="text-gray-500">Nenhuma empresa encontrada</p>
+                    <p className="text-sm text-gray-400 mt-1">Tente ajustar os filtros ou cadastrar uma nova empresa</p>
                   </td>
                 </tr>
               ) : (
                 tenantsFiltrados.map((tenant) => (
-                  <tr key={tenant.id} className="hover:bg-gray-50 transition">
+                  <tr key={tenant.id} className="hover:bg-gray-50 transition-all duration-200">
                     <td className="py-4 px-6">
-                      <div className="flex items-center gap-2">
-                        <Building2 className="w-5 h-5 text-gray-400" />
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-gradient-to-br from-blue-100 to-blue-200 rounded-xl flex items-center justify-center">
+                          <Building2 className="w-5 h-5 text-blue-600" />
+                        </div>
                         <div>
-                          <p className="font-medium text-gray-900">{tenant.nome}</p>
+                          <p className="font-semibold text-gray-900">{tenant.nome}</p>
+                          {tenant.data_expiracao_trial && (
+                            <p className="text-xs text-gray-500 mt-0.5">
+                              Trial até {formatDate(tenant.data_expiracao_trial)}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </td>
-                    <td className="py-4 px-6 text-sm text-gray-600">
-                      {tenant.cnpj || '-'}
-                    </td>
                     <td className="py-4 px-6">
-                      <div>
-                        <p className="text-sm text-gray-900">{tenant.email_administrativo || '-'}</p>
-                        <p className="text-xs text-gray-500">{tenant.telefone || '-'}</p>
-                      </div>
-                    </td>
-                    <td className="py-4 px-6">
-                      <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getPlanoColor(tenant.plano)}`}>
-                        {getPlanoIcon(tenant.plano)}
-                        {tenant.plano?.toUpperCase() || 'TRIAL'}
+                      <span className="text-sm font-mono text-gray-600">
+                        {tenant.cnpj || '-'}
                       </span>
                     </td>
                     <td className="py-4 px-6">
-                      <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(tenant.status)}`}>
+                      <div>
+                        <p className="text-sm text-gray-900 flex items-center gap-1">
+                          <Mail className="w-3 h-3 text-gray-400" />
+                          {tenant.email_administrativo || '-'}
+                        </p>
+                        <p className="text-xs text-gray-500 flex items-center gap-1 mt-1">
+                          <Phone className="w-3 h-3 text-gray-400" />
+                          {tenant.telefone || '-'}
+                        </p>
+                      </div>
+                    </td>
+                    <td className="py-4 px-6">
+                      <div className="flex flex-col gap-1">
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium border ${getPlanoColor(tenant.plano)}`}>
+                          {getPlanoIcon(tenant.plano)}
+                          {tenant.plano?.toUpperCase() || 'TRIAL'}
+                        </span>
+                        <span className="text-xs text-gray-500">{getPlanoPreco(tenant.plano)}</span>
+                      </div>
+                    </td>
+                    <td className="py-4 px-6">
+                      <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium border ${getStatusColor(tenant.status)}`}>
                         {tenant.status === 'ativo' && <CheckCircle className="w-3 h-3" />}
                         {tenant.status === 'inativo' && <AlertCircle className="w-3 h-3" />}
                         {tenant.status === 'pendente' && <Clock className="w-3 h-3" />}
                         {tenant.status || 'pendente'}
                       </span>
                     </td>
-                    <td className="py-4 px-6 text-sm text-gray-600">
-                      {formatDate(tenant.created_at)}
+                    <td className="py-4 px-6">
+                      <div className="flex items-center gap-1 text-sm text-gray-600">
+                        <Calendar className="w-3 h-3 text-gray-400" />
+                        {formatDate(tenant.created_at)}
+                      </div>
                     </td>
                     <td className="py-4 px-6">
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => editarTenant(tenant)}
-                          className="text-blue-600 hover:text-blue-700 text-sm flex items-center gap-1"
+                          className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                          title="Editar"
                         >
-                          <Edit className="w-3 h-3" />
-                          Editar
+                          <Edit className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDelete(tenant)}
-                          className="text-red-600 hover:text-red-700 text-sm flex items-center gap-1"
+                          className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-all"
+                          title="Excluir"
                         >
-                          <Trash2 className="w-3 h-3" />
-                          Excluir
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </td>
@@ -396,87 +460,103 @@ export default function AdminTenants() {
             </tbody>
           </table>
         </div>
+        
+        {/* Footer da tabela */}
+        {tenantsFiltrados.length > 0 && (
+          <div className="px-6 py-4 border-t border-gray-100 bg-gray-50">
+            <p className="text-sm text-gray-600">
+              Mostrando {tenantsFiltrados.length} de {tenants.length} empresas
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Modal de Nova/Editar Empresa */}
+      {/* Modal de Nova/Editar Empresa Aprimorado */}
       {showModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4">
-            <div className="fixed inset-0 bg-gray-500 opacity-75" onClick={() => setShowModal(false)}></div>
-            <div className="relative bg-white rounded-2xl max-w-md w-full p-6">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-bold text-gray-900">
-                  {selectedTenant ? 'Editar Empresa' : 'Nova Empresa'}
-                </h3>
-                <button onClick={() => setShowModal(false)} className="p-1 hover:bg-gray-100 rounded">
-                  <X className="w-5 h-5" />
+          <div className="flex items-center justify-center min-h-screen px-4 pt-20 pb-20">
+            <div className="fixed inset-0 bg-gray-900/75 backdrop-blur-sm" onClick={() => setShowModal(false)}></div>
+            <div className="relative bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in fade-in zoom-in duration-200">
+              <div className="flex justify-between items-center mb-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center">
+                    {selectedTenant ? <Edit className="w-5 h-5 text-white" /> : <UserPlus className="w-5 h-5 text-white" />}
+                  </div>
+                  <h3 className="text-xl font-bold text-gray-900">
+                    {selectedTenant ? 'Editar Empresa' : 'Nova Empresa'}
+                  </h3>
+                </div>
+                <button onClick={() => setShowModal(false)} className="p-2 hover:bg-gray-100 rounded-xl transition">
+                  <X className="w-5 h-5 text-gray-500" />
                 </button>
               </div>
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Nome da Empresa *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Nome da Empresa *</label>
                   <input
                     type="text"
                     value={formData.nome}
                     onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
-                    className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                    placeholder="Digite o nome da empresa"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">CNPJ</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">CNPJ</label>
                   <input
                     type="text"
                     value={formData.cnpj}
                     onChange={(e) => setFormData({ ...formData, cnpj: e.target.value })}
                     placeholder="00.000.000/0001-00"
-                    className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Email Administrativo</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Email Administrativo</label>
                   <input
                     type="email"
                     value={formData.email_administrativo}
                     onChange={(e) => setFormData({ ...formData, email_administrativo: e.target.value })}
-                    className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="contato@empresa.com"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Telefone</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Telefone</label>
                   <input
                     type="tel"
                     value={formData.telefone}
                     onChange={(e) => setFormData({ ...formData, telefone: e.target.value })}
                     placeholder="(00) 00000-0000"
-                    className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Plano</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Plano</label>
                     <select
                       value={formData.plano}
                       onChange={(e) => setFormData({ ...formData, plano: e.target.value })}
-                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                     >
-                      <option value="trial">Trial</option>
+                      <option value="trial">Trial (Grátis)</option>
                       <option value="basic">Basic - R$ 297/mês</option>
                       <option value="pro">Pro - R$ 597/mês</option>
                       <option value="enterprise">Enterprise - Sob consulta</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
                     <select
                       value={formData.status}
                       onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                     >
                       <option value="ativo">Ativo</option>
                       <option value="inativo">Inativo</option>
@@ -487,27 +567,28 @@ export default function AdminTenants() {
 
                 {formData.plano === 'trial' && (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Data Expiração Trial</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Data Expiração Trial</label>
                     <input
                       type="date"
                       value={formData.data_expiracao_trial}
                       onChange={(e) => setFormData({ ...formData, data_expiracao_trial: e.target.value })}
-                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
+                    <p className="text-xs text-gray-500 mt-1">Deixe em branco para usar 30 dias padrão</p>
                   </div>
                 )}
               </div>
 
-              <div className="flex gap-3 mt-6">
+              <div className="flex gap-3 mt-6 pt-4 border-t border-gray-100">
                 <button
                   onClick={handleSalvar}
-                  className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition"
+                  className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-2.5 rounded-xl hover:from-blue-700 hover:to-indigo-700 transition font-medium"
                 >
-                  {selectedTenant ? 'Atualizar' : 'Criar Empresa'}
+                  {selectedTenant ? 'Atualizar Empresa' : 'Criar Empresa'}
                 </button>
                 <button
                   onClick={() => setShowModal(false)}
-                  className="flex-1 border py-2 rounded-lg hover:bg-gray-50 transition"
+                  className="flex-1 border border-gray-200 py-2.5 rounded-xl hover:bg-gray-50 transition font-medium"
                 >
                   Cancelar
                 </button>
