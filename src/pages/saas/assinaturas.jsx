@@ -3,7 +3,9 @@ import { supabase } from '../../lib/supabase/client'
 import { 
   CreditCard, Calendar, DollarSign, AlertCircle, CheckCircle, Clock, 
   Search, Filter, Plus, Edit, Trash2, MoreVertical, Eye,
-  RefreshCw, Download, X, Check, Ban, Zap, Crown, Building2
+  RefreshCw, Download, X, Check, Ban, Zap, Crown, Building2,
+  TrendingUp, Target, Award, Sparkles, Shield, LayoutGrid,
+  ArrowUp, ArrowDown, Wallet
 } from 'lucide-react'
 
 export default function AdminAssinaturas() {
@@ -30,6 +32,7 @@ export default function AdminAssinaturas() {
   }, [])
 
   const carregarAssinaturas = async () => {
+    setLoading(true)
     try {
       const { data, error } = await supabase
         .from('assinaturas')
@@ -41,7 +44,6 @@ export default function AdminAssinaturas() {
 
       if (error) {
         console.error('Erro detalhado:', error)
-        // Tentar sem o join se houver erro
         const { data: assinaturasOnly } = await supabase
           .from('assinaturas')
           .select('*')
@@ -67,8 +69,6 @@ export default function AdminAssinaturas() {
         .order('nome', { ascending: true })
 
       if (error) {
-        console.error('Erro ao carregar tenants:', error)
-        // Tentar buscar sem o filtro de status
         const { data: allTenants } = await supabase
           .from('tenants')
           .select('id, nome, email_administrativo, status, plano')
@@ -98,11 +98,11 @@ export default function AdminAssinaturas() {
 
   const getStatusColor = (status) => {
     switch(status) {
-      case 'ativa': return 'bg-green-100 text-green-700'
-      case 'vencendo': return 'bg-yellow-100 text-yellow-700'
-      case 'vencida': return 'bg-red-100 text-red-700'
-      case 'cancelada': return 'bg-gray-100 text-gray-700'
-      default: return 'bg-gray-100 text-gray-700'
+      case 'ativa': return 'bg-green-100 text-green-700 border-green-200'
+      case 'vencendo': return 'bg-yellow-100 text-yellow-700 border-yellow-200'
+      case 'vencida': return 'bg-red-100 text-red-700 border-red-200'
+      case 'cancelada': return 'bg-gray-100 text-gray-700 border-gray-200'
+      default: return 'bg-gray-100 text-gray-700 border-gray-200'
     }
   }
 
@@ -215,7 +215,6 @@ export default function AdminAssinaturas() {
     setShowModal(true)
   }
 
-  // Filtrar assinaturas
   const assinaturasFiltradas = assinaturas.filter(assinatura => {
     const tenantNome = assinatura.tenants?.nome || ''
     const tenantEmail = assinatura.tenants?.email_administrativo || ''
@@ -230,12 +229,12 @@ export default function AdminAssinaturas() {
     return matchSearch && matchPlano && matchStatus
   })
 
-  // Estatísticas
   const stats = {
     total: assinaturas.length,
     ativas: assinaturas.filter(a => getStatusAssinatura(a.data_fim, a.status) === 'ativa').length,
     vencendo: assinaturas.filter(a => getStatusAssinatura(a.data_fim, a.status) === 'vencendo').length,
     vencidas: assinaturas.filter(a => getStatusAssinatura(a.data_fim, a.status) === 'vencida').length,
+    canceladas: assinaturas.filter(a => a.status === 'cancelada').length,
     receitaMensal: assinaturas
       .filter(a => getStatusAssinatura(a.data_fim, a.status) === 'ativa')
       .reduce((sum, a) => sum + (a.valor || 0), 0)
@@ -256,79 +255,112 @@ export default function AdminAssinaturas() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Assinaturas</h1>
-          <p className="text-gray-600 mt-1">Gerencie todas as assinaturas dos clientes</p>
-        </div>
-        <button
-          onClick={() => {
-            setSelectedAssinatura(null)
-            resetForm()
-            setShowModal(true)
-          }}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-        >
-          <Plus className="w-4 h-4" />
-          Nova Assinatura
-        </button>
-      </div>
-
-      {/* Cards de Estatísticas */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-sm">Total</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
+    <div className="space-y-8">
+      {/* Header com gradiente */}
+      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl p-6 text-white">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <LayoutGrid className="w-6 h-6" />
+              <span className="text-sm font-medium text-blue-200">Gestão Financeira</span>
             </div>
-            <CreditCard className="w-8 h-8 text-blue-500" />
+            <h1 className="text-2xl lg:text-3xl font-bold">Assinaturas</h1>
+            <p className="text-blue-100 mt-1">Gerencie todas as assinaturas dos clientes</p>
           </div>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-sm">Ativas</p>
-              <p className="text-2xl font-bold text-green-600">{stats.ativas}</p>
-            </div>
-            <CheckCircle className="w-8 h-8 text-green-500" />
-          </div>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-sm">Vencendo</p>
-              <p className="text-2xl font-bold text-yellow-600">{stats.vencendo}</p>
-            </div>
-            <Clock className="w-8 h-8 text-yellow-500" />
-          </div>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-sm">Vencidas</p>
-              <p className="text-2xl font-bold text-red-600">{stats.vencidas}</p>
-            </div>
-            <AlertCircle className="w-8 h-8 text-red-500" />
-          </div>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-sm">Receita Mensal</p>
-              <p className="text-2xl font-bold text-purple-600">
-                R$ {stats.receitaMensal.toLocaleString()}
-              </p>
-            </div>
-            <DollarSign className="w-8 h-8 text-purple-500" />
-          </div>
+          <button
+            onClick={() => {
+              setSelectedAssinatura(null)
+              resetForm()
+              setShowModal(true)
+            }}
+            className="flex items-center gap-2 px-4 py-2 bg-white text-blue-600 rounded-xl hover:bg-blue-50 transition font-medium shadow-lg"
+          >
+            <Plus className="w-4 h-4" />
+            Nova Assinatura
+          </button>
         </div>
       </div>
 
-      {/* Filtros */}
-      <div className="bg-white rounded-xl p-4 shadow-sm border">
+      {/* Cards de Estatísticas Aprimorados */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-6">
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-110 transition-transform">
+              <CreditCard className="w-6 h-6 text-white" />
+            </div>
+            <TrendingUp className="w-5 h-5 text-green-500" />
+          </div>
+          <p className="text-3xl font-bold text-gray-900">{stats.total}</p>
+          <p className="text-gray-600 text-sm mt-1">Total de Assinaturas</p>
+        </div>
+
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg shadow-green-500/20 group-hover:scale-110 transition-transform">
+              <CheckCircle className="w-6 h-6 text-white" />
+            </div>
+          </div>
+          <p className="text-3xl font-bold text-green-600">{stats.ativas}</p>
+          <p className="text-gray-600 text-sm mt-1">Ativas</p>
+          <div className="mt-2 flex items-center gap-2">
+            <div className="flex-1 bg-gray-200 rounded-full h-1.5">
+              <div 
+                className="bg-green-500 h-1.5 rounded-full"
+                style={{ width: `${(stats.ativas / stats.total) * 100}%` }}
+              />
+            </div>
+            <span className="text-xs font-medium text-gray-600">
+              {Math.round((stats.ativas / stats.total) * 100)}%
+            </span>
+          </div>
+        </div>
+
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-yellow-500 to-yellow-600 rounded-xl flex items-center justify-center shadow-lg shadow-yellow-500/20 group-hover:scale-110 transition-transform">
+              <Clock className="w-6 h-6 text-white" />
+            </div>
+          </div>
+          <p className="text-3xl font-bold text-yellow-600">{stats.vencendo}</p>
+          <p className="text-gray-600 text-sm mt-1">Vencendo (7 dias)</p>
+        </div>
+
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-red-500 to-red-600 rounded-xl flex items-center justify-center shadow-lg shadow-red-500/20 group-hover:scale-110 transition-transform">
+              <AlertCircle className="w-6 h-6 text-white" />
+            </div>
+          </div>
+          <p className="text-3xl font-bold text-red-600">{stats.vencidas}</p>
+          <p className="text-gray-600 text-sm mt-1">Vencidas</p>
+        </div>
+
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-gray-500 to-gray-600 rounded-xl flex items-center justify-center shadow-lg shadow-gray-500/20 group-hover:scale-110 transition-transform">
+              <Ban className="w-6 h-6 text-white" />
+            </div>
+          </div>
+          <p className="text-3xl font-bold text-gray-600">{stats.canceladas}</p>
+          <p className="text-gray-600 text-sm mt-1">Canceladas</p>
+        </div>
+
+        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/20 group-hover:scale-110 transition-transform">
+              <DollarSign className="w-6 h-6 text-white" />
+            </div>
+            <Wallet className="w-5 h-5 text-amber-400" />
+          </div>
+          <p className="text-2xl font-bold text-purple-600">
+            R$ {stats.receitaMensal.toLocaleString()}
+          </p>
+          <p className="text-gray-600 text-sm mt-1">Receita Mensal</p>
+        </div>
+      </div>
+
+      {/* Filtros Aprimorados */}
+      <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -337,23 +369,23 @@ export default function AdminAssinaturas() {
               placeholder="Buscar por cliente ou email..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
             />
           </div>
           <select
             value={filterPlano}
             onChange={(e) => setFilterPlano(e.target.value)}
-            className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           >
             <option value="todos">Todos os planos</option>
-            <option value="basic">Basic</option>
-            <option value="pro">Pro</option>
+            <option value="basic">Basic - R$ 297</option>
+            <option value="pro">Pro - R$ 597</option>
             <option value="enterprise">Enterprise</option>
           </select>
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           >
             <option value="todos">Todos os status</option>
             <option value="ativa">Ativa</option>
@@ -363,7 +395,7 @@ export default function AdminAssinaturas() {
           </select>
           <button
             onClick={carregarAssinaturas}
-            className="flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-gray-50 transition"
+            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition font-medium"
           >
             <RefreshCw className="w-4 h-4" />
             Atualizar
@@ -371,89 +403,107 @@ export default function AdminAssinaturas() {
         </div>
       </div>
 
-      {/* Tabela de Assinaturas */}
-      <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
+      {/* Tabela de Assinaturas Aprimorada */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead className="bg-gray-50">
+            <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Cliente</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Plano</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Valor</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Início</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Fim</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Status</th>
-                <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Ações</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Cliente</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Plano</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Valor</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Período</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Status</th>
+                <th className="text-left py-4 px-6 text-sm font-semibold text-gray-600">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-gray-500">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
+                  <td colSpan="6" className="py-16 text-center text-gray-500">
+                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto mb-3"></div>
                     Carregando assinaturas...
                   </td>
                 </tr>
               ) : assinaturasFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-gray-500">
-                    Nenhuma assinatura encontrada
+                  <td colSpan="6" className="py-16 text-center">
+                    <CreditCard className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                    <p className="text-gray-500">Nenhuma assinatura encontrada</p>
+                    <p className="text-sm text-gray-400 mt-1">Tente ajustar os filtros ou criar uma nova assinatura</p>
                   </td>
                 </tr>
               ) : (
                 assinaturasFiltradas.map((assinatura) => {
                   const statusAssinatura = getStatusAssinatura(assinatura.data_fim, assinatura.status)
+                  const diasRestantes = Math.ceil((new Date(assinatura.data_fim) - new Date()) / (1000 * 60 * 60 * 24))
+                  
                   return (
-                    <tr key={assinatura.id} className="hover:bg-gray-50 transition">
+                    <tr key={assinatura.id} className="hover:bg-gray-50 transition-all duration-200">
                       <td className="py-4 px-6">
-                        <div className="flex items-center gap-2">
-                          <Building2 className="w-4 h-4 text-gray-400" />
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-gradient-to-br from-blue-100 to-blue-200 rounded-xl flex items-center justify-center">
+                            <Building2 className="w-5 h-5 text-blue-600" />
+                          </div>
                           <div>
-                            <p className="font-medium text-gray-900">
+                            <p className="font-semibold text-gray-900">
                               {assinatura.tenants?.nome || 'Cliente não encontrado'}
                             </p>
-                            <p className="text-sm text-gray-500">
+                            <p className="text-xs text-gray-500">
                               {assinatura.tenants?.email_administrativo || 'Sem email'}
                             </p>
                           </div>
                         </div>
-                      </td>
+                       </td>
                       <td className="py-4 px-6">
-                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                          assinatura.plano === 'pro' ? 'bg-purple-100 text-purple-700' :
-                          assinatura.plano === 'enterprise' ? 'bg-indigo-100 text-indigo-700' :
-                          'bg-blue-100 text-blue-700'
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium border ${
+                          assinatura.plano === 'pro' ? 'bg-purple-100 text-purple-700 border-purple-200' :
+                          assinatura.plano === 'enterprise' ? 'bg-indigo-100 text-indigo-700 border-indigo-200' :
+                          'bg-blue-100 text-blue-700 border-blue-200'
                         }`}>
-                          {assinatura.plano === 'pro' && <Zap className="w-3 h-3 inline mr-1" />}
-                          {assinatura.plano === 'enterprise' && <Crown className="w-3 h-3 inline mr-1" />}
-                          {assinatura.plano === 'basic' && <CreditCard className="w-3 h-3 inline mr-1" />}
+                          {assinatura.plano === 'pro' && <Zap className="w-3 h-3" />}
+                          {assinatura.plano === 'enterprise' && <Crown className="w-3 h-3" />}
+                          {assinatura.plano === 'basic' && <CreditCard className="w-3 h-3" />}
                           {assinatura.plano?.toUpperCase() || 'BASIC'}
                         </span>
-                      </td>
+                       </td>
                       <td className="py-4 px-6">
                         <div className="flex items-center gap-1">
                           <DollarSign className="w-4 h-4 text-gray-400" />
-                          <span className="font-medium text-gray-900">R$ {assinatura.valor}</span>
+                          <span className="font-bold text-gray-900">R$ {assinatura.valor}</span>
                         </div>
-                      </td>
-                      <td className="py-4 px-6 text-sm text-gray-600">
-                        {assinatura.data_inicio ? new Date(assinatura.data_inicio).toLocaleDateString() : '-'}
-                      </td>
-                      <td className="py-4 px-6 text-sm text-gray-600">
-                        {assinatura.data_fim ? new Date(assinatura.data_fim).toLocaleDateString() : '-'}
-                      </td>
+                        <p className="text-xs text-gray-500 mt-0.5">/mês</p>
+                       </td>
                       <td className="py-4 px-6">
-                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(statusAssinatura)}`}>
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-1 text-xs text-gray-600">
+                            <Calendar className="w-3 h-3 text-gray-400" />
+                            Início: {new Date(assinatura.data_inicio).toLocaleDateString()}
+                          </div>
+                          <div className="flex items-center gap-1 text-xs text-gray-600">
+                            <Calendar className="w-3 h-3 text-gray-400" />
+                            Fim: {new Date(assinatura.data_fim).toLocaleDateString()}
+                          </div>
+                          {statusAssinatura === 'vencendo' && (
+                            <div className="flex items-center gap-1 text-xs text-yellow-600 mt-1">
+                              <Clock className="w-3 h-3" />
+                              {diasRestantes} dias restantes
+                            </div>
+                          )}
+                        </div>
+                       </td>
+                      <td className="py-4 px-6">
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium border ${getStatusColor(statusAssinatura)}`}>
                           {getStatusIcon(statusAssinatura)}
                           {statusAssinatura}
                         </span>
-                      </td>
+                       </td>
                       <td className="py-4 px-6">
                         <div className="flex items-center gap-2">
                           {statusAssinatura !== 'cancelada' && statusAssinatura !== 'vencida' && (
                             <button
                               onClick={() => handleRenovar(assinatura)}
-                              className="text-green-600 hover:text-green-700 text-sm flex items-center gap-1"
+                              className="flex items-center gap-1 px-3 py-1.5 text-green-700 bg-green-50 hover:bg-green-100 rounded-lg transition text-sm font-medium"
                             >
                               <RefreshCw className="w-3 h-3" />
                               Renovar
@@ -461,54 +511,68 @@ export default function AdminAssinaturas() {
                           )}
                           <button
                             onClick={() => editarAssinatura(assinatura)}
-                            className="text-blue-600 hover:text-blue-700 text-sm flex items-center gap-1"
+                            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                            title="Editar"
                           >
-                            <Edit className="w-3 h-3" />
-                            Editar
+                            <Edit className="w-4 h-4" />
                           </button>
                           {statusAssinatura !== 'cancelada' && statusAssinatura !== 'vencida' && (
                             <button
                               onClick={() => handleCancelar(assinatura)}
-                              className="text-red-600 hover:text-red-700 text-sm flex items-center gap-1"
+                              className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition"
+                              title="Cancelar"
                             >
-                              <Ban className="w-3 h-3" />
-                              Cancelar
+                              <Ban className="w-4 h-4" />
                             </button>
                           )}
                         </div>
-                      </td>
+                       </td>
                     </tr>
                   )
                 })
               )}
             </tbody>
-          </table>
+           </table>
         </div>
+        
+        {/* Footer da tabela */}
+        {assinaturasFiltradas.length > 0 && (
+          <div className="px-6 py-4 border-t border-gray-100 bg-gray-50">
+            <p className="text-sm text-gray-600">
+              Mostrando {assinaturasFiltradas.length} de {assinaturas.length} assinaturas
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Modal de Nova/Editar Assinatura */}
+      {/* Modal de Nova/Editar Assinatura Aprimorado */}
       {showModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4">
-            <div className="fixed inset-0 bg-gray-500 opacity-75" onClick={() => setShowModal(false)}></div>
-            <div className="relative bg-white rounded-2xl max-w-md w-full p-6">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-bold text-gray-900">
-                  {selectedAssinatura ? 'Editar Assinatura' : 'Nova Assinatura'}
-                </h3>
-                <button onClick={() => setShowModal(false)} className="p-1 hover:bg-gray-100 rounded">
-                  <X className="w-5 h-5" />
+          <div className="flex items-center justify-center min-h-screen px-4 pt-20 pb-20">
+            <div className="fixed inset-0 bg-gray-900/75 backdrop-blur-sm" onClick={() => setShowModal(false)}></div>
+            <div className="relative bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in fade-in zoom-in duration-200">
+              <div className="flex justify-between items-center mb-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center">
+                    <CreditCard className="w-5 h-5 text-white" />
+                  </div>
+                  <h3 className="text-xl font-bold text-gray-900">
+                    {selectedAssinatura ? 'Editar Assinatura' : 'Nova Assinatura'}
+                  </h3>
+                </div>
+                <button onClick={() => setShowModal(false)} className="p-2 hover:bg-gray-100 rounded-xl transition">
+                  <X className="w-5 h-5 text-gray-500" />
                 </button>
               </div>
 
               <div className="space-y-4">
                 {!selectedAssinatura && (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Cliente</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Cliente *</label>
                     <select
                       value={formData.tenant_id}
                       onChange={(e) => setFormData({ ...formData, tenant_id: e.target.value })}
-                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                       required
                     >
                       <option value="">Selecione um cliente</option>
@@ -522,50 +586,56 @@ export default function AdminAssinaturas() {
                 )}
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Plano</label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Plano</label>
+                  <div className="grid grid-cols-3 gap-3">
                     <button
                       type="button"
                       onClick={() => handlePlanoChange('basic')}
-                      className={`p-3 border rounded-lg text-center transition ${
-                        formData.plano === 'basic' ? 'border-blue-500 bg-blue-50' : 'hover:bg-gray-50'
+                      className={`p-3 rounded-xl text-center transition-all duration-200 ${
+                        formData.plano === 'basic' 
+                          ? 'bg-blue-50 border-2 border-blue-500 shadow-md' 
+                          : 'bg-gray-50 border border-gray-200 hover:bg-gray-100'
                       }`}
                     >
-                      <CreditCard className="w-5 h-5 mx-auto mb-1" />
-                      <span className="text-sm font-medium">Basic</span>
+                      <CreditCard className={`w-6 h-6 mx-auto mb-1 ${formData.plano === 'basic' ? 'text-blue-600' : 'text-gray-500'}`} />
+                      <span className={`text-sm font-medium ${formData.plano === 'basic' ? 'text-blue-700' : 'text-gray-700'}`}>Basic</span>
                       <p className="text-xs text-gray-500">R$ 297</p>
                     </button>
                     <button
                       type="button"
                       onClick={() => handlePlanoChange('pro')}
-                      className={`p-3 border rounded-lg text-center transition ${
-                        formData.plano === 'pro' ? 'border-purple-500 bg-purple-50' : 'hover:bg-gray-50'
+                      className={`p-3 rounded-xl text-center transition-all duration-200 ${
+                        formData.plano === 'pro' 
+                          ? 'bg-purple-50 border-2 border-purple-500 shadow-md' 
+                          : 'bg-gray-50 border border-gray-200 hover:bg-gray-100'
                       }`}
                     >
-                      <Zap className="w-5 h-5 mx-auto mb-1" />
-                      <span className="text-sm font-medium">Pro</span>
+                      <Zap className={`w-6 h-6 mx-auto mb-1 ${formData.plano === 'pro' ? 'text-purple-600' : 'text-gray-500'}`} />
+                      <span className={`text-sm font-medium ${formData.plano === 'pro' ? 'text-purple-700' : 'text-gray-700'}`}>Pro</span>
                       <p className="text-xs text-gray-500">R$ 597</p>
                     </button>
                     <button
                       type="button"
                       onClick={() => handlePlanoChange('enterprise')}
-                      className={`p-3 border rounded-lg text-center transition ${
-                        formData.plano === 'enterprise' ? 'border-indigo-500 bg-indigo-50' : 'hover:bg-gray-50'
+                      className={`p-3 rounded-xl text-center transition-all duration-200 ${
+                        formData.plano === 'enterprise' 
+                          ? 'bg-indigo-50 border-2 border-indigo-500 shadow-md' 
+                          : 'bg-gray-50 border border-gray-200 hover:bg-gray-100'
                       }`}
                     >
-                      <Crown className="w-5 h-5 mx-auto mb-1" />
-                      <span className="text-sm font-medium">Enterprise</span>
+                      <Crown className={`w-6 h-6 mx-auto mb-1 ${formData.plano === 'enterprise' ? 'text-indigo-600' : 'text-gray-500'}`} />
+                      <span className={`text-sm font-medium ${formData.plano === 'enterprise' ? 'text-indigo-700' : 'text-gray-700'}`}>Enterprise</span>
                       <p className="text-xs text-gray-500">Sob consulta</p>
                     </button>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
                   <select
                     value={formData.status}
                     onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                    className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                   >
                     <option value="ativa">Ativa</option>
                     <option value="cancelada">Cancelada</option>
@@ -574,36 +644,36 @@ export default function AdminAssinaturas() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Data Início</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Data Início</label>
                     <input
                       type="date"
                       value={formData.data_inicio}
                       onChange={(e) => setFormData({ ...formData, data_inicio: e.target.value })}
-                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Data Fim</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Data Fim</label>
                     <input
                       type="date"
                       value={formData.data_fim}
                       onChange={(e) => setFormData({ ...formData, data_fim: e.target.value })}
-                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="flex gap-3 mt-6">
+              <div className="flex gap-3 mt-6 pt-4 border-t border-gray-100">
                 <button
                   onClick={handleSalvar}
-                  className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition"
+                  className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-2.5 rounded-xl hover:from-blue-700 hover:to-indigo-700 transition font-medium"
                 >
-                  {selectedAssinatura ? 'Atualizar' : 'Criar Assinatura'}
+                  {selectedAssinatura ? 'Atualizar Assinatura' : 'Criar Assinatura'}
                 </button>
                 <button
                   onClick={() => setShowModal(false)}
-                  className="flex-1 border py-2 rounded-lg hover:bg-gray-50 transition"
+                  className="flex-1 border border-gray-200 py-2.5 rounded-xl hover:bg-gray-50 transition font-medium"
                 >
                   Cancelar
                 </button>
