@@ -11,20 +11,16 @@ import {
   PieChart, CalendarDays, MessageSquare, Flag, Shield, AlertTriangle,
   Printer, Mail, Share2, Copy, FileSpreadsheet, FileJson, Upload,
   History, Bell, Star, Users, Target, Award, Zap, Brain,
-  Wallet, PiggyBank, Banknote, PercentCircle, Settings, 
-  HandCoins, // Substitui Handshake
-  FileWarning // Alternativa
+  Wallet, PiggyBank, Banknote, PercentCircle, Settings
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTE: StatusBadge - COM NOVO STATUS "CONCILIADA COM GLOSA"
+// COMPONENTE: StatusBadge - SEM HANDSHAKE
 // =============================================
 const StatusBadge = ({ status, possuiRecurso, statusRecurso }) => {
-  // USA EXATAMENTE O STATUS DO BANCO DE DADOS
   let finalStatus = status || 'pendente'
   let tooltip = ''
   
-  // Adiciona tooltips baseados no status do banco
   if (status === 'com_glosa') {
     tooltip = '⚠️ Status: Com Glosa - Nenhum valor foi pago'
   } else if (status === 'conciliada') {
@@ -41,7 +37,6 @@ const StatusBadge = ({ status, possuiRecurso, statusRecurso }) => {
     tooltip = '⚡ Status: Recursada - Recurso protocolado'
   }
   
-  // Se tem recurso pendente, ajusta o tooltip
   if (possuiRecurso && statusRecurso === 'pendente' && status !== 'em_recurso') {
     tooltip = '⚖️ Possui recurso protocolado aguardando decisão'
   }
@@ -70,7 +65,7 @@ const StatusBadge = ({ status, possuiRecurso, statusRecurso }) => {
     pendente: <Clock className="w-3 h-3" />,
     com_glosa: <AlertCircle className="w-3 h-3" />,
     conciliada: <CheckCircle className="w-3 h-3" />,
-    conciliada_parcial: <FileWarning className="w-3 h-3" />,
+    conciliada_parcial: <Receipt className="w-3 h-3" />, // Usando Receipt no lugar do Handshake
     cancelada: <XCircle className="w-3 h-3" />,
     em_recurso: <Scale className="w-3 h-3" />,
     recursada: <Flag className="w-3 h-3" />
@@ -170,13 +165,10 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
   const valorLiquido = valorInformado - valorGlosa
   const saldoPendente = valorLiquido - valorPago
   
-  // Determina se é conciliação parcial com glosa
-  const isConciliadaParcial = valorPago > 0 && valorGlosa > 0 && valorPago < valorInformado
-  
   const statusOptions = [
     { value: 'pendente', label: 'Pendente', icon: <Clock className="w-4 h-4" />, color: 'text-yellow-600', bgColor: 'bg-yellow-50' },
     { value: 'com_glosa', label: 'Com Glosa (0% pago)', icon: <AlertCircle className="w-4 h-4" />, color: 'text-red-600', bgColor: 'bg-red-50' },
-    { value: 'conciliada_parcial', label: 'Conciliada com Glosa (parcial)', icon: <Handshake className="w-4 h-4" />, color: 'text-blue-600', bgColor: 'bg-blue-50' },
+    { value: 'conciliada_parcial', label: 'Conciliada com Glosa (parcial)', icon: <Receipt className="w-4 h-4" />, color: 'text-blue-600', bgColor: 'bg-blue-50' },
     { value: 'conciliada', label: 'Conciliada Total (100% pago)', icon: <CheckCircle className="w-4 h-4" />, color: 'text-green-600', bgColor: 'bg-green-50' },
     { value: 'cancelada', label: 'Cancelada', icon: <XCircle className="w-4 h-4" />, color: 'text-gray-600', bgColor: 'bg-gray-50' },
     { value: 'em_recurso', label: 'Em Recurso', icon: <Scale className="w-4 h-4" />, color: 'text-purple-600', bgColor: 'bg-purple-50' }
@@ -297,14 +289,6 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                   ))}
                 </div>
                 
-                {isConciliadaParcial && (
-                  <div className="bg-blue-50 p-2 rounded-lg text-xs text-blue-700">
-                    <Info className="w-3 h-3 inline mr-1" />
-                    💡 Esta guia tem pagamento parcial (R$ {valorPago.toLocaleString('pt-BR')}) e glosa (R$ {valorGlosa.toLocaleString('pt-BR')}). 
-                    Recomendado status: "Conciliada com Glosa"
-                  </div>
-                )}
-                
                 {mensagemErro && (
                   <div className="bg-red-50 border border-red-200 rounded-lg p-2 text-sm text-red-700">
                     <AlertCircle className="w-4 h-4 inline mr-1" />
@@ -391,26 +375,6 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                   <span className="font-bold text-orange-700">R$ {saldoPendente.toLocaleString('pt-BR')}</span>
                 </div>
               )}
-              
-              {/* Resumo da situação */}
-              <div className="mt-3 pt-3 border-t border-dashed">
-                <h5 className="text-sm font-medium text-gray-700 mb-2">📊 Resumo da Situação:</h5>
-                {valorPago === 0 && valorGlosa > 0 && (
-                  <p className="text-sm text-red-600">❌ Nada foi pago. Há uma glosa de R$ {valorGlosa.toLocaleString('pt-BR')}</p>
-                )}
-                {valorPago > 0 && valorGlosa === 0 && valorPago < valorInformado && (
-                  <p className="text-sm text-yellow-600">⚠️ Pagamento parcial de R$ {valorPago.toLocaleString('pt-BR')}. Faltam R$ {(valorInformado - valorPago).toLocaleString('pt-BR')}</p>
-                )}
-                {valorPago > 0 && valorGlosa > 0 && valorPago < valorInformado && (
-                  <p className="text-sm text-blue-600">🤝 Conciliação parcial com glosa. Pago: R$ {valorPago.toLocaleString('pt-BR')} | Glosa: R$ {valorGlosa.toLocaleString('pt-BR')}</p>
-                )}
-                {valorPago >= valorInformado && (
-                  <p className="text-sm text-green-600">✅ Totalmente conciliado! Valor integral pago.</p>
-                )}
-                {valorPago >= valorLiquido && valorLiquido > 0 && valorGlosa > 0 && (
-                  <p className="text-sm text-green-600">✅ Conciliação total realizada! O valor líquido foi pago integralmente.</p>
-                )}
-              </div>
               
               {valorPago > 0 && valorLiquido > 0 && (
                 <div className="mt-2">
@@ -867,8 +831,6 @@ export default function GuiasConciliacao() {
       const recursosMap = await carregarRecursosInfo(guiasList)
 
       const total = guiasList.length
-      
-      // Estatísticas baseadas no status do banco
       const comGlosa = guiasList.filter(g => g.status_conciliacao === 'com_glosa').length
       const conciliadas = guiasList.filter(g => g.status_conciliacao === 'conciliada').length
       const conciliadasParciais = guiasList.filter(g => g.status_conciliacao === 'conciliada_parcial').length
@@ -898,7 +860,6 @@ export default function GuiasConciliacao() {
       )
     }
 
-    // Filtro baseado no status do banco
     if (statusFilter !== 'todas') {
       filtered = filtered.filter(g => g.status_conciliacao === statusFilter)
     }
@@ -958,27 +919,15 @@ export default function GuiasConciliacao() {
     }
   }
 
-  // Função para determinar o status correto baseado nos valores
   const determinarStatus = (valorInformado, valorPago, valorGlosa) => {
-    if (valorPago === 0 && valorGlosa > 0) {
-      return 'com_glosa' // Nada pago, tem glosa
-    } else if (valorPago >= valorInformado) {
-      return 'conciliada' // Pagou tudo (ou mais)
-    } else if (valorPago > 0 && valorGlosa > 0 && valorPago < valorInformado) {
-      return 'conciliada_parcial' // Pagou parte, tem glosa
-    } else if (valorPago > 0 && valorPago < valorInformado && valorGlosa === 0) {
-      return 'pendente' // Pagou parte, sem glosa - ainda pendente
-    } else if (valorGlosa > 0 && valorPago === 0) {
-      return 'com_glosa' // Tem glosa e nada pago
-    } else {
-      return 'pendente' // Padrão
-    }
+    if (valorPago === 0 && valorGlosa > 0) return 'com_glosa'
+    if (valorPago >= valorInformado) return 'conciliada'
+    if (valorPago > 0 && valorGlosa > 0 && valorPago < valorInformado) return 'conciliada_parcial'
+    if (valorPago > 0 && valorPago < valorInformado && valorGlosa === 0) return 'pendente'
+    return 'pendente'
   }
 
-  // Função para alterar status manualmente
   const handleStatusChange = async (guiaId, novoStatus) => {
-    console.log('Alterando status da guia:', guiaId, 'para:', novoStatus)
-    
     try {
       const { data: guiaAtual, error: fetchError } = await supabase
         .from('guias_tiss')
@@ -986,43 +935,30 @@ export default function GuiasConciliacao() {
         .eq('id', guiaId)
         .single()
       
-      if (fetchError) {
-        console.error('Erro ao buscar guia:', fetchError)
-        return { success: false, error: fetchError.message }
-      }
-      
-      if (!guiaAtual) {
-        return { success: false, error: 'Guia não encontrada' }
-      }
+      if (fetchError) return { success: false, error: fetchError.message }
+      if (!guiaAtual) return { success: false, error: 'Guia não encontrada' }
       
       const updateData = {
         status_conciliacao: novoStatus,
         updated_at: new Date().toISOString()
       }
       
-      // Se for conciliada total, garantir que o valor pago está correto
       if (novoStatus === 'conciliada') {
         const valorInformado = Number(guiaAtual.valor_informado_guia) || 0
         const valorGlosa = Number(guiaAtual.valor_glosa_guia) || 0
         const valorLiquido = valorInformado - valorGlosa
-        
         if (valorLiquido > 0) {
           updateData.valor_pago_guia = valorLiquido
           updateData.data_pagamento = new Date().toISOString().split('T')[0]
         }
       }
       
-      // Se for conciliada parcial com glosa
       if (novoStatus === 'conciliada_parcial') {
         const valorInformado = Number(guiaAtual.valor_informado_guia) || 0
         const valorGlosa = Number(guiaAtual.valor_glosa_guia) || 0
-        
-        // Se não tem glosa, não pode ser conciliada_parcial
         if (valorGlosa === 0) {
           return { success: false, error: 'Para "Conciliada com Glosa" é necessário ter uma glosa registrada' }
         }
-        
-        // Se já tem valor pago, mantém; senão, sugere um valor
         if (!guiaAtual.valor_pago_guia || guiaAtual.valor_pago_guia === 0) {
           const valorSugerido = valorInformado - valorGlosa
           updateData.valor_pago_guia = valorSugerido
@@ -1030,7 +966,6 @@ export default function GuiasConciliacao() {
         }
       }
       
-      // Se for com glosa, garantir que não tem pagamento
       if (novoStatus === 'com_glosa') {
         const valorGlosa = Number(guiaAtual.valor_glosa_guia) || 0
         if (valorGlosa === 0) {
@@ -1040,22 +975,16 @@ export default function GuiasConciliacao() {
         updateData.data_pagamento = null
       }
       
-      console.log('Atualizando com dados:', updateData)
-      
       const { error: updateError } = await supabase
         .from('guias_tiss')
         .update(updateData)
         .eq('id', guiaId)
       
-      if (updateError) {
-        console.error('Erro ao atualizar:', updateError)
-        return { success: false, error: updateError.message }
-      }
+      if (updateError) return { success: false, error: updateError.message }
       
       await recalcularTotaisConciliacao()
       await carregarDados()
       
-      console.log('Status alterado com sucesso!')
       return { success: true }
       
     } catch (error) {
@@ -1076,30 +1005,8 @@ export default function GuiasConciliacao() {
       
       const valorInformadoNum = Number(valorInformado) || Number(guia.valor_informado_guia) || 0
       const valorGlosaNum = Number(valorGlosaAtual) || Number(guia.valor_glosa_guia) || 0
-      const valorLiquido = valorInformadoNum - valorGlosaNum
       
-      // Determinar o status baseado nos valores
       let novoStatus = determinarStatus(valorInformadoNum, valorPago, valorGlosaNum)
-      
-      // Se tem recurso e está decidido, ajusta
-      if (possuiRecurso && recursoInfo && recursoInfo.status !== 'aberto') {
-        if (recursoInfo.status === 'deferido') {
-          novoStatus = 'conciliada'
-          valorPago = valorInformadoNum
-        } else if (recursoInfo.status === 'parcialmente_deferido') {
-          const novoValorGlosa = Math.max(0, valorGlosaNum - (recursoInfo.valor_deferido || 0))
-          if (novoValorGlosa === 0) {
-            novoStatus = 'conciliada'
-          } else if (valorPago > 0 && valorPago < valorInformadoNum) {
-            novoStatus = 'conciliada_parcial'
-          } else {
-            novoStatus = 'com_glosa'
-          }
-        } else if (recursoInfo.status === 'indeferido') {
-          novoStatus = 'com_glosa'
-          valorPago = 0
-        }
-      }
       
       const updateData = {
         updated_at: new Date(),
@@ -1108,30 +1015,8 @@ export default function GuiasConciliacao() {
         data_pagamento: valorPago > 0 ? new Date().toISOString().split('T')[0] : null
       }
       
-      // Salvar glosa original se necessário
       if (valorGlosaNum > 0 && !guia.valor_glosa_original) {
         updateData.valor_glosa_original = valorGlosaNum
-      }
-      
-      // Se tem recurso e foi decidido
-      if (possuiRecurso && recursoInfo && recursoInfo.status !== 'aberto') {
-        if (recursoInfo.status === 'deferido') {
-          updateData.valor_glosa_guia = 0
-          updateData.valor_recurso_deferido = valorInformadoNum
-          updateData.status_recurso = 'deferido'
-          updateData.data_decisao_recurso = new Date().toISOString().split('T')[0]
-        } else if (recursoInfo.status === 'parcialmente_deferido') {
-          const novoValorGlosa = Math.max(0, valorGlosaNum - (recursoInfo.valor_deferido || 0))
-          updateData.valor_glosa_guia = novoValorGlosa
-          updateData.valor_recurso_deferido = recursoInfo.valor_deferido
-          updateData.status_recurso = 'parcialmente_deferido'
-          updateData.data_decisao_recurso = new Date().toISOString().split('T')[0]
-        } else if (recursoInfo.status === 'indeferido') {
-          updateData.valor_glosa_guia = guia.valor_glosa_original || valorGlosaNum
-          updateData.valor_recurso_deferido = 0
-          updateData.status_recurso = 'indeferido'
-          updateData.data_decisao_recurso = new Date().toISOString().split('T')[0]
-        }
       }
       
       const { error } = await supabase
@@ -1141,37 +1026,18 @@ export default function GuiasConciliacao() {
       
       if (error) throw error
       
-      // Se o recurso estava em aberto e foi pago, atualizar o recurso
-      if (possuiRecurso && recursoInfo && recursoInfo.status === 'aberto' && valorPago > 0) {
-        const valorSolicitado = Number(recursoInfo.valor_solicitado) || 0
-        const novoStatusRecurso = valorPago >= valorSolicitado ? 'deferido' : 'parcialmente_deferido'
-        
-        await supabase
-          .from('recursos')
-          .update({
-            valor_deferido: valorPago,
-            status: novoStatusRecurso,
-            data_resposta: new Date().toISOString().split('T')[0],
-            updated_at: new Date()
-          })
-          .eq('id', recursoInfo.id)
-      }
-      
       await recalcularTotaisConciliacao()
       await carregarDados()
       
       setModalPagamentoOpen(false)
       setGuiaSelecionada(null)
       
-      // Mensagem de feedback
       if (novoStatus === 'conciliada') {
         notify.success(`✅ Guia conciliada com sucesso!`)
       } else if (novoStatus === 'conciliada_parcial') {
         notify.success(`🤝 Conciliação parcial com glosa registrada! Pago: R$ ${valorPago.toLocaleString('pt-BR')} | Glosa: R$ ${valorGlosaNum.toLocaleString('pt-BR')}`)
       } else if (novoStatus === 'com_glosa') {
         notify.warning(`⚠️ Glosa registrada. Nenhum valor foi pago.`)
-      } else {
-        notify.success(`💰 Operação realizada com sucesso!`)
       }
       
     } catch (error) {
@@ -1188,7 +1054,6 @@ export default function GuiasConciliacao() {
       const guia = guias.find(g => g.id === guiaId)
       if (!guia) throw new Error('Guia não encontrada')
       
-      // Inserir o recurso
       const { error: recursoError } = await supabase
         .from('recursos')
         .insert({
@@ -1210,7 +1075,6 @@ export default function GuiasConciliacao() {
       
       if (recursoError) throw recursoError
       
-      // Atualizar a guia para status "em_recurso"
       await supabase
         .from('guias_tiss')
         .update({
@@ -1266,7 +1130,6 @@ export default function GuiasConciliacao() {
         const valorPago = Math.max(0, valorInformado - valorGlosa)
         const temRecurso = !!recursosInfo[guiaId]
         
-        // Determinar o status
         let status = determinarStatus(valorInformado, valorPago, valorGlosa)
         if (temRecurso && status !== 'conciliada') {
           status = 'em_recurso'
@@ -1370,7 +1233,6 @@ export default function GuiasConciliacao() {
           )}
         </div>
         
-        {/* Cards de estatísticas */}
         <div className="grid grid-cols-6 gap-3 mt-3 pt-3 border-t">
           <div className="bg-blue-50 rounded-lg p-2 text-center">
             <p className="text-xs text-gray-500">Total</p>
@@ -1400,7 +1262,6 @@ export default function GuiasConciliacao() {
       </div>
 
       <div className="p-4">
-        {/* Filtros */}
         <div className="bg-white rounded-lg shadow-sm p-3 mb-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[250px]">
@@ -1435,7 +1296,6 @@ export default function GuiasConciliacao() {
           </div>
         </div>
 
-        {/* Tabela de Guias */}
         <div className="bg-white rounded-lg shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -1547,7 +1407,7 @@ export default function GuiasConciliacao() {
                             )}
                           </div>
                         </td>
-                      </tr>
+                      <tr>
                     )
                   })
                 )}
@@ -1571,7 +1431,6 @@ export default function GuiasConciliacao() {
         </div>
       </div>
 
-      {/* Modals */}
       <ModalConfirmacao 
         isOpen={modalConfirmOpen} 
         onClose={() => setModalConfirmOpen(false)} 
