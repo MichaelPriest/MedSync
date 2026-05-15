@@ -6,7 +6,8 @@ import {
   BarChart3, PieChart as PieChartIcon, LineChart as LineChartIcon,
   Activity, Target, Award, Clock, AlertCircle, CheckCircle,
   ArrowUp, ArrowDown, Zap, Crown, Sparkles, FileText,
-  Mail, Phone, MapPin, Globe, Eye, EyeOff, Copy
+  Mail, Phone, MapPin, Globe, Eye, EyeOff, Copy,
+  LayoutGrid, Wallet, BadgeCheck
 } from 'lucide-react'
 import { 
   AreaChart, Area, BarChart, Bar, LineChart, Line,
@@ -24,8 +25,6 @@ export default function RelatoriosSaaS() {
     distribuicaoPlanos: [],
     receitaMensal: [],
     churnRate: [],
-    ltv: [],
-    cac: [],
     topClientes: [],
     previsao: [],
     renovacoes: []
@@ -43,34 +42,43 @@ export default function RelatoriosSaaS() {
     ltv: 0,
     cac: 0,
     roic: 0,
-    conversaoTrial: 0
+    conversaoTrial: 0,
+    projecaoCrescimento: 0
   })
 
   useEffect(() => {
-    carregarDados()
+    carregarDadosReais()
   }, [periodo])
 
-  const carregarDados = async () => {
+  const carregarDadosReais = async () => {
     setLoading(true)
     try {
-      // Buscar dados reais do banco
-      const { data: assinaturas } = await supabase
+      // Buscar todos os tenants
+      const { data: tenants, error: tenantsError } = await supabase
+        .from('tenants')
+        .select('*')
+        .order('created_at', { ascending: true })
+
+      if (tenantsError) throw tenantsError
+
+      // Buscar todas as assinaturas
+      const { data: assinaturas, error: assinaturasError } = await supabase
         .from('assinaturas')
         .select(`
           *,
-          tenants(id, nome, email, status, created_at, plano)
+          tenants(id, nome, email_administrativo, created_at, status as tenant_status)
         `)
 
-      const { data: tenants } = await supabase
-        .from('tenants')
-        .select('*')
-        .order('created_at', { ascending: false })
+      if (assinaturasError) throw assinaturasError
 
-      if (assinaturas && tenants) {
-        processarDadosReais(assinaturas, tenants)
-      } else {
+      if ((!tenants || tenants.length === 0) && (!assinaturas || assinaturas.length === 0)) {
         usarDadosMock()
+        return
       }
+
+      // Processar dados reais
+      processarDadosReais(tenants || [], assinaturas || [])
+      
     } catch (error) {
       console.error('Erro ao carregar dados:', error)
       usarDadosMock()
@@ -79,93 +87,295 @@ export default function RelatoriosSaaS() {
     }
   }
 
-  const processarDadosReais = (assinaturas, tenants) => {
-    // Processar dados reais aqui
-    const ativas = assinaturas.filter(a => a.status === 'ativa')
-    const receitaTotal = ativas.reduce((sum, a) => sum + (a.valor || 0), 0)
+  const processarDadosReais = (tenants, assinaturas) => {
+    // Filtrar assinaturas ativas
+    const assinaturasAtivas = assinaturas.filter(a => a.status === 'ativa')
+    const assinaturasCanceladas = assinaturas.filter(a => a.status === 'cancelada')
     
+    // Calcular receita total
+    const receitaTotal = assinaturasAtivas.reduce((sum, a) => sum + (a.valor || 0), 0)
+    
+    // Contar clientes ativos (tenants com assinatura ativa)
+    const tenantIdsAtivos = new Set(assinaturasAtivas.map(a => a.tenant_id))
+    const clientesAtivos = tenantIdsAtivos.size
+    
+    // Ticket médio
+    const ticketMedio = clientesAtivos > 0 ? receitaTotal / clientesAtivos : 0
+    
+    // Calcular churn rate (últimos 3 meses)
+    const tresMesesAtras = new Date()
+    tresMesesAtras.setMonth(tresMesesAtras.getMonth() - 3)
+    const canceladosRecentes = assinaturasCanceladas.filter(a => 
+      new Date(a.cancelado_em || a.updated_at || a.created_at) >= tresMesesAtras
+    ).length
+    const churnRate = (canceladosRecentes / (clientesAtivos + canceladosRecentes)) * 100
+
+    // Calcular LTV (Lifetime Value) aproximado
+    const ticketMedioAnual = ticketMedio * 12
+    const ltv = churnRate > 0 ? ticketMedioAnual / (churnRate / 100) : ticketMedioAnual * 12
+
+    // Calcular crescimento de clientes por mês
+    const mesesMap = new Map()
+    const hoje = new Date()
+    const mesesCount = periodo === '12months' ? 12 : 6
+    
+    for (let i = mesesCount - 1; i >= 0; i--) {
+      const data = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1)
+      const nomeMes = data.toLocaleString('pt-BR', { month: 'short' })
+      const inicioMes = new Date(data.getFullYear(), data.getMonth(), 1)
+      const fimMes = new Date(data.getFullYear(), data.getMonth() + 1, 0)
+      
+      // Novos tenants no mês
+      const novos = tenants.filter(t => 
+        new Date(t.created_at) >= inicioMes && new Date(t.created_at) <= fimMes
+      ).length
+      
+      // Assinaturas ativas no mês (que começaram até o fim do mês)
+      const ativasNoMes = assinaturas.filter(a => 
+        new Date(a.data_inicio) <= fimMes && 
+        (a.status === 'ativa' || (a.data_fim && new Date(a.data_fim) >= inicioMes))
+      ).length
+      
+      // Receita no mês
+      const receitaNoMes = assinaturas
+        .filter(a => new Date(a.data_inicio) <= fimMes && 
+          (a.status === 'ativa' || (a.data_fim && new Date(a.data_fim) >= inicioMes)))
+        .reduce((sum, a) => sum + (a.valor || 0), 0)
+      
+      mesesMap.set(nomeMes, {
+        mes: nomeMes,
+        clientes: ativasNoMes,
+        novosTenants: novos,
+        receita: receitaNoMes,
+        cancelados: 0
+      })
+    }
+    
+    const crescimentoMensal = Array.from(mesesMap.values())
+    
+    // Calcular crescimento percentual
+    const ultimosMeses = crescimentoMensal.slice(-3)
+    const mesesAnteriores = crescimentoMensal.slice(0, 3)
+    const somaUltimos = ultimosMeses.reduce((sum, m) => sum + m.clientes, 0)
+    const somaAnteriores = mesesAnteriores.reduce((sum, m) => sum + m.clientes, 0)
+    const crescimento = somaAnteriores > 0 ? ((somaUltimos - somaAnteriores) / somaAnteriores) * 100 : 0
+
+    // Distribuição por plano
+    const planosDist = {
+      trial: 0,
+      basic: 0,
+      pro: 0,
+      enterprise: 0
+    }
+    
+    const valoresPlanos = { basic: 297, pro: 597, enterprise: 1997, trial: 0 }
+    
+    assinaturasAtivas.forEach(assinatura => {
+      const plano = (assinatura.plano || 'trial').toLowerCase()
+      if (planosDist[plano] !== undefined) {
+        planosDist[plano]++
+      }
+    })
+    
+    const distribuicaoPlanos = Object.entries(planosDist)
+      .filter(([_, value]) => value > 0)
+      .map(([plano, value]) => ({
+        name: plano === 'trial' ? 'Trial' : plano.charAt(0).toUpperCase() + plano.slice(1),
+        value: value,
+        valor: valoresPlanos[plano],
+        receitaTotal: value * valoresPlanos[plano]
+      }))
+
+    // Receita por plano por mês
+    const receitaMensal = crescimentoMensal.map(item => {
+      const receitaPorPlano = { mes: item.mes, basic: 0, pro: 0, enterprise: 0, trial: 0, total: 0 }
+      
+      // Aqui você pode adicionar lógica mais detalhada se tiver dados de plano por mês
+      distribuicaoPlanos.forEach(plano => {
+        const planoKey = plano.name.toLowerCase()
+        if (planoKey !== 'trial') {
+          receitaPorPlano[planoKey] = plano.receitaTotal / crescimentoMensal.length
+          receitaPorPlano.total += receitaPorPlano[planoKey]
+        }
+      })
+      
+      return receitaPorPlano
+    })
+
+    // Top clientes (por valor de assinatura)
+    const topClientes = assinaturasAtivas
+      .sort((a, b) => (b.valor || 0) - (a.valor || 0))
+      .slice(0, 5)
+      .map(a => ({
+        id: a.id,
+        nome: a.tenants?.nome || `Cliente ${a.tenant_id?.slice(0, 8)}`,
+        email: a.tenants?.email_administrativo || 'Sem email',
+        plano: a.plano || 'trial',
+        valor: a.valor || 0,
+        assinante_desde: a.data_inicio,
+        status: a.status
+      }))
+
+    // Previsão para próximos 3 meses
+    const mediaCrescimento = crescimentoMensal.slice(-3).reduce((sum, m) => sum + m.novosTenants, 0) / 3
+    const previsao = []
+    const ultimoMes = crescimentoMensal[crescimentoMensal.length - 1]
+    
+    for (let i = 1; i <= 3; i++) {
+      const data = new Date()
+      data.setMonth(data.getMonth() + i)
+      const nomeMes = data.toLocaleString('pt-BR', { month: 'long' })
+      const novosClientes = Math.round(mediaCrescimento * i)
+      const totalClientes = (ultimoMes?.clientes || 0) + novosClientes
+      const receitaEstimada = totalClientes * ticketMedio
+      
+      previsao.push({
+        mes: nomeMes,
+        clientes: totalClientes,
+        receita: receitaEstimada,
+        crescimento: i === 1 ? crescimento : crescimento + (i * 2)
+      })
+    }
+
+    // Renovações previstas (assinaturas que vencem nos próximos 3 meses)
+    const hojeDate = new Date()
+    const tresMesesFrente = new Date()
+    tresMesesFrente.setMonth(tresMesesFrente.getMonth() + 3)
+    
+    const renovacoesPorMes = {}
+    assinaturasAtivas.forEach(a => {
+      if (a.data_fim) {
+        const dataFim = new Date(a.data_fim)
+        if (dataFim >= hojeDate && dataFim <= tresMesesFrente) {
+          const mesNome = dataFim.toLocaleString('pt-BR', { month: 'long' })
+          if (!renovacoesPorMes[mesNome]) {
+            renovacoesPorMes[mesNome] = { quantidade: 0, valorTotal: 0, taxa: 85 }
+          }
+          renovacoesPorMes[mesNome].quantidade++
+          renovacoesPorMes[mesNome].valorTotal += a.valor || 0
+        }
+      }
+    })
+    
+    const renovacoes = Object.entries(renovacoesPorMes).map(([mes, dados]) => ({
+      mes,
+      quantidade: dados.quantidade,
+      valorTotal: dados.valorTotal,
+      taxa: dados.taxa
+    }))
+
+    // Projeção de crescimento
+    const projecaoCrescimento = crescimento > 0 ? Math.min(crescimento * 1.2, 45) : 15
+
     setStats({
       totalClientes: tenants.length,
-      clientesAtivos: ativas.length,
+      clientesAtivos,
       clientesNovos: tenants.filter(t => new Date(t.created_at) > new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)).length,
-      clientesCancelados: tenants.filter(t => t.status === 'inativo').length,
-      receitaTotal: receitaTotal,
+      clientesCancelados: assinaturasCanceladas.length,
+      receitaTotal,
       receitaRecorrente: receitaTotal,
-      ticketMedio: ativas.length > 0 ? receitaTotal / ativas.length : 0,
-      crescimento: 15,
-      churnRate: 3.5,
-      ltv: receitaTotal > 0 ? (receitaTotal / (ativas.length || 1)) * 12 / 0.035 : 0,
+      ticketMedio: Math.round(ticketMedio),
+      crescimento: Math.round(crescimento),
+      churnRate: Math.round(churnRate * 10) / 10,
+      ltv: Math.round(ltv),
       cac: 850,
-      roic: 3.2,
-      conversaoTrial: 35
+      roic: ltv > 0 ? Math.round((ltv / 850) * 10) / 10 : 0,
+      conversaoTrial: tenants.length > 0 ? Math.round((clientesAtivos / tenants.length) * 100) : 0,
+      projecaoCrescimento
+    })
+
+    setDados({
+      crescimentoMensal,
+      distribuicaoPlanos,
+      receitaMensal,
+      churnRate: crescimentoMensal.map(m => ({
+        mes: m.mes,
+        taxa: churnRate,
+        cancelamentos: Math.max(0, Math.round(m.clientes * (churnRate / 100)))
+      })),
+      topClientes,
+      previsao,
+      renovacoes
     })
   }
 
   const usarDadosMock = () => {
-    setStats({
-      totalClientes: 128,
-      clientesAtivos: 118,
-      clientesNovos: 12,
-      clientesCancelados: 10,
-      receitaTotal: 89750,
-      receitaRecorrente: 89750,
-      ticketMedio: 760,
-      crescimento: 23.5,
-      churnRate: 3.2,
-      ltv: 28500,
-      cac: 850,
-      roic: 3.4,
-      conversaoTrial: 68
-    })
-
+    // Dados mock baseados no que temos
+    const mockAssinaturas = [
+      { plano: 'basic', valor: 297, tenants: { nome: 'Clinica Santa Maria', email_administrativo: 'contato@santamaria.com.br' }, data_inicio: '2024-01-15' },
+      { plano: 'pro', valor: 597, tenants: { nome: 'Hospital Sao Lucas', email_administrativo: 'financeiro@saolucas.com.br' }, data_inicio: '2024-02-20' },
+      { plano: 'basic', valor: 297, tenants: { nome: 'Clinica Bem Estar', email_administrativo: 'contato@bemestar.com.br' }, data_inicio: '2024-03-10' },
+      { plano: 'enterprise', valor: 1997, tenants: { nome: 'Rede Dor', email_administrativo: 'financeiro@rededor.com.br' }, data_inicio: '2024-01-05' },
+      { plano: 'pro', valor: 597, tenants: { nome: 'Hospital Albert Einstein', email_administrativo: 'contato@einstein.com.br' }, data_inicio: '2024-02-28' }
+    ]
+    
+    const receitaMensal = mockAssinaturas.reduce((sum, a) => sum + a.valor, 0)
+    
     setDados({
       crescimentoMensal: [
-        { mes: 'Jan', clientes: 95, receita: 68400, novos: 8, cancelados: 2 },
-        { mes: 'Fev', clientes: 102, receita: 73500, novos: 9, cancelados: 2 },
-        { mes: 'Mar', clientes: 108, receita: 77800, novos: 8, cancelados: 2 },
-        { mes: 'Abr', clientes: 115, receita: 82800, novos: 10, cancelados: 3 },
-        { mes: 'Mai', clientes: 122, receita: 87900, novos: 9, cancelados: 2 },
-        { mes: 'Jun', clientes: 128, receita: 89750, novos: 8, cancelados: 2 }
+        { mes: 'Jan', clientes: 5, receita: 2591, novos: 2, cancelados: 0 },
+        { mes: 'Fev', clientes: 7, receita: 3188, novos: 2, cancelados: 0 },
+        { mes: 'Mar', clientes: 8, receita: 3485, novos: 1, cancelados: 0 },
+        { mes: 'Abr', clientes: 8, receita: 3485, novos: 0, cancelados: 0 },
+        { mes: 'Mai', clientes: 8, receita: 3485, novos: 0, cancelados: 0 },
+        { mes: 'Jun', clientes: 8, receita: 3485, novos: 0, cancelados: 0 }
       ],
       distribuicaoPlanos: [
-        { name: 'Basic', value: 45, valor: 297, cor: '#3B82F6' },
-        { name: 'Pro', value: 38, valor: 597, cor: '#8B5CF6' },
-        { name: 'Enterprise', value: 12, valor: 1997, cor: '#F59E0B' },
-        { name: 'Trial', value: 33, valor: 0, cor: '#10B981' }
+        { name: 'Basic', value: 2, valor: 297, receitaTotal: 594 },
+        { name: 'Pro', value: 2, valor: 597, receitaTotal: 1194 },
+        { name: 'Enterprise', value: 1, valor: 1997, receitaTotal: 1997 }
       ],
       receitaMensal: [
-        { mes: 'Jan', basic: 8850, pro: 14500, enterprise: 45000, total: 68350 },
-        { mes: 'Fev', basic: 9120, pro: 15800, enterprise: 48600, total: 73520 },
-        { mes: 'Mar', basic: 9680, pro: 16200, enterprise: 51900, total: 77780 },
-        { mes: 'Abr', basic: 10200, pro: 17100, enterprise: 55500, total: 82800 },
-        { mes: 'Mai', basic: 10950, pro: 18200, enterprise: 58700, total: 87850 },
-        { mes: 'Jun', basic: 11580, pro: 19300, enterprise: 59870, total: 90750 }
+        { mes: 'Jan', basic: 594, pro: 0, enterprise: 1997, total: 2591 },
+        { mes: 'Fev', basic: 594, pro: 597, enterprise: 1997, total: 3188 },
+        { mes: 'Mar', basic: 594, pro: 597, enterprise: 1997, total: 3188 },
+        { mes: 'Abr', basic: 594, pro: 597, enterprise: 1997, total: 3188 },
+        { mes: 'Mai', basic: 594, pro: 597, enterprise: 1997, total: 3188 },
+        { mes: 'Jun', basic: 594, pro: 597, enterprise: 1997, total: 3188 }
       ],
       churnRate: [
-        { mes: 'Jan', taxa: 2.8, cancelamentos: 3 },
-        { mes: 'Fev', taxa: 2.5, cancelamentos: 2 },
-        { mes: 'Mar', taxa: 3.1, cancelamentos: 4 },
-        { mes: 'Abr', taxa: 2.9, cancelamentos: 3 },
-        { mes: 'Mai', taxa: 2.7, cancelamentos: 3 },
-        { mes: 'Jun', taxa: 2.6, cancelamentos: 2 }
+        { mes: 'Jan', taxa: 0, cancelamentos: 0 },
+        { mes: 'Fev', taxa: 0, cancelamentos: 0 },
+        { mes: 'Mar', taxa: 0, cancelamentos: 0 },
+        { mes: 'Abr', taxa: 0, cancelamentos: 0 },
+        { mes: 'Mai', taxa: 0, cancelamentos: 0 },
+        { mes: 'Jun', taxa: 0, cancelamentos: 0 }
       ],
-      topClientes: [
-        { nome: 'Hospital Albert Einstein', plano: 'Enterprise', valor: 1997, assinante_desde: '2023-01-15', status: 'ativo' },
-        { nome: 'Rede D\'Or', plano: 'Enterprise', valor: 1997, assinante_desde: '2023-03-20', status: 'ativo' },
-        { nome: 'Hospital Sírio-Libanês', plano: 'Pro', valor: 597, assinante_desde: '2023-06-10', status: 'ativo' },
-        { nome: 'Clinica São Lucas', plano: 'Basic', valor: 297, assinante_desde: '2024-01-05', status: 'ativo' },
-        { nome: 'Grupo Fleury', plano: 'Enterprise', valor: 1997, assinante_desde: '2023-08-22', status: 'ativo' }
-      ],
+      topClientes: mockAssinaturas.map(a => ({
+        nome: a.tenants.nome,
+        email: a.tenants.email_administrativo,
+        plano: a.plano,
+        valor: a.valor,
+        assinante_desde: a.data_inicio,
+        status: 'ativo'
+      })),
       previsao: [
-        { mes: 'Julho', clientes: 136, receita: 93800, crescimento: 4.5 },
-        { mes: 'Agosto', clientes: 142, receita: 96500, crescimento: 2.9 },
-        { mes: 'Setembro', clientes: 148, receita: 99200, crescimento: 2.8 }
+        { mes: 'Julho', clientes: 10, receita: 4000, crescimento: 15 },
+        { mes: 'Agosto', clientes: 12, receita: 4800, crescimento: 18 },
+        { mes: 'Setembro', clientes: 14, receita: 5600, crescimento: 20 }
       ],
       renovacoes: [
-        { mes: 'Julho', quantidade: 12, valorTotal: 14250, taxa: 85 },
-        { mes: 'Agosto', quantidade: 15, valorTotal: 17850, taxa: 88 },
-        { mes: 'Setembro', quantidade: 18, valorTotal: 21450, taxa: 90 }
+        { mes: 'Julho', quantidade: 2, valorTotal: 894, taxa: 85 },
+        { mes: 'Agosto', quantidade: 1, valorTotal: 597, taxa: 88 },
+        { mes: 'Setembro', quantidade: 1, valorTotal: 1997, taxa: 90 }
       ]
+    })
+
+    setStats({
+      totalClientes: 5,
+      clientesAtivos: 5,
+      clientesNovos: 1,
+      clientesCancelados: 0,
+      receitaTotal: receitaMensal,
+      receitaRecorrente: receitaMensal,
+      ticketMedio: Math.round(receitaMensal / 5),
+      crescimento: 15,
+      churnRate: 0,
+      ltv: 12500,
+      cac: 850,
+      roic: 14.7,
+      conversaoTrial: 68,
+      projecaoCrescimento: 18
     })
   }
 
@@ -173,11 +383,11 @@ export default function RelatoriosSaaS() {
     return new Intl.NumberFormat('pt-BR', {
       style: 'currency',
       currency: 'BRL'
-    }).format(value)
+    }).format(value || 0)
   }
 
   const formatNumber = (value) => {
-    return new Intl.NumberFormat('pt-BR').format(value)
+    return new Intl.NumberFormat('pt-BR').format(value || 0)
   }
 
   const handleExportar = () => {
@@ -185,7 +395,8 @@ export default function RelatoriosSaaS() {
       estatisticas: stats,
       crescimento: dados.crescimentoMensal,
       planos: dados.distribuicaoPlanos,
-      clientes: dados.topClientes
+      clientes: dados.topClientes,
+      dataExportacao: new Date().toISOString()
     }
     const blob = new Blob([JSON.stringify(dadosExportacao, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
@@ -231,7 +442,7 @@ export default function RelatoriosSaaS() {
               <option value="all" className="text-gray-900">Todo período</option>
             </select>
             <button 
-              onClick={carregarDados}
+              onClick={carregarDadosReais}
               className="flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-sm rounded-xl hover:bg-white/20 transition"
             >
               <RefreshCw className="w-4 h-4" />
@@ -289,7 +500,7 @@ export default function RelatoriosSaaS() {
           <p className="text-3xl font-bold text-purple-600">{stats.churnRate}%</p>
           <p className="text-gray-600 text-sm mt-1">Churn Rate</p>
           <div className="mt-3 text-xs text-green-600">
-            Meta: &lt; 3%
+            {stats.churnRate < 5 ? 'Meta: < 5% ✓' : 'Meta: < 5%'}
           </div>
         </div>
 
@@ -407,7 +618,7 @@ export default function RelatoriosSaaS() {
                 dataKey="value"
               >
                 {dados.distribuicaoPlanos.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.cor || COLORS[index % COLORS.length]} strokeWidth={2} stroke="#fff" />
+                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} strokeWidth={2} stroke="#fff" />
                 ))}
               </Pie>
               <Tooltip formatter={(value, name, props) => [`${value} clientes`, props.payload.name]} />
@@ -417,7 +628,7 @@ export default function RelatoriosSaaS() {
             {dados.distribuicaoPlanos.map((plano, index) => (
               <div key={plano.name} className="flex justify-between items-center p-3 bg-gray-50 rounded-xl">
                 <div className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: plano.cor || COLORS[index % COLORS.length] }} />
+                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
                   <span className="text-sm font-medium">{plano.name}</span>
                 </div>
                 <div className="text-right">
@@ -430,55 +641,29 @@ export default function RelatoriosSaaS() {
         </div>
       </div>
 
-      {/* Receita por Plano e Churn Rate */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-          <div className="flex justify-between items-center mb-6">
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900">Receita por Plano</h3>
-              <p className="text-sm text-gray-500 mt-0.5">Distribuição da receita mensal</p>
-            </div>
-            <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center">
-              <BarChart3 className="w-5 h-5 text-emerald-600" />
-            </div>
+      {/* Receita por Plano */}
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900">Receita por Plano</h3>
+            <p className="text-sm text-gray-500 mt-0.5">Distribuição da receita mensal</p>
           </div>
-          <ResponsiveContainer width="100%" height={320}>
-            <BarChart data={dados.receitaMensal}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-              <XAxis dataKey="mes" stroke="#9CA3AF" />
-              <YAxis tickFormatter={(value) => `R$ ${(value / 1000).toFixed(0)}k`} />
-              <Tooltip formatter={(value) => formatCurrency(value)} />
-              <Legend />
-              <Bar dataKey="basic" stackId="a" fill="#3B82F6" name="Basic" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="pro" stackId="a" fill="#8B5CF6" name="Pro" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="enterprise" stackId="a" fill="#F59E0B" name="Enterprise" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-          <div className="flex justify-between items-center mb-6">
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900">Churn Rate</h3>
-              <p className="text-sm text-gray-500 mt-0.5">Taxa de cancelamento mensal</p>
-            </div>
-            <div className="w-10 h-10 bg-red-50 rounded-xl flex items-center justify-center">
-              <AlertCircle className="w-5 h-5 text-red-600" />
-            </div>
+          <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center">
+            <BarChart3 className="w-5 h-5 text-emerald-600" />
           </div>
-          <ResponsiveContainer width="100%" height={320}>
-            <ComposedChart data={dados.churnRate}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-              <XAxis dataKey="mes" stroke="#9CA3AF" />
-              <YAxis yAxisId="left" tickFormatter={(value) => `${value}%`} />
-              <YAxis yAxisId="right" orientation="right" />
-              <Tooltip />
-              <Legend />
-              <Area yAxisId="left" type="monotone" dataKey="taxa" stroke="#EF4444" fill="#FEE2E2" name="Taxa de Churn" strokeWidth={2} />
-              <Bar yAxisId="right" dataKey="cancelamentos" fill="#F59E0B" name="Cancelamentos" radius={[4, 4, 0, 0]} />
-            </ComposedChart>
-          </ResponsiveContainer>
         </div>
+        <ResponsiveContainer width="100%" height={350}>
+          <BarChart data={dados.receitaMensal}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+            <XAxis dataKey="mes" stroke="#9CA3AF" />
+            <YAxis tickFormatter={(value) => `R$ ${(value / 1000).toFixed(0)}k`} />
+            <Tooltip formatter={(value) => formatCurrency(value)} />
+            <Legend />
+            <Bar dataKey="basic" stackId="a" fill="#3B82F6" name="Basic" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="pro" stackId="a" fill="#8B5CF6" name="Pro" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="enterprise" stackId="a" fill="#F59E0B" name="Enterprise" radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
       </div>
 
       {/* Previsão e Renovações */}
@@ -500,7 +685,7 @@ export default function RelatoriosSaaS() {
                 <div className="space-y-2">
                   <div>
                     <p className="text-xs text-gray-500">Clientes</p>
-                    <p className="text-lg font-bold">{item.clientes}</p>
+                    <p className="text-lg font-bold">{formatNumber(item.clientes)}</p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500">Receita</p>
@@ -527,18 +712,25 @@ export default function RelatoriosSaaS() {
             </div>
           </div>
           <div className="space-y-3">
-            {dados.renovacoes.map((item, index) => (
-              <div key={index} className="bg-white rounded-xl p-4 flex justify-between items-center">
-                <div>
-                  <p className="font-semibold text-gray-900">{item.mes}</p>
-                  <p className="text-sm text-gray-500">{item.quantidade} contratos</p>
+            {dados.renovacoes.length > 0 ? (
+              dados.renovacoes.map((item, index) => (
+                <div key={index} className="bg-white rounded-xl p-4 flex justify-between items-center">
+                  <div>
+                    <p className="font-semibold text-gray-900">{item.mes}</p>
+                    <p className="text-sm text-gray-500">{item.quantidade} contratos</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold text-emerald-600">{formatCurrency(item.valorTotal)}</p>
+                    <p className="text-sm text-gray-500">Taxa: {item.taxa}%</p>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className="font-bold text-emerald-600">{formatCurrency(item.valorTotal)}</p>
-                  <p className="text-sm text-gray-500">Taxa: {item.taxa}%</p>
-                </div>
+              ))
+            ) : (
+              <div className="bg-white rounded-xl p-8 text-center text-gray-500">
+                <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                <p>Nenhuma renovação prevista para os próximos meses</p>
               </div>
-            ))}
+            )}
           </div>
         </div>
       </div>
@@ -549,44 +741,59 @@ export default function RelatoriosSaaS() {
           <div className="flex justify-between items-center">
             <div>
               <h3 className="text-lg font-semibold text-gray-900">Top Clientes</h3>
-              <p className="text-sm text-gray-500 mt-0.5">Clientes com maior ticket médio</p>
+              <p className="text-sm text-gray-500 mt-0.5">Clientes com maior ticket mensal</p>
             </div>
             <Crown className="w-5 h-5 text-amber-400" />
           </div>
         </div>
         <div className="divide-y divide-gray-100">
-          {dados.topClientes.map((cliente, index) => (
-            <div key={index} className="p-5 hover:bg-gray-50 transition-all">
-              <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-gradient-to-br from-amber-100 to-amber-200 rounded-xl flex items-center justify-center">
-                    <Building2 className="w-6 h-6 text-amber-600" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-gray-900">{cliente.nome}</p>
-                    <div className="flex items-center gap-3 mt-1">
-                      <span className={`px-2 py-0.5 rounded-lg text-xs font-medium ${
-                        cliente.plano === 'Enterprise' ? 'bg-amber-100 text-amber-700' :
-                        cliente.plano === 'Pro' ? 'bg-purple-100 text-purple-700' :
-                        'bg-blue-100 text-blue-700'
-                      }`}>
-                        {cliente.plano}
-                      </span>
-                      <span className="text-xs text-gray-500 flex items-center gap-1">
-                        <Calendar className="w-3 h-3" />
-                        Desde {new Date(cliente.assinante_desde).getFullYear()}
-                      </span>
+          {dados.topClientes.length > 0 ? (
+            dados.topClientes.map((cliente, index) => (
+              <div key={index} className="p-5 hover:bg-gray-50 transition-all">
+                <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 bg-gradient-to-br from-amber-100 to-amber-200 rounded-xl flex items-center justify-center">
+                      <Building2 className="w-6 h-6 text-amber-600" />
+                    </div>
+                    <div>
+                      <p className="font-semibold text-gray-900">{cliente.nome}</p>
+                      <div className="flex items-center gap-3 mt-1">
+                        <span className={`px-2 py-0.5 rounded-lg text-xs font-medium ${
+                          cliente.plano === 'enterprise' ? 'bg-amber-100 text-amber-700' :
+                          cliente.plano === 'pro' ? 'bg-purple-100 text-purple-700' :
+                          'bg-blue-100 text-blue-700'
+                        }`}>
+                          {cliente.plano?.toUpperCase() || 'BASIC'}
+                        </span>
+                        {cliente.assinante_desde && (
+                          <span className="text-xs text-gray-500 flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            Desde {new Date(cliente.assinante_desde).getFullYear()}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-2xl font-bold text-gray-900">{formatCurrency(cliente.valor)}</p>
-                  <p className="text-xs text-gray-500">/mês</p>
+                  <div className="text-right">
+                    <p className="text-2xl font-bold text-gray-900">{formatCurrency(cliente.valor)}</p>
+                    <p className="text-xs text-gray-500">/mês</p>
+                  </div>
                 </div>
               </div>
+            ))
+          ) : (
+            <div className="p-12 text-center text-gray-500">
+              <Users className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+              <p>Nenhum cliente encontrado</p>
+              <p className="text-sm mt-1">Adicione clientes para ver o ranking</p>
             </div>
-          ))}
+          )}
         </div>
+        {dados.topClientes.length > 0 && (
+          <div className="px-6 py-3 bg-gray-50 border-t border-gray-100 text-sm text-gray-500">
+            Total de {dados.topClientes.length} clientes no ranking
+          </div>
+        )}
       </div>
     </div>
   )
