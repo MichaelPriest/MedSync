@@ -15,8 +15,8 @@ import {
   CheckCircle, XCircle, BarChart3, ExternalLink,
   Copy, Check, Info, Wallet, PieChart, Activity,
   Upload, Send, FileUp, Scale, FileSpreadsheet, FileJson,
-  Sparkles, Shield, Zap, UploadCloud, XCircle as XCircleIcon,
-  Loader, FolderOpen, FolderSync, UploadCloud
+  Sparkles, Shield, Zap, Loader, FolderOpen, FolderSync,
+  XCircle as XCircleIcon
 } from 'lucide-react'
 
 // =============================================
@@ -159,7 +159,7 @@ const ProgressBar = ({ value, max, color, label }) => {
 }
 
 // =============================================
-// COMPONENTE: UploadAnexo Moderno (COM MÚLTIPLOS ARQUIVOS)
+// COMPONENTE: UploadAnexo Moderno (COM MÚLTIPLOS ARQUIVOS - CORRIGIDO)
 // =============================================
 const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
   const [uploading, setUploading] = useState(false)
@@ -197,6 +197,15 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
     setArquivosSelecionados([])
     setUploadProgress({})
     setError(null)
+  }
+
+  const limparArquivoComErro = (fileName) => {
+    setUploadProgress(prev => {
+      const newProgress = { ...prev }
+      delete newProgress[fileName]
+      return newProgress
+    })
+    setArquivosSelecionados(prev => prev.filter(f => f.name !== fileName))
   }
 
   const handleUploadMultiplos = async () => {
@@ -276,15 +285,6 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
     setUploading(false)
   }
 
-  const limparArquivoComErro = (fileName) => {
-    setUploadProgress(prev => {
-      const newProgress = { ...prev }
-      delete newProgress[fileName]
-      return newProgress
-    })
-    setArquivosSelecionados(prev => prev.filter(f => f.name !== fileName))
-  }
-
   return (
     <div>
       {!showForm ? (
@@ -298,7 +298,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
         <div className="border border-gray-200 rounded-xl p-4 bg-gray-50 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-gray-700 flex items-center gap-2">
-              <UploadCloud className="w-4 h-4 text-sky-500" />
+              <Upload className="w-4 h-4 text-sky-500" />
               Upload de Arquivos
             </span>
             <button 
@@ -311,7 +311,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
               }} 
               className="p-1 hover:bg-gray-200 rounded-lg transition"
             >
-              <XCircle className="w-4 h-4 text-gray-400 hover:text-gray-600" />
+              <XCircleIcon className="w-4 h-4 text-gray-400 hover:text-gray-600" />
             </button>
           </div>
           
@@ -345,7 +345,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
                 htmlFor={`multi-upload-${categoria}-${Date.now()}`} 
                 className="cursor-pointer flex flex-col items-center gap-2"
               >
-                <UploadCloud className="w-10 h-10 text-gray-400" />
+                <Upload className="w-10 h-10 text-gray-400" />
                 <span className="text-sm text-gray-600 font-medium">Clique para selecionar ou arraste arquivos</span>
                 <span className="text-xs text-gray-400">PDF, imagens, planilhas, documentos, XML - até 10MB por arquivo</span>
               </label>
@@ -389,7 +389,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
                       )}
                       {status === 'error' && (
                         <button onClick={() => limparArquivoComErro(file.name)} title="Remover">
-                          <XCircle className="w-4 h-4 text-rose-500 hover:text-rose-600" />
+                          <XCircleIcon className="w-4 h-4 text-rose-500 hover:text-rose-600" />
                         </button>
                       )}
                       {!status && (
