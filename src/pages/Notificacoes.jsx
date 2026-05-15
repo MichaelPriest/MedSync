@@ -6,7 +6,8 @@ import {
   Bell, Check, Trash2, AlertCircle, FileText, CheckCircle,
   Settings, ChevronRight, Filter, Search, X, RefreshCw,
   Eye, EyeOff, Calendar, Clock, Star, TrendingUp, DollarSign,
-  Activity, Award, Target, Users, BarChart3, PieChart
+  Activity, Award, Target, Users, BarChart3, PieChart, 
+  Mail, MailOpen, Inbox, Zap, Shield, Sparkles, Menu
 } from 'lucide-react'
 
 export default function Notificacoes() {
@@ -20,6 +21,8 @@ export default function Notificacoes() {
   const [searchTerm, setSearchTerm] = useState('')
   const [stats, setStats] = useState({ total: 0, naoLidas: 0, semana: 0, mes: 0, porTipo: {} })
   const [showStats, setShowStats] = useState(false)
+  const [selectedNotif, setSelectedNotif] = useState(null)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   useEffect(() => {
     if (profile?.id && tenantAtual?.id) {
@@ -101,23 +104,35 @@ export default function Notificacoes() {
 
   const getIconePorTipo = (tipo) => {
     switch(tipo) {
-      case 'glosa': return <AlertCircle className="w-5 h-5 text-yellow-600" />
-      case 'conciliacao': return <FileText className="w-5 h-5 text-blue-600" />
-      case 'recurso': return <CheckCircle className="w-5 h-5 text-green-600" />
-      case 'success': return <CheckCircle className="w-5 h-5 text-green-600" />
-      case 'warning': return <AlertCircle className="w-5 h-5 text-yellow-600" />
-      case 'error': return <AlertCircle className="w-5 h-5 text-red-600" />
-      case 'info': return <Bell className="w-5 h-5 text-blue-600" />
+      case 'glosa': return <AlertCircle className="w-5 h-5 text-amber-600" />
+      case 'conciliacao': return <FileText className="w-5 h-5 text-sky-600" />
+      case 'recurso': return <CheckCircle className="w-5 h-5 text-emerald-600" />
+      case 'success': return <CheckCircle className="w-5 h-5 text-emerald-600" />
+      case 'warning': return <AlertCircle className="w-5 h-5 text-amber-600" />
+      case 'error': return <AlertCircle className="w-5 h-5 text-rose-600" />
+      case 'info': return <Bell className="w-5 h-5 text-sky-600" />
       default: return <Settings className="w-5 h-5 text-purple-600" />
+    }
+  }
+
+  const getBgPorTipo = (tipo) => {
+    switch(tipo) {
+      case 'glosa': return 'bg-amber-50'
+      case 'conciliacao': return 'bg-sky-50'
+      case 'recurso': return 'bg-emerald-50'
+      case 'success': return 'bg-emerald-50'
+      case 'warning': return 'bg-amber-50'
+      case 'error': return 'bg-rose-50'
+      default: return 'bg-gray-50'
     }
   }
 
   const getCorPorPrioridade = (prioridade) => {
     switch(prioridade) {
-      case 'urgente': return 'border-l-4 border-red-500'
-      case 'alta': return 'border-l-4 border-orange-500'
-      case 'normal': return 'border-l-4 border-blue-500'
-      case 'baixa': return 'border-l-4 border-gray-400'
+      case 'urgente': return 'border-l-4 border-rose-500 bg-rose-50/30'
+      case 'alta': return 'border-l-4 border-orange-500 bg-orange-50/30'
+      case 'normal': return 'border-l-4 border-sky-500 bg-sky-50/30'
+      case 'baixa': return 'border-l-4 border-gray-400 bg-gray-50/30'
       default: return ''
     }
   }
@@ -130,299 +145,341 @@ export default function Notificacoes() {
   })
 
   const tipos = [
-    { value: 'todos', label: 'Todos os tipos' },
-    { value: 'conciliacao', label: 'Conciliação' },
-    { value: 'glosa', label: 'Glosa' },
-    { value: 'recurso', label: 'Recurso' },
-    { value: 'success', label: 'Sucesso' },
-    { value: 'warning', label: 'Aviso' },
-    { value: 'error', label: 'Erro' },
-    { value: 'info', label: 'Informação' }
+    { value: 'todos', label: 'Todos os tipos', icon: Bell },
+    { value: 'conciliacao', label: 'Conciliação', icon: FileText },
+    { value: 'glosa', label: 'Glosa', icon: AlertCircle },
+    { value: 'recurso', label: 'Recurso', icon: CheckCircle },
+    { value: 'success', label: 'Sucesso', icon: CheckCircle },
+    { value: 'warning', label: 'Aviso', icon: AlertCircle },
+    { value: 'error', label: 'Erro', icon: AlertCircle },
+    { value: 'info', label: 'Informação', icon: Bell }
   ]
 
   const prioridades = [
-    { value: 'todas', label: 'Todas prioridades' },
-    { value: 'urgente', label: 'Urgente' },
-    { value: 'alta', label: 'Alta' },
-    { value: 'normal', label: 'Normal' },
-    { value: 'baixa', label: 'Baixa' }
+    { value: 'todas', label: 'Todas prioridades', color: 'gray' },
+    { value: 'urgente', label: 'Urgente', color: 'rose' },
+    { value: 'alta', label: 'Alta', color: 'orange' },
+    { value: 'normal', label: 'Normal', color: 'sky' },
+    { value: 'baixa', label: 'Baixa', color: 'gray' }
   ]
 
   const naoLidas = notificacoes.filter(n => !n.lida).length
 
-  return (
-    <div className="p-6 lg:p-8 bg-gray-50 min-h-screen">
-      <div className="max-w-5xl mx-auto">
-        {/* Header */}
-        <div className="mb-6">
-          <div className="flex items-center justify-between flex-wrap gap-4">
-            <div>
-              <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-2 flex items-center gap-2">
-                <Bell className="w-7 h-7 text-blue-600" />
-                Notificações
-              </h1>
-              <p className="text-gray-600">
-                Gerencie todas as suas notificações do sistema
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setShowStats(!showStats)}
-                className="px-3 py-2 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-2"
-              >
-                <BarChart3 className="w-4 h-4" />
-                Estatísticas
-              </button>
-              <button
-                onClick={carregarNotificacoes}
-                className="p-2 border rounded-lg hover:bg-gray-50"
-                title="Atualizar"
-              >
-                <RefreshCw className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+  const StatCard = ({ title, value, icon: Icon, color, trend }) => (
+    <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all duration-300 border border-gray-100">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
+          <p className="text-3xl font-bold text-gray-900">{value}</p>
+          {trend && (
+            <p className="text-xs text-green-600 mt-2 flex items-center gap-1">
+              <TrendingUp className="w-3 h-3" />
+              {trend}
+            </p>
+          )}
         </div>
+        <div className={`w-12 h-12 rounded-xl bg-${color}-100 flex items-center justify-center group-hover:scale-110 transition-transform`}>
+          <Icon className={`w-6 h-6 text-${color}-600`} />
+        </div>
+      </div>
+    </div>
+  )
 
-        {/* Cards de Estatísticas */}
-        {showStats && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-            <div className="bg-white rounded-lg p-4 border">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-gray-500">Total</p>
-                  <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+      <div className="p-8 lg:p-10">
+        <div className="max-w-7xl mx-auto">
+          {/* Header Aprimorado */}
+          <div className="mb-8">
+            <div className="flex items-center justify-between flex-wrap gap-4">
+              <div>
+                <div className="flex items-center gap-3 mb-2">
+                  <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg">
+                    <Bell className="w-6 h-6 text-white" />
+                  </div>
+                  <div>
+                    <h1 className="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent">
+                      Central de Notificações
+                    </h1>
+                    <p className="text-gray-500 mt-1">
+                      Acompanhe todas as atividades e alertas do sistema
+                    </p>
+                  </div>
                 </div>
-                <Bell className="w-8 h-8 text-blue-400" />
-              </div>
-            </div>
-            <div className="bg-white rounded-lg p-4 border">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-gray-500">Não Lidas</p>
-                  <p className="text-2xl font-bold text-blue-600">{stats.naoLidas}</p>
-                </div>
-                <EyeOff className="w-8 h-8 text-blue-400" />
-              </div>
-            </div>
-            <div className="bg-white rounded-lg p-4 border">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-gray-500">Esta Semana</p>
-                  <p className="text-2xl font-bold text-gray-900">{stats.semana}</p>
-                </div>
-                <Calendar className="w-8 h-8 text-green-400" />
-              </div>
-            </div>
-            <div className="bg-white rounded-lg p-4 border">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-gray-500">Este Mês</p>
-                  <p className="text-2xl font-bold text-gray-900">{stats.mes}</p>
-                </div>
-                <Clock className="w-8 h-8 text-purple-400" />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Barra de Ações */}
-        <div className="bg-white rounded-lg shadow p-4 mb-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Buscar notificações..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-9 pr-3 py-2 border rounded-lg text-sm w-64"
-                />
               </div>
               
-              <select
-                value={filtro}
-                onChange={(e) => setFiltro(e.target.value)}
-                className="px-3 py-2 border rounded-lg text-sm bg-white"
-                onMouseEnter={carregarEstatisticas}
-              >
-                <option value="todas">Todas</option>
-                <option value="nao_lidas">Não lidas ({naoLidas})</option>
-                <option value="lidas">Lidas</option>
-              </select>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setShowStats(!showStats)}
+                  className="px-4 py-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all duration-200 text-sm font-medium text-gray-700 flex items-center gap-2 shadow-sm"
+                >
+                  <BarChart3 className="w-4 h-4" />
+                  {showStats ? 'Ocultar Estatísticas' : 'Ver Estatísticas'}
+                </button>
+                <button
+                  onClick={carregarNotificacoes}
+                  className="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all duration-200 shadow-sm"
+                  title="Atualizar"
+                >
+                  <RefreshCw className="w-4 h-4 text-gray-600" />
+                </button>
+              </div>
+            </div>
+          </div>
 
-              <select
-                value={tipoFiltro}
-                onChange={(e) => setTipoFiltro(e.target.value)}
-                className="px-3 py-2 border rounded-lg text-sm bg-white"
-              >
-                {tipos.map(tipo => (
-                  <option key={tipo.value} value={tipo.value}>{tipo.label}</option>
-                ))}
-              </select>
+          {/* Stats Cards Aprimorados */}
+          {showStats && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+              <StatCard title="Total de Notificações" value={stats.total} icon={Inbox} color="blue" trend="Últimos 30 dias" />
+              <StatCard title="Não Lidas" value={stats.naoLidas} icon={Mail} color="purple" />
+              <StatCard title="Esta Semana" value={stats.semana} icon={Calendar} color="emerald" />
+              <StatCard title="Este Mês" value={stats.mes} icon={Clock} color="amber" />
+            </div>
+          )}
 
-              <select
-                value={prioridadeFiltro}
-                onChange={(e) => setPrioridadeFiltro(e.target.value)}
-                className="px-3 py-2 border rounded-lg text-sm bg-white"
-              >
-                {prioridades.map(pri => (
-                  <option key={pri.value} value={pri.value}>{pri.label}</option>
-                ))}
-              </select>
+          {/* Filtros Aprimorados */}
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 mb-6">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
+                {/* Search */}
+                <div className="relative flex-1 max-w-md">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <input
+                    type="text"
+                    placeholder="Buscar por título ou mensagem..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                  />
+                </div>
+                
+                {/* Filtro Status */}
+                <div className="flex gap-2 bg-gray-100 p-1 rounded-xl">
+                  {['todas', 'nao_lidas', 'lidas'].map((opcao) => (
+                    <button
+                      key={opcao}
+                      onClick={() => setFiltro(opcao)}
+                      className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${
+                        filtro === opcao
+                          ? 'bg-white text-blue-600 shadow-sm'
+                          : 'text-gray-600 hover:text-gray-900'
+                      }`}
+                    >
+                      {opcao === 'todas' && 'Todas'}
+                      {opcao === 'nao_lidas' && `Não Lidas (${naoLidas})`}
+                      {opcao === 'lidas' && 'Lidas'}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-              <button
-                onClick={carregarNotificacoes}
-                className="px-3 py-2 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-2"
-              >
-                <Filter className="w-4 h-4" />
-                Aplicar
-              </button>
+              <div className="flex items-center gap-3">
+                {/* Tipo Filter */}
+                <select
+                  value={tipoFiltro}
+                  onChange={(e) => setTipoFiltro(e.target.value)}
+                  className="px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {tipos.map(tipo => (
+                    <option key={tipo.value} value={tipo.value}>{tipo.label}</option>
+                  ))}
+                </select>
+
+                {/* Prioridade Filter */}
+                <select
+                  value={prioridadeFiltro}
+                  onChange={(e) => setPrioridadeFiltro(e.target.value)}
+                  className="px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {prioridades.map(pri => (
+                    <option key={pri.value} value={pri.value}>{pri.label}</option>
+                  ))}
+                </select>
+
+                <button
+                  onClick={carregarNotificacoes}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium transition-all duration-200 flex items-center gap-2 shadow-sm"
+                >
+                  <Filter className="w-4 h-4" />
+                  Aplicar
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            {/* Ações Rápidas */}
+            <div className="flex items-center gap-3 mt-4 pt-4 border-t border-gray-100">
               {naoLidas > 0 && (
                 <button
                   onClick={handleMarcarTodasComoLidas}
-                  className="text-sm text-blue-600 hover:text-blue-700"
+                  className="text-sm text-blue-600 hover:text-blue-700 flex items-center gap-1"
                 >
+                  <MailOpen className="w-4 h-4" />
                   Marcar todas como lidas
                 </button>
               )}
               <button
                 onClick={handleDeletarAntigas}
-                className="text-sm text-red-600 hover:text-red-700"
+                className="text-sm text-rose-600 hover:text-rose-700 flex items-center gap-1"
               >
-                Limpar antigas
+                <Trash2 className="w-4 h-4" />
+                Limpar notificações antigas
               </button>
             </div>
           </div>
-        </div>
 
-        {/* Lista de Notificações */}
-        <div className="bg-white rounded-lg shadow divide-y">
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-            </div>
-          ) : notificacoesFiltradas.length === 0 ? (
-            <div className="text-center py-12">
-              <Bell className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <p className="text-gray-500">Nenhuma notificação encontrada</p>
-              <p className="text-sm text-gray-400 mt-1">Tente ajustar os filtros ou buscar por outro termo</p>
-            </div>
-          ) : (
-            notificacoesFiltradas.map((notif) => (
-              <div
-                key={notif.id}
-                className={`p-4 hover:bg-gray-50 transition ${!notif.lida ? 'bg-blue-50/30' : ''} ${getCorPorPrioridade(notif.prioridade)}`}
-              >
-                <div className="flex items-start gap-4">
-                  <div className={`p-2 rounded-lg ${
-                    notif.tipo === 'glosa' ? 'bg-yellow-100' :
-                    notif.tipo === 'conciliacao' ? 'bg-blue-100' :
-                    notif.tipo === 'recurso' ? 'bg-green-100' :
-                    notif.tipo === 'success' ? 'bg-green-100' :
-                    notif.tipo === 'warning' ? 'bg-yellow-100' :
-                    notif.tipo === 'error' ? 'bg-red-100' :
-                    'bg-gray-100'
-                  }`}>
-                    {getIconePorTipo(notif.tipo)}
-                  </div>
-
-                  <div className="flex-1">
-                    <div className="flex items-start justify-between flex-wrap gap-2">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <p className="font-medium text-gray-900">{notif.titulo}</p>
-                          {notif.prioridade && (
-                            <span className={`text-xs px-2 py-0.5 rounded-full ${
-                              notif.prioridade === 'urgente' ? 'bg-red-100 text-red-700' :
-                              notif.prioridade === 'alta' ? 'bg-orange-100 text-orange-700' :
-                              notif.prioridade === 'normal' ? 'bg-blue-100 text-blue-700' :
-                              'bg-gray-100 text-gray-700'
-                            }`}>
-                              {notif.prioridade}
-                            </span>
-                          )}
-                          {notif.tipo && (
-                            <span className="text-xs px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full">
-                              {tipos.find(t => t.value === notif.tipo)?.label || notif.tipo}
-                            </span>
-                          )}
+          {/* Lista de Notificações Aprimorada */}
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-20">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
+                <p className="text-gray-500">Carregando notificações...</p>
+              </div>
+            ) : notificacoesFiltradas.length === 0 ? (
+              <div className="text-center py-20">
+                <div className="w-20 h-20 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                  <Bell className="w-10 h-10 text-gray-300" />
+                </div>
+                <p className="text-gray-500 font-medium">Nenhuma notificação encontrada</p>
+                <p className="text-sm text-gray-400 mt-1">Tente ajustar os filtros ou buscar por outro termo</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {notificacoesFiltradas.map((notif, index) => (
+                  <div
+                    key={notif.id}
+                    className={`group relative transition-all duration-200 hover:bg-gray-50 ${
+                      !notif.lida ? 'bg-blue-50/20' : ''
+                    } ${getCorPorPrioridade(notif.prioridade)}`}
+                  >
+                    <div className="p-6">
+                      <div className="flex items-start gap-4">
+                        {/* Ícone com animação */}
+                        <div className={`p-3 rounded-xl ${getBgPorTipo(notif.tipo)} transition-transform group-hover:scale-105`}>
+                          {getIconePorTipo(notif.tipo)}
                         </div>
-                        <p className="text-sm text-gray-600 mt-1">{notif.mensagem}</p>
-                        <div className="flex items-center gap-3 mt-2">
-                          <p className="text-xs text-gray-400">
-                            {new Date(notif.data_criacao).toLocaleString('pt-BR')}
+
+                        <div className="flex-1 min-w-0">
+                          {/* Header da notificação */}
+                          <div className="flex items-start justify-between flex-wrap gap-2 mb-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-semibold text-gray-900">
+                                {notif.titulo}
+                              </h3>
+                              {notif.prioridade && notif.prioridade !== 'normal' && (
+                                <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium ${
+                                  notif.prioridade === 'urgente' ? 'bg-rose-100 text-rose-700' :
+                                  notif.prioridade === 'alta' ? 'bg-orange-100 text-orange-700' :
+                                  'bg-gray-100 text-gray-700'
+                                }`}>
+                                  <Zap className="w-3 h-3" />
+                                  {notif.prioridade}
+                                </span>
+                              )}
+                              {notif.tipo && (
+                                <span className="text-xs px-2 py-1 bg-gray-100 text-gray-600 rounded-full">
+                                  {tipos.find(t => t.value === notif.tipo)?.label || notif.tipo}
+                                </span>
+                              )}
+                            </div>
+                            
+                            {/* Indicador de não lida */}
+                            {!notif.lida && (
+                              <div className="flex items-center gap-2">
+                                <span className="relative flex h-2 w-2">
+                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                                </span>
+                                <span className="text-xs text-blue-600 font-medium">Nova</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Mensagem */}
+                          <p className="text-gray-600 text-sm mb-3 leading-relaxed">
+                            {notif.mensagem}
                           </p>
-                          {notif.data_leitura && (
-                            <p className="text-xs text-gray-400">
-                              Lida em: {new Date(notif.data_leitura).toLocaleString('pt-BR')}
-                            </p>
+
+                          {/* Metadados */}
+                          <div className="flex flex-wrap items-center gap-4 text-xs text-gray-400">
+                            <div className="flex items-center gap-1">
+                              <Calendar className="w-3 h-3" />
+                              {new Date(notif.data_criacao).toLocaleString('pt-BR')}
+                            </div>
+                            {notif.data_leitura && (
+                              <div className="flex items-center gap-1">
+                                <Eye className="w-3 h-3" />
+                                Lida em: {new Date(notif.data_leitura).toLocaleString('pt-BR')}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Link de ação */}
+                          {notif.link && (
+                            <a
+                              href={notif.link}
+                              className="inline-flex items-center gap-1 mt-3 text-sm text-blue-600 hover:text-blue-700 font-medium transition-colors"
+                            >
+                              Ver detalhes
+                              <ChevronRight className="w-4 h-4" />
+                            </a>
                           )}
                         </div>
-                        {notif.link && (
-                          <a
-                            href={notif.link}
-                            className="inline-flex items-center gap-1 mt-2 text-xs text-blue-600 hover:text-blue-700"
+
+                        {/* Botões de ação */}
+                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          {!notif.lida && (
+                            <button
+                              onClick={() => handleMarcarComoLida(notif.id)}
+                              className="p-2 hover:bg-gray-200 rounded-xl text-gray-600 transition-all"
+                              title="Marcar como lida"
+                            >
+                              <Check className="w-4 h-4" />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDeletar(notif.id)}
+                            className="p-2 hover:bg-rose-50 rounded-xl text-rose-500 transition-all"
+                            title="Excluir"
                           >
-                            Ver detalhes <ChevronRight className="w-3 h-3" />
-                          </a>
-                        )}
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
-                      
-                      <div className="flex items-center gap-2">
-                        {!notif.lida && (
-                          <span className="w-2 h-2 bg-blue-600 rounded-full"></span>
-                        )}
-                      </div>
+
+                      {/* Marcar por tipo (admin) */}
+                      {profile?.role === 'admin_grupo' && notif.tipo && (
+                        <div className="mt-3 ml-16">
+                          <button
+                            onClick={() => handleMarcarPorTipo(notif.tipo)}
+                            className="text-xs text-gray-400 hover:text-blue-600 transition-colors flex items-center gap-1"
+                          >
+                            <MailOpen className="w-3 h-3" />
+                            Marcar todas do tipo "{tipos.find(t => t.value === notif.tipo)?.label || notif.tipo}" como lidas
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-1">
-                    {!notif.lida && (
-                      <button
-                        onClick={() => handleMarcarComoLida(notif.id)}
-                        className="p-2 hover:bg-gray-200 rounded-lg text-gray-600 transition"
-                        title="Marcar como lida"
-                      >
-                        <Check className="w-4 h-4" />
-                      </button>
-                    )}
-                    <button
-                      onClick={() => handleDeletar(notif.id)}
-                      className="p-2 hover:bg-red-50 rounded-lg text-red-500 transition"
-                      title="Excluir"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Botão para marcar por tipo (apenas admin) */}
-                {profile?.role === 'admin_grupo' && notif.tipo && (
-                  <div className="mt-2 pl-14">
-                    <button
-                      onClick={() => handleMarcarPorTipo(notif.tipo)}
-                      className="text-xs text-gray-400 hover:text-blue-600"
-                    >
-                      Marcar todas do tipo "{tipos.find(t => t.value === notif.tipo)?.label || notif.tipo}" como lidas
-                    </button>
-                  </div>
-                )}
+                ))}
               </div>
-            ))
+            )}
+          </div>
+
+          {/* Footer */}
+          {notificacoes.length > 0 && (
+            <div className="mt-6 flex items-center justify-between text-sm">
+              <p className="text-gray-400">
+                Mostrando {notificacoesFiltradas.length} de {notificacoes.length} notificações
+              </p>
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-gray-400" />
+                <p className="text-gray-400">
+                  Notificações são mantidas por 30 dias
+                </p>
+              </div>
+            </div>
           )}
         </div>
-
-        {/* Footer com informações */}
-        {notificacoes.length > 0 && (
-          <div className="mt-4 text-center text-xs text-gray-400">
-            Mostrando {notificacoesFiltradas.length} de {notificacoes.length} notificações
-          </div>
-        )}
       </div>
     </div>
   )
