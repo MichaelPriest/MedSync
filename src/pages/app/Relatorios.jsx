@@ -1010,22 +1010,26 @@ export default function Relatorios() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      <div className="bg-white border-b border-gray-100 px-6 py-4 sticky top-0 z-10 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
-              <div className="p-2 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-xl shadow-md">
-                <BarChart3 className="w-5 h-5 text-white" />
-              </div>
-              Relatórios
-            </h1>
-            <p className="text-sm text-gray-500 mt-1">Gere relatórios detalhados do sistema</p>
+      {/* Header - sem padding lateral */}
+      <div className="bg-white border-b border-gray-100 py-4 px-0 sticky top-0 z-10 shadow-sm">
+        <div className="px-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
+                <div className="p-2 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-xl shadow-md">
+                  <BarChart3 className="w-5 h-5 text-white" />
+                </div>
+                Relatórios
+              </h1>
+              <p className="text-sm text-gray-500 mt-1">Gere relatórios detalhados do sistema</p>
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="p-6">
-        <div className="max-w-6xl mx-auto">
+      {/* Conteúdo principal - SEM PADDING LATERAL */}
+      <div className="py-6 px-0">
+        <div className="max-w-full mx-auto px-0">
           <FilterBar 
             periodo={periodo} 
             setPeriodo={setPeriodo} 
