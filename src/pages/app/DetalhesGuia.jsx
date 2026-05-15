@@ -7,7 +7,7 @@ import {
   FileText, Clock, ChevronDown, ChevronRight, Edit, X,
   Plus, Trash2, Eye, Paperclip, Upload, Image, File,
   Database, Search, Info, Loader, ExternalLink, HelpCircle,
-  Receipt, Check, Printer, XCircle, UploadCloud
+  Receipt, Check, Printer, XCircle
 } from 'lucide-react'
 
 // =============================================
