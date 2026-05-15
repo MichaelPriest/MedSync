@@ -5,7 +5,7 @@ import {
   Search, Filter, Plus, Edit, Trash2, MoreVertical, Eye,
   RefreshCw, Download, X, Check, Ban, Zap, Crown, Building2,
   TrendingUp, Target, Award, Sparkles, Shield, LayoutGrid,
-  ArrowUp, ArrowDown, Wallet
+  ArrowUp, ArrowDown, Wallet, Save
 } from 'lucide-react'
 
 export default function AdminAssinaturas() {
@@ -16,6 +16,7 @@ export default function AdminAssinaturas() {
   const [filterStatus, setFilterStatus] = useState('todos')
   const [showModal, setShowModal] = useState(false)
   const [selectedAssinatura, setSelectedAssinatura] = useState(null)
+  const [saving, setSaving] = useState(false)
   const [formData, setFormData] = useState({
     tenant_id: '',
     plano: 'basic',
@@ -40,14 +41,14 @@ export default function AdminAssinaturas() {
           *,
           tenants!inner(id, nome, email_administrativo, status, plano)
         `)
-        .order('data_fim', { ascending: true })
+        .order('created_at', { ascending: false })
 
       if (error) {
         console.error('Erro detalhado:', error)
         const { data: assinaturasOnly } = await supabase
           .from('assinaturas')
           .select('*')
-          .order('data_fim', { ascending: true })
+          .order('created_at', { ascending: false })
         
         setAssinaturas(assinaturasOnly || [])
       } else {
@@ -117,39 +118,61 @@ export default function AdminAssinaturas() {
   }
 
   const handleSalvar = async () => {
+    setSaving(true)
     try {
+      if (!formData.tenant_id && !selectedAssinatura) {
+        alert('Selecione um cliente')
+        setSaving(false)
+        return
+      }
+
+      if (!formData.plano) {
+        alert('Selecione um plano')
+        setSaving(false)
+        return
+      }
+
+      const dadosParaSalvar = {
+        plano: formData.plano,
+        valor: formData.valor,
+        status: formData.status,
+        data_inicio: formData.data_inicio,
+        data_fim: formData.data_fim,
+        updated_at: new Date().toISOString()
+      }
+
+      if (!selectedAssinatura) {
+        dadosParaSalvar.tenant_id = formData.tenant_id
+        dadosParaSalvar.created_at = new Date().toISOString()
+      }
+
+      let result
       if (selectedAssinatura) {
-        await supabase
+        result = await supabase
           .from('assinaturas')
-          .update({
-            plano: formData.plano,
-            valor: formData.valor,
-            status: formData.status,
-            data_inicio: formData.data_inicio,
-            data_fim: formData.data_fim,
-            updated_at: new Date()
-          })
+          .update(dadosParaSalvar)
           .eq('id', selectedAssinatura.id)
       } else {
-        await supabase
+        result = await supabase
           .from('assinaturas')
-          .insert([{
-            tenant_id: formData.tenant_id,
-            plano: formData.plano,
-            valor: formData.valor,
-            status: formData.status,
-            data_inicio: formData.data_inicio,
-            data_fim: formData.data_fim
-          }])
+          .insert([dadosParaSalvar])
       }
-      
-      setShowModal(false)
-      setSelectedAssinatura(null)
-      resetForm()
-      carregarAssinaturas()
+
+      if (result.error) {
+        console.error('Erro do Supabase:', result.error)
+        alert(`Erro ao salvar: ${result.error.message}`)
+      } else {
+        setShowModal(false)
+        setSelectedAssinatura(null)
+        resetForm()
+        carregarAssinaturas()
+        alert(selectedAssinatura ? 'Assinatura atualizada com sucesso!' : 'Assinatura criada com sucesso!')
+      }
     } catch (error) {
       console.error('Erro ao salvar assinatura:', error)
       alert('Erro ao salvar assinatura. Verifique os dados e tente novamente.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -162,12 +185,13 @@ export default function AdminAssinaturas() {
       .update({
         data_fim: novaDataFim.toISOString().split('T')[0],
         status: 'ativa',
-        updated_at: new Date()
+        updated_at: new Date().toISOString()
       })
       .eq('id', assinatura.id)
     
     if (!error) {
       carregarAssinaturas()
+      alert('Assinatura renovada com sucesso!')
     } else {
       alert('Erro ao renovar assinatura')
     }
@@ -179,12 +203,13 @@ export default function AdminAssinaturas() {
         .from('assinaturas')
         .update({
           status: 'cancelada',
-          updated_at: new Date()
+          updated_at: new Date().toISOString()
         })
         .eq('id', assinatura.id)
       
       if (!error) {
         carregarAssinaturas()
+        alert('Assinatura cancelada com sucesso!')
       } else {
         alert('Erro ao cancelar assinatura')
       }
@@ -203,16 +228,31 @@ export default function AdminAssinaturas() {
   }
 
   const editarAssinatura = (assinatura) => {
+    console.log('Editando assinatura:', assinatura)
     setSelectedAssinatura(assinatura)
     setFormData({
       tenant_id: assinatura.tenant_id,
-      plano: assinatura.plano,
-      valor: assinatura.valor,
-      status: assinatura.status,
-      data_inicio: assinatura.data_inicio,
-      data_fim: assinatura.data_fim
+      plano: assinatura.plano || 'basic',
+      valor: assinatura.valor || valoresPlanos[assinatura.plano] || 297,
+      status: assinatura.status || 'ativa',
+      data_inicio: assinatura.data_inicio || new Date().toISOString().split('T')[0],
+      data_fim: assinatura.data_fim || new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString().split('T')[0]
     })
     setShowModal(true)
+  }
+
+  const valoresPlanos = {
+    basic: 297,
+    pro: 597,
+    enterprise: 1997
+  }
+
+  const handlePlanoChange = (plano) => {
+    setFormData({
+      ...formData,
+      plano: plano,
+      valor: valoresPlanos[plano]
+    })
   }
 
   const assinaturasFiltradas = assinaturas.filter(assinatura => {
@@ -240,32 +280,18 @@ export default function AdminAssinaturas() {
       .reduce((sum, a) => sum + (a.valor || 0), 0)
   }
 
-  const valoresPlanos = {
-    basic: 297,
-    pro: 597,
-    enterprise: 1997
-  }
-
-  const handlePlanoChange = (plano) => {
-    setFormData({
-      ...formData,
-      plano: plano,
-      valor: valoresPlanos[plano]
-    })
-  }
-
   return (
     <div className="space-y-8">
       {/* Header com gradiente */}
-      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl p-6 text-white">
+      <div className="bg-gradient-to-r from-purple-600 to-indigo-600 rounded-2xl p-6 text-white">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
           <div>
             <div className="flex items-center gap-2 mb-2">
               <LayoutGrid className="w-6 h-6" />
-              <span className="text-sm font-medium text-blue-200">Gestão Financeira</span>
+              <span className="text-sm font-medium text-purple-200">Gestão de Assinaturas</span>
             </div>
             <h1 className="text-2xl lg:text-3xl font-bold">Assinaturas</h1>
-            <p className="text-blue-100 mt-1">Gerencie todas as assinaturas dos clientes</p>
+            <p className="text-purple-100 mt-1">Gerencie todas as assinaturas dos clientes</p>
           </div>
           <button
             onClick={() => {
@@ -273,7 +299,7 @@ export default function AdminAssinaturas() {
               resetForm()
               setShowModal(true)
             }}
-            className="flex items-center gap-2 px-4 py-2 bg-white text-blue-600 rounded-xl hover:bg-blue-50 transition font-medium shadow-lg"
+            className="flex items-center gap-2 px-4 py-2 bg-white text-purple-600 rounded-xl hover:bg-purple-50 transition font-medium shadow-lg"
           >
             <Plus className="w-4 h-4" />
             Nova Assinatura
@@ -281,14 +307,14 @@ export default function AdminAssinaturas() {
         </div>
       </div>
 
-      {/* Cards de Estatísticas Aprimorados */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-6">
+      {/* Cards de Estatísticas */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
         <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
           <div className="flex items-center justify-between mb-4">
-            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-110 transition-transform">
+            <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/20 group-hover:scale-110 transition-transform">
               <CreditCard className="w-6 h-6 text-white" />
             </div>
-            <TrendingUp className="w-5 h-5 text-green-500" />
+            <TrendingUp className="w-5 h-5 text-gray-400" />
           </div>
           <p className="text-3xl font-bold text-gray-900">{stats.total}</p>
           <p className="text-gray-600 text-sm mt-1">Total de Assinaturas</p>
@@ -304,10 +330,7 @@ export default function AdminAssinaturas() {
           <p className="text-gray-600 text-sm mt-1">Ativas</p>
           <div className="mt-2 flex items-center gap-2">
             <div className="flex-1 bg-gray-200 rounded-full h-1.5">
-              <div 
-                className="bg-green-500 h-1.5 rounded-full"
-                style={{ width: `${(stats.ativas / stats.total) * 100}%` }}
-              />
+              <div className="bg-green-500 h-1.5 rounded-full" style={{ width: `${(stats.ativas / stats.total) * 100}%` }} />
             </div>
             <span className="text-xs font-medium text-gray-600">
               {Math.round((stats.ativas / stats.total) * 100)}%
@@ -337,29 +360,19 @@ export default function AdminAssinaturas() {
 
         <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
           <div className="flex items-center justify-between mb-4">
-            <div className="w-12 h-12 bg-gradient-to-br from-gray-500 to-gray-600 rounded-xl flex items-center justify-center shadow-lg shadow-gray-500/20 group-hover:scale-110 transition-transform">
-              <Ban className="w-6 h-6 text-white" />
-            </div>
-          </div>
-          <p className="text-3xl font-bold text-gray-600">{stats.canceladas}</p>
-          <p className="text-gray-600 text-sm mt-1">Canceladas</p>
-        </div>
-
-        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100">
-          <div className="flex items-center justify-between mb-4">
-            <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/20 group-hover:scale-110 transition-transform">
+            <div className="w-12 h-12 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20 group-hover:scale-110 transition-transform">
               <DollarSign className="w-6 h-6 text-white" />
             </div>
             <Wallet className="w-5 h-5 text-amber-400" />
           </div>
-          <p className="text-2xl font-bold text-purple-600">
+          <p className="text-2xl font-bold text-emerald-600">
             R$ {stats.receitaMensal.toLocaleString()}
           </p>
           <p className="text-gray-600 text-sm mt-1">Receita Mensal</p>
         </div>
       </div>
 
-      {/* Filtros Aprimorados */}
+      {/* Filtros */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="flex-1 relative">
@@ -369,13 +382,13 @@ export default function AdminAssinaturas() {
               placeholder="Buscar por cliente ou email..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+              className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
             />
           </div>
           <select
             value={filterPlano}
             onChange={(e) => setFilterPlano(e.target.value)}
-            className="px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+            className="px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
           >
             <option value="todos">Todos os planos</option>
             <option value="basic">Basic - R$ 297</option>
@@ -385,7 +398,7 @@ export default function AdminAssinaturas() {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+            className="px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
           >
             <option value="todos">Todos os status</option>
             <option value="ativa">Ativa</option>
@@ -395,7 +408,7 @@ export default function AdminAssinaturas() {
           </select>
           <button
             onClick={carregarAssinaturas}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition font-medium"
+            className="flex items-center gap-2 px-4 py-2.5 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition font-medium"
           >
             <RefreshCw className="w-4 h-4" />
             Atualizar
@@ -403,7 +416,7 @@ export default function AdminAssinaturas() {
         </div>
       </div>
 
-      {/* Tabela de Assinaturas Aprimorada */}
+      {/* Tabela de Assinaturas */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -421,7 +434,7 @@ export default function AdminAssinaturas() {
               {loading ? (
                 <tr>
                   <td colSpan="6" className="py-16 text-center text-gray-500">
-                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto mb-3"></div>
+                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600 mx-auto mb-3"></div>
                     Carregando assinaturas...
                   </td>
                 </tr>
@@ -442,23 +455,23 @@ export default function AdminAssinaturas() {
                     <tr key={assinatura.id} className="hover:bg-gray-50 transition-all duration-200">
                       <td className="py-4 px-6">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-gradient-to-br from-blue-100 to-blue-200 rounded-xl flex items-center justify-center">
-                            <Building2 className="w-5 h-5 text-blue-600" />
+                          <div className="w-10 h-10 bg-gradient-to-br from-purple-100 to-purple-200 rounded-xl flex items-center justify-center">
+                            <Building2 className="w-5 h-5 text-purple-600" />
                           </div>
                           <div>
                             <p className="font-semibold text-gray-900">
-                              {assinatura.tenants?.nome || 'Cliente não encontrado'}
+                              {assinatura.tenants?.nome || `Cliente ${assinatura.tenant_id?.slice(0, 8)}`}
                             </p>
                             <p className="text-xs text-gray-500">
                               {assinatura.tenants?.email_administrativo || 'Sem email'}
                             </p>
                           </div>
                         </div>
-                       </td>
+                      </td>
                       <td className="py-4 px-6">
                         <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium border ${
                           assinatura.plano === 'pro' ? 'bg-purple-100 text-purple-700 border-purple-200' :
-                          assinatura.plano === 'enterprise' ? 'bg-indigo-100 text-indigo-700 border-indigo-200' :
+                          assinatura.plano === 'enterprise' ? 'bg-amber-100 text-amber-700 border-amber-200' :
                           'bg-blue-100 text-blue-700 border-blue-200'
                         }`}>
                           {assinatura.plano === 'pro' && <Zap className="w-3 h-3" />}
@@ -466,14 +479,14 @@ export default function AdminAssinaturas() {
                           {assinatura.plano === 'basic' && <CreditCard className="w-3 h-3" />}
                           {assinatura.plano?.toUpperCase() || 'BASIC'}
                         </span>
-                       </td>
+                      </td>
                       <td className="py-4 px-6">
                         <div className="flex items-center gap-1">
                           <DollarSign className="w-4 h-4 text-gray-400" />
                           <span className="font-bold text-gray-900">R$ {assinatura.valor}</span>
                         </div>
                         <p className="text-xs text-gray-500 mt-0.5">/mês</p>
-                       </td>
+                      </td>
                       <td className="py-4 px-6">
                         <div className="flex flex-col gap-1">
                           <div className="flex items-center gap-1 text-xs text-gray-600">
@@ -491,13 +504,13 @@ export default function AdminAssinaturas() {
                             </div>
                           )}
                         </div>
-                       </td>
+                      </td>
                       <td className="py-4 px-6">
                         <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium border ${getStatusColor(statusAssinatura)}`}>
                           {getStatusIcon(statusAssinatura)}
                           {statusAssinatura}
                         </span>
-                       </td>
+                      </td>
                       <td className="py-4 px-6">
                         <div className="flex items-center gap-2">
                           {statusAssinatura !== 'cancelada' && statusAssinatura !== 'vencida' && (
@@ -526,16 +539,15 @@ export default function AdminAssinaturas() {
                             </button>
                           )}
                         </div>
-                       </td>
+                      </td>
                     </tr>
                   )
                 })
               )}
             </tbody>
-           </table>
+          </table>
         </div>
         
-        {/* Footer da tabela */}
         {assinaturasFiltradas.length > 0 && (
           <div className="px-6 py-4 border-t border-gray-100 bg-gray-50">
             <p className="text-sm text-gray-600">
@@ -545,7 +557,7 @@ export default function AdminAssinaturas() {
         )}
       </div>
 
-      {/* Modal de Nova/Editar Assinatura Aprimorado */}
+      {/* Modal de Nova/Editar Assinatura */}
       {showModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex items-center justify-center min-h-screen px-4 pt-20 pb-20">
@@ -572,7 +584,7 @@ export default function AdminAssinaturas() {
                     <select
                       value={formData.tenant_id}
                       onChange={(e) => setFormData({ ...formData, tenant_id: e.target.value })}
-                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
                       required
                     >
                       <option value="">Selecione um cliente</option>
@@ -619,12 +631,12 @@ export default function AdminAssinaturas() {
                       onClick={() => handlePlanoChange('enterprise')}
                       className={`p-3 rounded-xl text-center transition-all duration-200 ${
                         formData.plano === 'enterprise' 
-                          ? 'bg-indigo-50 border-2 border-indigo-500 shadow-md' 
+                          ? 'bg-amber-50 border-2 border-amber-500 shadow-md' 
                           : 'bg-gray-50 border border-gray-200 hover:bg-gray-100'
                       }`}
                     >
-                      <Crown className={`w-6 h-6 mx-auto mb-1 ${formData.plano === 'enterprise' ? 'text-indigo-600' : 'text-gray-500'}`} />
-                      <span className={`text-sm font-medium ${formData.plano === 'enterprise' ? 'text-indigo-700' : 'text-gray-700'}`}>Enterprise</span>
+                      <Crown className={`w-6 h-6 mx-auto mb-1 ${formData.plano === 'enterprise' ? 'text-amber-600' : 'text-gray-500'}`} />
+                      <span className={`text-sm font-medium ${formData.plano === 'enterprise' ? 'text-amber-700' : 'text-gray-700'}`}>Enterprise</span>
                       <p className="text-xs text-gray-500">Sob consulta</p>
                     </button>
                   </div>
@@ -635,7 +647,7 @@ export default function AdminAssinaturas() {
                   <select
                     value={formData.status}
                     onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
                   >
                     <option value="ativa">Ativa</option>
                     <option value="cancelada">Cancelada</option>
@@ -649,7 +661,7 @@ export default function AdminAssinaturas() {
                       type="date"
                       value={formData.data_inicio}
                       onChange={(e) => setFormData({ ...formData, data_inicio: e.target.value })}
-                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
                     />
                   </div>
                   <div>
@@ -658,18 +670,38 @@ export default function AdminAssinaturas() {
                       type="date"
                       value={formData.data_fim}
                       onChange={(e) => setFormData({ ...formData, data_fim: e.target.value })}
-                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
                     />
                   </div>
                 </div>
+
+                {formData.plano === 'enterprise' && (
+                  <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
+                    <p className="text-xs text-amber-700 flex items-center gap-1">
+                      <Crown className="w-3 h-3" />
+                      Plano Enterprise: valor sob consulta
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="flex gap-3 mt-6 pt-4 border-t border-gray-100">
                 <button
                   onClick={handleSalvar}
-                  className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-2.5 rounded-xl hover:from-blue-700 hover:to-indigo-700 transition font-medium"
+                  disabled={saving}
+                  className="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-2.5 rounded-xl hover:from-purple-700 hover:to-indigo-700 transition font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  {selectedAssinatura ? 'Atualizar Assinatura' : 'Criar Assinatura'}
+                  {saving ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      Salvando...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      {selectedAssinatura ? 'Atualizar Assinatura' : 'Criar Assinatura'}
+                    </>
+                  )}
                 </button>
                 <button
                   onClick={() => setShowModal(false)}
