@@ -1100,93 +1100,94 @@ export default function Convenios() {
         )}
 
         {/* Visualização em Lista (Tabela) */}
-      {viewMode === 'list' && (
-        <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50 border-b border-gray-100">
-                <tr>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Logo</th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Nome</th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">CNPJ</th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Código ANS</th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Telefone</th>
-                  <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
-                  <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {filteredConvenios.length === 0 ? (
+        {viewMode === 'list' && (
+          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
-                    <td colSpan={7} className="text-center py-12 text-gray-500">
-                      Nenhum convênio encontrado
-                    </td>
-                  </tr>
-                ) : (
-                  filteredConvenios.map((convenio) => (
-                    <tr key={convenio.id} className="hover:bg-gray-50 transition">
-                      <td className="py-3 px-4">
-                        {convenio.logo_url ? (
-                          <img 
-                            src={convenio.logo_url} 
-                            alt={convenio.nome} 
-                            className="w-10 h-10 rounded-lg object-cover" 
-                          />
-                        ) : (
-                          <div className="w-10 h-10 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-lg flex items-center justify-center">
-                            <span className="text-xl">{getTipoIcon(convenio.tipo)}</span>
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <p className="font-medium text-gray-900">{convenio.nome}</p>
-                        <p className="text-xs text-gray-400 capitalize">{convenio.tipo}</p>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-sm text-gray-600">{convenio.cnpj || '-'}</td>
-                      <td className="py-3 px-4 text-sm text-gray-600">{convenio.codigo_ans || '-'}</td>
-                      <td className="py-3 px-4 text-sm text-gray-600">{convenio.telefone || '-'}</td>
-                      <td className="py-3 px-4 text-center">
-                        <StatusBadge status={convenio.status} />
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <button 
-                            onClick={() => handleAssociar(convenio)} 
-                            className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" 
-                            title="Associar"
-                          >
-                            <Link2 className="w-4 h-4" />
-                          </button>
-                          <button 
-                            onClick={() => handleEdit(convenio)} 
-                            className="p-1.5 text-gray-500 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition" 
-                            title="Editar"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          <button 
-                            onClick={() => handleDelete(convenio.id)} 
-                            className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" 
-                            title="Excluir"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Logo</th>
+                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Nome</th>
+                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">CNPJ</th>
+                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Código ANS</th>
+                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Telefone</th>
+                    <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
+                    <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Ações</th>
+                </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {filteredConvenios.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="text-center py-12 text-gray-500">
+                        Nenhum convênio encontrado
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {filteredConvenios.length > 0 && (
-            <div className="px-4 py-3 border-t border-gray-100 bg-gray-50 flex justify-between text-sm text-gray-600">
-              <span>Total: {filteredConvenios.length} convênio(s)</span>
-              <span>Atualizado em: {new Date().toLocaleDateString('pt-BR')}</span>
+                  ) : (
+                    filteredConvenios.map((convenio) => (
+                      <tr key={convenio.id} className="hover:bg-gray-50 transition">
+                        <td className="py-3 px-4">
+                          {convenio.logo_url ? (
+                            <img 
+                              src={convenio.logo_url} 
+                              alt={convenio.nome} 
+                              className="w-10 h-10 rounded-lg object-cover" 
+                            />
+                          ) : (
+                            <div className="w-10 h-10 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-lg flex items-center justify-center">
+                              <span className="text-xl">{getTipoIcon(convenio.tipo)}</span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-medium text-gray-900">{convenio.nome}</p>
+                          <p className="text-xs text-gray-400 capitalize">{convenio.tipo}</p>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-sm text-gray-600">{convenio.cnpj || '-'}</td>
+                        <td className="py-3 px-4 text-sm text-gray-600">{convenio.codigo_ans || '-'}</td>
+                        <td className="py-3 px-4 text-sm text-gray-600">{convenio.telefone || '-'}</td>
+                        <td className="py-3 px-4 text-center">
+                          <StatusBadge status={convenio.status} />
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <button 
+                              onClick={() => handleAssociar(convenio)} 
+                              className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" 
+                              title="Associar"
+                            >
+                              <Link2 className="w-4 h-4" />
+                            </button>
+                            <button 
+                              onClick={() => handleEdit(convenio)} 
+                              className="p-1.5 text-gray-500 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition" 
+                              title="Editar"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                            <button 
+                              onClick={() => handleDelete(convenio.id)} 
+                              className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" 
+                              title="Excluir"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
-          )}
-        </div>
-      )}
+            {filteredConvenios.length > 0 && (
+              <div className="px-4 py-3 border-t border-gray-100 bg-gray-50 flex justify-between text-sm text-gray-600">
+                <span>Total: {filteredConvenios.length} convênio(s)</span>
+                <span>Atualizado em: {new Date().toLocaleDateString('pt-BR')}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       <ModalConvenio
         isOpen={modalOpen}
