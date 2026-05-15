@@ -8,7 +8,8 @@ import {
   ArrowUp, ArrowDown, Calendar, Download, Filter, Zap,
   UserPlus, UserCheck, UserX, Wallet, RefreshCw,
   ChevronRight, Crown, Star, Target, Award, BarChart3,
-  Sparkles, Shield, LayoutGrid, PieChart, LineChart as LineChartIcon
+  Sparkles, Shield, LayoutGrid, PieChart as PieChartIcon,
+  LineChart as LineChartIcon
 } from 'lucide-react'
 import { 
   LineChart, Line, AreaChart, Area, BarChart, Bar,
@@ -370,7 +371,7 @@ export default function DashboardSaaS() {
               <p className="text-sm text-gray-500 mt-0.5">Segmentação de clientes</p>
             </div>
             <div className="w-10 h-10 bg-purple-50 rounded-xl flex items-center justify-center">
-              <PieChart className="w-5 h-5 text-purple-600" />
+              <PieChartIcon className="w-5 h-5 text-purple-600" />
             </div>
           </div>
           {distribuicaoPlanos.length > 0 ? (
