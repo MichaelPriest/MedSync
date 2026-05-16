@@ -163,60 +163,97 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
     
     const parserError = xmlDoc.querySelector('parsererror')
     if (parserError) throw new Error('XML inválido ou mal formatado')
-
-    // Função auxiliar para buscar elementos com ou sem namespace
-    const getElementText = (element, selector) => {
+  
+    // Função auxiliar para buscar elementos com namespace
+    const getElementText = (element, tagName) => {
       if (!element) return ''
       
-      // Tenta com namespace ans:
-      let found = element.querySelector(`ans\\:${selector}`) || element.querySelector(`*|${selector}`)
+      // Tenta encontrar o elemento independente do namespace
+      let found = null
+      
+      // Procura por tag com namespace (ans:tag)
+      found = element.getElementsByTagName(`ans:${tagName}`)[0]
       if (found) return found.textContent || ''
       
-      // Tenta sem namespace
-      found = element.querySelector(selector)
+      // Procura por tag sem namespace
+      found = element.getElementsByTagName(tagName)[0]
       if (found) return found.textContent || ''
       
-      // Tenta com namespace alternativo
-      found = element.querySelector(`*[local-name()='${selector}']`)
-      return found?.textContent || ''
+      // Procura por qualquer tag com o nome local (em qualquer namespace)
+      const allElements = element.getElementsByTagName('*')
+      for (let i = 0; i < allElements.length; i++) {
+        if (allElements[i].localName === tagName) {
+          return allElements[i].textContent || ''
+        }
+      }
+      
+      return ''
     }
-
+  
     // Função para buscar múltiplos elementos
-    const getElements = (element, selector) => {
+    const getElements = (element, tagName) => {
       if (!element) return []
       
-      // Tenta com namespace ans:
-      let found = element.querySelectorAll(`ans\\:${selector}`) || element.querySelectorAll(`*|${selector}`)
-      if (found.length > 0) return Array.from(found)
+      let result = []
+      
+      // Tenta por namespace ans:
+      let elements = element.getElementsByTagName(`ans:${tagName}`)
+      if (elements.length > 0) return Array.from(elements)
       
       // Tenta sem namespace
-      found = element.querySelectorAll(selector)
-      if (found.length > 0) return Array.from(found)
+      elements = element.getElementsByTagName(tagName)
+      if (elements.length > 0) return Array.from(elements)
       
-      // Tenta com namespace alternativo
-      found = element.querySelectorAll(`*[local-name()='${selector}']`)
-      return Array.from(found)
+      // Procura por localName
+      const allElements = element.getElementsByTagName('*')
+      for (let i = 0; i < allElements.length; i++) {
+        if (allElements[i].localName === tagName) {
+          result.push(allElements[i])
+        }
+      }
+      
+      return result
     }
-
+  
+    // Função recursiva para buscar elementos aninhados
+    const findNestedElement = (element, tagName) => {
+      if (!element) return null
+      
+      // Busca direta
+      let found = getElements(element, tagName)[0]
+      if (found) return found
+      
+      // Busca em filhos
+      const children = element.childNodes
+      for (let i = 0; i < children.length; i++) {
+        if (children[i].nodeType === 1) { // Element node
+          found = findNestedElement(children[i], tagName)
+          if (found) return found
+        }
+      }
+      
+      return null
+    }
+  
     // Cabeçalho do Demonstrativo
-    const cabecalhoDemonstrativo = getElements(xmlDoc, 'cabecalhoDemonstrativo')[0]
-    const registroANS = getElementText(cabecalhoDemonstrativo || xmlDoc, 'registroANS')
-    const numeroDemonstrativo = getElementText(cabecalhoDemonstrativo || xmlDoc, 'numeroDemonstrativo')
-    const nomeOperadora = getElementText(cabecalhoDemonstrativo || xmlDoc, 'nomeOperadora')
-    const cnpjOperadora = getElementText(cabecalhoDemonstrativo || xmlDoc, 'numeroCNPJ')
-    const dataEmissao = getElementText(cabecalhoDemonstrativo || xmlDoc, 'dataEmissao')
+    const cabecalhoDemonstrativo = getElements(xmlDoc, 'cabecalhoDemonstrativo')[0] || xmlDoc
+    const registroANS = getElementText(cabecalhoDemonstrativo, 'registroANS')
+    const numeroDemonstrativo = getElementText(cabecalhoDemonstrativo, 'numeroDemonstrativo')
+    const nomeOperadora = getElementText(cabecalhoDemonstrativo, 'nomeOperadora')
+    const cnpjOperadora = getElementText(cabecalhoDemonstrativo, 'numeroCNPJ')
+    const dataEmissao = getElementText(cabecalhoDemonstrativo, 'dataEmissao')
     
     // Dados do Protocolo
-    const dadosProtocolo = getElements(xmlDoc, 'dadosProtocolo')[0]
-    const numeroLotePrestador = getElementText(dadosProtocolo || xmlDoc, 'numeroLotePrestador')
-    const numeroProtocolo = getElementText(dadosProtocolo || xmlDoc, 'numeroProtocolo')
-    const dataProtocolo = getElementText(dadosProtocolo || xmlDoc, 'dataProtocolo')
-    const situacaoProtocolo = getElementText(dadosProtocolo || xmlDoc, 'situacaoProtocolo')
+    const dadosProtocolo = getElements(xmlDoc, 'dadosProtocolo')[0] || xmlDoc
+    const numeroLotePrestador = getElementText(dadosProtocolo, 'numeroLotePrestador')
+    const numeroProtocolo = getElementText(dadosProtocolo, 'numeroProtocolo')
+    const dataProtocolo = getElementText(dadosProtocolo, 'dataProtocolo')
+    const situacaoProtocolo = getElementText(dadosProtocolo, 'situacaoProtocolo')
     
-    const valorInformadoProtocolo = parseFloat(getElementText(dadosProtocolo || xmlDoc, 'valorInformadoProtocolo') || '0')
-    const valorProcessadoProtocolo = parseFloat(getElementText(dadosProtocolo || xmlDoc, 'valorProcessadoProtocolo') || '0')
-    const valorLiberadoProtocolo = parseFloat(getElementText(dadosProtocolo || xmlDoc, 'valorLiberadoProtocolo') || '0')
-    const valorGlosaProtocolo = parseFloat(getElementText(dadosProtocolo || xmlDoc, 'valorGlosaProtocolo') || '0')
+    const valorInformadoProtocolo = parseFloat(getElementText(dadosProtocolo, 'valorInformadoProtocolo') || '0')
+    const valorProcessadoProtocolo = parseFloat(getElementText(dadosProtocolo, 'valorProcessadoProtocolo') || '0')
+    const valorLiberadoProtocolo = parseFloat(getElementText(dadosProtocolo, 'valorLiberadoProtocolo') || '0')
+    const valorGlosaProtocolo = parseFloat(getElementText(dadosProtocolo, 'valorGlosaProtocolo') || '0')
     
     // Valores Gerais
     const valorInformadoGeral = parseFloat(getElementText(xmlDoc, 'valorInformadoGeral') || '0')
@@ -294,13 +331,13 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
         })
       }
       
-      // Determinar código e descrição da glosa
+      // Determinar código e descrição da glosa (prioridade: motivoGlosaGuia > relacaoGlosa da guia > glosas por item)
       let codigoGlosa = ''
       let descricaoGlosa = ''
       let motivoGlosa = ''
       
       // Primeiro tenta buscar em motivoGlosaGuia
-      const motivoGlosaGuia = getElements(guia, 'motivoGlosaGuia')[0]
+      const motivoGlosaGuia = findNestedElement(guia, 'motivoGlosaGuia')
       if (motivoGlosaGuia) {
         codigoGlosa = getElementText(motivoGlosaGuia, 'codigoGlosa')
         descricaoGlosa = getElementText(motivoGlosaGuia, 'descricaoGlosa')
@@ -309,7 +346,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       
       // Se não encontrou, tenta em relacaoGlosa da guia
       if (!codigoGlosa) {
-        const relacaoGlosaGuia = getElements(guia, 'relacaoGlosa')[0]
+        const relacaoGlosaGuia = findNestedElement(guia, 'relacaoGlosa')
         if (relacaoGlosaGuia) {
           codigoGlosa = getElementText(relacaoGlosaGuia, 'tipoGlosa') || getElementText(relacaoGlosaGuia, 'codigoGlosa')
           if (codigoGlosa) {
