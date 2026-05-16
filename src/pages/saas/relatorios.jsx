@@ -6,10 +6,10 @@ import {
   BarChart3, PieChart as PieChartIcon, LineChart as LineChartIcon,
   Activity, Target, Award, Clock, AlertCircle, CheckCircle,
   ArrowUp, ArrowDown, Zap, Crown, Sparkles, FileText,
-  LayoutGrid, Wallet, BadgeCheck
+  LayoutGrid, Wallet, BadgeCheck, HandCoins
 } from 'lucide-react'
 import { 
-  AreaChart, Area, BarChart, Bar, LineChart, Line,
+  AreaChart, Area, BarChart, Bar,
   PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, 
   Tooltip, ResponsiveContainer, Legend, ComposedChart
 } from 'recharts'
@@ -40,7 +40,7 @@ export default function RelatoriosSaaS() {
     crescimento: 0,
     churnRate: 0,
     ltv: 0,
-    cac: 0,
+    cac: 850,
     roic: 0,
     conversaoTrial: 0,
     projecaoCrescimento: 0
@@ -53,7 +53,7 @@ export default function RelatoriosSaaS() {
   const carregarDadosReais = async () => {
     setLoading(true)
     try {
-      // Buscar todos os tenants
+      // Buscar todos os tenants (clientes do SaaS)
       const { data: tenants, error: tenantsError } = await supabase
         .from('tenants')
         .select('*')
@@ -61,17 +61,13 @@ export default function RelatoriosSaaS() {
 
       if (tenantsError) throw tenantsError
 
-      // Buscar todas as assinaturas com dados do tenant
+      // Buscar todas as assinaturas
       const { data: assinaturas, error: assinaturasError } = await supabase
         .from('assinaturas')
-        .select(`
-          *,
-          tenants(id, nome, email_administrativo, created_at, status as tenant_status)
-        `)
+        .select('*, tenants(id, nome, email_administrativo, created_at, status)')
 
       if (assinaturasError) throw assinaturasError
 
-      // Verificar se há dados reais
       const temDadosReais = (tenants && tenants.length > 0) || (assinaturas && assinaturas.length > 0)
       setHasData(temDadosReais)
 
@@ -80,7 +76,6 @@ export default function RelatoriosSaaS() {
         return
       }
 
-      // Processar dados reais
       processarDadosReais(tenants || [], assinaturas || [])
       
     } catch (error) {
@@ -99,7 +94,7 @@ export default function RelatoriosSaaS() {
     // Calcular receita total
     const receitaTotal = assinaturasAtivas.reduce((sum, a) => sum + (a.valor || 0), 0)
     
-    // Contar clientes ativos (tenants com assinatura ativa)
+    // Contar clientes ativos
     const tenantIdsAtivos = new Set(assinaturasAtivas.map(a => a.tenant_id))
     const clientesAtivos = tenantIdsAtivos.size
     
@@ -116,9 +111,10 @@ export default function RelatoriosSaaS() {
     const totalClientesPeriodo = clientesAtivos + canceladosRecentes
     const churnRate = totalClientesPeriodo > 0 ? (canceladosRecentes / totalClientesPeriodo) * 100 : 0
 
-    // Calcular LTV (Lifetime Value)
+    // Calcular LTV
     const ticketMedioAnual = ticketMedio * 12
     const ltv = churnRate > 0 ? ticketMedioAnual / (churnRate / 100) : ticketMedioAnual * 12
+    const roic = ltv > 0 && stats.cac > 0 ? (ltv / stats.cac) : 0
 
     // Calcular crescimento de clientes por mês
     const mesesMap = new Map()
@@ -136,15 +132,13 @@ export default function RelatoriosSaaS() {
         t.created_at && new Date(t.created_at) >= inicioMes && new Date(t.created_at) <= fimMes
       ).length
       
-      // Assinaturas ativas no mês
-      const ativasNoMes = assinaturas.filter(a => {
-        const dataInicio = a.data_inicio ? new Date(a.data_inicio) : null
-        const dataFim = a.data_fim ? new Date(a.data_fim) : null
-        return dataInicio && dataInicio <= fimMes && 
-          (a.status === 'ativa' || (dataFim && dataFim >= inicioMes))
+      // Total de tenants ativos até o fim do mês
+      const ativosAteMes = tenants.filter(t => {
+        const createdAt = t.created_at ? new Date(t.created_at) : null
+        return createdAt && createdAt <= fimMes
       }).length
       
-      // Receita no mês
+      // Receita no mês (soma das assinaturas ativas naquele período)
       const receitaNoMes = assinaturas
         .filter(a => {
           const dataInicio = a.data_inicio ? new Date(a.data_inicio) : null
@@ -156,7 +150,7 @@ export default function RelatoriosSaaS() {
       
       mesesMap.set(nomeMes, {
         mes: nomeMes,
-        clientes: ativasNoMes,
+        clientes: ativosAteMes,
         novosTenants: novos,
         receita: receitaNoMes,
         cancelados: 0
@@ -202,7 +196,6 @@ export default function RelatoriosSaaS() {
     const receitaMensal = crescimentoMensal.map(item => {
       const receitaPorPlano = { mes: item.mes, basic: 0, pro: 0, enterprise: 0, trial: 0, total: item.receita }
       
-      // Distribuir a receita total entre os planos baseado na proporção
       if (distribuicaoPlanos.length > 0 && item.receita > 0) {
         const totalProporcao = distribuicaoPlanos.reduce((sum, p) => sum + (p.valor * p.value), 0)
         distribuicaoPlanos.forEach(plano => {
@@ -219,7 +212,7 @@ export default function RelatoriosSaaS() {
 
     // Top clientes (por valor de assinatura)
     const topClientes = assinaturasAtivas
-      .filter(a => a.valor && a.valor > 0)
+      .filter(a => a.valor && a.valor > 0 && a.tenants)
       .sort((a, b) => (b.valor || 0) - (a.valor || 0))
       .slice(0, 5)
       .map(a => ({
@@ -229,10 +222,11 @@ export default function RelatoriosSaaS() {
         plano: a.plano || 'trial',
         valor: a.valor || 0,
         assinante_desde: a.data_inicio,
-        status: a.status
+        status: a.status,
+        tenant_status: a.tenants?.status
       }))
 
-    // Previsão para próximos 3 meses (baseada em média real)
+    // Previsão para próximos 3 meses
     const mediaNovosClientes = crescimentoMensal.slice(-3).reduce((sum, m) => sum + m.novosTenants, 0) / 3
     const mediaCrescimento = isNaN(mediaNovosClientes) ? 0 : mediaNovosClientes
     const previsao = []
@@ -255,7 +249,7 @@ export default function RelatoriosSaaS() {
       })
     }
 
-    // Renovações previstas (assinaturas que vencem nos próximos 3 meses)
+    // Renovações previstas
     const hojeDate = new Date()
     const tresMesesFrente = new Date()
     tresMesesFrente.setMonth(tresMesesFrente.getMonth() + 3)
@@ -281,7 +275,14 @@ export default function RelatoriosSaaS() {
       taxa: dados.taxa
     }))
 
-    // Calcular métricas adicionais
+    // Churn rate mensal
+    const churnRateMensal = crescimentoMensal.map(m => ({
+      mes: m.mes,
+      taxa: churnRate,
+      cancelamentos: Math.max(0, Math.round(m.clientes * (churnRate / 100)))
+    }))
+
+    // Métricas adicionais
     const clientesNovos = tenants.filter(t => 
       t.created_at && new Date(t.created_at) > new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
     ).length
@@ -293,13 +294,6 @@ export default function RelatoriosSaaS() {
       : 0
     
     const projecaoCrescimento = crescimento > 0 ? Math.min(Math.round(crescimento * 1.2), 45) : 5
-
-    // Churn rate mensal para gráfico
-    const churnRateMensal = crescimentoMensal.map(m => ({
-      mes: m.mes,
-      taxa: churnRate,
-      cancelamentos: Math.max(0, Math.round(m.clientes * (churnRate / 100)))
-    }))
 
     setStats({
       totalClientes: tenants.length,
@@ -313,7 +307,7 @@ export default function RelatoriosSaaS() {
       churnRate: Math.round(churnRate * 10) / 10,
       ltv: Math.round(ltv),
       cac: 850,
-      roic: ltv > 0 && 850 > 0 ? Math.round((ltv / 850) * 10) / 10 : 0,
+      roic: Math.round(roic * 10) / 10,
       conversaoTrial,
       projecaoCrescimento
     })
@@ -376,7 +370,7 @@ export default function RelatoriosSaaS() {
         <div className="text-center">
           <BarChart3 className="w-16 h-16 text-gray-300 mx-auto mb-4" />
           <h3 className="text-xl font-semibold text-gray-700 mb-2">Nenhum dado disponível</h3>
-          <p className="text-gray-500 mb-6">Não há dados suficientes para gerar relatórios.</p>
+          <p className="text-gray-500 mb-6">Não há dados de tenants ou assinaturas para gerar relatórios.</p>
           <button 
             onClick={carregarDadosReais}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
@@ -397,10 +391,10 @@ export default function RelatoriosSaaS() {
           <div>
             <div className="flex items-center gap-2 mb-2">
               <BarChart3 className="w-6 h-6" />
-              <span className="text-sm font-medium text-blue-200">Análise de Dados</span>
+              <span className="text-sm font-medium text-blue-200">Análise SaaS</span>
             </div>
             <h1 className="text-2xl lg:text-3xl font-bold">Relatórios SaaS</h1>
-            <p className="text-blue-100 mt-1">Métricas avançadas e análises de performance do negócio</p>
+            <p className="text-blue-100 mt-1">Métricas de assinaturas e clientes</p>
           </div>
           <div className="flex items-center gap-3">
             <select
@@ -747,14 +741,23 @@ export default function RelatoriosSaaS() {
                         <span className={`px-2 py-0.5 rounded-lg text-xs font-medium ${
                           cliente.plano === 'enterprise' ? 'bg-amber-100 text-amber-700' :
                           cliente.plano === 'pro' ? 'bg-purple-100 text-purple-700' :
-                          'bg-blue-100 text-blue-700'
+                          cliente.plano === 'basic' ? 'bg-blue-100 text-blue-700' :
+                          'bg-gray-100 text-gray-700'
                         }`}>
-                          {cliente.plano?.toUpperCase() || 'BASIC'}
+                          {cliente.plano?.toUpperCase() || 'TRIAL'}
                         </span>
                         {cliente.assinante_desde && (
                           <span className="text-xs text-gray-500 flex items-center gap-1">
                             <Calendar className="w-3 h-3" />
                             Desde {new Date(cliente.assinante_desde).getFullYear()}
+                          </span>
+                        )}
+                        {cliente.tenant_status && (
+                          <span className={`text-xs flex items-center gap-1 ${
+                            cliente.tenant_status === 'ativo' ? 'text-green-600' : 'text-red-600'
+                          }`}>
+                            <BadgeCheck className="w-3 h-3" />
+                            {cliente.tenant_status === 'ativo' ? 'Ativo' : 'Inativo'}
                           </span>
                         )}
                       </div>
