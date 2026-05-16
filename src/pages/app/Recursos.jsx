@@ -7,7 +7,7 @@ import {
   ArrowLeft, Check, Loader, AlertCircle, X, Eye, ChevronDown,
   ChevronRight, Building2, CreditCard, Hash, FileCode, User,
   Clock, Package, Receipt, Plus, RefreshCw, Trash2, Link as LinkIcon,
-  Smartphone, Shield, Target, TrendingUp, HelpCircle
+  Smartphone, Shield, Target, TrendingUp, HelpCircle, List, Database
 } from 'lucide-react'
 import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
 
@@ -17,37 +17,119 @@ import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
 
 const getElementByTagNameIgnoreNS = (element, tagName) => {
   if (!element) return null
-  let result = element.querySelector(`${tagName}`)
+  
+  // Tenta com namespace ans:
+  let result = element.querySelector(`ans\\:${tagName}`)
   if (result) return result
-  const elements = element.querySelectorAll('*')
-  for (const el of elements) {
-    if (el.tagName.endsWith(`:${tagName}`) || el.tagName === tagName) return el
+  
+  // Tenta sem namespace
+  result = element.querySelector(tagName)
+  if (result) return result
+  
+  // Busca por qualquer elemento com o mesmo localName
+  const allElements = element.querySelectorAll('*')
+  for (const el of allElements) {
+    if (el.localName === tagName || el.tagName === tagName || el.tagName.endsWith(`:${tagName}`)) {
+      return el
+    }
   }
   return null
 }
 
 const getElementsByTagNameIgnoreNS = (element, tagName) => {
   if (!element) return []
-  let results = Array.from(element.querySelectorAll(`${tagName}`))
-  if (results.length === 0) {
-    const allElements = element.querySelectorAll('*')
-    results = Array.from(allElements).filter(el => 
-      el.tagName.endsWith(`:${tagName}`) || el.tagName === tagName
-    )
-  }
-  return results
+  
+  // Tenta com namespace ans:
+  let elements = element.querySelectorAll(`ans\\:${tagName}`)
+  if (elements.length > 0) return Array.from(elements)
+  
+  // Tenta sem namespace
+  elements = element.querySelectorAll(tagName)
+  if (elements.length > 0) return Array.from(elements)
+  
+  // Busca por localName
+  const allElements = element.querySelectorAll('*')
+  return Array.from(allElements).filter(el => 
+    el.localName === tagName || el.tagName === tagName || el.tagName.endsWith(`:${tagName}`)
+  )
 }
 
-const extractTextIgnoreNS = (element, tagName) => {
+const extractText = (element, tagName) => {
   if (!element) return ''
-  const targetElement = getElementByTagNameIgnoreNS(element, tagName)
-  return targetElement?.textContent?.trim() || ''
+  const target = getElementByTagNameIgnoreNS(element, tagName)
+  return target?.textContent?.trim() || ''
+}
+
+const extractNumber = (element, tagName) => {
+  const text = extractText(element, tagName)
+  if (!text) return 0
+  const cleaned = text.trim().replace(/\./g, '').replace(',', '.')
+  const parsed = parseFloat(cleaned)
+  return isNaN(parsed) ? 0 : parsed
+}
+
+const extractDate = (element, tagName) => {
+  const text = extractText(element, tagName)
+  if (!text) return null
+  if (text.match(/^\d{4}-\d{2}-\d{2}$/)) return text
+  if (text.match(/^\d{2}\/\d{2}\/\d{4}$/)) {
+    const [dia, mes, ano] = text.split('/')
+    return `${ano}-${mes}-${dia}`
+  }
+  return text
+}
+
+// =============================================
+// COMPONENTE: DetalhesGuiaAssociada
+// =============================================
+const DetalhesGuiaAssociada = ({ glosa, onGuiaUtilizada }) => {
+  const [expanded, setExpanded] = useState(false)
+  const [guia, setGuia] = useState(null)
+  const [loading, setLoading] = useState(false)
+
+  const carregarGuia = async () => {
+    if (guia) { setExpanded(!expanded); return }
+    setLoading(true)
+    try {
+      const { data } = await supabase
+        .from('guias_tiss')
+        .select('*')
+        .eq('codigo_glosa', glosa.codigo_glosa)
+        .eq('conciliacao_id', glosa.conciliacao_id)
+        .maybeSingle()
+      setGuia(data)
+      setExpanded(true)
+    } catch (error) {
+      console.error('Erro ao carregar guia:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="mt-2">
+      <button onClick={carregarGuia} className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1">
+        {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+        {loading ? 'Carregando...' : 'Ver dados da guia'}
+      </button>
+      {expanded && guia && (
+        <div className="mt-2 p-3 bg-blue-50/50 rounded-lg border border-blue-100 text-xs">
+          <div className="grid grid-cols-2 gap-2">
+            <div><span className="text-gray-500">Guia Prestador:</span> {guia.numero_guia_prestador || '-'}</div>
+            <div><span className="text-gray-500">Guia Operadora:</span> {guia.numero_guia_operadora || '-'}</div>
+            <div><span className="text-gray-500">Senha:</span> {guia.senha || '-'}</div>
+            <div><span className="text-gray-500">Carteira:</span> {guia.numero_carteira || '-'}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 // =============================================
 // COMPONENTE: Formulário de Recurso (Simplificado)
 // =============================================
-const RecursoForm = ({ onSubmit, saving, glosas, conciliacao, initialData, onCancel }) => {
+const RecursoForm = ({ onSubmit, saving, glosas, conciliacao, onCancel }) => {
   const [formData, setFormData] = useState({
     glosa_id: '',
     numero_protocolo: '',
@@ -61,13 +143,6 @@ const RecursoForm = ({ onSubmit, saving, glosas, conciliacao, initialData, onCan
   })
 
   const [dadosGuia, setDadosGuia] = useState(null)
-  const [loadingGuia, setLoadingGuia] = useState(false)
-
-  useEffect(() => {
-    if (initialData) {
-      setFormData(prev => ({ ...prev, ...initialData }))
-    }
-  }, [initialData])
 
   const handleGlosaSelect = async (glosaId) => {
     const glosa = glosas.find(g => g.id === glosaId)
@@ -82,11 +157,10 @@ const RecursoForm = ({ onSubmit, saving, glosas, conciliacao, initialData, onCan
       valor_recursado: glosa.valor?.toString() || ''
     }))
 
-    setLoadingGuia(true)
     try {
       const { data: guia } = await supabase
         .from('guias_tiss')
-        .select('numero_guia_prestador, senha, numero_guia_operadora, data_inicio_fat')
+        .select('numero_guia_prestador, senha, numero_guia_operadora')
         .eq('codigo_glosa', glosa.codigo_glosa)
         .eq('conciliacao_id', conciliacao?.id)
         .maybeSingle()
@@ -101,8 +175,6 @@ const RecursoForm = ({ onSubmit, saving, glosas, conciliacao, initialData, onCan
       }
     } catch (error) {
       console.error('Erro ao carregar guia:', error)
-    } finally {
-      setLoadingGuia(false)
     }
   }
 
@@ -287,7 +359,7 @@ const RecursoForm = ({ onSubmit, saving, glosas, conciliacao, initialData, onCan
 }
 
 // =============================================
-// COMPONENTE: UploadXMLRecurso (Simplificado)
+// COMPONENTE: UploadXMLRecurso (Parser Completo)
 // =============================================
 const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProcessado }) => {
   const [uploading, setUploading] = useState(false)
@@ -299,36 +371,115 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
   const parseXMLRecurso = (xmlText) => {
     const parser = new DOMParser()
     const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
+    
     const parserError = xmlDoc.querySelector('parsererror')
     if (parserError) throw new Error('XML inválido ou mal formatado')
 
-    const tipoTransacao = extractTextIgnoreNS(xmlDoc, 'tipoTransacao')
+    // Cabeçalho
+    const cabecalho = getElementByTagNameIgnoreNS(xmlDoc, 'cabecalho') || xmlDoc
+    const identificacaoTransacao = getElementByTagNameIgnoreNS(cabecalho, 'identificacaoTransacao') || cabecalho
+    
+    const tipoTransacao = extractText(identificacaoTransacao, 'tipoTransacao')
     if (tipoTransacao !== 'RECURSO_GLOSA') {
-      throw new Error(`Tipo inválido: ${tipoTransacao}`)
+      throw new Error(`XML não é do tipo RECURSO_GLOSA. Tipo: ${tipoTransacao || 'NÃO IDENTIFICADO'}`)
     }
-
-    const recursoGlosa = getElementByTagNameIgnoreNS(xmlDoc, 'recursoGlosa') || xmlDoc
-    const numeroProtocolo = extractTextIgnoreNS(recursoGlosa, 'numeroProtocolo')
-    const dataRecurso = extractTextIgnoreNS(recursoGlosa, 'dataRecurso')
-    const numeroGuiaOrigem = extractTextIgnoreNS(recursoGlosa, 'numeroGuiaOrigem')
-    const senha = extractTextIgnoreNS(recursoGlosa, 'senha')
-    const codGlosaItem = extractTextIgnoreNS(recursoGlosa, 'codGlosaItem')
-    const valorRecursado = parseFloat(extractTextIgnoreNS(recursoGlosa, 'valorRecursado') || '0')
-    const justificativaItem = extractTextIgnoreNS(recursoGlosa, 'justificativaItem')
-    const descricaoProcedimento = extractTextIgnoreNS(recursoGlosa, 'descricaoProcedimento')
-
-    const recursos = [{
+    
+    const sequencialTransacao = extractText(identificacaoTransacao, 'sequencialTransacao')
+    const dataRegistroTransacao = extractDate(identificacaoTransacao, 'dataRegistroTransacao')
+    const horaRegistroTransacao = extractText(identificacaoTransacao, 'horaRegistroTransacao')
+    
+    const origem = getElementByTagNameIgnoreNS(cabecalho, 'origem') || cabecalho
+    const identificacaoPrestador = getElementByTagNameIgnoreNS(origem, 'identificacaoPrestador') || origem
+    const codigoPrestadorNaOperadora = extractText(identificacaoPrestador, 'codigoPrestadorNaOperadora')
+    
+    const destino = getElementByTagNameIgnoreNS(cabecalho, 'destino') || cabecalho
+    const registroANS = extractText(destino, 'registroANS')
+    
+    // Dados do Recurso
+    const prestadorParaOperadora = getElementByTagNameIgnoreNS(xmlDoc, 'prestadorParaOperadora') || xmlDoc
+    let recursoGlosa = getElementByTagNameIgnoreNS(prestadorParaOperadora, 'recursoGlosa')
+    if (!recursoGlosa) recursoGlosa = getElementByTagNameIgnoreNS(xmlDoc, 'recursoGlosa')
+    
+    const guiaRecursoGlosa = getElementByTagNameIgnoreNS(recursoGlosa, 'guiaRecursoGlosa') || recursoGlosa
+    const numeroGuiaRecGlosaPrestador = extractText(guiaRecursoGlosa, 'numeroGuiaRecGlosaPrestador')
+    const nomeOperadoraGuia = extractText(guiaRecursoGlosa, 'nomeOperadora')
+    const objetoRecurso = extractText(guiaRecursoGlosa, 'objetoRecurso')
+    const numeroProtocolo = extractText(guiaRecursoGlosa, 'numeroProtocolo')
+    const dataRecurso = extractDate(guiaRecursoGlosa, 'dataRecurso')
+    const valorTotalRecursado = extractNumber(guiaRecursoGlosa, 'valorTotalRecursado')
+    const numeroLote = extractText(guiaRecursoGlosa, 'numeroLote')
+    
+    const dadosContratado = getElementByTagNameIgnoreNS(guiaRecursoGlosa, 'dadosContratado') || guiaRecursoGlosa
+    const codigoPrestador = extractText(dadosContratado, 'codigoPrestadorNaOperadora')
+    
+    // Processar recursos (itens)
+    const opcaoRecurso = getElementByTagNameIgnoreNS(guiaRecursoGlosa, 'opcaoRecurso') || guiaRecursoGlosa
+    const recursoGuias = getElementsByTagNameIgnoreNS(opcaoRecurso, 'recursoGuia')
+    
+    const recursos = []
+    
+    for (const recursoGuia of recursoGuias) {
+      const numeroGuiaOrigem = extractText(recursoGuia, 'numeroGuiaOrigem')
+      const numeroGuiaOperadora = extractText(recursoGuia, 'numeroGuiaOperadora')
+      const senha = extractText(recursoGuia, 'senha')
+      
+      const opcaoRecursoGuia = getElementByTagNameIgnoreNS(recursoGuia, 'opcaoRecursoGuia') || recursoGuia
+      const itensGuia = getElementsByTagNameIgnoreNS(opcaoRecursoGuia, 'itensGuia')
+      
+      for (const item of itensGuia) {
+        const sequencialItem = extractText(item, 'sequencialItem')
+        const dataInicio = extractDate(item, 'dataInicio')
+        
+        const procRecurso = getElementByTagNameIgnoreNS(item, 'procRecurso') || item
+        const codigoTabela = extractText(procRecurso, 'codigoTabela')
+        const codigoProcedimento = extractText(procRecurso, 'codigoProcedimento')
+        const descricaoProcedimento = extractText(procRecurso, 'descricaoProcedimento')
+        
+        const grauParticipacao = extractText(item, 'grauParticipacao')
+        const codGlosaItem = extractText(item, 'codGlosaItem')
+        const valorRecursado = extractNumber(item, 'valorRecursado')
+        const justificativaItem = extractText(item, 'justificativaItem')
+        
+        recursos.push({
+          numeroGuiaOrigem,
+          numeroGuiaOperadora,
+          senha,
+          sequencialItem,
+          dataInicio,
+          codigoTabela,
+          codigoProcedimento,
+          descricaoProcedimento,
+          grauParticipacao,
+          codGlosaItem,
+          valorRecursado,
+          justificativaItem
+        })
+      }
+    }
+    
+    const epilogo = getElementByTagNameIgnoreNS(xmlDoc, 'epilogo') || xmlDoc
+    const hash = extractText(epilogo, 'hash')
+    
+    return {
+      tipoTransacao,
+      sequencialTransacao,
+      dataRegistroTransacao,
+      horaRegistroTransacao,
+      codigoPrestadorNaOperadora,
+      registroANS,
+      numeroGuiaRecGlosaPrestador,
+      nomeOperadoraGuia,
+      objetoRecurso,
       numeroProtocolo,
       dataRecurso,
-      numeroGuiaOrigem,
-      senha,
-      codGlosaItem,
-      valorRecursado,
-      justificativaItem,
-      descricaoProcedimento
-    }]
-
-    return { recursos, totalRecursos: recursos.length }
+      valorTotalRecursado,
+      numeroLote,
+      codigoPrestador,
+      recursos,
+      totalRecursos: recursos.length,
+      hash,
+      xmlOriginal: xmlText
+    }
   }
 
   const handleFileSelect = async (e) => {
@@ -346,6 +497,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
       setPreview(dados)
       setShowPreview(true)
     } catch (error) {
+      console.error('Erro ao processar XML:', error)
       notify.error(`Erro: ${error.message}`)
     } finally {
       setUploading(false)
@@ -362,53 +514,81 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
     try {
       let recursosInseridos = 0
       let valorTotal = 0
+      const glosasAtualizadas = []
 
       for (const recurso of preview.recursos) {
+        // Buscar glosa correspondente pelo código
         const glosaAssociada = glosas.find(g => g.codigo_glosa === recurso.codGlosaItem)
+        
+        let glosaId = null
+        if (glosaAssociada) {
+          glosaId = glosaAssociada.id
+          glosasAtualizadas.push(glosaId)
+        }
 
         const recursoData = {
           tenant_id: tenantId,
           conciliacao_id: conciliacaoId,
-          glosa_id: glosaAssociada?.id || null,
+          glosa_id: glosaId,
           unidade_id: conciliacao?.unidade_id,
-          numero_protocolo: recurso.numeroProtocolo,
-          data_abertura: recurso.dataRecurso || new Date().toISOString().split('T')[0],
+          numero_protocolo: recurso.numeroProtocolo || preview.numeroProtocolo,
+          data_abertura: recurso.dataInicio || preview.dataRecurso || new Date().toISOString().split('T')[0],
           valor_solicitado: recurso.valorRecursado,
           valor_deferido: 0,
           status: 'aberto',
           justificativa: recurso.justificativaItem,
           metadata: {
             origem: 'XML_RECURSO_GLOSA',
+            sequencial_transacao: preview.sequencialTransacao,
+            data_registro_transacao: preview.dataRegistroTransacao,
+            codigo_prestador: preview.codigoPrestadorNaOperadora,
+            registro_ans: preview.registroANS,
+            numero_guia_rec_glosa_prestador: preview.numeroGuiaRecGlosaPrestador,
             numero_guia_origem: recurso.numeroGuiaOrigem,
+            numero_guia_operadora: recurso.numeroGuiaOperadora,
             senha: recurso.senha,
+            sequencial_item: recurso.sequencialItem,
+            data_inicio: recurso.dataInicio,
             cod_glosa: recurso.codGlosaItem,
-            descricao_procedimento: recurso.descricaoProcedimento
+            codigo_tabela: recurso.codigoTabela,
+            codigo_procedimento: recurso.codigoProcedimento,
+            descricao_procedimento: recurso.descricaoProcedimento,
+            grau_participacao: recurso.grauParticipacao
           }
         }
 
         const { error } = await supabase.from('recursos').insert(recursoData)
         if (error) throw error
 
-        if (glosaAssociada) {
-          await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', glosaAssociada.id)
-        }
-
         recursosInseridos++
         valorTotal += recurso.valorRecursado
       }
 
+      // Atualizar glosas
+      if (glosasAtualizadas.length > 0) {
+        const { error } = await supabase
+          .from('glosas')
+          .update({ possui_recurso: true, status: 'em_recurso' })
+          .in('id', glosasAtualizadas)
+        
+        if (error) console.error('Erro ao atualizar glosas:', error)
+      }
+
+      // Atualizar total na conciliação
       await supabase
         .from('conciliacoes')
         .update({ valor_recurso: (conciliacao?.valor_recurso || 0) + valorTotal })
         .eq('id', conciliacaoId)
 
       notify.success(`${recursosInseridos} recurso(s) importado(s)! Total: R$ ${valorTotal.toFixed(2)}`)
+      
       setShowPreview(false)
       setPreview(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
       onProcessado()
     } catch (error) {
-      notify.error(`Erro: ${error.message}`)
+      console.error('Erro:', error)
+      notify.error(`Erro ao importar: ${error.message}`)
     } finally {
       setProcessing(false)
     }
@@ -421,7 +601,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
           <div className="p-2 bg-purple-100 rounded-lg"><FileUp className="w-5 h-5 text-purple-600" /></div>
           <div className="flex-1">
             <h3 className="font-medium text-gray-900">Importar XML de Recurso</h3>
-            <p className="text-xs text-gray-600">Upload do arquivo RECURSO_GLOSA (Padrão ANS TISS)</p>
+            <p className="text-xs text-gray-600">Upload do arquivo RECURSO_GLOSA (Padrão ANS TISS 4.02.00)</p>
           </div>
           <input ref={fileInputRef} type="file" accept=".xml" onChange={handleFileSelect} className="hidden" id="xml-recurso-upload" />
           <label htmlFor="xml-recurso-upload" className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 cursor-pointer text-sm flex items-center gap-2">
@@ -433,28 +613,71 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
 
       {showPreview && preview && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[80vh] overflow-hidden flex flex-col">
-            <div className="p-4 border-b bg-purple-50 flex justify-between items-center">
-              <h3 className="font-bold">Confirmar Importação</h3>
+          <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[85vh] overflow-hidden flex flex-col">
+            <div className="p-4 border-b bg-purple-50 flex justify-between items-center shrink-0">
+              <div>
+                <h3 className="font-bold text-gray-900">Confirmar Importação</h3>
+                <p className="text-xs text-gray-600">Protocolo: {preview.numeroProtocolo} | Guias: {preview.recursos.filter((r, i, a) => a.findIndex(x => x.numeroGuiaOrigem === r.numeroGuiaOrigem) === i).length} | Itens: {preview.totalRecursos}</p>
+              </div>
               <button onClick={() => setShowPreview(false)} className="p-1 hover:bg-white/50 rounded"><X className="w-5 h-5" /></button>
             </div>
-            <div className="p-4 flex-1 overflow-y-auto">
-              <div className="bg-green-50 p-3 rounded-lg mb-4">
-                <p className="font-bold text-green-700">{preview.totalRecursos} recurso(s) encontrado(s)</p>
-              </div>
-              {preview.recursos.map((r, idx) => (
-                <div key={idx} className="border rounded-lg p-3 mb-3">
-                  <p className="font-medium">Protocolo: {r.numeroProtocolo}</p>
-                  <p>Valor: R$ {r.valorRecursado.toFixed(2)}</p>
-                  <p className="text-sm text-gray-600 mt-1">{r.descricaoProcedimento}</p>
+            
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-green-50 p-3 rounded-lg">
+                  <p className="text-xs text-gray-500">Total Recursos</p>
+                  <p className="text-xl font-bold text-green-600">{preview.totalRecursos}</p>
                 </div>
-              ))}
+                <div className="bg-blue-50 p-3 rounded-lg">
+                  <p className="text-xs text-gray-500">Valor Total</p>
+                  <p className="text-xl font-bold text-blue-600">R$ {preview.valorTotalRecursado.toFixed(2)}</p>
+                </div>
+                <div className="bg-purple-50 p-3 rounded-lg">
+                  <p className="text-xs text-gray-500">Guias</p>
+                  <p className="text-xl font-bold text-purple-600">{preview.recursos.filter((r, i, a) => a.findIndex(x => x.numeroGuiaOrigem === r.numeroGuiaOrigem) === i).length}</p>
+                </div>
+              </div>
+
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h4 className="font-medium text-sm mb-2">Dados da Transação</h4>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div><span className="text-gray-500">Sequencial:</span> {preview.sequencialTransacao}</div>
+                  <div><span className="text-gray-500">Data/Hora:</span> {preview.dataRegistroTransacao} {preview.horaRegistroTransacao}</div>
+                  <div><span className="text-gray-500">Prestador:</span> {preview.codigoPrestadorNaOperadora}</div>
+                  <div><span className="text-gray-500">Registro ANS:</span> {preview.registroANS}</div>
+                </div>
+              </div>
+
+              <div>
+                <h4 className="font-medium text-sm mb-2 flex items-center gap-2">
+                  <List className="w-4 h-4" /> Itens do Recurso ({preview.totalRecursos})
+                </h4>
+                <div className="space-y-3 max-h-96 overflow-y-auto">
+                  {preview.recursos.map((recurso, idx) => (
+                    <div key={idx} className="border rounded-lg p-3 bg-white">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <p className="font-mono text-sm font-medium">Guia: {recurso.numeroGuiaOrigem}</p>
+                          <p className="text-xs text-gray-600">Senha: {recurso.senha} | Seq: {recurso.sequencialItem}</p>
+                          <p className="text-sm mt-1">{recurso.descricaoProcedimento}</p>
+                          <p className="text-xs text-gray-500 mt-1">Cód. Glosa: {recurso.codGlosaItem}</p>
+                          <p className="text-xs text-gray-600 mt-1 line-clamp-2">Justificativa: {recurso.justificativaItem}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-purple-600">R$ {recurso.valorRecursado.toFixed(2)}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
-            <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
+
+            <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 shrink-0">
               <button onClick={() => setShowPreview(false)} className="px-4 py-2 border rounded-lg text-sm">Cancelar</button>
               <button onClick={handleConfirmarImportacao} disabled={processing} className="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm flex items-center gap-2">
                 {processing ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                Confirmar
+                Confirmar Importação
               </button>
             </div>
           </div>
@@ -514,7 +737,6 @@ export default function Recursos() {
     try {
       const valor = parseFloat(formData.valor_recursado)
 
-      // Atualizar ou criar glosa
       let glosaId = formData.glosa_id
       if (!glosaId && valor > 0) {
         const { data: novaGlosa } = await supabase
@@ -720,9 +942,17 @@ export default function Recursos() {
                         <div className="flex-1">
                           <p className="font-medium text-sm">{recurso.glosas?.descricao || 'Recurso'}</p>
                           <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo}</p>
+                          {recurso.metadata?.numero_guia_origem && (
+                            <p className="text-xs text-gray-500">Guia: {recurso.metadata.numero_guia_origem}</p>
+                          )}
                           <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-xs ${recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 'bg-green-100 text-green-700'}`}>
                             {recurso.status}
                           </span>
+                          {recurso.metadata?.origem === 'XML_RECURSO_GLOSA' && (
+                            <span className="ml-2 inline-block px-2 py-0.5 rounded-full text-xs bg-purple-100 text-purple-700">
+                              Importado por XML
+                            </span>
+                          )}
                         </div>
                         <div className="text-right">
                           <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toLocaleString('pt-BR')}</p>
@@ -760,8 +990,9 @@ export default function Recursos() {
                       <p className="font-medium text-sm">{glosa.descricao}</p>
                       <p className="text-xs text-gray-500">Cód: {glosa.codigo_glosa}</p>
                       <p className="text-sm font-bold text-red-600 mt-2">R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
+                      <DetalhesGuiaAssociada glosa={glosa} />
                       <button 
-                        onClick={() => { setShowForm(true); /* preencher com esta glosa */ }} 
+                        onClick={() => { setShowForm(true); /* TODO: preencher com esta glosa */ }} 
                         className="mt-2 w-full px-3 py-1.5 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 text-xs font-medium"
                       >
                         Selecionar para recurso
