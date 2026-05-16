@@ -164,65 +164,178 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
     const parserError = xmlDoc.querySelector('parsererror')
     if (parserError) throw new Error('XML inválido ou mal formatado')
 
-    const cabecalhoDemonstrativo = xmlDoc.querySelector('cabecalhoDemonstrativo')
-    const registroANS = cabecalhoDemonstrativo?.querySelector('registroANS')?.textContent || ''
-    const numeroDemonstrativo = cabecalhoDemonstrativo?.querySelector('numeroDemonstrativo')?.textContent || 'N/A'
-    const nomeOperadora = cabecalhoDemonstrativo?.querySelector('nomeOperadora')?.textContent || 'N/A'
-    const cnpjOperadora = cabecalhoDemonstrativo?.querySelector('numeroCNPJ')?.textContent || ''
-    const dataEmissao = cabecalhoDemonstrativo?.querySelector('dataEmissao')?.textContent || ''
+    // Função auxiliar para buscar elementos com ou sem namespace
+    const getElementText = (element, selector) => {
+      if (!element) return ''
+      
+      // Tenta com namespace ans:
+      let found = element.querySelector(`ans\\:${selector}`) || element.querySelector(`*|${selector}`)
+      if (found) return found.textContent || ''
+      
+      // Tenta sem namespace
+      found = element.querySelector(selector)
+      if (found) return found.textContent || ''
+      
+      // Tenta com namespace alternativo
+      found = element.querySelector(`*[local-name()='${selector}']`)
+      return found?.textContent || ''
+    }
+
+    // Função para buscar múltiplos elementos
+    const getElements = (element, selector) => {
+      if (!element) return []
+      
+      // Tenta com namespace ans:
+      let found = element.querySelectorAll(`ans\\:${selector}`) || element.querySelectorAll(`*|${selector}`)
+      if (found.length > 0) return Array.from(found)
+      
+      // Tenta sem namespace
+      found = element.querySelectorAll(selector)
+      if (found.length > 0) return Array.from(found)
+      
+      // Tenta com namespace alternativo
+      found = element.querySelectorAll(`*[local-name()='${selector}']`)
+      return Array.from(found)
+    }
+
+    // Cabeçalho do Demonstrativo
+    const cabecalhoDemonstrativo = getElements(xmlDoc, 'cabecalhoDemonstrativo')[0]
+    const registroANS = getElementText(cabecalhoDemonstrativo || xmlDoc, 'registroANS')
+    const numeroDemonstrativo = getElementText(cabecalhoDemonstrativo || xmlDoc, 'numeroDemonstrativo')
+    const nomeOperadora = getElementText(cabecalhoDemonstrativo || xmlDoc, 'nomeOperadora')
+    const cnpjOperadora = getElementText(cabecalhoDemonstrativo || xmlDoc, 'numeroCNPJ')
+    const dataEmissao = getElementText(cabecalhoDemonstrativo || xmlDoc, 'dataEmissao')
     
-    const dadosProtocolo = xmlDoc.querySelector('dadosProtocolo')
-    const numeroLotePrestador = dadosProtocolo?.querySelector('numeroLotePrestador')?.textContent || ''
-    const numeroProtocolo = dadosProtocolo?.querySelector('numeroProtocolo')?.textContent || ''
-    const dataProtocolo = dadosProtocolo?.querySelector('dataProtocolo')?.textContent || ''
-    const situacaoProtocolo = dadosProtocolo?.querySelector('situacaoProtocolo')?.textContent || ''
+    // Dados do Protocolo
+    const dadosProtocolo = getElements(xmlDoc, 'dadosProtocolo')[0]
+    const numeroLotePrestador = getElementText(dadosProtocolo || xmlDoc, 'numeroLotePrestador')
+    const numeroProtocolo = getElementText(dadosProtocolo || xmlDoc, 'numeroProtocolo')
+    const dataProtocolo = getElementText(dadosProtocolo || xmlDoc, 'dataProtocolo')
+    const situacaoProtocolo = getElementText(dadosProtocolo || xmlDoc, 'situacaoProtocolo')
     
-    const valorInformadoProtocolo = parseFloat(dadosProtocolo?.querySelector('valorInformadoProtocolo')?.textContent || '0')
-    const valorProcessadoProtocolo = parseFloat(dadosProtocolo?.querySelector('valorProcessadoProtocolo')?.textContent || '0')
-    const valorLiberadoProtocolo = parseFloat(dadosProtocolo?.querySelector('valorLiberadoProtocolo')?.textContent || '0')
-    const valorGlosaProtocolo = parseFloat(dadosProtocolo?.querySelector('valorGlosaProtocolo')?.textContent || '0')
+    const valorInformadoProtocolo = parseFloat(getElementText(dadosProtocolo || xmlDoc, 'valorInformadoProtocolo') || '0')
+    const valorProcessadoProtocolo = parseFloat(getElementText(dadosProtocolo || xmlDoc, 'valorProcessadoProtocolo') || '0')
+    const valorLiberadoProtocolo = parseFloat(getElementText(dadosProtocolo || xmlDoc, 'valorLiberadoProtocolo') || '0')
+    const valorGlosaProtocolo = parseFloat(getElementText(dadosProtocolo || xmlDoc, 'valorGlosaProtocolo') || '0')
     
-    const valorInformadoGeral = parseFloat(xmlDoc.querySelector('valorInformadoGeral')?.textContent || '0')
-    const valorProcessadoGeral = parseFloat(xmlDoc.querySelector('valorProcessadoGeral')?.textContent || '0')
-    const valorLiberadoGeral = parseFloat(xmlDoc.querySelector('valorLiberadoGeral')?.textContent || '0')
-    const valorGlosaGeral = parseFloat(xmlDoc.querySelector('valorGlosaGeral')?.textContent || '0')
+    // Valores Gerais
+    const valorInformadoGeral = parseFloat(getElementText(xmlDoc, 'valorInformadoGeral') || '0')
+    const valorProcessadoGeral = parseFloat(getElementText(xmlDoc, 'valorProcessadoGeral') || '0')
+    const valorLiberadoGeral = parseFloat(getElementText(xmlDoc, 'valorLiberadoGeral') || '0')
+    const valorGlosaGeral = parseFloat(getElementText(xmlDoc, 'valorGlosaGeral') || '0')
     
-    const guias = xmlDoc.querySelectorAll('relacaoGuias, *|relacaoGuias')
+    // Relação de Guias
+    const guias = getElements(xmlDoc, 'relacaoGuias')
     const glosas = []
     const guiasCompletas = []
     
     for (const guia of guias) {
-      const getText = (selector) => {
-        return guia.querySelector(selector)?.textContent || 
-               guia.querySelector(`*|${selector}`)?.textContent || ''
+      // Dados básicos da guia
+      const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador')
+      const numeroGuiaOperadora = getElementText(guia, 'numeroGuiaOperadora')
+      const senha = getElementText(guia, 'senha')
+      const numeroCarteira = getElementText(guia, 'numeroCarteira')
+      const dataInicioFat = getElementText(guia, 'dataInicioFat')
+      const situacaoGuia = getElementText(guia, 'situacaoGuia')
+      const valorInformadoGuia = parseFloat(getElementText(guia, 'valorInformadoGuia') || '0')
+      const valorProcessadoGuia = parseFloat(getElementText(guia, 'valorProcessadoGuia') || '0')
+      const valorLiberadoGuia = parseFloat(getElementText(guia, 'valorLiberadoGuia') || '0')
+      const valorGlosaGuia = parseFloat(getElementText(guia, 'valorGlosaGuia') || '0')
+      
+      // Processar detalhes da guia (itens/procedimentos)
+      const detalhesGuias = getElements(guia, 'detalhesGuia')
+      const itensProcessados = []
+      let glosaPorItem = 0
+      const codigosGlosaPorItem = []
+      
+      for (const detalhe of detalhesGuias) {
+        const sequencialItem = getElementText(detalhe, 'sequencialItem')
+        const dataRealizacao = getElementText(detalhe, 'dataRealizacao')
+        const valorInformado = parseFloat(getElementText(detalhe, 'valorInformado') || '0')
+        const valorProcessado = parseFloat(getElementText(detalhe, 'valorProcessado') || '0')
+        const valorLiberado = parseFloat(getElementText(detalhe, 'valorLiberado') || '0')
+        const qtdExecutada = parseFloat(getElementText(detalhe, 'qtdExecutada') || '0')
+        const grauParticipacao = getElementText(detalhe, 'grauParticipacao')
+        
+        // Dados do procedimento
+        const procedimento = getElements(detalhe, 'procedimento')[0]
+        const codigoTabela = getElementText(procedimento, 'codigoTabela')
+        const codigoProcedimento = getElementText(procedimento, 'codigoProcedimento')
+        const descricaoProcedimento = getElementText(procedimento, 'descricaoProcedimento')
+        
+        // Verificar glosa no item
+        const relacaoGlosa = getElements(detalhe, 'relacaoGlosa')[0]
+        let codigoGlosaItem = ''
+        let valorGlosaItem = 0
+        
+        if (relacaoGlosa) {
+          valorGlosaItem = parseFloat(getElementText(relacaoGlosa, 'valorGlosa') || '0')
+          codigoGlosaItem = getElementText(relacaoGlosa, 'tipoGlosa') || getElementText(relacaoGlosa, 'codigoGlosa')
+          
+          if (codigoGlosaItem) {
+            codigosGlosaPorItem.push(codigoGlosaItem)
+            glosaPorItem += valorGlosaItem
+          }
+        }
+        
+        itensProcessados.push({
+          sequencial_item: sequencialItem,
+          data_realizacao: dataRealizacao,
+          codigo_tabela: codigoTabela,
+          codigo_procedimento: codigoProcedimento,
+          descricao_procedimento: descricaoProcedimento,
+          grau_participacao: grauParticipacao,
+          quantidade: qtdExecutada,
+          valor_informado: valorInformado,
+          valor_processado: valorProcessado,
+          valor_liberado: valorLiberado,
+          valor_glosa: valorGlosaItem,
+          codigo_glosa: codigoGlosaItem
+        })
       }
       
-      const numeroGuiaPrestador = getText('numeroGuiaPrestador')
-      const numeroGuiaOperadora = getText('numeroGuiaOperadora')
-      const senha = getText('senha')
-      const numeroCarteira = getText('numeroCarteira')
-      const dataInicioFat = getText('dataInicioFat')
-      const situacaoGuia = getText('situacaoGuia')
-      const valorInformadoGuia = parseFloat(getText('valorInformadoGuia') || '0')
-      const valorProcessadoGuia = parseFloat(getText('valorProcessadoGuia') || '0')
-      const valorLiberadoGuia = parseFloat(getText('valorLiberadoGuia') || '0')
-      const valorGlosaGuia = parseFloat(getText('valorGlosaGuia') || '0')
-      
-      const relacaoGlosa = guia.querySelector('relacaoGlosa') || guia.querySelector('*|relacaoGlosa')
+      // Determinar código e descrição da glosa
       let codigoGlosa = ''
       let descricaoGlosa = ''
+      let motivoGlosa = ''
       
-      if (relacaoGlosa) {
-        const tipoGlosa = relacaoGlosa.querySelector('tipoGlosa') || relacaoGlosa.querySelector('*|tipoGlosa')
-        codigoGlosa = tipoGlosa?.textContent || ''
-        
-        if (codigoGlosa) {
-          const descricaoANS = await buscarDescricaoGlosa(codigoGlosa)
-          if (descricaoANS) {
-            descricaoGlosa = descricaoANS
+      // Primeiro tenta buscar em motivoGlosaGuia
+      const motivoGlosaGuia = getElements(guia, 'motivoGlosaGuia')[0]
+      if (motivoGlosaGuia) {
+        codigoGlosa = getElementText(motivoGlosaGuia, 'codigoGlosa')
+        descricaoGlosa = getElementText(motivoGlosaGuia, 'descricaoGlosa')
+        motivoGlosa = descricaoGlosa
+      }
+      
+      // Se não encontrou, tenta em relacaoGlosa da guia
+      if (!codigoGlosa) {
+        const relacaoGlosaGuia = getElements(guia, 'relacaoGlosa')[0]
+        if (relacaoGlosaGuia) {
+          codigoGlosa = getElementText(relacaoGlosaGuia, 'tipoGlosa') || getElementText(relacaoGlosaGuia, 'codigoGlosa')
+          if (codigoGlosa) {
+            const descricaoANS = await buscarDescricaoGlosa(codigoGlosa)
+            if (descricaoANS) {
+              descricaoGlosa = descricaoANS
+              motivoGlosa = descricaoANS
+            } else {
+              descricaoGlosa = getElementText(relacaoGlosaGuia, 'descricaoGlosa')
+              motivoGlosa = descricaoGlosa
+            }
           }
         }
       }
+      
+      // Se ainda não tem código, pega dos itens
+      if (!codigoGlosa && codigosGlosaPorItem.length > 0) {
+        codigoGlosa = codigosGlosaPorItem[0]
+        const descricaoANS = await buscarDescricaoGlosa(codigoGlosa)
+        if (descricaoANS) {
+          descricaoGlosa = descricaoANS
+          motivoGlosa = descricaoANS
+        }
+      }
+      
+      const valorGlosaFinal = valorGlosaGuia || glosaPorItem
       
       const guiaCompleta = {
         numero_demonstrativo: numeroDemonstrativo,
@@ -243,10 +356,11 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
         valor_informado_guia: valorInformadoGuia,
         valor_processado_guia: valorProcessadoGuia,
         valor_liberado_guia: valorLiberadoGuia,
-        valor_glosa_guia: valorGlosaGuia,
+        valor_glosa_guia: valorGlosaFinal,
         codigo_glosa: codigoGlosa,
         descricao_glosa: descricaoGlosa,
-        motivo_glosa: descricaoGlosa || (codigoGlosa ? `Glosa código ${codigoGlosa}` : ''),
+        motivo_glosa: motivoGlosa,
+        itens: itensProcessados,
         valor_informado_protocolo: valorInformadoProtocolo,
         valor_processado_protocolo: valorProcessadoProtocolo,
         valor_liberado_protocolo: valorLiberadoProtocolo,
@@ -259,10 +373,10 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       
       guiasCompletas.push(guiaCompleta)
       
-      if (valorGlosaGuia > 0 || codigoGlosa) {
+      if (valorGlosaFinal > 0 || codigoGlosa) {
         glosas.push({
           ...guiaCompleta,
-          valor: valorGlosaGuia
+          valor: valorGlosaFinal
         })
       }
     }
@@ -274,7 +388,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       numeroProtocolo,
       glosas,
       guiasCompletas,
-      totalGlosas: glosas.reduce((sum, g) => sum + g.valor_glosa_guia, 0)
+      totalGlosas: glosas.reduce((sum, g) => sum + (g.valor_glosa_guia || g.valor || 0), 0)
     }
   }
 
@@ -308,30 +422,145 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       alert('Nenhuma glosa para importar')
       return
     }
-
+  
     const tolerancia = 0.01
     if (preview.totalGlosas - valorDisponivel > tolerancia) {
       alert(`Valor total das glosas (R$ ${preview.totalGlosas.toFixed(2)}) excede o valor disponível (R$ ${valorDisponivel.toFixed(2)})`)
       return
     }
-
+  
     setProcessing(true)
     try {
       let totalImportado = 0
       let glosasInseridas = 0
-      let guiasInseridas = 0
+      let guiasImportadas = 0
+      let guiasAtualizadas = 0
+      let glosasAtualizadas = 0
       
       for (const guiaCompleta of guiasCompletas) {
-        const { data: guiaExistente } = await supabase
+        // 1. Verificar se a guia já existe
+        const { data: guiaExistente, error: buscaError } = await supabase
           .from('guias_tiss')
-          .select('id')
+          .select('id, valor_glosa_guia, status_conciliacao')
           .eq('conciliacao_id', conciliacaoId)
           .eq('numero_guia_prestador', guiaCompleta.numero_guia_prestador)
           .maybeSingle()
         
+        if (buscaError) throw new Error(`Erro ao buscar guia: ${buscaError.message}`)
+        
         let guiaInserida = guiaExistente
         
-        if (!guiaExistente) {
+        // 2. Se a guia já existe, verificar se precisa atualizar
+        if (guiaExistente) {
+          const glosaExistente = guiaCompleta.valor_glosa_guia > 0
+          
+          // Verificar se o valor da glosa mudou (tolerância de 0.01)
+          const valorDifere = Math.abs(guiaExistente.valor_glosa_guia - guiaCompleta.valor_glosa_guia) > tolerancia
+          
+          if (valorDifere) {
+            // Atualizar o valor da glosa na guia existente
+            const { error: updateGuiaError } = await supabase
+              .from('guias_tiss')
+              .update({
+                valor_glosa_guia: guiaCompleta.valor_glosa_guia,
+                valor_processado_guia: guiaCompleta.valor_processado_guia,
+                valor_liberado_guia: guiaCompleta.valor_liberado_guia,
+                situacao_guia: guiaCompleta.situacao_guia,
+                codigo_glosa: guiaCompleta.codigo_glosa,
+                descricao_glosa: guiaCompleta.descricao_glosa,
+                motivo_glosa: guiaCompleta.motivo_glosa,
+                status_conciliacao: glosaExistente ? 'com_glosa' : 'pendente',
+                updated_at: new Date(),
+                itens: guiaCompleta.itens
+              })
+              .eq('id', guiaExistente.id)
+            
+            if (updateGuiaError) throw new Error(`Erro ao atualizar guia: ${updateGuiaError.message}`)
+            guiasAtualizadas++
+          }
+          
+          // 3. Verificar se já existe glosa para esta guia
+          const { data: glosaExistenteData, error: buscaGlosaError } = await supabase
+            .from('glosas')
+            .select('id, valor, codigo_glosa')
+            .eq('conciliacao_id', conciliacaoId)
+            .eq('guia_tiss_id', guiaExistente.id)
+            .maybeSingle()
+          
+          if (buscaGlosaError && !buscaGlosaError.message.includes('no rows')) {
+            throw new Error(`Erro ao buscar glosa: ${buscaGlosaError.message}`)
+          }
+          
+          // 4. Se tem glosa na importação
+          if (guiaCompleta.valor_glosa_guia > 0) {
+            if (glosaExistenteData) {
+              // Glosa já existe - verificar se precisa atualizar
+              const valorDifereGlosa = Math.abs(glosaExistenteData.valor - guiaCompleta.valor_glosa_guia) > tolerancia
+              const codigoDifere = glosaExistenteData.codigo_glosa !== guiaCompleta.codigo_glosa
+              
+              if (valorDifereGlosa || codigoDifere) {
+                // Atualizar glosa existente
+                const { error: updateGlosaError } = await supabase
+                  .from('glosas')
+                  .update({
+                    valor: guiaCompleta.valor_glosa_guia,
+                    codigo_glosa: String(guiaCompleta.codigo_glosa || 'N/A').substring(0, 50),
+                    descricao: String(guiaCompleta.descricao_glosa || `Glosa na guia ${guiaCompleta.numero_guia_prestador}`).substring(0, 255),
+                    motivo: (guiaCompleta.motivo_glosa || '').substring(0, 500),
+                    updated_at: new Date(),
+                    metadata: {
+                      ...glosaExistenteData.metadata,
+                      atualizado_em: new Date().toISOString(),
+                      valor_anterior: glosaExistenteData.valor,
+                      codigo_anterior: glosaExistenteData.codigo_glosa
+                    }
+                  })
+                  .eq('id', glosaExistenteData.id)
+                
+                if (updateGlosaError) throw new Error(`Erro ao atualizar glosa: ${updateGlosaError.message}`)
+                glosasAtualizadas++
+              }
+            } else {
+              // Glosa não existe - criar nova
+              const glosaData = {
+                tenant_id: tenantId,
+                conciliacao_id: conciliacaoId,
+                unidade_id: conciliacao?.unidade_id || null,
+                convenio_id: conciliacao?.convenio_id || null,
+                guia_tiss_id: guiaExistente.id,
+                codigo_glosa: String(guiaCompleta.codigo_glosa || 'N/A').substring(0, 50),
+                descricao: String(guiaCompleta.descricao_glosa || `Glosa na guia ${guiaCompleta.numero_guia_prestador}`).substring(0, 255),
+                motivo: (guiaCompleta.motivo_glosa || '').substring(0, 500),
+                valor: guiaCompleta.valor_glosa_guia,
+                status: 'pendente',
+                data_identificacao: new Date().toISOString().split('T')[0],
+                possui_recurso: false,
+                metadata: {
+                  origem: 'importacao_xml',
+                  protocolo: preview.numeroProtocolo,
+                  codigo_ans: guiaCompleta.codigo_glosa,
+                  numero_guia: guiaCompleta.numero_guia_prestador,
+                  senha: guiaCompleta.senha,
+                  numero_carteira: guiaCompleta.numero_carteira,
+                  itens: guiaCompleta.itens,
+                  data_importacao: new Date().toISOString()
+                }
+              }
+              
+              const { error: glosaError } = await supabase.from('glosas').insert(glosaData)
+              if (glosaError) throw new Error(`Erro ao inserir glosa: ${glosaError.message}`)
+              glosasInseridas++
+            }
+            
+            totalImportado += guiaCompleta.valor_glosa_guia
+          } else if (glosaExistenteData && guiaCompleta.valor_glosa_guia === 0) {
+            // Se a importação não tem glosa mas existe glosa no sistema, remover a glosa?
+            // Opcional: perguntar ao usuário ou apenas ignorar
+            console.log(`Guia ${guiaCompleta.numero_guia_prestador} não tem glosa na importação, mas existe glosa no sistema`)
+          }
+          
+        } else {
+          // 5. Guia não existe - criar nova guia e glosa
           const guiaData = {
             conciliacao_id: conciliacaoId,
             tenant_id: tenantId,
@@ -358,12 +587,11 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
             codigo_glosa: guiaCompleta.codigo_glosa,
             descricao_glosa: guiaCompleta.descricao_glosa,
             motivo_glosa: guiaCompleta.motivo_glosa,
-            status_conciliacao: guiaCompleta.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente'
+            status_conciliacao: guiaCompleta.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente',
+            created_at: new Date(),
+            updated_at: new Date(),
+            itens: guiaCompleta.itens
           }
-          
-          Object.keys(guiaData).forEach(key => {
-            if (guiaData[key] === undefined) delete guiaData[key]
-          })
           
           const { data: insertedGuia, error: guiaError } = await supabase
             .from('guias_tiss')
@@ -374,53 +602,79 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           if (guiaError) throw new Error(`Erro ao inserir guia: ${guiaError.message}`)
           
           guiaInserida = insertedGuia
-          guiasInseridas++
-        }
-        
-        if (guiaCompleta.valor_glosa_guia > 0 && guiaInserida) {
-          const glosaData = {
-            tenant_id: tenantId,
-            conciliacao_id: conciliacaoId,
-            unidade_id: conciliacao?.unidade_id || null,
-            convenio_id: conciliacao?.convenio_id || null,
-            guia_tiss_id: guiaInserida.id,
-            codigo_glosa: String(guiaCompleta.codigo_glosa || 'N/A').substring(0, 50),
-            descricao: String(guiaCompleta.descricao_glosa || `Glosa na guia ${guiaCompleta.numero_guia_prestador}`).substring(0, 255),
-            motivo: (guiaCompleta.motivo_glosa || '').substring(0, 500),
-            valor: guiaCompleta.valor_glosa_guia,
-            status: 'pendente',
-            data_identificacao: new Date().toISOString().split('T')[0],
-            possui_recurso: false,
-            metadata: {
-              origem: 'importacao_xml',
-              protocolo: preview.numeroProtocolo,
-              codigo_ans: guiaCompleta.codigo_glosa,
-              numero_guia: guiaCompleta.numero_guia_prestador,
-              senha: guiaCompleta.senha,
-              numero_carteira: guiaCompleta.numero_carteira
+          guiasImportadas++
+          
+          // Criar glosa se houver valor
+          if (guiaCompleta.valor_glosa_guia > 0 && guiaInserida) {
+            const glosaData = {
+              tenant_id: tenantId,
+              conciliacao_id: conciliacaoId,
+              unidade_id: conciliacao?.unidade_id || null,
+              convenio_id: conciliacao?.convenio_id || null,
+              guia_tiss_id: guiaInserida.id,
+              codigo_glosa: String(guiaCompleta.codigo_glosa || 'N/A').substring(0, 50),
+              descricao: String(guiaCompleta.descricao_glosa || `Glosa na guia ${guiaCompleta.numero_guia_prestador}`).substring(0, 255),
+              motivo: (guiaCompleta.motivo_glosa || '').substring(0, 500),
+              valor: guiaCompleta.valor_glosa_guia,
+              status: 'pendente',
+              data_identificacao: new Date().toISOString().split('T')[0],
+              possui_recurso: false,
+              metadata: {
+                origem: 'importacao_xml',
+                protocolo: preview.numeroProtocolo,
+                codigo_ans: guiaCompleta.codigo_glosa,
+                numero_guia: guiaCompleta.numero_guia_prestador,
+                senha: guiaCompleta.senha,
+                numero_carteira: guiaCompleta.numero_carteira,
+                itens: guiaCompleta.itens,
+                data_importacao: new Date().toISOString()
+              }
             }
+            
+            const { error: glosaError } = await supabase.from('glosas').insert(glosaData)
+            if (glosaError) throw new Error(`Erro ao inserir glosa: ${glosaError.message}`)
+            glosasInseridas++
+            totalImportado += guiaCompleta.valor_glosa_guia
           }
-          
-          Object.keys(glosaData).forEach(key => {
-            if (glosaData[key] === undefined) delete glosaData[key]
-          })
-          
-          const { error: glosaError } = await supabase.from('glosas').insert(glosaData)
-          if (glosaError) throw new Error(`Erro ao inserir glosa: ${glosaError.message}`)
-          
-          totalImportado += guiaCompleta.valor_glosa_guia
-          glosasInseridas++
         }
       }
       
-      const novoTotalGlosas = (conciliacao?.valor_glosa || 0) + totalImportado
+      // 6. Calcular novo total de glosas da conciliação
+      // Buscar todas as glosas atuais para recalcular
+      const { data: todasGlosas, error: somaError } = await supabase
+        .from('glosas')
+        .select('valor')
+        .eq('conciliacao_id', conciliacaoId)
       
+      if (somaError) throw new Error(`Erro ao buscar glosas: ${somaError.message}`)
+      
+      const novoTotalGlosas = todasGlosas.reduce((sum, g) => sum + (g.valor || 0), 0)
+      
+      // 7. Atualizar a conciliação
       await supabase
         .from('conciliacoes')
-        .update({ valor_glosa: novoTotalGlosas, status: 'pendente' })
+        .update({ 
+          valor_glosa: novoTotalGlosas, 
+          status: novoTotalGlosas > 0 ? 'pendente' : 'conciliado',
+          updated_at: new Date()
+        })
         .eq('id', conciliacaoId)
       
-      alert(`${guiasInseridas} guia(s) e ${glosasInseridas} glosa(s) importadas! Total: R$ ${totalImportado.toFixed(2)}`)
+      // 8. Montar mensagem de resumo
+      let mensagem = []
+      if (guiasImportadas > 0) mensagem.push(`${guiasImportadas} guia(s) importada(s)`)
+      if (guiasAtualizadas > 0) mensagem.push(`${guiasAtualizadas} guia(s) atualizada(s)`)
+      if (glosasInseridas > 0) mensagem.push(`${glosasInseridas} glosa(s) inserida(s)`)
+      if (glosasAtualizadas > 0) mensagem.push(`${glosasAtualizadas} glosa(s) atualizada(s)`)
+      
+      mensagem.push(`Total de glosas: R$ ${totalImportado.toFixed(2)}`)
+      
+      if (guiasImportadas === 0 && guiasAtualizadas === 0 && glosasInseridas === 0 && glosasAtualizadas === 0) {
+        alert('Nenhuma alteração detectada. Todas as guias já estão atualizadas.')
+      } else {
+        alert(mensagem.join('\n'))
+      }
+      
       setShowPreview(false)
       setPreview(null)
       setGlosasEncontradas([])
@@ -455,6 +709,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
             <h3 className="font-medium text-gray-900">Importar XML TISS</h3>
             <p className="text-xs text-gray-600">Upload do Demonstrativo de Análise de Conta (Padrão ANS)</p>
             <p className="text-xs text-green-600 mt-1">✓ Busca automática da descrição das glosas pela Tabela 38 ANS</p>
+            <p className="text-xs text-green-600">✓ Suporte a detalhes de guia e glosas por item</p>
           </div>
         </div>
         
@@ -508,6 +763,9 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
                             <span className="font-mono font-bold text-red-700">Código: {glosa.codigo_glosa || 'N/A'}</span>
                             <p className="text-gray-700 mt-1">{glosa.descricao_glosa || glosa.motivo_glosa}</p>
                             <p className="text-gray-500 text-xs mt-1">Guia: {glosa.numero_guia_prestador} | Senha: {glosa.senha}</p>
+                            {glosa.itens && glosa.itens.length > 0 && (
+                              <p className="text-gray-400 text-xs mt-1">{glosa.itens.length} item(ns) na guia</p>
+                            )}
                           </div>
                           <span className="font-bold text-red-600 ml-2">R$ {glosa.valor_glosa_guia.toFixed(2)}</span>
                         </div>
@@ -548,18 +806,15 @@ export default function Glosas() {
   const [showFormularioCompleto, setShowFormularioCompleto] = useState(false)
   
   const [formData, setFormData] = useState({
-    // Dados da Guia
     numero_guia_prestador: '',
     numero_guia_operadora: '',
     senha: '',
     numero_carteira: '',
     data_atendimento: '',
-    // Dados da Glosa
     codigo_glosa: '',
     descricao: '',
     motivo: '',
     valor: '',
-    // Dados Adicionais
     procedimento: '',
     especialidade: '',
     profissional: '',
@@ -678,7 +933,6 @@ export default function Glosas() {
     }
     
     try {
-      // Primeiro, verificar se a guia já existe
       let guiaId = null
       const { data: guiaExistente } = await supabase
         .from('guias_tiss')
@@ -690,7 +944,6 @@ export default function Glosas() {
       if (guiaExistente) {
         guiaId = guiaExistente.id
       } else {
-        // Criar nova guia
         const guiaData = {
           conciliacao_id: id,
           tenant_id: conciliacao.tenant_id,
@@ -721,7 +974,6 @@ export default function Glosas() {
         guiaId = novaGuia.id
       }
       
-      // Criar a glosa
       const glosaData = {
         tenant_id: conciliacao.tenant_id,
         conciliacao_id: id,
@@ -765,7 +1017,6 @@ export default function Glosas() {
       
       alert('Glosa adicionada com sucesso!')
       
-      // Resetar formulário
       setFormData({
         numero_guia_prestador: '',
         numero_guia_operadora: '',
@@ -879,7 +1130,6 @@ export default function Glosas() {
               valorDisponivel={valorDisponivelCalc}
             />
 
-            {/* Botão para mostrar/esconder formulário completo */}
             <button
               onClick={() => setShowFormularioCompleto(!showFormularioCompleto)}
               className="w-full mb-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center justify-center gap-2"
@@ -888,7 +1138,6 @@ export default function Glosas() {
               {showFormularioCompleto ? 'Ocultar Formulário' : 'Nova Glosa Manual com Dados da Guia'}
             </button>
 
-            {/* Formulário Completo */}
             {showFormularioCompleto && (
               <form onSubmit={handleAddGlosa} className="bg-white rounded-lg border mb-4 overflow-hidden">
                 <div className="bg-gradient-to-r from-blue-600 to-indigo-700 px-4 py-2.5">
@@ -898,7 +1147,6 @@ export default function Glosas() {
                 </div>
                 
                 <div className="p-4 space-y-4">
-                  {/* Seção: Dados da Guia */}
                   <div className="border rounded-lg p-3 bg-gray-50">
                     <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-blue-700">
                       <FileText className="w-4 h-4" /> Dados da Guia
@@ -962,7 +1210,6 @@ export default function Glosas() {
                     </div>
                   </div>
 
-                  {/* Seção: Dados da Glosa */}
                   <div className="border rounded-lg p-3 bg-gray-50">
                     <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-red-700">
                       <AlertCircle className="w-4 h-4" /> Dados da Glosa
@@ -1035,7 +1282,6 @@ export default function Glosas() {
                     </div>
                   </div>
 
-                  {/* Seção: Dados Adicionais */}
                   <div className="border rounded-lg p-3 bg-gray-50">
                     <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-gray-700">
                       <ClipboardList className="w-4 h-4" /> Dados Adicionais (Opcionais)
@@ -1122,6 +1368,9 @@ export default function Glosas() {
                           <p className="text-xs text-gray-500">Senha: {guia.senha} | Carteira: {guia.numero_carteira}</p>
                           {guia.codigo_glosa && (
                             <p className="text-xs text-red-600 mt-1">Código ANS: {guia.codigo_glosa}</p>
+                          )}
+                          {guia.itens && guia.itens.length > 0 && (
+                            <p className="text-xs text-gray-400 mt-1">{guia.itens.length} procedimento(s)</p>
                           )}
                         </div>
                         <div className="text-right">
