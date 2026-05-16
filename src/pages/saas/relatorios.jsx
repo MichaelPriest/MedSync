@@ -53,7 +53,6 @@ export default function RelatoriosSaaS() {
   const carregarDadosReais = async () => {
     setLoading(true)
     try {
-      // Buscar todos os tenants (clientes do SaaS)
       const { data: tenants, error: tenantsError } = await supabase
         .from('tenants')
         .select('*')
@@ -61,7 +60,6 @@ export default function RelatoriosSaaS() {
 
       if (tenantsError) throw tenantsError
 
-      // Buscar todas as assinaturas
       const { data: assinaturas, error: assinaturasError } = await supabase
         .from('assinaturas')
         .select('*, tenants(id, nome, email_administrativo, created_at, status)')
@@ -87,21 +85,14 @@ export default function RelatoriosSaaS() {
   }
 
   const processarDadosReais = (tenants, assinaturas) => {
-    // Filtrar assinaturas ativas
     const assinaturasAtivas = assinaturas.filter(a => a.status === 'ativa')
     const assinaturasCanceladas = assinaturas.filter(a => a.status === 'cancelada')
     
-    // Calcular receita total
     const receitaTotal = assinaturasAtivas.reduce((sum, a) => sum + (a.valor || 0), 0)
-    
-    // Contar clientes ativos
     const tenantIdsAtivos = new Set(assinaturasAtivas.map(a => a.tenant_id))
     const clientesAtivos = tenantIdsAtivos.size
-    
-    // Ticket médio
     const ticketMedio = clientesAtivos > 0 ? receitaTotal / clientesAtivos : 0
     
-    // Calcular churn rate (últimos 3 meses)
     const tresMesesAtras = new Date()
     tresMesesAtras.setMonth(tresMesesAtras.getMonth() - 3)
     const canceladosRecentes = assinaturasCanceladas.filter(a => {
@@ -111,12 +102,10 @@ export default function RelatoriosSaaS() {
     const totalClientesPeriodo = clientesAtivos + canceladosRecentes
     const churnRate = totalClientesPeriodo > 0 ? (canceladosRecentes / totalClientesPeriodo) * 100 : 0
 
-    // Calcular LTV
     const ticketMedioAnual = ticketMedio * 12
     const ltv = churnRate > 0 ? ticketMedioAnual / (churnRate / 100) : ticketMedioAnual * 12
     const roic = ltv > 0 && stats.cac > 0 ? (ltv / stats.cac) : 0
 
-    // Calcular crescimento de clientes por mês
     const mesesMap = new Map()
     const hoje = new Date()
     const mesesCount = periodo === '12months' ? 12 : 6
@@ -127,18 +116,15 @@ export default function RelatoriosSaaS() {
       const inicioMes = new Date(data.getFullYear(), data.getMonth(), 1)
       const fimMes = new Date(data.getFullYear(), data.getMonth() + 1, 0)
       
-      // Novos tenants no mês
       const novos = tenants.filter(t => 
         t.created_at && new Date(t.created_at) >= inicioMes && new Date(t.created_at) <= fimMes
       ).length
       
-      // Total de tenants ativos até o fim do mês
       const ativosAteMes = tenants.filter(t => {
         const createdAt = t.created_at ? new Date(t.created_at) : null
         return createdAt && createdAt <= fimMes
       }).length
       
-      // Receita no mês (soma das assinaturas ativas naquele período)
       const receitaNoMes = assinaturas
         .filter(a => {
           const dataInicio = a.data_inicio ? new Date(a.data_inicio) : null
@@ -159,28 +145,18 @@ export default function RelatoriosSaaS() {
     
     const crescimentoMensal = Array.from(mesesMap.values())
     
-    // Calcular crescimento percentual
     const ultimosMeses = crescimentoMensal.slice(-3).filter(m => m.clientes > 0)
     const mesesAnteriores = crescimentoMensal.slice(0, 3).filter(m => m.clientes > 0)
     const somaUltimos = ultimosMeses.reduce((sum, m) => sum + m.clientes, 0)
     const somaAnteriores = mesesAnteriores.reduce((sum, m) => sum + m.clientes, 0)
     const crescimento = somaAnteriores > 0 ? ((somaUltimos - somaAnteriores) / somaAnteriores) * 100 : 0
 
-    // Distribuição por plano
-    const planosDist = {
-      trial: 0,
-      basic: 0,
-      pro: 0,
-      enterprise: 0
-    }
-    
+    const planosDist = { trial: 0, basic: 0, pro: 0, enterprise: 0 }
     const valoresPlanos = { basic: 297, pro: 597, enterprise: 1997, trial: 0 }
     
     assinaturasAtivas.forEach(assinatura => {
       const plano = (assinatura.plano || 'trial').toLowerCase()
-      if (planosDist[plano] !== undefined) {
-        planosDist[plano]++
-      }
+      if (planosDist[plano] !== undefined) planosDist[plano]++
     })
     
     const distribuicaoPlanos = Object.entries(planosDist)
@@ -192,7 +168,6 @@ export default function RelatoriosSaaS() {
         receitaTotal: value * valoresPlanos[plano]
       }))
 
-    // Receita por plano por mês
     const receitaMensal = crescimentoMensal.map(item => {
       const receitaPorPlano = { mes: item.mes, basic: 0, pro: 0, enterprise: 0, trial: 0, total: item.receita }
       
@@ -206,11 +181,9 @@ export default function RelatoriosSaaS() {
           }
         })
       }
-      
       return receitaPorPlano
     })
 
-    // Top clientes (por valor de assinatura)
     const topClientes = assinaturasAtivas
       .filter(a => a.valor && a.valor > 0 && a.tenants)
       .sort((a, b) => (b.valor || 0) - (a.valor || 0))
@@ -226,7 +199,6 @@ export default function RelatoriosSaaS() {
         tenant_status: a.tenants?.status
       }))
 
-    // Previsão para próximos 3 meses
     const mediaNovosClientes = crescimentoMensal.slice(-3).reduce((sum, m) => sum + m.novosTenants, 0) / 3
     const mediaCrescimento = isNaN(mediaNovosClientes) ? 0 : mediaNovosClientes
     const previsao = []
@@ -249,7 +221,6 @@ export default function RelatoriosSaaS() {
       })
     }
 
-    // Renovações previstas
     const hojeDate = new Date()
     const tresMesesFrente = new Date()
     tresMesesFrente.setMonth(tresMesesFrente.getMonth() + 3)
@@ -275,24 +246,18 @@ export default function RelatoriosSaaS() {
       taxa: dados.taxa
     }))
 
-    // Churn rate mensal
     const churnRateMensal = crescimentoMensal.map(m => ({
       mes: m.mes,
       taxa: churnRate,
       cancelamentos: Math.max(0, Math.round(m.clientes * (churnRate / 100)))
     }))
 
-    // Métricas adicionais
     const clientesNovos = tenants.filter(t => 
       t.created_at && new Date(t.created_at) > new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
     ).length
     
     const clientesCanceladosTotal = assinaturasCanceladas.length
-    
-    const conversaoTrial = tenants.length > 0 
-      ? Math.round((clientesAtivos / tenants.length) * 100) 
-      : 0
-    
+    const conversaoTrial = tenants.length > 0 ? Math.round((clientesAtivos / tenants.length) * 100) : 0
     const projecaoCrescimento = crescimento > 0 ? Math.min(Math.round(crescimento * 1.2), 45) : 5
 
     setStats({
@@ -559,7 +524,7 @@ export default function RelatoriosSaaS() {
                 />
                 <Legend />
                 <Area yAxisId="left" type="monotone" dataKey="clientes" stroke="#3B82F6" fill="url(#colorClientes)" name="Clientes" strokeWidth={2} />
-                <Line yAxisId="right" type="monotone" dataKey="receita" stroke="#10B981" name="Receita" strokeWidth={2} dot={{ r: 4 }} />
+                <Bar yAxisId="right" dataKey="receita" fill="#10B981" name="Receita" radius={[4, 4, 0, 0]} />
               </ComposedChart>
             </ResponsiveContainer>
           ) : (
