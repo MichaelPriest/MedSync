@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react'
-import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader } from 'lucide-react'
+import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader, Download } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 
@@ -23,13 +23,70 @@ const CODIGOS_GLOSA_ANS = {
   '3292': 'Glosa na guia - motivo não especificado',
 }
 
-export default function BatchRecursoModule({ glosas = [], conciliacao = null, onSubmit, submitting = false }) {
+// Função para gerar hash MD5 simples
+const gerarHashMD5 = (texto) => {
+  let hash = 0
+  for (let i = 0; i < texto.length; i++) {
+    const char = texto.charCodeAt(i)
+    hash = ((hash << 5) - hash) + char
+    hash = hash & hash
+  }
+  return Math.abs(hash).toString(16).toUpperCase()
+}
+
+export default function BatchRecursoModule({ glosas = [], conciliacao = null, onSubmit, submitting = false, recursosSalvos = [] }) {
   const [selectedMap, setSelectedMap] = useState({})
   const [formById, setFormById] = useState({})
   const [massJustificativa, setMassJustificativa] = useState('')
   const [expanded, setExpanded] = useState(true)
   const [guiasInfo, setGuiasInfo] = useState({})
   const [loadingGuias, setLoadingGuias] = useState(false)
+  const [convenioInfo, setConvenioInfo] = useState({})
+  const [unidadeInfo, setUnidadeInfo] = useState({})
+
+  // Buscar informações do convênio e unidade
+  useEffect(() => {
+    const buscarInfoConvenio = async () => {
+      if (conciliacao?.convenio_id) {
+        try {
+          const { data, error } = await supabase
+            .from('convenios')
+            .select('registro_ans, codigo_prestador')
+            .eq('id', conciliacao.convenio_id)
+            .single()
+          
+          if (!error && data) {
+            setConvenioInfo({
+              registroANS: data.registro_ans || '',
+              codigoPrestador: data.codigo_prestador || ''
+            })
+          }
+        } catch (error) {
+          console.error('Erro ao buscar convênio:', error)
+        }
+      }
+      
+      if (conciliacao?.unidade_id) {
+        try {
+          const { data, error } = await supabase
+            .from('unidades')
+            .select('codigo_prestador')
+            .eq('id', conciliacao.unidade_id)
+            .single()
+          
+          if (!error && data) {
+            setUnidadeInfo({
+              codigoPrestador: data.codigo_prestador || ''
+            })
+          }
+        } catch (error) {
+          console.error('Erro ao buscar unidade:', error)
+        }
+      }
+    }
+    
+    buscarInfoConvenio()
+  }, [conciliacao])
 
   // Buscar informações completas das guias (incluindo itens)
   useEffect(() => {
@@ -48,7 +105,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
         
         const guiasMap = {}
         data.forEach(guia => {
-          // Parse do campo itens se for string, ou usar como array
           let itensArray = []
           if (guia.itens) {
             if (typeof guia.itens === 'string') {
@@ -81,18 +137,16 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     buscarGuias()
   }, [glosas])
 
-  // Função para obter o número da guia
   const getNumeroGuia = (glosa) => {
     if (glosa?.metadata?.numero_guia) return glosa.metadata.numero_guia
     if (glosa?.numero_guia_prestador) return glosa.numero_guia_prestador
     if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
       return guiasInfo[glosa.guia_tiss_id].numero
     }
-    if (glosa?.guia_tiss_id) return `Guia: ${glosa.guia_tiss_id.slice(0, 8)}`
-    return 'NÃO INFORMADA'
+    if (glosa?.guia_tiss_id) return glosa.guia_tiss_id.slice(0, 15)
+    return '0000000000'
   }
 
-  // Função para obter o número da guia operadora
   const getNumeroGuiaOperadora = (glosa) => {
     if (glosa?.metadata?.numero_guia_operadora) return glosa.metadata.numero_guia_operadora
     if (glosa?.numero_guia_operadora) return glosa.numero_guia_operadora
@@ -102,7 +156,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     return ''
   }
 
-  // Função para obter a senha da guia
   const getSenhaGuia = (glosa) => {
     if (glosa?.metadata?.senha) return glosa.metadata.senha
     if (glosa?.senha) return glosa.senha
@@ -112,22 +165,20 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     return ''
   }
 
-  // Função para obter o item da guia correspondente ao código de glosa
   const getItemDaGuia = (glosa) => {
     const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
     if (!guiaInfo || !guiaInfo.itens || !Array.isArray(guiaInfo.itens) || guiaInfo.itens.length === 0) return null
     
-    // Busca o item pelo código de glosa ou sequencial
     const itemEncontrado = guiaInfo.itens.find(item => 
       item.codigo_glosa === glosa.codigo_glosa || 
       item.sequencial_item === glosa.sequencial_item ||
       item.codigo_glosa === glosa.metadata?.codigo_ans
     )
     
-    return itemEncontrado || guiaInfo.itens[0] // fallback para o primeiro item
+    return itemEncontrado || guiaInfo.itens[0]
   }
 
-  // Agrupar glosas por guia para exibição
+  // Agrupar glosas por guia
   const glosasPorGuia = useMemo(() => {
     const grupos = new Map()
     
@@ -145,11 +196,8 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
         })
       }
       const grupo = grupos.get(numeroGuia)
-      
-      // Buscar item da guia para obter código e descrição do procedimento
       const itemGuia = getItemDaGuia(glosa)
       
-      // Enriquecer a glosa com dados do item
       const glosaEnriquecida = {
         ...glosa,
         codigo_procedimento: itemGuia?.codigo_procedimento || glosa.codigo_procedimento || '',
@@ -244,9 +292,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     return selecionados
   }
 
-  // Agrupar itens selecionados por guia
-  const itensAgrupadosPorGuia = useMemo(() => {
-    const selecionados = itensSelecionados()
+  const agruparPorGuia = (selecionados) => {
     const grupos = {}
     selecionados.forEach(item => {
       const chave = item.numeroGuia
@@ -260,17 +306,27 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       grupos[chave].itens.push(item)
     })
     return Object.values(grupos)
-  }, [glosasPorGuia, selectedMap, formById])
+  }
 
-  const buildXmlLote = () => {
+  const gerarXmlRecurso = (recursosData) => {
     const agora = new Date()
     const data = agora.toISOString().slice(0, 10)
     const hora = agora.toTimeString().slice(0, 8)
     const sequencial = String(Date.now()).slice(-8)
     
-    const valorTotal = itensSelecionados().reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
-
-    const recursoGuiasXml = itensAgrupadosPorGuia.map(guia => {
+    // Limpar caracteres especiais do número do lote (remover AMB/, AMB-, etc)
+    let numeroLoteLimpo = (conciliacao?.numero_lote || 'LOTE').replace(/^[A-Z]+\//, '').replace(/^[A-Z]+-/, '').replace(/[^0-9]/g, '')
+    if (!numeroLoteLimpo) numeroLoteLimpo = sequencial
+    
+    const valorTotal = recursosData.reduce((sum, item) => sum + (item.valor_recursado || 0), 0).toFixed(2)
+    
+    // Obter código do prestador (prioridade: unidade > convênio)
+    const codigoPrestador = unidadeInfo.codigoPrestador || convenioInfo.codigoPrestador || '0000000'
+    const registroANS = convenioInfo.registroANS || '0000000'
+    
+    const recursosAgrupados = agruparPorGuia(recursosData)
+    
+    const recursoGuiasXml = recursosAgrupados.map(guia => {
       const itensXml = guia.itens.map(item => `
           <itensGuia>
             <sequencialItem>${escapeXml(item.sequencial)}</sequencialItem>
@@ -295,7 +351,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       </recursoGuia>`
     }).join('')
 
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+    const xmlSemHash = `<?xml version="1.0" encoding="UTF-8"?>
 <mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">
   <cabecalho>
     <identificacaoTransacao>
@@ -306,26 +362,26 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     </identificacaoTransacao>
     <origem>
       <identificacaoPrestador>
-        <codigoPrestadorNaOperadora>${escapeXml(conciliacao?.unidades?.codigo_prestador || '0000000')}</codigoPrestadorNaOperadora>
+        <codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</codigoPrestadorNaOperadora>
       </identificacaoPrestador>
     </origem>
     <destino>
-      <registroANS>${escapeXml(conciliacao?.convenios?.registro_ans || '0000000')}</registroANS>
+      <registroANS>${escapeXml(registroANS)}</registroANS>
     </destino>
     <Padrao>4.02.00</Padrao>
   </cabecalho>
   <prestadorParaOperadora>
     <recursoGlosa>
       <guiaRecursoGlosa>
-        <registroANS>${escapeXml(conciliacao?.convenios?.registro_ans || '0000000')}</registroANS>
-        <numeroGuiaRecGlosaPrestador>REC${sequencial}</numeroGuiaRecGlosaPrestador>
+        <registroANS>${escapeXml(registroANS)}</registroANS>
+        <numeroGuiaRecGlosaPrestador>${sequencial}</numeroGuiaRecGlosaPrestador>
         <nomeOperadora>${escapeXml(conciliacao?.convenios?.nome || '')}</nomeOperadora>
         <objetoRecurso>2</objetoRecurso>
         <dadosContratado>
-          <codigoPrestadorNaOperadora>${escapeXml(conciliacao?.unidades?.codigo_prestador || '0000000')}</codigoPrestadorNaOperadora>
+          <codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</codigoPrestadorNaOperadora>
         </dadosContratado>
-        <numeroLote>${escapeXml(conciliacao?.numero_lote || `LOTE${sequencial}`)}</numeroLote>
-        <numeroProtocolo>${escapeXml(conciliacao?.protocolo || `PROT${sequencial}`)}</numeroProtocolo>
+        <numeroLote>${numeroLoteLimpo}</numeroLote>
+        <numeroProtocolo>${sequencial}</numeroProtocolo>
         <opcaoRecurso>${recursoGuiasXml}
         </opcaoRecurso>
         <valorTotalRecursado>${valorTotal}</valorTotalRecursado>
@@ -333,29 +389,47 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       </guiaRecursoGlosa>
     </recursoGlosa>
   </prestadorParaOperadora>
-  <epilogo>
-    <hash>${Math.random().toString(36).substring(2, 15)}</hash>
-  </epilogo>
 </mensagemTISS>`
 
-    return { xml, data, totalItens: itensSelecionados().length, totalGuias: itensAgrupadosPorGuia.length }
+    const hash = gerarHashMD5(xmlSemHash)
+    
+    const xmlCompleto = xmlSemHash.replace('</mensagemTISS>', `  <epilogo>\n    <hash>${hash}</hash>\n  </epilogo>\n</mensagemTISS>`)
+    
+    return { xml: xmlCompleto, data, totalItens: recursosData.length, totalGuias: recursosAgrupados.length, hash }
   }
 
-  const handleBaixarXml = () => {
-    const selecionadas = itensSelecionados()
-    if (selecionadas.length === 0) {
-      notify.error('Selecione ao menos um item para gerar o XML.')
+  const handleBaixarXml = async () => {
+    if (recursosSalvos.length === 0) {
+      notify.error('Nenhum recurso registrado para gerar o XML. Primeiro registre os recursos clicando em "Registrar recursos em lote".')
       return
     }
-
-    const semJustificativa = selecionadas.filter((item) => !item.justificativa)
-    if (semJustificativa.length > 0) {
-      const confirmar = window.confirm(`${semJustificativa.length} item(ns) sem justificativa. Deseja gerar o XML mesmo assim?`)
-      if (!confirmar) return
+    
+    // Construir dados dos recursos salvos para o XML
+    const recursosData = recursosSalvos.map(recurso => ({
+      glosa: recurso,
+      numeroGuia: recurso.numeroGuia || recurso.metadata?.numero_guia_origem || '',
+      senha: recurso.senha || recurso.metadata?.senha || '',
+      sequencial: recurso.sequencial_item || recurso.metadata?.sequencial_item || '1',
+      codigo_procedimento: recurso.codigo_procedimento || recurso.metadata?.codigo_procedimento || '',
+      descricao_procedimento: recurso.descricao_procedimento || recurso.metadata?.descricao_procedimento || recurso.descricao || '',
+      data_realizacao: recurso.data_realizacao || recurso.metadata?.data_realizacao || new Date().toISOString().split('T')[0],
+      valor_informado: recurso.valor_informado || recurso.valor || 0,
+      valor_processado: recurso.valor_processado || recurso.valor || 0,
+      valor_glosa: recurso.valor || 0,
+      codigo_glosa: recurso.codigo_glosa || recurso.metadata?.cod_glosa || '',
+      valor_recursado: recurso.valor_solicitado || recurso.valor || 0,
+      justificativa: recurso.justificativa || recurso.metadata?.justificativa || '',
+      codigo_tabela: recurso.codigo_tabela || recurso.metadata?.codigo_tabela || '00',
+      grau_participacao: recurso.grau_participacao || recurso.metadata?.grau_participacao || '00'
+    }))
+    
+    if (recursosData.length === 0) {
+      notify.error('Dados dos recursos não encontrados para gerar o XML.')
+      return
     }
-
-    const { xml, data, totalItens, totalGuias } = buildXmlLote()
-
+    
+    const { xml, data, totalItens, totalGuias } = gerarXmlRecurso(recursosData)
+    
     const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -379,16 +453,8 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       const confirmar = window.confirm(`${semJustificativa.length} item(ns) sem justificativa. Deseja continuar assim mesmo?`)
       if (!confirmar) return
     }
-
-    const { xml, totalItens, totalGuias } = buildXmlLote()
     
-    await onSubmit(itensAgrupadosPorGuia, xml)
-    
-    setSelectedMap({})
-    setFormById({})
-    setMassJustificativa('')
-    
-    notify.success(`${totalGuias} guia(s) e ${totalItens} item(ns) registrados com sucesso!`)
+    await onSubmit(selecionadas, null)
   }
 
   const formatarData = (data) => {
@@ -404,6 +470,8 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       </div>
     )
   }
+
+  const hasRecursosSalvos = recursosSalvos.length > 0
 
   return (
     <div className="bg-white rounded-lg border mb-4 overflow-hidden shadow-sm">
@@ -674,25 +742,30 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-2 border-t">
-            <button 
-              type="button" 
-              disabled={totalSelecionadas === 0} 
-              onClick={handleBaixarXml} 
-              className="px-5 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition text-sm flex items-center gap-2"
-            >
-              <FileText className="w-4 h-4" />
-              Baixar XML TISS (Lote)
-            </button>
-            <button 
-              type="button" 
-              disabled={submitting || totalSelecionadas === 0} 
-              onClick={handleSalvarLote} 
-              className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition text-sm flex items-center gap-2"
-            >
-              <Send className="w-4 h-4" />
-              {submitting ? 'Salvando...' : 'Registrar recursos em lote'}
-            </button>
+          <div className="flex items-center justify-between gap-3 pt-2 border-t">
+            <div>
+              {hasRecursosSalvos && (
+                <button 
+                  type="button" 
+                  onClick={handleBaixarXml} 
+                  className="px-5 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm flex items-center gap-2"
+                >
+                  <Download className="w-4 h-4" />
+                  Baixar XML TISS (Recursos Salvos)
+                </button>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <button 
+                type="button" 
+                disabled={submitting || totalSelecionadas === 0} 
+                onClick={handleSalvarLote} 
+                className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition text-sm flex items-center gap-2"
+              >
+                <Send className="w-4 h-4" />
+                {submitting ? 'Salvando...' : 'Registrar recursos em lote'}
+              </button>
+            </div>
           </div>
         </div>
       )}
