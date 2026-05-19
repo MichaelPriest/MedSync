@@ -258,20 +258,22 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
           </div>
 
           <div className="max-h-96 overflow-y-auto border border-gray-100 rounded-xl">
-            {unidadesFiltradas.length === 0 ? (
-              <p className="text-center py-8 text-gray-500">Nenhuma unidade encontrada</p>
-            ) : (
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 sticky top-0">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 sticky top-0">
+                <tr>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Unidade</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Localização</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Código Prestador</th>
+                  <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Associar</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {unidadesFiltradas.length === 0 ? (
                   <tr>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Unidade</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Localização</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Código Prestador</th>
-                    <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Associar</th>
+                    <td colSpan={4} className="py-8 text-center text-gray-500">Nenhuma unidade encontrada</td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {unidadesFiltradas.map((unidade) => {
+                ) : (
+                  unidadesFiltradas.map((unidade) => {
                     const dados = associacoes[unidade.id] || { associada: false, codigoPrestador: '' }
                     return (
                       <tr key={unidade.id} className="hover:bg-gray-50 transition">
@@ -305,10 +307,10 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
                         </td>
                       </tr>
                     )
-                  })}
-                </tbody>
-              </table>
-            )}
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -589,6 +591,35 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
                 </div>
                 
                 <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Código ANS</label>
+                  <div className="relative">
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <input
+                      type="text"
+                      value={formData.codigo_ans}
+                      onChange={(e) => setFormData({...formData, codigo_ans: e.target.value})}
+                      className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm"
+                      placeholder="Código ANS (6 dígitos)"
+                      maxLength={6}
+                    />
+                  </div>
+                </div>
+                
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Registro ANS</label>
+                  <div className="relative">
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <input
+                      type="text"
+                      value={formData.registro_ans}
+                      onChange={(e) => setFormData({...formData, registro_ans: e.target.value})}
+                      className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm"
+                      placeholder="Registro ANS"
+                    />
+                  </div>
+                </div>
+                
+                <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Tipo</label>
                   <select
                     value={formData.tipo}
@@ -599,29 +630,6 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
                       <option key={t.value} value={t.value}>{t.icon} {t.label}</option>
                     ))}
                   </select>
-                </div>
-                
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Código ANS</label>
-                  <input
-                    type="text"
-                    value={formData.codigo_ans}
-                    onChange={(e) => setFormData({...formData, codigo_ans: e.target.value})}
-                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm"
-                    maxLength={6}
-                    placeholder="Código da ANS"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Registro ANS</label>
-                  <input
-                    type="text"
-                    value={formData.registro_ans}
-                    onChange={(e) => setFormData({...formData, registro_ans: e.target.value})}
-                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm"
-                    placeholder="Registro na ANS"
-                  />
                 </div>
               </div>
             </div>
@@ -655,7 +663,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
                       value={formData.email}
                       onChange={(e) => setFormData({...formData, email: e.target.value})}
                       className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm"
-                      placeholder="contato@convenio.com"
+                      placeholder="contato@convenio.com.br"
                     />
                   </div>
                 </div>
@@ -797,7 +805,8 @@ export default function Convenios() {
       filtered = filtered.filter(c => 
         c.nome?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         c.cnpj?.includes(searchTerm) ||
-        c.codigo_ans?.includes(searchTerm)
+        c.codigo_ans?.includes(searchTerm) ||
+        c.registro_ans?.includes(searchTerm)
       )
     }
     
@@ -976,7 +985,7 @@ export default function Convenios() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input 
                 type="text" 
-                placeholder="Buscar por nome, CNPJ ou código ANS..." 
+                placeholder="Buscar por nome, CNPJ, código ANS ou registro ANS..." 
                 value={searchTerm} 
                 onChange={(e) => setSearchTerm(e.target.value)} 
                 className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition" 
@@ -1051,16 +1060,28 @@ export default function Convenios() {
                         ANS: {convenio.codigo_ans}
                       </p>
                     )}
+                    {convenio.registro_ans && (
+                      <p className="text-gray-600 flex items-center gap-1.5 text-xs">
+                        <CreditCard className="w-3.5 h-3.5 text-gray-400" />
+                        Registro: {convenio.registro_ans}
+                      </p>
+                    )}
                     {convenio.telefone && (
                       <p className="text-gray-600 flex items-center gap-1.5 text-xs">
                         <Phone className="w-3.5 h-3.5 text-gray-400" />
                         {convenio.telefone}
                       </p>
                     )}
+                    {convenio.email && (
+                      <p className="text-gray-600 flex items-center gap-1.5 text-xs">
+                        <Mail className="w-3.5 h-3.5 text-gray-400" />
+                        {convenio.email}
+                      </p>
+                    )}
                     
                     {/* Código Prestador */}
                     {unidadeAtual && associacoes[convenio.id]?.codigo_prestador && (
-                      <p className="text-xs text-blue-600 flex items-center gap-1.5 mt-1">
+                      <p className="text-xs text-blue-600 flex items-center gap-1.5 mt-1 bg-blue-50 p-1.5 rounded-lg">
                         <Hash className="w-3 h-3" /> 
                         Código Prestador: {associacoes[convenio.id].codigo_prestador}
                       </p>
@@ -1110,6 +1131,7 @@ export default function Convenios() {
                     <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Nome</th>
                     <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">CNPJ</th>
                     <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Código ANS</th>
+                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Registro ANS</th>
                     <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Telefone</th>
                     <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
                     <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Ações</th>
@@ -1118,7 +1140,7 @@ export default function Convenios() {
                 <tbody className="divide-y divide-gray-100">
                   {filteredConvenios.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center py-12 text-gray-500">
+                      <td colSpan={8} className="text-center py-12 text-gray-500">
                         Nenhum convênio encontrado
                       </td>
                     </tr>
@@ -1144,6 +1166,7 @@ export default function Convenios() {
                         </td>
                         <td className="py-3 px-4 font-mono text-sm text-gray-600">{convenio.cnpj || '-'}</td>
                         <td className="py-3 px-4 text-sm text-gray-600">{convenio.codigo_ans || '-'}</td>
+                        <td className="py-3 px-4 text-sm text-gray-600">{convenio.registro_ans || '-'}</td>
                         <td className="py-3 px-4 text-sm text-gray-600">{convenio.telefone || '-'}</td>
                         <td className="py-3 px-4 text-center">
                           <StatusBadge status={convenio.status} />
