@@ -957,26 +957,128 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
   const [glosasANS, setGlosasANS] = useState({})
   const [loadingGlosasANS, setLoadingGlosasANS] = useState(true)
 
-  // ... (código existente de busca de dados)
+  // Função para alternar a sidebar (adicionada)
+  const toggleSidebar = () => {
+    const newState = !isCollapsed
+    setIsCollapsed(newState)
+    if (setSidebarCollapsed) setSidebarCollapsed(newState)
+  }
+
+  // Buscar descrições ANS
+  useEffect(() => {
+    const buscarGlosasANS = async () => {
+      setLoadingGlosasANS(true)
+      try {
+        const { data, error } = await supabase
+          .from('glosas_ans')
+          .select('codigo, descricao')
+        
+        if (error) throw error
+        
+        const glosasMap = {}
+        data.forEach(item => {
+          const codigoStr = String(item.codigo).trim()
+          glosasMap[codigoStr] = item.descricao
+        })
+        setGlosasANS(glosasMap)
+      } catch (error) {
+        console.error('Erro ao buscar glosas ANS:', error)
+      } finally {
+        setLoadingGlosasANS(false)
+      }
+    }
+    buscarGlosasANS()
+  }, [])
+
+  // Buscar informações das guias
+  useEffect(() => {
+    const guiasIds = [...new Set(glosas.filter(g => g.guia_tiss_id).map(g => g.guia_tiss_id))]
+    if (guiasIds.length === 0) return
+
+    const buscarGuias = async () => {
+      setLoadingGuias(true)
+      try {
+        const { data, error } = await supabase
+          .from('guias_tiss')
+          .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens')
+          .in('id', guiasIds)
+        
+        if (error) throw error
+        
+        const guiasMap = {}
+        data.forEach(guia => {
+          let itensArray = []
+          if (guia.itens) {
+            if (typeof guia.itens === 'string') {
+              try {
+                itensArray = JSON.parse(guia.itens)
+              } catch (e) {
+                itensArray = []
+              }
+            } else if (Array.isArray(guia.itens)) {
+              itensArray = guia.itens
+            }
+          }
+          
+          guiasMap[guia.id] = {
+            numero: guia.numero_guia_prestador,
+            numeroOperadora: guia.numero_guia_operadora,
+            senha: guia.senha,
+            itens: itensArray
+          }
+        })
+        setGuiasInfo(guiasMap)
+      } catch (error) {
+        console.error('Erro ao buscar guias:', error)
+      } finally {
+        setLoadingGuias(false)
+      }
+    }
+
+    buscarGuias()
+  }, [glosas])
+
+  const getNumeroGuia = (glosa) => {
+    if (glosa?.metadata?.numero_guia) return glosa.metadata.numero_guia
+    if (glosa?.numero_guia_prestador) return glosa.numero_guia_prestador
+    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
+      return guiasInfo[glosa.guia_tiss_id].numero
+    }
+    return 'NÃO INFORMADA'
+  }
+
+  const getDescricaoGlosa = (codigo) => {
+    if (!codigo) return ''
+    return glosasANS[String(codigo).trim()] || `Código ${codigo}`
+  }
+
+  // Filtrar itens
+  const itensFiltrados = searchTerm === '' 
+    ? itensDisponiveis 
+    : itensDisponiveis.filter(item => 
+        item.numeroGuia?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.glosa?.descricao?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.glosa?.codigo_glosa?.includes(searchTerm)
+      )
 
   // Renderizar item com indicador de navegação
   const renderItem = (item, index) => {
     const isCurrent = index === indiceAtual
-    const isSelected = isCurrent
+    const valor = item.glosa?.valor || 0
     
     return (
       <div 
-        key={item.id} 
-        className={`p-2 rounded-lg border transition cursor-pointer hover:border-purple-300 ${isSelected ? 'bg-purple-50 border-purple-400' : 'bg-gray-50'}`}
+        key={`${item.numeroGuia}_${item.sequencialItem}`} 
+        className={`p-2 rounded-lg border transition cursor-pointer hover:border-purple-300 ${isCurrent ? 'bg-purple-50 border-purple-400' : 'bg-gray-50'}`}
         onClick={() => {
-          onIrParaItem?.(index)
-          onSelecionarGlosa(item.glosa)
-          setShowManualForm(true)
+          if (onIrParaItem) onIrParaItem(index)
+          if (onSelecionarGlosa) onSelecionarGlosa(item.glosa)
+          if (setShowManualForm) setShowManualForm(true)
         }}
       >
         <div className="flex justify-between items-start">
           <div className="flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="font-medium text-xs text-gray-900">Guia: {item.numeroGuia}</span>
               {isCurrent && (
                 <span className="px-1.5 py-0.5 bg-purple-200 text-purple-800 text-[10px] rounded-full">Atual</span>
@@ -984,11 +1086,25 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
             </div>
             <p className="text-xs text-gray-600 mt-1">Item: {item.sequencialItem}</p>
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-xs text-gray-500">Cód: {item.glosa.codigo_glosa || '-'}</span>
-              <span className="text-xs font-bold text-red-600">R$ {item.glosa.valor?.toLocaleString('pt-BR')}</span>
+              <span className="text-xs text-gray-500">Cód: {item.glosa?.codigo_glosa || '-'}</span>
+              <span className="text-xs font-bold text-red-600">R$ {valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
             </div>
+            {item.item?.descricao_procedimento && (
+              <p className="text-xs text-gray-400 mt-1 truncate">{item.item.descricao_procedimento}</p>
+            )}
           </div>
           <ChevronRight className="w-3 h-3 text-gray-400 flex-shrink-0" />
+        </div>
+      </div>
+    )
+  }
+
+  if (loadingGlosasANS || loadingGuias) {
+    return (
+      <div className="bg-white rounded-lg border overflow-hidden sticky top-20">
+        <div className="p-8 text-center">
+          <Loader className="w-8 h-8 animate-spin text-purple-600 mx-auto mb-2" />
+          <p className="text-sm text-gray-500">Carregando...</p>
         </div>
       </div>
     )
@@ -1014,7 +1130,7 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
             <input
               type="text"
-              placeholder="Buscar por guia ou procedimento..."
+              placeholder="Buscar por guia, código ou procedimento..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-8 pr-3 py-1.5 text-xs border rounded-lg focus:ring-1 focus:ring-purple-500"
@@ -1022,31 +1138,41 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
           </div>
           
           <div className="space-y-2 max-h-[calc(100vh-450px)] overflow-y-auto pr-1">
-            {itensDisponiveis.length === 0 ? (
+            {itensFiltrados.length === 0 ? (
               <div className="text-center py-6">
                 <p className="text-xs text-gray-500">Nenhum item disponível</p>
               </div>
             ) : (
-              itensDisponiveis.map((item, index) => renderItem(item, index))
+              itensFiltrados.map((item, index) => renderItem(item, index))
             )}
           </div>
           
           {itensDisponiveis.length > 0 && (
             <div className="mt-3 pt-2 border-t">
-              <div className="flex justify-between text-xs text-gray-500">
-                <span>Progresso: {indiceAtual + 1}/{itensDisponiveis.length}</span>
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-gray-500">
+                  Progresso: {indiceAtual + 1}/{itensDisponiveis.length}
+                </span>
                 <button 
                   onClick={() => {
-                    if (indiceAtual < itensDisponiveis.length - 1) {
-                      onIrParaItem?.(indiceAtual + 1)
-                      onSelecionarGlosa(itensDisponiveis[indiceAtual + 1].glosa)
-                      setShowManualForm(true)
+                    if (indiceAtual < itensDisponiveis.length - 1 && onIrParaItem) {
+                      const novoIndice = indiceAtual + 1
+                      onIrParaItem(novoIndice)
+                      if (onSelecionarGlosa) onSelecionarGlosa(itensDisponiveis[novoIndice]?.glosa)
+                      if (setShowManualForm) setShowManualForm(true)
                     }
                   }}
-                  className="text-purple-600 hover:text-purple-700"
+                  className="text-purple-600 hover:text-purple-700 text-xs flex items-center gap-1"
+                  disabled={indiceAtual >= itensDisponiveis.length - 1}
                 >
-                  Próximo item →
+                  Próximo item <ChevronRight className="w-3 h-3" />
                 </button>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-1 mt-2">
+                <div 
+                  className="bg-purple-600 h-1 rounded-full transition-all duration-300"
+                  style={{ width: `${((indiceAtual + 1) / itensDisponiveis.length) * 100}%` }}
+                />
               </div>
             </div>
           )}
