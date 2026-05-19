@@ -178,7 +178,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
   const [descricaoGlosaEncontrada, setDescricaoGlosaEncontrada] = useState('')
   const [buscandoDescricao, setBuscandoDescricao] = useState(false)
   const [carregandoDados, setCarregandoDados] = useState(false)
-  const [dadosItemSelecionado, setDadosItemSelecionado] = useState(null)  // <-- ADICIONAR ESTA LINHA
+  const [dadosItemSelecionado, setDadosItemSelecionado] = useState(null)
 
   // Buscar dados da guia_tiss quando uma glosa é selecionada
   useEffect(() => {
@@ -186,7 +186,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
       if (!glosaParaPreencher) return
       
       setCarregandoDados(true)
-      setDadosItemSelecionado(null)  // Resetar item selecionado
+      setDadosItemSelecionado(null)
       
       try {
         const glosa = glosaParaPreencher
@@ -199,7 +199,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
           codigoGlosa: glosa.codigo_glosa || '',
           valorGlosa: valorGlosa.toString(),
           valorRecursado: valorGlosa.toString(),
-          justificativa: glosa.motivo || '',
+          justificativa: '', // Justificativa em branco
         }))
         
         // Buscar descrição da glosa
@@ -216,8 +216,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
             .single()
           
           if (!guiaError && guia) {
-            console.log('Dados da guia encontrada:', guia)
-            
             // Processar itens da guia
             let itensArray = []
             if (guia.itens) {
@@ -263,7 +261,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
               protocolo: guia.numero_demonstrativo || '',
               registroANS: guia.registro_ans || '',
               nomeOperadora: guia.nome_operadora || '',
-              codigoPrestador: guia.codigo_prestador || '',
+              codigoPrestador: guia.cnpj_operadora || '', // Código Prestador = cnpj_operadora
               numeroDemonstrativo: guia.numero_demonstrativo || '',
               // Dados da Guia
               numeroGuia: guia.numero_guia_prestador || '',
@@ -276,9 +274,11 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
               descricaoProcedimento: itemEncontrado?.descricao_procedimento || guia.descricao_glosa || '',
               codigoTabela: itemEncontrado?.codigo_tabela || '00',
               grauParticipacao: itemEncontrado?.grau_participacao || '00',
-              // Dados da Glosa
+              // Dados da Glosa - valor da glosa bloqueado
               valorGlosa: (itemEncontrado?.valor_glosa || valorGlosa).toString(),
               valorRecursado: (itemEncontrado?.valor_glosa || valorGlosa).toString(),
+              // Justificativa em branco
+              justificativa: ''
             }))
           }
         } else if (glosa.metadata) {
@@ -292,6 +292,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
             codigoProcedimento: glosa.metadata?.codigo_procedimento || '',
             descricaoProcedimento: glosa.metadata?.descricao_procedimento || glosa.descricao || '',
             dataRealizacao: glosa.metadata?.data_realizacao || glosa.data_identificacao || prev.dataRealizacao,
+            justificativa: '' // Justificativa em branco
           }))
         }
         
@@ -406,9 +407,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
                 required
               />
             </div>
-            {formData.protocolo && (
-              <p className="text-xs text-green-600 mt-1">✓ Preenchido da guia (numero_demonstrativo)</p>
-            )}
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Registro ANS</label>
@@ -422,25 +420,19 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
                 placeholder="Registro ANS da operadora"
               />
             </div>
-            {formData.registroANS && (
-              <p className="text-xs text-green-600 mt-1">✓ Preenchido da guia (registro_ans)</p>
-            )}
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Código Prestador</label>
+            <label className="block text-xs font-medium mb-1">CNPJ da Operadora</label>
             <div className="relative">
-              <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="text"
                 value={formData.codigoPrestador || ''}
                 onChange={(e) => setFormData({...formData, codigoPrestador: e.target.value})}
                 className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
-                placeholder="Código do prestador"
+                placeholder="CNPJ da operadora"
               />
             </div>
-            {formData.codigoPrestador && (
-              <p className="text-xs text-green-600 mt-1">✓ Preenchido da guia (codigo_prestador)</p>
-            )}
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Nome da Operadora</label>
@@ -454,9 +446,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
                 placeholder="Nome da operadora"
               />
             </div>
-            {formData.nomeOperadora && (
-              <p className="text-xs text-green-600 mt-1">✓ Preenchido da guia (nome_operadora)</p>
-            )}
           </div>
         </div>
       </div>
@@ -630,8 +619,10 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
                 value={formData.valorGlosa}
                 className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm bg-gray-100"
                 readOnly
+                disabled
               />
             </div>
+            <p className="text-xs text-gray-400 mt-1">Valor bloqueado para alteração</p>
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Valor a Recursar *</label>
@@ -652,7 +643,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
 
       {/* Justificativa */}
       <div className="border rounded-lg p-4 bg-yellow-50">
-        <h4 className="font-medium text-sm mb-3 flex-items-center gap-2 text-yellow-700">
+        <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-yellow-700">
           <Edit3 className="w-4 h-4" /> Justificativa do Recurso
         </h4>
         <textarea
@@ -663,6 +654,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
           placeholder="Informe os argumentos técnicos e legais para o recurso..."
           required
         />
+        <p className="text-xs text-gray-400 mt-1">Campo em branco para preenchimento manual</p>
       </div>
 
       <div className="flex justify-end gap-2 pt-2 border-t">
