@@ -151,7 +151,7 @@ const DetalhesGuiaAssociada = ({ glosa, onGuiaUtilizada }) => {
 }
 
 // =============================================
-// COMPONENTE: Formulário Manual de Recurso (com auto-preenchimento completo)
+// COMPONENTE: Formulário Manual de Recurso (com auto-preenchimento da guia_tiss)
 // =============================================
 const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaPreencher }) => {
   const [formData, setFormData] = useState({
@@ -177,69 +177,131 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
 
   const [descricaoGlosaEncontrada, setDescricaoGlosaEncontrada] = useState('')
   const [buscandoDescricao, setBuscandoDescricao] = useState(false)
-  const [carregandoGuia, setCarregandoGuia] = useState(false)
-  const [dadosItemSelecionado, setDadosItemSelecionado] = useState(null)
-  const [carregandoDadosIniciais, setCarregandoDadosIniciais] = useState(true)
+  const [carregandoDados, setCarregandoDados] = useState(false)
 
-  // Buscar dados do convênio e da conciliação ao montar o componente
+  // Buscar dados da guia_tiss quando uma glosa é selecionada
   useEffect(() => {
-    const carregarDadosIniciais = async () => {
-      setCarregandoDadosIniciais(true)
+    const buscarDadosDaGuia = async () => {
+      if (!glosaParaPreencher) return
+      
+      setCarregandoDados(true)
       
       try {
-        // Buscar dados do convênio
-        let registroANS = ''
-        let nomeOperadora = ''
-        let codigoPrestador = ''
+        const glosa = glosaParaPreencher
         
-        if (conciliacao?.convenio_id) {
-          const { data: convenio, error: convenioError } = await supabase
-            .from('convenios')
-            .select('registro_ans, nome, codigo_prestador')
-            .eq('id', conciliacao.convenio_id)
-            .single()
-          
-          if (!convenioError && convenio) {
-            registroANS = convenio.registro_ans || ''
-            nomeOperadora = convenio.nome || ''
-            codigoPrestador = convenio.codigo_prestador || ''
-            console.log('Convênio carregado:', { registroANS, nomeOperadora, codigoPrestador })
-          }
-        }
+        // Dados básicos da glosa
+        const valorGlosa = glosa.valor || 0
         
-        // Buscar dados da unidade se disponível
-        if (conciliacao?.unidade_id && !codigoPrestador) {
-          const { data: unidade, error: unidadeError } = await supabase
-            .from('unidades')
-            .select('codigo_prestador')
-            .eq('id', conciliacao.unidade_id)
-            .single()
-          
-          if (!unidadeError && unidade && unidade.codigo_prestador) {
-            codigoPrestador = unidade.codigo_prestador
-          }
-        }
-        
-        // Atualizar formData com os dados iniciais
         setFormData(prev => ({
           ...prev,
-          protocolo: conciliacao?.protocolo || '',
-          numeroDemonstrativo: conciliacao?.numero_lote || '',
-          registroANS: registroANS,
-          nomeOperadora: nomeOperadora,
-          codigoPrestador: codigoPrestador,
-          dataRealizacao: new Date().toISOString().split('T')[0]
+          codigoGlosa: glosa.codigo_glosa || '',
+          valorGlosa: valorGlosa.toString(),
+          valorRecursado: valorGlosa.toString(),
+          justificativa: glosa.motivo || '',
         }))
         
+        // Buscar descrição da glosa
+        if (glosa.codigo_glosa) {
+          await buscarDescricaoGlosa(glosa.codigo_glosa)
+        }
+        
+        // Buscar dados da guia associada
+        if (glosa.guia_tiss_id) {
+          const { data: guia, error: guiaError } = await supabase
+            .from('guias_tiss')
+            .select('*')
+            .eq('id', glosa.guia_tiss_id)
+            .single()
+          
+          if (!guiaError && guia) {
+            console.log('Dados da guia encontrada:', guia)
+            
+            // Processar itens da guia
+            let itensArray = []
+            if (guia.itens) {
+              if (typeof guia.itens === 'string') {
+                try {
+                  itensArray = JSON.parse(guia.itens)
+                } catch (e) {
+                  itensArray = []
+                }
+              } else if (Array.isArray(guia.itens)) {
+                itensArray = guia.itens
+              }
+            }
+            
+            // Encontrar o item específico da glosa
+            let itemEncontrado = null
+            
+            // Tentar encontrar pelo sequencial_item
+            if (glosa.sequencial_item) {
+              itemEncontrado = itensArray.find(item => 
+                String(item.sequencial_item) === String(glosa.sequencial_item)
+              )
+            }
+            
+            // Se não encontrou, tentar pelo código da glosa
+            if (!itemEncontrado && glosa.codigo_glosa) {
+              itemEncontrado = itensArray.find(item => 
+                item.codigo_glosa === glosa.codigo_glosa
+              )
+            }
+            
+            // Se ainda não encontrou, pegar o primeiro item com glosa
+            if (!itemEncontrado && itensArray.length > 0) {
+              itemEncontrado = itensArray.find(item => item.valor_glosa > 0) || itensArray[0]
+            }
+            
+            setDadosItemSelecionado(itemEncontrado)
+            
+            // Preencher todos os dados do formulário com os dados da guia
+            setFormData(prev => ({
+              ...prev,
+              // Dados do Demonstrativo
+              protocolo: guia.numero_demonstrativo || '',  // Número do Protocolo = numero_demonstrativo
+              registroANS: guia.registro_ans || '',
+              nomeOperadora: guia.nome_operadora || '',
+              codigoPrestador: guia.codigo_prestador || '',
+              numeroDemonstrativo: guia.numero_demonstrativo || '',
+              // Dados da Guia
+              numeroGuia: guia.numero_guia_prestador || '',
+              numeroGuiaOperadora: guia.numero_guia_operadora || '',
+              senha: guia.senha || '',
+              // Dados do Item/Procedimento
+              dataRealizacao: itemEncontrado?.data_realizacao || guia.data_inicio_fat || prev.dataRealizacao,
+              sequencialItem: itemEncontrado?.sequencial_item || glosa.sequencial_item || '1',
+              codigoProcedimento: itemEncontrado?.codigo_procedimento || '',
+              descricaoProcedimento: itemEncontrado?.descricao_procedimento || guia.descricao_glosa || '',
+              codigoTabela: itemEncontrado?.codigo_tabela || '00',
+              grauParticipacao: itemEncontrado?.grau_participacao || '00',
+              // Dados da Glosa
+              valorGlosa: (itemEncontrado?.valor_glosa || valorGlosa).toString(),
+              valorRecursado: (itemEncontrado?.valor_glosa || valorGlosa).toString(),
+            }))
+          }
+        } else if (glosa.metadata) {
+          // Fallback para dados do metadata
+          setFormData(prev => ({
+            ...prev,
+            numeroGuia: glosa.metadata?.numero_guia || prev.numeroGuia,
+            senha: glosa.metadata?.senha || prev.senha,
+            numeroGuiaOperadora: glosa.metadata?.numero_guia_operadora || prev.numeroGuiaOperadora,
+            sequencialItem: glosa.metadata?.sequencial_item || glosa.sequencial_item || '1',
+            codigoProcedimento: glosa.metadata?.codigo_procedimento || '',
+            descricaoProcedimento: glosa.metadata?.descricao_procedimento || glosa.descricao || '',
+            dataRealizacao: glosa.metadata?.data_realizacao || glosa.data_identificacao || prev.dataRealizacao,
+          }))
+        }
+        
       } catch (error) {
-        console.error('Erro ao carregar dados iniciais:', error)
+        console.error('Erro ao buscar dados da guia:', error)
       } finally {
-        setCarregandoDadosIniciais(false)
+        setCarregandoDados(false)
       }
     }
     
-    carregarDadosIniciais()
-  }, [conciliacao])
+    buscarDadosDaGuia()
+  }, [glosaParaPreencher])
 
   // Buscar descrição da glosa ANS
   const buscarDescricaoGlosa = async (codigo) => {
@@ -270,119 +332,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
       setBuscandoDescricao(false)
     }
   }
-
-  // Buscar dados da guia e do item específico
-  const buscarDadosGuiaEItem = async (glosa) => {
-    if (!glosa) return
-    
-    setCarregandoGuia(true)
-    
-    try {
-      // Dados básicos da glosa
-      const valorGlosa = glosa.valor || 0
-      
-      setFormData(prev => ({
-        ...prev,
-        codigoGlosa: glosa.codigo_glosa || '',
-        valorGlosa: valorGlosa.toString(),
-        valorRecursado: valorGlosa.toString(),
-        justificativa: glosa.motivo || '',
-      }))
-      
-      // Buscar descrição da glosa
-      if (glosa.codigo_glosa) {
-        await buscarDescricaoGlosa(glosa.codigo_glosa)
-      }
-      
-      // Buscar dados da guia associada
-      if (glosa.guia_tiss_id) {
-        const { data: guia, error: guiaError } = await supabase
-          .from('guias_tiss')
-          .select('*')
-          .eq('id', glosa.guia_tiss_id)
-          .single()
-        
-        if (!guiaError && guia) {
-          // Processar itens da guia
-          let itensArray = []
-          if (guia.itens) {
-            if (typeof guia.itens === 'string') {
-              try {
-                itensArray = JSON.parse(guia.itens)
-              } catch (e) {
-                itensArray = []
-              }
-            } else if (Array.isArray(guia.itens)) {
-              itensArray = guia.itens
-            }
-          }
-          
-          // Encontrar o item específico
-          let itemEncontrado = null
-          
-          if (glosa.sequencial_item) {
-            itemEncontrado = itensArray.find(item => 
-              String(item.sequencial_item) === String(glosa.sequencial_item)
-            )
-          }
-          
-          if (!itemEncontrado && glosa.codigo_glosa) {
-            itemEncontrado = itensArray.find(item => 
-              item.codigo_glosa === glosa.codigo_glosa
-            )
-          }
-          
-          if (!itemEncontrado && itensArray.length > 0) {
-            itemEncontrado = itensArray.find(item => item.valor_glosa > 0) || itensArray[0]
-          }
-          
-          setDadosItemSelecionado(itemEncontrado)
-          
-          // Preencher dados da guia e item
-          setFormData(prev => ({
-            ...prev,
-            numeroGuia: guia.numero_guia_prestador || '',
-            numeroGuiaOperadora: guia.numero_guia_operadora || '',
-            senha: guia.senha || '',
-            dataRealizacao: itemEncontrado?.data_realizacao || guia.data_inicio_fat || prev.dataRealizacao,
-            sequencialItem: itemEncontrado?.sequencial_item || glosa.sequencial_item || '1',
-            codigoProcedimento: itemEncontrado?.codigo_procedimento || glosa.codigo_procedimento || '',
-            descricaoProcedimento: itemEncontrado?.descricao_procedimento || glosa.descricao || '',
-            codigoTabela: itemEncontrado?.codigo_tabela || '00',
-            grauParticipacao: itemEncontrado?.grau_participacao || '00',
-            valorGlosa: (itemEncontrado?.valor_glosa || valorGlosa).toString(),
-            valorRecursado: (itemEncontrado?.valor_glosa || valorGlosa).toString(),
-          }))
-        }
-      } else if (glosa.metadata) {
-        // Dados do metadata
-        setFormData(prev => ({
-          ...prev,
-          numeroGuia: glosa.metadata?.numero_guia || prev.numeroGuia,
-          senha: glosa.metadata?.senha || prev.senha,
-          numeroGuiaOperadora: glosa.metadata?.numero_guia_operadora || prev.numeroGuiaOperadora,
-          sequencialItem: glosa.metadata?.sequencial_item || glosa.sequencial_item || '1',
-          codigoProcedimento: glosa.metadata?.codigo_procedimento || glosa.codigo_procedimento || '',
-          descricaoProcedimento: glosa.metadata?.descricao_procedimento || glosa.descricao || '',
-          dataRealizacao: glosa.metadata?.data_realizacao || glosa.data_identificacao || prev.dataRealizacao,
-          codigoTabela: glosa.metadata?.codigo_tabela || '00',
-          grauParticipacao: glosa.metadata?.grau_participacao || '00',
-        }))
-      }
-      
-    } catch (error) {
-      console.error('Erro ao buscar dados da guia:', error)
-    } finally {
-      setCarregandoGuia(false)
-    }
-  }
-
-  // Quando a glosa para preencher mudar, carregar os dados
-  useEffect(() => {
-    if (glosaParaPreencher) {
-      buscarDadosGuiaEItem(glosaParaPreencher)
-    }
-  }, [glosaParaPreencher])
 
   const handleCodigoGlosaChange = async (e) => {
     const codigo = e.target.value
@@ -425,23 +374,14 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
     })
   }
 
-  if (carregandoDadosIniciais || carregandoGuia) {
+  if (carregandoDados) {
     return (
       <div className="p-8 text-center">
         <Loader className="w-8 h-8 animate-spin text-purple-600 mx-auto mb-2" />
-        <p className="text-sm text-gray-500">Carregando dados...</p>
+        <p className="text-sm text-gray-500">Carregando dados da guia...</p>
       </div>
     )
   }
-
-  // Debug para verificar os dados carregados
-  console.log('Dados do formulário:', {
-    protocolo: formData.protocolo,
-    registroANS: formData.registroANS,
-    codigoPrestador: formData.codigoPrestador,
-    nomeOperadora: formData.nomeOperadora,
-    conciliacao: conciliacao
-  })
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -460,12 +400,12 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
                 value={formData.protocolo || ''}
                 onChange={(e) => setFormData({...formData, protocolo: e.target.value})}
                 className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
-                placeholder="Protocolo do demonstrativo"
+                placeholder="Número do demonstrativo"
                 required
               />
             </div>
-            {conciliacao?.protocolo && (
-              <p className="text-xs text-green-600 mt-1">✓ Preenchido da conciliação: {conciliacao.protocolo}</p>
+            {formData.protocolo && (
+              <p className="text-xs text-green-600 mt-1">✓ Preenchido da guia (numero_demonstrativo)</p>
             )}
           </div>
           <div>
@@ -481,7 +421,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
               />
             </div>
             {formData.registroANS && (
-              <p className="text-xs text-green-600 mt-1">✓ Preenchido do convênio</p>
+              <p className="text-xs text-green-600 mt-1">✓ Preenchido da guia (registro_ans)</p>
             )}
           </div>
           <div>
@@ -497,7 +437,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
               />
             </div>
             {formData.codigoPrestador && (
-              <p className="text-xs text-green-600 mt-1">✓ Preenchido do convênio/unidade</p>
+              <p className="text-xs text-green-600 mt-1">✓ Preenchido da guia (codigo_prestador)</p>
             )}
           </div>
           <div>
@@ -513,7 +453,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
               />
             </div>
             {formData.nomeOperadora && (
-              <p className="text-xs text-green-600 mt-1">✓ Preenchido do convênio</p>
+              <p className="text-xs text-green-600 mt-1">✓ Preenchido da guia (nome_operadora)</p>
             )}
           </div>
         </div>
