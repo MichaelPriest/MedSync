@@ -151,15 +151,15 @@ const DetalhesGuiaAssociada = ({ glosa, onGuiaUtilizada }) => {
 }
 
 // =============================================
-// COMPONENTE: Formulário Manual de Recurso (com auto-preenchimento corrigido)
+// COMPONENTE: Formulário Manual de Recurso (com auto-preenchimento completo)
 // =============================================
 const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaPreencher }) => {
   const [formData, setFormData] = useState({
     protocolo: '',
-    registroANS: conciliacao?.convenios?.registro_ans || '',
+    registroANS: '',
     codigoPrestador: '',
-    nomeOperadora: conciliacao?.convenios?.nome || '',
-    numeroDemonstrativo: conciliacao?.numero_lote || '',
+    nomeOperadora: '',
+    numeroDemonstrativo: '',
     numeroGuia: '',
     numeroGuiaOperadora: '',
     senha: '',
@@ -179,6 +179,38 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
   const [buscandoDescricao, setBuscandoDescricao] = useState(false)
   const [carregandoGuia, setCarregandoGuia] = useState(false)
   const [dadosItemSelecionado, setDadosItemSelecionado] = useState(null)
+  const [dadosConvenio, setDadosConvenio] = useState(null)
+
+  // Buscar dados do convênio da conciliação
+  useEffect(() => {
+    const buscarDadosConvenio = async () => {
+      if (conciliacao?.convenio_id) {
+        try {
+          const { data, error } = await supabase
+            .from('convenios')
+            .select('registro_ans, nome, codigo_prestador')
+            .eq('id', conciliacao.convenio_id)
+            .single()
+          
+          if (!error && data) {
+            setDadosConvenio(data)
+            setFormData(prev => ({
+              ...prev,
+              registroANS: data.registro_ans || '',
+              nomeOperadora: data.nome || '',
+              codigoPrestador: data.codigo_prestador || '',
+              numeroDemonstrativo: conciliacao?.numero_lote || '',
+              protocolo: conciliacao?.protocolo || ''
+            }))
+          }
+        } catch (error) {
+          console.error('Erro ao buscar convênio:', error)
+        }
+      }
+    }
+    
+    buscarDadosConvenio()
+  }, [conciliacao])
 
   // Buscar descrição da glosa ANS
   const buscarDescricaoGlosa = async (codigo) => {
@@ -190,18 +222,21 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
     setBuscandoDescricao(true)
     try {
       const { data, error } = await supabase
-        .rpc('buscar_descricao_glosa', { codigo_glosa: codigo })
+        .from('glosas_ans')
+        .select('descricao')
+        .eq('codigo', codigo)
+        .maybeSingle()
       
       if (error) throw error
       
       if (data) {
-        setDescricaoGlosaEncontrada(data)
+        setDescricaoGlosaEncontrada(data.descricao)
       } else {
-        setDescricaoGlosaEncontrada(CODIGOS_GLOSA_ANS[codigo] || '')
+        setDescricaoGlosaEncontrada('')
       }
     } catch (error) {
       console.error('Erro ao buscar descrição:', error)
-      setDescricaoGlosaEncontrada(CODIGOS_GLOSA_ANS[codigo] || '')
+      setDescricaoGlosaEncontrada('')
     } finally {
       setBuscandoDescricao(false)
     }
@@ -239,7 +274,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
           .single()
         
         if (!guiaError && guia) {
-          // Processar itens da guia para encontrar o item específico
+          // Processar itens da guia
           let itensArray = []
           if (guia.itens) {
             if (typeof guia.itens === 'string') {
@@ -253,13 +288,12 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
             }
           }
           
-          // Encontrar o item específico da glosa
+          // Encontrar o item específico
           let itemEncontrado = null
           
-          // Tentar encontrar pelo sequencial_item ou código de glosa
           if (glosa.sequencial_item) {
             itemEncontrado = itensArray.find(item => 
-              item.sequencial_item === glosa.sequencial_item
+              String(item.sequencial_item) === String(glosa.sequencial_item)
             )
           }
           
@@ -270,13 +304,12 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
           }
           
           if (!itemEncontrado && itensArray.length > 0) {
-            // Se não encontrou, pega o primeiro item com glosa
             itemEncontrado = itensArray.find(item => item.valor_glosa > 0) || itensArray[0]
           }
           
           setDadosItemSelecionado(itemEncontrado)
           
-          // Preencher dados da guia
+          // Preencher dados da guia e item
           setFormData(prev => ({
             ...prev,
             numeroGuia: guia.numero_guia_prestador || '',
@@ -325,13 +358,17 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
   const handleCodigoGlosaChange = async (e) => {
     const codigo = e.target.value
     setFormData({ ...formData, codigoGlosa: codigo })
-    await buscarDescricaoGlosa(codigo)
+    if (codigo && codigo.trim()) {
+      await buscarDescricaoGlosa(codigo.trim())
+    } else {
+      setDescricaoGlosaEncontrada('')
+    }
   }
 
   const handleSubmit = (e) => {
     e.preventDefault()
     
-    const valorRecursado = parseFloat(formData.valorRecursado?.replace(',', '.') || 0)
+    const valorRecursado = parseFloat(String(formData.valorRecursado).replace(',', '.') || 0)
     if (isNaN(valorRecursado) || valorRecursado <= 0) {
       notify.error('Informe um valor válido para o recurso')
       return
@@ -370,6 +407,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Dados do Demonstrativo */}
       <div className="border rounded-lg p-4 bg-gray-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-gray-700">
           <FileText className="w-4 h-4" /> Dados do Demonstrativo
@@ -388,6 +426,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
                 required
               />
             </div>
+            <p className="text-xs text-gray-400 mt-1">Preenchido automaticamente da conciliação</p>
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Registro ANS</label>
@@ -401,6 +440,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
                 placeholder="Registro ANS da operadora"
               />
             </div>
+            <p className="text-xs text-gray-400 mt-1">Preenchido automaticamente do convênio</p>
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Código Prestador</label>
@@ -414,6 +454,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
                 placeholder="Código do prestador"
               />
             </div>
+            <p className="text-xs text-gray-400 mt-1">Preenchido automaticamente do convênio</p>
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Nome da Operadora</label>
@@ -431,6 +472,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
+      {/* Dados da Guia */}
       <div className="border rounded-lg p-4 bg-blue-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-blue-700">
           <FileCode className="w-4 h-4" /> Dados da Guia
@@ -479,6 +521,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
+      {/* Dados do Item/Procedimento */}
       <div className="border rounded-lg p-4 bg-green-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-green-700">
           <ClipboardList className="w-4 h-4" /> Dados do Item/Procedimento
@@ -551,16 +594,18 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
         {dadosItemSelecionado && (
           <div className="mt-3 p-2 bg-blue-50 rounded text-xs">
-            <p className="font-medium text-blue-700">Item selecionado da guia:</p>
+            <p className="font-medium text-blue-700">✓ Item selecionado da guia:</p>
             <p className="text-gray-600 mt-1">
-              Sequencial: {dadosItemSelecionado.sequencial_item} | 
-              Procedimento: {dadosItemSelecionado.codigo_procedimento} | 
-              Descrição: {dadosItemSelecionado.descricao_procedimento?.substring(0, 50)}
+              Seq: {dadosItemSelecionado.sequencial_item} | 
+              Cód: {dadosItemSelecionado.codigo_procedimento} | 
+              Desc: {dadosItemSelecionado.descricao_procedimento?.substring(0, 50)}
+              {dadosItemSelecionado.descricao_procedimento?.length > 50 ? '...' : ''}
             </p>
           </div>
         )}
       </div>
 
+      {/* Dados da Glosa */}
       <div className="border rounded-lg p-4 bg-red-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-red-700">
           <AlertCircle className="w-4 h-4" /> Dados da Glosa
@@ -594,11 +639,8 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
               <input
                 type="text"
                 value={formData.valorGlosa}
-                onChange={(e) => setFormData({...formData, valorGlosa: e.target.value})}
-                className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
-                placeholder="0,00"
-                readOnly
                 className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm bg-gray-100"
+                readOnly
               />
             </div>
           </div>
@@ -619,6 +661,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
+      {/* Justificativa */}
       <div className="border rounded-lg p-4 bg-yellow-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-yellow-700">
           <Edit3 className="w-4 h-4" /> Justificativa do Recurso
