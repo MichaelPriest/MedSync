@@ -31,6 +31,38 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   const [guiasInfo, setGuiasInfo] = useState({})
   const [loadingGuias, setLoadingGuias] = useState(false)
 
+  // =============================================
+  // FUNÇÕES PARA OBTER DADOS DA GUIA (DEFINIDAS PRIMEIRO)
+  // =============================================
+  
+  const getNumeroGuia = (glosa) => {
+    if (glosa?.metadata?.numero_guia) return glosa.metadata.numero_guia
+    if (glosa?.numero_guia_prestador) return glosa.numero_guia_prestador
+    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
+      return guiasInfo[glosa.guia_tiss_id].numero
+    }
+    if (glosa?.guia_tiss_id) return `Guia: ${glosa.guia_tiss_id.slice(0, 8)}`
+    return 'NÃO INFORMADA'
+  }
+
+  const getNumeroGuiaOperadora = (glosa) => {
+    if (glosa?.metadata?.numero_guia_operadora) return glosa.metadata.numero_guia_operadora
+    if (glosa?.numero_guia_operadora) return glosa.numero_guia_operadora
+    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numeroOperadora) {
+      return guiasInfo[glosa.guia_tiss_id].numeroOperadora
+    }
+    return ''
+  }
+
+  const getSenhaGuia = (glosa) => {
+    if (glosa?.metadata?.senha) return glosa.metadata.senha
+    if (glosa?.senha) return glosa.senha
+    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.senha) {
+      return guiasInfo[glosa.guia_tiss_id].senha
+    }
+    return ''
+  }
+
   // Agrupar glosas por guia para exibição
   const glosasPorGuia = useMemo(() => {
     const grupos = new Map()
@@ -90,37 +122,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
 
     buscarGuias()
   }, [glosas])
-
-  // Função para obter o número da guia de uma glosa
-  const getNumeroGuia = (glosa) => {
-    if (glosa.metadata?.numero_guia) return glosa.metadata.numero_guia
-    if (glosa.numero_guia_prestador) return glosa.numero_guia_prestador
-    if (glosa.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
-      return guiasInfo[glosa.guia_tiss_id].numero
-    }
-    if (glosa.guia_tiss_id) return `Guia: ${glosa.guia_tiss_id.slice(0, 8)}`
-    return 'NÃO INFORMADA'
-  }
-
-  // Função para obter o número da guia operadora
-  const getNumeroGuiaOperadora = (glosa) => {
-    if (glosa.metadata?.numero_guia_operadora) return glosa.metadata.numero_guia_operadora
-    if (glosa.numero_guia_operadora) return glosa.numero_guia_operadora
-    if (glosa.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numeroOperadora) {
-      return guiasInfo[glosa.guia_tiss_id].numeroOperadora
-    }
-    return ''
-  }
-
-  // Função para obter a senha da guia
-  const getSenhaGuia = (glosa) => {
-    if (glosa.metadata?.senha) return glosa.metadata.senha
-    if (glosa.senha) return glosa.senha
-    if (glosa.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.senha) {
-      return guiasInfo[glosa.guia_tiss_id].senha
-    }
-    return ''
-  }
 
   const totalSelecionadas = useMemo(() => Object.values(selectedMap).filter(Boolean).length, [selectedMap])
 
@@ -443,7 +444,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                         />
                         <div>
                           <p className="font-semibold text-gray-900">Guia: {guia.numeroGuia}</p>
-                          {getNumeroGuiaOperadora(guia.itens[0]) && (
+                          {guia.itens[0] && getNumeroGuiaOperadora(guia.itens[0]) && (
                             <p className="text-xs text-gray-500">Op: {getNumeroGuiaOperadora(guia.itens[0])}</p>
                           )}
                           <p className="text-xs text-gray-500 mt-1">{guia.itens.length} itens glosados</p>
@@ -584,7 +585,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                                   disabled={!isSelected}
                                 />
                               </td>
-                            </tr>
+                            </table>
                           )
                         })}
                       </tbody>
