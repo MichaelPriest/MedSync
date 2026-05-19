@@ -48,11 +48,26 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
         
         const guiasMap = {}
         data.forEach(guia => {
+          // Parse do campo itens se for string, ou usar como array
+          let itensArray = []
+          if (guia.itens) {
+            if (typeof guia.itens === 'string') {
+              try {
+                itensArray = JSON.parse(guia.itens)
+              } catch (e) {
+                console.error('Erro ao parsear itens:', e)
+                itensArray = []
+              }
+            } else if (Array.isArray(guia.itens)) {
+              itensArray = guia.itens
+            }
+          }
+          
           guiasMap[guia.id] = {
             numero: guia.numero_guia_prestador,
             numeroOperadora: guia.numero_guia_operadora,
             senha: guia.senha,
-            itens: guia.itens || []
+            itens: itensArray
           }
         })
         setGuiasInfo(guiasMap)
@@ -100,7 +115,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   // Função para obter o item da guia correspondente ao código de glosa
   const getItemDaGuia = (glosa) => {
     const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
-    if (!guiaInfo || !guiaInfo.itens || guiaInfo.itens.length === 0) return null
+    if (!guiaInfo || !guiaInfo.itens || !Array.isArray(guiaInfo.itens) || guiaInfo.itens.length === 0) return null
     
     // Busca o item pelo código de glosa ou sequencial
     const itemEncontrado = guiaInfo.itens.find(item => 
