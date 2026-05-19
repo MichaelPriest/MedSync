@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
-import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle } from 'lucide-react'
+import { useMemo, useState, useEffect } from 'react'
+import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader } from 'lucide-react'
+import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 
 const escapeXml = (value = '') => String(value || '')
@@ -14,10 +15,10 @@ const CODIGOS_GLOSA_ANS = {
   '1001': 'Número da carteira inválido.',
   '1002': 'Número do cartão nacional de saúde inválido.',
   '1010': 'Assinatura do titular / responsável inexistente.',
-  '1414': 'Data de validade da senha expirada.',
+  '1414': 'DATA DE VALIDADE DA SENHA EXPIRADA',
   '1705': 'Valor apresentado a maior.',
-  '1814': 'Cobrança de procedimento com data de autorização posterior à do atendimento.',
-  '2513': 'Cobrança de tratamento seriado sem justificativa clínica/técnica.',
+  '1814': 'COBRANÇA DE PROCEDIMENTO COM DATA DE AUTORIZAÇÃO POSTERIOR À DO ATENDIMENTO',
+  '2513': 'COBRANÇA DE TRATAMENTO SERIADO SEM JUSTIFICATIVA CLÍNICA/TÉCNICA',
   '2902': 'Glosa mantida.',
   '3292': 'Glosa na guia - motivo não especificado',
 }
@@ -27,31 +28,70 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   const [formById, setFormById] = useState({})
   const [massJustificativa, setMassJustificativa] = useState('')
   const [expanded, setExpanded] = useState(true)
+  const [guiasInfo, setGuiasInfo] = useState({})
+  const [loadingGuias, setLoadingGuias] = useState(false)
 
-  // Agrupar glosas por guia (usando guia_tiss_id ou metadata.numero_guia)
-  const glosasPorGuia = useMemo(() => {
-    const grupos = {}
-    glosas.forEach(glosa => {
-      // Buscar número da guia de diferentes fontes
-      let numeroGuia = glosa.metadata?.numero_guia || glosa.numero_guia_prestador
-      let senha = glosa.metadata?.senha || glosa.senha
-      let guiaId = glosa.guia_tiss_id
-      
-      // Se não tem número da guia, usar o ID da guia_tiss ou criar um placeholder
-      const chave = numeroGuia || guiaId || `SEM_GUIA_${glosa.id}`
-      
-      if (!grupos[chave]) {
-        grupos[chave] = {
-          guiaId: guiaId,
-          numeroGuia: numeroGuia || 'NÃO INFORMADA',
-          senha: senha || '',
-          itens: []
-        }
+  // Buscar informações das guias para glosas que têm guia_tiss_id
+  useEffect(() => {
+    const guiasIds = [...new Set(glosas.filter(g => g.guia_tiss_id).map(g => g.guia_tiss_id))]
+    if (guiasIds.length === 0) return
+
+    const buscarGuias = async () => {
+      setLoadingGuias(true)
+      try {
+        const { data, error } = await supabase
+          .from('guias_tiss')
+          .select('id, numero_guia_prestador, senha')
+          .in('id', guiasIds)
+        
+        if (error) throw error
+        
+        const guiasMap = {}
+        data.forEach(guia => {
+          guiasMap[guia.id] = {
+            numero: guia.numero_guia_prestador,
+            senha: guia.senha
+          }
+        })
+        setGuiasInfo(guiasMap)
+      } catch (error) {
+        console.error('Erro ao buscar guias:', error)
+      } finally {
+        setLoadingGuias(false)
       }
-      grupos[chave].itens.push(glosa)
-    })
-    return Object.values(grupos)
+    }
+
+    buscarGuias()
   }, [glosas])
+
+  // Função para obter o número da guia de uma glosa
+  const getNumeroGuia = (glosa) => {
+    // 1. Tentar do metadata
+    if (glosa.metadata?.numero_guia) return glosa.metadata.numero_guia
+    
+    // 2. Tentar do campo direto
+    if (glosa.numero_guia_prestador) return glosa.numero_guia_prestador
+    
+    // 3. Tentar buscar da tabela guias_tiss via guia_tiss_id
+    if (glosa.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
+      return guiasInfo[glosa.guia_tiss_id].numero
+    }
+    
+    // 4. Se tem guia_tiss_id mas não carregou, mostrar o ID
+    if (glosa.guia_tiss_id) return `Guia: ${glosa.guia_tiss_id.slice(0, 8)}`
+    
+    return 'NÃO INFORMADA'
+  }
+
+  // Função para obter a senha da guia
+  const getSenhaGuia = (glosa) => {
+    if (glosa.metadata?.senha) return glosa.metadata.senha
+    if (glosa.senha) return glosa.senha
+    if (glosa.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.senha) {
+      return guiasInfo[glosa.guia_tiss_id].senha
+    }
+    return ''
+  }
 
   const totalSelecionadas = useMemo(() => Object.values(selectedMap).filter(Boolean).length, [selectedMap])
 
@@ -91,8 +131,8 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     .filter((g) => selectedMap[g.id])
     .map((g) => ({
       glosa: g,
-      numeroGuia: g.metadata?.numero_guia || g.numero_guia_prestador || 'SEM_GUIA',
-      senha: g.metadata?.senha || g.senha || '',
+      numeroGuia: getNumeroGuia(g),
+      senha: getSenhaGuia(g),
       sequencial: formById[g.id]?.sequencial || g.sequencial_item || '1',
       codigo_procedimento: g.codigo_procedimento || '',
       descricao_procedimento: g.descricao || '',
@@ -130,10 +170,8 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     const hora = agora.toTimeString().slice(0, 8)
     const sequencial = String(Date.now()).slice(-8)
     
-    // Calcular valor total
     const valorTotal = itensSelecionados().reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
 
-    // Gerar XML para cada guia com seus itens
     const recursoGuiasXml = itensAgrupadosPorGuia.map(guia => {
       const itensXml = guia.itens.map(item => `
           <itensGuia>
@@ -248,7 +286,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     
     await onSubmit(itensAgrupadosPorGuia, xml)
     
-    // Limpar seleção após salvar
     setSelectedMap({})
     setFormById({})
     setMassJustificativa('')
@@ -256,10 +293,18 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     notify.success(`${totalGuias} guia(s) e ${totalItens} item(ns) registrados com sucesso!`)
   }
 
-  // Formatar data para exibição
   const formatarData = (data) => {
     if (!data) return '-'
     return new Date(data).toLocaleDateString('pt-BR')
+  }
+
+  if (loadingGuias) {
+    return (
+      <div className="bg-white rounded-lg border mb-4 p-8 text-center">
+        <Loader className="w-8 h-8 animate-spin text-indigo-600 mx-auto mb-2" />
+        <p className="text-sm text-gray-500">Carregando dados das guias...</p>
+      </div>
+    )
   }
 
   return (
@@ -283,7 +328,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
 
       {expanded && (
         <div className="p-5 space-y-4">
-          {/* Barra de ações superior */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
               <button 
@@ -308,12 +352,11 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
               <strong className="text-indigo-600">{totalSelecionadas}</strong>
               <span className="text-gray-600 ml-3">Total a recursar: </span>
               <strong className="text-green-600">
-                R$ {totalRecursar.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                R$ {totalRecursar.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </strong>
             </div>
           </div>
 
-          {/* Justificativa em massa */}
           <div className="rounded-lg bg-amber-50 border border-amber-200 p-4">
             <div className="flex flex-wrap items-start gap-3">
               <div className="flex-1 min-w-[200px]">
@@ -337,14 +380,13 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
             </div>
           </div>
 
-          {/* Tabela com todos os campos */}
           <div className="overflow-x-auto border rounded-lg">
             <table className="w-full text-sm">
               <thead className="bg-gray-100">
                 <tr>
                   <th className="p-3 text-left w-12">Sel.</th>
                   <th className="p-3 text-left w-28">Nº Guia</th>
-                  <th className="p-3 text-left w-16">Cód. Glosa</th>
+                  <th className="p-3 text-left w-24">Cód. Glosa</th>
                   <th className="p-3 text-left min-w-[250px]">Descrição da Glosa</th>
                   <th className="p-3 text-left w-28">Data</th>
                   <th className="p-3 text-right w-32">Valor Informado</th>
@@ -367,7 +409,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                     const isSelected = !!selectedMap[glosa.id]
                     const valorRecursado = formById[glosa.id]?.valor_recursado ?? glosa.valor ?? 0
                     const justificativa = formById[glosa.id]?.justificativa ?? ''
-                    const numeroGuia = glosa.metadata?.numero_guia || glosa.numero_guia_prestador || '-'
+                    const numeroGuia = getNumeroGuia(glosa)
                     const valorInformado = glosa.valor_informado || glosa.valor || 0
                     const valorProcessado = glosa.valor_processado || glosa.valor || 0
                     const valorGlosa = glosa.valor || 0
@@ -385,7 +427,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                             className="w-4 h-4 rounded border-gray-300"
                           />
                         </td>
-                        <td className="p-3 font-mono text-xs text-gray-600">
+                        <td className="p-3 font-mono text-xs text-gray-600" title={numeroGuia === 'NÃO INFORMADA' ? 'Guia não informada nos dados da glosa' : ''}>
                           {numeroGuia}
                         </td>
                         <td className="p-3">
@@ -471,7 +513,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
             </table>
           </div>
 
-          {/* Botões de ação */}
           <div className="flex items-center justify-end gap-3 pt-2 border-t">
             <button 
               type="button" 
