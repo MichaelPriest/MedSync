@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react'
-import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader, Info } from 'lucide-react'
+import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 
@@ -31,65 +31,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   const [guiasInfo, setGuiasInfo] = useState({})
   const [loadingGuias, setLoadingGuias] = useState(false)
 
-  // =============================================
-  // FUNÇÕES PARA OBTER DADOS DA GUIA
-  // =============================================
-  
-  const getNumeroGuia = (glosa) => {
-    if (glosa?.metadata?.numero_guia) return glosa.metadata.numero_guia
-    if (glosa?.numero_guia_prestador) return glosa.numero_guia_prestador
-    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
-      return guiasInfo[glosa.guia_tiss_id].numero
-    }
-    if (glosa?.guia_tiss_id) return `Guia: ${glosa.guia_tiss_id.slice(0, 8)}`
-    return 'NÃO INFORMADA'
-  }
-
-  const getNumeroGuiaOperadora = (glosa) => {
-    if (glosa?.metadata?.numero_guia_operadora) return glosa.metadata.numero_guia_operadora
-    if (glosa?.numero_guia_operadora) return glosa.numero_guia_operadora
-    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numeroOperadora) {
-      return guiasInfo[glosa.guia_tiss_id].numeroOperadora
-    }
-    return ''
-  }
-
-  const getSenhaGuia = (glosa) => {
-    if (glosa?.metadata?.senha) return glosa.metadata.senha
-    if (glosa?.senha) return glosa.senha
-    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.senha) {
-      return guiasInfo[glosa.guia_tiss_id].senha
-    }
-    return ''
-  }
-
-  // Agrupar glosas por guia para exibição
-  const glosasPorGuia = useMemo(() => {
-    const grupos = new Map()
-    
-    glosas.forEach(glosa => {
-      const numeroGuia = getNumeroGuia(glosa)
-      if (!grupos.has(numeroGuia)) {
-        grupos.set(numeroGuia, {
-          numeroGuia,
-          senha: getSenhaGuia(glosa),
-          itens: [],
-          totalInformado: 0,
-          totalProcessado: 0,
-          totalGlosa: 0
-        })
-      }
-      const grupo = grupos.get(numeroGuia)
-      grupo.itens.push(glosa)
-      grupo.totalInformado += (glosa.valor_informado || glosa.valor || 0)
-      grupo.totalProcessado += (glosa.valor_processado || glosa.valor || 0)
-      grupo.totalGlosa += (glosa.valor || 0)
-    })
-    
-    return Array.from(grupos.values())
-  }, [glosas, guiasInfo])
-
-  // Buscar informações das guias para glosas que têm guia_tiss_id
+  // Buscar informações completas das guias (incluindo itens)
   useEffect(() => {
     const guiasIds = [...new Set(glosas.filter(g => g.guia_tiss_id).map(g => g.guia_tiss_id))]
     if (guiasIds.length === 0) return
@@ -99,7 +41,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       try {
         const { data, error } = await supabase
           .from('guias_tiss')
-          .select('id, numero_guia_prestador, numero_guia_operadora, senha')
+          .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens')
           .in('id', guiasIds)
         
         if (error) throw error
@@ -109,7 +51,8 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
           guiasMap[guia.id] = {
             numero: guia.numero_guia_prestador,
             numeroOperadora: guia.numero_guia_operadora,
-            senha: guia.senha
+            senha: guia.senha,
+            itens: guia.itens || []
           }
         })
         setGuiasInfo(guiasMap)
@@ -122,6 +65,95 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
 
     buscarGuias()
   }, [glosas])
+
+  // Função para obter o número da guia
+  const getNumeroGuia = (glosa) => {
+    if (glosa?.metadata?.numero_guia) return glosa.metadata.numero_guia
+    if (glosa?.numero_guia_prestador) return glosa.numero_guia_prestador
+    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
+      return guiasInfo[glosa.guia_tiss_id].numero
+    }
+    if (glosa?.guia_tiss_id) return `Guia: ${glosa.guia_tiss_id.slice(0, 8)}`
+    return 'NÃO INFORMADA'
+  }
+
+  // Função para obter o número da guia operadora
+  const getNumeroGuiaOperadora = (glosa) => {
+    if (glosa?.metadata?.numero_guia_operadora) return glosa.metadata.numero_guia_operadora
+    if (glosa?.numero_guia_operadora) return glosa.numero_guia_operadora
+    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numeroOperadora) {
+      return guiasInfo[glosa.guia_tiss_id].numeroOperadora
+    }
+    return ''
+  }
+
+  // Função para obter a senha da guia
+  const getSenhaGuia = (glosa) => {
+    if (glosa?.metadata?.senha) return glosa.metadata.senha
+    if (glosa?.senha) return glosa.senha
+    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.senha) {
+      return guiasInfo[glosa.guia_tiss_id].senha
+    }
+    return ''
+  }
+
+  // Função para obter o item da guia correspondente ao código de glosa
+  const getItemDaGuia = (glosa) => {
+    const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
+    if (!guiaInfo || !guiaInfo.itens || guiaInfo.itens.length === 0) return null
+    
+    // Busca o item pelo código de glosa ou sequencial
+    const itemEncontrado = guiaInfo.itens.find(item => 
+      item.codigo_glosa === glosa.codigo_glosa || 
+      item.sequencial_item === glosa.sequencial_item ||
+      item.codigo_glosa === glosa.metadata?.codigo_ans
+    )
+    
+    return itemEncontrado || guiaInfo.itens[0] // fallback para o primeiro item
+  }
+
+  // Agrupar glosas por guia para exibição
+  const glosasPorGuia = useMemo(() => {
+    const grupos = new Map()
+    
+    glosas.forEach(glosa => {
+      const numeroGuia = getNumeroGuia(glosa)
+      if (!grupos.has(numeroGuia)) {
+        grupos.set(numeroGuia, {
+          numeroGuia,
+          senha: getSenhaGuia(glosa),
+          guiaId: glosa.guia_tiss_id,
+          itens: [],
+          totalInformado: 0,
+          totalProcessado: 0,
+          totalGlosa: 0
+        })
+      }
+      const grupo = grupos.get(numeroGuia)
+      
+      // Buscar item da guia para obter código e descrição do procedimento
+      const itemGuia = getItemDaGuia(glosa)
+      
+      // Enriquecer a glosa com dados do item
+      const glosaEnriquecida = {
+        ...glosa,
+        codigo_procedimento: itemGuia?.codigo_procedimento || glosa.codigo_procedimento || '',
+        descricao_procedimento: itemGuia?.descricao_procedimento || glosa.descricao || '',
+        data_realizacao_item: itemGuia?.data_realizacao || glosa.data_identificacao,
+        codigo_tabela: itemGuia?.codigo_tabela || '00',
+        grau_participacao: itemGuia?.grau_participacao || '00',
+        quantidade: itemGuia?.quantidade || 1,
+        sequencial_item: itemGuia?.sequencial_item || glosa.sequencial_item || '1'
+      }
+      
+      grupo.itens.push(glosaEnriquecida)
+      grupo.totalInformado += (glosaEnriquecida.valor_informado || glosaEnriquecida.valor || 0)
+      grupo.totalProcessado += (glosaEnriquecida.valor_processado || glosaEnriquecida.valor || 0)
+      grupo.totalGlosa += (glosaEnriquecida.valor || 0)
+    })
+    
+    return Array.from(grupos.values())
+  }, [glosas, guiasInfo])
 
   const totalSelecionadas = useMemo(() => Object.values(selectedMap).filter(Boolean).length, [selectedMap])
 
@@ -168,24 +200,34 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     notify.success('Justificativa aplicada aos itens selecionados')
   }
 
-  const itensSelecionados = () => glosas
-    .filter((g) => selectedMap[g.id])
-    .map((g) => ({
-      glosa: g,
-      numeroGuia: getNumeroGuia(g),
-      senha: getSenhaGuia(g),
-      sequencial: formById[g.id]?.sequencial || g.sequencial_item || '1',
-      codigo_procedimento: g.codigo_procedimento || '',
-      descricao_procedimento: g.descricao || '',
-      data_realizacao: formById[g.id]?.data_realizacao || g.data_identificacao || new Date().toISOString().split('T')[0],
-      valor_informado: g.valor_informado || g.valor || 0,
-      valor_processado: g.valor_processado || g.valor || 0,
-      valor_glosa: g.valor || 0,
-      codigo_glosa: g.codigo_glosa || '',
-      descricao_glosa: CODIGOS_GLOSA_ANS[g.codigo_glosa] || g.descricao || '',
-      valor_recursado: Number(formById[g.id]?.valor_recursado ?? g.valor ?? 0),
-      justificativa: (formById[g.id]?.justificativa || '').trim()
-    }))
+  const itensSelecionados = () => {
+    const selecionados = []
+    for (const guia of glosasPorGuia) {
+      for (const glosa of guia.itens) {
+        if (selectedMap[glosa.id]) {
+          selecionados.push({
+            glosa: glosa,
+            numeroGuia: guia.numeroGuia,
+            senha: guia.senha,
+            sequencial: glosa.sequencial_item || '1',
+            codigo_procedimento: glosa.codigo_procedimento || '',
+            descricao_procedimento: glosa.descricao_procedimento || glosa.descricao || '',
+            data_realizacao: glosa.data_realizacao_item || glosa.data_identificacao || new Date().toISOString().split('T')[0],
+            valor_informado: glosa.valor_informado || glosa.valor || 0,
+            valor_processado: glosa.valor_processado || glosa.valor || 0,
+            valor_glosa: glosa.valor || 0,
+            codigo_glosa: glosa.codigo_glosa || '',
+            descricao_glosa: CODIGOS_GLOSA_ANS[glosa.codigo_glosa] || glosa.descricao || '',
+            valor_recursado: Number(formById[glosa.id]?.valor_recursado ?? glosa.valor ?? 0),
+            justificativa: (formById[glosa.id]?.justificativa || '').trim(),
+            codigo_tabela: glosa.codigo_tabela || '00',
+            grau_participacao: glosa.grau_participacao || '00'
+          })
+        }
+      }
+    }
+    return selecionados
+  }
 
   // Agrupar itens selecionados por guia
   const itensAgrupadosPorGuia = useMemo(() => {
@@ -203,7 +245,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       grupos[chave].itens.push(item)
     })
     return Object.values(grupos)
-  }, [glosas, selectedMap, formById])
+  }, [glosasPorGuia, selectedMap, formById])
 
   const buildXmlLote = () => {
     const agora = new Date()
@@ -219,11 +261,11 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
             <sequencialItem>${escapeXml(item.sequencial)}</sequencialItem>
             <dataInicio>${item.data_realizacao}</dataInicio>
             <procRecurso>
-              <codigoTabela>00</codigoTabela>
+              <codigoTabela>${escapeXml(item.codigo_tabela || '00')}</codigoTabela>
               <codigoProcedimento>${escapeXml(item.codigo_procedimento || '00000000')}</codigoProcedimento>
               <descricaoProcedimento>${escapeXml(item.descricao_procedimento || item.descricao_glosa)}</descricaoProcedimento>
             </procRecurso>
-            <grauParticipacao>00</grauParticipacao>
+            <grauParticipacao>${escapeXml(item.grau_participacao || '00')}</grauParticipacao>
             <codGlosaItem>${escapeXml(item.codigo_glosa)}</codGlosaItem>
             <valorRecursado>${item.valor_recursado.toFixed(2)}</valorRecursado>
             <justificativaItem>${escapeXml(item.justificativa)}</justificativaItem>
@@ -398,7 +440,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
             </div>
           </div>
 
-          {/* Justificativa em massa */}
           <div className="rounded-lg bg-amber-50 border border-amber-200 p-4">
             <div className="flex flex-wrap items-start gap-3">
               <div className="flex-1 min-w-[200px]">
@@ -422,7 +463,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
             </div>
           </div>
 
-          {/* Lista de Guias com seus itens */}
           <div className="space-y-4">
             {glosasPorGuia.map((guia, guiaIndex) => {
               const guiaSelecionada = guia.itens.some(item => selectedMap[item.id])
@@ -432,7 +472,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
               
               return (
                 <div key={guiaIndex} className="border rounded-lg overflow-hidden shadow-sm">
-                  {/* Header da Guia */}
                   <div className={`p-4 ${guiaSelecionada ? 'bg-green-50' : 'bg-gray-50'} border-b`}>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
@@ -455,7 +494,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                       </div>
                     </div>
                     
-                    {/* Cards de resumo da guia */}
                     <div className="grid grid-cols-4 gap-3 mt-4 pt-3 border-t border-gray-200">
                       <div className="text-center">
                         <p className="text-xs text-gray-500">Total de Itens</p>
@@ -476,7 +514,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                     </div>
                   </div>
 
-                  {/* Tabela de Itens da Guia */}
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead className="bg-gray-100">
@@ -517,20 +554,20 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                                 />
                               </td>
                               <td className="p-3 text-center font-mono text-xs text-gray-600">
-                                {formById[glosa.id]?.sequencial || glosa.sequencial_item || (itemIndex + 1)}
+                                {glosa.sequencial_item || (itemIndex + 1)}
                               </td>
                               <td className="p-3 font-mono text-xs">
                                 {glosa.codigo_procedimento || '-'}
                               </td>
                               <td className="p-3">
-                                <div className="text-gray-700">{glosa.descricao || '-'}</div>
+                                <div className="text-gray-700">{glosa.descricao_procedimento || glosa.descricao || '-'}</div>
                                 <div className="text-xs text-gray-400 mt-1">
-                                  Tabela: {formById[glosa.id]?.codigo_tabela || glosa.codigo_tabela || '00'} | 
-                                  Grau: {formById[glosa.id]?.grau_participacao || glosa.grau_participacao || '00'}
+                                  Tabela: {glosa.codigo_tabela || '00'} | 
+                                  Grau: {glosa.grau_participacao || '00'}
                                 </div>
                               </td>
                               <td className="p-3 text-gray-500 text-xs">
-                                {formatarData(formById[glosa.id]?.data_realizacao || glosa.data_identificacao)}
+                                {formatarData(glosa.data_realizacao_item || glosa.data_identificacao)}
                               </td>
                               <td className="p-3 text-right text-blue-600 font-medium">
                                 R$ {valorInformado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -622,7 +659,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
             </div>
           )}
 
-          {/* Botões de ação */}
           <div className="flex items-center justify-end gap-3 pt-2 border-t">
             <button 
               type="button" 
