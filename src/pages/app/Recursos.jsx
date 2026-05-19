@@ -9,7 +9,7 @@ import {
   Clock, Package, Receipt, Plus, RefreshCw, Trash2, Link as LinkIcon,
   Smartphone, Shield, Target, TrendingUp, HelpCircle, List, Database,
   CheckSquare, Square, Unlock, Lock, Copy, FileCheck, FileWarning,
-  Search, Info, AlertTriangle, Edit3, ClipboardList
+  Search, Info, AlertTriangle, Edit3, ClipboardList, ChevronUp, Menu
 } from 'lucide-react'
 import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
 
@@ -42,10 +42,12 @@ const CODIGOS_GLOSA_ANS = {
   '1023': 'Nome do titular inválido.',
   '1024': 'Plano não existente.',
   '1025': 'Beneficiário não possui cobertura para assistência odontológica.',
-  '1414': 'Data de validade da senha expirada.',
+  '1414': 'DATA DE VALIDADE DA SENHA EXPIRADA',
   '1705': 'Valor apresentado a maior.',
-  '1814': 'Cobrança de procedimento com data de autorização posterior à do atendimento.',
+  '1814': 'COBRANÇA DE PROCEDIMENTO COM DATA DE AUTORIZAÇÃO POSTERIOR À DO ATENDIMENTO',
+  '2513': 'COBRANÇA DE TRATAMENTO SERIADO SEM JUSTIFICATIVA CLÍNICA/TÉCNICA',
   '2902': 'Glosa mantida.',
+  '3292': 'Glosa na guia - motivo não especificado',
 }
 
 // =============================================
@@ -137,9 +139,9 @@ const DetalhesGuiaAssociada = ({ glosa, onGuiaUtilizada }) => {
 }
 
 // =============================================
-// COMPONENTE: Formulário Manual de Recurso
+// COMPONENTE: Formulário Manual de Recurso (com auto-preenchimento)
 // =============================================
-const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao }) => {
+const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaPreencher }) => {
   const [formData, setFormData] = useState({
     // Dados do Demonstrativo
     protocolo: '',
@@ -172,6 +174,70 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao }) => {
 
   const [descricaoGlosaEncontrada, setDescricaoGlosaEncontrada] = useState('')
   const [buscandoDescricao, setBuscandoDescricao] = useState(false)
+  const [carregandoGuia, setCarregandoGuia] = useState(false)
+
+  // Preencher automaticamente quando uma glosa for selecionada
+  useEffect(() => {
+    if (glosaParaPreencher) {
+      preencherComGlosa(glosaParaPreencher)
+    }
+  }, [glosaParaPreencher])
+
+  const preencherComGlosa = async (glosa) => {
+    setCarregandoGuia(true)
+    
+    // Dados básicos da glosa
+    setFormData(prev => ({
+      ...prev,
+      codigoGlosa: glosa.codigo_glosa || '',
+      valorGlosa: glosa.valor?.toString() || '',
+      valorRecursado: glosa.valor?.toString() || '',
+      descricaoProcedimento: glosa.descricao || '',
+      justificativa: glosa.motivo || '',
+      dataRealizacao: glosa.data_identificacao || new Date().toISOString().split('T')[0]
+    }))
+
+    // Buscar descrição da glosa
+    if (glosa.codigo_glosa) {
+      await buscarDescricaoGlosa(glosa.codigo_glosa)
+    }
+
+    // Buscar dados da guia associada
+    if (glosa.guia_tiss_id) {
+      try {
+        const { data: guia } = await supabase
+          .from('guias_tiss')
+          .select('*')
+          .eq('id', glosa.guia_tiss_id)
+          .single()
+        
+        if (guia) {
+          setFormData(prev => ({
+            ...prev,
+            numeroGuia: guia.numero_guia_prestador || '',
+            numeroGuiaOperadora: guia.numero_guia_operadora || '',
+            senha: guia.senha || '',
+            codigoProcedimento: guia.codigo_procedimento || '',
+            descricaoProcedimento: guia.descricao || prev.descricaoProcedimento,
+            dataRealizacao: guia.data_inicio_fat || prev.dataRealizacao,
+            codigoTabela: guia.codigo_tabela || '00'
+          }))
+        }
+      } catch (error) {
+        console.error('Erro ao buscar guia:', error)
+      }
+    } else if (glosa.metadata) {
+      // Tentar pegar dados do metadata
+      setFormData(prev => ({
+        ...prev,
+        numeroGuia: glosa.metadata?.numero_guia || prev.numeroGuia,
+        senha: glosa.metadata?.senha || prev.senha,
+        numeroGuiaOperadora: glosa.metadata?.numero_guia_operadora || prev.numeroGuiaOperadora
+      }))
+    }
+    
+    setCarregandoGuia(false)
+  }
 
   const buscarDescricaoGlosa = async (codigo) => {
     if (!codigo || codigo.length < 2) {
@@ -208,7 +274,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao }) => {
   const handleSubmit = (e) => {
     e.preventDefault()
     
-    const valorRecursado = parseFloat(formData.valorRecursado.replace(',', '.'))
+    const valorRecursado = parseFloat(formData.valorRecursado?.replace(',', '.') || 0)
     if (isNaN(valorRecursado) || valorRecursado <= 0) {
       notify.error('Informe um valor válido para o recurso')
       return
@@ -234,6 +300,15 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao }) => {
       valorRecursado,
       descricaoGlosa: descricaoGlosaEncontrada
     })
+  }
+
+  if (carregandoGuia) {
+    return (
+      <div className="p-8 text-center">
+        <Loader className="w-8 h-8 animate-spin text-purple-600 mx-auto mb-2" />
+        <p className="text-sm text-gray-500">Carregando dados da glosa...</p>
+      </div>
+    )
   }
 
   return (
@@ -783,6 +858,82 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
 }
 
 // =============================================
+// COMPONENTE: Sidebar de Glosas Disponíveis (com Accordion)
+// =============================================
+const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm }) => {
+  const [expanded, setExpanded] = useState(true)
+  const [searchTerm, setSearchTerm] = useState('')
+
+  const glosasFiltradas = glosas.filter(glosa => 
+    glosa.descricao?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    glosa.codigo_glosa?.includes(searchTerm)
+  )
+
+  return (
+    <div className="bg-white rounded-lg border overflow-hidden sticky top-20">
+      {/* Header com Accordion */}
+      <button 
+        onClick={() => setExpanded(!expanded)}
+        className="w-full px-4 py-3 bg-gradient-to-r from-purple-50 to-indigo-50 border-b flex items-center justify-between hover:bg-purple-100 transition"
+      >
+        <div className="flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-purple-600" />
+          <h3 className="font-medium text-sm">Glosas Disponíveis</h3>
+          <span className="px-1.5 py-0.5 bg-purple-200 text-purple-800 text-xs rounded-full">{glosas.length}</span>
+        </div>
+        {expanded ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
+      </button>
+
+      {expanded && (
+        <div className="p-3">
+          {/* Campo de busca */}
+          <div className="relative mb-3">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Buscar glosa..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-8 pr-3 py-1.5 text-xs border rounded-lg focus:ring-1 focus:ring-purple-500"
+            />
+          </div>
+          
+          <p className="text-xs text-gray-500 mb-3">Apenas glosas sem recurso vinculado aparecem aqui</p>
+          
+          <div className="space-y-2 max-h-[calc(100vh-400px)] overflow-y-auto">
+            {glosasFiltradas.length === 0 ? (
+              <div className="text-center py-6">
+                <p className="text-xs text-gray-500">Nenhuma glosa disponível</p>
+              </div>
+            ) : (
+              glosasFiltradas.map((glosa) => (
+                <div key={glosa.id} className="p-2 bg-gray-50 rounded-lg border hover:border-purple-300 transition">
+                  <p className="font-medium text-xs line-clamp-2">{glosa.descricao}</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-xs text-gray-500">Cód: {glosa.codigo_glosa}</span>
+                    <span className="text-xs font-bold text-red-600">R$ {glosa.valor?.toLocaleString('pt-BR')}</span>
+                  </div>
+                  <DetalhesGuiaAssociada glosa={glosa} />
+                  <button 
+                    onClick={() => {
+                      onSelecionarGlosa(glosa)
+                      setShowManualForm(true)
+                    }} 
+                    className="mt-2 w-full px-2 py-1 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 text-xs font-medium"
+                  >
+                    Selecionar para recurso
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE PRINCIPAL
 // =============================================
 export default function Recursos() {
@@ -795,6 +946,7 @@ export default function Recursos() {
   const [recursosExistentes, setRecursosExistentes] = useState([])
   const [guiasUtilizadas, setGuiasUtilizadas] = useState([])
   const [showManualForm, setShowManualForm] = useState(false)
+  const [glosaSelecionada, setGlosaSelecionada] = useState(null)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [recursoParaExcluir, setRecursoParaExcluir] = useState(null)
 
@@ -844,34 +996,40 @@ export default function Recursos() {
       
       let glosaId = null
       
-      // Buscar glosa existente pelo código
-      const glosaExistente = glosas.find(g => g.codigo_glosa === formData.codigoGlosa)
-      
-      if (glosaExistente) {
-        glosaId = glosaExistente.id
+      // Se veio de uma glosa selecionada, usa o ID dela
+      if (glosaSelecionada) {
+        glosaId = glosaSelecionada.id
         await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', glosaId)
       } else {
-        // Criar nova glosa
-        const { data: novaGlosa, error: glosaError } = await supabase
-          .from('glosas')
-          .insert({
-            tenant_id: conciliacao.tenant_id,
-            conciliacao_id: id,
-            unidade_id: conciliacao.unidade_id,
-            convenio_id: conciliacao.convenio_id,
-            codigo_glosa: formData.codigoGlosa,
-            descricao: formData.descricaoGlosa || formData.descricaoProcedimento || `Glosa código ${formData.codigoGlosa}`,
-            motivo: formData.justificativa?.substring(0, 500),
-            valor: valor,
-            status: 'em_recurso',
-            data_identificacao: formData.dataRealizacao,
-            possui_recurso: true
-          })
-          .select()
-          .single()
+        // Buscar glosa existente pelo código
+        const glosaExistente = glosas.find(g => g.codigo_glosa === formData.codigoGlosa)
         
-        if (glosaError) throw glosaError
-        glosaId = novaGlosa.id
+        if (glosaExistente) {
+          glosaId = glosaExistente.id
+          await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', glosaId)
+        } else {
+          // Criar nova glosa
+          const { data: novaGlosa, error: glosaError } = await supabase
+            .from('glosas')
+            .insert({
+              tenant_id: conciliacao.tenant_id,
+              conciliacao_id: id,
+              unidade_id: conciliacao.unidade_id,
+              convenio_id: conciliacao.convenio_id,
+              codigo_glosa: formData.codigoGlosa,
+              descricao: formData.descricaoGlosa || formData.descricaoProcedimento || `Glosa código ${formData.codigoGlosa}`,
+              motivo: formData.justificativa?.substring(0, 500),
+              valor: valor,
+              status: 'em_recurso',
+              data_identificacao: formData.dataRealizacao,
+              possui_recurso: true
+            })
+            .select()
+            .single()
+          
+          if (glosaError) throw glosaError
+          glosaId = novaGlosa.id
+        }
       }
       
       // Criar recurso
@@ -916,6 +1074,7 @@ export default function Recursos() {
       
       notify.success('Recurso registrado com sucesso!')
       setShowManualForm(false)
+      setGlosaSelecionada(null)
       carregarDados()
     } catch (error) {
       console.error('Erro:', error)
@@ -1079,7 +1238,10 @@ export default function Recursos() {
 
             {!showManualForm && (
               <button 
-                onClick={() => setShowManualForm(true)} 
+                onClick={() => {
+                  setGlosaSelecionada(null)
+                  setShowManualForm(true)
+                }} 
                 className="w-full mb-4 px-4 py-2 border-2 border-dashed border-purple-300 rounded-lg text-purple-600 hover:bg-purple-50 text-sm flex items-center justify-center gap-2"
               >
                 <Plus className="w-4 h-4" /> Adicionar Recurso Manual
@@ -1090,9 +1252,15 @@ export default function Recursos() {
               <div className="bg-white rounded-lg border mb-4">
                 <div className="bg-gradient-to-r from-purple-600 to-indigo-700 px-4 py-2.5 rounded-t-lg flex justify-between items-center">
                   <h3 className="font-medium text-white flex items-center gap-2">
-                    <FileText className="w-4 h-4" /> Novo Recurso Manual
+                    <FileText className="w-4 h-4" /> {glosaSelecionada ? 'Recurso a partir da Glosa Selecionada' : 'Novo Recurso Manual'}
                   </h3>
-                  <button onClick={() => setShowManualForm(false)} className="p-1 text-white hover:bg-white/20 rounded">
+                  <button 
+                    onClick={() => {
+                      setShowManualForm(false)
+                      setGlosaSelecionada(null)
+                    }} 
+                    className="p-1 text-white hover:bg-white/20 rounded"
+                  >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -1100,8 +1268,12 @@ export default function Recursos() {
                   <RecursoManualForm 
                     onSubmit={handleSubmitManual}
                     saving={saving}
-                    onCancel={() => setShowManualForm(false)}
+                    onCancel={() => {
+                      setShowManualForm(false)
+                      setGlosaSelecionada(null)
+                    }}
                     conciliacao={conciliacao}
+                    glosaParaPreencher={glosaSelecionada}
                   />
                 </div>
               </div>
@@ -1184,42 +1356,14 @@ export default function Recursos() {
           </div>
         </div>
 
-        <div className="lg:col-span-1 bg-gray-50">
-          <div className="p-4">
-            <div className="bg-white rounded-lg border p-4 sticky top-20">
-              <h3 className="font-medium text-sm mb-3 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-purple-600" />
-                Glosas Disponíveis ({glosasDisponiveis.length})
-              </h3>
-              <p className="text-xs text-gray-500 mb-3">Apenas glosas sem recurso vinculado aparecem aqui</p>
-              <div className="space-y-3 max-h-[calc(100vh-300px)] overflow-y-auto">
-                {glosasDisponiveis.length === 0 ? (
-                  <div className="text-center py-8">
-                    <p className="text-sm text-gray-500">Nenhuma glosa disponível para recurso</p>
-                    <p className="text-xs text-gray-400 mt-1">Todas as glosas já possuem recurso</p>
-                  </div>
-                ) : (
-                  glosasDisponiveis.map((glosa) => (
-                    <div key={glosa.id} className="p-3 bg-gray-50 rounded-lg border">
-                      <p className="font-medium text-sm">{glosa.descricao}</p>
-                      <p className="text-xs text-gray-500">Cód: {glosa.codigo_glosa}</p>
-                      {glosa.motivo && <p className="text-xs text-gray-600 mt-1 line-clamp-2">{glosa.motivo}</p>}
-                      <p className="text-sm font-bold text-red-600 mt-2">R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
-                      <DetalhesGuiaAssociada glosa={glosa} />
-                      <button 
-                        onClick={() => { setShowManualForm(true) }} 
-                        className="mt-2 w-full px-3 py-1.5 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 text-xs font-medium"
-                      >
-                        Selecionar para recurso manual
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-            <div className="mt-4 flex justify-end">
-              <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">Voltar para Conciliações</Link>
-            </div>
+        <div className="lg:col-span-1 bg-gray-50 p-4">
+          <GlosasDisponiveisSidebar 
+            glosas={glosasDisponiveis}
+            onSelecionarGlosa={setGlosaSelecionada}
+            setShowManualForm={setShowManualForm}
+          />
+          <div className="mt-4 flex justify-end">
+            <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">Voltar para Conciliações</Link>
           </div>
         </div>
       </div>
