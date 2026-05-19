@@ -1228,7 +1228,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                                 </td>
                                 <td className="p-3 text-right text-blue-600 font-medium">
                                   R$ {item.valor_informado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                </tr>
+                                </td>
                                 <td className="p-3 text-right text-cyan-600 font-medium">
                                   R$ {item.valor_processado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                                 </td>
