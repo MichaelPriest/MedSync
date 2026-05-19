@@ -178,6 +178,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
   const [descricaoGlosaEncontrada, setDescricaoGlosaEncontrada] = useState('')
   const [buscandoDescricao, setBuscandoDescricao] = useState(false)
   const [carregandoDados, setCarregandoDados] = useState(false)
+  const [dadosItemSelecionado, setDadosItemSelecionado] = useState(null)  // <-- ADICIONAR ESTA LINHA
 
   // Buscar dados da guia_tiss quando uma glosa é selecionada
   useEffect(() => {
@@ -185,6 +186,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
       if (!glosaParaPreencher) return
       
       setCarregandoDados(true)
+      setDadosItemSelecionado(null)  // Resetar item selecionado
       
       try {
         const glosa = glosaParaPreencher
@@ -258,7 +260,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
             setFormData(prev => ({
               ...prev,
               // Dados do Demonstrativo
-              protocolo: guia.numero_demonstrativo || '',  // Número do Protocolo = numero_demonstrativo
+              protocolo: guia.numero_demonstrativo || '',
               registroANS: guia.registro_ans || '',
               nomeOperadora: guia.nome_operadora || '',
               codigoPrestador: guia.codigo_prestador || '',
@@ -650,7 +652,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
 
       {/* Justificativa */}
       <div className="border rounded-lg p-4 bg-yellow-50">
-        <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-yellow-700">
+        <h4 className="font-medium text-sm mb-3 flex-items-center gap-2 text-yellow-700">
           <Edit3 className="w-4 h-4" /> Justificativa do Recurso
         </h4>
         <textarea
