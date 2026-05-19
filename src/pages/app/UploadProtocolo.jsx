@@ -4,7 +4,10 @@ import { supabase } from '../../lib/supabase/client'
 import { 
   Save, Hash, ArrowLeft, Upload, FileText, CheckCircle, 
   X, Calendar, Building2, CreditCard, FileCode,
-  Loader, Eye, Scan, Image, File
+  Loader, Eye, Scan, Image, File, Check, ChevronRight,
+  AlertCircle, ClipboardList, DollarSign, Phone, Mail,
+  MapPin, Briefcase, Users, Star, Award, Zap, Sparkles,
+  Fingerprint, Key, Lock, Unlock, Shield, TrendingUp
 } from 'lucide-react'
 
 export default function UploadProtocolo() {
@@ -27,6 +30,30 @@ export default function UploadProtocolo() {
   const [showPreview, setShowPreview] = useState(false)
   const [ocrResult, setOcrResult] = useState(null)
   const [editando, setEditando] = useState(false)
+  const [camposPersonalizados, setCamposPersonalizados] = useState({})
+
+  // Interface para seleção de campos extraídos
+  const [modoSelecao, setModoSelecao] = useState(false)
+  const [extractedData, setExtractedData] = useState({
+    protocolos: [],
+    lotes: [],
+    datas: [],
+    valores: [],
+    valoresGlosa: [],
+    codigosGlosa: [],
+    registrosANS: [],
+    operadoras: []
+  })
+  const [selectedFields, setSelectedFields] = useState({
+    protocolo: '',
+    lote: '',
+    data: '',
+    valor: '',
+    valorGlosa: '',
+    codigoGlosa: '',
+    registroANS: '',
+    operadora: ''
+  })
 
   const gerarProtocoloAutomatico = () => {
     const data = new Date()
@@ -66,258 +93,187 @@ export default function UploadProtocolo() {
     }
   }
 
-  // Extrair dados de protocolo do texto OCR - OTIMIZADO PARA TABELAS
-  const extrairDadosProtocolo = (texto) => {
+  // Extrair todos os dados possíveis do texto OCR
+  const extrairTodosDados = (texto) => {
     const dados = {
-      protocolo: '',
-      data: '',
-      lote: '',
-      valor: '',
-      valorGlosa: '',
-      codigoGlosa: '',
-      registroANS: '',
-      operadora: '',
-      possiveisProtocolos: []
+      protocolos: [],
+      lotes: [],
+      datas: [],
+      valores: [],
+      valoresGlosa: [],
+      codigosGlosa: [],
+      registrosANS: [],
+      operadoras: []
     }
     
-    console.log('📄 Analisando texto para extrair protocolo (tamanho:', texto.length, 'caracteres)')
+    console.log('📄 Analisando texto para extrair dados...')
     
-    // Mostrar amostra do texto para debug
-    console.log('📝 Amostra do texto:', texto.substring(0, 500))
-    
-    // ===== ESTRATÉGIA 1: Procurar por cabeçalhos e seus valores =====
-    
-    // Dividir em linhas para análise
+    // Dividir em linhas
     const linhas = texto.split('\n').map(l => l.trim()).filter(l => l.length > 0)
     
-    // Procurar por linha que contém "Nº do Protocolo" ou similar
-    for (let i = 0; i < linhas.length; i++) {
-      const linha = linhas[i].toLowerCase()
-      
-      // Verificar se a linha contém indicador de protocolo
-      if (linha.includes('protocolo') || linha.includes('nº') || linha.includes('n°') || linha.includes('numero')) {
-        console.log('🔍 Linha com protocolo:', linhas[i])
-        
-        // Procurar números nesta linha
-        const numeros = linhas[i].match(/\d{8,15}/g)
-        if (numeros) {
-          // O protocolo geralmente é o número mais longo
-          numeros.sort((a, b) => b.length - a.length)
-          dados.protocolo = numeros[0]
-          console.log('✅ Protocolo encontrado na linha:', dados.protocolo)
-          break
-        }
-        
-        // Se não encontrou na mesma linha, verificar próxima linha
-        if (i + 1 < linhas.length) {
-          const proximaLinha = linhas[i + 1]
-          const numerosProxima = proximaLinha.match(/\d{8,15}/g)
-          if (numerosProxima) {
-            numerosProxima.sort((a, b) => b.length - a.length)
-            dados.protocolo = numerosProxima[0]
-            console.log('✅ Protocolo encontrado na próxima linha:', dados.protocolo)
-            break
-          }
+    // ===== 1. EXTRAIR PROTOCOLOS =====
+    const protocoloCandidates = new Set()
+    
+    // Padrões para protocolos
+    const protocolPatterns = [
+      /(\d{8,15})/g,  // Números de 8 a 15 dígitos
+      /PROTOCOLO[:\s]*(\d{8,15})/i,
+      /N[º°][:\s]*(\d{8,15})/i,
+      /PROT[:\s]*(\d{8,15})/i,
+      /PROCESSO[:\s]*(\d{8,15})/i
+    ]
+    
+    for (const pattern of protocolPatterns) {
+      const matches = texto.matchAll(pattern)
+      for (const match of matches) {
+        const num = match[1] || match[0]
+        if (num && num.length >= 8 && num.length <= 15) {
+          protocoloCandidates.add(num)
         }
       }
     }
     
-    // ===== ESTRATÉGIA 2: Procurar pelo padrão específico do Demonstrativo =====
-    if (!dados.protocolo) {
-      // No Demonstrativo, o protocolo geralmente aparece como um número de 10-12 dígitos
-      // antes de um valor monetário ou no final de uma linha com "Vlr"
-      const padraoDemonstrativo = [
-        /(\d{10,12})\s+[\d.,]+\s*$/m,  // Número longo seguido de valor no fim da linha
-        /(\d{10,12})\s*\n\s*Vlr/m,     // Número longo antes de "Vlr" na próxima linha
-        /(\d{10,12})\s+-\s+[\d.,]+/m,  // Número longo, traço, valor
-        /Protocolo\s*\n\s*(\d{10,12})/i, // "Protocolo" na linha, número na próxima
-        /(\d{10,12})\s+\d{1,2}\/\d{1,2}\/\d{4}/  // Número longo antes de data
-      ]
-      
-      for (const pattern of padraoDemonstrativo) {
-        const match = texto.match(pattern)
-        if (match) {
-          dados.protocolo = match[1]
-          console.log('✅ Protocolo encontrado (padrão demonstrativo):', dados.protocolo)
-          break
-        }
-      }
-    }
+    dados.protocolos = Array.from(protocoloCandidates)
     
-    // ===== ESTRATÉGIA 3: Análise de colunas =====
-    if (!dados.protocolo) {
-      // Tentar identificar estrutura de colunas
-      // Procurar por números que aparecem alinhados verticalmente
-      
-      // Extrair todos os números de 10-12 dígitos com seu contexto
-      const matches = [...texto.matchAll(/(\d{10,12})/g)]
-      
-      if (matches.length > 0) {
-        console.log(`🔢 Encontrados ${matches.length} números longos:`, matches.map(m => m[1]))
-        
-        // Filtrar números que parecem ser protocolo (não são datas, não são valores)
-        const candidatos = matches.filter(m => {
-          const num = m[1]
-          const contexto = texto.substring(Math.max(0, m.index - 30), m.index + 30)
-          
-          // Verificar se está próximo de palavras-chave de protocolo
-          const temPalavraChave = /protocolo|nº|n°|numero|recebimento/i.test(contexto)
-          
-          // Verificar se NÃO é uma data (não começa com ano ou tem formato de data)
-          const naoEhData = !num.startsWith('20') || num.length > 8
-          
-          // Verificar se NÃO é um valor monetário (não está perto de R$ ou tem formato de valor)
-          const naoEhValor = !/R\$|valor|vlr/i.test(contexto) && !contexto.match(/\d+,\d{2}/)
-          
-          return temPalavraChave || (naoEhData && naoEhValor)
-        })
-        
-        if (candidatos.length > 0) {
-          dados.protocolo = candidatos[0][1]
-          console.log('✅ Protocolo encontrado (análise de contexto):', dados.protocolo)
-        }
-      }
-    }
-    
-    // ===== ESTRATÉGIA 4: Busca por padrão de layout (número isolado) =====
-    if (!dados.protocolo) {
-      // Procurar por um número que está sozinho em uma linha ou com pouco texto
-      for (const linha of linhas) {
-        // Linha que contém apenas um número (ou número com pouco texto)
-        const match = linha.match(/^\s*(\d{10,12})\s*$/)
-        if (match) {
-          dados.protocolo = match[1]
-          console.log('✅ Protocolo encontrado (linha isolada):', dados.protocolo)
-          break
-        }
-        
-        // Linha que começa com número longo
-        const matchInicio = linha.match(/^(\d{10,12})\s+/)
-        if (matchInicio) {
-          dados.protocolo = matchInicio[1]
-          console.log('✅ Protocolo encontrado (início da linha):', dados.protocolo)
-          break
-        }
-      }
-    }
-    
-    // ===== EXTRAIR LOTE/DEMONSTRATIVO =====
+    // ===== 2. EXTRAIR LOTES/DEMONSTRATIVOS =====
+    const loteCandidates = new Set()
     const lotePatterns = [
-      /xmlFat_(\d+)/i,
-      /Demonstrativo\s*:?\s*(\d+)/i,
-      /N[º°]\s*(?:do|de)?\s*Demonstrativo\s*:?\s*(\d+)/i,
-      /(\d{12,15})\s+xmlFat/i,
-      /(\d{12,15})\s+\d{1,2}\/\d{1,2}\/\d{4}/,
-      /Lote\s*:?\s*(\d+)/i
+      /LOTE[:\s]*(\d{10,15})/i,
+      /DEMONSTRATIVO[:\s]*(\d{10,15})/i,
+      /N[º°][:\s]*DO\s*DEMONSTRATIVO[:\s]*(\d{10,15})/i,
+      /xmlFat[_-](\d+)/i,
+      /(\d{12,15})\s+(?:xmlFat|DEMONSTRATIVO)/i
     ]
     
     for (const pattern of lotePatterns) {
-      const match = texto.match(pattern)
-      if (match) {
-        dados.lote = match[1]
-        console.log('✅ Lote encontrado:', dados.lote)
-        break
+      const matches = texto.matchAll(pattern)
+      for (const match of matches) {
+        if (match[1]) loteCandidates.add(match[1])
       }
     }
     
-    // Se não encontrou lote, procurar número de 12-15 dígitos
-    if (!dados.lote) {
-      const numerosLongos = texto.match(/\b(\d{12,15})\b/g)
-      if (numerosLongos) {
-        dados.lote = numerosLongos[0]
-        console.log('✅ Lote encontrado (fallback):', dados.lote)
-      }
-    }
+    dados.lotes = Array.from(loteCandidates)
     
-    // ===== EXTRAIR DATA =====
+    // ===== 3. EXTRAIR DATAS =====
+    const dataCandidates = new Set()
     const dataPatterns = [
-      /(\d{2}\/\d{2}\/\d{4})\s+(?:xmlFat|Demonstrativo)/i,
-      /Data\s+de\s+Emissão\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i,
-      /(\d{2}\/\d{2}\/\d{4})/
+      /(\d{2}\/\d{2}\/\d{4})/g,
+      /(\d{4}-\d{2}-\d{2})/g,
+      /DATA[:\s]*(\d{2}\/\d{2}\/\d{4})/i,
+      /EMISS[ÃA]O[:\s]*(\d{2}\/\d{2}\/\d{4})/i
     ]
     
     for (const pattern of dataPatterns) {
-      const match = texto.match(pattern)
-      if (match) {
-        const partes = match[1].split('/')
-        dados.data = `${partes[2]}-${partes[1]}-${partes[0]}`
-        console.log('✅ Data encontrada:', dados.data)
-        break
+      const matches = texto.matchAll(pattern)
+      for (const match of matches) {
+        if (match[1]) {
+          let data = match[1]
+          if (data.includes('/')) {
+            const partes = data.split('/')
+            data = `${partes[2]}-${partes[1]}-${partes[0]}`
+          }
+          dataCandidates.add(data)
+        }
       }
     }
     
-    // ===== EXTRAIR VALOR DO PROTOCOLO =====
-    // Procurar por valor próximo a "Vlr do Protocolo"
+    dados.datas = Array.from(dataCandidates)
+    
+    // ===== 4. EXTRAIR VALORES =====
+    const valorCandidates = new Set()
     const valorPatterns = [
-      /Vlr\s+(?:do|de)?\s*Protocolo\s*:?\s*R?\$\s*([\d.,]+)/i,
-      /Valor\s+(?:do|de)?\s*Protocolo\s*:?\s*R?\$\s*([\d.,]+)/i,
-      /(\d{1,3}(?:\.\d{3})*,\d{2})\s+(?:Vlr|Valor)\s+(?:Glosa|do)/i,
-      /(\d{1,3}(?:\.\d{3})*,\d{2})\s*\n\s*Vlr\s+Glosa/i
+      /R?\$\s*([\d.,]+)/g,
+      /VALOR[:\s]*R?\$\s*([\d.,]+)/i,
+      /TOTAL[:\s]*R?\$\s*([\d.,]+)/i,
+      /VLR\s+(?:DO\s+)?PROTOCOLO[:\s]*R?\$\s*([\d.,]+)/i
     ]
     
     for (const pattern of valorPatterns) {
-      const match = texto.match(pattern)
-      if (match) {
-        dados.valor = match[1].replace(/\./g, '').replace(',', '.')
-        console.log('✅ Valor protocolo encontrado:', dados.valor)
-        break
+      const matches = texto.matchAll(pattern)
+      for (const match of matches) {
+        if (match[1]) {
+          let valor = match[1].replace(/\./g, '').replace(',', '.')
+          valorCandidates.add(parseFloat(valor).toFixed(2))
+        }
       }
     }
     
-    // ===== EXTRAIR VALOR GLOSA =====
+    dados.valores = Array.from(valorCandidates)
+    
+    // ===== 5. EXTRAIR VALORES GLOSA =====
+    const glosaCandidates = new Set()
     const glosaPatterns = [
-      /Vlr\s+Glosa\s+(?:do|de)?\s*Protocolo\s*:?\s*R?\$\s*([\d.,-]+)/i,
-      /Glosa\s+Protocolo\s*:?\s*R?\$\s*([\d.,-]+)/i,
-      /Cod\.?\s*Glosa\s+Protocolo\s+[\d.,-]+\s+([\d.,-]+)/
+      /GLOSA[:\s]*R?\$\s*([\d.,]+)/i,
+      /VLR\s+GLOSA[:\s]*R?\$\s*([\d.,]+)/i,
+      /VALOR\s+GLOSADO[:\s]*R?\$\s*([\d.,]+)/i
     ]
     
     for (const pattern of glosaPatterns) {
-      const match = texto.match(pattern)
-      if (match && match[1] !== '-') {
-        dados.valorGlosa = match[1].replace(/\./g, '').replace(',', '.')
-        console.log('✅ Valor glosa encontrado:', dados.valorGlosa)
-        break
+      const matches = texto.matchAll(pattern)
+      for (const match of matches) {
+        if (match[1]) {
+          let valor = match[1].replace(/\./g, '').replace(',', '.')
+          glosaCandidates.add(parseFloat(valor).toFixed(2))
+        }
       }
     }
     
-    // ===== EXTRAIR CÓDIGO GLOSA =====
-    const codGlosaMatch = texto.match(/Cod\.?\s*Glosa\s*Protocolo\s*:?\s*([A-Z0-9.-]+)/i)
-    if (codGlosaMatch && codGlosaMatch[1] !== '-') {
-      dados.codigoGlosa = codGlosaMatch[1]
-      console.log('✅ Código glosa encontrado:', dados.codigoGlosa)
-    }
+    dados.valoresGlosa = Array.from(glosaCandidates)
     
-    // ===== EXTRAIR REGISTRO ANS =====
-    const ansMatch = texto.match(/Registro\s*ANS\s*:?\s*(\d{6})/i) ||
-                    texto.match(/^(\d{6})\s+UNIMED/m)
-    if (ansMatch) {
-      dados.registroANS = ansMatch[1]
-      console.log('✅ Registro ANS:', dados.registroANS)
-    }
+    // ===== 6. EXTRAIR CÓDIGOS GLOSA =====
+    const codigoGlosaCandidates = new Set()
+    const codigoGlosaPatterns = [
+      /C[ÓO]DIGO\s+GLOSA[:\s]*(\d{3,4})/i,
+      /COD\.?\s*GLOSA[:\s]*(\d{3,4})/i,
+      /C[ÓO]DIGO[:\s]*(\d{3,4})\s+GLOSA/i,
+      /GLOSA\s+(\d{3,4})/i
+    ]
     
-    // ===== EXTRAIR OPERADORA =====
-    const operadoraMatch = texto.match(/UNIMED[^\n]*/i) ||
-                          texto.match(/([A-Z\s]+COOPERATIVA[^\n]*)/i)
-    if (operadoraMatch) {
-      dados.operadora = operadoraMatch[0].trim()
-      console.log('✅ Operadora:', dados.operadora)
-    }
-    
-    // Se ainda não encontrou protocolo, mostrar aviso com os números encontrados
-    if (!dados.protocolo) {
-      const todosNumeros = texto.match(/\b\d{8,15}\b/g) || []
-      console.warn('⚠️ Nenhum protocolo identificado. Números encontrados:', todosNumeros)
-      
-      if (todosNumeros.length > 0) {
-        dados.possiveisProtocolos = todosNumeros.map(n => ({
-          numero: n,
-          linha: '',
-          fonte: 'numero_grande'
-        }))
+    for (const pattern of codigoGlosaPatterns) {
+      const matches = texto.matchAll(pattern)
+      for (const match of matches) {
+        if (match[1]) codigoGlosaCandidates.add(match[1])
       }
     }
     
-    console.log('📊 Resultado final:', dados)
+    dados.codigosGlosa = Array.from(codigoGlosaCandidates)
+    
+    // ===== 7. EXTRAIR REGISTROS ANS =====
+    const ansCandidates = new Set()
+    const ansPatterns = [
+      /REGISTRO\s+ANS[:\s]*(\d{6})/i,
+      /ANS[:\s]*(\d{6})/i,
+      /OPERADORA[:\s]*\w+\s*(\d{6})/i
+    ]
+    
+    for (const pattern of ansPatterns) {
+      const matches = texto.matchAll(pattern)
+      for (const match of matches) {
+        if (match[1]) ansCandidates.add(match[1])
+      }
+    }
+    
+    dados.registrosANS = Array.from(ansCandidates)
+    
+    // ===== 8. EXTRAIR OPERADORAS =====
+    const operadoraCandidates = new Set()
+    const operadoraPatterns = [
+      /([A-Z][A-Z\s]{3,50}(?:OPERADORA|SAÚDE|SEGUROS|MEDICINA|UNIMED|BRADESCO|SUL AMERICA|PORTO SEGURO|ALICE))/i,
+      /OPERADORA[:\s]*([A-Z][A-Z\s]{3,50})/i
+    ]
+    
+    for (const pattern of operadoraPatterns) {
+      const matches = texto.matchAll(pattern)
+      for (const match of matches) {
+        if (match[1] && match[1].length > 5) {
+          operadoraCandidates.add(match[1].trim())
+        }
+      }
+    }
+    
+    dados.operadoras = Array.from(operadoraCandidates)
+    
+    console.log('📊 Dados extraídos:', dados)
     return dados
   }
 
@@ -338,7 +294,6 @@ export default function UploadProtocolo() {
               return
             }
 
-            // Tentar com configurações otimizadas para tabelas
             const response = await fetch('https://api.ocr.space/parse/image', {
               method: 'POST',
               headers: {
@@ -348,10 +303,10 @@ export default function UploadProtocolo() {
               body: new URLSearchParams({
                 base64Image: `data:image/png;base64,${base64}`,
                 language: 'por',
-                isOverlayRequired: 'true',  // Mudado para true para melhor detecção de texto
+                isOverlayRequired: 'true',
                 detectOrientation: 'true',
                 scale: 'true',
-                isTable: 'true',  // Importante para PDFs com tabelas!
+                isTable: 'true',
                 OCREngine: '2'
               })
             })
@@ -363,8 +318,26 @@ export default function UploadProtocolo() {
               const texto = result.ParsedResults[0].ParsedText
               console.log('📄 Texto extraído completo:', texto)
               
-              const dados = extrairDadosProtocolo(texto)
-              resolve(dados)
+              const todosDados = extrairTodosDados(texto)
+              setExtractedData(todosDados)
+              
+              // Pré-selecionar o primeiro de cada tipo como sugestão
+              const preSelected = {
+                protocolo: todosDados.protocolos[0] || '',
+                lote: todosDados.lotes[0] || '',
+                data: todosDados.datas[0] || '',
+                valor: todosDados.valores[0] || '',
+                valorGlosa: todosDados.valoresGlosa[0] || '',
+                codigoGlosa: todosDados.codigosGlosa[0] || '',
+                registroANS: todosDados.registrosANS[0] || '',
+                operadora: todosDados.operadoras[0] || ''
+              }
+              setSelectedFields(preSelected)
+              
+              resolve({
+                ...preSelected,
+                dadosCompletos: todosDados
+              })
             } else {
               console.warn('⚠️ OCR não retornou resultados')
               resolve({})
@@ -379,31 +352,6 @@ export default function UploadProtocolo() {
     } finally {
       setProcessing(false)
     }
-  }
-
-  const parseXMLProtocolo = (xmlText) => {
-    const parser = new DOMParser()
-    const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
-    const tipoTransacao = xmlDoc.querySelector('tipoTransacao')?.textContent || ''
-    
-    const dados = {
-      tipo: tipoTransacao,
-      numeroProtocolo: '',
-      numeroLote: '',
-      dataEnvio: '',
-      valorTotal: 0,
-      guias: []
-    }
-    
-    if (tipoTransacao === 'PROTOCOLO_RECEBIMENTO') {
-      const protocolo = xmlDoc.querySelector('protocoloRecebimento')
-      dados.numeroLote = protocolo?.querySelector('numeroLote')?.textContent || ''
-      dados.numeroProtocolo = protocolo?.querySelector('numeroProtocolo')?.textContent || ''
-      dados.dataEnvio = protocolo?.querySelector('dataEnvioLote')?.textContent || ''
-      dados.valorTotal = parseFloat(protocolo?.querySelector('valorTotalProtocolo')?.textContent || '0')
-    }
-    
-    return dados
   }
 
   const handleFileChange = async (e) => {
@@ -439,36 +387,71 @@ export default function UploadProtocolo() {
         const dadosOCR = await extrairProtocoloComOCR(file)
         setOcrResult(dadosOCR)
         
-        if (dadosOCR.protocolo) {
-          setProtocolo(dadosOCR.protocolo)
-          if (dadosOCR.data) setDataProtocolo(dadosOCR.data)
-          let obs = 'Protocolo extraído via OCR.'
-          if (dadosOCR.lote) obs += ` Lote: ${dadosOCR.lote}.`
-          if (dadosOCR.valor) obs += ` Valor: R$ ${parseFloat(dadosOCR.valor).toFixed(2)}.`
-          setObservacao(obs)
-          
-          setXmlPreview({
-            tipo: 'OCR_EXTRAIDO',
-            numeroProtocolo: dadosOCR.protocolo,
-            numeroLote: dadosOCR.lote,
-            dataEnvio: dadosOCR.data,
-            valorTotal: parseFloat(dadosOCR.valor) || 0,
-            valorGlosa: dadosOCR.valorGlosa,
-            codigoGlosa: dadosOCR.codigoGlosa,
-            registroANS: dadosOCR.registroANS,
-            operadora: dadosOCR.operadora,
-            guias: []
-          })
-          setShowPreview(true)
-        } else {
-          alert('Nenhum protocolo identificado. Preencha manualmente.')
-        }
+        // Abrir modal de seleção de campos
+        setModoSelecao(true)
+        
       } catch (error) {
         console.error('Erro no OCR:', error)
       } finally {
         setProcessing(false)
       }
     }
+  }
+
+  const aplicarCamposSelecionados = () => {
+    if (selectedFields.protocolo) setProtocolo(selectedFields.protocolo)
+    if (selectedFields.data) setDataProtocolo(selectedFields.data)
+    if (selectedFields.lote || selectedFields.valor || selectedFields.valorGlosa) {
+      let obs = 'Protocolo extraído via OCR.'
+      if (selectedFields.lote) obs += ` Lote: ${selectedFields.lote}.`
+      if (selectedFields.valor) obs += ` Valor: R$ ${parseFloat(selectedFields.valor).toFixed(2)}.`
+      if (selectedFields.valorGlosa) obs += ` Glosa: R$ ${parseFloat(selectedFields.valorGlosa).toFixed(2)}.`
+      if (selectedFields.codigoGlosa) obs += ` Código Glosa: ${selectedFields.codigoGlosa}.`
+      if (selectedFields.registroANS) obs += ` Registro ANS: ${selectedFields.registroANS}.`
+      if (selectedFields.operadora) obs += ` Operadora: ${selectedFields.operadora}.`
+      setObservacao(obs)
+    }
+    
+    setXmlPreview({
+      tipo: 'OCR_EXTRAIDO',
+      numeroProtocolo: selectedFields.protocolo,
+      numeroLote: selectedFields.lote,
+      dataEnvio: selectedFields.data,
+      valorTotal: parseFloat(selectedFields.valor) || 0,
+      valorGlosa: selectedFields.valorGlosa,
+      codigoGlosa: selectedFields.codigoGlosa,
+      registroANS: selectedFields.registroANS,
+      operadora: selectedFields.operadora,
+      guias: []
+    })
+    
+    setModoSelecao(false)
+    setShowPreview(true)
+  }
+
+  const parseXMLProtocolo = (xmlText) => {
+    const parser = new DOMParser()
+    const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
+    const tipoTransacao = xmlDoc.querySelector('tipoTransacao')?.textContent || ''
+    
+    const dados = {
+      tipo: tipoTransacao,
+      numeroProtocolo: '',
+      numeroLote: '',
+      dataEnvio: '',
+      valorTotal: 0,
+      guias: []
+    }
+    
+    if (tipoTransacao === 'PROTOCOLO_RECEBIMENTO') {
+      const protocolo = xmlDoc.querySelector('protocoloRecebimento')
+      dados.numeroLote = protocolo?.querySelector('numeroLote')?.textContent || ''
+      dados.numeroProtocolo = protocolo?.querySelector('numeroProtocolo')?.textContent || ''
+      dados.dataEnvio = protocolo?.querySelector('dataEnvioLote')?.textContent || ''
+      dados.valorTotal = parseFloat(protocolo?.querySelector('valorTotalProtocolo')?.textContent || '0')
+    }
+    
+    return dados
   }
 
   const handleSubmit = async (e) => {
@@ -516,7 +499,9 @@ export default function UploadProtocolo() {
         lote: xmlPreview?.numeroLote || null,
         valor_protocolo: xmlPreview?.valorTotal || null,
         valor_glosa: xmlPreview?.valorGlosa || null,
-        codigo_glosa: xmlPreview?.codigoGlosa || null
+        codigo_glosa: xmlPreview?.codigoGlosa || null,
+        registro_ans: xmlPreview?.registroANS || null,
+        operadora: xmlPreview?.operadora || null
       })
       
       metadata.protocolo = protocolo
@@ -562,7 +547,7 @@ export default function UploadProtocolo() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b px-4 py-3">
+      <div className="bg-white border-b px-4 py-3 sticky top-0 z-10">
         <div className="flex items-center gap-3">
           <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
             <ArrowLeft className="w-5 h-5 text-gray-600" />
@@ -580,7 +565,8 @@ export default function UploadProtocolo() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-0">
         <div className="lg:col-span-2 border-r">
           <div className="p-4">
-            <div className="bg-white rounded-lg border p-4 mb-4">
+            {/* Informações da Conciliação */}
+            <div className="bg-white rounded-xl border p-4 mb-4 shadow-sm">
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-gray-400" />
@@ -599,13 +585,14 @@ export default function UploadProtocolo() {
               </div>
             </div>
 
-            <div className="bg-white rounded-lg border p-4 mb-4">
+            {/* Upload com OCR */}
+            <div className="bg-white rounded-xl border p-4 mb-4 shadow-sm">
               <h3 className="font-medium text-sm mb-3 flex items-center gap-2">
                 <Scan className="w-4 h-4 text-blue-600" />
                 Anexar Comprovante (com OCR)
               </h3>
               
-              <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
+              <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center">
                 {processing ? (
                   <div className="py-4">
                     <Loader className="w-10 h-10 text-blue-600 animate-spin mx-auto mb-3" />
@@ -629,7 +616,7 @@ export default function UploadProtocolo() {
                     <div className="flex items-center justify-center gap-2">
                       <button
                         type="button"
-                        onClick={() => { setArquivo(null); setXmlPreview(null); setOcrResult(null) }}
+                        onClick={() => { setArquivo(null); setXmlPreview(null); setOcrResult(null); setModoSelecao(false) }}
                         disabled={somenteVisualizacao}
                         className="px-3 py-1.5 border rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50"
                       >
@@ -661,17 +648,18 @@ export default function UploadProtocolo() {
                     />
                     <label
                       htmlFor="file-upload"
-                      className={`inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm ${somenteVisualizacao ? 'opacity-50 pointer-events-none' : 'cursor-pointer hover:bg-blue-700'}`}
+                      className={`inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl text-sm ${somenteVisualizacao ? 'opacity-50 pointer-events-none' : 'cursor-pointer hover:from-blue-700 hover:to-indigo-700 transition shadow-md'}`}
                     >
                       <Scan className="w-4 h-4" />
-                      Selecionar e Extrair Protocolo
+                      Selecionar e Extrair Dados
                     </label>
                   </>
                 )}
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="bg-white rounded-lg border p-4">
+            {/* Formulário de Dados do Protocolo */}
+            <form onSubmit={handleSubmit} className="bg-white rounded-xl border p-4 shadow-sm">
               <h3 className="font-medium text-sm mb-4 flex items-center gap-2">
                 <FileText className="w-4 h-4 text-blue-600" />
                 Dados do Protocolo
@@ -688,7 +676,7 @@ export default function UploadProtocolo() {
                         type="text"
                         value={protocolo}
                         onChange={(e) => setProtocolo(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm disabled:bg-gray-100"
+                        className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-xl text-sm disabled:bg-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                         placeholder="Ex: 2405770114"
                         required
                       />
@@ -704,7 +692,7 @@ export default function UploadProtocolo() {
                         type="date"
                         value={dataProtocolo}
                         onChange={(e) => setDataProtocolo(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm disabled:bg-gray-100"
+                        className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-xl text-sm disabled:bg-gray-100 focus:ring-2 focus:ring-blue-500"
                       />
                     </div>
                   </div>
@@ -716,7 +704,7 @@ export default function UploadProtocolo() {
                     disabled={somenteVisualizacao}
                     value={tipoProtocolo}
                     onChange={(e) => setTipoProtocolo(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-lg text-sm disabled:bg-gray-100"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm disabled:bg-gray-100 focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="manual">Manual</option>
                     <option value="arquivo">Importado de Arquivo</option>
@@ -729,10 +717,10 @@ export default function UploadProtocolo() {
                   <label className="block text-xs font-medium mb-1">Observação</label>
                   <textarea
                     disabled={somenteVisualizacao}
-                    rows={2}
+                    rows={3}
                     value={observacao}
                     onChange={(e) => setObservacao(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-lg text-sm resize-none disabled:bg-gray-100"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm resize-none disabled:bg-gray-100 focus:ring-2 focus:ring-blue-500"
                     placeholder="Observações sobre o protocolo..."
                   />
                 </div>
@@ -749,14 +737,14 @@ export default function UploadProtocolo() {
               </div>
 
               <div className="flex justify-end gap-3 mt-6 pt-4 border-t">
-                <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">
+                <Link to="/conciliacao" className="px-4 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition font-medium">
                   Cancelar
                 </Link>
                 {somenteVisualizacao ? (
                   <button
                     type="button"
                     onClick={() => setEditando(true)}
-                    className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm"
+                    className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:from-blue-700 hover:to-indigo-700 text-sm transition shadow-md font-medium"
                   >
                     Editar
                   </button>
@@ -764,7 +752,7 @@ export default function UploadProtocolo() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm flex items-center gap-2"
+                    className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-xl hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-sm flex items-center gap-2 transition shadow-md font-medium"
                   >
                     <Save className="w-4 h-4" />
                     {saving ? 'Salvando...' : 'Salvar Protocolo'}
@@ -775,10 +763,11 @@ export default function UploadProtocolo() {
           </div>
         </div>
 
+        {/* Sidebar com informações */}
         <div className="lg:col-span-1 bg-gray-50">
           <div className="p-4">
             {xmlPreview ? (
-              <div className="bg-white rounded-lg border p-4">
+              <div className="bg-white rounded-xl border p-4 shadow-sm">
                 <h3 className="font-medium text-sm mb-3 flex items-center gap-2 text-blue-700">
                   <Eye className="w-4 h-4" />
                   Dados Extraídos
@@ -786,53 +775,60 @@ export default function UploadProtocolo() {
                 
                 <div className="space-y-2">
                   {xmlPreview.numeroProtocolo && (
-                    <div className="bg-green-50 p-3 rounded-lg">
+                    <div className="bg-green-50 p-3 rounded-xl border border-green-200">
                       <p className="text-xs text-gray-500">Protocolo</p>
-                      <p className="font-medium text-green-700">{xmlPreview.numeroProtocolo}</p>
+                      <p className="font-medium text-green-700 text-lg">{xmlPreview.numeroProtocolo}</p>
                     </div>
                   )}
                   
                   {xmlPreview.numeroLote && (
-                    <div className="bg-gray-50 p-3 rounded-lg">
+                    <div className="bg-gray-50 p-3 rounded-xl">
                       <p className="text-xs text-gray-500">Lote / Demonstrativo</p>
                       <p className="font-medium">{xmlPreview.numeroLote}</p>
                     </div>
                   )}
                   
                   {xmlPreview.dataEnvio && (
-                    <div className="bg-gray-50 p-3 rounded-lg">
+                    <div className="bg-gray-50 p-3 rounded-xl">
                       <p className="text-xs text-gray-500">Data</p>
                       <p className="font-medium">{xmlPreview.dataEnvio}</p>
                     </div>
                   )}
                   
                   {xmlPreview.valorTotal > 0 && (
-                    <div className="bg-gray-50 p-3 rounded-lg">
+                    <div className="bg-blue-50 p-3 rounded-xl border border-blue-200">
                       <p className="text-xs text-gray-500">Valor Protocolo</p>
-                      <p className="font-bold text-blue-600">R$ {parseFloat(xmlPreview.valorTotal).toLocaleString('pt-BR')}</p>
+                      <p className="font-bold text-blue-600 text-lg">R$ {parseFloat(xmlPreview.valorTotal).toLocaleString('pt-BR')}</p>
                     </div>
                   )}
                   
                   {xmlPreview.valorGlosa && (
-                    <div className="bg-red-50 p-3 rounded-lg">
+                    <div className="bg-red-50 p-3 rounded-xl border border-red-200">
                       <p className="text-xs text-gray-500">Valor Glosa</p>
                       <p className="font-bold text-red-600">R$ {parseFloat(xmlPreview.valorGlosa).toLocaleString('pt-BR')}</p>
+                    </div>
+                  )}
+                  
+                  {xmlPreview.codigoGlosa && (
+                    <div className="bg-yellow-50 p-3 rounded-xl">
+                      <p className="text-xs text-gray-500">Código Glosa</p>
+                      <p className="font-medium">{xmlPreview.codigoGlosa}</p>
                     </div>
                   )}
                 </div>
                 
                 <button
                   onClick={handleUsarDadosPreview}
-                  className="mt-4 w-full px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm"
+                  className="mt-4 w-full px-3 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:from-blue-700 hover:to-indigo-700 text-sm transition shadow-md font-medium"
                 >
                   Usar Dados Extraídos
                 </button>
               </div>
             ) : (
-              <div className="bg-white rounded-lg border p-6 text-center">
-                <Scan className="w-10 h-10 text-gray-300 mx-auto mb-2" />
+              <div className="bg-white rounded-xl border p-8 text-center shadow-sm">
+                <Scan className="w-12 h-12 text-gray-300 mx-auto mb-3" />
                 <p className="text-sm text-gray-500">
-                  Faça upload de um arquivo para extrair o protocolo
+                  Faça upload de um arquivo<br />para extrair os dados
                 </p>
               </div>
             )}
@@ -840,96 +836,299 @@ export default function UploadProtocolo() {
         </div>
       </div>
 
+      {/* Modal de Seleção de Campos Extraídos */}
+      {modoSelecao && extractedData && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4 animate-scaleIn">
+            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-purple-600 to-indigo-600">
+              <div>
+                <h3 className="font-bold text-xl text-white flex items-center gap-2">
+                  <Sparkles className="w-5 h-5" />
+                  Escolha os Dados Extraídos
+                </h3>
+                <p className="text-white/80 text-sm mt-1">Selecione quais informações deseja utilizar</p>
+              </div>
+              <button onClick={() => setModoSelecao(false)} className="p-1.5 hover:bg-white/20 rounded-xl transition">
+                <X className="w-5 h-5 text-white" />
+              </button>
+            </div>
+            
+            <div className="p-5 overflow-y-auto max-h-[calc(85vh-120px)] space-y-5">
+              {/* Protocolo */}
+              {extractedData.protocolos.length > 0 && (
+                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border border-blue-200">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                    <Hash className="w-4 h-4 text-blue-600" />
+                    Número do Protocolo
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {extractedData.protocolos.map((prot, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setSelectedFields({...selectedFields, protocolo: prot})}
+                        className={`p-2 rounded-lg text-center transition ${
+                          selectedFields.protocolo === prot
+                            ? 'bg-blue-600 text-white shadow-md'
+                            : 'bg-white border border-gray-200 hover:bg-blue-50'
+                        }`}
+                      >
+                        <p className="font-mono text-sm">{prot}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {/* Lote/Demonstrativo */}
+              {extractedData.lotes.length > 0 && (
+                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                    <ClipboardList className="w-4 h-4 text-purple-600" />
+                    Número do Lote / Demonstrativo
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {extractedData.lotes.map((lote, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setSelectedFields({...selectedFields, lote})}
+                        className={`p-2 rounded-lg text-center transition ${
+                          selectedFields.lote === lote
+                            ? 'bg-purple-600 text-white shadow-md'
+                            : 'bg-white border border-gray-200 hover:bg-purple-50'
+                        }`}
+                      >
+                        <p className="font-mono text-sm">{lote}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {/* Data */}
+              {extractedData.datas.length > 0 && (
+                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-green-600" />
+                    Data de Emissão
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {extractedData.datas.map((data, idx) => {
+                      const dataFormatada = data.split('-').reverse().join('/')
+                      return (
+                        <button
+                          key={idx}
+                          onClick={() => setSelectedFields({...selectedFields, data})}
+                          className={`p-2 rounded-lg text-center transition ${
+                            selectedFields.data === data
+                              ? 'bg-green-600 text-white shadow-md'
+                              : 'bg-white border border-gray-200 hover:bg-green-50'
+                          }`}
+                        >
+                          <p className="text-sm">{dataFormatada}</p>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+              
+              {/* Valor do Protocolo */}
+              {extractedData.valores.length > 0 && (
+                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                    <DollarSign className="w-4 h-4 text-emerald-600" />
+                    Valor do Protocolo
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {extractedData.valores.map((valor, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setSelectedFields({...selectedFields, valor})}
+                        className={`p-2 rounded-lg text-center transition ${
+                          selectedFields.valor === valor
+                            ? 'bg-emerald-600 text-white shadow-md'
+                            : 'bg-white border border-gray-200 hover:bg-emerald-50'
+                        }`}
+                      >
+                        <p className="font-medium">R$ {parseFloat(valor).toLocaleString('pt-BR')}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {/* Valor Glosa */}
+              {extractedData.valoresGlosa.length > 0 && (
+                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-red-600" />
+                    Valor da Glosa
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {extractedData.valoresGlosa.map((valor, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setSelectedFields({...selectedFields, valorGlosa: valor})}
+                        className={`p-2 rounded-lg text-center transition ${
+                          selectedFields.valorGlosa === valor
+                            ? 'bg-red-600 text-white shadow-md'
+                            : 'bg-white border border-gray-200 hover:bg-red-50'
+                        }`}
+                      >
+                        <p className="font-medium">R$ {parseFloat(valor).toLocaleString('pt-BR')}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {/* Código Glosa */}
+              {extractedData.codigosGlosa.length > 0 && (
+                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                    <Fingerprint className="w-4 h-4 text-amber-600" />
+                    Código da Glosa (ANS)
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {extractedData.codigosGlosa.map((codigo, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setSelectedFields({...selectedFields, codigoGlosa: codigo})}
+                        className={`p-2 rounded-lg text-center transition ${
+                          selectedFields.codigoGlosa === codigo
+                            ? 'bg-amber-600 text-white shadow-md'
+                            : 'bg-white border border-gray-200 hover:bg-amber-50'
+                        }`}
+                      >
+                        <p className="font-mono">{codigo}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {/* Registro ANS */}
+              {extractedData.registrosANS.length > 0 && (
+                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-cyan-600" />
+                    Registro ANS
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {extractedData.registrosANS.map((registro, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setSelectedFields({...selectedFields, registroANS: registro})}
+                        className={`p-2 rounded-lg text-center transition ${
+                          selectedFields.registroANS === registro
+                            ? 'bg-cyan-600 text-white shadow-md'
+                            : 'bg-white border border-gray-200 hover:bg-cyan-50'
+                        }`}
+                      >
+                        <p className="font-mono">{registro}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {/* Operadora */}
+              {extractedData.operadoras.length > 0 && (
+                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-indigo-600" />
+                    Operadora
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {extractedData.operadoras.map((operadora, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setSelectedFields({...selectedFields, operadora})}
+                        className={`p-2 rounded-lg text-left transition ${
+                          selectedFields.operadora === operadora
+                            ? 'bg-indigo-600 text-white shadow-md'
+                            : 'bg-white border border-gray-200 hover:bg-indigo-50'
+                        }`}
+                      >
+                        <p className="text-sm line-clamp-1">{operadora}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            
+            <div className="p-5 border-t bg-gray-50 flex justify-end gap-3 rounded-b-2xl">
+              <button onClick={() => setModoSelecao(false)} className="px-4 py-2 border border-gray-200 rounded-xl hover:bg-white text-gray-700 text-sm transition font-medium">
+                Cancelar
+              </button>
+              <button
+                onClick={aplicarCamposSelecionados}
+                className="px-5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl hover:from-purple-700 hover:to-indigo-700 text-sm flex items-center gap-2 transition shadow-md font-medium"
+              >
+                <Check className="w-4 h-4" />
+                Aplicar Selecionados
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal de Preview */}
       {showPreview && xmlPreview && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[80vh] overflow-hidden mx-4">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[80vh] overflow-hidden mx-4 animate-scaleIn">
             <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50">
-              <h3 className="font-bold text-gray-900">
-                {xmlPreview.possiveisProtocolos?.length > 0 ? 'Selecione o Protocolo' : 'Dados Extraídos'}
-              </h3>
+              <h3 className="font-bold text-gray-900">Dados Extraídos</h3>
               <button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-white/50 rounded">
                 <X className="w-5 h-5" />
               </button>
             </div>
             
-            <div className="p-4 overflow-y-auto">
-              {xmlPreview.possiveisProtocolos?.length > 0 ? (
-                <div className="space-y-3">
-                  <p className="text-sm text-gray-600 mb-2">
-                    Foram encontrados os seguintes números. Selecione o protocolo correto:
-                  </p>
-                  {xmlPreview.possiveisProtocolos.map((prot, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => {
-                        setProtocolo(prot.numero)
-                        setShowPreview(false)
-                      }}
-                      className="w-full p-3 border rounded-lg text-left hover:bg-blue-50 transition"
-                    >
-                      <p className="font-medium text-lg text-blue-700">{prot.numero}</p>
-                      <p className="text-xs text-gray-500">Clique para usar este número</p>
-                    </button>
-                  ))}
+            <div className="p-4 overflow-y-auto space-y-3">
+              {xmlPreview.numeroProtocolo && (
+                <div className="bg-green-50 p-3 rounded-xl border border-green-200">
+                  <p className="text-xs text-gray-500">Nº do Protocolo</p>
+                  <p className="font-bold text-green-700 text-lg">{xmlPreview.numeroProtocolo}</p>
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  {/* Campos extraídos normais */}
-                  {xmlPreview.numeroProtocolo && (
-                    <div className="bg-green-50 p-3 rounded-lg">
-                      <p className="text-xs text-gray-500">Nº do Protocolo</p>
-                      <p className="font-bold text-green-700 text-lg">{xmlPreview.numeroProtocolo}</p>
-                    </div>
-                  )}
-                  
-                  {xmlPreview.numeroLote && (
-                    <div className="bg-gray-50 p-3 rounded-lg">
-                      <p className="text-xs text-gray-500">Nº do Demonstrativo / Lote</p>
-                      <p className="font-medium">{xmlPreview.numeroLote}</p>
-                    </div>
-                  )}
-                  
-                  {xmlPreview.dataEnvio && (
-                    <div className="bg-gray-50 p-3 rounded-lg">
-                      <p className="text-xs text-gray-500">Data de Emissão</p>
-                      <p className="font-medium">{xmlPreview.dataEnvio}</p>
-                    </div>
-                  )}
-                  
-                  {xmlPreview.valorTotal > 0 && (
-                    <div className="bg-blue-50 p-3 rounded-lg">
-                      <p className="text-xs text-gray-500">Valor do Protocolo</p>
-                      <p className="font-bold text-blue-600">R$ {parseFloat(xmlPreview.valorTotal).toLocaleString('pt-BR')}</p>
-                    </div>
-                  )}
-                  
-                  {xmlPreview.valorGlosa && (
-                    <div className="bg-red-50 p-3 rounded-lg">
-                      <p className="text-xs text-gray-500">Valor Glosa</p>
-                      <p className="font-bold text-red-600">R$ {parseFloat(xmlPreview.valorGlosa).toLocaleString('pt-BR')}</p>
-                    </div>
-                  )}
-                  
-                  {xmlPreview.codigoGlosa && (
-                    <div className="bg-yellow-50 p-3 rounded-lg">
-                      <p className="text-xs text-gray-500">Código Glosa</p>
-                      <p className="font-medium">{xmlPreview.codigoGlosa}</p>
-                    </div>
-                  )}
+              )}
+              
+              {xmlPreview.numeroLote && (
+                <div className="bg-gray-50 p-3 rounded-xl">
+                  <p className="text-xs text-gray-500">Nº do Demonstrativo / Lote</p>
+                  <p className="font-medium">{xmlPreview.numeroLote}</p>
+                </div>
+              )}
+              
+              {xmlPreview.dataEnvio && (
+                <div className="bg-gray-50 p-3 rounded-xl">
+                  <p className="text-xs text-gray-500">Data de Emissão</p>
+                  <p className="font-medium">{xmlPreview.dataEnvio}</p>
+                </div>
+              )}
+              
+              {xmlPreview.valorTotal > 0 && (
+                <div className="bg-blue-50 p-3 rounded-xl border border-blue-200">
+                  <p className="text-xs text-gray-500">Valor do Protocolo</p>
+                  <p className="font-bold text-blue-600">R$ {parseFloat(xmlPreview.valorTotal).toLocaleString('pt-BR')}</p>
+                </div>
+              )}
+              
+              {xmlPreview.valorGlosa && (
+                <div className="bg-red-50 p-3 rounded-xl border border-red-200">
+                  <p className="text-xs text-gray-500">Valor Glosa</p>
+                  <p className="font-bold text-red-600">R$ {parseFloat(xmlPreview.valorGlosa).toLocaleString('pt-BR')}</p>
                 </div>
               )}
             </div>
             
-            <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
-              <button onClick={() => setShowPreview(false)} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+            <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 rounded-b-2xl">
+              <button onClick={() => setShowPreview(false)} className="px-4 py-2 border border-gray-200 rounded-xl hover:bg-white text-sm transition font-medium">
                 Fechar
               </button>
-              {xmlPreview.possiveisProtocolos?.length === 0 && xmlPreview.numeroProtocolo && (
-                <button onClick={handleUsarDadosPreview} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
-                  Usar Dados
-                </button>
-              )}
+              <button onClick={handleUsarDadosPreview} className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm transition shadow-md font-medium">
+                Usar Dados
+              </button>
             </div>
           </div>
         </div>
