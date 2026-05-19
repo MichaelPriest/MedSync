@@ -9,7 +9,8 @@ import {
   Clock, Package, Receipt, Plus, RefreshCw, Trash2, Link as LinkIcon,
   Smartphone, Shield, Target, TrendingUp, HelpCircle, List, Database,
   CheckSquare, Square, Unlock, Lock, Copy, FileCheck, FileWarning,
-  Search, Info, AlertTriangle, Edit3, ClipboardList, ChevronUp, Menu
+  Search, Info, AlertTriangle, Edit3, ClipboardList, ChevronUp, Menu,
+  ArrowRight  // <-- ADICIONE ESTA LINHA
 } from 'lucide-react'
 import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
 
