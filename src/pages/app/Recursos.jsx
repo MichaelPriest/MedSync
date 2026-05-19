@@ -83,11 +83,23 @@ const extractText = (element, tagName) => {
   return target?.textContent?.trim() || ''
 }
 
-const extractNumber = (element, tagName) => {
-  const text = extractText(element, tagName)
+// Função CORRIGIDA para extrair números sem multiplicar por 100
+const extractNumberCorrigido = (element, tagName) => {
+  let text = extractText(element, tagName)
   if (!text) return 0
-  let cleaned = text.trim().replace(/\./g, '').replace(',', '.')
-  const parsed = parseFloat(cleaned)
+  
+  // Remove espaços e caracteres especiais
+  text = text.trim()
+  
+  // Verifica se o valor tem vírgula (formato brasileiro)
+  if (text.includes(',')) {
+    // Remove pontos de milhar (se existirem)
+    text = text.replace(/\./g, '')
+    // Troca vírgula por ponto
+    text = text.replace(',', '.')
+  }
+  
+  const parsed = parseFloat(text)
   return isNaN(parsed) ? 0 : parsed
 }
 
@@ -143,32 +155,23 @@ const DetalhesGuiaAssociada = ({ glosa, onGuiaUtilizada }) => {
 // =============================================
 const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaPreencher }) => {
   const [formData, setFormData] = useState({
-    // Dados do Demonstrativo
     protocolo: '',
     registroANS: conciliacao?.convenios?.registro_ans || '',
     codigoPrestador: '',
     nomeOperadora: conciliacao?.convenios?.nome || '',
     numeroDemonstrativo: conciliacao?.numero_lote || '',
-    
-    // Dados da Guia
     numeroGuia: '',
     numeroGuiaOperadora: '',
     senha: '',
-    
-    // Dados do Item/Procedimento
     sequencialItem: '1',
     codigoProcedimento: '',
     descricaoProcedimento: '',
     dataRealizacao: new Date().toISOString().split('T')[0],
     codigoTabela: '00',
     grauParticipacao: '00',
-    
-    // Dados da Glosa
     codigoGlosa: '',
     valorGlosa: '',
     valorRecursado: '',
-    
-    // Justificativa
     justificativa: ''
   })
 
@@ -176,7 +179,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
   const [buscandoDescricao, setBuscandoDescricao] = useState(false)
   const [carregandoGuia, setCarregandoGuia] = useState(false)
 
-  // Preencher automaticamente quando uma glosa for selecionada
   useEffect(() => {
     if (glosaParaPreencher) {
       preencherComGlosa(glosaParaPreencher)
@@ -186,7 +188,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
   const preencherComGlosa = async (glosa) => {
     setCarregandoGuia(true)
     
-    // Dados básicos da glosa
     setFormData(prev => ({
       ...prev,
       codigoGlosa: glosa.codigo_glosa || '',
@@ -197,12 +198,10 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
       dataRealizacao: glosa.data_identificacao || new Date().toISOString().split('T')[0]
     }))
 
-    // Buscar descrição da glosa
     if (glosa.codigo_glosa) {
       await buscarDescricaoGlosa(glosa.codigo_glosa)
     }
 
-    // Buscar dados da guia associada
     if (glosa.guia_tiss_id) {
       try {
         const { data: guia } = await supabase
@@ -227,7 +226,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         console.error('Erro ao buscar guia:', error)
       }
     } else if (glosa.metadata) {
-      // Tentar pegar dados do metadata
       setFormData(prev => ({
         ...prev,
         numeroGuia: glosa.metadata?.numero_guia || prev.numeroGuia,
@@ -313,7 +311,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {/* Seção: Dados do Demonstrativo */}
       <div className="border rounded-lg p-4 bg-gray-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-gray-700">
           <FileText className="w-4 h-4" /> Dados do Demonstrativo
@@ -375,7 +372,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
-      {/* Seção: Dados da Guia */}
       <div className="border rounded-lg p-4 bg-blue-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-blue-700">
           <FileCode className="w-4 h-4" /> Dados da Guia
@@ -424,7 +420,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
-      {/* Seção: Dados do Item/Procedimento */}
       <div className="border rounded-lg p-4 bg-green-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-green-700">
           <ClipboardList className="w-4 h-4" /> Dados do Item/Procedimento
@@ -497,7 +492,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
-      {/* Seção: Dados da Glosa */}
       <div className="border rounded-lg p-4 bg-red-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-red-700">
           <AlertCircle className="w-4 h-4" /> Dados da Glosa
@@ -554,7 +548,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
-      {/* Seção: Justificativa */}
       <div className="border rounded-lg p-4 bg-yellow-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-yellow-700">
           <Edit3 className="w-4 h-4" /> Justificativa do Recurso
@@ -583,7 +576,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
 }
 
 // =============================================
-// COMPONENTE: UploadXMLRecurso (Parser Completo)
+// COMPONENTE: UploadXMLRecurso (Parser Completo COM CORREÇÃO)
 // =============================================
 const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProcessado }) => {
   const [uploading, setUploading] = useState(false)
@@ -624,7 +617,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
     const guiaRecursoGlosa = getElementByTagNameIgnoreNS(recursoGlosa, 'guiaRecursoGlosa') || recursoGlosa
     const numeroProtocolo = extractText(guiaRecursoGlosa, 'numeroProtocolo')
     const dataRecurso = extractText(guiaRecursoGlosa, 'dataRecurso')
-    const valorTotalRecursado = extractNumber(guiaRecursoGlosa, 'valorTotalRecursado')
+    const valorTotalRecursado = extractNumberCorrigido(guiaRecursoGlosa, 'valorTotalRecursado')
     const numeroLote = extractText(guiaRecursoGlosa, 'numeroLote')
 
     const opcaoRecurso = getElementByTagNameIgnoreNS(guiaRecursoGlosa, 'opcaoRecurso') || guiaRecursoGlosa
@@ -650,7 +643,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
         const descricaoProcedimento = extractText(procRecurso, 'descricaoProcedimento')
         
         const codGlosaItem = extractText(item, 'codGlosaItem')
-        const valorRecursado = extractNumber(item, 'valorRecursado')
+        const valorRecursado = extractNumberCorrigido(item, 'valorRecursado')
         const justificativaItem = extractText(item, 'justificativaItem')
         
         recursos.push({
@@ -858,11 +851,17 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
 }
 
 // =============================================
-// COMPONENTE: Sidebar de Glosas Disponíveis (com Accordion)
+// COMPONENTE: Sidebar de Glosas Disponíveis (com Accordion e expansão)
 // =============================================
-const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm }) => {
-  const [expanded, setExpanded] = useState(true)
+const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm, sidebarCollapsed, setSidebarCollapsed }) => {
   const [searchTerm, setSearchTerm] = useState('')
+  const [isCollapsed, setIsCollapsed] = useState(sidebarCollapsed !== undefined ? sidebarCollapsed : false)
+
+  const toggleSidebar = () => {
+    const newState = !isCollapsed
+    setIsCollapsed(newState)
+    if (setSidebarCollapsed) setSidebarCollapsed(newState)
+  }
 
   const glosasFiltradas = glosas.filter(glosa => 
     glosa.descricao?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -870,10 +869,9 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
   )
 
   return (
-    <div className="bg-white rounded-lg border overflow-hidden sticky top-20">
-      {/* Header com Accordion */}
+    <div className={`bg-white rounded-lg border overflow-hidden sticky top-20 transition-all duration-300 ${isCollapsed ? 'shadow-sm' : ''}`}>
       <button 
-        onClick={() => setExpanded(!expanded)}
+        onClick={toggleSidebar}
         className="w-full px-4 py-3 bg-gradient-to-r from-purple-50 to-indigo-50 border-b flex items-center justify-between hover:bg-purple-100 transition"
       >
         <div className="flex items-center gap-2">
@@ -881,12 +879,11 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
           <h3 className="font-medium text-sm">Glosas Disponíveis</h3>
           <span className="px-1.5 py-0.5 bg-purple-200 text-purple-800 text-xs rounded-full">{glosas.length}</span>
         </div>
-        {expanded ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
+        {isCollapsed ? <ChevronDown className="w-4 h-4 text-gray-500" /> : <ChevronUp className="w-4 h-4 text-gray-500" />}
       </button>
 
-      {expanded && (
+      {!isCollapsed && (
         <div className="p-3">
-          {/* Campo de busca */}
           <div className="relative mb-3">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
             <input
@@ -947,6 +944,7 @@ export default function Recursos() {
   const [guiasUtilizadas, setGuiasUtilizadas] = useState([])
   const [showManualForm, setShowManualForm] = useState(false)
   const [glosaSelecionada, setGlosaSelecionada] = useState(null)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [recursoParaExcluir, setRecursoParaExcluir] = useState(null)
 
@@ -996,19 +994,16 @@ export default function Recursos() {
       
       let glosaId = null
       
-      // Se veio de uma glosa selecionada, usa o ID dela
       if (glosaSelecionada) {
         glosaId = glosaSelecionada.id
         await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', glosaId)
       } else {
-        // Buscar glosa existente pelo código
         const glosaExistente = glosas.find(g => g.codigo_glosa === formData.codigoGlosa)
         
         if (glosaExistente) {
           glosaId = glosaExistente.id
           await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', glosaId)
         } else {
-          // Criar nova glosa
           const { data: novaGlosa, error: glosaError } = await supabase
             .from('glosas')
             .insert({
@@ -1032,7 +1027,6 @@ export default function Recursos() {
         }
       }
       
-      // Criar recurso
       const recursoData = {
         tenant_id: conciliacao.tenant_id,
         conciliacao_id: id,
@@ -1202,9 +1196,8 @@ export default function Recursos() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-0">
-        <div className="lg:col-span-2 border-r">
+        <div className={`${sidebarCollapsed ? 'lg:col-span-3' : 'lg:col-span-2'} border-r transition-all duration-300`}>
           <div className="p-4">
-            {/* Cards Resumo */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
               <div className="bg-white rounded-lg p-3 border-l-4 border-l-red-500 shadow-sm">
                 <p className="text-xs text-gray-500">Total Glosas</p>
@@ -1286,7 +1279,6 @@ export default function Recursos() {
               submitting={saving}
             />
 
-            {/* Lista de Recursos */}
             <div className="bg-white rounded-lg border">
               <div className="px-4 py-2.5 border-b bg-gray-50 flex justify-between items-center">
                 <h3 className="font-medium text-sm">Recursos Registrados ({recursosExistentes.length})</h3>
@@ -1361,6 +1353,8 @@ export default function Recursos() {
             glosas={glosasDisponiveis}
             onSelecionarGlosa={setGlosaSelecionada}
             setShowManualForm={setShowManualForm}
+            sidebarCollapsed={sidebarCollapsed}
+            setSidebarCollapsed={setSidebarCollapsed}
           />
           <div className="mt-4 flex justify-end">
             <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">Voltar para Conciliações</Link>
