@@ -32,7 +32,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   const [loadingGuias, setLoadingGuias] = useState(false)
 
   // =============================================
-  // FUNÇÕES PARA OBTER DADOS DA GUIA (DEFINIDAS PRIMEIRO)
+  // FUNÇÕES PARA OBTER DADOS DA GUIA
   // =============================================
   
   const getNumeroGuia = (glosa) => {
@@ -585,7 +585,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                                   disabled={!isSelected}
                                 />
                               </td>
-                            </table>
+                            </tr>
                           )
                         })}
                       </tbody>
