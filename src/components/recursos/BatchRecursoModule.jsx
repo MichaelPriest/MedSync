@@ -547,57 +547,9 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   const [expanded, setExpanded] = useState(true)
   const [guiasInfo, setGuiasInfo] = useState({})
   const [loadingGuias, setLoadingGuias] = useState(false)
-  const [glosasANS, setGlosasANS] = useState({})
-  const [loadingGlosasANS, setLoadingGlosasANS] = useState(true)
-  const [guiasExpandidas, setGuiasExpandidas] = useState({})
+  const [glosasANS] = useState(FALLBACK_DESCRICOES)
 
-  // Buscar todas as glosas ANS do banco
-  useEffect(() => {
-    const buscarGlosasANS = async () => {
-      setLoadingGlosasANS(true)
-      try {
-        const { data, error } = await supabase
-          .from('glosas_ans')
-          .select('codigo, descricao')
-        
-        if (error) throw error
-        
-        const glosasMap = {}
-        data.forEach(item => {
-          // Converter código para string para garantir consistência
-          const codigoStr = String(item.codigo).trim()
-          glosasMap[codigoStr] = item.descricao
-        })
-        
-        // Mesclar com fallback para garantir que todos os códigos tenham descrição
-        const mergedMap = { ...FALLBACK_DESCRICOES, ...glosasMap }
-        setGlosasANS(mergedMap)
-        
-        console.log('Glosas ANS carregadas:', Object.keys(mergedMap).length)
-      } catch (error) {
-        console.error('Erro ao buscar glosas ANS:', error)
-        setGlosasANS(FALLBACK_DESCRICOES)
-      } finally {
-        setLoadingGlosasANS(false)
-      }
-    }
-    
-    buscarGlosasANS()
-  }, [])
-
-  // Função para obter a descrição da glosa ANS (síncrona, usa o estado)
-  const getDescricaoGlosaANS = (codigo) => {
-    if (!codigo) return ''
-    const codigoStr = String(codigo).trim()
-    const descricao = glosasANS[codigoStr]
-    if (descricao) {
-      return descricao
-    }
-    // Se não encontrou, retorna o código
-    return `Código de glosa: ${codigoStr}`
-  }
-
-  // Buscar informações completas das guias (incluindo itens)
+  // Buscar informações das guias
   useEffect(() => {
     const guiasIds = [...new Set(glosas.filter(g => g.guia_tiss_id).map(g => g.guia_tiss_id))]
     if (guiasIds.length === 0) {
@@ -623,7 +575,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
               try {
                 itensArray = JSON.parse(guia.itens)
               } catch (e) {
-                console.error('Erro ao parsear itens:', e)
                 itensArray = []
               }
             } else if (Array.isArray(guia.itens)) {
@@ -655,17 +606,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
       return guiasInfo[glosa.guia_tiss_id].numero
     }
-    if (glosa?.guia_tiss_id) return glosa.guia_tiss_id.slice(0, 15)
-    return '0000000000'
-  }
-
-  const getNumeroGuiaOperadora = (glosa) => {
-    if (glosa?.metadata?.numero_guia_operadora) return glosa.metadata.numero_guia_operadora
-    if (glosa?.numero_guia_operadora) return glosa.numero_guia_operadora
-    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numeroOperadora) {
-      return guiasInfo[glosa.guia_tiss_id].numeroOperadora
-    }
-    return ''
+    return 'NÃO INFORMADA'
   }
 
   const getSenhaGuia = (glosa) => {
@@ -675,14 +616,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       return guiasInfo[glosa.guia_tiss_id].senha
     }
     return ''
-  }
-
-  // Função para expandir/recolher guia
-  const toggleGuiaExpandida = (numeroGuia) => {
-    setGuiasExpandidas(prev => ({
-      ...prev,
-      [numeroGuia]: !prev[numeroGuia]
-    }))
   }
 
   // Processar glosas para exibição - desmembrar itens individuais
@@ -696,14 +629,13 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       // Se a guia tem itens, exibe cada item individualmente
       if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
         for (const item of guiaInfo.itens) {
-          // Verifica se este item tem glosa (valor_glosa > 0)
           const valorGlosa = item.valor_glosa || 0
           if (valorGlosa > 0 || item.codigo_glosa) {
             itens.push({
               id: `${glosa.id}_${item.sequencial_item}`,
-              glosaOriginal: glosa,
+              glosaId: glosa.id,
+              glosa: glosa,
               numeroGuia,
-              numeroGuiaOperadora: guiaInfo.numeroOperadora,
               senha: guiaInfo.senha,
               sequencial_item: item.sequencial_item,
               codigo_procedimento: item.codigo_procedimento || '',
@@ -711,26 +643,23 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
               data_realizacao: item.data_realizacao || glosa.data_identificacao,
               codigo_tabela: item.codigo_tabela || '00',
               grau_participacao: item.grau_participacao || '00',
-              quantidade: item.quantidade || 1,
               valor_informado: item.valor_informado || 0,
               valor_processado: item.valor_processado || 0,
               valor_glosa: valorGlosa,
               codigo_glosa: item.codigo_glosa || glosa.codigo_glosa,
-              descricao_glosa: getDescricaoGlosaANS(item.codigo_glosa || glosa.codigo_glosa),
               valor_recursado: formById[`${glosa.id}_${item.sequencial_item}`]?.valor_recursado ?? valorGlosa,
               justificativa: formById[`${glosa.id}_${item.sequencial_item}`]?.justificativa || ''
             })
           }
         }
       } else {
-        // Fallback: cria um item a partir da glosa
         const valorGlosa = glosa.valor || 0
         if (valorGlosa > 0 || glosa.codigo_glosa) {
           itens.push({
             id: glosa.id,
-            glosaOriginal: glosa,
+            glosaId: glosa.id,
+            glosa: glosa,
             numeroGuia,
-            numeroGuiaOperadora: guiaInfo?.numeroOperadora || '',
             senha: guiaInfo?.senha || '',
             sequencial_item: glosa.sequencial_item || '1',
             codigo_procedimento: glosa.codigo_procedimento || '',
@@ -738,12 +667,10 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
             data_realizacao: glosa.data_identificacao,
             codigo_tabela: glosa.codigo_tabela || '00',
             grau_participacao: glosa.grau_participacao || '00',
-            quantidade: 1,
             valor_informado: glosa.valor_informado || valorGlosa,
             valor_processado: glosa.valor_processado || valorGlosa,
             valor_glosa: valorGlosa,
             codigo_glosa: glosa.codigo_glosa,
-            descricao_glosa: getDescricaoGlosaANS(glosa.codigo_glosa),
             valor_recursado: formById[glosa.id]?.valor_recursado ?? valorGlosa,
             justificativa: formById[glosa.id]?.justificativa || ''
           })
@@ -752,33 +679,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     }
     
     return itens
-  }, [glosas, guiasInfo, formById, glosasANS])
-
-  // Agrupar itens por guia para exibição
-  const itensPorGuia = useMemo(() => {
-    const grupos = new Map()
-    
-    for (const item of itensGlosaProcessados) {
-      if (!grupos.has(item.numeroGuia)) {
-        grupos.set(item.numeroGuia, {
-          numeroGuia: item.numeroGuia,
-          numeroGuiaOperadora: item.numeroGuiaOperadora,
-          senha: item.senha,
-          itens: [],
-          totalInformado: 0,
-          totalProcessado: 0,
-          totalGlosa: 0
-        })
-      }
-      const grupo = grupos.get(item.numeroGuia)
-      grupo.itens.push(item)
-      grupo.totalInformado += item.valor_informado
-      grupo.totalProcessado += item.valor_processado
-      grupo.totalGlosa += item.valor_glosa
-    }
-    
-    return Array.from(grupos.values())
-  }, [itensGlosaProcessados])
+  }, [glosas, guiasInfo, formById])
 
   const totalSelecionadas = useMemo(() => {
     return itensGlosaProcessados.filter(item => selectedMap[item.id]).length
@@ -798,17 +699,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       next[item.id] = checked
     }
     setSelectedMap(next)
-  }
-
-  const toggleSelecionarGuia = (guiaNumero, checked) => {
-    const next = { ...selectedMap }
-    const guia = itensPorGuia.find(g => g.numeroGuia === guiaNumero)
-    if (guia) {
-      for (const item of guia.itens) {
-        next[item.id] = checked
-      }
-      setSelectedMap(next)
-    }
   }
 
   const aplicarJustificativaEmMassa = () => {
@@ -833,129 +723,50 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     const selecionados = []
     for (const item of itensGlosaProcessados) {
       if (selectedMap[item.id]) {
-        selecionados.push({
-          glosa: item.glosaOriginal,
-          numeroGuia: item.numeroGuia,
-          senha: item.senha,
-          sequencial: item.sequencial_item,
-          codigo_procedimento: item.codigo_procedimento,
-          descricao_procedimento: item.descricao_procedimento,
-          data_realizacao: item.data_realizacao,
-          valor_informado: item.valor_informado,
-          valor_processado: item.valor_processado,
-          valor_glosa: item.valor_glosa,
-          codigo_glosa: item.codigo_glosa,
-          descricao_glosa: item.descricao_glosa,
-          valor_recursado: Number(formById[item.id]?.valor_recursado ?? item.valor_glosa ?? 0),
-          justificativa: (formById[item.id]?.justificativa || '').trim(),
-          codigo_tabela: item.codigo_tabela,
-          grau_participacao: item.grau_participacao
-        })
+        const valorRecursado = Number(formById[item.id]?.valor_recursado ?? item.valor_glosa ?? 0)
+        if (valorRecursado > 0) {
+          selecionados.push({
+            glosa: item.glosa,
+            glosaId: item.glosaId,
+            numeroGuia: item.numeroGuia,
+            senha: item.senha,
+            sequencial: item.sequencial_item,
+            codigo_procedimento: item.codigo_procedimento,
+            descricao_procedimento: item.descricao_procedimento,
+            data_realizacao: item.data_realizacao,
+            valor_informado: item.valor_informado,
+            valor_processado: item.valor_processado,
+            valor_glosa: item.valor_glosa,
+            codigo_glosa: item.codigo_glosa,
+            descricao_glosa: FALLBACK_DESCRICOES[item.codigo_glosa] || `Código ${item.codigo_glosa}`,
+            valor_recursado: valorRecursado,
+            justificativa: (formById[item.id]?.justificativa || '').trim(),
+            codigo_tabela: item.codigo_tabela,
+            grau_participacao: item.grau_participacao
+          })
+        }
       }
     }
     return selecionados
   }
 
-  const agruparPorGuia = (selecionados) => {
-    const grupos = {}
-    for (const item of selecionados) {
-      if (!grupos[item.numeroGuia]) {
-        grupos[item.numeroGuia] = {
-          numeroGuia: item.numeroGuia,
-          senha: item.senha,
-          itens: []
-        }
-      }
-      grupos[item.numeroGuia].itens.push(item)
+  const handleSalvarLote = async () => {
+    const selecionadas = itensSelecionados()
+    
+    console.log('Itens selecionados:', selecionadas)
+    
+    if (selecionadas.length === 0) {
+      notify.error('Selecione ao menos uma glosa para recursar e preencha um valor maior que zero.')
+      return
     }
-    return Object.values(grupos)
-  }
 
-  const gerarXmlRecurso = (recursosData) => {
-    const agora = new Date()
-    const data = agora.toISOString().slice(0, 10)
-    const hora = agora.toTimeString().slice(0, 8)
-    const sequencial = String(Date.now()).slice(-8)
+    const semJustificativa = selecionadas.filter((item) => !item.justificativa)
+    if (semJustificativa.length > 0) {
+      const confirmar = window.confirm(`${semJustificativa.length} item(ns) sem justificativa. Deseja continuar assim mesmo?`)
+      if (!confirmar) return
+    }
     
-    let numeroLoteLimpo = (conciliacao?.numero_lote || 'LOTE').replace(/^[A-Z]+\//, '').replace(/^[A-Z]+-/, '').replace(/[^0-9]/g, '')
-    if (!numeroLoteLimpo) numeroLoteLimpo = sequencial
-    
-    const valorTotal = recursosData.reduce((sum, item) => sum + (item.valor_recursado || 0), 0).toFixed(2)
-    
-    const codigoPrestador = conciliacao?.unidades?.codigo_prestador || conciliacao?.convenios?.codigo_prestador || '0000000'
-    const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
-    
-    const recursosAgrupados = agruparPorGuia(recursosData)
-    
-    const recursoGuiasXml = recursosAgrupados.map(guia => {
-      const itensXml = guia.itens.map(item => `
-          <itensGuia>
-            <sequencialItem>${escapeXml(item.sequencial)}</sequencialItem>
-            <dataInicio>${item.data_realizacao}</dataInicio>
-            <procRecurso>
-              <codigoTabela>${escapeXml(item.codigo_tabela || '00')}</codigoTabela>
-              <codigoProcedimento>${escapeXml(item.codigo_procedimento || '00000000')}</codigoProcedimento>
-              <descricaoProcedimento>${escapeXml(item.descricao_procedimento || item.descricao_glosa)}</descricaoProcedimento>
-            </procRecurso>
-            <grauParticipacao>${escapeXml(item.grau_participacao || '00')}</grauParticipacao>
-            <codGlosaItem>${escapeXml(item.codigo_glosa)}</codGlosaItem>
-            <valorRecursado>${item.valor_recursado.toFixed(2)}</valorRecursado>
-            <justificativaItem>${escapeXml(item.justificativa)}</justificativaItem>
-          </itensGuia>`).join('')
-
-      return `
-      <recursoGuia>
-        <numeroGuiaOrigem>${escapeXml(guia.numeroGuia)}</numeroGuiaOrigem>
-        ${guia.senha ? `<senha>${escapeXml(guia.senha)}</senha>` : ''}
-        <opcaoRecursoGuia>${itensXml}
-        </opcaoRecursoGuia>
-      </recursoGuia>`
-    }).join('')
-
-    const xmlSemHash = `<?xml version="1.0" encoding="UTF-8"?>
-<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">
-  <cabecalho>
-    <identificacaoTransacao>
-      <tipoTransacao>RECURSO_GLOSA</tipoTransacao>
-      <sequencialTransacao>${sequencial}</sequencialTransacao>
-      <dataRegistroTransacao>${data}</dataRegistroTransacao>
-      <horaRegistroTransacao>${hora}</horaRegistroTransacao>
-    </identificacaoTransacao>
-    <origem>
-      <identificacaoPrestador>
-        <codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</codigoPrestadorNaOperadora>
-      </identificacaoPrestador>
-    </origem>
-    <destino>
-      <registroANS>${escapeXml(registroANS)}</registroANS>
-    </destino>
-    <Padrao>4.02.00</Padrao>
-  </cabecalho>
-  <prestadorParaOperadora>
-    <recursoGlosa>
-      <guiaRecursoGlosa>
-        <registroANS>${escapeXml(registroANS)}</registroANS>
-        <numeroGuiaRecGlosaPrestador>${sequencial}</numeroGuiaRecGlosaPrestador>
-        <nomeOperadora>${escapeXml(conciliacao?.convenios?.nome || '')}</nomeOperadora>
-        <objetoRecurso>2</objetoRecurso>
-        <dadosContratado>
-          <codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</codigoPrestadorNaOperadora>
-        </dadosContratado>
-        <numeroLote>${numeroLoteLimpo}</numeroLote>
-        <numeroProtocolo>${sequencial}</numeroProtocolo>
-        <opcaoRecurso>${recursoGuiasXml}
-        </opcaoRecurso>
-        <valorTotalRecursado>${valorTotal}</valorTotalRecursado>
-        <dataRecurso>${data}</dataRecurso>
-      </guiaRecursoGlosa>
-    </recursoGlosa>
-  </prestadorParaOperadora>
-</mensagemTISS>`
-
-    const hash = gerarHashMD5(xmlSemHash)
-    const xmlCompleto = xmlSemHash.replace('</mensagemTISS>', `  <epilogo>\n    <hash>${hash}</hash>\n  </epilogo>\n</mensagemTISS>`)
-    
-    return { xml: xmlCompleto, data, totalItens: recursosData.length, totalGuias: recursosAgrupados.length, hash }
+    await onSubmit(selecionadas, null)
   }
 
   const handleBaixarXml = async () => {
@@ -987,33 +798,87 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       return
     }
     
-    const { xml, data, totalItens, totalGuias } = gerarXmlRecurso(recursosData)
+    const agora = new Date()
+    const data = agora.toISOString().slice(0, 10)
+    const sequencial = String(Date.now()).slice(-8)
     
+    const valorTotal = recursosData.reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
+    const codigoPrestador = conciliacao?.unidades?.codigo_prestador || conciliacao?.convenios?.codigo_prestador || '0000000'
+    const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
+    
+    const recursoGuiasXml = recursosData.map(item => `
+      <recursoGuia>
+        <numeroGuiaOrigem>${escapeXml(item.numeroGuia)}</numeroGuiaOrigem>
+        ${item.senha ? `<senha>${escapeXml(item.senha)}</senha>` : ''}
+        <opcaoRecursoGuia>
+          <itensGuia>
+            <sequencialItem>${escapeXml(item.sequencial)}</sequencialItem>
+            <dataInicio>${item.data_realizacao}</dataInicio>
+            <procRecurso>
+              <codigoTabela>${escapeXml(item.codigo_tabela || '00')}</codigoTabela>
+              <codigoProcedimento>${escapeXml(item.codigo_procedimento || '00000000')}</codigoProcedimento>
+              <descricaoProcedimento>${escapeXml(item.descricao_procedimento)}</descricaoProcedimento>
+            </procRecurso>
+            <grauParticipacao>${escapeXml(item.grau_participacao || '00')}</grauParticipacao>
+            <codGlosaItem>${escapeXml(item.codigo_glosa)}</codGlosaItem>
+            <valorRecursado>${item.valor_recursado.toFixed(2)}</valorRecursado>
+            <justificativaItem>${escapeXml(item.justificativa)}</justificativaItem>
+          </itensGuia>
+        </opcaoRecursoGuia>
+      </recursoGuia>`).join('')
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">
+  <cabecalho>
+    <identificacaoTransacao>
+      <tipoTransacao>RECURSO_GLOSA</tipoTransacao>
+      <sequencialTransacao>${sequencial}</sequencialTransacao>
+      <dataRegistroTransacao>${data}</dataRegistroTransacao>
+      <horaRegistroTransacao>${new Date().toTimeString().slice(0, 8)}</horaRegistroTransacao>
+    </identificacaoTransacao>
+    <origem>
+      <identificacaoPrestador>
+        <codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</codigoPrestadorNaOperadora>
+      </identificacaoPrestador>
+    </origem>
+    <destino>
+      <registroANS>${escapeXml(registroANS)}</registroANS>
+    </destino>
+    <Padrao>4.02.00</Padrao>
+  </cabecalho>
+  <prestadorParaOperadora>
+    <recursoGlosa>
+      <guiaRecursoGlosa>
+        <registroANS>${escapeXml(registroANS)}</registroANS>
+        <numeroGuiaRecGlosaPrestador>${sequencial}</numeroGuiaRecGlosaPrestador>
+        <nomeOperadora>${escapeXml(conciliacao?.convenios?.nome || '')}</nomeOperadora>
+        <objetoRecurso>2</objetoRecurso>
+        <dadosContratado>
+          <codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</codigoPrestadorNaOperadora>
+        </dadosContratado>
+        <numeroLote>${sequencial}</numeroLote>
+        <numeroProtocolo>${sequencial}</numeroProtocolo>
+        <opcaoRecurso>${recursoGuiasXml}
+        </opcaoRecurso>
+        <valorTotalRecursado>${valorTotal}</valorTotalRecursado>
+        <dataRecurso>${data}</dataRecurso>
+      </guiaRecursoGlosa>
+    </recursoGlosa>
+  </prestadorParaOperadora>
+  <epilogo>
+    <hash>${gerarHashMD5(xml)}</hash>
+  </epilogo>
+</mensagemTISS>`
+
     const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `recurso_glosa_${totalGuias}_guias_${totalItens}_itens_${data}.xml`
+    link.download = `recurso_glosa_${recursosData.length}_itens_${data}.xml`
     link.click()
     URL.revokeObjectURL(url)
     
-    notify.success(`XML gerado com ${totalGuias} guia(s) e ${totalItens} item(ns)`)
-  }
-
-  const handleSalvarLote = async () => {
-    const selecionadas = itensSelecionados()
-    if (selecionadas.length === 0) {
-      notify.error('Selecione ao menos uma glosa para recursar.')
-      return
-    }
-
-    const semJustificativa = selecionadas.filter((item) => !item.justificativa)
-    if (semJustificativa.length > 0) {
-      const confirmar = window.confirm(`${semJustificativa.length} item(ns) sem justificativa. Deseja continuar assim mesmo?`)
-      if (!confirmar) return
-    }
-    
-    await onSubmit(selecionadas, null)
+    notify.success(`XML gerado com ${recursosData.length} item(ns)`)
   }
 
   const formatarData = (data) => {
@@ -1021,20 +886,16 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     return new Date(data).toLocaleDateString('pt-BR')
   }
 
-  if (loadingGlosasANS || loadingGuias) {
+  if (loadingGuias) {
     return (
       <div className="bg-white rounded-lg border mb-4 p-8 text-center">
         <Loader className="w-8 h-8 animate-spin text-indigo-600 mx-auto mb-2" />
-        <p className="text-sm text-gray-500">Carregando dados das glosas...</p>
+        <p className="text-sm text-gray-500">Carregando dados das guias...</p>
       </div>
     )
   }
 
   const hasRecursosSalvos = recursosSalvos.length > 0
-
-  // Debug para verificar se as descrições estão carregadas
-  console.log('Glosas ANS disponíveis:', Object.keys(glosasANS).length)
-  console.log('Exemplo de descrição para 1814:', glosasANS['1814'])
 
   return (
     <div className="bg-white rounded-lg border mb-4 overflow-hidden shadow-sm">
@@ -1109,217 +970,146 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
             </div>
           </div>
 
-          <div className="space-y-4">
-            {itensPorGuia.map((guia, guiaIndex) => {
-              const guiaSelecionada = guia.itens.some(item => selectedMap[item.id])
-              const totalInformadoGuia = guia.totalInformado
-              const totalProcessadoGuia = guia.totalProcessado
-              const totalGlosaGuia = guia.totalGlosa
-              const isExpanded = guiasExpandidas[guia.numeroGuia] !== false
-              
-              return (
-                <div key={guiaIndex} className="border rounded-lg overflow-hidden shadow-sm">
-                  <div 
-                    className={`p-4 cursor-pointer ${guiaSelecionada ? 'bg-green-50' : 'bg-gray-50'} border-b hover:bg-gray-100 transition`}
-                    onClick={() => toggleGuiaExpandida(guia.numeroGuia)}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="checkbox"
-                          checked={guiaSelecionada}
-                          onChange={(e) => {
-                            e.stopPropagation()
-                            toggleSelecionarGuia(guia.numeroGuia, e.target.checked)
-                          }}
-                          className="w-4 h-4 rounded border-gray-300"
-                          onClick={(e) => e.stopPropagation()}
-                        />
-                        <div>
-                          <p className="font-semibold text-gray-900">Guia: {guia.numeroGuia}</p>
-                          {guia.numeroGuiaOperadora && (
-                            <p className="text-xs text-gray-500">Op: {guia.numeroGuiaOperadora}</p>
-                          )}
-                          <p className="text-xs text-gray-500 mt-1">{guia.itens.length} itens glosados</p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-sm text-gray-600">Valor total glosado: <span className="font-bold text-red-600">R$ {totalGlosaGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span></p>
-                      </div>
-                    </div>
+          <div className="overflow-x-auto border rounded-lg">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-100">
+                <tr>
+                  <th className="p-3 text-left w-12">Sel.</th>
+                  <th className="p-3 text-left w-28">Nº Guia</th>
+                  <th className="p-3 text-left w-16">Seq</th>
+                  <th className="p-3 text-left w-24">Código</th>
+                  <th className="p-3 text-left min-w-[250px]">Descrição do Procedimento</th>
+                  <th className="p-3 text-left w-28">Data</th>
+                  <th className="p-3 text-right w-32">Valor Informado</th>
+                  <th className="p-3 text-right w-32">Valor Processado</th>
+                  <th className="p-3 text-right w-32">Valor Glosa</th>
+                  <th className="p-3 text-left w-28">Cód. Glosa</th>
+                  <th className="p-3 text-right w-36">Valor a Recursar</th>
+                  <th className="p-3 text-left min-w-[260px]">Justificativa</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {itensGlosaProcessados.length === 0 ? (
+                  <tr>
+                    <td colSpan={12} className="p-8 text-center text-gray-500">
+                      <AlertCircle className="w-8 h-8 mx-auto mb-2 text-gray-300" />
+                      Nenhuma glosa disponível para recurso.
+                    </td>
+                  </tr>
+                ) : (
+                  itensGlosaProcessados.map((item) => {
+                    const isSelected = !!selectedMap[item.id]
+                    const valorRecursado = formById[item.id]?.valor_recursado ?? item.valor_glosa ?? 0
+                    const justificativa = formById[item.id]?.justificativa ?? ''
                     
-                    <div className="grid grid-cols-4 gap-3 mt-4 pt-3 border-t border-gray-200">
-                      <div className="text-center">
-                        <p className="text-xs text-gray-500">Total de Itens</p>
-                        <p className="text-lg font-bold text-gray-900">{guia.itens.length}</p>
-                      </div>
-                      <div className="text-center">
-                        <p className="text-xs text-gray-500">Valor Informado</p>
-                        <p className="text-md font-semibold text-blue-600">R$ {totalInformadoGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                      </div>
-                      <div className="text-center">
-                        <p className="text-xs text-gray-500">Valor Processado</p>
-                        <p className="text-md font-semibold text-cyan-600">R$ {totalProcessadoGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                      </div>
-                      <div className="text-center">
-                        <p className="text-xs text-gray-500">Valor Glosado</p>
-                        <p className="text-md font-semibold text-red-600">R$ {totalGlosaGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                      </div>
-                    </div>
-                    
-                    <div className="flex justify-center mt-2">
-                      <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                    </div>
-                  </div>
-
-                  {isExpanded && (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead className="bg-gray-100">
-                          <tr>
-                            <th className="p-3 text-left w-12">Sel.</th>
-                            <th className="p-3 text-left w-16">Seq</th>
-                            <th className="p-3 text-left w-24">Código</th>
-                            <th className="p-3 text-left min-w-[250px]">Descrição do Procedimento</th>
-                            <th className="p-3 text-left w-28">Data</th>
-                            <th className="p-3 text-right w-32">Valor Informado</th>
-                            <th className="p-3 text-right w-32">Valor Processado</th>
-                            <th className="p-3 text-right w-32">Valor Glosa</th>
-                            <th className="p-3 text-left w-28">Cód. Glosa</th>
-                            <th className="p-3 text-right w-36">Valor a Recursar</th>
-                            <th className="p-3 text-left min-w-[260px]">Justificativa</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-200">
-                          {guia.itens.map((item) => {
-                            const isSelected = !!selectedMap[item.id]
-                            const valorRecursado = formById[item.id]?.valor_recursado ?? item.valor_glosa ?? 0
-                            const justificativa = formById[item.id]?.justificativa ?? ''
-                            const descricaoGlosaItem = getDescricaoGlosaANS(item.codigo_glosa)
-                            
-                            return (
-                              <tr 
-                                key={item.id} 
-                                className={`${isSelected ? 'bg-green-50/60' : 'hover:bg-gray-50'} transition`}
-                              >
-                                <td className="p-3 text-center">
-                                  <input 
-                                    type="checkbox" 
-                                    checked={isSelected}
-                                    onChange={(e) => setSelectedMap((prev) => ({ ...prev, [item.id]: e.target.checked }))}
-                                    className="w-4 h-4 rounded border-gray-300"
-                                  />
-                                </td>
-                                <td className="p-3 text-center font-mono text-xs text-gray-600">
-                                  {item.sequencial_item}
-                                </td>
-                                <td className="p-3 font-mono text-xs">
-                                  {item.codigo_procedimento || '-'}
-                                </td>
-                                <td className="p-3">
-                                  <div className="text-gray-700">{item.descricao_procedimento || '-'}</div>
-                                  <div className="text-xs text-gray-400 mt-1">
-                                    Tabela: {item.codigo_tabela || '00'} | 
-                                    Grau: {item.grau_participacao || '00'}
-                                  </div>
-                                </td>
-                                <td className="p-3 text-gray-500 text-xs">
-                                  {formatarData(item.data_realizacao)}
-                                </td>
-                                <td className="p-3 text-right text-blue-600 font-medium">
-                                  R$ {item.valor_informado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                </td>
-                                <td className="p-3 text-right text-cyan-600 font-medium">
-                                  R$ {item.valor_processado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                </td>
-                                <td className="p-3 text-right text-red-600 font-bold">
-                                  R$ {item.valor_glosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                </td>
-                                <td className="p-3">
-                                  <div className="group relative inline-block">
-                                    <span className="inline-block px-2 py-0.5 bg-gray-200 rounded-full text-xs font-mono cursor-help">
-                                      {item.codigo_glosa || '-'}
-                                    </span>
-                                    {item.codigo_glosa && descricaoGlosaItem && (
-                                      <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 hidden group-hover:block z-50 w-64 bg-gray-900 text-white text-xs rounded-lg py-2 px-3 shadow-xl pointer-events-auto">
-                                        <div className="font-mono text-[10px] text-gray-400 mb-1">Código: {item.codigo_glosa}</div>
-                                        <div className="font-medium">{descricaoGlosaItem}</div>
-                                        <div className="absolute -bottom-1 left-1/2 transform -translate-x-1/2 w-2 h-2 bg-gray-900 rotate-45"></div>
-                                      </div>
-                                    )}
-                                  </div>
-                                </td>
-                                <td className="p-3">
-                                  <input 
-                                    type="number" 
-                                    step="0.01" 
-                                    min="0" 
-                                    max={item.valor_glosa}
-                                    value={valorRecursado}
-                                    onChange={(e) => setFormById((prev) => ({ 
-                                      ...prev, 
-                                      [item.id]: { 
-                                        ...prev[item.id], 
-                                        valor_recursado: parseFloat(e.target.value) || 0 
-                                      } 
-                                    }))}
-                                    className="w-32 px-2 py-1 border rounded text-right font-medium focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                                    disabled={!isSelected}
-                                  />
-                                </td>
-                                <td className="p-3">
-                                  <textarea 
-                                    value={justificativa}
-                                    onChange={(e) => setFormById((prev) => ({ 
-                                      ...prev, 
-                                      [item.id]: { 
-                                        ...prev[item.id], 
-                                        justificativa: e.target.value 
-                                      } 
-                                    }))}
-                                    rows={2} 
-                                    className="w-full min-w-[250px] px-2 py-1 border rounded text-sm resize-y focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                                    placeholder="Digite a justificativa do recurso..."
-                                    disabled={!isSelected}
-                                  />
-                                </td>
-                              </tr>
-                            )
-                          })}
-                        </tbody>
-                        <tfoot className="bg-gray-50 border-t">
-                          <tr>
-                            <td colSpan={5} className="p-3 text-right font-medium">TOTAIS:</td>
-                            <td className="p-3 text-right text-blue-600 font-medium">
-                              R$ {guia.totalInformado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td className="p-3 text-right text-cyan-600 font-medium">
-                              R$ {guia.totalProcessado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td className="p-3 text-right text-red-600 font-bold">
-                              R$ {guia.totalGlosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td colSpan={3} className="p-3 text-right">
-                              <span className="font-bold text-green-600">
-                                Total a Recursar: R$ {guia.itens.reduce((sum, item) => sum + (selectedMap[item.id] ? (formById[item.id]?.valor_recursado ?? item.valor_glosa ?? 0) : 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                              </span>
-                            </td>
-                          </tr>
-                        </tfoot>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )
-            })}
+                    return (
+                      <tr 
+                        key={item.id} 
+                        className={`${isSelected ? 'bg-green-50/60' : 'hover:bg-gray-50'} transition`}
+                      >
+                        <td className="p-3 text-center">
+                          <input 
+                            type="checkbox" 
+                            checked={isSelected}
+                            onChange={(e) => setSelectedMap((prev) => ({ ...prev, [item.id]: e.target.checked }))}
+                            className="w-4 h-4 rounded border-gray-300"
+                          />
+                        </td>
+                        <td className="p-3 font-mono text-xs text-gray-600">
+                          {item.numeroGuia}
+                        </td>
+                        <td className="p-3 text-center font-mono text-xs text-gray-600">
+                          {item.sequencial_item}
+                        </td>
+                        <td className="p-3 font-mono text-xs">
+                          {item.codigo_procedimento || '-'}
+                        </td>
+                        <td className="p-3">
+                          <div className="text-gray-700">{item.descricao_procedimento || '-'}</div>
+                          <div className="text-xs text-gray-400 mt-1">
+                            Tabela: {item.codigo_tabela || '00'} | 
+                            Grau: {item.grau_participacao || '00'}
+                          </div>
+                        </td>
+                        <td className="p-3 text-gray-500 text-xs">
+                          {formatarData(item.data_realizacao)}
+                        </td>
+                        <td className="p-3 text-right text-blue-600 font-medium">
+                          R$ {item.valor_informado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="p-3 text-right text-cyan-600 font-medium">
+                          R$ {item.valor_processado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="p-3 text-right text-red-600 font-bold">
+                          R$ {item.valor_glosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="p-3">
+                          <span className="inline-block px-2 py-0.5 bg-gray-200 rounded-full text-xs font-mono cursor-help" title={FALLBACK_DESCRICOES[item.codigo_glosa] || ''}>
+                            {item.codigo_glosa || '-'}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <input 
+                            type="number" 
+                            step="0.01" 
+                            min="0" 
+                            max={item.valor_glosa}
+                            value={valorRecursado}
+                            onChange={(e) => setFormById((prev) => ({ 
+                              ...prev, 
+                              [item.id]: { 
+                                ...prev[item.id], 
+                                valor_recursado: parseFloat(e.target.value) || 0 
+                              } 
+                            }))}
+                            className="w-32 px-2 py-1 border rounded text-right font-medium focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                            disabled={!isSelected}
+                          />
+                        </td>
+                        <td className="p-3">
+                          <textarea 
+                            value={justificativa}
+                            onChange={(e) => setFormById((prev) => ({ 
+                              ...prev, 
+                              [item.id]: { 
+                                ...prev[item.id], 
+                                justificativa: e.target.value 
+                              } 
+                            }))}
+                            rows={2} 
+                            className="w-full min-w-[250px] px-2 py-1 border rounded text-sm resize-y focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                            placeholder="Digite a justificativa do recurso..."
+                            disabled={!isSelected}
+                          />
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+              {itensGlosaProcessados.length > 0 && (
+                <tfoot className="bg-gray-50 border-t">
+                  <tr>
+                    <td colSpan={6} className="p-3 text-right font-medium">TOTAIS:</td>
+                    <td className="p-3 text-right text-blue-600 font-medium">
+                      R$ {itensGlosaProcessados.reduce((sum, i) => sum + i.valor_informado, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="p-3 text-right text-cyan-600 font-medium">
+                      R$ {itensGlosaProcessados.reduce((sum, i) => sum + i.valor_processado, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="p-3 text-right text-red-600 font-bold">
+                      R$ {itensGlosaProcessados.reduce((sum, i) => sum + i.valor_glosa, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </td>
+                    <td colSpan={3} className="p-3 text-right">
+                      <span className="font-bold text-green-600">
+                        Total a Recursar: R$ {totalRecursar.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </span>
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
           </div>
-
-          {itensPorGuia.length === 0 && (
-            <div className="text-center py-8">
-              <AlertCircle className="w-8 h-8 mx-auto mb-2 text-gray-300" />
-              <p className="text-gray-500">Nenhuma glosa disponível para recurso.</p>
-            </div>
-          )}
 
           <div className="flex items-center justify-between gap-3 pt-2 border-t">
             <div>
