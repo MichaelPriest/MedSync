@@ -963,91 +963,93 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
     if (setSidebarCollapsed) setSidebarCollapsed(newState)
   }
 
-  // Agrupar glosas por guia e processar itens
-  const glosasPorGuia = useMemo(() => {
-    const grupos = new Map()
+  // Agrupar glosas por guia e processar itens (sem useMemo para evitar erro)
+  const glosasPorGuia = []
+  const grupos = new Map()
+  
+  for (const glosa of glosas) {
+    const numeroGuia = getNumeroGuia(glosa)
+    const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
     
-    for (const glosa of glosas) {
-      const numeroGuia = getNumeroGuia(glosa)
-      const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
-      
-      if (!grupos.has(numeroGuia)) {
-        grupos.set(numeroGuia, {
-          id: numeroGuia,
-          numeroGuia,
-          numeroGuiaOperadora: guiaInfo?.numeroOperadora || '',
-          senha: guiaInfo?.senha || '',
-          itens: [],
-          totalValor: 0
-        })
-      }
-      
-      const grupo = grupos.get(numeroGuia)
-      
-      if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
-        for (const item of guiaInfo.itens) {
-          if (item.valor_glosa > 0 || item.codigo_glosa) {
-            grupo.itens.push({
-              id: `${glosa.id}_${item.sequencial_item}`,
-              glosaId: glosa.id,
-              glosaOriginal: glosa,
-              sequencial_item: item.sequencial_item,
-              codigo_procedimento: item.codigo_procedimento || '',
-              descricao_procedimento: item.descricao_procedimento || '',
-              data_realizacao: item.data_realizacao || glosa.data_identificacao,
-              codigo_tabela: item.codigo_tabela || '00',
-              grau_participacao: item.grau_participacao || '00',
-              valor_informado: item.valor_informado || 0,
-              valor_processado: item.valor_processado || 0,
-              valor_glosa: item.valor_glosa,
-              codigo_glosa: item.codigo_glosa || glosa.codigo_glosa,
-              descricao_glosa: getDescricaoGlosa(item.codigo_glosa || glosa.codigo_glosa),
-              valor: item.valor_glosa || glosa.valor || 0
-            })
-            grupo.totalValor += (item.valor_glosa || glosa.valor || 0)
-          }
-        }
-      } else {
-        const valorGlosa = glosa.valor || 0
-        if (valorGlosa > 0 || glosa.codigo_glosa) {
-          grupo.itens.push({
-            id: glosa.id,
-            glosaId: glosa.id,
-            glosaOriginal: glosa,
-            sequencial_item: glosa.sequencial_item || '1',
-            codigo_procedimento: glosa.codigo_procedimento || '',
-            descricao_procedimento: glosa.descricao || '',
-            data_realizacao: glosa.data_identificacao,
-            codigo_tabela: glosa.codigo_tabela || '00',
-            grau_participacao: glosa.grau_participacao || '00',
-            valor_informado: glosa.valor_informado || valorGlosa,
-            valor_processado: glosa.valor_processado || valorGlosa,
-            valor_glosa: valorGlosa,
-            codigo_glosa: glosa.codigo_glosa,
-            descricao_glosa: getDescricaoGlosa(glosa.codigo_glosa),
-            valor: valorGlosa
-          })
-          grupo.totalValor += valorGlosa
-        }
-      }
+    if (!grupos.has(numeroGuia)) {
+      grupos.set(numeroGuia, {
+        id: numeroGuia,
+        numeroGuia,
+        numeroGuiaOperadora: guiaInfo?.numeroOperadora || '',
+        senha: guiaInfo?.senha || '',
+        itens: [],
+        totalValor: 0
+      })
     }
     
-    return Array.from(grupos.values())
-  }, [glosas, guiasInfo, glosasANS])
+    const grupo = grupos.get(numeroGuia)
+    
+    if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
+      for (const item of guiaInfo.itens) {
+        if (item.valor_glosa > 0 || item.codigo_glosa) {
+          grupo.itens.push({
+            id: `${glosa.id}_${item.sequencial_item}`,
+            glosaId: glosa.id,
+            glosaOriginal: glosa,
+            sequencial_item: item.sequencial_item,
+            codigo_procedimento: item.codigo_procedimento || '',
+            descricao_procedimento: item.descricao_procedimento || '',
+            data_realizacao: item.data_realizacao || glosa.data_identificacao,
+            codigo_tabela: item.codigo_tabela || '00',
+            grau_participacao: item.grau_participacao || '00',
+            valor_informado: item.valor_informado || 0,
+            valor_processado: item.valor_processado || 0,
+            valor_glosa: item.valor_glosa,
+            codigo_glosa: item.codigo_glosa || glosa.codigo_glosa,
+            descricao_glosa: getDescricaoGlosa(item.codigo_glosa || glosa.codigo_glosa),
+            valor: item.valor_glosa || glosa.valor || 0
+          })
+          grupo.totalValor += (item.valor_glosa || glosa.valor || 0)
+        }
+      }
+    } else {
+      const valorGlosa = glosa.valor || 0
+      if (valorGlosa > 0 || glosa.codigo_glosa) {
+        grupo.itens.push({
+          id: glosa.id,
+          glosaId: glosa.id,
+          glosaOriginal: glosa,
+          sequencial_item: glosa.sequencial_item || '1',
+          codigo_procedimento: glosa.codigo_procedimento || '',
+          descricao_procedimento: glosa.descricao || '',
+          data_realizacao: glosa.data_identificacao,
+          codigo_tabela: glosa.codigo_tabela || '00',
+          grau_participacao: glosa.grau_participacao || '00',
+          valor_informado: glosa.valor_informado || valorGlosa,
+          valor_processado: glosa.valor_processado || valorGlosa,
+          valor_glosa: valorGlosa,
+          codigo_glosa: glosa.codigo_glosa,
+          descricao_glosa: getDescricaoGlosa(glosa.codigo_glosa),
+          valor: valorGlosa
+        })
+        grupo.totalValor += valorGlosa
+      }
+    }
+  }
+  
+  for (const grupo of grupos.values()) {
+    glosasPorGuia.push(grupo)
+  }
 
   // Busca
-  const itensFiltrados = useMemo(() => {
-    if (!searchTerm) return glosasPorGuia
-    
-    const term = searchTerm.toLowerCase()
-    return glosasPorGuia.filter(guia => 
-      guia.numeroGuia.toLowerCase().includes(term) ||
-      guia.itens.some(item => 
-        item.descricao_procedimento?.toLowerCase().includes(term) ||
-        item.codigo_glosa?.includes(term)
-      )
-    )
-  }, [glosasPorGuia, searchTerm])
+  const itensFiltrados = []
+  const term = searchTerm.toLowerCase()
+  
+  for (const guia of glosasPorGuia) {
+    if (searchTerm === '' || 
+        guia.numeroGuia.toLowerCase().includes(term) ||
+        guia.itens.some(item => 
+          item.descricao_procedimento?.toLowerCase().includes(term) ||
+          item.codigo_glosa?.includes(term)
+        )) {
+      itensFiltrados.push(guia)
+    }
+  }
 
   const formatarData = (data) => {
     if (!data) return '-'
@@ -1106,7 +1108,6 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
                 
                 return (
                   <div key={guia.id} className="border rounded-lg overflow-hidden">
-                    {/* Header da Guia */}
                     <div 
                       className={`p-3 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? 'bg-gray-50' : ''}`}
                       onClick={() => toggleGuiaExpandida(guia.id)}
@@ -1128,7 +1129,6 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
                       </div>
                     </div>
 
-                    {/* Itens da Guia */}
                     {isExpanded && (
                       <div className="border-t divide-y">
                         {guia.itens.map((item) => (
