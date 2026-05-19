@@ -1,17 +1,25 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
-import Tesseract from 'tesseract.js'
+import * as pdfjsLib from 'pdfjs-dist'
 import { 
-  Save, Hash, ArrowLeft, Upload, FileText, CheckCircle, 
-  X, Calendar, Building2, CreditCard, FileCode,
-  Loader, Eye, Scan, Image, File, Check, ChevronRight,
-  AlertCircle, ClipboardList, DollarSign, Phone, Mail,
-  MapPin, Briefcase, Users, Star, Award, Zap, Sparkles,
-  Fingerprint, Key, Lock, Unlock, Shield, TrendingUp
+  Save, Upload, X, FileText, Loader, CheckCircle, AlertCircle,
+  Eye, File, Image, Scan, Calendar, DollarSign,
+  Building2, CreditCard, Hash, ArrowLeft, Receipt, Clock
 } from 'lucide-react'
 
-export default function UploadProtocolo() {
+// Configurar worker do PDF.js - USAR VERSÃO LOCAL
+pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url
+).toString()
+
+console.log('📚 PDF.js versão:', pdfjsLib.version)
+
+// =============================================
+// COMPONENTE PRINCIPAL
+// =============================================
+export default function UploadNotaFiscal() {
   const { id } = useParams()
   const navigate = useNavigate()
   const fileInputRef = useRef(null)
@@ -19,48 +27,33 @@ export default function UploadProtocolo() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [processing, setProcessing] = useState(false)
-  const [ocrProgress, setOcrProgress] = useState(0)
   const [conciliacao, setConciliacao] = useState(null)
-  const [protocolo, setProtocolo] = useState('')
-  const [dataProtocolo, setDataProtocolo] = useState(new Date().toISOString().split('T')[0])
-  const [observacao, setObservacao] = useState('')
-  const [arquivo, setArquivo] = useState(null)
-  const [tipoProtocolo, setTipoProtocolo] = useState('manual')
-  const [xmlPreview, setXmlPreview] = useState(null)
+  const [previewData, setPreviewData] = useState(null)
   const [showPreview, setShowPreview] = useState(false)
-  const [editando, setEditando] = useState(false)
-
-  // Interface para seleção de campos extraídos
-  const [modoSelecao, setModoSelecao] = useState(false)
-  const [extractedData, setExtractedData] = useState({
-    protocolos: [],
-    lotes: [],
-    datas: [],
-    valores: [],
-    valoresGlosa: [],
-    codigosGlosa: [],
-    registrosANS: [],
-    operadoras: []
-  })
-  const [selectedFields, setSelectedFields] = useState({
+  
+  const [formData, setFormData] = useState({
+    nota_fiscal: '',
+    codigo_verificacao: '',
+    data_emissao: '',
+    hora_emissao: '',
+    valor_total: '',
+    cnpj_emitente: '',
+    nome_emitente: '',
+    inscricao_municipal_emitente: '',
+    cnpj_intermediario: '',
+    nome_intermediario: '',
+    iss_valor: '',
+    inss_valor: '',
+    irrf_valor: '',
+    csll_valor: '',
+    cofins_valor: '',
+    pis_valor: '',
     protocolo: '',
     lote: '',
-    data: '',
-    valor: '',
-    valorGlosa: '',
-    codigoGlosa: '',
-    registroANS: '',
-    operadora: ''
+    vencimento: '',
+    discriminacao: '',
+    arquivo: null
   })
-
-  const gerarProtocoloAutomatico = () => {
-    const data = new Date()
-    const ano = data.getFullYear()
-    const mes = String(data.getMonth() + 1).padStart(2, '0')
-    const dia = String(data.getDate()).padStart(2, '0')
-    const random = String(Math.floor(Math.random() * 10000)).padStart(4, '0')
-    return `PROT-${ano}${mes}${dia}-${random}`
-  }
 
   useEffect(() => {
     carregarConciliacao()
@@ -68,22 +61,44 @@ export default function UploadProtocolo() {
 
   const carregarConciliacao = async () => {
     try {
-      const { data } = await supabase
+      const { data: conc, error: concError } = await supabase
         .from('conciliacoes')
-        .select('*, unidades(nome), convenios(nome)')
+        .select('*')
         .eq('id', id)
         .single()
-      setConciliacao(data)
-      const protocolos = data?.metadata?.protocolos || []
-      const ultimoProtocolo = protocolos.length > 0 ? protocolos[protocolos.length - 1] : null
-      if (data?.protocolo || ultimoProtocolo) {
-        setProtocolo(data?.protocolo || ultimoProtocolo?.numero || '')
-        setDataProtocolo(ultimoProtocolo?.data_registro || new Date().toISOString().split('T')[0])
-        setObservacao(ultimoProtocolo?.observacao || '')
-        setTipoProtocolo(ultimoProtocolo?.tipo || 'manual')
-      } else {
-        setProtocolo(gerarProtocoloAutomatico())
+      
+      if (concError) throw concError
+      
+      let unidade = { nome: '', cnpj: '', cidade: '', uf: '' }
+      if (conc.unidade_id) {
+        const { data: uni } = await supabase
+          .from('unidades')
+          .select('id, nome, cnpj, cidade, uf')
+          .eq('id', conc.unidade_id)
+          .single()
+        if (uni) unidade = uni
       }
+      
+      let convenio = { nome: '', cnpj: '' }
+      if (conc.convenio_id) {
+        const { data: conv } = await supabase
+          .from('convenios')
+          .select('id, nome, cnpj')
+          .eq('id', conc.convenio_id)
+          .single()
+        if (conv) convenio = conv
+      }
+      
+      setConciliacao({ ...conc, unidades: unidade, convenios: convenio })
+      
+      const hoje = new Date().toISOString().split('T')[0]
+      setFormData(prev => ({
+        ...prev,
+        data_emissao: hoje,
+        nome_intermediario: convenio?.nome || '',
+        cnpj_intermediario: convenio?.cnpj || ''
+      }))
+      
     } catch (error) {
       console.error('Erro ao carregar:', error)
     } finally {
@@ -91,462 +106,364 @@ export default function UploadProtocolo() {
     }
   }
 
-  // Extrair todos os dados possíveis do texto OCR
-  const extrairTodosDados = (texto) => {
-    const dados = {
-      protocolos: [],
-      lotes: [],
-      datas: [],
-      valores: [],
-      valoresGlosa: [],
-      codigosGlosa: [],
-      registrosANS: [],
-      operadoras: []
+  // =============================================
+  // EXTRAIR DADOS DA NFS-e
+  // =============================================
+  const extrairDadosNFS_e = (texto) => {
+    console.log('📄 Processando texto:', texto?.substring(0, 500))
+    
+    if (!texto || texto.length < 50) return {}
+    
+    const dados = {}
+    
+    // Número da Nota Fiscal
+    const nfMatch = texto.match(/N[uú]mero da Nota[^\d]*(\d{6,15})/i) ||
+                    texto.match(/NFS-e[^\d]*(\d{6,15})/i) ||
+                    texto.match(/^0*(\d{6,10})/m)
+    if (nfMatch) dados.nota_fiscal = nfMatch[1].replace(/^0+/, '')
+    
+    // Código de Verificação
+    const cvMatch = texto.match(/C[oó]digo de Verifica[cç][aã]o[:\s]*([A-Z0-9]{4}-[A-Z0-9]{4})/i)
+    if (cvMatch) dados.codigo_verificacao = cvMatch[1]
+    
+    // Data e Hora
+    const dataMatch = texto.match(/(\d{2}\/\d{2}\/\d{4})\s+(\d{2}:\d{2}:\d{2})/)
+    if (dataMatch) {
+      const partes = dataMatch[1].split('/')
+      dados.data_emissao = `${partes[2]}-${partes[1]}-${partes[0]}`
+      dados.hora_emissao = dataMatch[2]
     }
     
-    console.log('📄 Analisando texto para extrair dados...')
+    // Valor Total
+    const valorMatch = texto.match(/VALOR TOTAL[^\d]*R?\$\s*([\d.,]+)/i) ||
+                       texto.match(/R?\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})/)
+    if (valorMatch) {
+      dados.valor_total = valorMatch[1].replace(/\./g, '').replace(',', '.')
+    }
     
-    // ===== 1. EXTRAIR PROTOCOLOS =====
-    const protocoloCandidates = new Set()
+    // CNPJ do Prestador
+    const cnpjPrestadorMatch = texto.match(/PRESTADOR DE SERVI[ÇC]OS[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i)
+    if (cnpjPrestadorMatch) dados.cnpj_emitente = cnpjPrestadorMatch[1]
     
-    const protocolPatterns = [
-      /(\d{8,15})/g,
-      /PROTOCOLO[:\s]*(\d{8,15})/i,
-      /N[º°][:\s]*(\d{8,15})/i,
-      /PROT[:\s]*(\d{8,15})/i,
-      /PROCESSO[:\s]*(\d{8,15})/i,
-      /(?:PROTOCOLO|PROT|N[º°])\s*[:\s]*(\d{8,15})/i
-    ]
+    // CNPJ do Intermediário
+    const cnpjInterMatch = texto.match(/INTERMEDI[ÁA]RIO[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i) ||
+                           texto.match(/ADQUIRENTE[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i)
+    if (cnpjInterMatch) dados.cnpj_intermediario = cnpjInterMatch[1]
     
-    for (const pattern of protocolPatterns) {
-      const matches = texto.matchAll(pattern)
-      for (const match of matches) {
-        const num = match[1] || match[0]
-        if (num && num.length >= 8 && num.length <= 15) {
-          protocoloCandidates.add(num)
+    // Nome do Prestador
+    const nomePrestadorMatch = texto.match(/PRESTADOR DE SERVI[ÇC]OS[\s\S]*?Nome\/Raz[aã]o Social[:\s]*([^\n]+)/i)
+    if (nomePrestadorMatch) dados.nome_emitente = nomePrestadorMatch[1].trim()
+    
+    // Inscrição Municipal
+    const inscMatch = texto.match(/Inscri[cç][aã]o Municipal[:\s]*([\d.-]+)/i)
+    if (inscMatch) dados.inscricao_municipal_emitente = inscMatch[1]
+    
+    // Protocolo
+    const protMatch = texto.match(/PROTOCOLO\s*\(S\)\s*:?\s*(\d{10,15})/i) ||
+                      texto.match(/protocolo\s*:?\s*(\d{10,15})/i)
+    if (protMatch) dados.protocolo = protMatch[1]
+    
+    // Lote
+    const loteMatch = texto.match(/LOTE\s*\(S\)\s*:?\s*(\d+)/i)
+    if (loteMatch) dados.lote = loteMatch[1]
+    
+    // Vencimento
+    const vencMatch = texto.match(/VENCIMENTO\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i)
+    if (vencMatch) {
+      const partes = vencMatch[1].split('/')
+      dados.vencimento = `${partes[2]}-${partes[1]}-${partes[0]}`
+    }
+    
+    // Tributos
+    const issMatch = texto.match(/Valor do ISS\s*\(R\$\)\s*([\d.,]+)/i)
+    if (issMatch) dados.iss_valor = issMatch[1].replace(',', '.')
+    
+    const inssMatch = texto.match(/INSS\s*\(R\$\)\s*([\d.,]+)/i)
+    if (inssMatch) dados.inss_valor = inssMatch[1].replace(',', '.')
+    
+    const irrfMatch = texto.match(/IRRF\s*\(R\$\)\s*([\d.,]+)/i)
+    if (irrfMatch) dados.irrf_valor = irrfMatch[1].replace(',', '.')
+    
+    const csllMatch = texto.match(/CSLL\s*\(R\$\)\s*([\d.,]+)/i)
+    if (csllMatch) dados.csll_valor = csllMatch[1].replace(',', '.')
+    
+    const cofinsMatch = texto.match(/COFINS\s*\(R\$\)\s*([\d.,]+)/i)
+    if (cofinsMatch) dados.cofins_valor = cofinsMatch[1].replace(',', '.')
+    
+    const pisMatch = texto.match(/PIS\/PASEP\s*\(R\$\)\s*([\d.,]+)/i)
+    if (pisMatch) dados.pis_valor = pisMatch[1].replace(',', '.')
+    
+    // Discriminação
+    const discrimMatch = texto.match(/DISCRIMINA[ÇC][ÃA]O DE SERVI[ÇC]OS([\s\S]*?)(?=VALOR TOTAL|VALOR:|$)/i)
+    if (discrimMatch) dados.discriminacao = discrimMatch[1].trim().substring(0, 500)
+    
+    console.log('✅ Dados extraídos:', dados)
+    return dados
+  }
+
+  // =============================================
+  // CHAMAR API OCR
+  // =============================================
+  const chamarOCR = async (base64) => {
+    try {
+      const response = await fetch('https://api.ocr.space/parse/image', {
+        method: 'POST',
+        headers: {
+          'apikey': 'K86742198888957',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({
+          base64Image: `data:image/png;base64,${base64}`,
+          language: 'por',
+          isOverlayRequired: 'false',
+          OCREngine: '2',
+          scale: 'true',
+          detectOrientation: 'true'
+        })
+      })
+      
+      const result = await response.json()
+      
+      if (result.ParsedResults && result.ParsedResults.length > 0) {
+        return result.ParsedResults[0].ParsedText
+      }
+      return ''
+    } catch (error) {
+      console.error('Erro OCR:', error)
+      return ''
+    }
+  }
+
+  // =============================================
+  // PROCESSAR PDF
+  // =============================================
+  const processarPDF = async (file) => {
+    return new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onload = async (e) => {
+        try {
+          const pdfData = new Uint8Array(e.target.result)
+          const pdf = await pdfjsLib.getDocument({ data: pdfData }).promise
+          const page = await pdf.getPage(1)
+          
+          const viewport = page.getViewport({ scale: 2.0 })
+          const canvas = document.createElement('canvas')
+          const context = canvas.getContext('2d')
+          canvas.height = viewport.height
+          canvas.width = viewport.width
+          
+          await page.render({ canvasContext: context, viewport: viewport }).promise
+          
+          const base64 = canvas.toDataURL('image/png').split(',')[1]
+          const textoExtraido = await chamarOCR(base64)
+          const dadosExtraidos = extrairDadosNFS_e(textoExtraido)
+          resolve(dadosExtraidos)
+        } catch (error) {
+          console.error('Erro no PDF:', error)
+          resolve(extrairDadosFallback(file))
         }
       }
-    }
-    
-    const numerosGrandes = texto.match(/\b(\d{10,15})\b/g)
-    if (numerosGrandes) {
-      numerosGrandes.forEach(num => protocoloCandidates.add(num))
-    }
-    
-    dados.protocolos = Array.from(protocoloCandidates)
-    
-    // ===== 2. EXTRAIR LOTES/DEMONSTRATIVOS =====
-    const loteCandidates = new Set()
-    const lotePatterns = [
-      /LOTE[:\s]*(\d{10,15})/i,
-      /DEMONSTRATIVO[:\s]*(\d{10,15})/i,
-      /N[º°][:\s]*DO\s*DEMONSTRATIVO[:\s]*(\d{10,15})/i,
-      /DEMONSTRATIVO\s+N[º°]\s*(\d+)/i,
-      /LOTE\s+N[º°]\s*(\d+)/i
-    ]
-    
-    for (const pattern of lotePatterns) {
-      const matches = texto.matchAll(pattern)
-      for (const match of matches) {
-        if (match[1]) loteCandidates.add(match[1])
-      }
-    }
-    
-    dados.lotes = Array.from(loteCandidates)
-    
-    // ===== 3. EXTRAIR DATAS =====
-    const dataCandidates = new Set()
-    const dataPatterns = [
-      /(\d{2}\/\d{2}\/\d{4})/g,
-      /(\d{4}-\d{2}-\d{2})/g,
-      /(\d{2}\/\d{2}\/\d{2})/g,
-      /DATA[:\s]*(\d{2}\/\d{2}\/\d{4})/i,
-      /EMISS[ÃA]O[:\s]*(\d{2}\/\d{2}\/\d{4})/i
-    ]
-    
-    for (const pattern of dataPatterns) {
-      const matches = texto.matchAll(pattern)
-      for (const match of matches) {
-        if (match[1]) {
-          let data = match[1]
-          if (data.includes('/')) {
-            const partes = data.split('/')
-            if (partes[2].length === 2) {
-              data = `20${partes[2]}-${partes[1]}-${partes[0]}`
-            } else {
-              data = `${partes[2]}-${partes[1]}-${partes[0]}`
-            }
-          }
-          dataCandidates.add(data)
-        }
-      }
-    }
-    
-    dados.datas = Array.from(dataCandidates)
-    
-    // ===== 4. EXTRAIR VALORES =====
-    const valorCandidates = new Set()
-    const valorPatterns = [
-      /R?\$\s*([\d.,]+)/g,
-      /VALOR[:\s]*R?\$\s*([\d.,]+)/i,
-      /TOTAL[:\s]*R?\$\s*([\d.,]+)/i,
-      /VALOR\s+TOTAL\s*R?\$\s*([\d.,]+)/i
-    ]
-    
-    for (const pattern of valorPatterns) {
-      const matches = texto.matchAll(pattern)
-      for (const match of matches) {
-        if (match[1]) {
-          let valor = match[1].replace(/\./g, '').replace(',', '.')
-          if (!isNaN(parseFloat(valor))) {
-            valorCandidates.add(parseFloat(valor).toFixed(2))
-          }
-        }
-      }
-    }
-    
-    dados.valores = Array.from(valorCandidates)
-    
-    // ===== 5. EXTRAIR VALORES GLOSA =====
-    const glosaCandidates = new Set()
-    const glosaPatterns = [
-      /GLOSA[:\s]*R?\$\s*([\d.,]+)/i,
-      /VLR\s+GLOSA[:\s]*R?\$\s*([\d.,]+)/i,
-      /VALOR\s+GLOSADO[:\s]*R?\$\s*([\d.,]+)/i,
-      /GLOSA\s+TOTAL\s*R?\$\s*([\d.,]+)/i
-    ]
-    
-    for (const pattern of glosaPatterns) {
-      const matches = texto.matchAll(pattern)
-      for (const match of matches) {
-        if (match[1]) {
-          let valor = match[1].replace(/\./g, '').replace(',', '.')
-          if (!isNaN(parseFloat(valor))) {
-            glosaCandidates.add(parseFloat(valor).toFixed(2))
-          }
-        }
-      }
-    }
-    
-    dados.valoresGlosa = Array.from(glosaCandidates)
-    
-    // ===== 6. EXTRAIR CÓDIGOS GLOSA =====
-    const codigoGlosaCandidates = new Set()
-    const codigoGlosaPatterns = [
-      /C[ÓO]DIGO\s+GLOSA[:\s]*(\d{3,4})/i,
-      /COD\.?\s*GLOSA[:\s]*(\d{3,4})/i,
-      /GLOSA\s+(\d{3,4})/i
-    ]
-    
-    for (const pattern of codigoGlosaPatterns) {
-      const matches = texto.matchAll(pattern)
-      for (const match of matches) {
-        if (match[1]) codigoGlosaCandidates.add(match[1])
-      }
-    }
-    
-    dados.codigosGlosa = Array.from(codigoGlosaCandidates)
-    
-    // ===== 7. EXTRAIR REGISTROS ANS =====
-    const ansCandidates = new Set()
-    const ansPatterns = [
-      /REGISTRO\s+ANS[:\s]*(\d{6})/i,
-      /ANS[:\s]*(\d{6})/i,
-      /REG\s+ANS[:\s]*(\d{6})/i
-    ]
-    
-    for (const pattern of ansPatterns) {
-      const matches = texto.matchAll(pattern)
-      for (const match of matches) {
-        if (match[1]) ansCandidates.add(match[1])
-      }
-    }
-    
-    dados.registrosANS = Array.from(ansCandidates)
-    
-    // ===== 8. EXTRAIR OPERADORAS =====
-    const operadoraCandidates = new Set()
-    const operadoraPatterns = [
-      /OPERADORA[:\s]*([A-Z][A-Z\s]{3,50})/i,
-      /([A-Z][A-Z\s]{10,50}(?:OPERADORA|SAÚDE|SEGUROS|UNIMED|BRADESCO))/i
-    ]
-    
-    for (const pattern of operadoraPatterns) {
-      const matches = texto.matchAll(pattern)
-      for (const match of matches) {
-        if (match[1] && match[1].length > 5) {
-          operadoraCandidates.add(match[1].trim())
-        }
-      }
-    }
-    
-    dados.operadoras = Array.from(operadoraCandidates)
-    
-    console.log('📊 Dados extraídos:', {
-      protocolos: dados.protocolos.length,
-      lotes: dados.lotes.length,
-      datas: dados.datas.length,
-      valores: dados.valores.length
+      reader.readAsArrayBuffer(file)
     })
+  }
+
+  // =============================================
+  // PROCESSAR IMAGEM
+  // =============================================
+  const processarImagem = async (file) => {
+    return new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onload = async () => {
+        const base64 = reader.result.split(',')[1]
+        const textoExtraido = await chamarOCR(base64)
+        const dadosExtraidos = extrairDadosNFS_e(textoExtraido)
+        resolve(dadosExtraidos)
+      }
+      reader.readAsDataURL(file)
+    })
+  }
+
+  // =============================================
+  // FALLBACK
+  // =============================================
+  const extrairDadosFallback = (file) => {
+    const nomeSemExtensao = file.name.replace(/\.(pdf|jpg|jpeg|png)$/i, '')
+    const dados = {
+      nota_fiscal: '',
+      data_emissao: new Date().toISOString().split('T')[0]
+    }
+    
+    const nfNoNome = nomeSemExtensao.match(/(\d{6,10})/)
+    if (nfNoNome) dados.nota_fiscal = nfNoNome[1]
     
     return dados
   }
 
-  // Função para OCR com Tesseract.js (gratuito)
-  const extrairProtocoloComTesseract = async (file) => {
-    setProcessing(true)
-    setOcrProgress(0)
-    
-    try {
-      console.log('🔍 Iniciando OCR com Tesseract.js...')
-      console.log('📄 Arquivo:', file.name, `(${(file.size / 1024).toFixed(2)} KB)`)
-      
-      // Converter para imagem se for PDF (Tesseract.js lida com imagens)
-      let imageFile = file
-      if (file.type === 'application/pdf') {
-        console.log('📄 PDF detectado, Tesseract.js pode ter dificuldades. Considere converter para imagem primeiro.')
-        alert('Arquivos PDF podem demorar mais. Se possível, use imagens (JPG/PNG) para melhor resultado.')
-      }
-      
-      // Executar OCR
-      const result = await Tesseract.recognize(
-        imageFile,
-        'por',
-        {
-          logger: (m) => {
-            console.log('OCR Progress:', m)
-            if (m.status === 'recognizing text') {
-              const progress = Math.round(m.progress * 100)
-              setOcrProgress(progress)
-            }
-          },
-          tessedit_pageseg_mode: 6, // Assume uniform block of text
-          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,/-$R '
-        }
-      )
-      
-      const texto = result.data.text
-      console.log('📄 Texto extraído (primeiros 500 caracteres):')
-      console.log(texto.substring(0, 500))
-      
-      if (!texto || texto.trim().length === 0) {
-        alert('Não foi possível extrair texto da imagem. Tente uma imagem mais nítida.')
-        return {}
-      }
-      
-      // Extrair dados do texto
-      const todosDados = extrairTodosDados(texto)
-      setExtractedData(todosDados)
-      
-      const temDados = Object.values(todosDados).some(arr => arr.length > 0)
-      
-      if (!temDados) {
-        alert('Nenhum dado relevante (protocolo, lote, etc.) foi encontrado na imagem.\n\nVerifique se a imagem está legível e contém números de protocolo.')
-        return {}
-      }
-      
-      // Pré-selecionar o primeiro de cada tipo
-      const preSelected = {
-        protocolo: todosDados.protocolos[0] || '',
-        lote: todosDados.lotes[0] || '',
-        data: todosDados.datas[0] || '',
-        valor: todosDados.valores[0] || '',
-        valorGlosa: todosDados.valoresGlosa[0] || '',
-        codigoGlosa: todosDados.codigosGlosa[0] || '',
-        registroANS: todosDados.registrosANS[0] || '',
-        operadora: todosDados.operadoras[0] || ''
-      }
-      setSelectedFields(preSelected)
-      
-      // Mostrar modal de seleção
-      setModoSelecao(true)
-      
-      return preSelected
-      
-    } catch (error) {
-      console.error('❌ Erro no Tesseract:', error)
-      alert(`Erro ao processar OCR: ${error.message}\n\nTente uma imagem mais simples ou em formato JPG/PNG.`)
-      return {}
-    } finally {
-      setProcessing(false)
-      setOcrProgress(0)
-    }
-  }
-
+  // =============================================
+  // HANDLE FILE CHANGE
+  // =============================================
   const handleFileChange = async (e) => {
     const file = e.target.files[0]
     if (!file) return
     
-    const ext = file.name.toLowerCase().substring(file.name.lastIndexOf('.'))
-    const validExtensions = ['.pdf', '.xml', '.jpg', '.jpeg', '.png', '.bmp', '.tiff', '.gif']
+    setFormData({...formData, arquivo: file})
+    setProcessing(true)
     
-    if (!validExtensions.includes(ext)) {
-      alert('Por favor, selecione um arquivo de imagem (JPG, PNG, BMP, TIFF, GIF), PDF ou XML')
-      return
-    }
-    
-    setArquivo(file)
-    setTipoProtocolo('arquivo')
-    
-    if (ext === '.xml') {
-      // Processar XML
-      try {
-        const text = await file.text()
-        const dados = parseXMLProtocolo(text)
-        setXmlPreview({...dados, tipo: 'XML'})
-        setShowPreview(true)
-        if (dados.numeroProtocolo) {
-          setProtocolo(dados.numeroProtocolo)
-          if (dados.dataEnvio) setDataProtocolo(dados.dataEnvio)
-          setObservacao(`Protocolo importado via XML. Lote: ${dados.numeroLote}.`)
-        }
-      } catch (error) {
-        console.error('Erro ao ler XML:', error)
-        alert('Erro ao processar arquivo XML')
+    try {
+      let dadosExtraidos
+      if (file.type === 'application/pdf') {
+        dadosExtraidos = await processarPDF(file)
+      } else {
+        dadosExtraidos = await processarImagem(file)
       }
-    } else {
-      // Processar imagem/PDF com Tesseract OCR (gratuito)
-      await extrairProtocoloComTesseract(file)
+      
+      setFormData(prev => ({
+        ...prev,
+        nota_fiscal: dadosExtraidos.nota_fiscal || prev.nota_fiscal,
+        codigo_verificacao: dadosExtraidos.codigo_verificacao || prev.codigo_verificacao,
+        data_emissao: dadosExtraidos.data_emissao || prev.data_emissao,
+        hora_emissao: dadosExtraidos.hora_emissao || prev.hora_emissao,
+        valor_total: dadosExtraidos.valor_total || prev.valor_total,
+        cnpj_emitente: dadosExtraidos.cnpj_emitente || prev.cnpj_emitente,
+        nome_emitente: dadosExtraidos.nome_emitente || prev.nome_emitente,
+        inscricao_municipal_emitente: dadosExtraidos.inscricao_municipal_emitente || prev.inscricao_municipal_emitente,
+        cnpj_intermediario: dadosExtraidos.cnpj_intermediario || prev.cnpj_intermediario,
+        iss_valor: dadosExtraidos.iss_valor || prev.iss_valor,
+        inss_valor: dadosExtraidos.inss_valor || prev.inss_valor,
+        irrf_valor: dadosExtraidos.irrf_valor || prev.irrf_valor,
+        csll_valor: dadosExtraidos.csll_valor || prev.csll_valor,
+        cofins_valor: dadosExtraidos.cofins_valor || prev.cofins_valor,
+        pis_valor: dadosExtraidos.pis_valor || prev.pis_valor,
+        protocolo: dadosExtraidos.protocolo || prev.protocolo,
+        lote: dadosExtraidos.lote || prev.lote,
+        vencimento: dadosExtraidos.vencimento || prev.vencimento,
+        discriminacao: dadosExtraidos.discriminacao || prev.discriminacao
+      }))
+      
+      setPreviewData(dadosExtraidos)
+      
+      if (dadosExtraidos.nota_fiscal || dadosExtraidos.valor_total) {
+        setShowPreview(true)
+      }
+    } catch (error) {
+      console.error('Erro:', error)
+    } finally {
+      setProcessing(false)
     }
-  }
-
-  const aplicarCamposSelecionados = () => {
-    if (selectedFields.protocolo) setProtocolo(selectedFields.protocolo)
-    if (selectedFields.data) setDataProtocolo(selectedFields.data)
-    
-    let obs = 'Protocolo extraído via OCR (Tesseract.js).'
-    if (selectedFields.lote) obs += ` Lote: ${selectedFields.lote}.`
-    if (selectedFields.valor) obs += ` Valor: R$ ${parseFloat(selectedFields.valor).toFixed(2)}.`
-    if (selectedFields.valorGlosa) obs += ` Glosa: R$ ${parseFloat(selectedFields.valorGlosa).toFixed(2)}.`
-    if (selectedFields.codigoGlosa) obs += ` Código Glosa: ${selectedFields.codigoGlosa}.`
-    if (selectedFields.registroANS) obs += ` Registro ANS: ${selectedFields.registroANS}.`
-    if (selectedFields.operadora) obs += ` Operadora: ${selectedFields.operadora}.`
-    setObservacao(obs)
-    
-    setXmlPreview({
-      tipo: 'OCR_EXTRAIDO',
-      numeroProtocolo: selectedFields.protocolo,
-      numeroLote: selectedFields.lote,
-      dataEnvio: selectedFields.data,
-      valorTotal: parseFloat(selectedFields.valor) || 0,
-      valorGlosa: selectedFields.valorGlosa,
-      codigoGlosa: selectedFields.codigoGlosa,
-      registroANS: selectedFields.registroANS,
-      operadora: selectedFields.operadora,
-      guias: []
-    })
-    
-    setModoSelecao(false)
-    setShowPreview(true)
-  }
-
-  const parseXMLProtocolo = (xmlText) => {
-    const parser = new DOMParser()
-    const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
-    const tipoTransacao = xmlDoc.querySelector('tipoTransacao')?.textContent || ''
-    
-    const dados = {
-      tipo: tipoTransacao,
-      numeroProtocolo: '',
-      numeroLote: '',
-      dataEnvio: '',
-      valorTotal: 0,
-      guias: []
-    }
-    
-    if (tipoTransacao === 'PROTOCOLO_RECEBIMENTO') {
-      const protocolo = xmlDoc.querySelector('protocoloRecebimento')
-      dados.numeroLote = protocolo?.querySelector('numeroLote')?.textContent || ''
-      dados.numeroProtocolo = protocolo?.querySelector('numeroProtocolo')?.textContent || ''
-      dados.dataEnvio = protocolo?.querySelector('dataEnvioLote')?.textContent || ''
-      dados.valorTotal = parseFloat(protocolo?.querySelector('valorTotalProtocolo')?.textContent || '0')
-    }
-    
-    return dados
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!protocolo.trim()) {
-      alert('Informe o número do protocolo')
+    
+    if (!formData.nota_fiscal) {
+      alert('Informe o número da nota fiscal')
       return
     }
     
     setSaving(true)
+    
     try {
       let arquivoUrl = null
-      if (arquivo) {
-        const fileName = `${conciliacao.tenant_id}/protocolos/${Date.now()}_${arquivo.name}`
-        const { error: uploadError } = await supabase.storage
-          .from('anexos')
-          .upload(fileName, arquivo, { cacheControl: '3600', upsert: false })
+      
+      // SALVAR O ARQUIVO NO STORAGE (PDF ou Imagem)
+      if (formData.arquivo) {
+        console.log('📤 Enviando arquivo para storage...')
         
-        if (!uploadError) {
-          const { data: { publicUrl } } = supabase.storage.from('anexos').getPublicUrl(fileName)
-          arquivoUrl = publicUrl
-          await supabase.from('anexos').insert({
-            tenant_id: conciliacao.tenant_id,
-            conciliacao_id: id,
-            categoria: 'protocolo',
-            nome: arquivo.name,
-            descricao: `Protocolo: ${protocolo}`,
-            url: publicUrl,
-            tipo: arquivo.type,
-            tamanho: arquivo.size
+        const fileExt = formData.arquivo.name.split('.').pop()
+        const fileName = `${conciliacao.tenant_id}/notas_fiscais/${Date.now()}_${formData.nota_fiscal}.${fileExt}`
+        
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from('anexos')
+          .upload(fileName, formData.arquivo, {
+            cacheControl: '3600',
+            upsert: false
           })
+        
+        if (uploadError) {
+          console.error('Erro no upload:', uploadError)
+          throw uploadError
         }
+        
+        console.log('✅ Upload concluído:', uploadData)
+        
+        // Obter URL pública
+        const { data: { publicUrl } } = supabase.storage
+          .from('anexos')
+          .getPublicUrl(fileName)
+        
+        arquivoUrl = publicUrl
+        console.log('🔗 URL pública:', arquivoUrl)
+        
+        // Registrar na tabela de anexos
+        await supabase.from('anexos').insert({
+          tenant_id: conciliacao.tenant_id,
+          conciliacao_id: id,
+          categoria: 'nota_fiscal',
+          nome: formData.arquivo.name,
+          descricao: `Nota Fiscal: ${formData.nota_fiscal}`,
+          url: publicUrl,
+          tipo: formData.arquivo.type,
+          tamanho: formData.arquivo.size
+        })
+        
+        console.log('✅ Anexo registrado no banco')
       }
       
+      // Atualizar metadata com todos os dados da nota fiscal
       const metadata = conciliacao.metadata || {}
-      if (!metadata.protocolos) metadata.protocolos = []
-      
-      metadata.protocolos.push({
-        numero: protocolo,
-        data_registro: dataProtocolo,
-        tipo: tipoProtocolo,
-        observacao: observacao || null,
+      metadata.nota_fiscal = {
+        numero: formData.nota_fiscal,
+        codigo_verificacao: formData.codigo_verificacao || null,
+        data_emissao: formData.data_emissao || null,
+        hora_emissao: formData.hora_emissao || null,
+        valor_total: formData.valor_total ? parseFloat(formData.valor_total) : null,
+        emitente: {
+          cnpj: formData.cnpj_emitente || null,
+          nome: formData.nome_emitente || null,
+          inscricao_municipal: formData.inscricao_municipal_emitente || null
+        },
+        intermediario: {
+          cnpj: formData.cnpj_intermediario || null,
+          nome: formData.nome_intermediario || null
+        },
+        tributos: {
+          iss: formData.iss_valor ? parseFloat(formData.iss_valor) : null,
+          inss: formData.inss_valor ? parseFloat(formData.inss_valor) : null,
+          irrf: formData.irrf_valor ? parseFloat(formData.irrf_valor) : null,
+          csll: formData.csll_valor ? parseFloat(formData.csll_valor) : null,
+          cofins: formData.cofins_valor ? parseFloat(formData.cofins_valor) : null,
+          pis: formData.pis_valor ? parseFloat(formData.pis_valor) : null
+        },
+        protocolo: formData.protocolo || null,
+        lote: formData.lote || null,
+        vencimento: formData.vencimento || null,
+        discriminacao: formData.discriminacao || null,
         url_arquivo: arquivoUrl,
-        data_cadastro: new Date().toISOString(),
-        lote: xmlPreview?.numeroLote || null,
-        valor_protocolo: xmlPreview?.valorTotal || null,
-        valor_glosa: xmlPreview?.valorGlosa || null,
-        codigo_glosa: xmlPreview?.codigoGlosa || null,
-        registro_ans: xmlPreview?.registroANS || null,
-        operadora: xmlPreview?.operadora || null
-      })
+        data_upload: new Date().toISOString()
+      }
       
-      metadata.protocolo = protocolo
+      console.log('💾 Salvando metadata:', metadata.nota_fiscal)
       
-      await supabase
+      const { error } = await supabase
         .from('conciliacoes')
-        .update({ protocolo, metadata, updated_at: new Date() })
+        .update({ 
+          metadata,
+          updated_at: new Date()
+        })
         .eq('id', id)
       
-      alert(`Protocolo ${protocolo} adicionado com sucesso!`)
+      if (error) throw error
+      
+      alert(`Nota fiscal ${formData.nota_fiscal} salva com sucesso!\n${formData.arquivo ? 'PDF/Imagem anexado.' : ''}`)
       navigate('/conciliacao')
+      
     } catch (error) {
-      console.error('Erro ao salvar:', error)
-      alert('Erro ao adicionar protocolo')
+      console.error('❌ Erro ao salvar:', error)
+      alert('Erro ao salvar nota fiscal: ' + error.message)
     } finally {
       setSaving(false)
     }
   }
-
-  const handleUsarDadosPreview = () => {
-    if (xmlPreview) {
-      setProtocolo(xmlPreview.numeroProtocolo)
-      if (xmlPreview.dataEnvio) setDataProtocolo(xmlPreview.dataEnvio)
-      let obs = 'Protocolo extraído via OCR.'
-      if (xmlPreview.numeroLote) obs += ` Lote: ${xmlPreview.numeroLote}.`
-      if (xmlPreview.valorTotal) obs += ` Valor: R$ ${parseFloat(xmlPreview.valorTotal).toFixed(2)}.`
-      if (xmlPreview.valorGlosa) obs += ` Glosa: R$ ${parseFloat(xmlPreview.valorGlosa).toFixed(2)}.`
-      setObservacao(obs)
-      setShowPreview(false)
-    }
-  }
-
-  const protocoloJaExiste = !!conciliacao?.protocolo
-  const somenteVisualizacao = protocoloJaExiste && !editando
 
   if (loading) {
     return (
@@ -558,588 +475,150 @@ export default function UploadProtocolo() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b px-4 py-3 sticky top-0 z-10">
-        <div className="flex items-center gap-3">
-          <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
-            <ArrowLeft className="w-5 h-5 text-gray-600" />
-          </Link>
-          <div>
-            <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-              <Hash className="w-5 h-5 text-blue-600" />
-              Adicionar Protocolo
-            </h1>
-            <p className="text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
-          </div>
+      <div className="bg-white border-b px-4 py-3 flex items-center gap-3">
+        <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
+          <ArrowLeft className="w-5 h-5 text-gray-600" />
+        </Link>
+        <div>
+          <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+            <Receipt className="w-5 h-5 text-blue-600" />
+            Adicionar Nota Fiscal
+          </h1>
+          <p className="text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-0">
-        <div className="lg:col-span-2 border-r">
-          <div className="p-4">
-            {/* Informações da Conciliação */}
-            <div className="bg-white rounded-xl border p-4 mb-4 shadow-sm">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-gray-400" />
-                  <div>
-                    <p className="text-xs text-gray-500">Unidade</p>
-                    <p className="font-medium text-sm">{conciliacao?.unidades?.nome}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <CreditCard className="w-4 h-4 text-gray-400" />
-                  <div>
-                    <p className="text-xs text-gray-500">Convênio</p>
-                    <p className="font-medium text-sm">{conciliacao?.convenios?.nome}</p>
-                  </div>
-                </div>
+      <div className="p-4 max-w-3xl mx-auto">
+        {/* Upload */}
+        <div className="bg-white rounded-lg border p-4 mb-4">
+          <h3 className="font-medium text-sm mb-3 flex items-center gap-2">
+            <Scan className="w-4 h-4 text-blue-600" />
+            Upload da NFS-e (com OCR)
+          </h3>
+          
+          <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
+            {processing ? (
+              <div className="py-4">
+                <Loader className="w-10 h-10 text-blue-600 animate-spin mx-auto mb-3" />
+                <p className="text-sm text-gray-600">Processando OCR...</p>
               </div>
-            </div>
-
-            {/* Upload com OCR */}
-            <div className="bg-white rounded-xl border p-4 mb-4 shadow-sm">
-              <h3 className="font-medium text-sm mb-3 flex items-center gap-2">
-                <Scan className="w-4 h-4 text-blue-600" />
-                Anexar Comprovante (OCR Gratuito)
-              </h3>
-              
-              <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center">
-                {processing ? (
-                  <div className="py-4">
-                    <Loader className="w-10 h-10 text-blue-600 animate-spin mx-auto mb-3" />
-                    <p className="text-sm text-gray-600 font-medium">Processando OCR...</p>
-                    <p className="text-xs text-gray-400 mt-1">Isso pode levar alguns segundos</p>
-                    {ocrProgress > 0 && (
-                      <div className="mt-3">
-                        <div className="w-full bg-gray-200 rounded-full h-2">
-                          <div 
-                            className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                            style={{ width: `${ocrProgress}%` }}
-                          ></div>
-                        </div>
-                        <p className="text-xs text-gray-500 mt-1">{ocrProgress}% concluído</p>
-                      </div>
-                    )}
-                  </div>
-                ) : arquivo ? (
-                  <div>
-                    <div className="flex items-center justify-center gap-2 mb-3">
-                      {arquivo.type?.includes('pdf') ? (
-                        <File className="w-10 h-10 text-red-500" />
-                      ) : arquivo.type?.includes('xml') ? (
-                        <FileCode className="w-10 h-10 text-purple-500" />
-                      ) : (
-                        <Image className="w-10 h-10 text-green-500" />
-                      )}
-                      <div className="text-left">
-                        <p className="font-medium text-sm">{arquivo.name}</p>
-                        <p className="text-xs text-gray-500">{(arquivo.size / 1024).toFixed(1)} KB</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => { setArquivo(null); setXmlPreview(null); setModoSelecao(false); setOcrProgress(0) }}
-                        disabled={somenteVisualizacao}
-                        className="px-3 py-1.5 border rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50"
-                      >
-                        Remover
-                      </button>
-                      {xmlPreview && (
-                        <button
-                          type="button"
-                          onClick={() => setShowPreview(true)}
-                          className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
-                        >
-                          <Eye className="w-4 h-4 inline mr-1" /> Ver Dados
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <Upload className="w-10 h-10 text-gray-400 mx-auto mb-3" />
-                    <p className="text-sm text-gray-600 mb-2">Clique para selecionar ou arraste um arquivo</p>
-                    <p className="text-xs text-gray-400 mb-4">
-                      <span className="font-medium text-green-600">✓ Gratuito</span> - OCR com Tesseract.js
-                      <br />
-                      Formatos: JPG, PNG, BMP, TIFF, GIF, PDF, XML
-                    </p>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".pdf,.xml,.jpg,.jpeg,.png,.bmp,.tiff,.gif"
-                      onChange={handleFileChange}
-                      className="hidden"
-                      id="file-upload"
-                    />
-                    <label
-                      htmlFor="file-upload"
-                      className={`inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl text-sm ${somenteVisualizacao ? 'opacity-50 pointer-events-none' : 'cursor-pointer hover:from-blue-700 hover:to-indigo-700 transition shadow-md'}`}
-                    >
-                      <Scan className="w-4 h-4" />
-                      Selecionar e Extrair Dados
-                    </label>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Restante do formulário permanece igual... */}
-            <form onSubmit={handleSubmit} className="bg-white rounded-xl border p-4 shadow-sm">
-              <h3 className="font-medium text-sm mb-4 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-blue-600" />
-                Dados do Protocolo
-              </h3>
-              
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Número do Protocolo *</label>
-                    <div className="relative">
-                      <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                      <input
-                        disabled={somenteVisualizacao}
-                        type="text"
-                        value={protocolo}
-                        onChange={(e) => setProtocolo(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-xl text-sm disabled:bg-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        placeholder="Ex: 2405770114"
-                        required
-                      />
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Data do Protocolo</label>
-                    <div className="relative">
-                      <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                      <input
-                        disabled={somenteVisualizacao}
-                        type="date"
-                        value={dataProtocolo}
-                        onChange={(e) => setDataProtocolo(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-xl text-sm disabled:bg-gray-100 focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
+            ) : formData.arquivo ? (
+              <div>
+                <div className="flex items-center justify-center gap-2 mb-3">
+                  {formData.arquivo.type?.includes('pdf') ? (
+                    <File className="w-10 h-10 text-red-500" />
+                  ) : (
+                    <Image className="w-10 h-10 text-green-500" />
+                  )}
+                  <div className="text-left">
+                    <p className="font-medium text-sm">{formData.arquivo.name}</p>
+                    <p className="text-xs text-gray-500">{(formData.arquivo.size / 1024).toFixed(1)} KB</p>
                   </div>
                 </div>
-                
-                <div>
-                  <label className="block text-xs font-medium mb-1">Tipo de Protocolo</label>
-                  <select
-                    disabled={somenteVisualizacao}
-                    value={tipoProtocolo}
-                    onChange={(e) => setTipoProtocolo(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm disabled:bg-gray-100 focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="manual">Manual</option>
-                    <option value="arquivo">Importado de Arquivo</option>
-                    <option value="ocr">Extraído por OCR</option>
-                    <option value="xml">XML TISS</option>
-                  </select>
-                </div>
-                
-                <div>
-                  <label className="block text-xs font-medium mb-1">Observação</label>
-                  <textarea
-                    disabled={somenteVisualizacao}
-                    rows={3}
-                    value={observacao}
-                    onChange={(e) => setObservacao(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm resize-none disabled:bg-gray-100 focus:ring-2 focus:ring-blue-500"
-                    placeholder="Observações sobre o protocolo..."
-                  />
-                </div>
-                
                 <button
                   type="button"
-                  onClick={() => setProtocolo(gerarProtocoloAutomatico())}
-                  disabled={somenteVisualizacao}
-                  className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1 disabled:opacity-50"
+                  onClick={() => { setFormData({...formData, arquivo: null}); setPreviewData(null) }}
+                  className="px-3 py-1.5 border rounded-lg text-sm hover:bg-gray-50"
                 >
-                  <Hash className="w-3 h-3" />
-                  Gerar novo protocolo automático
+                  Remover
                 </button>
-              </div>
-
-              <div className="flex justify-end gap-3 mt-6 pt-4 border-t">
-                <Link to="/conciliacao" className="px-4 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition font-medium">
-                  Cancelar
-                </Link>
-                {somenteVisualizacao ? (
+                {previewData && (
                   <button
                     type="button"
-                    onClick={() => setEditando(true)}
-                    className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:from-blue-700 hover:to-indigo-700 text-sm transition shadow-md font-medium"
+                    onClick={() => setShowPreview(true)}
+                    className="ml-2 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
                   >
-                    Editar
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-xl hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-sm flex items-center gap-2 transition shadow-md font-medium"
-                  >
-                    <Save className="w-4 h-4" />
-                    {saving ? 'Salvando...' : 'Salvar Protocolo'}
+                    Ver dados extraídos
                   </button>
                 )}
               </div>
-            </form>
-          </div>
-        </div>
-
-        {/* Sidebar */}
-        <div className="lg:col-span-1 bg-gray-50">
-          <div className="p-4">
-            {xmlPreview ? (
-              <div className="bg-white rounded-xl border p-4 shadow-sm">
-                <h3 className="font-medium text-sm mb-3 flex items-center gap-2 text-blue-700">
-                  <Eye className="w-4 h-4" />
-                  Dados Extraídos
-                </h3>
-                
-                <div className="space-y-2">
-                  {xmlPreview.numeroProtocolo && (
-                    <div className="bg-green-50 p-3 rounded-xl border border-green-200">
-                      <p className="text-xs text-gray-500">Protocolo</p>
-                      <p className="font-medium text-green-700 text-lg">{xmlPreview.numeroProtocolo}</p>
-                    </div>
-                  )}
-                  
-                  {xmlPreview.numeroLote && (
-                    <div className="bg-gray-50 p-3 rounded-xl">
-                      <p className="text-xs text-gray-500">Lote / Demonstrativo</p>
-                      <p className="font-medium">{xmlPreview.numeroLote}</p>
-                    </div>
-                  )}
-                  
-                  {xmlPreview.dataEnvio && (
-                    <div className="bg-gray-50 p-3 rounded-xl">
-                      <p className="text-xs text-gray-500">Data</p>
-                      <p className="font-medium">{xmlPreview.dataEnvio}</p>
-                    </div>
-                  )}
-                  
-                  {xmlPreview.valorTotal > 0 && (
-                    <div className="bg-blue-50 p-3 rounded-xl border border-blue-200">
-                      <p className="text-xs text-gray-500">Valor Protocolo</p>
-                      <p className="font-bold text-blue-600 text-lg">R$ {parseFloat(xmlPreview.valorTotal).toLocaleString('pt-BR')}</p>
-                    </div>
-                  )}
-                  
-                  {xmlPreview.valorGlosa && (
-                    <div className="bg-red-50 p-3 rounded-xl border border-red-200">
-                      <p className="text-xs text-gray-500">Valor Glosa</p>
-                      <p className="font-bold text-red-600">R$ {parseFloat(xmlPreview.valorGlosa).toLocaleString('pt-BR')}</p>
-                    </div>
-                  )}
-                </div>
-                
-                <button
-                  onClick={handleUsarDadosPreview}
-                  className="mt-4 w-full px-3 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:from-blue-700 hover:to-indigo-700 text-sm transition shadow-md font-medium"
-                >
-                  Usar Dados Extraídos
-                </button>
-              </div>
             ) : (
-              <div className="bg-white rounded-xl border p-8 text-center shadow-sm">
-                <Scan className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                <p className="text-sm text-gray-500">
-                  Faça upload de um arquivo<br />para extrair os dados
-                </p>
-                <p className="text-xs text-gray-400 mt-2">
-                  OCR gratuito via Tesseract.js
-                </p>
-              </div>
+              <>
+                <Upload className="w-10 h-10 text-gray-400 mx-auto mb-3" />
+                <p className="text-sm text-gray-600 mb-2">Clique para selecionar PDF ou imagem</p>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  onChange={handleFileChange}
+                  className="hidden"
+                  id="file-upload"
+                />
+                <label htmlFor="file-upload" className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg cursor-pointer hover:bg-blue-700 text-sm">
+                  <Scan className="w-4 h-4" /> Selecionar e Extrair Dados
+                </label>
+              </>
             )}
           </div>
         </div>
+
+        {/* Formulário */}
+        <form onSubmit={handleSubmit} className="bg-white rounded-lg border p-4">
+          <h3 className="font-medium text-sm mb-4">Dados da Nota Fiscal</h3>
+          
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium mb-1">Número NF *</label>
+              <input type="text" value={formData.nota_fiscal} onChange={(e) => setFormData({...formData, nota_fiscal: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" required />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Cód. Verificação</label>
+              <input type="text" value={formData.codigo_verificacao} onChange={(e) => setFormData({...formData, codigo_verificacao: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Data Emissão</label>
+              <input type="date" value={formData.data_emissao} onChange={(e) => setFormData({...formData, data_emissao: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Valor Total (R$)</label>
+              <input type="number" step="0.01" value={formData.valor_total} onChange={(e) => setFormData({...formData, valor_total: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">CNPJ Emitente</label>
+              <input type="text" value={formData.cnpj_emitente} onChange={(e) => setFormData({...formData, cnpj_emitente: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">CNPJ Intermediário</label>
+              <input type="text" value={formData.cnpj_intermediario} onChange={(e) => setFormData({...formData, cnpj_intermediario: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Protocolo</label>
+              <input type="text" value={formData.protocolo} onChange={(e) => setFormData({...formData, protocolo: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Lote</label>
+              <input type="text" value={formData.lote} onChange={(e) => setFormData({...formData, lote: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 mt-6 pt-4 border-t">
+            <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">Cancelar</Link>
+            <button type="submit" disabled={saving} className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2">
+              <Save className="w-4 h-4" /> {saving ? 'Salvando...' : 'Salvar'}
+            </button>
+          </div>
+        </form>
       </div>
 
-      {/* Modal de Seleção de Campos Extraídos */}
-      {modoSelecao && extractedData && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" style={{ animation: 'fadeIn 0.2s ease-out' }}>
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4" style={{ animation: 'scaleIn 0.2s ease-out' }}>
-            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-purple-600 to-indigo-600">
-              <div>
-                <h3 className="font-bold text-xl text-white flex items-center gap-2">
-                  <Sparkles className="w-5 h-5" />
-                  Escolha os Dados Extraídos
-                </h3>
-                <p className="text-white/80 text-sm mt-1">Selecione quais informações deseja utilizar</p>
-              </div>
-              <button onClick={() => setModoSelecao(false)} className="p-1.5 hover:bg-white/20 rounded-xl transition">
-                <X className="w-5 h-5 text-white" />
-              </button>
+      {/* Modal Preview */}
+      {showPreview && previewData && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
+            <h3 className="font-bold text-gray-900 mb-4">Dados Extraídos</h3>
+            <div className="space-y-2 text-sm">
+              {previewData.nota_fiscal && <p><strong>NF:</strong> {previewData.nota_fiscal}</p>}
+              {previewData.data_emissao && <p><strong>Data:</strong> {previewData.data_emissao}</p>}
+              {previewData.valor_total && <p><strong>Valor:</strong> R$ {parseFloat(previewData.valor_total).toLocaleString('pt-BR')}</p>}
+              {previewData.cnpj_emitente && <p><strong>CNPJ:</strong> {previewData.cnpj_emitente}</p>}
+              {previewData.protocolo && <p><strong>Protocolo:</strong> {previewData.protocolo}</p>}
             </div>
-            
-            <div className="p-5 overflow-y-auto max-h-[calc(85vh-120px)] space-y-5">
-              {/* Protocolo */}
-              {extractedData.protocolos.length > 0 && (
-                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border border-blue-200">
-                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                    <Hash className="w-4 h-4 text-blue-600" />
-                    Número do Protocolo
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {extractedData.protocolos.map((prot, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedFields({...selectedFields, protocolo: prot})}
-                        className={`p-2 rounded-lg text-center transition ${
-                          selectedFields.protocolo === prot
-                            ? 'bg-blue-600 text-white shadow-md'
-                            : 'bg-white border border-gray-200 hover:bg-blue-50'
-                        }`}
-                      >
-                        <p className="font-mono text-sm">{prot}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {/* Lote */}
-              {extractedData.lotes.length > 0 && (
-                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
-                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                    <ClipboardList className="w-4 h-4 text-purple-600" />
-                    Número do Lote / Demonstrativo
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {extractedData.lotes.map((lote, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedFields({...selectedFields, lote})}
-                        className={`p-2 rounded-lg text-center transition ${
-                          selectedFields.lote === lote
-                            ? 'bg-purple-600 text-white shadow-md'
-                            : 'bg-white border border-gray-200 hover:bg-purple-50'
-                        }`}
-                      >
-                        <p className="font-mono text-sm">{lote}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {/* Data */}
-              {extractedData.datas.length > 0 && (
-                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
-                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-green-600" />
-                    Data de Emissão
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {extractedData.datas.map((data, idx) => {
-                      const dataFormatada = data.split('-').reverse().join('/')
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setSelectedFields({...selectedFields, data})}
-                          className={`p-2 rounded-lg text-center transition ${
-                            selectedFields.data === data
-                              ? 'bg-green-600 text-white shadow-md'
-                              : 'bg-white border border-gray-200 hover:bg-green-50'
-                          }`}
-                        >
-                          <p className="text-sm">{dataFormatada}</p>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-              
-              {/* Valor do Protocolo */}
-              {extractedData.valores.length > 0 && (
-                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
-                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                    <DollarSign className="w-4 h-4 text-emerald-600" />
-                    Valor do Protocolo
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {extractedData.valores.map((valor, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedFields({...selectedFields, valor})}
-                        className={`p-2 rounded-lg text-center transition ${
-                          selectedFields.valor === valor
-                            ? 'bg-emerald-600 text-white shadow-md'
-                            : 'bg-white border border-gray-200 hover:bg-emerald-50'
-                        }`}
-                      >
-                        <p className="font-medium">R$ {parseFloat(valor).toLocaleString('pt-BR')}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {/* Valor Glosa */}
-              {extractedData.valoresGlosa.length > 0 && (
-                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
-                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-red-600" />
-                    Valor da Glosa
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {extractedData.valoresGlosa.map((valor, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedFields({...selectedFields, valorGlosa: valor})}
-                        className={`p-2 rounded-lg text-center transition ${
-                          selectedFields.valorGlosa === valor
-                            ? 'bg-red-600 text-white shadow-md'
-                            : 'bg-white border border-gray-200 hover:bg-red-50'
-                        }`}
-                      >
-                        <p className="font-medium">R$ {parseFloat(valor).toLocaleString('pt-BR')}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {/* Código Glosa */}
-              {extractedData.codigosGlosa.length > 0 && (
-                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
-                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                    <Fingerprint className="w-4 h-4 text-amber-600" />
-                    Código da Glosa
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {extractedData.codigosGlosa.map((codigo, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedFields({...selectedFields, codigoGlosa: codigo})}
-                        className={`p-2 rounded-lg text-center transition ${
-                          selectedFields.codigoGlosa === codigo
-                            ? 'bg-amber-600 text-white shadow-md'
-                            : 'bg-white border border-gray-200 hover:bg-amber-50'
-                        }`}
-                      >
-                        <p className="font-mono">{codigo}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {/* Mensagem quando nenhum dado é encontrado */}
-              {Object.values(extractedData).every(arr => arr.length === 0) && (
-                <div className="text-center py-8">
-                  <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-                  <p className="text-gray-600">Nenhum dado foi encontrado na imagem.</p>
-                  <p className="text-sm text-gray-500 mt-1">Tente uma imagem mais nítida ou outro arquivo.</p>
-                </div>
-              )}
-            </div>
-            
-            <div className="p-5 border-t bg-gray-50 flex justify-end gap-3 rounded-b-2xl">
-              <button onClick={() => setModoSelecao(false)} className="px-4 py-2 border border-gray-200 rounded-xl hover:bg-white text-gray-700 text-sm transition font-medium">
-                Cancelar
-              </button>
-              <button
-                onClick={aplicarCamposSelecionados}
-                disabled={!selectedFields.protocolo}
-                className="px-5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl hover:from-purple-700 hover:to-indigo-700 text-sm flex items-center gap-2 transition shadow-md font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <Check className="w-4 h-4" />
-                Aplicar Selecionados
-              </button>
+            <div className="flex justify-end gap-2 mt-6">
+              <button onClick={() => setShowPreview(false)} className="px-4 py-2 border rounded-lg">Fechar</button>
+              <button onClick={() => setShowPreview(false)} className="px-4 py-2 bg-blue-600 text-white rounded-lg">Usar Dados</button>
             </div>
           </div>
         </div>
       )}
-
-      {/* Modal de Preview */}
-      {showPreview && xmlPreview && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" style={{ animation: 'fadeIn 0.2s ease-out' }}>
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[80vh] overflow-hidden mx-4" style={{ animation: 'scaleIn 0.2s ease-out' }}>
-            <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50">
-              <h3 className="font-bold text-gray-900">Dados Extraídos</h3>
-              <button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-white/50 rounded">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            
-            <div className="p-4 overflow-y-auto space-y-3">
-              {xmlPreview.numeroProtocolo && (
-                <div className="bg-green-50 p-3 rounded-xl border border-green-200">
-                  <p className="text-xs text-gray-500">Nº do Protocolo</p>
-                  <p className="font-bold text-green-700 text-lg">{xmlPreview.numeroProtocolo}</p>
-                </div>
-              )}
-              
-              {xmlPreview.numeroLote && (
-                <div className="bg-gray-50 p-3 rounded-xl">
-                  <p className="text-xs text-gray-500">Nº do Demonstrativo / Lote</p>
-                  <p className="font-medium">{xmlPreview.numeroLote}</p>
-                </div>
-              )}
-              
-              {xmlPreview.dataEnvio && (
-                <div className="bg-gray-50 p-3 rounded-xl">
-                  <p className="text-xs text-gray-500">Data de Emissão</p>
-                  <p className="font-medium">{xmlPreview.dataEnvio}</p>
-                </div>
-              )}
-              
-              {xmlPreview.valorTotal > 0 && (
-                <div className="bg-blue-50 p-3 rounded-xl border border-blue-200">
-                  <p className="text-xs text-gray-500">Valor do Protocolo</p>
-                  <p className="font-bold text-blue-600">R$ {parseFloat(xmlPreview.valorTotal).toLocaleString('pt-BR')}</p>
-                </div>
-              )}
-              
-              {xmlPreview.valorGlosa && (
-                <div className="bg-red-50 p-3 rounded-xl border border-red-200">
-                  <p className="text-xs text-gray-500">Valor Glosa</p>
-                  <p className="font-bold text-red-600">R$ {parseFloat(xmlPreview.valorGlosa).toLocaleString('pt-BR')}</p>
-                </div>
-              )}
-            </div>
-            
-            <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 rounded-b-2xl">
-              <button onClick={() => setShowPreview(false)} className="px-4 py-2 border border-gray-200 rounded-xl hover:bg-white text-sm transition font-medium">
-                Fechar
-              </button>
-              <button onClick={handleUsarDadosPreview} className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm transition shadow-md font-medium">
-                Usar Dados
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <style>{`
-        @keyframes fadeIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        
-        @keyframes scaleIn {
-          from { 
-            opacity: 0;
-            transform: scale(0.95);
-          }
-          to { 
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-      `}</style>
     </div>
   )
 }
