@@ -547,7 +547,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   const [expanded, setExpanded] = useState(true)
   const [guiasInfo, setGuiasInfo] = useState({})
   const [loadingGuias, setLoadingGuias] = useState(false)
-  const [glosasANS] = useState(FALLBACK_DESCRICOES)
 
   // Buscar informações das guias
   useEffect(() => {
@@ -618,7 +617,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     return ''
   }
 
-  // Processar glosas para exibição - desmembrar itens individuais
+  // Processar glosas para exibição
   const itensGlosaProcessados = useMemo(() => {
     const itens = []
     
@@ -626,7 +625,6 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
       const numeroGuia = getNumeroGuia(glosa)
       const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
       
-      // Se a guia tem itens, exibe cada item individualmente
       if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
         for (const item of guiaInfo.itens) {
           const valorGlosa = item.valor_glosa || 0
@@ -643,9 +641,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
               data_realizacao: item.data_realizacao || glosa.data_identificacao,
               codigo_tabela: item.codigo_tabela || '00',
               grau_participacao: item.grau_participacao || '00',
-              valor_informado: item.valor_informado || 0,
-              valor_processado: item.valor_processado || 0,
-              valor_glosa: valorGlosa,
+              valor: valorGlosa,
               codigo_glosa: item.codigo_glosa || glosa.codigo_glosa,
               valor_recursado: formById[`${glosa.id}_${item.sequencial_item}`]?.valor_recursado ?? valorGlosa,
               justificativa: formById[`${glosa.id}_${item.sequencial_item}`]?.justificativa || ''
@@ -667,9 +663,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
             data_realizacao: glosa.data_identificacao,
             codigo_tabela: glosa.codigo_tabela || '00',
             grau_participacao: glosa.grau_participacao || '00',
-            valor_informado: glosa.valor_informado || valorGlosa,
-            valor_processado: glosa.valor_processado || valorGlosa,
-            valor_glosa: valorGlosa,
+            valor: valorGlosa,
             codigo_glosa: glosa.codigo_glosa,
             valor_recursado: formById[glosa.id]?.valor_recursado ?? valorGlosa,
             justificativa: formById[glosa.id]?.justificativa || ''
@@ -688,7 +682,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   const totalRecursar = useMemo(() => {
     return itensGlosaProcessados.reduce((sum, item) => {
       if (!selectedMap[item.id]) return sum
-      const valor = Number(formById[item.id]?.valor_recursado ?? item.valor_glosa ?? 0)
+      const valor = Number(formById[item.id]?.valor_recursado ?? item.valor ?? 0)
       return sum + (Number.isFinite(valor) ? valor : 0)
     }, 0)
   }, [itensGlosaProcessados, selectedMap, formById])
@@ -719,30 +713,17 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
     notify.success('Justificativa aplicada aos itens selecionados')
   }
 
+  // Função que retorna os itens selecionados no formato esperado pelo onSubmit
   const itensSelecionados = () => {
     const selecionados = []
     for (const item of itensGlosaProcessados) {
       if (selectedMap[item.id]) {
-        const valorRecursado = Number(formById[item.id]?.valor_recursado ?? item.valor_glosa ?? 0)
+        const valorRecursado = Number(formById[item.id]?.valor_recursado ?? item.valor ?? 0)
         if (valorRecursado > 0) {
           selecionados.push({
             glosa: item.glosa,
-            glosaId: item.glosaId,
-            numeroGuia: item.numeroGuia,
-            senha: item.senha,
-            sequencial: item.sequencial_item,
-            codigo_procedimento: item.codigo_procedimento,
-            descricao_procedimento: item.descricao_procedimento,
-            data_realizacao: item.data_realizacao,
-            valor_informado: item.valor_informado,
-            valor_processado: item.valor_processado,
-            valor_glosa: item.valor_glosa,
-            codigo_glosa: item.codigo_glosa,
-            descricao_glosa: FALLBACK_DESCRICOES[item.codigo_glosa] || `Código ${item.codigo_glosa}`,
-            valor_recursado: valorRecursado,
-            justificativa: (formById[item.id]?.justificativa || '').trim(),
-            codigo_tabela: item.codigo_tabela,
-            grau_participacao: item.grau_participacao
+            valor: valorRecursado,
+            justificativa: (formById[item.id]?.justificativa || '').trim()
           })
         }
       }
@@ -753,7 +734,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
   const handleSalvarLote = async () => {
     const selecionadas = itensSelecionados()
     
-    console.log('Itens selecionados:', selecionadas)
+    console.log('Itens selecionados para salvar:', selecionadas)
     
     if (selecionadas.length === 0) {
       notify.error('Selecione ao menos uma glosa para recursar e preencha um valor maior que zero.')
@@ -980,18 +961,16 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                   <th className="p-3 text-left w-24">Código</th>
                   <th className="p-3 text-left min-w-[250px]">Descrição do Procedimento</th>
                   <th className="p-3 text-left w-28">Data</th>
-                  <th className="p-3 text-right w-32">Valor Informado</th>
-                  <th className="p-3 text-right w-32">Valor Processado</th>
-                  <th className="p-3 text-right w-32">Valor Glosa</th>
+                  <th className="p-3 text-right w-32">Valor</th>
                   <th className="p-3 text-left w-28">Cód. Glosa</th>
                   <th className="p-3 text-right w-36">Valor a Recursar</th>
                   <th className="p-3 text-left min-w-[260px]">Justificativa</th>
-                </tr>
+                </td>
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {itensGlosaProcessados.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="p-8 text-center text-gray-500">
+                    <td colSpan={10} className="p-8 text-center text-gray-500">
                       <AlertCircle className="w-8 h-8 mx-auto mb-2 text-gray-300" />
                       Nenhuma glosa disponível para recurso.
                     </td>
@@ -999,7 +978,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                 ) : (
                   itensGlosaProcessados.map((item) => {
                     const isSelected = !!selectedMap[item.id]
-                    const valorRecursado = formById[item.id]?.valor_recursado ?? item.valor_glosa ?? 0
+                    const valorRecursado = formById[item.id]?.valor_recursado ?? item.valor ?? 0
                     const justificativa = formById[item.id]?.justificativa ?? ''
                     
                     return (
@@ -1034,14 +1013,8 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                         <td className="p-3 text-gray-500 text-xs">
                           {formatarData(item.data_realizacao)}
                         </td>
-                        <td className="p-3 text-right text-blue-600 font-medium">
-                          R$ {item.valor_informado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="p-3 text-right text-cyan-600 font-medium">
-                          R$ {item.valor_processado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </td>
                         <td className="p-3 text-right text-red-600 font-bold">
-                          R$ {item.valor_glosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          R$ {item.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="p-3">
                           <span className="inline-block px-2 py-0.5 bg-gray-200 rounded-full text-xs font-mono cursor-help" title={FALLBACK_DESCRICOES[item.codigo_glosa] || ''}>
@@ -1053,7 +1026,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                             type="number" 
                             step="0.01" 
                             min="0" 
-                            max={item.valor_glosa}
+                            max={item.valor}
                             value={valorRecursado}
                             onChange={(e) => setFormById((prev) => ({ 
                               ...prev, 
@@ -1091,14 +1064,8 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                 <tfoot className="bg-gray-50 border-t">
                   <tr>
                     <td colSpan={6} className="p-3 text-right font-medium">TOTAIS:</td>
-                    <td className="p-3 text-right text-blue-600 font-medium">
-                      R$ {itensGlosaProcessados.reduce((sum, i) => sum + i.valor_informado, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td className="p-3 text-right text-cyan-600 font-medium">
-                      R$ {itensGlosaProcessados.reduce((sum, i) => sum + i.valor_processado, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    </td>
                     <td className="p-3 text-right text-red-600 font-bold">
-                      R$ {itensGlosaProcessados.reduce((sum, i) => sum + i.valor_glosa, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {itensGlosaProcessados.reduce((sum, i) => sum + i.valor, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </td>
                     <td colSpan={3} className="p-3 text-right">
                       <span className="font-bold text-green-600">
