@@ -1,18 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import * as Tesseract from 'tesseract.js'
 import { 
-  Save, Hash, ArrowLeft, Upload, FileText, CheckCircle, 
+  Save, Hash, ArrowLeft, Upload, FileText, 
   X, Calendar, Building2, CreditCard, FileCode,
-  Loader, Eye, Scan, Image, File, Check, ChevronRight,
-  AlertCircle, ClipboardList, DollarSign, Phone, Mail,
-  MapPin, Briefcase, Users, Star, Award, Zap, Sparkles,
-  Fingerprint, Key, Lock, Unlock, Shield, TrendingUp
+  Loader, Eye, Scan, Image, File, Check,
+  AlertCircle, ClipboardList, DollarSign,
+  Sparkles, Fingerprint
 } from 'lucide-react'
 
 export default function UploadProtocolo() {
-  const ocrApiKey = import.meta.env.VITE_OCR_SPACE_API_KEY
-
   const { id } = useParams()
   const navigate = useNavigate()
   const fileInputRef = useRef(null)
@@ -20,6 +18,8 @@ export default function UploadProtocolo() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [processing, setProcessing] = useState(false)
+  const [ocrProgress, setOcrProgress] = useState(0)
+  const [ocrStatus, setOcrStatus] = useState('')
   const [conciliacao, setConciliacao] = useState(null)
   const [protocolo, setProtocolo] = useState('')
   const [dataProtocolo, setDataProtocolo] = useState(new Date().toISOString().split('T')[0])
@@ -28,9 +28,7 @@ export default function UploadProtocolo() {
   const [tipoProtocolo, setTipoProtocolo] = useState('manual')
   const [xmlPreview, setXmlPreview] = useState(null)
   const [showPreview, setShowPreview] = useState(false)
-  const [ocrResult, setOcrResult] = useState(null)
   const [editando, setEditando] = useState(false)
-  const [camposPersonalizados, setCamposPersonalizados] = useState({})
 
   // Interface para seleção de campos extraídos
   const [modoSelecao, setModoSelecao] = useState(false)
@@ -107,23 +105,15 @@ export default function UploadProtocolo() {
     }
     
     console.log('📄 Analisando texto para extrair dados...')
-    console.log('Texto completo:', texto)
-    
-    // Dividir em linhas
-    const linhas = texto.split('\n').map(l => l.trim()).filter(l => l.length > 0)
     
     // ===== 1. EXTRAIR PROTOCOLOS =====
     const protocoloCandidates = new Set()
-    
-    // Padrões para protocolos
     const protocolPatterns = [
-      /(\d{8,15})/g,  // Números de 8 a 15 dígitos
+      /(\d{8,15})/g,
       /PROTOCOLO[:\s]*(\d{8,15})/i,
       /N[º°][:\s]*(\d{8,15})/i,
       /PROT[:\s]*(\d{8,15})/i,
-      /PROCESSO[:\s]*(\d{8,15})/i,
-      /PROTOCOL[:\s]*(\d{8,15})/i,
-      /(?:PROTOCOLO|PROT|N[º°])\s*[:\s]*(\d{8,15})/i
+      /PROCESSO[:\s]*(\d{8,15})/i
     ]
     
     for (const pattern of protocolPatterns) {
@@ -136,25 +126,19 @@ export default function UploadProtocolo() {
       }
     }
     
-    // Procurar por números isolados grandes
     const numerosGrandes = texto.match(/\b(\d{10,15})\b/g)
     if (numerosGrandes) {
       numerosGrandes.forEach(num => protocoloCandidates.add(num))
     }
     
     dados.protocolos = Array.from(protocoloCandidates)
-    console.log('🔢 Protocolos encontrados:', dados.protocolos)
     
-    // ===== 2. EXTRAIR LOTES/DEMONSTRATIVOS =====
+    // ===== 2. EXTRAIR LOTES =====
     const loteCandidates = new Set()
     const lotePatterns = [
       /LOTE[:\s]*(\d{10,15})/i,
       /DEMONSTRATIVO[:\s]*(\d{10,15})/i,
-      /N[º°][:\s]*DO\s*DEMONSTRATIVO[:\s]*(\d{10,15})/i,
-      /xmlFat[_-](\d+)/i,
-      /(\d{12,15})\s+(?:xmlFat|DEMONSTRATIVO)/i,
-      /DEMONSTRATIVO\s+N[º°]\s*(\d+)/i,
-      /LOTE\s+N[º°]\s*(\d+)/i
+      /N[º°][:\s]*DO\s*DEMONSTRATIVO[:\s]*(\d{10,15})/i
     ]
     
     for (const pattern of lotePatterns) {
@@ -165,18 +149,14 @@ export default function UploadProtocolo() {
     }
     
     dados.lotes = Array.from(loteCandidates)
-    console.log('📦 Lotes encontrados:', dados.lotes)
     
     // ===== 3. EXTRAIR DATAS =====
     const dataCandidates = new Set()
     const dataPatterns = [
       /(\d{2}\/\d{2}\/\d{4})/g,
       /(\d{4}-\d{2}-\d{2})/g,
-      /(\d{2}\/\d{2}\/\d{2})/g,
       /DATA[:\s]*(\d{2}\/\d{2}\/\d{4})/i,
-      /EMISS[ÃA]O[:\s]*(\d{2}\/\d{2}\/\d{4})/i,
-      /EMISS[ÃA]O[:\s]*(\d{2}\/\d{2}\/\d{2})/i,
-      /DATA\s+DO\s+PROTOCOLO[:\s]*(\d{2}\/\d{2}\/\d{4})/i
+      /EMISS[ÃA]O[:\s]*(\d{2}\/\d{2}\/\d{4})/i
     ]
     
     for (const pattern of dataPatterns) {
@@ -186,11 +166,7 @@ export default function UploadProtocolo() {
           let data = match[1]
           if (data.includes('/')) {
             const partes = data.split('/')
-            if (partes[2].length === 2) {
-              data = `20${partes[2]}-${partes[1]}-${partes[0]}`
-            } else {
-              data = `${partes[2]}-${partes[1]}-${partes[0]}`
-            }
+            data = `${partes[2]}-${partes[1]}-${partes[0]}`
           }
           dataCandidates.add(data)
         }
@@ -198,17 +174,13 @@ export default function UploadProtocolo() {
     }
     
     dados.datas = Array.from(dataCandidates)
-    console.log('📅 Datas encontradas:', dados.datas)
     
     // ===== 4. EXTRAIR VALORES =====
     const valorCandidates = new Set()
     const valorPatterns = [
       /R?\$\s*([\d.,]+)/g,
       /VALOR[:\s]*R?\$\s*([\d.,]+)/i,
-      /TOTAL[:\s]*R?\$\s*([\d.,]+)/i,
-      /VLR\s+(?:DO\s+)?PROTOCOLO[:\s]*R?\$\s*([\d.,]+)/i,
-      /VALOR\s+TOTAL\s*R?\$\s*([\d.,]+)/i,
-      /TOTAL\s+GERAL\s*R?\$\s*([\d.,]+)/i
+      /TOTAL[:\s]*R?\$\s*([\d.,]+)/i
     ]
     
     for (const pattern of valorPatterns) {
@@ -224,16 +196,12 @@ export default function UploadProtocolo() {
     }
     
     dados.valores = Array.from(valorCandidates)
-    console.log('💰 Valores encontrados:', dados.valores)
     
     // ===== 5. EXTRAIR VALORES GLOSA =====
     const glosaCandidates = new Set()
     const glosaPatterns = [
       /GLOSA[:\s]*R?\$\s*([\d.,]+)/i,
-      /VLR\s+GLOSA[:\s]*R?\$\s*([\d.,]+)/i,
-      /VALOR\s+GLOSADO[:\s]*R?\$\s*([\d.,]+)/i,
-      /GLOSA\s+TOTAL\s*R?\$\s*([\d.,]+)/i,
-      /VALOR\s+DA\s+GLOSA\s*R?\$\s*([\d.,]+)/i
+      /VALOR\s+GLOSADO[:\s]*R?\$\s*([\d.,]+)/i
     ]
     
     for (const pattern of glosaPatterns) {
@@ -249,16 +217,12 @@ export default function UploadProtocolo() {
     }
     
     dados.valoresGlosa = Array.from(glosaCandidates)
-    console.log('⚠️ Valores de Glosa encontrados:', dados.valoresGlosa)
     
     // ===== 6. EXTRAIR CÓDIGOS GLOSA =====
     const codigoGlosaCandidates = new Set()
     const codigoGlosaPatterns = [
       /C[ÓO]DIGO\s+GLOSA[:\s]*(\d{3,4})/i,
-      /COD\.?\s*GLOSA[:\s]*(\d{3,4})/i,
-      /C[ÓO]DIGO[:\s]*(\d{3,4})\s+GLOSA/i,
-      /GLOSA\s+(\d{3,4})/i,
-      /C[ÓO]DIGO\s+DE\s+GLOSA\s*[:\s]*(\d{3,4})/i
+      /GLOSA\s+(\d{3,4})/i
     ]
     
     for (const pattern of codigoGlosaPatterns) {
@@ -269,16 +233,12 @@ export default function UploadProtocolo() {
     }
     
     dados.codigosGlosa = Array.from(codigoGlosaCandidates)
-    console.log('🔢 Códigos Glosa encontrados:', dados.codigosGlosa)
     
     // ===== 7. EXTRAIR REGISTROS ANS =====
     const ansCandidates = new Set()
     const ansPatterns = [
       /REGISTRO\s+ANS[:\s]*(\d{6})/i,
-      /ANS[:\s]*(\d{6})/i,
-      /OPERADORA[:\s]*\w+\s*(\d{6})/i,
-      /REG\s+ANS[:\s]*(\d{6})/i,
-      /N[º°]\s+ANS[:\s]*(\d{6})/i
+      /ANS[:\s]*(\d{6})/i
     ]
     
     for (const pattern of ansPatterns) {
@@ -289,157 +249,98 @@ export default function UploadProtocolo() {
     }
     
     dados.registrosANS = Array.from(ansCandidates)
-    console.log('🏢 Registros ANS encontrados:', dados.registrosANS)
     
-    // ===== 8. EXTRAIR OPERADORAS =====
-    const operadoraCandidates = new Set()
-    const operadoraPatterns = [
-      /([A-Z][A-Z\s]{3,50}(?:OPERADORA|SAÚDE|SEGUROS|MEDICINA|UNIMED|BRADESCO|SUL AMERICA|PORTO SEGURO|ALICE))/i,
-      /OPERADORA[:\s]*([A-Z][A-Z\s]{3,50})/i,
-      /OPERADORA\s*:\s*([^\n]+)/i,
-      /CONTRATANTE\s*:\s*([^\n]+)/i
-    ]
-    
-    for (const pattern of operadoraPatterns) {
-      const matches = texto.matchAll(pattern)
-      for (const match of matches) {
-        if (match[1] && match[1].length > 5) {
-          operadoraCandidates.add(match[1].trim())
-        }
-      }
-    }
-    
-    dados.operadoras = Array.from(operadoraCandidates)
-    console.log('🏥 Operadoras encontradas:', dados.operadoras)
-    
-    console.log('📊 Resumo dos dados extraídos:', {
+    console.log('📊 Dados extraídos:', {
       protocolos: dados.protocolos.length,
       lotes: dados.lotes.length,
       datas: dados.datas.length,
-      valores: dados.valores.length,
-      valoresGlosa: dados.valoresGlosa.length,
-      codigosGlosa: dados.codigosGlosa.length,
-      registrosANS: dados.registrosANS.length,
-      operadoras: dados.operadoras.length
+      valores: dados.valores.length
     })
     
     return dados
   }
 
-  const extrairProtocoloComOCR = async (file) => {
+  // Função para OCR com Tesseract.js (gratuito)
+  const extrairProtocoloComTesseract = async (file) => {
     setProcessing(true)
+    setOcrProgress(0)
+    setOcrStatus('Inicializando OCR...')
+    
     try {
-      const reader = new FileReader()
-      return new Promise((resolve) => {
-        reader.onload = async () => {
-          try {
-            const base64 = reader.result.split(',')[1]
-            
-            console.log('🔍 Enviando para OCR.space...')
-            console.log('API Key configurada:', !!ocrApiKey)
-            
-            if (!ocrApiKey) {
-              console.error('❌ VITE_OCR_SPACE_API_KEY não configurada')
-              alert('API do OCR não configurada. Configure a variável VITE_OCR_SPACE_API_KEY')
-              resolve({})
-              setProcessing(false)
-              return
+      console.log('🔍 Iniciando OCR com Tesseract.js...')
+      console.log('📄 Arquivo:', file.name, `(${(file.size / 1024).toFixed(2)} KB)`)
+      
+      setOcrStatus('Carregando modelo de linguagem...')
+      
+      // Executar OCR
+      const result = await Tesseract.recognize(
+        file,
+        'por',
+        {
+          logger: (m) => {
+            console.log('OCR Progress:', m)
+            if (m.status === 'recognizing text') {
+              const progress = Math.round(m.progress * 100)
+              setOcrProgress(progress)
+              setOcrStatus(`Reconhecendo texto: ${progress}%`)
+            } else if (m.status === 'loading language') {
+              setOcrStatus('Carregando dicionário português...')
             }
-
-            const formData = new FormData()
-            formData.append('base64Image', `data:${file.type};base64,${base64}`)
-            formData.append('language', 'por')
-            formData.append('isOverlayRequired', 'false')
-            formData.append('detectOrientation', 'true')
-            formData.append('scale', 'true')
-            formData.append('isTable', 'true')
-            formData.append('OCREngine', '2')
-            formData.append('filetype', file.type.includes('pdf') ? 'PDF' : 'PNG')
-
-            const response = await fetch('https://api.ocr.space/parse/image', {
-              method: 'POST',
-              headers: {
-                'apikey': ocrApiKey
-              },
-              body: formData
-            })
-            
-            const result = await response.json()
-            console.log('📡 Resposta OCR:', result)
-            
-            if (result.IsErroredOnProcessing) {
-              console.error('❌ Erro no OCR:', result.ErrorMessage)
-              alert(`Erro no OCR: ${result.ErrorMessage}`)
-              resolve({})
-              setProcessing(false)
-              return
-            }
-            
-            if (result.ParsedResults && result.ParsedResults.length > 0) {
-              const texto = result.ParsedResults[0].ParsedText
-              console.log('📄 Texto extraído completo (primeiros 500 caracteres):', texto.substring(0, 500))
-              
-              if (!texto || texto.trim().length === 0) {
-                console.warn('⚠️ Nenhum texto foi extraído pelo OCR')
-                alert('Não foi possível extrair texto da imagem. Tente uma imagem mais nítida.')
-                resolve({})
-                setProcessing(false)
-                return
-              }
-              
-              const todosDados = extrairTodosDados(texto)
-              setExtractedData(todosDados)
-              
-              // Verificar se algum dado foi encontrado
-              const temDados = Object.values(todosDados).some(arr => arr.length > 0)
-              
-              if (!temDados) {
-                console.warn('⚠️ Nenhum dado relevante foi encontrado no texto')
-                alert('Nenhum dado relevante (protocolo, lote, etc.) foi encontrado na imagem. Verifique se a imagem está legível.')
-                resolve({})
-                setProcessing(false)
-                return
-              }
-              
-              // Pré-selecionar o primeiro de cada tipo como sugestão
-              const preSelected = {
-                protocolo: todosDados.protocolos[0] || '',
-                lote: todosDados.lotes[0] || '',
-                data: todosDados.datas[0] || '',
-                valor: todosDados.valores[0] || '',
-                valorGlosa: todosDados.valoresGlosa[0] || '',
-                codigoGlosa: todosDados.codigosGlosa[0] || '',
-                registroANS: todosDados.registrosANS[0] || '',
-                operadora: todosDados.operadoras[0] || ''
-              }
-              setSelectedFields(preSelected)
-              
-              // IMPORTANTE: Ativar o modal de seleção
-              setModoSelecao(true)
-              
-              resolve({
-                ...preSelected,
-                dadosCompletos: todosDados
-              })
-            } else {
-              console.warn('⚠️ OCR não retornou resultados')
-              alert('Não foi possível processar a imagem. Tente novamente.')
-              resolve({})
-            }
-          } catch (error) {
-            console.error('❌ Erro no OCR:', error)
-            alert(`Erro ao processar OCR: ${error.message}`)
-            resolve({})
-          } finally {
-            setProcessing(false)
-          }
+          },
+          tessedit_pageseg_mode: 6,
+          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,/-$R '
         }
-        reader.readAsDataURL(file)
-      })
+      )
+      
+      const texto = result.data.text
+      console.log('📄 Texto extraído (primeiros 500 caracteres):')
+      console.log(texto.substring(0, 500))
+      
+      if (!texto || texto.trim().length === 0) {
+        alert('Não foi possível extrair texto da imagem. Tente uma imagem mais nítida.')
+        return {}
+      }
+      
+      setOcrStatus('Extraindo dados...')
+      
+      // Extrair dados do texto
+      const todosDados = extrairTodosDados(texto)
+      setExtractedData(todosDados)
+      
+      const temDados = Object.values(todosDados).some(arr => arr.length > 0)
+      
+      if (!temDados) {
+        alert('Nenhum dado relevante (protocolo, lote, etc.) foi encontrado na imagem.\n\nVerifique se a imagem está legível e contém números de protocolo.')
+        return {}
+      }
+      
+      // Pré-selecionar o primeiro de cada tipo
+      const preSelected = {
+        protocolo: todosDados.protocolos[0] || '',
+        lote: todosDados.lotes[0] || '',
+        data: todosDados.datas[0] || '',
+        valor: todosDados.valores[0] || '',
+        valorGlosa: todosDados.valoresGlosa[0] || '',
+        codigoGlosa: todosDados.codigosGlosa[0] || '',
+        registroANS: todosDados.registrosANS[0] || '',
+        operadora: todosDados.operadoras[0] || ''
+      }
+      setSelectedFields(preSelected)
+      
+      // Mostrar modal de seleção
+      setModoSelecao(true)
+      setOcrStatus('OCR concluído!')
+      
+      return preSelected
+      
     } catch (error) {
-      console.error('❌ Erro no OCR:', error)
-      setProcessing(false)
+      console.error('❌ Erro no Tesseract:', error)
+      alert(`Erro ao processar OCR: ${error.message}\n\nTente uma imagem mais simples ou em formato JPG/PNG.`)
       return {}
+    } finally {
+      setProcessing(false)
+      setOcrProgress(0)
+      setTimeout(() => setOcrStatus(''), 2000)
     }
   }
 
@@ -448,8 +349,10 @@ export default function UploadProtocolo() {
     if (!file) return
     
     const ext = file.name.toLowerCase().substring(file.name.lastIndexOf('.'))
-    if (!['.pdf', '.xml', '.jpg', '.jpeg', '.png'].includes(ext)) {
-      alert('Por favor, selecione um arquivo PDF, XML ou imagem')
+    const validExtensions = ['.pdf', '.xml', '.jpg', '.jpeg', '.png', '.bmp', '.tiff', '.gif']
+    
+    if (!validExtensions.includes(ext)) {
+      alert('Por favor, selecione um arquivo de imagem (JPG, PNG, BMP, TIFF, GIF), PDF ou XML')
       return
     }
     
@@ -457,6 +360,7 @@ export default function UploadProtocolo() {
     setTipoProtocolo('arquivo')
     
     if (ext === '.xml') {
+      // Processar XML
       try {
         const text = await file.text()
         const dados = parseXMLProtocolo(text)
@@ -472,8 +376,8 @@ export default function UploadProtocolo() {
         alert('Erro ao processar arquivo XML')
       }
     } else {
-      // Processar imagem/PDF com OCR
-      await extrairProtocoloComOCR(file)
+      // Processar imagem/PDF com Tesseract OCR (gratuito)
+      await extrairProtocoloComTesseract(file)
     }
   }
 
@@ -481,7 +385,7 @@ export default function UploadProtocolo() {
     if (selectedFields.protocolo) setProtocolo(selectedFields.protocolo)
     if (selectedFields.data) setDataProtocolo(selectedFields.data)
     
-    let obs = 'Protocolo extraído via OCR.'
+    let obs = 'Protocolo extraído via OCR (Tesseract.js).'
     if (selectedFields.lote) obs += ` Lote: ${selectedFields.lote}.`
     if (selectedFields.valor) obs += ` Valor: R$ ${parseFloat(selectedFields.valor).toFixed(2)}.`
     if (selectedFields.valorGlosa) obs += ` Glosa: R$ ${parseFloat(selectedFields.valorGlosa).toFixed(2)}.`
@@ -667,15 +571,25 @@ export default function UploadProtocolo() {
             <div className="bg-white rounded-xl border p-4 mb-4 shadow-sm">
               <h3 className="font-medium text-sm mb-3 flex items-center gap-2">
                 <Scan className="w-4 h-4 text-blue-600" />
-                Anexar Comprovante (com OCR)
+                Anexar Comprovante (OCR Gratuito)
               </h3>
               
               <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center">
                 {processing ? (
                   <div className="py-4">
                     <Loader className="w-10 h-10 text-blue-600 animate-spin mx-auto mb-3" />
-                    <p className="text-sm text-gray-600">Processando OCR...</p>
-                    <p className="text-xs text-gray-400 mt-1">Isso pode levar alguns segundos</p>
+                    <p className="text-sm text-gray-600 font-medium">{ocrStatus || 'Processando OCR...'}</p>
+                    {ocrProgress > 0 && (
+                      <div className="mt-3">
+                        <div className="w-full bg-gray-200 rounded-full h-2">
+                          <div 
+                            className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                            style={{ width: `${ocrProgress}%` }}
+                          ></div>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-1">{ocrProgress}% concluído</p>
+                      </div>
+                    )}
                   </div>
                 ) : arquivo ? (
                   <div>
@@ -695,7 +609,7 @@ export default function UploadProtocolo() {
                     <div className="flex items-center justify-center gap-2">
                       <button
                         type="button"
-                        onClick={() => { setArquivo(null); setXmlPreview(null); setOcrResult(null); setModoSelecao(false) }}
+                        onClick={() => { setArquivo(null); setXmlPreview(null); setModoSelecao(false); setOcrProgress(0) }}
                         disabled={somenteVisualizacao}
                         className="px-3 py-1.5 border rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50"
                       >
@@ -716,11 +630,15 @@ export default function UploadProtocolo() {
                   <>
                     <Upload className="w-10 h-10 text-gray-400 mx-auto mb-3" />
                     <p className="text-sm text-gray-600 mb-2">Clique para selecionar ou arraste um arquivo</p>
-                    <p className="text-xs text-gray-400 mb-4">PDF, XML ou imagem - OCR extrai protocolo automaticamente</p>
+                    <p className="text-xs text-gray-400 mb-4">
+                      <span className="font-medium text-green-600">✓ Gratuito</span> - OCR com Tesseract.js
+                      <br />
+                      Formatos: JPG, PNG, BMP, TIFF, GIF, PDF, XML
+                    </p>
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept=".pdf,.xml,.jpg,.jpeg,.png"
+                      accept=".pdf,.xml,.jpg,.jpeg,.png,.bmp,.tiff,.gif"
                       onChange={handleFileChange}
                       className="hidden"
                       id="file-upload"
@@ -842,7 +760,7 @@ export default function UploadProtocolo() {
           </div>
         </div>
 
-        {/* Sidebar com informações */}
+        {/* Sidebar */}
         <div className="lg:col-span-1 bg-gray-50">
           <div className="p-4">
             {xmlPreview ? (
@@ -887,13 +805,6 @@ export default function UploadProtocolo() {
                       <p className="font-bold text-red-600">R$ {parseFloat(xmlPreview.valorGlosa).toLocaleString('pt-BR')}</p>
                     </div>
                   )}
-                  
-                  {xmlPreview.codigoGlosa && (
-                    <div className="bg-yellow-50 p-3 rounded-xl">
-                      <p className="text-xs text-gray-500">Código Glosa</p>
-                      <p className="font-medium">{xmlPreview.codigoGlosa}</p>
-                    </div>
-                  )}
                 </div>
                 
                 <button
@@ -909,6 +820,9 @@ export default function UploadProtocolo() {
                 <p className="text-sm text-gray-500">
                   Faça upload de um arquivo<br />para extrair os dados
                 </p>
+                <p className="text-xs text-gray-400 mt-2">
+                  OCR gratuito via Tesseract.js
+                </p>
               </div>
             )}
           </div>
@@ -917,8 +831,8 @@ export default function UploadProtocolo() {
 
       {/* Modal de Seleção de Campos Extraídos */}
       {modoSelecao && extractedData && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" style={{ animation: 'fadeIn 0.2s ease-out' }}>
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4" style={{ animation: 'scaleIn 0.2s ease-out' }}>
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4">
             <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-purple-600 to-indigo-600">
               <div>
                 <h3 className="font-bold text-xl text-white flex items-center gap-2">
@@ -959,7 +873,7 @@ export default function UploadProtocolo() {
                 </div>
               )}
               
-              {/* Lote/Demonstrativo */}
+              {/* Lote */}
               {extractedData.lotes.length > 0 && (
                 <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
                   <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
@@ -993,23 +907,20 @@ export default function UploadProtocolo() {
                     Data de Emissão
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {extractedData.datas.map((data, idx) => {
-                      const dataFormatada = data.split('-').reverse().join('/')
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setSelectedFields({...selectedFields, data})}
-                          className={`p-2 rounded-lg text-center transition ${
-                            selectedFields.data === data
-                              ? 'bg-green-600 text-white shadow-md'
-                              : 'bg-white border border-gray-200 hover:bg-green-50'
-                          }`}
-                        >
-                          <p className="text-sm">{dataFormatada}</p>
-                        </button>
-                      )
-                    })}
+                    {extractedData.datas.map((data, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setSelectedFields({...selectedFields, data})}
+                        className={`p-2 rounded-lg text-center transition ${
+                          selectedFields.data === data
+                            ? 'bg-green-600 text-white shadow-md'
+                            : 'bg-white border border-gray-200 hover:bg-green-50'
+                        }`}
+                      >
+                        <p className="text-sm">{data}</p>
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
@@ -1033,7 +944,7 @@ export default function UploadProtocolo() {
                             : 'bg-white border border-gray-200 hover:bg-emerald-50'
                         }`}
                       >
-                        <p className="font-medium">R$ {parseFloat(valor).toLocaleString('pt-BR')}</p>
+                        <p className="font-medium">R$ {valor}</p>
                       </button>
                     ))}
                   </div>
@@ -1059,7 +970,7 @@ export default function UploadProtocolo() {
                             : 'bg-white border border-gray-200 hover:bg-red-50'
                         }`}
                       >
-                        <p className="font-medium">R$ {parseFloat(valor).toLocaleString('pt-BR')}</p>
+                        <p className="font-medium">R$ {valor}</p>
                       </button>
                     ))}
                   </div>
@@ -1071,7 +982,7 @@ export default function UploadProtocolo() {
                 <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
                   <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
                     <Fingerprint className="w-4 h-4 text-amber-600" />
-                    Código da Glosa (ANS)
+                    Código da Glosa
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {extractedData.codigosGlosa.map((codigo, idx) => (
@@ -1086,58 +997,6 @@ export default function UploadProtocolo() {
                         }`}
                       >
                         <p className="font-mono">{codigo}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {/* Registro ANS */}
-              {extractedData.registrosANS.length > 0 && (
-                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
-                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-cyan-600" />
-                    Registro ANS
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {extractedData.registrosANS.map((registro, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedFields({...selectedFields, registroANS: registro})}
-                        className={`p-2 rounded-lg text-center transition ${
-                          selectedFields.registroANS === registro
-                            ? 'bg-cyan-600 text-white shadow-md'
-                            : 'bg-white border border-gray-200 hover:bg-cyan-50'
-                        }`}
-                      >
-                        <p className="font-mono">{registro}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {/* Operadora */}
-              {extractedData.operadoras.length > 0 && (
-                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
-                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-indigo-600" />
-                    Operadora
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {extractedData.operadoras.map((operadora, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedFields({...selectedFields, operadora})}
-                        className={`p-2 rounded-lg text-left transition ${
-                          selectedFields.operadora === operadora
-                            ? 'bg-indigo-600 text-white shadow-md'
-                            : 'bg-white border border-gray-200 hover:bg-indigo-50'
-                        }`}
-                      >
-                        <p className="text-sm line-clamp-1">{operadora}</p>
                       </button>
                     ))}
                   </div>
@@ -1173,8 +1032,8 @@ export default function UploadProtocolo() {
 
       {/* Modal de Preview */}
       {showPreview && xmlPreview && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" style={{ animation: 'fadeIn 0.2s ease-out' }}>
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[80vh] overflow-hidden mx-4" style={{ animation: 'scaleIn 0.2s ease-out' }}>
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[80vh] overflow-hidden mx-4">
             <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50">
               <h3 className="font-bold text-gray-900">Dados Extraídos</h3>
               <button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-white/50 rounded">
@@ -1230,32 +1089,6 @@ export default function UploadProtocolo() {
           </div>
         </div>
       )}
-
-      <style jsx>{`
-        @keyframes fadeIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        
-        @keyframes scaleIn {
-          from { 
-            opacity: 0;
-            transform: scale(0.95);
-          }
-          to { 
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-        
-        .animate-fadeIn {
-          animation: fadeIn 0.2s ease-out;
-        }
-        
-        .animate-scaleIn {
-          animation: scaleIn 0.2s ease-out;
-        }
-      `}</style>
     </div>
   )
 }
