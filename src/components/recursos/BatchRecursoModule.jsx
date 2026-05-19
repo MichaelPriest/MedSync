@@ -965,7 +965,7 @@ export default function BatchRecursoModule({ glosas = [], conciliacao = null, on
                   <th className="p-3 text-left w-28">Cód. Glosa</th>
                   <th className="p-3 text-right w-36">Valor a Recursar</th>
                   <th className="p-3 text-left min-w-[260px]">Justificativa</th>
-                </td>
+                </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {itensGlosaProcessados.length === 0 ? (
