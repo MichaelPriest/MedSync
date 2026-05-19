@@ -179,37 +179,66 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
   const [buscandoDescricao, setBuscandoDescricao] = useState(false)
   const [carregandoGuia, setCarregandoGuia] = useState(false)
   const [dadosItemSelecionado, setDadosItemSelecionado] = useState(null)
-  const [dadosConvenio, setDadosConvenio] = useState(null)
+  const [carregandoDadosIniciais, setCarregandoDadosIniciais] = useState(true)
 
-  // Buscar dados do convênio da conciliação
+  // Buscar dados do convênio e da conciliação ao montar o componente
   useEffect(() => {
-    const buscarDadosConvenio = async () => {
-      if (conciliacao?.convenio_id) {
-        try {
-          const { data, error } = await supabase
+    const carregarDadosIniciais = async () => {
+      setCarregandoDadosIniciais(true)
+      
+      try {
+        // Buscar dados do convênio
+        let registroANS = ''
+        let nomeOperadora = ''
+        let codigoPrestador = ''
+        
+        if (conciliacao?.convenio_id) {
+          const { data: convenio, error: convenioError } = await supabase
             .from('convenios')
             .select('registro_ans, nome, codigo_prestador')
             .eq('id', conciliacao.convenio_id)
             .single()
           
-          if (!error && data) {
-            setDadosConvenio(data)
-            setFormData(prev => ({
-              ...prev,
-              registroANS: data.registro_ans || '',
-              nomeOperadora: data.nome || '',
-              codigoPrestador: data.codigo_prestador || '',
-              numeroDemonstrativo: conciliacao?.numero_lote || '',
-              protocolo: conciliacao?.protocolo || ''
-            }))
+          if (!convenioError && convenio) {
+            registroANS = convenio.registro_ans || ''
+            nomeOperadora = convenio.nome || ''
+            codigoPrestador = convenio.codigo_prestador || ''
+            console.log('Convênio carregado:', { registroANS, nomeOperadora, codigoPrestador })
           }
-        } catch (error) {
-          console.error('Erro ao buscar convênio:', error)
         }
+        
+        // Buscar dados da unidade se disponível
+        if (conciliacao?.unidade_id && !codigoPrestador) {
+          const { data: unidade, error: unidadeError } = await supabase
+            .from('unidades')
+            .select('codigo_prestador')
+            .eq('id', conciliacao.unidade_id)
+            .single()
+          
+          if (!unidadeError && unidade && unidade.codigo_prestador) {
+            codigoPrestador = unidade.codigo_prestador
+          }
+        }
+        
+        // Atualizar formData com os dados iniciais
+        setFormData(prev => ({
+          ...prev,
+          protocolo: conciliacao?.protocolo || '',
+          numeroDemonstrativo: conciliacao?.numero_lote || '',
+          registroANS: registroANS,
+          nomeOperadora: nomeOperadora,
+          codigoPrestador: codigoPrestador,
+          dataRealizacao: new Date().toISOString().split('T')[0]
+        }))
+        
+      } catch (error) {
+        console.error('Erro ao carregar dados iniciais:', error)
+      } finally {
+        setCarregandoDadosIniciais(false)
       }
     }
     
-    buscarDadosConvenio()
+    carregarDadosIniciais()
   }, [conciliacao])
 
   // Buscar descrição da glosa ANS
@@ -396,14 +425,23 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
     })
   }
 
-  if (carregandoGuia) {
+  if (carregandoDadosIniciais || carregandoGuia) {
     return (
       <div className="p-8 text-center">
         <Loader className="w-8 h-8 animate-spin text-purple-600 mx-auto mb-2" />
-        <p className="text-sm text-gray-500">Carregando dados da glosa...</p>
+        <p className="text-sm text-gray-500">Carregando dados...</p>
       </div>
     )
   }
+
+  // Debug para verificar os dados carregados
+  console.log('Dados do formulário:', {
+    protocolo: formData.protocolo,
+    registroANS: formData.registroANS,
+    codigoPrestador: formData.codigoPrestador,
+    nomeOperadora: formData.nomeOperadora,
+    conciliacao: conciliacao
+  })
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -419,14 +457,16 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
               <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="text"
-                value={formData.protocolo}
+                value={formData.protocolo || ''}
                 onChange={(e) => setFormData({...formData, protocolo: e.target.value})}
                 className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
                 placeholder="Protocolo do demonstrativo"
                 required
               />
             </div>
-            <p className="text-xs text-gray-400 mt-1">Preenchido automaticamente da conciliação</p>
+            {conciliacao?.protocolo && (
+              <p className="text-xs text-green-600 mt-1">✓ Preenchido da conciliação: {conciliacao.protocolo}</p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Registro ANS</label>
@@ -434,13 +474,15 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
               <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="text"
-                value={formData.registroANS}
+                value={formData.registroANS || ''}
                 onChange={(e) => setFormData({...formData, registroANS: e.target.value})}
                 className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
                 placeholder="Registro ANS da operadora"
               />
             </div>
-            <p className="text-xs text-gray-400 mt-1">Preenchido automaticamente do convênio</p>
+            {formData.registroANS && (
+              <p className="text-xs text-green-600 mt-1">✓ Preenchido do convênio</p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Código Prestador</label>
@@ -448,13 +490,15 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
               <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="text"
-                value={formData.codigoPrestador}
+                value={formData.codigoPrestador || ''}
                 onChange={(e) => setFormData({...formData, codigoPrestador: e.target.value})}
                 className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
                 placeholder="Código do prestador"
               />
             </div>
-            <p className="text-xs text-gray-400 mt-1">Preenchido automaticamente do convênio</p>
+            {formData.codigoPrestador && (
+              <p className="text-xs text-green-600 mt-1">✓ Preenchido do convênio/unidade</p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Nome da Operadora</label>
@@ -462,12 +506,15 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
               <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="text"
-                value={formData.nomeOperadora}
+                value={formData.nomeOperadora || ''}
                 onChange={(e) => setFormData({...formData, nomeOperadora: e.target.value})}
                 className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
                 placeholder="Nome da operadora"
               />
             </div>
+            {formData.nomeOperadora && (
+              <p className="text-xs text-green-600 mt-1">✓ Preenchido do convênio</p>
+            )}
           </div>
         </div>
       </div>
