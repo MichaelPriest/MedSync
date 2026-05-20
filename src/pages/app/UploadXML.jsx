@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 
 // =============================================
-// FUNÇÃO PARA EXTRAIR TEXTO DE ELEMENTOS XML (FLEXÍVEL)
+// FUNÇÃO PARA EXTRAIR TEXTO DE ELEMENTOS XML (COM NAMESPACE)
 // =============================================
 const getElementText = (element, selector) => {
   if (!element) return ''
@@ -19,222 +19,53 @@ const getElementText = (element, selector) => {
   let el = element.querySelector(selector)
   if (el) return el.textContent || ''
   
-  // Tenta com namespace
-  el = element.querySelector(`*|${selector}`)
+  // Tenta com namespace (ans:)
+  el = element.querySelector(`ans\\:${selector}`)
   if (el) return el.textContent || ''
   
-  // Busca recursivamente em todos os elementos
-  const allElements = element.getElementsByTagName('*')
-  for (let i = 0; i < allElements.length; i++) {
-    const tagName = allElements[i].tagName.toLowerCase()
-    const localName = allElements[i].localName?.toLowerCase()
-    if (localName === selector.toLowerCase() || tagName === selector.toLowerCase() || 
-        tagName.endsWith(`:${selector}`) || localName?.endsWith(selector)) {
-      return allElements[i].textContent || ''
-    }
-  }
+  // Tenta com namespace genérico
+  el = element.querySelector(`*|${selector}`)
+  if (el) return el.textContent || ''
   
   return ''
 }
 
 // =============================================
-// FUNÇÃO PARA PARSEAR XML (MANTENDO O PREVIEW ORIGINAL)
+// FUNÇÃO PARA EXTRAIR GLOSAS DOS DETALHES DA GUIA
 // =============================================
-const parseXML = (xmlText) => {
-  const parser = new DOMParser()
-  const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
+const extrairGlosasDeDetalhes = (detalhesGuia, conciliacaoId, guiaTissId) => {
+  const glosas = []
   
-  const parseError = xmlDoc.querySelector('parsererror')
-  if (parseError) {
-    throw new Error('Erro ao parsear XML: ' + parseError.textContent)
-  }
-  
-  // Buscar o tipo de transação (ignorando namespace)
-  let tipoTransacao = ''
-  const allElements = xmlDoc.getElementsByTagName('*')
-  for (let i = 0; i < allElements.length; i++) {
-    if (allElements[i].localName === 'tipoTransacao' || allElements[i].tagName === 'tipoTransacao') {
-      tipoTransacao = allElements[i].textContent
+  // Buscar relacaoGlosa dentro de detalhesGuia
+  let relacaoGlosa = null
+  for (let i = 0; i < detalhesGuia.children.length; i++) {
+    const child = detalhesGuia.children[i]
+    if (child.localName === 'relacaoGlosa' || child.tagName === 'relacaoGlosa' || 
+        child.localName === 'ans:relacaoGlosa' || child.tagName === 'ans:relacaoGlosa') {
+      relacaoGlosa = child
       break
     }
   }
   
-  console.log('📄 Tipo de transação encontrado:', tipoTransacao)
-  
-  let dados = {
-    tipo: tipoTransacao,
-    numeroLote: '',
-    numeroProtocolo: '',
-    dataEmissao: '',
-    valorInformadoGeral: 0,
-    valorProcessadoGeral: 0,
-    valorLiberadoGeral: 0,
-    guias: [],
-    registroANS: '',
-    nomeOperadora: '',
-    cnpjOperadora: '',
-    numeroDemonstrativo: ''
+  if (relacaoGlosa) {
+    const valorGlosa = parseFloat(getElementText(relacaoGlosa, 'valorGlosa') || '0')
+    const tipoGlosa = getElementText(relacaoGlosa, 'tipoGlosa') || getElementText(relacaoGlosa, 'codigoGlosa')
+    const descricaoGlosa = getElementText(relacaoGlosa, 'descricaoGlosa') || ''
+    
+    if (valorGlosa > 0) {
+      glosas.push({
+        valor: valorGlosa,
+        codigo_glosa: tipoGlosa,
+        descricao: descricaoGlosa,
+        motivo: descricaoGlosa,
+        status: 'pendente',
+        conciliacao_id: conciliacaoId,
+        guia_tiss_id: guiaTissId
+      })
+    }
   }
   
-  // DEMONSTRATIVO_ANALISE_CONTA
-  if (tipoTransacao === 'DEMONSTRATIVO_ANALISE_CONTA') {
-    console.log('🔄 Processando DEMONSTRATIVO_ANALISE_CONTA...')
-    
-    // Buscar o elemento demonstrativoAnaliseConta
-    let demonstrativo = null
-    for (let i = 0; i < allElements.length; i++) {
-      if (allElements[i].localName === 'demonstrativoAnaliseConta' || 
-          allElements[i].tagName === 'demonstrativoAnaliseConta') {
-        demonstrativo = allElements[i]
-        break
-      }
-    }
-    
-    if (demonstrativo) {
-      // Cabeçalho do demonstrativo
-      let cabecalho = null
-      for (let i = 0; i < demonstrativo.children.length; i++) {
-        const child = demonstrativo.children[i]
-        if (child.localName === 'cabecalhoDemonstrativo' || child.tagName === 'cabecalhoDemonstrativo') {
-          cabecalho = child
-          break
-        }
-      }
-      
-      if (cabecalho) {
-        dados.registroANS = getElementText(cabecalho, 'registroANS')
-        dados.numeroDemonstrativo = getElementText(cabecalho, 'numeroDemonstrativo')
-        dados.nomeOperadora = getElementText(cabecalho, 'nomeOperadora')
-        dados.cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ')
-        dados.dataEmissao = getElementText(cabecalho, 'dataEmissao')
-      }
-      
-      // Dados do protocolo - buscar em qualquer lugar dentro do demonstrativo
-      let dadosProtocolo = null
-      for (let i = 0; i < demonstrativo.children.length; i++) {
-        const child = demonstrativo.children[i]
-        if (child.localName === 'dadosProtocolo' || child.tagName === 'dadosProtocolo') {
-          dadosProtocolo = child
-          break
-        }
-      }
-      
-      // Se não encontrou dadosProtocolo, tentar buscar dadosConta
-      if (!dadosProtocolo) {
-        for (let i = 0; i < demonstrativo.children.length; i++) {
-          const child = demonstrativo.children[i]
-          if (child.localName === 'dadosConta' || child.tagName === 'dadosConta') {
-            for (let j = 0; j < child.children.length; j++) {
-              if (child.children[j].localName === 'dadosProtocolo' || child.children[j].tagName === 'dadosProtocolo') {
-                dadosProtocolo = child.children[j]
-                break
-              }
-            }
-          }
-        }
-      }
-      
-      if (dadosProtocolo) {
-        dados.numeroLote = getElementText(dadosProtocolo, 'numeroLotePrestador')
-        dados.numeroProtocolo = getElementText(dadosProtocolo, 'numeroProtocolo')
-        
-        // Valores do protocolo
-        const valorInformadoProtocolo = parseFloat(getElementText(dadosProtocolo, 'valorInformadoProtocolo') || '0')
-        const valorProcessadoProtocolo = parseFloat(getElementText(dadosProtocolo, 'valorProcessadoProtocolo') || '0')
-        const valorLiberadoProtocolo = parseFloat(getElementText(dadosProtocolo, 'valorLiberadoProtocolo') || '0')
-        
-        dados.valorInformadoGeral = valorInformadoProtocolo
-        dados.valorProcessadoGeral = valorProcessadoProtocolo
-        dados.valorLiberadoGeral = valorLiberadoProtocolo
-        
-        // Extrair guias
-        const relacaoGuias = []
-        for (let i = 0; i < dadosProtocolo.children.length; i++) {
-          const child = dadosProtocolo.children[i]
-          if (child.localName === 'relacaoGuias' || child.tagName === 'relacaoGuias') {
-            relacaoGuias.push(child)
-          }
-        }
-        
-        for (const guiaElement of relacaoGuias) {
-          const numeroGuiaPrestador = getElementText(guiaElement, 'numeroGuiaPrestador')
-          const numeroGuiaOperadora = getElementText(guiaElement, 'numeroGuiaOperadora')
-          const senha = getElementText(guiaElement, 'senha')
-          const nomeBeneficiario = getElementText(guiaElement, 'nomeBeneficiario')
-          const numeroCarteira = getElementText(guiaElement, 'numeroCarteira')
-          const situacaoGuia = getElementText(guiaElement, 'situacaoGuia')
-          const valorInformadoGuia = parseFloat(getElementText(guiaElement, 'valorInformadoGuia') || '0')
-          const valorProcessadoGuia = parseFloat(getElementText(guiaElement, 'valorProcessadoGuia') || '0')
-          const valorLiberadoGuia = parseFloat(getElementText(guiaElement, 'valorLiberadoGuia') || '0')
-          
-          dados.guias.push({
-            numeroGuiaPrestador,
-            numeroGuiaOperadora,
-            senha,
-            nomeBeneficiario,
-            numeroCarteira,
-            situacaoGuia,
-            valorInformadoGuia,
-            valorProcessadoGuia,
-            valorLiberadoGuia,
-            valorGlosaGuia: valorInformadoGuia - valorLiberadoGuia
-          })
-        }
-      }
-      
-      // Valores gerais
-      const valorInformadoGeral = parseFloat(getElementText(demonstrativo, 'valorInformadoGeral') || '0')
-      const valorProcessadoGeral = parseFloat(getElementText(demonstrativo, 'valorProcessadoGeral') || '0')
-      const valorLiberadoGeral = parseFloat(getElementText(demonstrativo, 'valorLiberadoGeral') || '0')
-      
-      if (valorInformadoGeral > 0) dados.valorInformadoGeral = valorInformadoGeral
-      if (valorProcessadoGeral > 0) dados.valorProcessadoGeral = valorProcessadoGeral
-      if (valorLiberadoGeral > 0) dados.valorLiberadoGeral = valorLiberadoGeral
-    }
-    
-  } else if (tipoTransacao === 'ENVIO_LOTE_GUIAS') {
-    // ENVIO_LOTE_GUIAS - manter o mesmo
-    dados.numeroLote = getElementText(xmlDoc, 'numeroLote')
-    dados.dataEmissao = getElementText(xmlDoc, 'dataRegistroTransacao')
-    dados.registroANS = getElementText(xmlDoc, 'registroANS')
-    
-    const guias = xmlDoc.querySelectorAll('guiaResumoInternacao, guiaConsulta, guiaSP-SADT')
-    guias.forEach((guia, index) => {
-      const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador') || `GUIA-${index}`
-      const valorInformadoGuia = parseFloat(getElementText(guia, 'valorTotalGeral') || '0')
-      dados.guias.push({
-        numeroGuiaPrestador,
-        valorInformadoGuia,
-        senha: getElementText(guia, 'senha'),
-        numeroCarteira: getElementText(guia, 'numeroCarteira')
-      })
-      dados.valorInformadoGeral += valorInformadoGuia
-    })
-    
-  } else if (tipoTransacao === 'PROTOCOLO_RECEBIMENTO') {
-    // PROTOCOLO_RECEBIMENTO - manter o mesmo
-    const protocolo = xmlDoc.querySelector('protocoloRecebimento')
-    if (protocolo) {
-      dados.numeroLote = getElementText(protocolo, 'numeroLote')
-      dados.numeroProtocolo = getElementText(protocolo, 'numeroProtocolo')
-      dados.dataEmissao = getElementText(protocolo, 'dataEnvioLote')
-      dados.valorInformadoGeral = parseFloat(getElementText(protocolo, 'valorTotalProtocolo') || '0')
-      dados.registroANS = getElementText(protocolo, 'registroANS')
-    }
-    
-    const guias = xmlDoc.querySelectorAll('dadosGuias')
-    guias.forEach((guia) => {
-      dados.guias.push({
-        numeroGuiaPrestador: getElementText(guia, 'numeroGuiaPrestador'),
-        numeroGuiaOperadora: getElementText(guia, 'numeroGuiaOperadora'),
-        carteira: getElementText(guia, 'numeroCarteira'),
-        situacao: getElementText(guia, 'situacaoGuia')
-      })
-    })
-  }
-  
-  console.log('📊 Dados extraídos:', { totalGuias: dados.guias.length, valorTotal: dados.valorInformadoGeral })
-  return dados
+  return glosas
 }
 
 // =============================================
@@ -242,6 +73,7 @@ const parseXML = (xmlText) => {
 // =============================================
 const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantId, unidadeId, convenioId) => {
   const guiasSalvas = []
+  const todasGlosas = []
   let totalInformado = 0
   let totalProcessado = 0
   let totalLiberado = 0
@@ -249,7 +81,6 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
   let numeroProtocolo = ''
   let numeroLote = ''
   
-  // Buscar dados do protocolo
   const allElements = xmlDoc.getElementsByTagName('*')
   
   // Buscar número do protocolo e lote
@@ -264,7 +95,7 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     }
   }
   
-  // Buscar todas as guias
+  // Buscar todas as guias (relacaoGuias)
   const relacaoGuiasElements = []
   for (let i = 0; i < allElements.length; i++) {
     const el = allElements[i]
@@ -278,44 +109,75 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
   
   for (const guiaElement of relacaoGuiasElements) {
     // Extrair dados da guia
-    let numeroGuiaPrestador = ''
-    let numeroGuiaOperadora = ''
-    let senha = ''
-    let nomeBeneficiario = ''
-    let numeroCarteira = ''
-    let situacaoGuia = ''
-    let valorInformadoGuia = 0
-    let valorProcessadoGuia = 0
-    let valorLiberadoGuia = 0
+    let numeroGuiaPrestador = getElementText(guiaElement, 'numeroGuiaPrestador')
+    let numeroGuiaOperadora = getElementText(guiaElement, 'numeroGuiaOperadora')
+    let senha = getElementText(guiaElement, 'senha')
+    let nomeBeneficiario = getElementText(guiaElement, 'nomeBeneficiario')
+    let numeroCarteira = getElementText(guiaElement, 'numeroCarteira')
+    let situacaoGuia = getElementText(guiaElement, 'situacaoGuia')
+    let valorInformadoGuia = parseFloat(getElementText(guiaElement, 'valorInformadoGuia') || '0')
+    let valorProcessadoGuia = parseFloat(getElementText(guiaElement, 'valorProcessadoGuia') || '0')
+    let valorLiberadoGuia = parseFloat(getElementText(guiaElement, 'valorLiberadoGuia') || '0')
+    let valorGlosaGuia = parseFloat(getElementText(guiaElement, 'valorGlosaGuia') || '0')
     
-    // Percorrer os filhos do elemento guia
-    for (let j = 0; j < guiaElement.children.length; j++) {
-      const field = guiaElement.children[j]
-      const fieldName = field.localName || field.tagName
-      const value = field.textContent || ''
-      
-      switch (fieldName) {
-        case 'numeroGuiaPrestador': numeroGuiaPrestador = value; break
-        case 'numeroGuiaOperadora': numeroGuiaOperadora = value; break
-        case 'senha': senha = value; break
-        case 'nomeBeneficiario': nomeBeneficiario = value; break
-        case 'numeroCarteira': numeroCarteira = value; break
-        case 'situacaoGuia': situacaoGuia = value; break
-        case 'valorInformadoGuia': valorInformadoGuia = parseFloat(value) || 0; break
-        case 'valorProcessadoGuia': valorProcessadoGuia = parseFloat(value) || 0; break
-        case 'valorLiberadoGuia': valorLiberadoGuia = parseFloat(value) || 0; break
+    // Se não tiver valorGlosaGuia, calcular
+    if (valorGlosaGuia === 0 && valorInformadoGuia > valorLiberadoGuia) {
+      valorGlosaGuia = valorInformadoGuia - valorLiberadoGuia
+    }
+    
+    // Extrair motivo da glosa da guia
+    let codigoGlosa = ''
+    let descricaoGlosa = ''
+    
+    // Buscar motivoGlosaGuia
+    let motivoGlosaGuia = null
+    for (let i = 0; i < guiaElement.children.length; i++) {
+      const child = guiaElement.children[i]
+      if (child.localName === 'motivoGlosaGuia' || child.tagName === 'motivoGlosaGuia' ||
+          child.localName === 'ans:motivoGlosaGuia' || child.tagName === 'ans:motivoGlosaGuia') {
+        motivoGlosaGuia = child
+        break
       }
     }
     
-    const valorGlosaGuia = valorInformadoGuia - valorLiberadoGuia
-    const statusConciliacao = valorGlosaGuia > 0 ? 'com_glosa' : 'pendente'
+    if (motivoGlosaGuia) {
+      codigoGlosa = getElementText(motivoGlosaGuia, 'codigoGlosa')
+      descricaoGlosa = getElementText(motivoGlosaGuia, 'descricaoGlosa')
+    }
     
-    console.log(`  Guia: ${numeroGuiaPrestador} | Valor: ${valorInformadoGuia} | Glosa: ${valorGlosaGuia}`)
+    // Buscar detalhesGuia (itens glosados)
+    const detalhesGuias = []
+    for (let i = 0; i < guiaElement.children.length; i++) {
+      const child = guiaElement.children[i]
+      if (child.localName === 'detalhesGuia' || child.tagName === 'detalhesGuia' ||
+          child.localName === 'ans:detalhesGuia' || child.tagName === 'ans:detalhesGuia') {
+        detalhesGuias.push(child)
+      }
+    }
     
-    totalInformado += valorInformadoGuia
-    totalProcessado += valorProcessadoGuia
-    totalLiberado += valorLiberadoGuia
-    totalGlosa += valorGlosaGuia
+    // Inserir ou atualizar a guia
+    const guiaData = {
+      tenant_id: tenantId,
+      conciliacao_id: conciliacaoId,
+      unidade_id: unidadeId,
+      convenio_id: convenioId,
+      numero_guia_prestador: numeroGuiaPrestador,
+      numero_guia_operadora: numeroGuiaOperadora,
+      senha: senha,
+      nome_beneficiario: nomeBenefiziario,
+      numero_carteira: numeroCarteira,
+      situacao_guia: situacaoGuia,
+      valor_informado_guia: valorInformadoGuia,
+      valor_processado_guia: valorProcessadoGuia,
+      valor_liberado_guia: valorLiberadoGuia,
+      valor_glosa_guia: valorGlosaGuia,
+      status_conciliacao: valorGlosaGuia > 0 ? 'com_glosa' : 'pendente',
+      protocolo: numeroProtocolo,
+      numero_lote: numeroLote,
+      updated_at: new Date().toISOString()
+    }
+    
+    let guiaTissId = null
     
     // Verificar se a guia já existe
     const { data: existingGuia } = await supabase
@@ -325,27 +187,6 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       .eq('conciliacao_id', conciliacaoId)
       .maybeSingle()
     
-    const guiaData = {
-      tenant_id: tenantId,
-      conciliacao_id: conciliacaoId,
-      unidade_id: unidadeId,
-      convenio_id: convenioId,
-      numero_guia_prestador: numeroGuiaPrestador,
-      numero_guia_operadora: numeroGuiaOperadora,
-      senha: senha,
-      nome_beneficiario: nomeBeneficiario,
-      numero_carteira: numeroCarteira,
-      situacao_guia: situacaoGuia,
-      valor_informado_guia: valorInformadoGuia,
-      valor_processado_guia: valorProcessadoGuia,
-      valor_liberado_guia: valorLiberadoGuia,
-      valor_glosa_guia: valorGlosaGuia,
-      status_conciliacao: statusConciliacao,
-      protocolo: numeroProtocolo,
-      numero_lote: numeroLote,
-      updated_at: new Date().toISOString()
-    }
-    
     if (existingGuia) {
       const { error } = await supabase
         .from('guias_tiss')
@@ -353,6 +194,7 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
         .eq('id', existingGuia.id)
       
       if (!error) {
+        guiaTissId = existingGuia.id
         guiasSalvas.push({ ...guiaData, id: existingGuia.id, atualizado: true })
       }
     } else {
@@ -363,14 +205,88 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
         .single()
       
       if (!error && newGuia) {
+        guiaTissId = newGuia.id
         guiasSalvas.push({ ...newGuia, novo: true })
       }
     }
+    
+    // Processar glosas dos detalhes da guia
+    if (guiaTissId) {
+      for (const detalheGuia of detalhesGuias) {
+        const glosas = extrairGlosasDeDetalhes(detalheGuia, conciliacaoId, guiaTissId)
+        
+        for (const glosa of glosas) {
+          // Verificar se a glosa já existe
+          const { data: existingGlosa } = await supabase
+            .from('glosas')
+            .select('id')
+            .eq('conciliacao_id', conciliacaoId)
+            .eq('guia_tiss_id', guiaTissId)
+            .eq('codigo_glosa', glosa.codigo_glosa)
+            .maybeSingle()
+          
+          if (existingGlosa) {
+            await supabase
+              .from('glosas')
+              .update({ ...glosa, updated_at: new Date().toISOString() })
+              .eq('id', existingGlosa.id)
+          } else {
+            await supabase
+              .from('glosas')
+              .insert([{ ...glosa, created_at: new Date().toISOString(), tenant_id: tenantId }])
+          }
+          
+          todasGlosas.push(glosa)
+        }
+      }
+      
+      // Se a guia tem glosa no nível da guia (valorGlosaGuia > 0) e não tem detalhes, criar glosa genérica
+      if (valorGlosaGuia > 0 && detalhesGuias.length === 0 && codigoGlosa) {
+        const { data: existingGlosa } = await supabase
+          .from('glosas')
+          .select('id')
+          .eq('conciliacao_id', conciliacaoId)
+          .eq('guia_tiss_id', guiaTissId)
+          .maybeSingle()
+        
+        const glosaData = {
+          tenant_id: tenantId,
+          conciliacao_id: conciliacaoId,
+          guia_tiss_id: guiaTissId,
+          valor: valorGlosaGuia,
+          codigo_glosa: codigoGlosa,
+          descricao: descricaoGlosa,
+          motivo: descricaoGlosa,
+          status: 'pendente',
+          updated_at: new Date().toISOString()
+        }
+        
+        if (existingGlosa) {
+          await supabase
+            .from('glosas')
+            .update(glosaData)
+            .eq('id', existingGlosa.id)
+        } else {
+          await supabase
+            .from('glosas')
+            .insert([{ ...glosaData, created_at: new Date().toISOString() }])
+        }
+        
+        todasGlosas.push(glosaData)
+      }
+    }
+    
+    totalInformado += valorInformadoGuia
+    totalProcessado += valorProcessadoGuia
+    totalLiberado += valorLiberadoGuia
+    totalGlosa += valorGlosaGuia
   }
   
   return {
     guias: guiasSalvas,
+    glosas: todasGlosas,
     totalGuias: guiasSalvas.length,
+    totalGlosas: todasGlosas.length,
     valorTotalInformado: totalInformado,
     valorTotalProcessado: totalProcessado,
     valorTotalLiberado: totalLiberado,
@@ -378,6 +294,66 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     numeroProtocolo,
     numeroLote
   }
+}
+
+// =============================================
+// FUNÇÃO PARA PARSEAR XML (PREVIEW)
+// =============================================
+const parseXML = (xmlText) => {
+  const parser = new DOMParser()
+  const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
+  
+  const parseError = xmlDoc.querySelector('parsererror')
+  if (parseError) {
+    throw new Error('Erro ao parsear XML: ' + parseError.textContent)
+  }
+  
+  // Buscar o tipo de transação
+  let tipoTransacao = ''
+  const allElements = xmlDoc.getElementsByTagName('*')
+  for (let i = 0; i < allElements.length; i++) {
+    if (allElements[i].localName === 'tipoTransacao' || allElements[i].tagName === 'tipoTransacao') {
+      tipoTransacao = allElements[i].textContent
+      break
+    }
+  }
+  
+  let dados = {
+    tipo: tipoTransacao,
+    numeroLote: '',
+    numeroProtocolo: '',
+    dataEmissao: '',
+    valorInformadoGeral: 0,
+    guias: [],
+    registroANS: '',
+    nomeOperadora: '',
+    numeroDemonstrativo: ''
+  }
+  
+  if (tipoTransacao === 'DEMONSTRATIVO_ANALISE_CONTA') {
+    // Buscar dados para preview
+    for (let i = 0; i < allElements.length; i++) {
+      const el = allElements[i]
+      const localName = el.localName || el.tagName
+      const value = el.textContent || ''
+      
+      if (localName === 'numeroLotePrestador') dados.numeroLote = value
+      if (localName === 'numeroProtocolo') dados.numeroProtocolo = value
+      if (localName === 'dataEmissao') dados.dataEmissao = value
+      if (localName === 'registroANS') dados.registroANS = value
+      if (localName === 'nomeOperadora') dados.nomeOperadora = value
+      if (localName === 'numeroDemonstrativo') dados.numeroDemonstrativo = value
+      if (localName === 'valorInformadoGeral') dados.valorInformadoGeral = parseFloat(value) || 0
+      if (localName === 'relacaoGuias') {
+        const guiaNumero = getElementText(el, 'numeroGuiaPrestador')
+        if (guiaNumero) {
+          dados.guias.push({ numeroGuiaPrestador: guiaNumero })
+        }
+      }
+    }
+  }
+  
+  return dados
 }
 
 // =============================================
@@ -397,11 +373,11 @@ export default function UploadXML() {
   const [xmlPreview, setXmlPreview] = useState(null)
   const [showPreview, setShowPreview] = useState(false)
   const [guiasSalvas, setGuiasSalvas] = useState([])
+  const [glosasSalvas, setGlosasSalvas] = useState([])
   const [processStats, setProcessStats] = useState({
     totalGuias: 0,
+    totalGlosas: 0,
     valorTotalInformado: 0,
-    valorTotalProcessado: 0,
-    valorTotalLiberado: 0,
     valorTotalGlosa: 0,
     protocolo: '',
     lote: ''
@@ -498,10 +474,10 @@ export default function UploadXML() {
         const dados = parseXML(xmlText)
         resultado = {
           guias: [],
+          glosas: [],
           totalGuias: 0,
+          totalGlosas: 0,
           valorTotalInformado: dados.valorInformadoGeral,
-          valorTotalProcessado: dados.valorProcessadoGeral,
-          valorTotalLiberado: dados.valorLiberadoGeral,
           valorTotalGlosa: 0,
           numeroProtocolo: dados.numeroProtocolo,
           numeroLote: dados.numeroLote
@@ -510,11 +486,11 @@ export default function UploadXML() {
       
       setUploadProgress(100)
       setGuiasSalvas(resultado.guias || [])
+      setGlosasSalvas(resultado.glosas || [])
       setProcessStats({
         totalGuias: resultado.totalGuias,
+        totalGlosas: resultado.totalGlosas,
         valorTotalInformado: resultado.valorTotalInformado,
-        valorTotalProcessado: resultado.valorTotalProcessado,
-        valorTotalLiberado: resultado.valorTotalLiberado,
         valorTotalGlosa: resultado.valorTotalGlosa,
         protocolo: resultado.numeroProtocolo,
         lote: resultado.numeroLote
@@ -527,9 +503,9 @@ export default function UploadXML() {
         numero_lote: resultado.numeroLote,
         numero_protocolo: resultado.numeroProtocolo,
         total_guias: resultado.totalGuias,
+        total_glosas: resultado.totalGlosas,
         valor_informado: resultado.valorTotalInformado,
-        valor_processado: resultado.valorTotalProcessado,
-        valor_liberado: resultado.valorTotalLiberado,
+        valor_glosa: resultado.valorTotalGlosa,
         data_processamento: new Date().toISOString(),
         status: 'processado'
       }
@@ -567,7 +543,7 @@ export default function UploadXML() {
         conciliacao_id: id,
         categoria: 'xml',
         nome: arquivo.name,
-        descricao: `${tipoTransacao} - ${resultado.totalGuias} guia(s) processada(s)`,
+        descricao: `${tipoTransacao} - ${resultado.totalGuias} guia(s), ${resultado.totalGlosas} glosa(s)`,
         url: publicUrl,
         tipo: arquivo.type,
         tamanho: arquivo.size
@@ -577,9 +553,9 @@ export default function UploadXML() {
       
       const mensagem = `XML processado com sucesso!\n\n` +
         `Tipo: ${tipoTransacao}\n` +
-        `Total de guias: ${resultado.totalGuias || 0}\n` +
+        `Total de guias: ${resultado.totalGuias}\n` +
+        `Total de glosas: ${resultado.totalGlosas}\n` +
         `Valor Informado: R$ ${(resultado.valorTotalInformado || 0).toFixed(2)}\n` +
-        `Valor Liberado: R$ ${(resultado.valorTotalLiberado || 0).toFixed(2)}\n` +
         `Valor Glosa: R$ ${(resultado.valorTotalGlosa || 0).toFixed(2)}`
       
       alert(mensagem)
@@ -678,8 +654,8 @@ export default function UploadXML() {
                     <div className="text-green-600">
                       <CheckCircle className="w-12 h-12 mx-auto mb-2" />
                       <p className="font-medium">Arquivo processado com sucesso!</p>
-                      <p className="text-sm mt-1">{guiasSalvas.length} guias salvas no banco de dados</p>
-                      <p className="text-sm mt-1">Redirecionando para lista de guias...</p>
+                      <p className="text-sm mt-1">{guiasSalvas.length} guias e {glosasSalvas.length} glosas salvas</p>
+                      <p className="text-sm mt-1">Redirecionando...</p>
                     </div>
                   ) : (
                     <>
@@ -732,7 +708,7 @@ export default function UploadXML() {
               {uploadProgress > 0 && uploadProgress < 100 && (
                 <div>
                   <div className="flex justify-between text-sm mb-1">
-                    <span>Processando guias...</span>
+                    <span>Processando...</span>
                     <span>{Math.round(uploadProgress)}%</span>
                   </div>
                   <div className="w-full bg-gray-200 rounded-full h-2">
@@ -751,22 +727,14 @@ export default function UploadXML() {
                 </div>
               )}
 
-              {/* Informação sobre salvamento automático */}
               <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
                 <div className="flex items-start gap-3">
                   <Database className="w-5 h-5 text-blue-600 mt-0.5" />
                   <div>
                     <p className="font-medium text-blue-800">Processamento Automático</p>
                     <p className="text-sm text-blue-700">
-                      Ao enviar o XML, o sistema irá automaticamente:
+                      O sistema irá processar guias e glosas automaticamente
                     </p>
-                    <ul className="text-sm text-blue-700 mt-2 space-y-1">
-                      <li>✓ • Extrair todas as guias do XML (suporte a DEMONSTRATIVO_ANALISE_CONTA)</li>
-                      <li>✓ • Salvar cada guia na tabela <strong>guias_tiss</strong></li>
-                      <li>✓ • Extrair protocolos e números de lote</li>
-                      <li>✓ • Calcular valores totais e glosas automaticamente</li>
-                      <li>✓ • Atualizar a conciliação com os valores processados</li>
-                    </ul>
                   </div>
                 </div>
               </div>
@@ -788,7 +756,7 @@ export default function UploadXML() {
                   ) : (
                     <>
                       <Save className="w-4 h-4" />
-                      Processar e Salvar Guias
+                      Processar e Salvar
                     </>
                   )}
                 </button>
@@ -803,73 +771,41 @@ export default function UploadXML() {
                 <BarChart3 className="w-4 h-4 text-green-600" />
                 Resumo do Processamento
               </h3>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
                 <div className="bg-blue-50 p-3 rounded-lg text-center">
                   <FileText className="w-5 h-5 text-blue-600 mx-auto mb-1" />
                   <p className="text-2xl font-bold text-blue-700">{processStats.totalGuias}</p>
                   <p className="text-xs text-gray-600">Guias</p>
+                </div>
+                <div className="bg-yellow-50 p-3 rounded-lg text-center">
+                  <AlertCircle className="w-5 h-5 text-yellow-600 mx-auto mb-1" />
+                  <p className="text-2xl font-bold text-yellow-700">{processStats.totalGlosas}</p>
+                  <p className="text-xs text-gray-600">Glosas</p>
                 </div>
                 <div className="bg-green-50 p-3 rounded-lg text-center">
                   <DollarSign className="w-5 h-5 text-green-600 mx-auto mb-1" />
                   <p className="text-xl font-bold text-green-700">R$ {processStats.valorTotalInformado.toFixed(2)}</p>
                   <p className="text-xs text-gray-600">Valor Informado</p>
                 </div>
-                <div className="bg-emerald-50 p-3 rounded-lg text-center">
-                  <CheckCircle className="w-5 h-5 text-emerald-600 mx-auto mb-1" />
-                  <p className="text-xl font-bold text-emerald-700">R$ {processStats.valorTotalLiberado.toFixed(2)}</p>
-                  <p className="text-xs text-gray-600">Valor Liberado</p>
-                </div>
                 <div className="bg-red-50 p-3 rounded-lg text-center">
                   <AlertCircle className="w-5 h-5 text-red-600 mx-auto mb-1" />
                   <p className="text-xl font-bold text-red-700">R$ {processStats.valorTotalGlosa.toFixed(2)}</p>
                   <p className="text-xs text-gray-600">Valor Glosa</p>
                 </div>
-                <div className="bg-purple-50 p-3 rounded-lg text-center">
-                  <Hash className="w-5 h-5 text-purple-600 mx-auto mb-1" />
-                  <p className="text-lg font-bold text-purple-700">{processStats.protocolo?.slice(-8) || 'N/A'}</p>
-                  <p className="text-xs text-gray-600">Protocolo</p>
-                </div>
               </div>
-              
-              <details className="mt-2">
-                <summary className="text-sm text-blue-600 cursor-pointer hover:text-blue-700">
-                  Ver detalhes das guias ({guiasSalvas.length})
-                </summary>
-                <div className="mt-3 space-y-2 max-h-60 overflow-y-auto">
-                  {guiasSalvas.slice(0, 10).map((guia, idx) => (
-                    <div key={idx} className="flex justify-between items-center p-2 bg-gray-50 rounded text-sm">
-                      <div>
-                        <p className="font-medium">{guia.numero_guia_prestador}</p>
-                        <p className="text-xs text-gray-500">{guia.nome_beneficiario || 'Beneficiário não informado'}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-medium">R$ {(guia.valor_informado_guia || 0).toFixed(2)}</p>
-                        <span className={`text-xs px-2 py-0.5 rounded-full ${guia.valor_glosa_guia > 0 ? 'bg-yellow-100 text-yellow-700' : 'bg-green-100 text-green-700'}`}>
-                          {guia.valor_glosa_guia > 0 ? `Glosa: R$ ${guia.valor_glosa_guia.toFixed(2)}` : 'Sem glosa'}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                  {guiasSalvas.length > 10 && (
-                    <div className="text-center text-sm text-gray-500 pt-2">
-                      + {guiasSalvas.length - 10} outras guias
-                    </div>
-                  )}
-                </div>
-              </details>
             </div>
           )}
         </div>
       </div>
 
-      {/* Modal de Preview do XML (MANTIDO ORIGINAL) */}
+      {/* Modal de Preview do XML */}
       {showPreview && xmlPreview && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden mx-4">
             <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50">
               <div>
                 <h3 className="font-bold text-gray-900">Preview do XML</h3>
-                <p className="text-sm text-gray-600">Tipo: {xmlPreview.tipo}</p>
+                <p className="text-sm text-gray-600">Tipo: {xmlPreview.tipo || 'Não identificado'}</p>
               </div>
               <button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-white/50 rounded">
                 <X className="w-5 h-5" />
@@ -884,22 +820,8 @@ export default function UploadXML() {
                 </div>
                 {xmlPreview.numeroProtocolo && (
                   <div className="bg-gray-50 p-3 rounded">
-                    <p className="text-xs text-gray-500">Número do Protocolo</p>
+                    <p className="text-xs text-gray-500">Protocolo</p>
                     <p className="font-medium text-green-600">{xmlPreview.numeroProtocolo}</p>
-                  </div>
-                )}
-                <div className="bg-gray-50 p-3 rounded">
-                  <p className="text-xs text-gray-500">Data de Emissão</p>
-                  <p className="font-medium">{xmlPreview.dataEmissao || 'N/A'}</p>
-                </div>
-                <div className="bg-gray-50 p-3 rounded">
-                  <p className="text-xs text-gray-500">Registro ANS</p>
-                  <p className="font-medium">{xmlPreview.registroANS || 'N/A'}</p>
-                </div>
-                {xmlPreview.nomeOperadora && (
-                  <div className="bg-gray-50 p-3 rounded col-span-2">
-                    <p className="text-xs text-gray-500">Operadora</p>
-                    <p className="font-medium">{xmlPreview.nomeOperadora}</p>
                   </div>
                 )}
                 {xmlPreview.numeroDemonstrativo && (
@@ -908,46 +830,21 @@ export default function UploadXML() {
                     <p className="font-medium">{xmlPreview.numeroDemonstrativo}</p>
                   </div>
                 )}
-                {xmlPreview.valorInformadoGeral > 0 && (
+                {xmlPreview.nomeOperadora && (
                   <div className="bg-gray-50 p-3 rounded col-span-2">
-                    <p className="text-xs text-gray-500">Valor Total</p>
-                    <p className="font-bold text-blue-600">R$ {xmlPreview.valorInformadoGeral.toFixed(2)}</p>
+                    <p className="text-xs text-gray-500">Operadora</p>
+                    <p className="font-medium">{xmlPreview.nomeOperadora}</p>
                   </div>
                 )}
               </div>
               
               {xmlPreview.guias.length > 0 && (
                 <>
-                  <h4 className="font-medium text-sm mb-2 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-blue-600" />
-                    Guias ({xmlPreview.guias.length})
-                  </h4>
-                  <div className="space-y-2 max-h-60 overflow-y-auto">
+                  <h4 className="font-medium text-sm mb-2">Guias ({xmlPreview.guias.length})</h4>
+                  <div className="space-y-1 max-h-40 overflow-y-auto">
                     {xmlPreview.guias.map((guia, idx) => (
-                      <div key={idx} className="border rounded p-3 bg-gray-50">
-                        <p className="font-medium text-sm">{guia.numeroGuiaPrestador || guia.numeroGuia}</p>
-                        {guia.numeroGuiaOperadora && (
-                          <p className="text-xs text-gray-500">Guia Operadora: {guia.numeroGuiaOperadora}</p>
-                        )}
-                        {guia.nomeBeneficiario && (
-                          <p className="text-xs text-gray-500">Beneficiário: {guia.nomeBeneficiario}</p>
-                        )}
-                        {guia.senha && (
-                          <p className="text-xs text-gray-500">Senha: {guia.senha}</p>
-                        )}
-                        {guia.numeroCarteira && (
-                          <p className="text-xs text-gray-500">Carteira: {guia.numeroCarteira}</p>
-                        )}
-                        {guia.valorInformadoGuia > 0 && (
-                          <p className="text-sm font-medium text-green-600 mt-1">
-                            R$ {guia.valorInformadoGuia.toFixed(2)}
-                            {guia.valorGlosaGuia > 0 && (
-                              <span className="text-red-500 ml-2">
-                                (Glosa: R$ {guia.valorGlosaGuia.toFixed(2)})
-                              </span>
-                            )}
-                          </p>
-                        )}
+                      <div key={idx} className="text-sm text-gray-600">
+                        • {guia.numeroGuiaPrestador}
                       </div>
                     ))}
                   </div>
