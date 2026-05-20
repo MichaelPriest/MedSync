@@ -16,11 +16,160 @@ import {
   Copy, Check, Info, Wallet, PieChart, Activity,
   Upload, Send, FileUp, Scale, FileSpreadsheet, FileJson,
   Sparkles, Shield, Zap, Loader, FolderOpen, FolderSync,
-  XCircle as XCircleIcon
+  XCircle as XCircleIcon, Layers
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTE: StatusBadge Moderno
+// FUNÇÃO AUXILIAR: formatar data corretamente
+// =============================================
+const formatarData = (dataString) => {
+  if (!dataString) return 'N/A'
+  const data = new Date(dataString)
+  // Ajustar para evitar o problema do fuso horário
+  const ano = data.getFullYear()
+  const mes = String(data.getMonth() + 1).padStart(2, '0')
+  const dia = String(data.getDate()).padStart(2, '0')
+  return `${dia}/${mes}/${ano}`
+}
+
+// =============================================
+// COMPONENTE: PreNotasAssociadas
+// =============================================
+const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNumero, onNavigate }) => {
+  const [preNotas, setPreNotas] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [expanded, setExpanded] = useState(true)
+
+  useEffect(() => {
+    if (convenioId && notaFiscalNumero) {
+      carregarPreNotas()
+    }
+  }, [convenioId, notaFiscalNumero])
+
+  const carregarPreNotas = async () => {
+    setLoading(true)
+    try {
+      const { data, error } = await supabase
+        .from('conciliacoes')
+        .select(`
+          id,
+          numero_lote,
+          valor_cobrado,
+          valor_pago,
+          valor_glosa,
+          data_competencia,
+          data_processamento,
+          data_pagamento,
+          status,
+          metadata,
+          unidades (id, nome),
+          convenios (id, nome)
+        `)
+        .eq('tenant_id', tenantId)
+        .eq('convenio_id', convenioId)
+        .neq('id', conciliacaoId)
+        .order('data_competencia', { ascending: false })
+
+      if (error) throw error
+
+      const associadas = (data || []).filter(conc => {
+        const notaFiscal = conc.metadata?.nota_fiscal
+        if (!notaFiscal) return false
+        
+        const numeroNF = typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero
+        return numeroNF === notaFiscalNumero
+      })
+
+      setPreNotas(associadas)
+    } catch (error) {
+      console.error('Erro ao carregar pré-notas:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-4">
+        <Loader className="w-5 h-5 animate-spin text-sky-500" />
+      </div>
+    )
+  }
+
+  if (preNotas.length === 0) {
+    return null
+  }
+
+  const totalValor = preNotas.reduce((sum, p) => sum + (p.valor_cobrado || 0), 0)
+
+  return (
+    <div className="mt-4 pt-4 border-t border-gray-100">
+      <button 
+        onClick={() => setExpanded(!expanded)}
+        className="w-full flex items-center justify-between mb-3"
+      >
+        <div className="flex items-center gap-2">
+          <Layers className="w-4 h-4 text-purple-600" />
+          <h3 className="text-sm font-medium text-gray-700">Pré-Notas Associadas</h3>
+          <span className="px-2 py-0.5 bg-purple-100 text-purple-700 text-xs rounded-full">
+            {preNotas.length}
+          </span>
+        </div>
+        {expanded ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-400" />}
+      </button>
+      
+      {expanded && (
+        <div className="space-y-2">
+          {preNotas.map((preNota) => (
+            <div 
+              key={preNota.id} 
+              className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 cursor-pointer transition"
+              onClick={() => onNavigate && onNavigate(`/conciliacao/detalhes/${preNota.id}`)}
+            >
+              <div className="flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-sm text-gray-900">{preNota.unidades?.nome || 'N/A'}</span>
+                  <span className="text-xs text-gray-400">•</span>
+                  <span className="text-xs text-gray-500">Lote: {preNota.numero_lote || 'N/A'}</span>
+                </div>
+                <div className="flex items-center gap-3 mt-1">
+                  <span className="text-xs text-gray-400">
+                    Competência: {preNota.data_competencia ? formatarData(preNota.data_competencia) : 'N/A'}
+                  </span>
+                  {preNota.data_processamento && (
+                    <span className="text-xs text-gray-400">
+                      Apresentação: {formatarData(preNota.data_processamento)}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="font-semibold text-gray-900 text-sm">
+                  R$ {(preNota.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </p>
+                <span className={`text-xs px-2 py-0.5 rounded-full ${
+                  preNota.status === 'conciliada' ? 'bg-emerald-100 text-emerald-700' :
+                  preNota.status === 'pendente' ? 'bg-amber-100 text-amber-700' :
+                  'bg-gray-100 text-gray-700'
+                }`}>
+                  {preNota.status === 'conciliada' ? 'Conciliada' : 
+                   preNota.status === 'pendente' ? 'Pendente' : preNota.status}
+                </span>
+              </div>
+            </div>
+          ))}
+          <div className="flex justify-between pt-2 text-sm font-medium">
+            <span className="text-gray-600">Total das Pré-Notas</span>
+            <span className="text-purple-600 font-bold">R$ {totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: StatusBadge
 // =============================================
 const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
   let finalStatus = status
@@ -94,7 +243,7 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
 }
 
 // =============================================
-// COMPONENTE: InfoCard Moderno
+// COMPONENTE: InfoCard
 // =============================================
 const InfoCard = ({ title, value, icon: Icon, color, subtitle }) => {
   const gradients = {
@@ -131,7 +280,7 @@ const InfoCard = ({ title, value, icon: Icon, color, subtitle }) => {
 }
 
 // =============================================
-// COMPONENTE: ProgressBar Moderno
+// COMPONENTE: ProgressBar
 // =============================================
 const ProgressBar = ({ value, max, color, label }) => {
   const percent = max > 0 ? (value / max) * 100 : 0
@@ -159,7 +308,7 @@ const ProgressBar = ({ value, max, color, label }) => {
 }
 
 // =============================================
-// COMPONENTE: UploadAnexo Moderno (COM MÚLTIPLOS ARQUIVOS - CORRIGIDO)
+// COMPONENTE: UploadAnexo
 // =============================================
 const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
   const [uploading, setUploading] = useState(false)
@@ -352,7 +501,6 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
             </div>
           </div>
           
-          {/* Lista de arquivos selecionados com progresso */}
           {arquivosSelecionados.length > 0 && (
             <div className="space-y-2 max-h-48 overflow-y-auto">
               <div className="flex items-center justify-between text-xs font-medium text-gray-600 mb-1">
@@ -447,7 +595,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
 }
 
 // =============================================
-// COMPONENTE: SecaoAnexos Moderno (COM MÚLTIPLOS ARQUIVOS)
+// COMPONENTE: SecaoAnexos
 // =============================================
 const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRefresh }) => {
   const [expanded, setExpanded] = useState(true)
@@ -505,7 +653,7 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-xs text-gray-700 truncate">{anexo.nome}</p>
                       <div className="flex items-center gap-2 text-xs text-gray-400">
-                        <span>{new Date(anexo.created_at).toLocaleDateString('pt-BR')}</span>
+                        <span>{formatarData(anexo.created_at)}</span>
                         <span>•</span>
                         <span>{formatFileSize(anexo.tamanho)}</span>
                       </div>
@@ -608,7 +756,6 @@ export default function DetalhesConciliacao() {
     notify.success('ID copiado!')
   }
 
-  // Exportar para CSV
   const exportToCSV = () => {
     try {
       const dadosConciliacao = [{
@@ -624,6 +771,7 @@ export default function DetalhesConciliacao() {
         'Valor Recurso Indeferido': totalRecursosIndeferidos,
         'Status': conciliacao.status,
         'Data Competência': conciliacao.data_competencia,
+        'Data Apresentação': conciliacao.data_processamento,
         'Data Pagamento': conciliacao.data_pagamento,
         'Data Criação': conciliacao.created_at
       }]
@@ -645,7 +793,6 @@ export default function DetalhesConciliacao() {
     }
   }
   
-  // Exportar para Excel
   const exportToExcel = () => {
     try {
       const dadosConciliacao = [{
@@ -661,6 +808,7 @@ export default function DetalhesConciliacao() {
         'Valor Recurso Indeferido': totalRecursosIndeferidos,
         'Status': conciliacao.status,
         'Data Competência': conciliacao.data_competencia,
+        'Data Apresentação': conciliacao.data_processamento,
         'Data Pagamento': conciliacao.data_pagamento,
         'Data Criação': conciliacao.created_at
       }]
@@ -834,6 +982,9 @@ export default function DetalhesConciliacao() {
   const saldoReceber = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
   const taxaGlosa = conciliacao?.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
 
+  const notaFiscal = conciliacao?.metadata?.nota_fiscal || conciliacao?.metadata?.nota_fiscal
+  const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
+
   if (loading) return (
     <div className="flex items-center justify-center h-screen bg-gradient-to-br from-gray-50 to-gray-100">
       <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-sky-600"></div>
@@ -979,11 +1130,11 @@ export default function DetalhesConciliacao() {
                   <div className="p-5">
                     <div className="grid grid-cols-2 lg:grid-cols-3 gap-5">
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Protocolo</p><p className="font-medium text-gray-900 mt-1">{conciliacao.protocolo || 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Competência</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Apresentação</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Pagamento</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Criado em</p><p className="font-medium text-gray-900 mt-1">{new Date(conciliacao.created_at).toLocaleDateString('pt-BR')}</p></div>
-                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Atualizado</p><p className="font-medium text-gray-900 mt-1">{new Date(conciliacao.updated_at).toLocaleDateString('pt-BR')}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Competência</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Apresentação</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Pagamento</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Criado em</p><p className="font-medium text-gray-900 mt-1">{formatarData(conciliacao.created_at)}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Atualizado</p><p className="font-medium text-gray-900 mt-1">{formatarData(conciliacao.updated_at)}</p></div>
                     </div>
                     {conciliacao.observacoes && (
                       <div className="mt-5 pt-4 border-t border-gray-100">
@@ -1032,7 +1183,7 @@ export default function DetalhesConciliacao() {
               </div>
 
               <div className="space-y-5">
-                {/* Nota Fiscal */}
+                {/* Nota Fiscal com Pré-Notas Associadas */}
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
                   <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl">
                     <h2 className="font-semibold text-gray-900 flex items-center gap-2">
@@ -1041,35 +1192,35 @@ export default function DetalhesConciliacao() {
                     </h2>
                   </div>
                   <div className="p-5">
-                    {conciliacao.metadata?.nota_fiscal ? (
+                    {notaFiscal ? (
                       <div className="space-y-3">
                         <div className="flex justify-between">
                           <span className="text-xs text-gray-500">Número</span>
-                          <span className="font-medium text-sm text-gray-900">
-                            {typeof conciliacao.metadata.nota_fiscal === 'string' 
-                              ? conciliacao.metadata.nota_fiscal 
-                              : conciliacao.metadata.nota_fiscal.numero || 'N/A'}
-                          </span>
+                          <span className="font-medium text-sm text-gray-900">{notaFiscalNumero || 'N/A'}</span>
                         </div>
-                        {conciliacao.metadata.nota_fiscal.data_emissao && (
+                        {notaFiscal.data_emissao && (
                           <div className="flex justify-between">
                             <span className="text-xs text-gray-500">Data Emissão</span>
-                            <span className="font-medium text-sm text-gray-900">
-                              {new Date(conciliacao.metadata.nota_fiscal.data_emissao).toLocaleDateString('pt-BR')}
-                            </span>
+                            <span className="font-medium text-sm text-gray-900">{formatarData(notaFiscal.data_emissao)}</span>
                           </div>
                         )}
-                        {conciliacao.metadata.nota_fiscal.valor_total && (
+                        {notaFiscal.valor_total && (
                           <div className="flex justify-between">
                             <span className="text-xs text-gray-500">Valor Total</span>
                             <span className="font-medium text-sm text-emerald-600">
-                              R$ {parseFloat(conciliacao.metadata.nota_fiscal.valor_total).toLocaleString('pt-BR')}
+                              R$ {parseFloat(notaFiscal.valor_total).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </span>
                           </div>
                         )}
-                        {conciliacao.metadata.nota_fiscal.url_arquivo && (
+                        {notaFiscal.codigo_verificacao && (
+                          <div className="flex justify-between">
+                            <span className="text-xs text-gray-500">Código Verificação</span>
+                            <span className="font-mono text-sm text-gray-900">{notaFiscal.codigo_verificacao}</span>
+                          </div>
+                        )}
+                        {notaFiscal.url_arquivo && (
                           <a 
-                            href={conciliacao.metadata.nota_fiscal.url_arquivo} 
+                            href={notaFiscal.url_arquivo} 
                             target="_blank" 
                             rel="noopener noreferrer"
                             className="mt-3 inline-flex items-center gap-2 px-4 py-2 bg-sky-50 text-sky-700 rounded-xl hover:bg-sky-100 transition text-sm font-medium"
@@ -1078,6 +1229,15 @@ export default function DetalhesConciliacao() {
                             Visualizar PDF
                           </a>
                         )}
+                        
+                        {/* Pré-Notas Associadas */}
+                        <PreNotasAssociadas 
+                          conciliacaoId={id}
+                          convenioId={conciliacao.convenio_id}
+                          tenantId={conciliacao.tenant_id}
+                          notaFiscalNumero={notaFiscalNumero}
+                          onNavigate={navigate}
+                        />
                       </div>
                     ) : (
                       <div className="text-center py-6">
@@ -1107,10 +1267,10 @@ export default function DetalhesConciliacao() {
                   <div className="p-5">
                     <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl p-5 mb-5">
                       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div><p className="text-xs text-gray-500">Valor Cobrado</p><p className="text-xl font-bold text-gray-900">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</p></div>
-                        <div><p className="text-xs text-gray-500">Valor Pago</p><p className="text-xl font-bold text-emerald-600">R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}</p></div>
-                        <div><p className="text-xs text-gray-500">Valor Glosa</p><p className="text-xl font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR')}</p></div>
-                        <div><p className="text-xs text-gray-500">Valor Recurso</p><p className="text-xl font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR')}</p></div>
+                        <div><p className="text-xs text-gray-500">Valor Cobrado</p><p className="text-xl font-bold text-gray-900">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
+                        <div><p className="text-xs text-gray-500">Valor Pago</p><p className="text-xl font-bold text-emerald-600">R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
+                        <div><p className="text-xs text-gray-500">Valor Glosa</p><p className="text-xl font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
+                        <div><p className="text-xs text-gray-500">Valor Recurso</p><p className="text-xl font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
                       </div>
                     </div>
                     
@@ -1124,11 +1284,11 @@ export default function DetalhesConciliacao() {
                     <div className="grid grid-cols-2 gap-4 mt-6 pt-5 border-t border-gray-100">
                       <div className="bg-emerald-50 p-4 rounded-xl">
                         <p className="text-xs text-gray-500">Saldo a Receber</p>
-                        <p className="text-xl font-bold text-emerald-600">R$ {saldoReceber.toLocaleString('pt-BR')}</p>
+                        <p className="text-xl font-bold text-emerald-600">R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                       </div>
                       <div className="bg-sky-50 p-4 rounded-xl">
                         <p className="text-xs text-gray-500">Valor Líquido</p>
-                        <p className="text-xl font-bold text-sky-600">R$ {((conciliacao.valor_cobrado || 0) - totalGlosas + totalRecursosDeferidos).toLocaleString('pt-BR')}</p>
+                        <p className="text-xl font-bold text-sky-600">R$ {((conciliacao.valor_cobrado || 0) - totalGlosas + totalRecursosDeferidos).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                       </div>
                     </div>
                   </div>
@@ -1140,7 +1300,7 @@ export default function DetalhesConciliacao() {
             </div>
           )}
 
-          {/* Tab Glosas */}
+          {/* Tab Glosas - manter igual */}
           {activeTab === 'glosas' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2">
@@ -1167,13 +1327,13 @@ export default function DetalhesConciliacao() {
                               {glosa.motivo && <p className="text-sm text-gray-600 mt-2 bg-gray-50 p-2 rounded-lg">{glosa.motivo}</p>}
                               <div className="flex items-center gap-3 mt-3">
                                 <StatusBadge status={glosa.status} />
-                                <span className="text-xs text-gray-400">{new Date(glosa.data_identificacao).toLocaleDateString('pt-BR')}</span>
+                                <span className="text-xs text-gray-400">{glosa.data_identificacao ? formatarData(glosa.data_identificacao) : 'N/A'}</span>
                                 {glosa.possui_recurso && (
                                   <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">Possui recurso</span>
                                 )}
                               </div>
                             </div>
-                            <p className="text-lg font-bold text-rose-600">R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
+                            <p className="text-lg font-bold text-rose-600">R$ {glosa.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                           </div>
                         </div>
                       ))
@@ -1182,7 +1342,7 @@ export default function DetalhesConciliacao() {
                   {glosas.length > 0 && (
                     <div className="px-5 py-4 border-t bg-gray-50 rounded-b-2xl flex justify-between">
                       <span className="font-medium text-gray-700">Total</span>
-                      <span className="font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR')}</span>
+                      <span className="font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                     </div>
                   )}
                 </div>
@@ -1193,7 +1353,7 @@ export default function DetalhesConciliacao() {
             </div>
           )}
 
-          {/* Tab Recursos */}
+          {/* Tab Recursos - manter igual */}
           {activeTab === 'recursos' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2">
@@ -1223,15 +1383,15 @@ export default function DetalhesConciliacao() {
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
                               <StatusBadge status={recurso.status} />
-                              <span className="text-xs text-gray-400">{new Date(recurso.data_abertura).toLocaleDateString('pt-BR')}</span>
+                              <span className="text-xs text-gray-400">{recurso.data_abertura ? formatarData(recurso.data_abertura) : 'N/A'}</span>
                             </div>
                             <div className="text-right">
                               <p className="text-xs text-gray-500">Solicitado</p>
-                              <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toLocaleString('pt-BR')}</p>
+                              <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                               {recurso.valor_deferido > 0 && (
                                 <>
                                   <p className="text-xs text-gray-500 mt-1">Deferido</p>
-                                  <p className="font-bold text-emerald-600">R$ {recurso.valor_deferido?.toLocaleString('pt-BR')}</p>
+                                  <p className="font-bold text-emerald-600">R$ {recurso.valor_deferido?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                                 </>
                               )}
                             </div>
@@ -1244,15 +1404,15 @@ export default function DetalhesConciliacao() {
                     <div className="px-5 py-4 border-t bg-gray-50 rounded-b-2xl space-y-2">
                       <div className="flex justify-between">
                         <span className="font-medium text-gray-700">Total Solicitado</span>
-                        <span className="font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR')}</span>
+                        <span className="font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="font-medium text-gray-700">Total Deferido</span>
-                        <span className="font-bold text-emerald-600">R$ {totalRecursosDeferidos.toLocaleString('pt-BR')}</span>
+                        <span className="font-bold text-emerald-600">R$ {totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="font-medium text-gray-700">Total Indeferido</span>
-                        <span className="font-bold text-rose-600">R$ {totalRecursosIndeferidos.toLocaleString('pt-BR')}</span>
+                        <span className="font-bold text-rose-600">R$ {totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                       </div>
                     </div>
                   )}
@@ -1304,24 +1464,24 @@ export default function DetalhesConciliacao() {
                         <tr key={guia.id} className="hover:bg-gray-50 transition">
                           <td className="py-3 px-4 text-sm text-gray-900 font-mono">{guia.numero_guia_prestador || guia.numero_guia_operadora || '-'}</td>
                           <td className="py-3 px-4 text-sm text-gray-900">{guia.senha || '-'}</td>
-                          <td className="py-3 px-4 text-sm text-right text-gray-900">R$ {(guia.valor_informado_guia || 0).toLocaleString('pt-BR')}</td>
+                          <td className="py-3 px-4 text-sm text-right text-gray-900">R$ {(guia.valor_informado_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                           <td className="py-3 px-4 text-sm text-right">
                             <span className={(guia.valor_pago_guia || 0) > 0 ? 'text-emerald-600 font-bold' : 'text-gray-900'}>
-                              R$ {(guia.valor_pago_guia || 0).toLocaleString('pt-BR')}
+                              R$ {(guia.valor_pago_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-sm text-right">
                             <span className={guia.valor_glosa_guia > 0 ? 'text-rose-600 font-medium' : 'text-gray-900'}>
-                              R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR')}
+                              R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-sm text-right">
                             {guia.valor_glosa_original > 0 ? (
-                              <span className="text-gray-400 line-through">R$ {guia.valor_glosa_original.toLocaleString('pt-BR')}</span>
+                              <span className="text-gray-400 line-through">R$ {guia.valor_glosa_original.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                             ) : '-'}
                           </td>
                           <td className="py-3 px-4 text-sm text-right">
-                            <span className="text-emerald-600">R$ {guia.valor_recurso_deferido?.toLocaleString('pt-BR') || '0,00'}</span>
+                            <span className="text-emerald-600">R$ {guia.valor_recurso_deferido?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}</span>
                           </td>
                           <td className="py-3 px-4 text-center">
                             <StatusBadge status={guia.status_recurso} />
@@ -1352,6 +1512,16 @@ export default function DetalhesConciliacao() {
           )}
         </div>
       </div>
+
+      <style>{`
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        .animate-fadeIn {
+          animation: fadeIn 0.2s ease-out;
+        }
+      `}</style>
     </div>
   )
 }
