@@ -20,16 +20,38 @@ import {
 } from 'lucide-react'
 
 // =============================================
-// FUNÇÃO AUXILIAR: formatar data corretamente
+// FUNÇÃO AUXILIAR: formatar data corretamente (SEM FUSO HORÁRIO)
 // =============================================
 const formatarData = (dataString) => {
   if (!dataString) return 'N/A'
-  const data = new Date(dataString)
-  // Ajustar para evitar o problema do fuso horário
-  const ano = data.getFullYear()
-  const mes = String(data.getMonth() + 1).padStart(2, '0')
-  const dia = String(data.getDate()).padStart(2, '0')
-  return `${dia}/${mes}/${ano}`
+  
+  // Se já estiver no formato YYYY-MM-DD, converte diretamente sem fuso horário
+  if (typeof dataString === 'string') {
+    // Remove qualquer parte de hora que possa existir
+    const dataLimpa = dataString.split('T')[0]
+    const partes = dataLimpa.split('-')
+    if (partes.length === 3) {
+      const ano = partes[0]
+      const mes = partes[1]
+      const dia = partes[2]
+      // Verificar se é uma data válida
+      if (ano && mes && dia && ano.length === 4 && mes.length === 2 && dia.length === 2) {
+        return `${dia}/${mes}/${ano}`
+      }
+    }
+  }
+  
+  // Tentar converter de outras formas como fallback
+  try {
+    const data = new Date(dataString)
+    if (isNaN(data.getTime())) return 'N/A'
+    const ano = data.getFullYear()
+    const mes = String(data.getMonth() + 1).padStart(2, '0')
+    const dia = String(data.getDate()).padStart(2, '0')
+    return `${dia}/${mes}/${ano}`
+  } catch (e) {
+    return 'N/A'
+  }
 }
 
 // =============================================
@@ -43,6 +65,8 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
   useEffect(() => {
     if (convenioId && notaFiscalNumero) {
       carregarPreNotas()
+    } else {
+      setLoading(false)
     }
   }, [convenioId, notaFiscalNumero])
 
@@ -132,13 +156,18 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
                   <span className="text-xs text-gray-400">•</span>
                   <span className="text-xs text-gray-500">Lote: {preNota.numero_lote || 'N/A'}</span>
                 </div>
-                <div className="flex items-center gap-3 mt-1">
+                <div className="flex items-center gap-3 mt-1 flex-wrap">
                   <span className="text-xs text-gray-400">
                     Competência: {preNota.data_competencia ? formatarData(preNota.data_competencia) : 'N/A'}
                   </span>
                   {preNota.data_processamento && (
                     <span className="text-xs text-gray-400">
                       Apresentação: {formatarData(preNota.data_processamento)}
+                    </span>
+                  )}
+                  {preNota.data_pagamento && (
+                    <span className="text-xs text-gray-400">
+                      Pagamento: {formatarData(preNota.data_pagamento)}
                     </span>
                   )}
                 </div>
@@ -902,12 +931,11 @@ export default function DetalhesConciliacao() {
         styles: { fontSize: 9 }
       })
       
-      let yFinal = 100
-      
       if (glosas.length > 0) {
-        doc.text('Glosas', 14, 100)
+        doc.addPage()
+        doc.text('Glosas', 14, 20)
         autoTable(doc, {
-          startY: 104,
+          startY: 24,
           head: [['Código', 'Descrição', 'Valor', 'Status']],
           body: glosas.map(g => [
             g.codigo_glosa || '-',
@@ -919,7 +947,6 @@ export default function DetalhesConciliacao() {
           headStyles: { fillColor: [14, 165, 233], textColor: 255 },
           styles: { fontSize: 8 }
         })
-        yFinal = 100 + (glosas.length * 15) + 20
       }
       
       if (recursos.length > 0) {
@@ -982,7 +1009,7 @@ export default function DetalhesConciliacao() {
   const saldoReceber = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
   const taxaGlosa = conciliacao?.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
 
-  const notaFiscal = conciliacao?.metadata?.nota_fiscal || conciliacao?.metadata?.nota_fiscal
+  const notaFiscal = conciliacao?.metadata?.nota_fiscal
   const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
 
   if (loading) return (
@@ -1300,7 +1327,7 @@ export default function DetalhesConciliacao() {
             </div>
           )}
 
-          {/* Tab Glosas - manter igual */}
+          {/* Tab Glosas */}
           {activeTab === 'glosas' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2">
@@ -1353,7 +1380,7 @@ export default function DetalhesConciliacao() {
             </div>
           )}
 
-          {/* Tab Recursos - manter igual */}
+          {/* Tab Recursos */}
           {activeTab === 'recursos' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2">
