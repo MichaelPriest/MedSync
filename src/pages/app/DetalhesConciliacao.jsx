@@ -822,7 +822,7 @@ export default function DetalhesConciliacao() {
     }
   }
   
-  const exportToExcel = () => {
+  const exportToExcel = async () => {
     try {
       // ========== ABA 1: RESUMO EXECUTIVO ==========
       const resumoExecutivo = [
@@ -1083,17 +1083,6 @@ export default function DetalhesConciliacao() {
         } catch (e) {
           console.error('Erro ao buscar pré-notas:', e)
         }
-      }
-      
-      let wsPreNotas
-      if (preNotas.length > 0) {
-        wsPreNotas = XLSX.utils.json_to_sheet(preNotas)
-        wsPreNotas['!cols'] = [
-          { wch: 38 }, { wch: 15 }, { wch: 25 }, { wch: 18 },
-          { wch: 15 }, { wch: 18 }, { wch: 18 }, { wch: 18 }
-        ]
-      } else {
-        wsPreNotas = XLSX.utils.json_to_sheet([{ 'Mensagem': 'Nenhuma pré-nota associada a esta nota fiscal' }])
       }
   
       // ========== ABA 8: ANEXOS ==========
