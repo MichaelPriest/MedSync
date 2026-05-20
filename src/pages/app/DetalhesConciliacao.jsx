@@ -824,76 +824,351 @@ export default function DetalhesConciliacao() {
   
   const exportToExcel = () => {
     try {
+      // ========== ABA 1: RESUMO EXECUTIVO ==========
+      const resumoExecutivo = [{
+        'RELATÓRIO DE CONCILIAÇÃO': '',
+        '': '',
+        '': ''
+      }, {
+        'INFORMAÇÕES GERAIS': '',
+        '': '',
+        '': ''
+      }, {
+        'Número do Lote': conciliacao.numero_lote || 'N/A',
+        'Unidade': conciliacao.unidades?.nome || 'N/A',
+        'Convênio': conciliacao.convenios?.nome || 'N/A'
+      }, {
+        'Status': conciliacao.status || 'N/A',
+        'Data de Geração': new Date().toLocaleDateString('pt-BR'),
+        'Horário': new Date().toLocaleTimeString('pt-BR')
+      }, {
+        '': '',
+        '': '',
+        '': ''
+      }, {
+        'DATAS IMPORTANTES': '',
+        '': '',
+        '': ''
+      }, {
+        'Data Competência': conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A',
+        'Data Apresentação': conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A',
+        'Data Pagamento': conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'
+      }, {
+        '': '',
+        '': '',
+        '': ''
+      }, {
+        'RESUMO FINANCEIRO': '',
+        '': '',
+        '': ''
+      }, {
+        'Descrição': 'Valor (R$)',
+        'Percentual': '',
+        ''
+      }, {
+        'Valor Cobrado': (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        '100%': '',
+        ''
+      }, {
+        'Valor Pago': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        `${conciliacao.valor_cobrado > 0 ? ((conciliacao.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`: '',
+        ''
+      }, {
+        'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        `${taxaGlosa.toFixed(1)}%`: '',
+        ''
+      }, {
+        'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        `${conciliacao.valor_cobrado > 0 ? ((saldoReceber / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`: '',
+        ''
+      }, {
+        '': '',
+        '': '',
+        '': ''
+      }, {
+        'RECURSOS': '',
+        '': '',
+        '': ''
+      }, {
+        'Total Solicitado': totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        'Total Deferido': totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        'Taxa de Aprovação': `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`
+      }, {
+        '': '',
+        '': '',
+        '': ''
+      }, {
+        'MÉTRICAS ADICIONAIS': '',
+        '': '',
+        '': ''
+      }, {
+        'Total de Guias': guias.length,
+        'Guias com Glosa': guiasComGlosa,
+        'Guias Pagas': guiasPagas
+      }, {
+        'Total de Glosas': glosas.length,
+        'Glosas Pendentes': glosas.filter(g => g.status === 'pendente').length,
+        'Glosas em Recurso': glosas.filter(g => g.status === 'em_recurso').length
+      }, {
+        'Total de Recursos': recursos.length,
+        'Recursos Abertos': recursos.filter(r => r.status === 'aberto').length,
+        'Recursos Finalizados': recursos.filter(r => r.status !== 'aberto' && r.status !== 'em_analise').length
+      }]
+      
+      const wsResumo = XLSX.utils.json_to_sheet(resumoExecutivo, { skipHeader: true })
+      
+      // Ajustar larguras das colunas
+      wsResumo['!cols'] = [
+        { wch: 25 },  // Coluna A
+        { wch: 20 },  // Coluna B
+        { wch: 20 }   // Coluna C
+      ]
+      
+      // Aplicar estilos básicos (negrito para títulos)
+      const range = XLSX.utils.decode_range(wsResumo['!ref'] || 'A1:C30')
+      for (let row = range.s.r; row <= range.e.r; row++) {
+        const cellAddress = XLSX.utils.encode_cell({ r: row, c: 0 })
+        const cell = wsResumo[cellAddress]
+        if (cell && typeof cell.v === 'string' && 
+            (cell.v.includes('RELATÓRIO') || cell.v.includes('INFORMAÇÕES') || 
+             cell.v.includes('DATAS') || cell.v.includes('RESUMO') || 
+             cell.v.includes('RECURSOS') || cell.v.includes('MÉTRICAS'))) {
+          // Marcar como título (será formatado pelo Excel)
+          cell.s = { font: { bold: true, sz: 12 }, fill: { fgColor: { rgb: "E5E7EB" } } }
+        }
+      }
+  
+      // ========== ABA 2: DETALHES DA CONCILIAÇÃO ==========
       const dadosConciliacao = [{
         'ID': conciliacao.id,
         'Número Lote': conciliacao.numero_lote,
         'Unidade': conciliacao.unidades?.nome,
+        'CNPJ Unidade': conciliacao.unidades?.cnpj,
         'Convênio': conciliacao.convenios?.nome,
+        'CNPJ Convênio': conciliacao.convenios?.cnpj,
+        'Código ANS': conciliacao.convenios?.codigo_ans,
+        'Protocolo': conciliacao.protocolo || 'N/A',
+        'Status': conciliacao.status,
+        'Data Competência': conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A',
+        'Data Apresentação': conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A',
+        'Data Pagamento': conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A',
+        'Data Criação': formatarData(conciliacao.created_at),
         'Valor Cobrado': conciliacao.valor_cobrado || 0,
         'Valor Pago': conciliacao.valor_pago || 0,
         'Valor Glosa': totalGlosas,
-        'Valor Recurso Solicitado': totalRecursos,
-        'Valor Recurso Deferido': totalRecursosDeferidos,
-        'Valor Recurso Indeferido': totalRecursosIndeferidos,
-        'Status': conciliacao.status,
-        'Data Competência': conciliacao.data_competencia,
-        'Data Apresentação': conciliacao.data_processamento,
-        'Data Pagamento': conciliacao.data_pagamento,
-        'Data Criação': conciliacao.created_at
+        'Saldo a Receber': saldoReceber,
+        'Taxa de Glosa': `${taxaGlosa.toFixed(1)}%`,
+        'Observações': conciliacao.observacoes || ''
       }]
       
+      const wsConciliacao = XLSX.utils.json_to_sheet(dadosConciliacao)
+      wsConciliacao['!cols'] = [
+        { wch: 38 }, { wch: 15 }, { wch: 20 }, { wch: 20 },
+        { wch: 20 }, { wch: 20 }, { wch: 12 }, { wch: 15 },
+        { wch: 12 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
+        { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
+        { wch: 15 }, { wch: 12 }, { wch: 40 }
+      ]
+  
+      // ========== ABA 3: GLOSAS ==========
       const dadosGlosas = glosas.map(g => ({
         'ID': g.id,
         'Código Glosa': g.codigo_glosa,
         'Descrição': g.descricao,
         'Motivo': g.motivo,
-        'Valor': g.valor,
-        'Status': g.status,
+        'Valor': g.valor || 0,
+        'Status': g.status === 'pendente' ? 'Pendente' : g.status === 'em_recurso' ? 'Em Recurso' : 'Resolvida',
         'Possui Recurso': g.possui_recurso ? 'Sim' : 'Não',
-        'Data Identificação': g.data_identificacao
+        'Data Identificação': g.data_identificacao ? formatarData(g.data_identificacao) : 'N/A'
       }))
       
+      const wsGlosas = XLSX.utils.json_to_sheet(dadosGlosas)
+      wsGlosas['!cols'] = [
+        { wch: 38 }, { wch: 12 }, { wch: 40 }, { wch: 40 },
+        { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }
+      ]
+  
+      // ========== ABA 4: RECURSOS ==========
       const dadosRecursos = recursos.map(r => ({
         'ID': r.id,
-        'Glosa': r.glosas?.descricao,
-        'Protocolo': r.numero_protocolo,
-        'Valor Solicitado': r.valor_solicitado,
-        'Valor Deferido': r.valor_deferido,
-        'Status': r.status,
-        'Data Abertura': r.data_abertura,
-        'Data Resposta': r.data_resposta,
-        'Justificativa': r.justificativa
+        'Glosa Associada': r.glosas?.descricao || 'N/A',
+        'Protocolo': r.numero_protocolo || 'N/A',
+        'Valor Solicitado': r.valor_solicitado || 0,
+        'Valor Deferido': r.valor_deferido || 0,
+        'Valor Indeferido': (r.valor_solicitado || 0) - (r.valor_deferido || 0),
+        'Status': r.status === 'aberto' ? 'Aberto' : r.status === 'em_analise' ? 'Em Análise' : 'Finalizado',
+        'Data Abertura': r.data_abertura ? formatarData(r.data_abertura) : 'N/A',
+        'Data Resposta': r.data_resposta ? formatarData(r.data_resposta) : 'N/A',
+        'Justificativa': r.justificativa || ''
       }))
       
+      const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
+      wsRecursos['!cols'] = [
+        { wch: 38 }, { wch: 40 }, { wch: 20 }, { wch: 18 },
+        { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 },
+        { wch: 15 }, { wch: 50 }
+      ]
+  
+      // ========== ABA 5: GUIAS TISS ==========
       const dadosGuias = guias.map(g => ({
         'ID': g.id,
-        'Guia Prestador': g.numero_guia_prestador,
-        'Guia Operadora': g.numero_guia_operadora,
-        'Senha': g.senha,
-        'Carteira': g.numero_carteira,
-        'Valor Informado': g.valor_informado_guia,
-        'Valor Pago': g.valor_pago_guia,
-        'Valor Glosa': g.valor_glosa_guia,
-        'Valor Glosa Original': g.valor_glosa_original,
-        'Valor Recurso Deferido': g.valor_recurso_deferido,
-        'Status Guia': g.status_conciliacao,
-        'Status Recurso': g.status_recurso,
-        'Data Decisão': g.data_decisao_recurso
+        'Guia Prestador': g.numero_guia_prestador || 'N/A',
+        'Guia Operadora': g.numero_guia_operadora || 'N/A',
+        'Senha': g.senha || 'N/A',
+        'Número Carteira': g.numero_carteira || 'N/A',
+        'Valor Informado': g.valor_informado_guia || 0,
+        'Valor Processado': g.valor_processado_guia || 0,
+        'Valor Liberado': g.valor_liberado_guia || 0,
+        'Valor Pago': g.valor_pago_guia || 0,
+        'Valor Glosa': g.valor_glosa_guia || 0,
+        'Valor Glosa Original': g.valor_glosa_original || 0,
+        'Valor Recurso Deferido': g.valor_recurso_deferido || 0,
+        'Status Guia': g.status_conciliacao === 'conciliada' ? 'Conciliada' : 
+                      g.valor_glosa_guia > 0 ? 'Com Glosa' : 'Pendente',
+        'Status Recurso': g.status_recurso === 'deferido' ? 'Deferido' :
+                         g.status_recurso === 'parcialmente_deferido' ? 'Parcialmente Deferido' :
+                         g.status_recurso === 'indeferido' ? 'Indeferido' : 'Nenhum',
+        'Data Realização': g.data_realizacao ? formatarData(g.data_realizacao) : 'N/A',
+        'Data Autorização': g.data_autorizacao ? formatarData(g.data_autorizacao) : 'N/A',
+        'Data Decisão Recurso': g.data_decisao_recurso ? formatarData(g.data_decisao_recurso) : 'N/A'
       }))
       
-      const workbook = XLSX.utils.book_new()
-      const wsConciliacao = XLSX.utils.json_to_sheet(dadosConciliacao)
-      const wsGlosas = XLSX.utils.json_to_sheet(dadosGlosas)
-      const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
       const wsGuias = XLSX.utils.json_to_sheet(dadosGuias)
+      wsGuias['!cols'] = [
+        { wch: 38 }, { wch: 20 }, { wch: 20 }, { wch: 20 },
+        { wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 },
+        { wch: 18 }, { wch: 18 }, { wch: 20 }, { wch: 20 },
+        { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 15 },
+        { wch: 18 }
+      ]
+  
+      // ========== ABA 6: NOTA FISCAL ==========
+      const notaFiscal = conciliacao.metadata?.nota_fiscal
+      let dadosNotaFiscal = []
       
-      XLSX.utils.book_append_sheet(workbook, wsConciliacao, 'Conciliação')
+      if (notaFiscal) {
+        const notaFiscalNumero = typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero
+        dadosNotaFiscal = [{
+          'Número da Nota Fiscal': notaFiscalNumero || 'N/A',
+          'Código de Verificação': notaFiscal.codigo_verificacao || 'N/A',
+          'Data Emissão': notaFiscal.data_emissao ? formatarData(notaFiscal.data_emissao) : 'N/A',
+          'Hora Emissão': notaFiscal.hora_emissao || 'N/A',
+          'Valor Total': notaFiscal.valor_total || 0,
+          'CNPJ Emitente': notaFiscal.emitente?.cnpj || 'N/A',
+          'Nome Emitente': notaFiscal.emitente?.nome || 'N/A',
+          'Inscrição Municipal': notaFiscal.emitente?.inscricao_municipal || 'N/A',
+          'CNPJ Intermediário': notaFiscal.intermediario?.cnpj || 'N/A',
+          'Nome Intermediário': notaFiscal.intermediario?.nome || 'N/A',
+          'Protocolo': notaFiscal.protocolo || 'N/A',
+          'Lote': notaFiscal.lote || 'N/A',
+          'Vencimento': notaFiscal.vencimento ? formatarData(notaFiscal.vencimento) : 'N/A',
+          'Discriminação': notaFiscal.discriminacao || 'N/A',
+          'URL do Arquivo': notaFiscal.url_arquivo || 'N/A'
+        }]
+      } else {
+        dadosNotaFiscal = [{ 'Mensagem': 'Nenhuma nota fiscal associada a esta conciliação' }]
+      }
+      
+      const wsNotaFiscal = XLSX.utils.json_to_sheet(dadosNotaFiscal)
+      wsNotaFiscal['!cols'] = [
+        { wch: 25 }, { wch: 20 }, { wch: 15 }, { wch: 12 },
+        { wch: 15 }, { wch: 20 }, { wch: 30 }, { wch: 20 },
+        { wch: 20 }, { wch: 30 }, { wch: 20 }, { wch: 15 },
+        { wch: 15 }, { wch: 50 }, { wch: 50 }
+      ]
+  
+      // ========== ABA 7: PRÉ-NOTAS ASSOCIADAS ==========
+      const preNotas = []
+      if (notaFiscalNumero && conciliacao.convenio_id) {
+        try {
+          // Buscar pré-notas para esta seção
+          const { data: preNotasData } = await supabase
+            .from('conciliacoes')
+            .select(`
+              id,
+              numero_lote,
+              valor_cobrado,
+              data_competencia,
+              data_processamento,
+              data_pagamento,
+              status,
+              unidades (id, nome),
+              convenios (id, nome)
+            `)
+            .eq('tenant_id', conciliacao.tenant_id)
+            .eq('convenio_id', conciliacao.convenio_id)
+            .neq('id', id)
+          
+          const preNotasFiltradas = (preNotasData || []).filter(conc => {
+            const nf = conc.metadata?.nota_fiscal
+            if (!nf) return false
+            const numero = typeof nf === 'string' ? nf : nf.numero
+            return numero === notaFiscalNumero
+          })
+          
+          preNotasFiltradas.forEach(p => {
+            preNotas.push({
+              'ID': p.id,
+              'Número Lote': p.numero_lote || 'N/A',
+              'Unidade': p.unidades?.nome || 'N/A',
+              'Valor Cobrado': p.valor_cobrado || 0,
+              'Status': p.status || 'N/A',
+              'Data Competência': p.data_competencia ? formatarData(p.data_competencia) : 'N/A',
+              'Data Apresentação': p.data_processamento ? formatarData(p.data_processamento) : 'N/A',
+              'Data Pagamento': p.data_pagamento ? formatarData(p.data_pagamento) : 'N/A'
+            })
+          })
+        } catch (e) {
+          console.error('Erro ao buscar pré-notas:', e)
+        }
+      }
+      
+      let wsPreNotas
+      if (preNotas.length > 0) {
+        wsPreNotas = XLSX.utils.json_to_sheet(preNotas)
+        wsPreNotas['!cols'] = [
+          { wch: 38 }, { wch: 15 }, { wch: 25 }, { wch: 18 },
+          { wch: 15 }, { wch: 18 }, { wch: 18 }, { wch: 18 }
+        ]
+      } else {
+        wsPreNotas = XLSX.utils.json_to_sheet([{ 'Mensagem': 'Nenhuma pré-nota associada a esta nota fiscal' }])
+      }
+  
+      // ========== ABA 8: ANEXOS ==========
+      const dadosAnexos = anexos.map(a => ({
+        'ID': a.id,
+        'Nome do Arquivo': a.nome,
+        'Descrição': a.descricao || 'N/A',
+        'Categoria': a.categoria || 'geral',
+        'Tipo': a.tipo || 'N/A',
+        'Tamanho': a.tamanho ? `${(a.tamanho / 1024).toFixed(2)} KB` : 'N/A',
+        'Data Upload': formatarData(a.created_at),
+        'URL': a.url || 'N/A'
+      }))
+      
+      const wsAnexos = XLSX.utils.json_to_sheet(dadosAnexos)
+      wsAnexos['!cols'] = [
+        { wch: 38 }, { wch: 30 }, { wch: 30 }, { wch: 15 },
+        { wch: 20 }, { wch: 12 }, { wch: 15 }, { wch: 60 }
+      ]
+  
+      // ========== CRIAR WORKBOOK ==========
+      const workbook = XLSX.utils.book_new()
+      
+      // Adicionar todas as abas
+      XLSX.utils.book_append_sheet(workbook, wsResumo, 'Resumo Executivo')
+      XLSX.utils.book_append_sheet(workbook, wsConciliacao, 'Detalhes Conciliação')
       XLSX.utils.book_append_sheet(workbook, wsGlosas, 'Glosas')
       XLSX.utils.book_append_sheet(workbook, wsRecursos, 'Recursos')
-      XLSX.utils.book_append_sheet(workbook, wsGuias, 'Guias')
+      XLSX.utils.book_append_sheet(workbook, wsGuias, 'Guias TISS')
+      XLSX.utils.book_append_sheet(workbook, wsNotaFiscal, 'Nota Fiscal')
+      XLSX.utils.book_append_sheet(workbook, wsPreNotas, 'Pré-Notas Associadas')
+      XLSX.utils.book_append_sheet(workbook, wsAnexos, 'Anexos')
       
-      XLSX.writeFile(workbook, `conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
+      // Salvar arquivo
+      XLSX.writeFile(workbook, `relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
       notify.success('Excel exportado com sucesso!')
+      
     } catch (error) {
       console.error('Erro ao exportar Excel:', error)
       notify.error('Erro ao exportar Excel')
