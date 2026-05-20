@@ -101,6 +101,8 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     }
   }
   
+  console.log(`📄 Total de guias encontradas: ${relacaoGuiasElements.length}`)
+  
   for (const guiaElement of relacaoGuiasElements) {
     let numeroGuiaPrestador = getElementText(guiaElement, 'numeroGuiaPrestador') || ''
     let numeroGuiaOperadora = getElementText(guiaElement, 'numeroGuiaOperadora') || ''
@@ -113,10 +115,8 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     let valorLiberadoGuia = parseFloat(getElementText(guiaElement, 'valorLiberadoGuia') || '0')
     let valorGlosaGuia = parseFloat(getElementText(guiaElement, 'valorGlosaGuia') || '0')
     
-    if (valorGlosaGuia === 0 && valorInformadoGuia > valorLiberadoGuia) {
-      valorGlosaGuia = valorInformadoGuia - valorLiberadoGuia
-    }
-    
+    // Verificar se existe motivo de glosa (indica que realmente é uma glosa)
+    let temMotivoGlosa = false
     let codigoGlosa = ''
     let descricaoGlosa = ''
     
@@ -126,15 +126,34 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       if (child.localName === 'motivoGlosaGuia' || child.tagName === 'motivoGlosaGuia' ||
           child.localName === 'ans:motivoGlosaGuia' || child.tagName === 'ans:motivoGlosaGuia') {
         motivoGlosaGuia = child
+        temMotivoGlosa = true
         break
       }
     }
     
+    // Se tem motivo de glosa, extrair os dados
     if (motivoGlosaGuia) {
       codigoGlosa = getElementText(motivoGlosaGuia, 'codigoGlosa')
       descricaoGlosa = getElementText(motivoGlosaGuia, 'descricaoGlosa')
     }
     
+    // SÓ definir como com glosa se:
+    // 1. Tem motivoGlosaGuia explícito, OU
+    // 2. Tem valorGlosaGuia > 0, OU
+    // 3. valorLiberadoGuia < valorInformadoGuia E existe motivo de glosa
+    const possuiGlosa = temMotivoGlosa || valorGlosaGuia > 0
+    
+    // Se não tem glosa, o valor liberado é igual ao informado
+    let valorLiberadoFinal = valorLiberadoGuia
+    let valorGlosaFinal = valorGlosaGuia
+    
+    if (!possuiGlosa) {
+      // Não tem glosa, então o valor liberado é o valor informado
+      valorLiberadoFinal = valorInformadoGuia
+      valorGlosaFinal = 0
+    }
+    
+    // Buscar detalhesGuia (itens com glosas)
     const detalhesGuias = []
     for (let i = 0; i < guiaElement.children.length; i++) {
       const child = guiaElement.children[i]
@@ -143,6 +162,24 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
         detalhesGuias.push(child)
       }
     }
+    
+    // Se tem detalhesGuias, extrair glosas de lá
+    if (detalhesGuias.length > 0) {
+      for (const detalheGuia of detalhesGuias) {
+        const glosas = extrairGlosasDeDetalhes(detalheGuia, conciliacaoId, guiaTissId, tenantId)
+        for (const glosa of glosas) {
+          if (glosa.valor > 0) {
+            todasGlosas.push(glosa)
+            totalGlosa += glosa.valor
+          }
+        }
+      }
+    }
+    
+    // Status da conciliação
+    const statusConciliacao = possuiGlosa ? 'com_glosa' : 'pendente'
+    
+    console.log(`  Guia: ${numeroGuiaPrestador} | Informado: ${valorInformadoGuia} | Liberado: ${valorLiberadoFinal} | Possui Glosa: ${possuiGlosa}`)
     
     const guiaData = {
       tenant_id: tenantId,
@@ -157,9 +194,9 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       situacao_guia: situacaoGuia,
       valor_informado_guia: valorInformadoGuia,
       valor_processado_guia: valorProcessadoGuia,
-      valor_liberado_guia: valorLiberadoGuia,
-      valor_glosa_guia: valorGlosaGuia,
-      status_conciliacao: valorGlosaGuia > 0 ? 'com_glosa' : 'pendente',
+      valor_liberado_guia: valorLiberadoFinal,
+      valor_glosa_guia: valorGlosaFinal,
+      status_conciliacao: statusConciliacao,
       protocolo: numeroProtocolo,
       numero_lote: numeroLote,
       updated_at: new Date().toISOString()
@@ -197,74 +234,81 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       }
     }
     
-    if (guiaTissId) {
+    // Processar glosas dos detalhes da guia (se houver)
+    if (guiaTissId && detalhesGuias.length > 0) {
       for (const detalheGuia of detalhesGuias) {
         const glosas = extrairGlosasDeDetalhes(detalheGuia, conciliacaoId, guiaTissId, tenantId)
         
         for (const glosa of glosas) {
-          const { data: existingGlosa } = await supabase
-            .from('glosas')
-            .select('id')
-            .eq('conciliacao_id', conciliacaoId)
-            .eq('guia_tiss_id', guiaTissId)
-            .eq('codigo_glosa', glosa.codigo_glosa)
-            .maybeSingle()
-          
-          if (existingGlosa) {
-            await supabase
+          if (glosa.valor > 0) {
+            const { data: existingGlosa } = await supabase
               .from('glosas')
-              .update({ ...glosa, updated_at: new Date().toISOString() })
-              .eq('id', existingGlosa.id)
-          } else {
-            await supabase
-              .from('glosas')
-              .insert([{ ...glosa, created_at: new Date().toISOString() }])
+              .select('id')
+              .eq('conciliacao_id', conciliacaoId)
+              .eq('guia_tiss_id', guiaTissId)
+              .eq('codigo_glosa', glosa.codigo_glosa)
+              .maybeSingle()
+            
+            if (existingGlosa) {
+              await supabase
+                .from('glosas')
+                .update({ ...glosa, updated_at: new Date().toISOString() })
+                .eq('id', existingGlosa.id)
+            } else {
+              await supabase
+                .from('glosas')
+                .insert([{ ...glosa, created_at: new Date().toISOString() }])
+            }
+            
+            todasGlosas.push(glosa)
+            totalGlosa += glosa.valor
           }
-          
-          todasGlosas.push(glosa)
         }
+      }
+    }
+    
+    // Se tem glosa no nível da guia (motivoGlosaGuia) e não tem detalhes, criar glosa genérica
+    if (possuiGlosa && detalhesGuias.length === 0 && codigoGlosa && guiaTissId) {
+      const { data: existingGlosa } = await supabase
+        .from('glosas')
+        .select('id')
+        .eq('conciliacao_id', conciliacaoId)
+        .eq('guia_tiss_id', guiaTissId)
+        .maybeSingle()
+      
+      const glosaData = {
+        tenant_id: tenantId,
+        conciliacao_id: conciliacaoId,
+        guia_tiss_id: guiaTissId,
+        valor: valorGlosaGuia > 0 ? valorGlosaGuia : valorInformadoGuia,
+        codigo_glosa: codigoGlosa,
+        descricao: descricaoGlosa,
+        motivo: descricaoGlosa,
+        status: 'pendente',
+        updated_at: new Date().toISOString()
       }
       
-      if (valorGlosaGuia > 0 && detalhesGuias.length === 0 && codigoGlosa) {
-        const { data: existingGlosa } = await supabase
+      if (existingGlosa) {
+        await supabase
           .from('glosas')
-          .select('id')
-          .eq('conciliacao_id', conciliacaoId)
-          .eq('guia_tiss_id', guiaTissId)
-          .maybeSingle()
-        
-        const glosaData = {
-          tenant_id: tenantId,
-          conciliacao_id: conciliacaoId,
-          guia_tiss_id: guiaTissId,
-          valor: valorGlosaGuia,
-          codigo_glosa: codigoGlosa,
-          descricao: descricaoGlosa,
-          motivo: descricaoGlosa,
-          status: 'pendente',
-          updated_at: new Date().toISOString()
-        }
-        
-        if (existingGlosa) {
-          await supabase
-            .from('glosas')
-            .update(glosaData)
-            .eq('id', existingGlosa.id)
-        } else {
-          await supabase
-            .from('glosas')
-            .insert([{ ...glosaData, created_at: new Date().toISOString() }])
-        }
-        
-        todasGlosas.push(glosaData)
+          .update(glosaData)
+          .eq('id', existingGlosa.id)
+      } else {
+        await supabase
+          .from('glosas')
+          .insert([{ ...glosaData, created_at: new Date().toISOString() }])
       }
+      
+      todasGlosas.push(glosaData)
+      totalGlosa += glosaData.valor
     }
     
     totalInformado += valorInformadoGuia
     totalProcessado += valorProcessadoGuia
-    totalLiberado += valorLiberadoGuia
-    totalGlosa += valorGlosaGuia
+    totalLiberado += valorLiberadoFinal
   }
+  
+  console.log(`📊 Resumo: ${guiasSalvas.length} guias, ${todasGlosas.length} glosas, Total Glosa: R$ ${totalGlosa.toFixed(2)}`)
   
   return {
     guias: guiasSalvas,
