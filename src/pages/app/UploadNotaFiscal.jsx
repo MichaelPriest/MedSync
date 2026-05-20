@@ -7,7 +7,8 @@ import {
   Save, Upload, X, FileText, Loader, CheckCircle, AlertCircle,
   Eye, File, Image, Scan, Calendar, DollarSign,
   Building2, CreditCard, Hash, ArrowLeft, Receipt, Clock,
-  Sparkles, Fingerprint, ClipboardList
+  Sparkles, Fingerprint, ClipboardList, List, CheckSquare,
+  Square, Layers, ChevronRight
 } from 'lucide-react'
 
 // Configurar worker do PDF.js
@@ -38,6 +39,13 @@ export default function UploadNotaFiscal() {
   const [modoSelecao, setModoSelecao] = useState(false)
   const [extractedFields, setExtractedFields] = useState({})
   
+  // Estado para seleção de conciliações
+  const [modoSelecaoConciliacoes, setModoSelecaoConciliacoes] = useState(false)
+  const [conciliacoesDisponiveis, setConciliacoesDisponiveis] = useState([])
+  const [conciliacoesSelecionadas, setConciliacoesSelecionadas] = useState([])
+  const [loadingConciliacoes, setLoadingConciliacoes] = useState(false)
+  const [totalValorSelecionado, setTotalValorSelecionado] = useState(0)
+  
   const [formData, setFormData] = useState({
     nota_fiscal: '',
     codigo_verificacao: '',
@@ -59,11 +67,13 @@ export default function UploadNotaFiscal() {
     lote: '',
     vencimento: '',
     discriminacao: '',
-    arquivo: null
+    arquivo: null,
+    conciliacoes_ids: [] // IDs das conciliações que compõem a nota fiscal
   })
 
   useEffect(() => {
     carregarConciliacao()
+    carregarConciliacoesDisponiveis()
   }, [id])
 
   const carregarConciliacao = async () => {
@@ -113,6 +123,82 @@ export default function UploadNotaFiscal() {
     }
   }
 
+  // Carregar conciliações disponíveis para compor a nota fiscal
+  const carregarConciliacoesDisponiveis = async () => {
+    setLoadingConciliacoes(true)
+    try {
+      const { data, error } = await supabase
+        .from('conciliacoes')
+        .select(`
+          id,
+          numero_lote,
+          valor_cobrado,
+          data_competencia,
+          status,
+          unidades (id, nome),
+          convenios (id, nome)
+        `)
+        .eq('tenant_id', conciliacao?.tenant_id)
+        .in('status', ['processada', 'conciliada', 'pendente'])
+        .order('data_competencia', { ascending: false })
+      
+      if (error) throw error
+      
+      // Filtrar conciliações que já não têm nota fiscal associada
+      const semNota = (data || []).filter(conc => {
+        const notaFiscal = conc.metadata?.nota_fiscal
+        if (!notaFiscal) return true
+        const temNota = notaFiscal.numero && notaFiscal.numero.toString().trim() !== ''
+        return !temNota
+      })
+      
+      setConciliacoesDisponiveis(semNota)
+    } catch (error) {
+      console.error('Erro ao carregar conciliações:', error)
+    } finally {
+      setLoadingConciliacoes(false)
+    }
+  }
+
+  // Abrir modal de seleção de conciliações
+  const abrirSelecaoConciliacoes = () => {
+    setModoSelecaoConciliacoes(true)
+  }
+
+  // Alternar seleção de uma conciliação
+  const toggleConciliacao = (conc) => {
+    const isSelected = conciliacoesSelecionadas.some(c => c.id === conc.id)
+    
+    if (isSelected) {
+      const novasSelecionadas = conciliacoesSelecionadas.filter(c => c.id !== conc.id)
+      setConciliacoesSelecionadas(novasSelecionadas)
+      const novoTotal = novasSelecionadas.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
+      setTotalValorSelecionado(novoTotal)
+    } else {
+      const novasSelecionadas = [...conciliacoesSelecionadas, conc]
+      setConciliacoesSelecionadas(novasSelecionadas)
+      const novoTotal = novasSelecionadas.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
+      setTotalValorSelecionado(novoTotal)
+    }
+  }
+
+  // Confirmar seleção de conciliações
+  const confirmarSelecaoConciliacoes = () => {
+    const conciliacoesIds = conciliacoesSelecionadas.map(c => c.id)
+    setFormData(prev => ({
+      ...prev,
+      conciliacoes_ids: conciliacoesIds
+    }))
+    
+    // Calcular valor total das conciliações selecionadas
+    const total = conciliacoesSelecionadas.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
+    if (total > 0 && !formData.valor_total) {
+      setFormData(prev => ({ ...prev, valor_total: total.toString() }))
+    }
+    
+    setModoSelecaoConciliacoes(false)
+  }
+
   // =============================================
   // EXTRAIR DADOS DA NFS-e COM TESSERACT.JS
   // =============================================
@@ -155,7 +241,6 @@ export default function UploadNotaFiscal() {
       dados.data_emissao = `${partes[2]}-${partes[1]}-${partes[0]}`
       dados.hora_emissao = dataHoraMatch[2]
     } else {
-      // Tentar só data
       const dataMatch = texto.match(/(\d{2}\/\d{2}\/\d{4})/)
       if (dataMatch) {
         const partes = dataMatch[1].split('/')
@@ -301,8 +386,6 @@ export default function UploadNotaFiscal() {
           const pdf = await pdfjsLib.getDocument({ data: pdfData }).promise
           
           let textoCompleto = ''
-          
-          // Processar até 3 primeiras páginas
           const paginasParaProcessar = Math.min(pdf.numPages, 3)
           
           for (let i = 1; i <= paginasParaProcessar; i++) {
@@ -319,7 +402,6 @@ export default function UploadNotaFiscal() {
             const base64 = canvas.toDataURL('image/png').split(',')[1]
             const imagemBlob = await fetch(`data:image/png;base64,${base64}`).then(res => res.blob())
             
-            // OCR na página
             const result = await Tesseract.recognize(
               imagemBlob,
               'por',
@@ -434,7 +516,6 @@ export default function UploadNotaFiscal() {
                       (dadosExtraidos.nota_fiscal || dadosExtraidos.valor_total)
       
       if (temDados) {
-        // Atualizar formulário com dados extraídos
         setFormData(prev => ({
           ...prev,
           nota_fiscal: dadosExtraidos.nota_fiscal || prev.nota_fiscal,
@@ -460,7 +541,6 @@ export default function UploadNotaFiscal() {
         
         setPreviewData(dadosExtraidos)
         
-        // Mostrar modal de seleção se tiver múltiplos campos
         const camposEncontrados = Object.keys(dadosExtraidos).filter(k => dadosExtraidos[k] && k !== 'discriminacao').length
         if (camposEncontrados > 1) {
           setModoSelecao(true)
@@ -569,7 +649,8 @@ export default function UploadNotaFiscal() {
         vencimento: formData.vencimento || null,
         discriminacao: formData.discriminacao || null,
         url_arquivo: arquivoUrl,
-        data_upload: new Date().toISOString()
+        data_upload: new Date().toISOString(),
+        conciliacoes_ids: formData.conciliacoes_ids // Salvar os IDs das conciliações que compõem a nota fiscal
       }
       
       const { error } = await supabase
@@ -582,7 +663,7 @@ export default function UploadNotaFiscal() {
       
       if (error) throw error
       
-      alert(`Nota fiscal ${formData.nota_fiscal} salva com sucesso!`)
+      alert(`Nota fiscal ${formData.nota_fiscal} salva com sucesso!\n${formData.conciliacoes_ids.length} conciliação(ões) associada(s).`)
       navigate('/conciliacao')
       
     } catch (error) {
@@ -603,7 +684,7 @@ export default function UploadNotaFiscal() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b px-4 py-3 flex items-center gap-3">
+      <div className="bg-white border-b px-4 py-3 flex items-center gap-3 sticky top-0 z-10">
         <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
           <ArrowLeft className="w-5 h-5 text-gray-600" />
         </Link>
@@ -695,6 +776,77 @@ export default function UploadNotaFiscal() {
               </>
             )}
           </div>
+        </div>
+
+        {/* Seleção de Conciliações */}
+        <div className="bg-white rounded-lg border p-4 mb-4">
+          <h3 className="font-medium text-sm mb-3 flex items-center gap-2">
+            <Layers className="w-4 h-4 text-purple-600" />
+            Conciliações que Compõem a Nota Fiscal
+          </h3>
+          
+          <div className="bg-gray-50 rounded-lg p-4">
+            {conciliacoesSelecionadas.length === 0 ? (
+              <div className="text-center py-4">
+                <p className="text-sm text-gray-500 mb-2">Nenhuma conciliação selecionada</p>
+                <button
+                  type="button"
+                  onClick={abrirSelecaoConciliacoes}
+                  className="text-sm bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition flex items-center gap-2 mx-auto"
+                >
+                  <List className="w-4 h-4" />
+                  Selecionar Conciliações
+                </button>
+              </div>
+            ) : (
+              <div>
+                <div className="space-y-2 mb-3 max-h-60 overflow-y-auto">
+                  {conciliacoesSelecionadas.map((conc) => (
+                    <div key={conc.id} className="flex items-center justify-between p-3 bg-white rounded-lg border border-gray-200">
+                      <div>
+                        <p className="font-medium text-gray-900">{conc.unidades?.nome || 'N/A'}</p>
+                        <p className="text-xs text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
+                        <p className="text-xs text-gray-400">Lote: {conc.numero_lote || 'N/A'}</p>
+                        <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-semibold text-green-600">
+                          R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => toggleConciliacao(conc)}
+                          className="text-xs text-red-500 hover:text-red-700 mt-1"
+                        >
+                          Remover
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                
+                <div className="flex items-center justify-between pt-3 border-t border-gray-200">
+                  <div>
+                    <p className="text-sm font-medium text-gray-700">Total Selecionado</p>
+                    <p className="text-xl font-bold text-green-600">
+                      R$ {totalValorSelecionado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={abrirSelecaoConciliacoes}
+                    className="text-sm bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition flex items-center gap-2"
+                  >
+                    <Edit className="w-4 h-4" />
+                    Editar Seleção
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+          <p className="text-xs text-gray-400 mt-2">
+            Selecione as conciliações que serão faturadas nesta nota fiscal. O valor total será calculado automaticamente.
+          </p>
         </div>
 
         {/* Formulário */}
@@ -834,7 +986,103 @@ export default function UploadNotaFiscal() {
         </form>
       </div>
 
-      {/* Modal de Seleção de Campos */}
+      {/* Modal de Seleção de Conciliações */}
+      {modoSelecaoConciliacoes && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[85vh] overflow-hidden mx-4 animate-scaleIn">
+            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-purple-600 to-indigo-600">
+              <div>
+                <h3 className="font-bold text-xl text-white flex items-center gap-2">
+                  <CheckSquare className="w-5 h-5" />
+                  Selecionar Conciliações
+                </h3>
+                <p className="text-white/80 text-sm mt-1">Escolha as conciliações que compõem esta nota fiscal</p>
+              </div>
+              <button onClick={() => setModoSelecaoConciliacoes(false)} className="p-1.5 hover:bg-white/20 rounded-xl transition">
+                <X className="w-5 h-5 text-white" />
+              </button>
+            </div>
+            
+            <div className="p-5 overflow-y-auto max-h-[calc(85vh-120px)]">
+              {loadingConciliacoes ? (
+                <div className="flex justify-center py-8">
+                  <Loader className="w-8 h-8 animate-spin text-purple-600" />
+                </div>
+              ) : conciliacoesDisponiveis.length === 0 ? (
+                <div className="text-center py-8">
+                  <p className="text-gray-500">Nenhuma conciliação disponível</p>
+                  <p className="text-xs text-gray-400 mt-1">Todas as conciliações já possuem nota fiscal associada</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {conciliacoesDisponiveis.map((conc) => {
+                    const isSelected = conciliacoesSelecionadas.some(c => c.id === conc.id)
+                    return (
+                      <div 
+                        key={conc.id}
+                        className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition ${
+                          isSelected ? 'bg-purple-50 border-purple-300' : 'bg-white border-gray-200 hover:bg-gray-50'
+                        }`}
+                        onClick={() => toggleConciliacao(conc)}
+                      >
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            {isSelected ? (
+                              <CheckSquare className="w-5 h-5 text-purple-600" />
+                            ) : (
+                              <Square className="w-5 h-5 text-gray-400" />
+                            )}
+                            <div>
+                              <p className="font-medium text-gray-900">{conc.unidades?.nome || 'N/A'}</p>
+                              <p className="text-xs text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
+                            </div>
+                          </div>
+                          <div className="ml-7 mt-1">
+                            <p className="text-xs text-gray-400">Lote: {conc.numero_lote || 'N/A'}</p>
+                            <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-semibold text-green-600">
+                            R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                          <p className="text-xs text-gray-400">Status: {conc.status}</p>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+            
+            <div className="p-5 border-t bg-gray-50 flex justify-between items-center rounded-b-2xl">
+              <div>
+                <p className="text-sm text-gray-600">Selecionadas: <strong>{conciliacoesSelecionadas.length}</strong></p>
+                <p className="text-sm font-semibold text-green-600">
+                  Total: R$ {totalValorSelecionado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </p>
+              </div>
+              <div className="flex gap-3">
+                <button 
+                  onClick={() => setModoSelecaoConciliacoes(false)} 
+                  className="px-4 py-2 border border-gray-200 rounded-lg hover:bg-white text-gray-700 text-sm transition"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={confirmarSelecaoConciliacoes}
+                  className="px-5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-lg hover:from-purple-700 hover:to-indigo-700 text-sm flex items-center gap-2 transition shadow-md"
+                >
+                  <CheckCircle className="w-4 h-4" />
+                  Confirmar ({conciliacoesSelecionadas.length})
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Seleção de Campos OCR */}
       {modoSelecao && extractedFields && Object.keys(extractedFields).length > 0 && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4">
@@ -956,6 +1204,32 @@ export default function UploadNotaFiscal() {
           </div>
         </div>
       )}
+
+      <style>{`
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        
+        @keyframes scaleIn {
+          from { 
+            opacity: 0;
+            transform: scale(0.95);
+          }
+          to { 
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+        
+        .animate-fadeIn {
+          animation: fadeIn 0.2s ease-out;
+        }
+        
+        .animate-scaleIn {
+          animation: scaleIn 0.2s ease-out;
+        }
+      `}</style>
     </div>
   )
 }
