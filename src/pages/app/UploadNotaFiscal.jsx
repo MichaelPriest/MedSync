@@ -132,16 +132,16 @@ export default function UploadNotaFiscal() {
     }
   }
 
-  // Carregar conciliações disponíveis para compor a nota fiscal
+  // Carregar conciliações disponíveis do MESMO CONVÊNIO
   const carregarConciliacoesDisponiveis = async () => {
-    if (!conciliacao?.tenant_id) {
-      console.log('Aguardando conciliacao carregar...')
+    if (!conciliacao?.tenant_id || !conciliacao?.convenio_id) {
+      console.log('Aguardando conciliacao carregar ou convênio não identificado...')
       return
     }
     
     setLoadingConciliacoes(true)
     try {
-      console.log('Buscando conciliações para tenant:', conciliacao.tenant_id)
+      console.log('Buscando conciliações do mesmo convênio:', conciliacao.convenio_id)
       
       const { data, error } = await supabase
         .from('conciliacoes')
@@ -156,14 +156,16 @@ export default function UploadNotaFiscal() {
           convenios (id, nome)
         `)
         .eq('tenant_id', conciliacao.tenant_id)
+        .eq('convenio_id', conciliacao.convenio_id) // Filtrar pelo mesmo convênio
         .neq('id', id)
         .in('status', ['processada', 'conciliada', 'pendente'])
         .order('data_competencia', { ascending: false })
       
       if (error) throw error
       
-      console.log(`Total de conciliações encontradas: ${data?.length || 0}`)
+      console.log(`Total de conciliações do mesmo convênio: ${data?.length || 0}`)
       
+      // Filtrar conciliações que NÃO têm nota fiscal associada
       const semNota = (data || []).filter(conc => {
         const notaFiscal = conc.metadata?.nota_fiscal
         if (!notaFiscal) return true
@@ -184,7 +186,7 @@ export default function UploadNotaFiscal() {
         return !temNota
       })
       
-      console.log(`Conciliações sem nota fiscal: ${semNota.length}`)
+      console.log(`Conciliações sem nota fiscal do mesmo convênio: ${semNota.length}`)
       setConciliacoesDisponiveis(semNota)
       setCarregouConciliacoes(true)
       
@@ -231,7 +233,7 @@ export default function UploadNotaFiscal() {
   }
 
   // =============================================
-  // EXTRAIR DADOS DA NFS-e COM TESSERACT.JS (MELHORADO)
+  // EXTRAIR DADOS DA NFS-e COM TESSERACT.JS
   // =============================================
   const extrairDadosNFS_e = (texto) => {
     console.log('📄 Processando texto OCR...')
@@ -261,7 +263,7 @@ export default function UploadNotaFiscal() {
       }
     }
     
-    // Código de Verificação (melhorado)
+    // Código de Verificação
     const cvPatterns = [
       /C[oó]digo de Verifica[cç][aã]o[:\s]*([A-Z0-9]{4}[-]?[A-Z0-9]{4})/i,
       /C[oó]digo Verifica[cç][aã]o[:\s]*([A-Z0-9]{4}[-]?[A-Z0-9]{4})/i,
@@ -275,7 +277,6 @@ export default function UploadNotaFiscal() {
       const match = texto.match(pattern)
       if (match) {
         let codigo = match[1]
-        // Se tiver grupo separado, juntar
         if (match[2]) {
           codigo = `${match[1]}-${match[2]}`
         }
@@ -350,7 +351,7 @@ export default function UploadNotaFiscal() {
       }
     }
     
-    // CNPJ do Intermediário/Tomador (melhorado)
+    // CNPJ do Intermediário/Tomador
     const cnpjInterPatterns = [
       /INTERMEDI[ÁA]RIO[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i,
       /TOMADOR[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i,
@@ -657,8 +658,9 @@ export default function UploadNotaFiscal() {
     
     try {
       let arquivoUrl = null
+      let anexoId = null
       
-      // Upload do arquivo
+      // Upload do arquivo (apenas uma vez)
       if (formData.arquivo) {
         console.log('📤 Enviando arquivo para storage...')
         
@@ -685,16 +687,24 @@ export default function UploadNotaFiscal() {
         
         arquivoUrl = publicUrl
         
-        await supabase.from('anexos').insert({
-          tenant_id: conciliacao.tenant_id,
-          conciliacao_id: id,
-          categoria: 'nota_fiscal',
-          nome: formData.arquivo.name,
-          descricao: `Nota Fiscal: ${formData.nota_fiscal}`,
-          url: publicUrl,
-          tipo: formData.arquivo.type,
-          tamanho: formData.arquivo.size
-        })
+        // Registrar anexo (apenas uma vez)
+        const { data: anexoData, error: anexoError } = await supabase
+          .from('anexos')
+          .insert({
+            tenant_id: conciliacao.tenant_id,
+            conciliacao_id: id,
+            categoria: 'nota_fiscal',
+            nome: formData.arquivo.name,
+            descricao: `Nota Fiscal: ${formData.nota_fiscal}`,
+            url: publicUrl,
+            tipo: formData.arquivo.type,
+            tamanho: formData.arquivo.size
+          })
+          .select()
+          .single()
+        
+        if (anexoError) throw anexoError
+        anexoId = anexoData.id
       }
       
       const notaFiscalData = {
@@ -725,25 +735,14 @@ export default function UploadNotaFiscal() {
         vencimento: formData.vencimento || null,
         discriminacao: formData.discriminacao || null,
         url_arquivo: arquivoUrl,
+        anexo_id: anexoId,
         data_upload: new Date().toISOString()
       }
       
-      // ATUALIZAR A CONCILIAÇÃO ATUAL
-      const metadataAtual = conciliacao.metadata || {}
-      metadataAtual.nota_fiscal = notaFiscalData
+      let conciliacoesAtualizadas = 0
+      const todasConciliacoesIds = [id, ...formData.conciliacoes_ids]
       
-      const { error: errorAtual } = await supabase
-        .from('conciliacoes')
-        .update({ 
-          metadata: metadataAtual,
-          updated_at: new Date()
-        })
-        .eq('id', id)
-      
-      if (errorAtual) throw errorAtual
-      
-      // ATUALIZAR TODAS AS CONCILIAÇÕES SELECIONADAS      let conciliacoesAtualizadas = 0
-      for (const concId of formData.conciliacoes_ids) {
+      for (const concId of todasConciliacoesIds) {
         // Buscar metadata atual da conciliação
         const { data: concData, error: fetchError } = await supabase
           .from('conciliacoes')
@@ -756,7 +755,7 @@ export default function UploadNotaFiscal() {
           continue
         }
         
-        const metadata = concData.metadata || {}
+        const metadata = concData?.metadata || {}
         metadata.nota_fiscal = notaFiscalData
         
         const { error: updateError } = await supabase
@@ -771,10 +770,18 @@ export default function UploadNotaFiscal() {
           console.error(`Erro ao atualizar conciliação ${concId}:`, updateError)
         } else {
           conciliacoesAtualizadas++
+          
+          // Se tiver anexo, associar à conciliação
+          if (anexoId) {
+            await supabase
+              .from('anexos')
+              .update({ conciliacao_id: concId })
+              .eq('id', anexoId)
+          }
         }
       }
       
-      alert(`Nota fiscal ${formData.nota_fiscal} salva com sucesso!\n${conciliacoesAtualizadas} conciliação(ões) associada(s) atualizada(s).`)
+      alert(`Nota fiscal ${formData.nota_fiscal} salva com sucesso!\n${conciliacoesAtualizadas} conciliação(ões) atualizada(s).`)
       navigate('/conciliacao')
       
     } catch (error) {
@@ -805,6 +812,7 @@ export default function UploadNotaFiscal() {
             Adicionar Nota Fiscal
           </h1>
           <p className="text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
+          <p className="text-xs text-gray-500">Convênio: {conciliacao?.convenios?.nome}</p>
         </div>
       </div>
 
@@ -889,17 +897,18 @@ export default function UploadNotaFiscal() {
           </div>
         </div>
 
-        {/* Seleção de Conciliações */}
+        {/* Seleção de Conciliações do Mesmo Convênio */}
         <div className="bg-white rounded-lg border p-4 mb-4">
           <h3 className="font-medium text-sm mb-3 flex items-center gap-2">
             <Layers className="w-4 h-4 text-purple-600" />
-            Conciliações que Compõem a Nota Fiscal
+            Conciliações do Mesmo Convênio que Compõem a Nota Fiscal
           </h3>
           
           <div className="bg-gray-50 rounded-lg p-4">
             {conciliacoesSelecionadas.length === 0 ? (
               <div className="text-center py-4">
                 <p className="text-sm text-gray-500 mb-2">Nenhuma conciliação selecionada</p>
+                <p className="text-xs text-gray-400 mb-2">Mostrando apenas conciliações do convênio: <strong>{conciliacao?.convenios?.nome}</strong></p>
                 <button
                   type="button"
                   onClick={abrirSelecaoConciliacoes}
@@ -956,7 +965,7 @@ export default function UploadNotaFiscal() {
             )}
           </div>
           <p className="text-xs text-gray-400 mt-2">
-            Selecione as conciliações que serão faturadas nesta nota fiscal. A nota fiscal será vinculada a TODAS as conciliações selecionadas.
+            A nota fiscal será vinculada a TODAS as conciliações selecionadas (incluindo a atual).
           </p>
         </div>
 
@@ -1114,9 +1123,9 @@ export default function UploadNotaFiscal() {
               <div>
                 <h3 className="font-bold text-xl text-white flex items-center gap-2">
                   <CheckSquare className="w-5 h-5" />
-                  Selecionar Conciliações
+                  Selecionar Conciliações do Mesmo Convênio
                 </h3>
-                <p className="text-white/80 text-sm mt-1">Escolha as conciliações que compõem esta nota fiscal</p>
+                <p className="text-white/80 text-sm mt-1">Convênio: {conciliacao?.convenios?.nome}</p>
               </div>
               <button onClick={() => setModoSelecaoConciliacoes(false)} className="p-1.5 hover:bg-white/20 rounded-xl transition">
                 <X className="w-5 h-5 text-white" />
@@ -1131,7 +1140,7 @@ export default function UploadNotaFiscal() {
               ) : conciliacoesDisponiveis.length === 0 ? (
                 <div className="text-center py-8">
                   <p className="text-gray-500">Nenhuma conciliação disponível</p>
-                  <p className="text-xs text-gray-400 mt-1">Todas as conciliações já possuem nota fiscal associada</p>
+                  <p className="text-xs text-gray-400 mt-1">Todas as conciliações deste convênio já possuem nota fiscal associada</p>
                 </div>
               ) : (
                 <div className="space-y-2">
