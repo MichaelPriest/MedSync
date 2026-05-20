@@ -15,6 +15,61 @@ import {
 } from 'lucide-react'
 
 // =============================================
+// COMPONENTE: LogoImage - Para exibir logos corretamente
+// =============================================
+const LogoImage = ({ src, alt, size = 'md', fallbackIcon: FallbackIcon, onClick }) => {
+  const [error, setError] = useState(false)
+  const [loading, setLoading] = useState(true)
+  
+  const sizes = {
+    xs: 'w-6 h-6 rounded-lg',
+    sm: 'w-8 h-8 rounded-lg',
+    md: 'w-12 h-12 rounded-xl',
+    lg: 'w-14 h-14 rounded-xl',
+    xl: 'w-20 h-20 rounded-2xl'
+  }
+  
+  const iconSizes = {
+    xs: 'text-sm',
+    sm: 'text-base',
+    md: 'text-xl',
+    lg: 'text-2xl',
+    xl: 'text-3xl'
+  }
+  
+  const containerClass = `${sizes[size]} flex-shrink-0 overflow-hidden bg-gradient-to-br from-gray-100 to-gray-200`
+  
+  if (error || !src) {
+    return (
+      <div 
+        className={`${containerClass} flex items-center justify-center shadow-inner cursor-pointer hover:opacity-80 transition`}
+        onClick={onClick}
+      >
+        {FallbackIcon && <FallbackIcon className={`${iconSizes[size]} text-gray-400`} />}
+      </div>
+    )
+  }
+  
+  return (
+    <div className={`${containerClass} relative cursor-pointer hover:opacity-90 transition`} onClick={onClick}>
+      {loading && (
+        <div className="absolute inset-0 flex items-center justify-center bg-gray-100">
+          <Loader className="w-4 h-4 text-gray-400 animate-spin" />
+        </div>
+      )}
+      <img 
+        src={src} 
+        alt={alt}
+        className={`w-full h-full object-cover object-center transition-opacity duration-200 ${loading ? 'opacity-0' : 'opacity-100'}`}
+        onError={() => setError(true)}
+        onLoad={() => setLoading(false)}
+        loading="lazy"
+      />
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE: StatusBadge Moderno
 // =============================================
 const StatusBadge = ({ status }) => {
@@ -121,7 +176,7 @@ const FilterDropdown = ({ options, value, onChange, label }) => {
 }
 
 // =============================================
-// COMPONENTE: ModalAssociarUnidades Moderno
+// COMPONENTE: ModalAssociarUnidades
 // =============================================
 const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
   const { tenantAtual } = useTenant()
@@ -333,13 +388,14 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
 }
 
 // =============================================
-// COMPONENTE: ModalConvenio Moderno
+// COMPONENTE: ModalConvenio com upload de logo melhorado
 // =============================================
 const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
   const { tenantAtual } = useTenant()
   const [loading, setLoading] = useState(false)
   const [uploadingLogo, setUploadingLogo] = useState(false)
   const [logoPreview, setLogoPreview] = useState(null)
+  const [logoError, setLogoError] = useState(false)
   const fileInputRef = useRef(null)
   
   const [formData, setFormData] = useState({
@@ -378,12 +434,14 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
         logo_url: convenio.logo_url || ''
       })
       setLogoPreview(convenio.logo_url || null)
+      setLogoError(false)
     } else {
       setFormData({
         nome: '', cnpj: '', codigo_ans: '', registro_ans: '',
         tipo: 'operadora', telefone: '', email: '', site: '', status: 'ativo', logo_url: ''
       })
       setLogoPreview(null)
+      setLogoError(false)
     }
   }, [convenio])
 
@@ -391,17 +449,25 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
     const file = e.target.files[0]
     if (!file) return
     
-    if (!file.type.startsWith('image/')) {
-      notify.error('Selecione uma imagem válida')
+    // Validar tipo de arquivo
+    const validTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/svg+xml', 'image/webp']
+    if (!validTypes.includes(file.type)) {
+      notify.error('Formato não suportado. Use JPG, PNG, SVG ou WEBP')
       return
     }
     
+    // Validar tamanho (2MB)
     if (file.size > 2 * 1024 * 1024) {
       notify.error('A imagem deve ter no máximo 2MB')
       return
     }
     
     setUploadingLogo(true)
+    setLogoError(false)
+    
+    // Criar preview local primeiro para feedback imediato
+    const localPreview = URL.createObjectURL(file)
+    setLogoPreview(localPreview)
     
     try {
       const fileExt = file.name.split('.').pop()
@@ -409,7 +475,10 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
       
       const { error: uploadError } = await supabase.storage
         .from('logos')
-        .upload(fileName, file, { upsert: true })
+        .upload(fileName, file, { 
+          upsert: true,
+          cacheControl: '3600'
+        })
       
       if (uploadError) throw uploadError
       
@@ -419,11 +488,14 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
       
       setFormData(prev => ({ ...prev, logo_url: publicUrl }))
       setLogoPreview(publicUrl)
+      URL.revokeObjectURL(localPreview)
       notify.success('Logo enviado com sucesso!')
       
     } catch (error) {
       console.error('Erro ao fazer upload:', error)
       notify.error('Erro ao enviar logo')
+      setLogoPreview(formData.logo_url || null)
+      if (formData.logo_url) setLogoError(false)
     } finally {
       setUploadingLogo(false)
     }
@@ -432,6 +504,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
   const handleRemoverLogo = () => {
     setFormData(prev => ({ ...prev, logo_url: '' }))
     setLogoPreview(null)
+    setLogoError(false)
     if (fileInputRef.current) fileInputRef.current.value = ''
     notify.info('Logo removido')
   }
@@ -485,6 +558,11 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
 
   if (!isOpen) return null
 
+  const getTipoIcon = () => {
+    const tipo = tipos.find(t => t.value === formData.tipo)
+    return tipo?.icon || '🏥'
+  }
+
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
       <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden mx-4 animate-scaleIn">
@@ -502,44 +580,65 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
         
         <form onSubmit={handleSubmit} className="p-5 overflow-y-auto max-h-[calc(90vh-120px)]">
           <div className="space-y-5">
-            {/* Logo Upload */}
+            {/* Logo Upload - Versão melhorada */}
             <div className="bg-gradient-to-r from-gray-50 to-white rounded-xl p-4 border border-gray-100">
               <div className="flex items-start gap-5">
                 <div className="relative group">
-                  {logoPreview ? (
-                    <img 
-                      src={logoPreview} 
-                      alt="Logo" 
-                      className="w-20 h-20 rounded-xl object-cover border-2 border-purple-200 shadow-sm"
-                    />
-                  ) : (
-                    <div className="w-20 h-20 bg-gray-100 rounded-xl flex items-center justify-center border-2 border-dashed border-gray-300">
-                      <CreditCard className="w-8 h-8 text-gray-400" />
-                    </div>
-                  )}
-                  {uploadingLogo && (
-                    <div className="absolute inset-0 bg-white/80 rounded-xl flex items-center justify-center">
+                  {uploadingLogo ? (
+                    <div className="w-20 h-20 bg-gray-100 rounded-2xl flex items-center justify-center border-2 border-dashed border-purple-300">
                       <Loader className="w-6 h-6 animate-spin text-purple-600" />
                     </div>
+                  ) : logoPreview && !logoError ? (
+                    <div className="relative">
+                      <img 
+                        src={logoPreview} 
+                        alt="Logo" 
+                        className="w-20 h-20 rounded-2xl object-cover object-center border-2 border-purple-200 shadow-sm bg-white"
+                        onError={() => setLogoError(true)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-20 h-20 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-2xl flex items-center justify-center border-2 border-dashed border-purple-300">
+                      <span className="text-3xl">{getTipoIcon()}</span>
+                    </div>
                   )}
-                  <div className="absolute -bottom-2 -right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition">
-                    <label htmlFor="logo-upload-convenio" className="p-1.5 bg-purple-500 text-white rounded-full cursor-pointer hover:bg-purple-600 shadow-md">
+                  
+                  {/* Botões de ação sobrepostos */}
+                  <div className="absolute -bottom-2 -right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-all duration-200">
+                    <label 
+                      htmlFor="logo-upload-convenio" 
+                      className="p-1.5 bg-purple-500 text-white rounded-full cursor-pointer hover:bg-purple-600 shadow-md transition"
+                      title="Upload logo"
+                    >
                       <Upload className="w-3 h-3" />
                     </label>
-                    {logoPreview && (
-                      <button type="button" onClick={handleRemoverLogo} className="p-1.5 bg-rose-500 text-white rounded-full hover:bg-rose-600 shadow-md">
+                    {(logoPreview || formData.logo_url) && !uploadingLogo && (
+                      <button 
+                        type="button" 
+                        onClick={handleRemoverLogo} 
+                        className="p-1.5 bg-rose-500 text-white rounded-full hover:bg-rose-600 shadow-md transition"
+                        title="Remover logo"
+                      >
                         <Trash2 className="w-3 h-3" />
                       </button>
                     )}
                   </div>
                 </div>
+                
                 <div className="flex-1">
-                  <p className="font-medium text-gray-900 mb-1">Logo do Convênio</p>
-                  <p className="text-xs text-gray-500 mb-2">Formatos: PNG, JPG, SVG • Tamanho máximo: 2MB</p>
+                  <p className="font-medium text-gray-900 mb-1 flex items-center gap-2">
+                    <ImageIcon className="w-4 h-4 text-purple-600" />
+                    Logo do Convênio
+                  </p>
+                  <p className="text-xs text-gray-500 mb-2">
+                    Formatos: PNG, JPG, SVG, WEBP • Tamanho máximo: 2MB
+                    <br />
+                    Dimensões recomendadas: 200x200px
+                  </p>
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/jpg,image/svg+xml,image/webp"
                     onChange={handleLogoUpload}
                     className="hidden"
                     id="logo-upload-convenio"
@@ -717,7 +816,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
 }
 
 // =============================================
-// COMPONENTE PRINCIPAL MODERNIZADO
+// COMPONENTE PRINCIPAL
 // =============================================
 export default function Convenios() {
   const { tenantAtual, unidadeAtual } = useTenant()
@@ -1004,7 +1103,7 @@ export default function Convenios() {
           </div>
         </div>
 
-        {/* Visualização em Grid (Cards) */}
+        {/* Visualização em Grid (Cards) com LogoImage otimizado */}
         {viewMode === 'grid' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {filteredConvenios.length === 0 ? (
@@ -1028,20 +1127,15 @@ export default function Convenios() {
                 <div key={convenio.id} className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-lg transition-all duration-200 group">
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-center gap-3">
-                      {convenio.logo_url ? (
-                        <img 
-                          src={convenio.logo_url} 
-                          alt={convenio.nome} 
-                          className="w-14 h-14 rounded-xl object-cover border-2 border-purple-100 shadow-sm"
-                        />
-                      ) : (
-                        <div className="p-3 rounded-xl bg-gradient-to-br from-purple-100 to-indigo-100">
-                          <span className="text-2xl">{getTipoIcon(convenio.tipo)}</span>
-                        </div>
-                      )}
+                      <LogoImage 
+                        src={convenio.logo_url} 
+                        alt={convenio.nome}
+                        size="lg"
+                        fallbackIcon={() => <span className="text-2xl">{getTipoIcon(convenio.tipo)}</span>}
+                      />
                       <div>
                         <h3 className="font-semibold text-gray-900 line-clamp-1">{convenio.nome}</h3>
-                        <p className="text-xs text-gray-500 capitalize">{convenio.tipo}</p>
+                        <p className="text-xs text-gray-500 capitalize">{convenio.tipo?.replace(/_/g, ' ')}</p>
                       </div>
                     </div>
                     <StatusBadge status={convenio.status} />
@@ -1060,22 +1154,10 @@ export default function Convenios() {
                         ANS: {convenio.codigo_ans}
                       </p>
                     )}
-                    {convenio.registro_ans && (
-                      <p className="text-gray-600 flex items-center gap-1.5 text-xs">
-                        <CreditCard className="w-3.5 h-3.5 text-gray-400" />
-                        Registro: {convenio.registro_ans}
-                      </p>
-                    )}
                     {convenio.telefone && (
                       <p className="text-gray-600 flex items-center gap-1.5 text-xs">
                         <Phone className="w-3.5 h-3.5 text-gray-400" />
                         {convenio.telefone}
-                      </p>
-                    )}
-                    {convenio.email && (
-                      <p className="text-gray-600 flex items-center gap-1.5 text-xs">
-                        <Mail className="w-3.5 h-3.5 text-gray-400" />
-                        {convenio.email}
                       </p>
                     )}
                     
@@ -1131,7 +1213,6 @@ export default function Convenios() {
                     <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Nome</th>
                     <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">CNPJ</th>
                     <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Código ANS</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Registro ANS</th>
                     <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Telefone</th>
                     <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
                     <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Ações</th>
@@ -1140,33 +1221,27 @@ export default function Convenios() {
                 <tbody className="divide-y divide-gray-100">
                   {filteredConvenios.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="text-center py-12 text-gray-500">
+                      <td colSpan={7} className="text-center py-12 text-gray-500">
                         Nenhum convênio encontrado
-                      </td>
+                       </td>
                     </tr>
                   ) : (
                     filteredConvenios.map((convenio) => (
                       <tr key={convenio.id} className="hover:bg-gray-50 transition">
                         <td className="py-3 px-4">
-                          {convenio.logo_url ? (
-                            <img 
-                              src={convenio.logo_url} 
-                              alt={convenio.nome} 
-                              className="w-10 h-10 rounded-lg object-cover" 
-                            />
-                          ) : (
-                            <div className="w-10 h-10 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-lg flex items-center justify-center">
-                              <span className="text-xl">{getTipoIcon(convenio.tipo)}</span>
-                            </div>
-                          )}
+                          <LogoImage 
+                            src={convenio.logo_url} 
+                            alt={convenio.nome}
+                            size="sm"
+                            fallbackIcon={() => <span className="text-base">{getTipoIcon(convenio.tipo)}</span>}
+                          />
                         </td>
                         <td className="py-3 px-4">
                           <p className="font-medium text-gray-900">{convenio.nome}</p>
-                          <p className="text-xs text-gray-400 capitalize">{convenio.tipo}</p>
+                          <p className="text-xs text-gray-400 capitalize">{convenio.tipo?.replace(/_/g, ' ')}</p>
                         </td>
                         <td className="py-3 px-4 font-mono text-sm text-gray-600">{convenio.cnpj || '-'}</td>
                         <td className="py-3 px-4 text-sm text-gray-600">{convenio.codigo_ans || '-'}</td>
-                        <td className="py-3 px-4 text-sm text-gray-600">{convenio.registro_ans || '-'}</td>
                         <td className="py-3 px-4 text-sm text-gray-600">{convenio.telefone || '-'}</td>
                         <td className="py-3 px-4 text-center">
                           <StatusBadge status={convenio.status} />
@@ -1196,7 +1271,7 @@ export default function Convenios() {
                             </button>
                           </div>
                         </td>
-                      </tr>
+                       </tr>
                     ))
                   )}
                 </tbody>
@@ -1225,6 +1300,32 @@ export default function Convenios() {
         convenio={convenioSelecionado}
         onSave={carregarConvenios}
       />
+
+      <style>{`
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        
+        @keyframes scaleIn {
+          from { 
+            opacity: 0;
+            transform: scale(0.95);
+          }
+          to { 
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+        
+        .animate-fadeIn {
+          animation: fadeIn 0.2s ease-out;
+        }
+        
+        .animate-scaleIn {
+          animation: scaleIn 0.2s ease-out;
+        }
+      `}</style>
     </div>
   )
 }
