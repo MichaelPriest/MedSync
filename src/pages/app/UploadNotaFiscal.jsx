@@ -72,9 +72,11 @@ export default function UploadNotaFiscal() {
   })
 
   useEffect(() => {
-    carregarConciliacao()
-    carregarConciliacoesDisponiveis()
-  }, [id])
+    // Carregar conciliações disponíveis apenas quando conciliacao estiver carregado
+    if (conciliacao?.tenant_id) {
+      carregarConciliacoesDisponiveis()
+    }
+  }, [conciliacao])
 
   const carregarConciliacao = async () => {
     try {
@@ -125,8 +127,17 @@ export default function UploadNotaFiscal() {
 
   // Carregar conciliações disponíveis para compor a nota fiscal
   const carregarConciliacoesDisponiveis = async () => {
+    // Aguardar o conciliacao estar carregado
+    if (!conciliacao?.tenant_id) {
+      console.log('Aguardando conciliacao carregar...')
+      return
+    }
+    
     setLoadingConciliacoes(true)
     try {
+      console.log('Buscando conciliações para tenant:', conciliacao.tenant_id)
+      
+      // Buscar todas as conciliações do tenant
       const { data, error } = await supabase
         .from('conciliacoes')
         .select(`
@@ -135,24 +146,47 @@ export default function UploadNotaFiscal() {
           valor_cobrado,
           data_competencia,
           status,
+          metadata,
           unidades (id, nome),
           convenios (id, nome)
         `)
-        .eq('tenant_id', conciliacao?.tenant_id)
+        .eq('tenant_id', conciliacao.tenant_id)
         .in('status', ['processada', 'conciliada', 'pendente'])
         .order('data_competencia', { ascending: false })
       
       if (error) throw error
       
-      // Filtrar conciliações que já não têm nota fiscal associada
+      console.log(`Total de conciliações encontradas: ${data?.length || 0}`)
+      
+      // Filtrar conciliações que NÃO têm nota fiscal associada
       const semNota = (data || []).filter(conc => {
+        // Verificar se tem nota fiscal no metadata
         const notaFiscal = conc.metadata?.nota_fiscal
+        
+        // Se não tem objeto nota_fiscal, está sem nota
         if (!notaFiscal) return true
-        const temNota = notaFiscal.numero && notaFiscal.numero.toString().trim() !== ''
+        
+        // Se tem objeto nota_fiscal, verificar se tem número válido
+        const temNumero = notaFiscal.numero && 
+                         notaFiscal.numero.toString().trim() !== '' &&
+                         notaFiscal.numero !== '0'
+        
+        const temUrl = notaFiscal.url_arquivo && 
+                      notaFiscal.url_arquivo.toString().trim() !== ''
+        
+        // Se não tem número e não tem URL, está sem nota
+        const temNota = temNumero || temUrl
+        
+        if (temNota) {
+          console.log(`Conciliação ${conc.numero_lote} já tem nota: ${notaFiscal.numero}`)
+        }
+        
         return !temNota
       })
       
+      console.log(`Conciliações sem nota fiscal: ${semNota.length}`)
       setConciliacoesDisponiveis(semNota)
+      
     } catch (error) {
       console.error('Erro ao carregar conciliações:', error)
     } finally {
