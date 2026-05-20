@@ -6,11 +6,12 @@ import {
   Loader, FileUp, AlertCircle, Building2, CreditCard,
   Eye, FileText, Hash, Calendar, Clock,
   Database, Save, List, Receipt, DollarSign,
-  BarChart3, Activity, Check, RefreshCw, Info
+  BarChart3, Activity, Check, RefreshCw, Info,
+  Sparkles, Shield, Zap, Layers
 } from 'lucide-react'
 
 // =============================================
-// FUNÇÃO PARA EXTRAIR TEXTO DE ELEMENTOS XML (COM NAMESPACE)
+// FUNÇÃO PARA EXTRAIR TEXTO DE ELEMENTOS XML
 // =============================================
 const getElementText = (element, selector) => {
   if (!element) return ''
@@ -100,15 +101,13 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     }
   }
   
-  console.log(`📄 Total de guias encontradas: ${relacaoGuiasElements.length}`)
-  
   for (const guiaElement of relacaoGuiasElements) {
-    let numeroGuiaPrestador = getElementText(guiaElement, 'numeroGuiaPrestador')
-    let numeroGuiaOperadora = getElementText(guiaElement, 'numeroGuiaOperadora')
-    let senha = getElementText(guiaElement, 'senha')
-    let nomeBeneficiario = getElementText(guiaElement, 'nomeBeneficiario')
-    let numeroCarteira = getElementText(guiaElement, 'numeroCarteira')
-    let situacaoGuia = getElementText(guiaElement, 'situacaoGuia')
+    let numeroGuiaPrestador = getElementText(guiaElement, 'numeroGuiaPrestador') || ''
+    let numeroGuiaOperadora = getElementText(guiaElement, 'numeroGuiaOperadora') || ''
+    let senha = getElementText(guiaElement, 'senha') || ''
+    let nomeBeneficiario = getElementText(guiaElement, 'nomeBeneficiario') || ''
+    let numeroCarteira = getElementText(guiaElement, 'numeroCarteira') || ''
+    let situacaoGuia = getElementText(guiaElement, 'situacaoGuia') || ''
     let valorInformadoGuia = parseFloat(getElementText(guiaElement, 'valorInformadoGuia') || '0')
     let valorProcessadoGuia = parseFloat(getElementText(guiaElement, 'valorProcessadoGuia') || '0')
     let valorLiberadoGuia = parseFloat(getElementText(guiaElement, 'valorLiberadoGuia') || '0')
@@ -153,7 +152,7 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       numero_guia_prestador: numeroGuiaPrestador,
       numero_guia_operadora: numeroGuiaOperadora,
       senha: senha,
-      nome_beneficiario: nomeBeneficiario || '',
+      nome_beneficiario: nomeBeneficiario,
       numero_carteira: numeroCarteira,
       situacao_guia: situacaoGuia,
       valor_informado_guia: valorInformadoGuia,
@@ -282,7 +281,7 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
 }
 
 // =============================================
-// FUNÇÃO PARA PARSEAR XML (PREVIEW ORIGINAL)
+// FUNÇÃO PARA PARSEAR XML (PREVIEW)
 // =============================================
 const parseXML = (xmlText) => {
   const parser = new DOMParser()
@@ -309,7 +308,9 @@ const parseXML = (xmlText) => {
     dataEnvio: '',
     valorTotal: 0,
     guias: [],
-    registroANS: ''
+    registroANS: '',
+    nomeOperadora: '',
+    numeroDemonstrativo: ''
   }
   
   if (tipoTransacao === 'DEMONSTRATIVO_ANALISE_CONTA') {
@@ -478,8 +479,6 @@ export default function UploadXML() {
         }
       }
       
-      console.log('📄 Processando tipo:', tipoTransacao)
-      
       let resultado
       
       if (tipoTransacao === 'DEMONSTRATIVO_ANALISE_CONTA') {
@@ -612,71 +611,114 @@ export default function UploadXML() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-gray-50">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+      <div className="flex items-center justify-center h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-sky-600"></div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b px-4 py-3 flex items-center gap-3">
-        <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
-          <ArrowLeft className="w-5 h-5 text-gray-600" />
-        </Link>
-        <div>
-          <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-            <FileUp className="w-5 h-5 text-blue-600" />
-            Upload de XML TISS
-          </h1>
-          <p className="text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+      {/* Header Moderno igual ao da conciliação */}
+      <div className="bg-white border-b border-gray-100 px-6 py-4 sticky top-0 z-10 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg transition">
+              <ArrowLeft className="w-5 h-5 text-gray-600" />
+            </Link>
+            <div>
+              <h1 className="text-2xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
+                <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-md">
+                  <FileUp className="w-5 h-5 text-white" />
+                </div>
+                Upload de XML TISS
+              </h1>
+              <p className="text-sm text-gray-500 mt-1">
+                Conciliação: {conciliacao?.numero_lote} • {conciliacao?.unidades?.nome}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <button 
+              onClick={carregarConciliacao}
+              className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm"
+              title="Recarregar"
+            >
+              <RefreshCw className="w-4 h-4 text-gray-600" />
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="p-4">
-        <div className="max-w-3xl mx-auto">
-          {/* Informações da Conciliação */}
-          <div className="bg-white rounded-lg border p-4 mb-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-gray-400" />
+      <div className="p-6">
+        <div className="max-w-4xl mx-auto">
+          {/* Cards de Informações - Estilo igual ao dashboard */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div className="bg-white rounded-xl border border-gray-100 p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-sky-100 rounded-xl">
+                  <Building2 className="w-5 h-5 text-sky-600" />
+                </div>
                 <div>
                   <p className="text-xs text-gray-500">Unidade</p>
-                  <p className="font-medium">{conciliacao?.unidades?.nome}</p>
+                  <p className="font-semibold text-gray-900">{conciliacao?.unidades?.nome || 'N/A'}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-gray-400" />
+            </div>
+            <div className="bg-white rounded-xl border border-gray-100 p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-purple-100 rounded-xl">
+                  <CreditCard className="w-5 h-5 text-purple-600" />
+                </div>
                 <div>
                   <p className="text-xs text-gray-500">Convênio</p>
-                  <p className="font-medium">{conciliacao?.convenios?.nome}</p>
+                  <p className="font-semibold text-gray-900">{conciliacao?.convenios?.nome || 'N/A'}</p>
+                </div>
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border border-gray-100 p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-emerald-100 rounded-xl">
+                  <Hash className="w-5 h-5 text-emerald-600" />
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Pré-Nota</p>
+                  <p className="font-semibold text-gray-900">{conciliacao?.numero_lote || 'N/A'}</p>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Área de Upload */}
-          <div className="bg-white rounded-lg border p-4">
-            <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Área de Upload com Design Moderno */}
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white">
+              <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                <Upload className="w-5 h-5 text-sky-600" />
+                Envio de Arquivo XML
+              </h2>
+              <p className="text-sm text-gray-500 mt-1">Selecione um arquivo XML no padrão TISS para processamento</p>
+            </div>
+            
+            <form onSubmit={handleSubmit} className="p-6 space-y-6">
               <div>
-                <label className="block text-sm font-medium mb-2">Arquivo XML *</label>
                 <div 
-                  className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center transition-all hover:border-blue-400"
+                  className={`border-2 border-dashed rounded-xl p-10 text-center transition-all ${
+                    arquivo ? 'border-emerald-300 bg-emerald-50/30' : 'border-gray-200 hover:border-sky-300 bg-gray-50/30 hover:bg-gray-50'
+                  }`}
                   onDrop={handleDrop}
                   onDragOver={handleDragOver}
                 >
                   {uploaded ? (
-                    <div className="text-green-600">
-                      <CheckCircle className="w-12 h-12 mx-auto mb-2" />
-                      <p className="font-medium">Arquivo processado com sucesso!</p>
+                    <div className="text-emerald-600">
+                      <CheckCircle className="w-16 h-16 mx-auto mb-3 text-emerald-500" />
+                      <p className="font-semibold text-lg">Arquivo processado com sucesso!</p>
                       <p className="text-sm mt-1">{guiasSalvas.length} guias e {glosasSalvas.length} glosas salvas</p>
-                      <p className="text-sm mt-1">Redirecionando...</p>
+                      <p className="text-sm text-gray-500 mt-2">Redirecionando para lista de guias...</p>
                     </div>
                   ) : (
                     <>
-                      <FileCode className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-                      <p className="text-gray-600 mb-2">
+                      <FileCode className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+                      <p className="text-gray-600 mb-2 font-medium">
                         {arquivo ? arquivo.name : 'Clique para selecionar ou arraste um arquivo XML'}
                       </p>
                       <p className="text-xs text-gray-400 mb-4">
@@ -692,8 +734,9 @@ export default function UploadXML() {
                       />
                       <label 
                         htmlFor="xml-upload" 
-                        className="inline-block px-4 py-2 bg-blue-600 text-white rounded-lg cursor-pointer hover:bg-blue-700 transition"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl cursor-pointer hover:from-sky-600 hover:to-indigo-600 transition shadow-md font-medium"
                       >
+                        <FileCode className="w-4 h-4" />
                         Selecionar Arquivo
                       </label>
                       {arquivo && (
@@ -701,7 +744,7 @@ export default function UploadXML() {
                           <button
                             type="button"
                             onClick={() => { setArquivo(null); setXmlPreview(null); setShowPreview(false); setProcessingError(null) }}
-                            className="ml-2 px-4 py-2 border rounded-lg hover:bg-gray-50 transition"
+                            className="ml-3 px-5 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition font-medium"
                           >
                             Remover
                           </button>
@@ -709,7 +752,7 @@ export default function UploadXML() {
                             <button
                               type="button"
                               onClick={() => setShowPreview(true)}
-                              className="ml-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
+                              className="ml-3 px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 transition shadow-md font-medium"
                             >
                               <Eye className="w-4 h-4 inline mr-1" /> Preview
                             </button>
@@ -722,14 +765,14 @@ export default function UploadXML() {
               </div>
 
               {uploadProgress > 0 && uploadProgress < 100 && (
-                <div>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span>Processando...</span>
-                    <span>{Math.round(uploadProgress)}%</span>
+                <div className="space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-600">Processando arquivo...</span>
+                    <span className="font-medium text-sky-600">{Math.round(uploadProgress)}%</span>
                   </div>
-                  <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div className="w-full bg-gray-100 rounded-full h-2">
                     <div 
-                      className="bg-blue-600 h-2 rounded-full transition-all"
+                      className="bg-gradient-to-r from-sky-500 to-indigo-500 h-2 rounded-full transition-all duration-300"
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
@@ -737,32 +780,56 @@ export default function UploadXML() {
               )}
 
               {processingError && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 mt-0.5 flex-shrink-0" />
                   <span>{processingError}</span>
                 </div>
               )}
 
-              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                <div className="flex items-start gap-3">
-                  <Database className="w-5 h-5 text-blue-600 mt-0.5" />
+              {/* Informação sobre processamento */}
+              <div className="p-5 bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl border border-sky-100">
+                <div className="flex items-start gap-4">
+                  <div className="p-2 bg-white rounded-xl shadow-sm">
+                    <Sparkles className="w-5 h-5 text-sky-600" />
+                  </div>
                   <div>
-                    <p className="font-medium text-blue-800">Processamento Automático</p>
-                    <p className="text-sm text-blue-700">
-                      O sistema irá processar guias e glosas automaticamente
+                    <p className="font-semibold text-gray-900">Processamento Automático</p>
+                    <p className="text-sm text-gray-600 mt-1">
+                      O sistema irá processar o XML e extrair automaticamente:
                     </p>
+                    <ul className="text-sm text-gray-600 mt-3 space-y-1.5">
+                      <li className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-emerald-500" />
+                        Todas as guias TISS
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-emerald-500" />
+                        Glosas individuais por procedimento
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-emerald-500" />
+                        Protocolos e números de lote
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-emerald-500" />
+                        Valores totais e estatísticas
+                      </li>
+                    </ul>
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t">
-                <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 transition">
+              <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
+                <Link 
+                  to="/conciliacao" 
+                  className="px-5 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-700 transition font-medium"
+                >
                   Cancelar
                 </Link>
                 <button
                   type="submit"
                   disabled={saving || !arquivo || uploaded}
-                  className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 transition"
+                  className="px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition shadow-md font-medium"
                 >
                   {saving ? (
                     <>
@@ -782,43 +849,66 @@ export default function UploadXML() {
 
           {/* Estatísticas após processamento */}
           {guiasSalvas.length > 0 && (
-            <div className="bg-white rounded-lg border p-4 mt-4">
-              <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-green-600" />
-                Resumo do Processamento
-              </h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-                <div className="bg-blue-50 p-3 rounded-lg text-center">
-                  <FileText className="w-5 h-5 text-blue-600 mx-auto mb-1" />
-                  <p className="text-2xl font-bold text-blue-700">{processStats.totalGuias}</p>
-                  <p className="text-xs text-gray-600">Guias</p>
+            <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white">
+                <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+                  <BarChart3 className="w-5 h-5 text-emerald-600" />
+                  Resumo do Processamento
+                </h3>
+              </div>
+              <div className="p-6">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-sky-50 rounded-xl p-4 text-center border border-sky-100">
+                    <FileText className="w-6 h-6 text-sky-600 mx-auto mb-2" />
+                    <p className="text-2xl font-bold text-sky-700">{processStats.totalGuias}</p>
+                    <p className="text-xs text-gray-600">Guias Processadas</p>
+                  </div>
+                  <div className="bg-amber-50 rounded-xl p-4 text-center border border-amber-100">
+                    <AlertCircle className="w-6 h-6 text-amber-600 mx-auto mb-2" />
+                    <p className="text-2xl font-bold text-amber-700">{processStats.totalGlosas}</p>
+                    <p className="text-xs text-gray-600">Glosas Identificadas</p>
+                  </div>
+                  <div className="bg-emerald-50 rounded-xl p-4 text-center border border-emerald-100">
+                    <DollarSign className="w-6 h-6 text-emerald-600 mx-auto mb-2" />
+                    <p className="text-xl font-bold text-emerald-700">R$ {processStats.valorTotalInformado.toFixed(2)}</p>
+                    <p className="text-xs text-gray-600">Valor Informado</p>
+                  </div>
+                  <div className="bg-rose-50 rounded-xl p-4 text-center border border-rose-100">
+                    <AlertCircle className="w-6 h-6 text-rose-600 mx-auto mb-2" />
+                    <p className="text-xl font-bold text-rose-700">R$ {processStats.valorTotalGlosa.toFixed(2)}</p>
+                    <p className="text-xs text-gray-600">Valor Glosa</p>
+                  </div>
                 </div>
-                <div className="bg-yellow-50 p-3 rounded-lg text-center">
-                  <AlertCircle className="w-5 h-5 text-yellow-600 mx-auto mb-1" />
-                  <p className="text-2xl font-bold text-yellow-700">{processStats.totalGlosas}</p>
-                  <p className="text-xs text-gray-600">Glosas</p>
-                </div>
-                <div className="bg-green-50 p-3 rounded-lg text-center">
-                  <DollarSign className="w-5 h-5 text-green-600 mx-auto mb-1" />
-                  <p className="text-xl font-bold text-green-700">R$ {processStats.valorTotalInformado.toFixed(2)}</p>
-                  <p className="text-xs text-gray-600">Valor Informado</p>
-                </div>
-                <div className="bg-red-50 p-3 rounded-lg text-center">
-                  <AlertCircle className="w-5 h-5 text-red-600 mx-auto mb-1" />
-                  <p className="text-xl font-bold text-red-700">R$ {processStats.valorTotalGlosa.toFixed(2)}</p>
-                  <p className="text-xs text-gray-600">Valor Glosa</p>
-                </div>
+                
+                {(processStats.protocolo || processStats.lote) && (
+                  <div className="mt-4 pt-4 border-t border-gray-100 flex justify-center gap-6 text-sm">
+                    {processStats.protocolo && (
+                      <div className="flex items-center gap-2">
+                        <Hash className="w-4 h-4 text-gray-400" />
+                        <span className="text-gray-600">Protocolo:</span>
+                        <span className="font-mono font-medium text-gray-900">{processStats.protocolo}</span>
+                      </div>
+                    )}
+                    {processStats.lote && (
+                      <div className="flex items-center gap-2">
+                        <Layers className="w-4 h-4 text-gray-400" />
+                        <span className="text-gray-600">Lote:</span>
+                        <span className="font-mono font-medium text-gray-900">{processStats.lote}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* Modal de Preview do XML (ORIGINAL - MAIS COMPLETO) */}
+      {/* Modal de Preview do XML (Design Moderno) */}
       {showPreview && xmlPreview && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[85vh] overflow-hidden mx-4 animate-scaleIn">
-            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-blue-600 to-indigo-600">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[85vh] overflow-hidden mx-4 animate-scaleIn">
+            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-sky-500 to-indigo-500">
               <div>
                 <h3 className="font-bold text-xl text-white flex items-center gap-2">
                   <FileCode className="w-5 h-5" />
@@ -832,60 +922,54 @@ export default function UploadXML() {
             </div>
             
             <div className="overflow-y-auto max-h-[calc(85vh-100px)]">
-              {/* Cabeçalho do Demonstrativo */}
-              <div className="p-5 bg-gradient-to-r from-blue-50 to-indigo-50 border-b">
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              {/* Informações do Documento */}
+              <div className="p-5 bg-gradient-to-r from-gray-50 to-white border-b">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   {xmlPreview.numeroLote && (
-                    <div className="bg-white p-3 rounded-xl shadow-sm">
+                    <div className="bg-white p-3 rounded-xl border border-gray-100 shadow-sm">
                       <p className="text-xs text-gray-500">Número do Lote</p>
-                      <p className="font-medium text-gray-900">{xmlPreview.numeroLote}</p>
+                      <p className="font-mono font-medium text-gray-900 text-sm">{xmlPreview.numeroLote}</p>
                     </div>
                   )}
                   {xmlPreview.numeroProtocolo && (
-                    <div className="bg-white p-3 rounded-xl shadow-sm">
-                      <p className="text-xs text-gray-500">Número do Protocolo</p>
-                      <p className="font-medium text-green-600">{xmlPreview.numeroProtocolo}</p>
+                    <div className="bg-white p-3 rounded-xl border border-gray-100 shadow-sm">
+                      <p className="text-xs text-gray-500">Protocolo</p>
+                      <p className="font-mono font-medium text-emerald-600 text-sm">{xmlPreview.numeroProtocolo}</p>
                     </div>
                   )}
                   {xmlPreview.dataEnvio && (
-                    <div className="bg-white p-3 rounded-xl shadow-sm">
+                    <div className="bg-white p-3 rounded-xl border border-gray-100 shadow-sm">
                       <p className="text-xs text-gray-500">Data de Emissão</p>
-                      <p className="font-medium text-gray-900">{xmlPreview.dataEnvio}</p>
-                    </div>
-                  )}
-                  {xmlPreview.registroANS && (
-                    <div className="bg-white p-3 rounded-xl shadow-sm">
-                      <p className="text-xs text-gray-500">Registro ANS</p>
-                      <p className="font-medium text-gray-900">{xmlPreview.registroANS}</p>
-                    </div>
-                  )}
-                  {xmlPreview.nomeOperadora && (
-                    <div className="bg-white p-3 rounded-xl shadow-sm col-span-2">
-                      <p className="text-xs text-gray-500">Operadora</p>
-                      <p className="font-medium text-gray-900">{xmlPreview.nomeOperadora}</p>
+                      <p className="font-medium text-gray-900 text-sm">{xmlPreview.dataEnvio}</p>
                     </div>
                   )}
                   {xmlPreview.numeroDemonstrativo && (
-                    <div className="bg-white p-3 rounded-xl shadow-sm">
+                    <div className="bg-white p-3 rounded-xl border border-gray-100 shadow-sm">
                       <p className="text-xs text-gray-500">Nº Demonstrativo</p>
-                      <p className="font-medium text-purple-600">{xmlPreview.numeroDemonstrativo}</p>
+                      <p className="font-medium text-purple-600 text-sm">{xmlPreview.numeroDemonstrativo}</p>
                     </div>
                   )}
                 </div>
+                
+                {xmlPreview.nomeOperadora && (
+                  <div className="mt-4 p-3 bg-sky-50 rounded-xl border border-sky-100">
+                    <p className="text-xs text-gray-500">Operadora</p>
+                    <p className="font-medium text-gray-900">{xmlPreview.nomeOperadora}</p>
+                    {xmlPreview.registroANS && (
+                      <p className="text-xs text-gray-500 mt-1">Registro ANS: {xmlPreview.registroANS}</p>
+                    )}
+                  </div>
+                )}
               </div>
               
               {/* Resumo de Valores */}
               {xmlPreview.valorTotal > 0 && (
                 <div className="p-5 border-b">
-                  <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                    <DollarSign className="w-4 h-4 text-emerald-600" />
-                    Resumo de Valores
-                  </h4>
-                  <div className="bg-gradient-to-r from-emerald-50 to-teal-50 rounded-xl p-4">
-                    <p className="text-2xl font-bold text-emerald-700 text-center">
-                      R$ {xmlPreview.valorTotal.toFixed(2)}
+                  <div className="bg-gradient-to-r from-emerald-50 to-teal-50 rounded-xl p-5 text-center">
+                    <p className="text-sm text-gray-600 mb-1">Valor Total Informado</p>
+                    <p className="text-3xl font-bold text-emerald-700">
+                      R$ {xmlPreview.valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </p>
-                    <p className="text-center text-sm text-gray-600 mt-1">Valor Total Informado</p>
                   </div>
                 </div>
               )}
@@ -893,10 +977,12 @@ export default function UploadXML() {
               {/* Lista de Guias */}
               {xmlPreview.guias.length > 0 && (
                 <div className="p-5">
-                  <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                    <List className="w-4 h-4 text-blue-600" />
-                    Guias ({xmlPreview.guias.length})
-                  </h4>
+                  <div className="flex items-center justify-between mb-4">
+                    <h4 className="font-semibold text-gray-900 flex items-center gap-2">
+                      <List className="w-5 h-5 text-sky-600" />
+                      Guias ({xmlPreview.guias.length})
+                    </h4>
+                  </div>
                   <div className="space-y-3 max-h-96 overflow-y-auto">
                     {xmlPreview.guias.map((guia, idx) => (
                       <div key={idx} className="border border-gray-100 rounded-xl p-4 hover:bg-gray-50 transition">
@@ -912,10 +998,10 @@ export default function UploadXML() {
                             )}
                             <div className="flex flex-wrap gap-3 mt-2">
                               {guia.senha && (
-                                <span className="text-xs text-gray-500">Senha: {guia.senha}</span>
+                                <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">Senha: {guia.senha}</span>
                               )}
                               {guia.carteira && (
-                                <span className="text-xs text-gray-500">Carteira: {guia.carteira}</span>
+                                <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">Carteira: {guia.carteira}</span>
                               )}
                             </div>
                           </div>
@@ -935,7 +1021,7 @@ export default function UploadXML() {
             </div>
             
             <div className="p-5 border-t bg-gray-50 flex justify-end gap-3 rounded-b-2xl">
-              <button onClick={() => setShowPreview(false)} className="px-4 py-2 border border-gray-200 rounded-xl hover:bg-white text-gray-700 text-sm transition font-medium">
+              <button onClick={() => setShowPreview(false)} className="px-5 py-2.5 border border-gray-200 rounded-xl hover:bg-white text-gray-700 transition font-medium">
                 Fechar
               </button>
               <button 
@@ -946,9 +1032,9 @@ export default function UploadXML() {
                     document.querySelector('form')?.dispatchEvent(event)
                   }
                 }}
-                className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:from-blue-700 hover:to-indigo-700 text-sm flex items-center gap-2 transition shadow-md font-medium"
+                className="px-6 py-2.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition shadow-md font-medium"
               >
-                <CheckCircle className="w-4 h-4" />
+                <CheckCircle className="w-4 h-4 inline mr-2" />
                 Processar Agora
               </button>
             </div>
