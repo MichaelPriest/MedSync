@@ -18,7 +18,7 @@ import {
   Info, Bell, Columns, Layout, Archive, Loader,
   Lightbulb, Sparkles, Shield, Zap, Save, FilterX,
   Keyboard, Users, GitBranch, Thermometer, History,
-  Bookmark, Sliders, Building2
+  Bookmark, Sliders, Building2, GitMerge
 } from 'lucide-react'
 
 // =============================================
