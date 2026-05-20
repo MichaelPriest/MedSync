@@ -260,7 +260,7 @@ const UltimasConciliacoes = ({ data, onView }) => {
             </tr>
           ))}
         </tbody>
-      追赶
+      </table>
     </div>
   )
 }
