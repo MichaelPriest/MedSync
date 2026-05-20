@@ -1,9 +1,12 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
+import * as XLSX from 'xlsx'
+import jsPDF from 'jspdf'
+import autoTable from 'jspdf-autotable'
 import {  
   FileText, Search, Filter, ChevronDown, ChevronRight, ChevronUp,
   Eye, Edit, Trash2, Download, CheckCircle, Clock,
@@ -13,10 +16,9 @@ import {
   FileCode, Upload, RefreshCw as RecursosIcon, HelpCircle,
   TrendingUp, TrendingDown, Grid, LayoutGrid, AlertTriangle,
   Info, Bell, Columns, Layout, Archive, Loader,
-  Palette, Lightbulb, Sparkles, Shield, Zap, Save, FilterX,
-  Keyboard, MousePointer, BarChart3, Users, GitBranch,
-  Thermometer, History, Lock, Share2, Star, Bookmark,
-  Sliders, Target, Activity, Box, Layers, GitMerge
+  Lightbulb, Sparkles, Shield, Zap, Save, FilterX,
+  Keyboard, Users, GitBranch, Thermometer, History,
+  Bookmark, Sliders, Building2
 } from 'lucide-react'
 
 // =============================================
@@ -54,9 +56,774 @@ const temProtocolo = (conciliacao) => {
 }
 
 // =============================================
+// CONSTANTES
+// =============================================
+const STORAGE_KEYS = {
+  VIEW_MODE: 'conciliacao_view_mode',
+  VISIBLE_COLUMNS: 'conciliacao_visible_columns',
+  COLUMN_WIDTHS: 'conciliacao_column_widths',
+  SORT_FIELD: 'conciliacao_sort_field',
+  SORT_DIRECTION: 'conciliacao_sort_direction',
+  SAVED_FILTERS: 'conciliacao_saved_filters'
+}
+
+const DEFAULT_VISIBLE_COLUMNS = {
+  id: true, pre_nota: true, convenio: true, valor: true,
+  apresentacao: true, previsao: true, competencia: true,
+  status: true, unidade: true, acoes: true
+}
+
+const DEFAULT_COLUMN_WIDTHS = {
+  id: 80, pre_nota: 120, convenio: 150, valor: 120,
+  apresentacao: 100, previsao: 100, competencia: 100,
+  status: 100, unidade: 150, acoes: 120
+}
+
+const COLUMNS = [
+  { key: 'id', label: 'ID', width: 80 },
+  { key: 'pre_nota', label: 'Pré-Nota', width: 120 },
+  { key: 'convenio', label: 'Convênio', width: 150 },
+  { key: 'valor', label: 'Valor', width: 120 },
+  { key: 'apresentacao', label: 'Apresentação', width: 100 },
+  { key: 'previsao', label: 'Previsão', width: 100 },
+  { key: 'competencia', label: 'Competência', width: 100 },
+  { key: 'status', label: 'Status', width: 100 },
+  { key: 'unidade', label: 'Unidade', width: 150 },
+  { key: 'acoes', label: 'Ações', width: 120 }
+]
+
+// =============================================
+// COMPONENTE: StatusBadge
+// =============================================
+const StatusBadge = ({ status }) => {
+  const config = {
+    conciliada: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    pendente: 'bg-amber-100 text-amber-700 border-amber-200',
+    processada: 'bg-sky-100 text-sky-700 border-sky-200',
+    cancelada: 'bg-rose-100 text-rose-700 border-rose-200'
+  }
+  const labels = { conciliada: 'Conciliada', pendente: 'Pendente', processada: 'Processada', cancelada: 'Cancelada' }
+  return (
+    <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${config[status] || 'bg-gray-100 text-gray-600 border-gray-200'}`}>
+      {labels[status] || status}
+    </span>
+  )
+}
+
+// =============================================
+// COMPONENTE: ActionButtons
+// =============================================
+const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
+  const [recursoRecebido, setRecursoRecebido] = useState(false)
+  const [hasGlosa, setHasGlosa] = useState(false)
+  const [hasRecurso, setHasRecurso] = useState(false)
+  const [podeFinalizar, setPodeFinalizar] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [showQuickView, setShowQuickView] = useState(false)
+  const navigate = useNavigate()
+
+  const { id, valor_pago = 0, valor_glosa = 0, protocolo, arquivo_xml_url, metadata = {}, status } = conciliacao
+  const nota_fiscal = temNotaFiscal(conciliacao)
+  const recebido = valor_pago > 0
+  const isConciliada = status === 'conciliada'
+
+  useEffect(() => {
+    if (id) {
+      verificarDadosRelacionados()
+      verificarPodeFinalizar()
+    }
+  }, [id])
+
+  const verificarDadosRelacionados = async () => {
+    setLoading(true)
+    try {
+      const { data: glosas } = await supabase.from('glosas').select('id, status').eq('conciliacao_id', id)
+      const existeGlosa = glosas && glosas.length > 0
+      setHasGlosa(existeGlosa)
+      
+      const { data: recursos } = await supabase.from('recursos').select('id, status').eq('conciliacao_id', id)
+      const listaRecursos = recursos || []
+      const recursosEmAberto = ['aberto', 'em_analise', 'parcialmente_deferido']
+      const possuiRecursoPendente = listaRecursos.some(r => recursosEmAberto.includes(r.status))
+      const existeRecurso = listaRecursos.length > 0
+      setHasRecurso(existeRecurso)
+      setRecursoRecebido(existeRecurso && !possuiRecursoPendente)
+    } catch (error) { console.error('Erro:', error) } finally { setLoading(false) }
+  }
+
+  const verificarPodeFinalizar = async () => {
+    if (!recebido) { setPodeFinalizar(false); return }
+    try {
+      const { data: glosasPendentes } = await supabase.from('glosas').select('id').eq('conciliacao_id', id).in('status', ['pendente', 'em_recurso'])
+      const { data: recursosData } = await supabase.from('recursos').select('id, status').eq('conciliacao_id', id)
+      const recursosPendentes = recursosData?.filter(r => ['aberto', 'em_analise', 'parcialmente_deferido'].includes(r.status)) || []
+      setPodeFinalizar(!(glosasPendentes?.length > 0) && !(recursosPendentes.length > 0))
+    } catch (error) { setPodeFinalizar(false) }
+  }
+
+  const handleFinalizar = async () => {
+    if (!podeFinalizar) { notify.error('Não é possível finalizar: Existem glosas ou recursos pendentes'); return }
+    if (!confirm('Confirmar finalização?')) return
+    try { await supabase.from('conciliacoes').update({ status: 'conciliada' }).eq('id', id); notify.success('Conciliação finalizada!'); onRefresh() } 
+    catch (error) { notify.error('Erro ao finalizar') }
+  }
+
+  const handleDelete = async () => {
+    if (isConciliada) { notify.error('Não é possível excluir uma conciliação já finalizada'); return }
+    if (!confirm('Excluir conciliação?')) return
+    try { await supabase.from('conciliacoes').delete().eq('id', id); onRefresh() } 
+    catch (error) { notify.error('Erro ao excluir') }
+  }
+
+  const isAdmin = profile?.role === 'admin_grupo' || profile?.role === 'financeiro'
+  const getButtonClass = (ativo, corAtivo, corRegistrado, corDesabilitado = 'text-gray-300', registrado = false) => {
+    if (registrado) return `${corRegistrado} opacity-40 saturate-50`
+    if (ativo) return corAtivo
+    return `${corDesabilitado} opacity-50 cursor-not-allowed`
+  }
+
+  if (loading) return <div className="w-5 h-5 border-2 border-sky-500 border-t-transparent rounded-full animate-spin"></div>
+
+  const buttonBase = "p-1.5 rounded-lg transition-all duration-200 hover:scale-110"
+
+  return (
+    <div className="flex items-center gap-1 relative flex-wrap">
+      <Tooltip content="Visualizar detalhes">
+        <button onClick={() => navigate(`/conciliacao/detalhes/${id}`)} className={`${buttonBase} text-sky-600 hover:bg-sky-50`}>
+          <Eye className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content="Visualização rápida">
+        <button onMouseEnter={() => setShowQuickView(true)} onMouseLeave={() => setShowQuickView(false)} className={`${buttonBase} text-gray-500 hover:bg-gray-100`}>
+          <Info className="w-4 h-4" />
+        </button>
+      </Tooltip>
+
+      <Tooltip content={recebido ? 'Recebimento já registrado' : 'Registrar recebimento'}>
+        <button onClick={() => navigate(`/conciliacao/recebimento/${id}`)} className={`${buttonBase} ${getButtonClass(!recebido, 'text-emerald-600 hover:bg-emerald-50', 'text-emerald-600 bg-emerald-50', 'text-gray-300', recebido)}`}>
+          <DollarSign className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={!recebido ? '⚠️ Registrar recebimento primeiro' : 'Glosas'}>
+        <button onClick={() => { if (!recebido) return notify.error('Registre o recebimento antes'); navigate(`/conciliacao/glosas/${id}`) }} className={`${buttonBase} ${getButtonClass(recebido, 'text-amber-600 hover:bg-amber-50', 'text-emerald-600 bg-emerald-50', 'text-gray-300', hasGlosa || hasRecurso)}`}>
+          <FileText className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={!hasGlosa ? '⚠️ Registrar glosa primeiro' : 'Recursos'}>
+        <button onClick={() => { if (!hasGlosa) return notify.error('Registre uma glosa antes'); navigate(`/conciliacao/recursos/${id}`) }} className={`${buttonBase} ${getButtonClass(hasGlosa, 'text-orange-600 hover:bg-orange-50', 'text-emerald-600 bg-emerald-50', 'text-gray-300', hasRecurso)}`}>
+          <RecursosIcon className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={!hasRecurso ? 'Nenhum recurso' : 'Pagamento do recurso'}>
+        <button onClick={() => { if (!hasRecurso) return notify.error('Nenhum recurso registrado'); navigate(`/conciliacao/recebimento-recurso/${id}`) }} className={`${buttonBase} ${getButtonClass(hasRecurso, 'text-emerald-600 hover:bg-emerald-50', 'text-emerald-600 bg-emerald-50', 'text-gray-300', recursoRecebido)}`}>
+          <CheckCircle className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={nota_fiscal ? 'Nota fiscal já adicionada' : 'Adicionar nota fiscal'}>
+        <button onClick={() => navigate(`/conciliacao/upload-nota-fiscal/${id}`)} className={`${buttonBase} ${getButtonClass(!nota_fiscal, 'text-sky-600 hover:bg-sky-50', 'text-sky-600 bg-sky-50', 'text-gray-300', nota_fiscal)}`}>
+          <Receipt className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={temProtocolo(conciliacao) ? 'Protocolo já adicionado' : 'Adicionar protocolo'}>
+        <button onClick={() => navigate(`/conciliacao/upload-protocolo/${id}`)} className={`${buttonBase} ${getButtonClass(!temProtocolo(conciliacao), 'text-purple-600 hover:bg-purple-50', 'text-purple-600 bg-purple-50', 'text-gray-300', temProtocolo(conciliacao))}`}>
+          <Hash className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content={arquivo_xml_url ? 'XML já enviado' : 'Upload XML'}>
+        <button onClick={() => navigate(`/conciliacao/upload-xml/${id}`)} className={`${buttonBase} ${getButtonClass(!arquivo_xml_url, 'text-indigo-600 hover:bg-indigo-50', 'text-indigo-600 bg-indigo-50', 'text-gray-300', Boolean(arquivo_xml_url))}`}>
+          <FileCode className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      {isAdmin && (
+        <Tooltip content={isConciliada ? 'Finalizada' : !recebido ? 'Registre o recebimento' : !podeFinalizar ? 'Pendências' : 'Finalizar'}>
+          <button onClick={() => !isConciliada && podeFinalizar && handleFinalizar()} disabled={isConciliada || !podeFinalizar} className={`${buttonBase} ${getButtonClass(!isConciliada && podeFinalizar, 'text-emerald-600 hover:bg-emerald-50', isConciliada ? 'text-gray-300' : 'text-emerald-300')}`}>
+            <CheckCircle className="w-4 h-4" />
+          </button>
+        </Tooltip>
+      )}
+      
+      <Tooltip content="Listar conciliações associadas">
+        <button onClick={() => navigate(`/conciliacao/listar/${id}`)} className={`${buttonBase} text-sky-600 hover:bg-sky-50`}>
+          <List className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      <Tooltip content="Ver resumo estatístico">
+        <button onClick={() => navigate(`/conciliacao/resumo/${id}`)} className={`${buttonBase} text-sky-600 hover:bg-sky-50`}>
+          <PieChart className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      
+      {isAdmin && (
+        <>
+          <Tooltip content={isConciliada ? 'Finalizada' : 'Editar'}>
+            <button onClick={() => !isConciliada && navigate(`/conciliacao/editar/${id}`)} disabled={isConciliada} className={`${buttonBase} ${getButtonClass(!isConciliada, 'text-amber-600 hover:bg-amber-50', 'text-gray-300')}`}>
+              <Edit className="w-4 h-4" />
+            </button>
+          </Tooltip>
+          <Tooltip content={isConciliada ? 'Finalizada' : 'Excluir'}>
+            <button onClick={() => !isConciliada && handleDelete()} disabled={isConciliada} className={`${buttonBase} ${getButtonClass(!isConciliada, 'text-rose-600 hover:bg-rose-50', 'text-gray-300')}`}>
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </Tooltip>
+        </>
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: Tooltip
+// =============================================
+const Tooltip = ({ children, content }) => {
+  const [show, setShow] = useState(false)
+  return (
+    <div className="relative inline-block">
+      <span onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)} className="cursor-help">
+        {children}
+      </span>
+      {show && (
+        <div className="absolute z-50 px-3 py-2 text-xs text-white bg-gray-900 rounded-lg shadow-lg -top-2 left-full ml-2 whitespace-nowrap">
+          {content}
+          <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -left-1 top-3"></div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: FilterDropdown
+// =============================================
+const FilterDropdown = ({ options, value, onChange, label, icon: Icon, count }) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const dropdownRef = useRef(null)
+  
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) setIsOpen(false)
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+  
+  const selected = options.find(o => o.value === value)
+  
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <button onClick={() => setIsOpen(!isOpen)} className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-700 text-sm transition shadow-sm">
+        <Filter className="w-4 h-4 text-gray-400" />
+        <span>{selected?.label || label || 'Filtrar'}</span>
+        {count !== undefined && count > 0 && (
+          <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs">{count}</span>
+        )}
+        <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+      {isOpen && (
+        <div className="absolute left-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-100 py-2 z-50">
+          {options.map((o) => (
+            <button key={o.value} onClick={() => { onChange(o.value); setIsOpen(false) }} className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 text-gray-700 flex items-center justify-between transition">
+              {o.label}
+              {value === o.value && <Check className="w-4 h-4 text-sky-500" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: StatCard
+// =============================================
+const StatCard = ({ title, value, icon: Icon, color, onClick, active, subtitle }) => {
+  const gradients = {
+    blue: 'from-sky-500 to-indigo-500',
+    green: 'from-emerald-500 to-teal-500',
+    yellow: 'from-amber-500 to-orange-500',
+    red: 'from-rose-500 to-red-500',
+    orange: 'from-orange-500 to-amber-500',
+    purple: 'from-purple-500 to-indigo-500',
+    teal: 'from-teal-500 to-emerald-500'
+  }
+  
+  const gradient = gradients[color] || gradients.blue
+  
+  return (
+    <div 
+      className={`bg-white rounded-xl border border-gray-100 p-4 cursor-pointer transition-all duration-200 hover:shadow-lg ${active ? 'ring-2 ring-sky-500 shadow-md' : ''}`} 
+      onClick={onClick}
+    >
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">{title}</p>
+          <p className={`text-2xl font-bold mt-1 ${active ? `bg-gradient-to-r ${gradient} bg-clip-text text-transparent` : 'text-gray-900'}`}>{value}</p>
+          {subtitle && <p className="text-xs text-gray-400 mt-1">{subtitle}</p>}
+        </div>
+        <div className={`p-3 rounded-xl bg-gradient-to-r ${gradient} shadow-md`}>
+          <Icon className="w-5 h-5 text-white" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: TableView
+// =============================================
+const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortField, sortDirection, onSort, onResizeColumn, onViewDetails, onRefresh, profile, selectedRows, onSelectRow, onSelectAll, selectAll, pagination, onPageChange, onItemsPerPageChange }) => {
+  const renderSortIcon = (field) => {
+    if (sortField !== field) return null
+    return sortDirection === 'asc' ? <ChevronDown className="w-3 h-3 ml-1" /> : <ChevronUp className="w-3 h-3 ml-1" />
+  }
+
+  const startIndex = (pagination.current - 1) * pagination.itemsPerPage
+  const paginatedData = conciliacoes.slice(startIndex, startIndex + pagination.itemsPerPage)
+  const totalPages = Math.ceil(conciliacoes.length / pagination.itemsPerPage)
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+      <div className="overflow-x-auto" style={{ maxHeight: 'calc(100vh - 280px)' }}>
+        <table className="w-full">
+          <thead className="bg-gray-50 border-b border-gray-100">
+            <tr>
+              <th className="w-8 py-3 px-3">
+                <input type="checkbox" checked={selectAll && paginatedData.length > 0} onChange={onSelectAll} className="w-4 h-4 rounded border-gray-300 text-sky-600 focus:ring-sky-500" />
+              </th>
+              {columns.filter(col => visibleColumns[col.key]).map(col => (
+                <th key={col.key} className="text-left py-3 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider cursor-pointer hover:text-gray-700 group relative" style={{ width: columnWidths[col.key] }} onClick={() => col.key !== 'acoes' && onSort(col.key)}>
+                  <div className="flex items-center gap-1">
+                    {col.label}
+                    {col.key !== 'acoes' && renderSortIcon(col.key)}
+                    {col.key !== 'acoes' && (
+                      <div className="w-1 h-6 bg-gray-300 absolute right-0 top-1/2 transform -translate-y-1/2 cursor-col-resize opacity-0 group-hover:opacity-100 transition"
+                        onMouseDown={(e) => {
+                          e.preventDefault()
+                          const startX = e.clientX
+                          const startWidth = columnWidths[col.key]
+                          const onMouseMove = (moveEvent) => onResizeColumn(col.key, startWidth + (moveEvent.clientX - startX))
+                          const onMouseUp = () => { document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp) }
+                          document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp)
+                        }}
+                      />
+                    )}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {paginatedData.length === 0 ? (
+              <tr>
+                <td colSpan={columns.filter(c => visibleColumns[c.key]).length + 1} className="text-center py-12 text-gray-500">
+                  <div className="flex flex-col items-center gap-2">
+                    <FileText className="w-12 h-12 text-gray-300" />
+                    <p>Nenhuma conciliação encontrada</p>
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              paginatedData.map((conc) => (
+                <tr key={conc.id} className="hover:bg-gray-50 transition-colors">
+                  <td className="py-3 px-3">
+                    <input type="checkbox" checked={selectedRows.has(conc.id)} onChange={() => onSelectRow(conc.id)} className="w-4 h-4 rounded border-gray-300 text-sky-600 focus:ring-sky-500" />
+                  </td>
+                  {visibleColumns.id && <td className="py-3 px-3 text-xs font-mono text-gray-500">{conc.id?.substring(0, 8)}...</td>}
+                  {visibleColumns.pre_nota && <td className="py-3 px-3 text-sm font-medium text-gray-900">{conc.numero_lote || '-'}</td>}
+                  {visibleColumns.convenio && <td className="py-3 px-3 text-sm text-gray-600">{conc.convenios?.nome || '-'}</td>}
+                  {visibleColumns.valor && <td className="py-3 px-3 text-sm text-right font-semibold text-gray-900">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR')}</td>}
+                  {visibleColumns.apresentacao && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_processamento)}</td>}
+                  {visibleColumns.previsao && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_pagamento)}</td>}
+                  {visibleColumns.competencia && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_competencia)}</td>}
+                  {visibleColumns.status && (
+                    <td className="py-3 px-3">
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <StatusBadge status={conc.status} />
+                        {!temNotaFiscal(conc) && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full text-[10px] font-medium">
+                            <Receipt className="w-2.5 h-2.5" /> NF
+                          </span>
+                        )}
+                        {!temProtocolo(conc) && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-purple-100 text-purple-700 rounded-full text-[10px] font-medium">
+                            <Hash className="w-2.5 h-2.5" /> Prot
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                  {visibleColumns.unidade && <td className="py-3 px-3 text-sm text-gray-600">{conc.unidades?.nome || '-'}</td>}
+                  {visibleColumns.acoes && <td className="py-3 px-3"><ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} onViewDetails={onViewDetails} /></td>}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      {conciliacoes.length > 0 && (
+        <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 bg-gray-50">
+          <div className="flex items-center gap-2 text-sm text-gray-600">
+            <span>Mostrar</span>
+            <select value={pagination.itemsPerPage} onChange={(e) => onItemsPerPageChange(Number(e.target.value))} className="px-2 py-1 border border-gray-200 rounded-lg bg-white text-gray-700 text-sm">
+              <option value={10}>10</option><option value={25}>25</option><option value={50}>50</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={() => onPageChange(pagination.current - 1)} disabled={pagination.current === 1} className="p-2 border border-gray-200 rounded-lg disabled:opacity-50 hover:bg-white transition">
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="text-sm text-gray-700">{pagination.current} / {totalPages || 1}</span>
+            <button onClick={() => onPageChange(pagination.current + 1)} disabled={pagination.current === totalPages} className="p-2 border border-gray-200 rounded-lg disabled:opacity-50 hover:bg-white transition">
+              <ChevronRightIcon className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: KanbanView
+// =============================================
+const KanbanView = ({ conciliacoes, onViewDetails, onRefresh, profile }) => {
+  const groups = {
+    pendente: conciliacoes.filter(c => c.status === 'pendente'),
+    processada: conciliacoes.filter(c => c.status === 'processada'),
+    conciliada: conciliacoes.filter(c => c.status === 'conciliada'),
+    cancelada: conciliacoes.filter(c => c.status === 'cancelada')
+  }
+  const config = { 
+    pendente: { title: 'Pendentes', bg: 'bg-amber-50', border: 'border-amber-200', header: 'from-amber-500 to-orange-500' }, 
+    processada: { title: 'Processadas', bg: 'bg-sky-50', border: 'border-sky-200', header: 'from-sky-500 to-indigo-500' }, 
+    conciliada: { title: 'Conciliadas', bg: 'bg-emerald-50', border: 'border-emerald-200', header: 'from-emerald-500 to-teal-500' }, 
+    cancelada: { title: 'Canceladas', bg: 'bg-rose-50', border: 'border-rose-200', header: 'from-rose-500 to-red-500' } 
+  }
+  
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+      {Object.entries(groups).map(([status, items]) => (
+        <div key={status} className={`rounded-xl border ${config[status].border} ${config[status].bg} overflow-hidden shadow-sm`}>
+          <div className={`p-3 bg-gradient-to-r ${config[status].header}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-white">{config[status].title}</h3>
+              <span className="px-2.5 py-1 bg-white/20 backdrop-blur-sm rounded-full text-xs font-medium text-white">{items.length}</span>
+            </div>
+          </div>
+          <div className="p-3 space-y-2 max-h-[70vh] overflow-y-auto">
+            {items.map(conc => (
+              <div key={conc.id} className="bg-white rounded-xl p-3 shadow-sm border border-gray-100 hover:shadow-md transition-all cursor-pointer" onClick={() => onViewDetails(conc)}>
+                <p className="font-semibold text-sm text-gray-900">{conc.numero_lote || 'Sem número'}</p>
+                <p className="text-xs text-gray-500 mt-1">{conc.convenios?.nome}</p>
+                <p className="text-sm font-bold mt-2 text-gray-900">R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}</p>
+                <div className="flex gap-1 mt-2 flex-wrap">
+                  {!temNotaFiscal(conc) && (
+                    <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">Sem NF</span>
+                  )}
+                  {!temProtocolo(conc) && (
+                    <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">Sem Protocolo</span>
+                  )}
+                </div>
+                <div className="mt-3 pt-2 border-t border-gray-100">
+                  <ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} onViewDetails={onViewDetails} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: CalendarView
+// =============================================
+const CalendarView = ({ conciliacoes, onViewDetails }) => {
+  const [currentDate, setCurrentDate] = useState(new Date())
+  const monthNames = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+  const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+  
+  const getDaysInMonth = (date) => {
+    const year = date.getFullYear(), month = date.getMonth()
+    const firstDay = new Date(year, month, 1)
+    const daysInMonth = new Date(year, month + 1, 0).getDate()
+    return { daysInMonth, startingDayOfWeek: firstDay.getDay() }
+  }
+  
+  const getConciliacoesByDate = (date) => {
+    const dateStr = date.toISOString().split('T')[0]
+    return conciliacoes.filter(c => c.data_processamento === dateStr || c.data_pagamento === dateStr)
+  }
+  
+  const { daysInMonth, startingDayOfWeek } = getDaysInMonth(currentDate)
+  
+  const getStatusColor = (status) => {
+    const colors = {
+      conciliada: 'bg-emerald-500',
+      pendente: 'bg-amber-500',
+      processada: 'bg-sky-500',
+      cancelada: 'bg-rose-500'
+    }
+    return colors[status] || 'bg-gray-500'
+  }
+  
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
+      <div className="flex items-center justify-between mb-5">
+        <h3 className="font-semibold text-lg text-gray-900">{monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}</h3>
+        <div className="flex gap-2">
+          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button onClick={() => setCurrentDate(new Date())} className="px-3 py-2 text-sm bg-gray-100 rounded-xl hover:bg-gray-200 transition">
+            Hoje
+          </button>
+          <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
+            <ChevronRightIcon className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+      
+      <div className="grid grid-cols-7 gap-2 mb-3">
+        {weekDays.map(day => (
+          <div key={day} className="text-center text-xs font-semibold text-gray-500 py-2 uppercase tracking-wide">
+            {day}
+          </div>
+        ))}
+      </div>
+      
+      <div className="grid grid-cols-7 gap-2">
+        {Array.from({ length: startingDayOfWeek }).map((_, i) => (
+          <div key={`empty-${i}`} className="h-28 bg-gray-50 rounded-xl border border-gray-100"></div>
+        ))}
+        {Array.from({ length: daysInMonth }).map((_, i) => {
+          const date = new Date(currentDate.getFullYear(), currentDate.getMonth(), i + 1)
+          const concs = getConciliacoesByDate(date)
+          const isToday = new Date().toDateString() === date.toDateString()
+          const valorTotalDia = concs.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
+          
+          return (
+            <div 
+              key={i} 
+              className={`h-28 border rounded-xl p-2 cursor-pointer transition-all hover:shadow-md ${isToday ? 'bg-gradient-to-r from-sky-50 to-indigo-50 border-sky-300' : 'bg-white border-gray-100'}`} 
+              onClick={() => concs.length === 1 && onViewDetails(concs[0])}
+            >
+              <div className="flex justify-between items-start">
+                <span className={`text-sm font-semibold ${isToday ? 'text-sky-600' : 'text-gray-700'}`}>{i + 1}</span>
+                {concs.length > 0 && (
+                  <span className="px-2 py-0.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-full text-xs font-medium shadow-sm">
+                    {concs.length}
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 space-y-1">
+                {concs.slice(0, 2).map(conc => (
+                  <div 
+                    key={conc.id} 
+                    className="text-xs truncate hover:underline flex items-center gap-1"
+                    onClick={(e) => { e.stopPropagation(); onViewDetails(conc) }}
+                  >
+                    <div className={`w-1.5 h-1.5 rounded-full ${getStatusColor(conc.status)}`}></div>
+                    <span className="text-gray-600">{conc.numero_lote?.substring(0, 12)}...</span>
+                  </div>
+                ))}
+                {concs.length > 2 && (
+                  <div className="text-xs text-gray-400 text-center mt-1">
+                    +{concs.length - 2} outras
+                  </div>
+                )}
+                {concs.length > 0 && valorTotalDia > 0 && (
+                  <div className="text-xs font-semibold text-emerald-600 mt-1 text-right">
+                    R$ {valorTotalDia.toLocaleString('pt-BR')}
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      
+      <div className="mt-5 pt-4 border-t border-gray-100 flex flex-wrap gap-4">
+        <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-emerald-500"></div><span className="text-xs text-gray-600">Conciliada</span></div>
+        <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-amber-500"></div><span className="text-xs text-gray-600">Pendente</span></div>
+        <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-sky-500"></div><span className="text-xs text-gray-600">Processada</span></div>
+        <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-rose-500"></div><span className="text-xs text-gray-600">Cancelada</span></div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: GanttView
+// =============================================
+const GanttView = ({ conciliacoes, onViewDetails }) => {
+  const [zoom, setZoom] = useState(7)
+  const dates = conciliacoes.map(c => c.data_pagamento).filter(Boolean)
+  const minDate = dates.length ? new Date(Math.min(...dates.map(d => new Date(d)))) : new Date()
+  const maxDate = dates.length ? new Date(Math.max(...dates.map(d => new Date(d)))) : new Date()
+  const totalDays = Math.ceil((maxDate - minDate) / (1000 * 60 * 60 * 24)) + 30
+  const columns = Math.ceil(totalDays / zoom)
+  
+  const columnDates = []
+  for (let i = 0; i <= columns; i++) { 
+    const date = new Date(minDate); 
+    date.setDate(minDate.getDate() + (i * zoom)); 
+    columnDates.push(date) 
+  }
+  
+  const getPosition = (date) => {
+    if (!date) return { left: 0, width: 0 }
+    const diffDays = Math.ceil((new Date(date) - minDate) / (1000 * 60 * 60 * 24))
+    return { left: Math.max(0, (diffDays / zoom) * 100), width: 100 }
+  }
+  
+  const getStatusColor = (status) => ({ 
+    conciliada: 'bg-gradient-to-r from-emerald-500 to-teal-500', 
+    pendente: 'bg-gradient-to-r from-amber-500 to-orange-500', 
+    processada: 'bg-gradient-to-r from-sky-500 to-indigo-500',
+    cancelada: 'bg-gradient-to-r from-rose-500 to-red-500'
+  }[status] || 'bg-gradient-to-r from-gray-500 to-gray-600')
+  
+  const hoje = new Date()
+  hoje.setHours(0, 0, 0, 0)
+  
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+      <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+        <div className="flex items-center gap-2">
+          <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-sm">
+            <Layout className="w-4 h-4 text-white" />
+          </div>
+          <h3 className="font-semibold text-gray-900">Cronograma de Pagamentos</h3>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-gray-500">Zoom:</span>
+          <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white text-gray-700">
+            <option value={3}>3 dias</option>
+            <option value={7}>7 dias</option>
+            <option value={14}>14 dias</option>
+            <option value={30}>30 dias</option>
+          </select>
+        </div>
+      </div>
+      
+      <div className="overflow-x-auto">
+        <div className="min-w-[1000px]">
+          <div className="flex border-b border-gray-200 bg-gray-50">
+            <div className="w-56 flex-shrink-0 p-3 font-semibold text-sm text-gray-700">Conciliação</div>
+            <div className="flex-1 flex">
+              {columnDates.map((date, idx) => {
+                const isHoje = date.toDateString() === hoje.toDateString()
+                const isFimDeSemana = date.getDay() === 0 || date.getDay() === 6
+                return (
+                  <div 
+                    key={idx} 
+                    className={`flex-1 text-center text-xs p-2 border-l border-gray-200 ${isHoje ? 'bg-sky-100' : isFimDeSemana ? 'bg-gray-100' : ''}`} 
+                    style={{ minWidth: '70px' }}
+                  >
+                    <div className="font-medium">{formatarDataLocal(date.toISOString().split('T')[0])}</div>
+                    <div className="text-gray-400 text-[10px]">{date.toLocaleDateString('pt-BR', { weekday: 'short' })}</div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+          
+          {conciliacoes.map(conc => {
+            const { left, width } = getPosition(conc.data_pagamento)
+            const dataPagamento = conc.data_pagamento ? new Date(conc.data_pagamento) : null
+            const diasRestantes = dataPagamento ? Math.ceil((dataPagamento - hoje) / (1000 * 60 * 60 * 24)) : null
+            const isAtrasado = diasRestantes !== null && diasRestantes < 0
+            const isProximo = diasRestantes !== null && diasRestantes >= 0 && diasRestantes <= 7
+            
+            return (
+              <div 
+                key={conc.id} 
+                className="flex border-b border-gray-100 hover:bg-gray-50 cursor-pointer transition group"
+                onClick={() => onViewDetails(conc)}
+              >
+                <div className="w-56 flex-shrink-0 p-3">
+                  <p className="font-semibold text-sm text-gray-900 truncate">{conc.numero_lote || 'N/A'}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">{conc.convenios?.nome}</p>
+                  <p className="text-xs font-semibold mt-1">
+                    <span className="text-gray-700">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR')}</span>
+                  </p>
+                  {diasRestantes !== null && (
+                    <p className={`text-xs mt-1 font-medium ${isAtrasado ? 'text-rose-600' : isProximo ? 'text-amber-600' : 'text-emerald-600'}`}>
+                      {isAtrasado ? `⏰ Atrasado ${Math.abs(diasRestantes)} dias` : `📅 ${diasRestantes} dias restantes`}
+                    </p>
+                  )}
+                  <div className="flex gap-1 mt-1">
+                    {!temNotaFiscal(conc) && (
+                      <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">Sem NF</span>
+                    )}
+                    {!temProtocolo(conc) && (
+                      <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">Sem Protocolo</span>
+                    )}
+                  </div>
+                </div>
+                
+                <div className="flex-1 relative p-3">
+                  {left > 0 && (
+                    <div 
+                      className={`absolute h-9 rounded-lg ${getStatusColor(conc.status)} opacity-90 hover:opacity-100 transition-all shadow-sm group-hover:shadow-md`} 
+                      style={{ left: `${left}%`, width: `${width}%`, top: '12px' }}
+                    >
+                      <div className="px-3 py-2 text-xs text-white truncate font-medium">
+                        R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR')}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {new Date() >= minDate && new Date() <= maxDate && (
+                    <div 
+                      className="absolute w-0.5 h-full bg-rose-500 z-10 shadow-sm"
+                      style={{ 
+                        left: `${((new Date() - minDate) / (1000 * 60 * 60 * 24) / zoom) * 100}%`, 
+                        top: 0 
+                      }}
+                    >
+                      <div className="absolute -top-1 -left-1 w-2 h-2 bg-rose-500 rounded-full"></div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+          
+          {conciliacoes.length === 0 && (
+            <div className="text-center py-12 text-gray-500">
+              <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+              <p>Nenhuma conciliação com data de pagamento</p>
+            </div>
+          )}
+        </div>
+      </div>
+      
+      <div className="p-4 border-t border-gray-100 bg-gray-50 flex flex-wrap gap-4">
+        <div className="flex items-center gap-2"><div className="w-4 h-4 rounded bg-gradient-to-r from-emerald-500 to-teal-500"></div><span className="text-xs text-gray-600">Conciliada</span></div>
+        <div className="flex items-center gap-2"><div className="w-4 h-4 rounded bg-gradient-to-r from-amber-500 to-orange-500"></div><span className="text-xs text-gray-600">Pendente</span></div>
+        <div className="flex items-center gap-2"><div className="w-4 h-4 rounded bg-gradient-to-r from-sky-500 to-indigo-500"></div><span className="text-xs text-gray-600">Processada</span></div>
+        <div className="flex items-center gap-2"><div className="w-4 h-4 rounded bg-gradient-to-r from-rose-500 to-red-500"></div><span className="text-xs text-gray-600">Cancelada</span></div>
+        <div className="flex items-center gap-2 ml-4"><div className="w-4 h-0.5 bg-rose-500"></div><span className="text-xs text-gray-600">Hoje</span></div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE: Filtros Avançados
 // =============================================
-const FiltrosAvancados = ({ filters, onFilterChange, onClearFilters, isOpen, onToggle }) => {
+const FiltrosAvancados = ({ filters, onFilterChange, onClearFilters, isOpen }) => {
   if (!isOpen) return null
 
   return (
@@ -72,35 +839,17 @@ const FiltrosAvancados = ({ filters, onFilterChange, onClearFilters, isOpen, onT
       </div>
       
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        {/* Faixa de Valor */}
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Valor (R$)</label>
-          <div className="flex gap-2">
-            <input
-              type="number"
-              placeholder="Mínimo"
-              value={filters.valorMin || ''}
-              onChange={(e) => onFilterChange('valorMin', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-            />
-            <input
-              type="number"
-              placeholder="Máximo"
-              value={filters.valorMax || ''}
-              onChange={(e) => onFilterChange('valorMax', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-            />
-          </div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">Valor Mínimo (R$)</label>
+          <input type="number" placeholder="Mínimo" value={filters.valorMin || ''} onChange={(e) => onFilterChange('valorMin', e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" />
         </div>
-
-        {/* Dias em Aberto */}
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">Valor Máximo (R$)</label>
+          <input type="number" placeholder="Máximo" value={filters.valorMax || ''} onChange={(e) => onFilterChange('valorMax', e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" />
+        </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">Dias em Aberto</label>
-          <select
-            value={filters.diasAberto || ''}
-            onChange={(e) => onFilterChange('diasAberto', e.target.value)}
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-          >
+          <select value={filters.diasAberto || ''} onChange={(e) => onFilterChange('diasAberto', e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm">
             <option value="">Todos</option>
             <option value="0-30">0-30 dias</option>
             <option value="30-60">30-60 dias</option>
@@ -108,91 +857,9 @@ const FiltrosAvancados = ({ filters, onFilterChange, onClearFilters, isOpen, onT
             <option value="90+">90+ dias</option>
           </select>
         </div>
-
-        {/* Tipo de Atendimento */}
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Tipo de Atendimento</label>
-          <select
-            value={filters.tipoAtendimento || ''}
-            onChange={(e) => onFilterChange('tipoAtendimento', e.target.value)}
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-          >
-            <option value="">Todos</option>
-            <option value="Ambulatorial">Ambulatorial</option>
-            <option value="Internação">Internação</option>
-            <option value="Urgência">Urgência/Emergência</option>
-          </select>
-        </div>
-
-        {/* Com Glosa Acima de */}
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">Glosa Acima de (R$)</label>
-          <input
-            type="number"
-            placeholder="Valor mínimo da glosa"
-            value={filters.glosaAcima || ''}
-            onChange={(e) => onFilterChange('glosaAcima', e.target.value)}
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-        {/* Data Competência */}
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Data Competência</label>
-          <div className="flex gap-2">
-            <input
-              type="date"
-              value={filters.competenciaInicio || ''}
-              onChange={(e) => onFilterChange('competenciaInicio', e.target.value)}
-              className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm"
-              placeholder="Início"
-            />
-            <input
-              type="date"
-              value={filters.competenciaFim || ''}
-              onChange={(e) => onFilterChange('competenciaFim', e.target.value)}
-              className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm"
-              placeholder="Fim"
-            />
-          </div>
-        </div>
-
-        {/* Data Pagamento Prevista */}
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Previsão Pagamento</label>
-          <div className="flex gap-2">
-            <input
-              type="date"
-              value={filters.previsaoInicio || ''}
-              onChange={(e) => onFilterChange('previsaoInicio', e.target.value)}
-              className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm"
-              placeholder="Início"
-            />
-            <input
-              type="date"
-              value={filters.previsaoFim || ''}
-              onChange={(e) => onFilterChange('previsaoFim', e.target.value)}
-              className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm"
-              placeholder="Fim"
-            />
-          </div>
-        </div>
-
-        {/* Status de Pagamento */}
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Status de Pagamento</label>
-          <select
-            value={filters.statusPagamento || ''}
-            onChange={(e) => onFilterChange('statusPagamento', e.target.value)}
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-          >
-            <option value="">Todos</option>
-            <option value="pago">Pago</option>
-            <option value="parcial">Parcial</option>
-            <option value="nao_pago">Não Pago</option>
-          </select>
+          <input type="number" placeholder="Valor mínimo da glosa" value={filters.glosaAcima || ''} onChange={(e) => onFilterChange('glosaAcima', e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" />
         </div>
       </div>
     </div>
@@ -200,9 +867,9 @@ const FiltrosAvancados = ({ filters, onFilterChange, onClearFilters, isOpen, onT
 }
 
 // =============================================
-// COMPONENTE: Ações em Lote Avançadas
+// COMPONENTE: MassActionsBar
 // =============================================
-const MassActionsBar = ({ selectedCount, selectedItems, onExport, onDelete, onArchive, onClear, onMarkAsProcessed, onSendReminder, onBatchUpdate, onGenerateReport }) => {
+const MassActionsBar = ({ selectedCount, onExport, onDelete, onArchive, onClear, onMarkAsProcessed, onSendReminder, onBatchUpdate, onGenerateReport }) => {
   const [showBatchModal, setShowBatchModal] = useState(false)
   const [batchAction, setBatchAction] = useState('')
   const [batchValue, setBatchValue] = useState('')
@@ -250,7 +917,6 @@ const MassActionsBar = ({ selectedCount, selectedItems, onExport, onDelete, onAr
         </div>
       </div>
 
-      {/* Modal de Atualização em Lote */}
       {showBatchModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 p-6">
@@ -258,25 +924,16 @@ const MassActionsBar = ({ selectedCount, selectedItems, onExport, onDelete, onAr
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Campo</label>
-                <select
-                  value={batchAction}
-                  onChange={(e) => setBatchAction(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                >
+                <select value={batchAction} onChange={(e) => setBatchAction(e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm">
                   <option value="">Selecione</option>
                   <option value="status">Status</option>
-                  <option value="prioridade">Prioridade</option>
                   <option value="observacao">Observação</option>
                 </select>
               </div>
               {batchAction === 'status' && (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Novo Status</label>
-                  <select
-                    value={batchValue}
-                    onChange={(e) => setBatchValue(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                  >
+                  <select value={batchValue} onChange={(e) => setBatchValue(e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm">
                     <option value="">Selecione</option>
                     <option value="pendente">Pendente</option>
                     <option value="processada">Processada</option>
@@ -288,23 +945,13 @@ const MassActionsBar = ({ selectedCount, selectedItems, onExport, onDelete, onAr
               {batchAction === 'observacao' && (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Observação</label>
-                  <textarea
-                    value={batchValue}
-                    onChange={(e) => setBatchValue(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                    rows={3}
-                    placeholder="Digite a observação..."
-                  />
+                  <textarea value={batchValue} onChange={(e) => setBatchValue(e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" rows={3} placeholder="Digite a observação..." />
                 </div>
               )}
             </div>
             <div className="flex justify-end gap-3 mt-6">
-              <button onClick={() => setShowBatchModal(false)} className="px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 text-sm">
-                Cancelar
-              </button>
-              <button onClick={handleBatchAction} className="px-4 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-lg hover:from-sky-600 hover:to-indigo-600 text-sm">
-                Aplicar em {selectedCount} itens
-              </button>
+              <button onClick={() => setShowBatchModal(false)} className="px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 text-sm">Cancelar</button>
+              <button onClick={handleBatchAction} className="px-4 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-lg hover:from-sky-600 hover:to-indigo-600 text-sm">Aplicar em {selectedCount} itens</button>
             </div>
           </div>
         </div>
@@ -314,7 +961,7 @@ const MassActionsBar = ({ selectedCount, selectedItems, onExport, onDelete, onAr
 }
 
 // =============================================
-// COMPONENTE: Tour/Guia Tutorial
+// COMPONENTE: TourGuide
 // =============================================
 const TourGuide = ({ isOpen, onClose, steps, currentStep, onNext, onPrev }) => {
   if (!isOpen || !steps[currentStep]) return null
@@ -328,14 +975,7 @@ const TourGuide = ({ isOpen, onClose, steps, currentStep, onNext, onPrev }) => {
   return (
     <div className="fixed inset-0 z-[100] pointer-events-none">
       <div className="fixed inset-0 bg-black/50 pointer-events-auto" onClick={onClose} />
-      <div 
-        className="absolute bg-white rounded-2xl shadow-2xl p-5 pointer-events-auto animate-fadeIn"
-        style={{
-          top: rect.bottom + 10,
-          left: rect.left + rect.width / 2 - 150,
-          width: 300
-        }}
-      >
+      <div className="absolute bg-white rounded-2xl shadow-2xl p-5 pointer-events-auto animate-fadeIn" style={{ top: rect.bottom + 10, left: rect.left + rect.width / 2 - 150, width: 300 }}>
         <div className="flex items-center gap-2 mb-3">
           <Lightbulb className="w-5 h-5 text-amber-500" />
           <h4 className="font-bold text-gray-900">{step.title}</h4>
@@ -343,16 +983,10 @@ const TourGuide = ({ isOpen, onClose, steps, currentStep, onNext, onPrev }) => {
         <p className="text-sm text-gray-600 mb-4">{step.description}</p>
         <div className="flex items-center justify-between">
           <div className="flex gap-1">
-            {steps.map((_, idx) => (
-              <div key={idx} className={`w-1.5 h-1.5 rounded-full ${idx === currentStep ? 'bg-sky-600' : 'bg-gray-300'}`} />
-            ))}
+            {steps.map((_, idx) => (<div key={idx} className={`w-1.5 h-1.5 rounded-full ${idx === currentStep ? 'bg-sky-600' : 'bg-gray-300'}`} />))}
           </div>
           <div className="flex gap-2">
-            {currentStep > 0 && (
-              <button onClick={onPrev} className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50">
-                Anterior
-              </button>
-            )}
+            {currentStep > 0 && <button onClick={onPrev} className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50">Anterior</button>}
             <button onClick={onNext} className="px-3 py-1.5 text-sm bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-lg hover:from-sky-600 hover:to-indigo-600">
               {currentStep === steps.length - 1 ? 'Concluir' : 'Próximo'}
             </button>
@@ -364,7 +998,7 @@ const TourGuide = ({ isOpen, onClose, steps, currentStep, onNext, onPrev }) => {
 }
 
 // =============================================
-// COMPONENTE: Visão por Convênio
+// COMPONENTE: VisaoPorConvenio
 // =============================================
 const VisaoPorConvenio = ({ conciliacoes, onViewDetails }) => {
   const [expandedConvenio, setExpandedConvenio] = useState(null)
@@ -372,14 +1006,7 @@ const VisaoPorConvenio = ({ conciliacoes, onViewDetails }) => {
   const conveniosMap = conciliacoes.reduce((acc, conc) => {
     const nome = conc.convenios?.nome || 'Outros'
     if (!acc[nome]) {
-      acc[nome] = {
-        nome,
-        total: 0,
-        quantidade: 0,
-        valorPago: 0,
-        valorGlosa: 0,
-        items: []
-      }
+      acc[nome] = { nome, total: 0, quantidade: 0, valorPago: 0, valorGlosa: 0, items: [] }
     }
     acc[nome].total += conc.valor_cobrado || 0
     acc[nome].quantidade++
@@ -395,63 +1022,29 @@ const VisaoPorConvenio = ({ conciliacoes, onViewDetails }) => {
     <div className="space-y-4">
       {conveniosList.map((convenio) => (
         <div key={convenio.nome} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
-          <div 
-            className="p-4 bg-gradient-to-r from-gray-50 to-white cursor-pointer hover:bg-gray-50 transition flex items-center justify-between"
-            onClick={() => setExpandedConvenio(expandedConvenio === convenio.nome ? null : convenio.nome)}
-          >
+          <div className="p-4 bg-gradient-to-r from-gray-50 to-white cursor-pointer hover:bg-gray-50 transition flex items-center justify-between" onClick={() => setExpandedConvenio(expandedConvenio === convenio.nome ? null : convenio.nome)}>
             <div className="flex-1">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-purple-100 rounded-xl">
-                  <Building2 className="w-5 h-5 text-purple-600" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-gray-900">{convenio.nome}</h3>
-                  <p className="text-xs text-gray-500">{convenio.quantidade} conciliação(ões)</p>
-                </div>
+                <div className="p-2 bg-purple-100 rounded-xl"><Building2 className="w-5 h-5 text-purple-600" /></div>
+                <div><h3 className="font-semibold text-gray-900">{convenio.nome}</h3><p className="text-xs text-gray-500">{convenio.quantidade} conciliação(ões)</p></div>
               </div>
             </div>
-            <div className="text-right">
-              <p className="text-sm text-gray-500">Total Faturado</p>
-              <p className="text-lg font-bold text-sky-600">R$ {convenio.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-            </div>
+            <div className="text-right"><p className="text-sm text-gray-500">Total Faturado</p><p className="text-lg font-bold text-sky-600">R$ {convenio.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
             <ChevronRight className={`w-5 h-5 text-gray-400 transition-transform ml-4 ${expandedConvenio === convenio.nome ? 'rotate-90' : ''}`} />
           </div>
           
           {expandedConvenio === convenio.nome && (
             <div className="border-t border-gray-100 p-4 space-y-3">
               <div className="grid grid-cols-3 gap-4 mb-4 pb-4 border-b border-gray-100">
-                <div className="text-center">
-                  <p className="text-xs text-gray-500">Total Pago</p>
-                  <p className="text-lg font-bold text-emerald-600">R$ {convenio.valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                  <p className="text-xs text-gray-400">{convenio.total > 0 ? ((convenio.valorPago / convenio.total) * 100).toFixed(1) : 0}%</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-xs text-gray-500">Total Glosa</p>
-                  <p className="text-lg font-bold text-rose-600">R$ {convenio.valorGlosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                  <p className="text-xs text-gray-400">{convenio.total > 0 ? ((convenio.valorGlosa / convenio.total) * 100).toFixed(1) : 0}%</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-xs text-gray-500">Taxa de Conciliação</p>
-                  <p className="text-lg font-bold text-sky-600">{convenio.total > 0 ? ((convenio.valorPago / convenio.total) * 100).toFixed(1) : 0}%</p>
-                </div>
+                <div className="text-center"><p className="text-xs text-gray-500">Total Pago</p><p className="text-lg font-bold text-emerald-600">R$ {convenio.valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p><p className="text-xs text-gray-400">{convenio.total > 0 ? ((convenio.valorPago / convenio.total) * 100).toFixed(1) : 0}%</p></div>
+                <div className="text-center"><p className="text-xs text-gray-500">Total Glosa</p><p className="text-lg font-bold text-rose-600">R$ {convenio.valorGlosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p><p className="text-xs text-gray-400">{convenio.total > 0 ? ((convenio.valorGlosa / convenio.total) * 100).toFixed(1) : 0}%</p></div>
+                <div className="text-center"><p className="text-xs text-gray-500">Taxa de Conciliação</p><p className="text-lg font-bold text-sky-600">{convenio.total > 0 ? ((convenio.valorPago / convenio.total) * 100).toFixed(1) : 0}%</p></div>
               </div>
-              
               <div className="space-y-2 max-h-96 overflow-y-auto">
                 {convenio.items.map((conc) => (
-                  <div 
-                    key={conc.id}
-                    className="flex items-center justify-between p-3 bg-gray-50 rounded-xl cursor-pointer hover:bg-gray-100 transition"
-                    onClick={() => onViewDetails(conc)}
-                  >
-                    <div>
-                      <p className="font-medium text-sm text-gray-900">{conc.numero_lote || 'N/A'}</p>
-                      <p className="text-xs text-gray-500">{conc.unidades?.nome}</p>
-                      <p className="text-xs text-gray-400">{formatarDataLocal(conc.data_competencia)}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-semibold text-gray-900">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                      <StatusBadge status={conc.status} />
-                    </div>
+                  <div key={conc.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-xl cursor-pointer hover:bg-gray-100 transition" onClick={() => onViewDetails(conc)}>
+                    <div><p className="font-medium text-sm text-gray-900">{conc.numero_lote || 'N/A'}</p><p className="text-xs text-gray-500">{conc.unidades?.nome}</p><p className="text-xs text-gray-400">{formatarDataLocal(conc.data_competencia)}</p></div>
+                    <div className="text-right"><p className="font-semibold text-gray-900">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p><StatusBadge status={conc.status} /></div>
                   </div>
                 ))}
               </div>
@@ -464,7 +1057,7 @@ const VisaoPorConvenio = ({ conciliacoes, onViewDetails }) => {
 }
 
 // =============================================
-// COMPONENTE: Timeline Interativa
+// COMPONENTE: TimelineInterativa
 // =============================================
 const TimelineInterativa = ({ conciliacoes, onViewDetails }) => {
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth())
@@ -480,94 +1073,51 @@ const TimelineInterativa = ({ conciliacoes, onViewDetails }) => {
   })
   
   const timelineEvents = conciliacoesFiltradas.map(c => ({
-    id: c.id,
-    title: c.numero_lote,
-    subtitle: `${c.convenios?.nome} - ${c.unidades?.nome}`,
-    date: c.data_competencia,
-    type: c.status,
-    value: c.valor_cobrado,
-    status: c.status
+    id: c.id, title: c.numero_lote, subtitle: `${c.convenios?.nome} - ${c.unidades?.nome}`,
+    date: c.data_competencia, type: c.status, value: c.valor_cobrado, status: c.status
   })).sort((a, b) => new Date(b.date) - new Date(a.date))
   
   const getStatusColor = (status) => {
-    const colors = {
-      conciliada: 'border-emerald-500 bg-emerald-50',
-      pendente: 'border-amber-500 bg-amber-50',
-      processada: 'border-sky-500 bg-sky-50',
-      cancelada: 'border-rose-500 bg-rose-50'
-    }
+    const colors = { conciliada: 'border-emerald-500 bg-emerald-50', pendente: 'border-amber-500 bg-amber-50', processada: 'border-sky-500 bg-sky-50', cancelada: 'border-rose-500 bg-rose-50' }
     return colors[status] || 'border-gray-500 bg-gray-50'
   }
   
   const getStatusIcon = (status) => {
-    const icons = {
-      conciliada: <CheckCircle className="w-4 h-4 text-emerald-600" />,
-      pendente: <Clock className="w-4 h-4 text-amber-600" />,
-      processada: <RefreshCw className="w-4 h-4 text-sky-600" />,
-      cancelada: <X className="w-4 h-4 text-rose-600" />
-    }
+    const icons = { conciliada: <CheckCircle className="w-4 h-4 text-emerald-600" />, pendente: <Clock className="w-4 h-4 text-amber-600" />, processada: <RefreshCw className="w-4 h-4 text-sky-600" />, cancelada: <X className="w-4 h-4 text-rose-600" /> }
     return icons[status] || <AlertCircle className="w-4 h-4 text-gray-600" />
   }
   
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
       <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
-        <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-          <GitBranch className="w-4 h-4 text-sky-600" />
-          Timeline de Conciliações
-        </h3>
+        <h3 className="font-semibold text-gray-900 flex items-center gap-2"><GitBranch className="w-4 h-4 text-sky-600" /> Timeline de Conciliações</h3>
         <div className="flex gap-2">
-          <select
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
-            className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm"
-          >
-            {meses.map((mes, idx) => (
-              <option key={idx} value={idx}>{mes}</option>
-            ))}
+          <select value={selectedMonth} onChange={(e) => setSelectedMonth(parseInt(e.target.value))} className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm">
+            {meses.map((mes, idx) => (<option key={idx} value={idx}>{mes}</option>))}
           </select>
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-            className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm"
-          >
-            {anos.map(ano => (
-              <option key={ano} value={ano}>{ano}</option>
-            ))}
+          <select value={selectedYear} onChange={(e) => setSelectedYear(parseInt(e.target.value))} className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm">
+            {anos.map(ano => (<option key={ano} value={ano}>{ano}</option>))}
           </select>
         </div>
       </div>
       
       <div className="p-4 space-y-4 max-h-[500px] overflow-y-auto">
         {timelineEvents.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            <p>Nenhuma conciliação encontrada para {meses[selectedMonth]}/{selectedYear}</p>
-          </div>
+          <div className="text-center py-8 text-gray-500"><p>Nenhuma conciliação encontrada para {meses[selectedMonth]}/{selectedYear}</p></div>
         ) : (
           timelineEvents.map((event, idx) => (
             <div key={event.id} className="relative pl-6 pb-4">
-              {idx < timelineEvents.length - 1 && (
-                <div className="absolute left-2 top-6 bottom-0 w-px bg-gray-200"></div>
-              )}
+              {idx < timelineEvents.length - 1 && <div className="absolute left-2 top-6 bottom-0 w-px bg-gray-200"></div>}
               <div className={`absolute left-0 top-1 w-4 h-4 rounded-full border-2 ${getStatusColor(event.type)}`}>
                 <div className="absolute -left-1 top-0.5">{getStatusIcon(event.type)}</div>
               </div>
-              <div 
-                className="bg-gray-50 rounded-xl p-3 ml-4 cursor-pointer hover:bg-gray-100 transition"
-                onClick={() => onViewDetails({ id: event.id })}
-              >
+              <div className="bg-gray-50 rounded-xl p-3 ml-4 cursor-pointer hover:bg-gray-100 transition" onClick={() => onViewDetails({ id: event.id })}>
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="font-semibold text-gray-900">{event.title}</p>
-                      <StatusBadge status={event.status} />
-                    </div>
-                    <p className="text-xs text-gray-500 mt-1">{event.subtitle}</p>
-                    <p className="text-xs text-gray-400 mt-1">{formatarDataLocal(event.date)}</p>
+                    <div className="flex items-center gap-2"><p className="font-semibold text-gray-900">{event.title}</p><StatusBadge status={event.status} /></div>
+                    <p className="text-xs text-gray-500 mt-1">{event.subtitle}</p><p className="text-xs text-gray-400 mt-1">{formatarDataLocal(event.date)}</p>
                   </div>
-                  <div className="text-right">
-                    <p className="font-semibold text-gray-900">R$ {event.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                  </div>
+                  <div className="text-right"><p className="font-semibold text-gray-900">R$ {event.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
                 </div>
               </div>
             </div>
@@ -579,12 +1129,10 @@ const TimelineInterativa = ({ conciliacoes, onViewDetails }) => {
 }
 
 // =============================================
-// COMPONENTE: Mapa de Calor
+// COMPONENTE: MapaCalor
 // =============================================
 const MapaCalor = ({ conciliacoes }) => {
   const [tipo, setTipo] = useState('faturamento')
-  
-  // Preparar dados para o heatmap por dia da semana e hora
   const diasSemana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
   
   const dadosHeatmap = diasSemana.map((dia, diaIdx) => {
@@ -601,7 +1149,6 @@ const MapaCalor = ({ conciliacoes }) => {
   })
   
   const maxTotal = Math.max(...dadosHeatmap.map(d => d.total), 1)
-  
   const getIntensidade = (valor) => {
     const percent = (valor / maxTotal) * 100
     if (percent >= 75) return 'bg-red-500'
@@ -613,20 +1160,11 @@ const MapaCalor = ({ conciliacoes }) => {
   return (
     <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-          <Thermometer className="w-4 h-4 text-sky-600" />
-          Mapa de Calor - Pagamentos por Dia da Semana
-        </h3>
-        <select
-          value={tipo}
-          onChange={(e) => setTipo(e.target.value)}
-          className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm"
-        >
-          <option value="faturamento">Por Faturamento (R$)</option>
-          <option value="quantidade">Por Quantidade</option>
+        <h3 className="font-semibold text-gray-900 flex items-center gap-2"><Thermometer className="w-4 h-4 text-sky-600" /> Mapa de Calor - Pagamentos por Dia da Semana</h3>
+        <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm">
+          <option value="faturamento">Por Faturamento (R$)</option><option value="quantidade">Por Quantidade</option>
         </select>
       </div>
-      
       <div className="grid grid-cols-7 gap-2">
         {dadosHeatmap.map((item) => (
           <div key={item.dia} className="text-center">
@@ -637,7 +1175,6 @@ const MapaCalor = ({ conciliacoes }) => {
           </div>
         ))}
       </div>
-      
       <div className="mt-4 pt-3 border-t border-gray-100">
         <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
           <div className="flex items-center gap-1"><div className="w-3 h-3 bg-green-500 rounded"></div><span>Baixo</span></div>
@@ -651,7 +1188,7 @@ const MapaCalor = ({ conciliacoes }) => {
 }
 
 // =============================================
-// COMPONENTE: Log de Auditoria
+// COMPONENTE: LogAuditoria
 // =============================================
 const LogAuditoria = ({ isOpen, onClose, conciliacaoId }) => {
   const [logs, setLogs] = useState([])
@@ -659,26 +1196,16 @@ const LogAuditoria = ({ isOpen, onClose, conciliacaoId }) => {
   
   useEffect(() => {
     if (isOpen && conciliacaoId) {
-      carregarLogs()
+      setLoading(true)
+      setTimeout(() => {
+        setLogs([
+          { id: 1, usuario: 'Admin', acao: 'Criação', descricao: 'Conciliação criada', data: new Date(), detalhes: { valor: 10000 } },
+          { id: 2, usuario: 'Financeiro', acao: 'Atualização', descricao: 'Valor atualizado', data: new Date(), detalhes: { valorAntigo: 10000, valorNovo: 10500 } }
+        ])
+        setLoading(false)
+      }, 500)
     }
   }, [isOpen, conciliacaoId])
-  
-  const carregarLogs = async () => {
-    setLoading(true)
-    try {
-      // Simular logs - na prática, viria do banco
-      const logsSimulados = [
-        { id: 1, usuario: 'Admin', acao: 'Criação', descricao: 'Conciliação criada', data: new Date(), detalhes: { valor: 10000 } },
-        { id: 2, usuario: 'Financeiro', acao: 'Atualização', descricao: 'Valor atualizado', data: new Date(), detalhes: { valorAntigo: 10000, valorNovo: 10500 } },
-        { id: 3, usuario: 'Admin', acao: 'Status', descricao: 'Status alterado para Processada', data: new Date(), detalhes: { statusAntigo: 'pendente', statusNovo: 'processada' } }
-      ]
-      setLogs(logsSimulados)
-    } catch (error) {
-      console.error('Erro ao carregar logs:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
   
   if (!isOpen) return null
   
@@ -686,74 +1213,18 @@ const LogAuditoria = ({ isOpen, onClose, conciliacaoId }) => {
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
       <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[85vh] overflow-hidden mx-4">
         <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-sky-500 to-indigo-500">
-          <div>
-            <h3 className="font-bold text-xl text-white flex items-center gap-2">
-              <History className="w-5 h-5" />
-              Log de Auditoria
-            </h3>
-            <p className="text-white/80 text-sm mt-1">Histórico completo de alterações</p>
-          </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-white/20 rounded-xl transition">
-            <X className="w-5 h-5 text-white" />
-          </button>
+          <div><h3 className="font-bold text-xl text-white flex items-center gap-2"><History className="w-5 h-5" /> Log de Auditoria</h3><p className="text-white/80 text-sm mt-1">Histórico completo de alterações</p></div>
+          <button onClick={onClose} className="p-1.5 hover:bg-white/20 rounded-xl transition"><X className="w-5 h-5 text-white" /></button>
         </div>
-        
         <div className="p-5 overflow-y-auto max-h-[calc(85vh-120px)]">
-          {loading ? (
-            <div className="flex justify-center py-8">
-              <Loader className="w-8 h-8 animate-spin text-sky-600" />
-            </div>
-          ) : logs.length === 0 ? (
-            <div className="text-center py-8 text-gray-500">
-              <History className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <p>Nenhum log encontrado</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {logs.map((log) => (
-                <div key={log.id} className="flex items-start gap-3 p-3 bg-gray-50 rounded-xl">
-                  <div className="p-2 bg-white rounded-lg">
-                    <Shield className="w-4 h-4 text-sky-600" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <p className="font-medium text-gray-900">{log.acao}</p>
-                      <p className="text-xs text-gray-400">{new Date(log.data).toLocaleString('pt-BR')}</p>
-                    </div>
-                    <p className="text-sm text-gray-600">{log.descricao}</p>
-                    <p className="text-xs text-gray-500 mt-1">Usuário: {log.usuario}</p>
-                    {log.detalhes && (
-                      <pre className="mt-2 text-xs bg-white p-2 rounded-lg overflow-x-auto">
-                        {JSON.stringify(log.detalhes, null, 2)}
-                      </pre>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          {loading ? <div className="flex justify-center py-8"><Loader className="w-8 h-8 animate-spin text-sky-600" /></div>
+          : logs.length === 0 ? <div className="text-center py-8 text-gray-500"><History className="w-12 h-12 text-gray-300 mx-auto mb-3" /><p>Nenhum log encontrado</p></div>
+          : <div className="space-y-3">{logs.map((log) => (<div key={log.id} className="flex items-start gap-3 p-3 bg-gray-50 rounded-xl"><div className="p-2 bg-white rounded-lg"><Shield className="w-4 h-4 text-sky-600" /></div><div className="flex-1"><div className="flex items-center justify-between"><p className="font-medium text-gray-900">{log.acao}</p><p className="text-xs text-gray-400">{new Date(log.data).toLocaleString('pt-BR')}</p></div><p className="text-sm text-gray-600">{log.descricao}</p><p className="text-xs text-gray-500 mt-1">Usuário: {log.usuario}</p>{log.detalhes && <pre className="mt-2 text-xs bg-white p-2 rounded-lg overflow-x-auto">{JSON.stringify(log.detalhes, null, 2)}</pre>}</div></div>))}</div>}
         </div>
-        
-        <div className="p-5 border-t bg-gray-50 flex justify-end rounded-b-2xl">
-          <button onClick={onClose} className="px-5 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition font-medium">
-            Fechar
-          </button>
-        </div>
+        <div className="p-5 border-t bg-gray-50 flex justify-end rounded-b-2xl"><button onClick={onClose} className="px-5 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition font-medium">Fechar</button></div>
       </div>
     </div>
   )
-}
-
-// =============================================
-// CONSTANTES
-// =============================================
-const STORAGE_KEYS = {
-  VIEW_MODE: 'conciliacao_view_mode',
-  VISIBLE_COLUMNS: 'conciliacao_visible_columns',
-  COLUMN_WIDTHS: 'conciliacao_column_widths',
-  SORT_FIELD: 'conciliacao_sort_field',
-  SORT_DIRECTION: 'conciliacao_sort_direction',
-  SAVED_FILTERS: 'conciliacao_saved_filters'
 }
 
 // =============================================
@@ -764,11 +1235,10 @@ export default function Conciliacao() {
   const { profile } = useAuth()
   const { tenantAtual, unidadeAtual } = useTenant()
   
-  // Estados existentes...
   const [loading, setLoading] = useState(true)
   const [conciliacoes, setConciliacoes] = useState([])
   const [filteredConciliacoes, setFilteredConciliacoes] = useState([])
-  const [stats, setStats] = useState({})
+  const [stats, setStats] = useState({ total: 0, pendentes: 0, processadas: 0, conciliadas: 0, canceladas: 0, comGlosa: 0, comRecurso: 0 })
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('todas')
   const [notaFilter, setNotaFilter] = useState('todas')
@@ -780,6 +1250,8 @@ export default function Conciliacao() {
   const [selectedRows, setSelectedRows] = useState(new Set())
   const [selectAll, setSelectAll] = useState(false)
   const [viewMode, setViewMode] = useState(() => localStorage.getItem(STORAGE_KEYS.VIEW_MODE) || 'table')
+  const [sortField, setSortField] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_FIELD) || 'created_at')
+  const [sortDirection, setSortDirection] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_DIRECTION) || 'desc')
   const [visibleColumns, setVisibleColumns] = useState(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.VISIBLE_COLUMNS)
     return saved ? JSON.parse(saved) : DEFAULT_VISIBLE_COLUMNS
@@ -788,8 +1260,6 @@ export default function Conciliacao() {
     const saved = localStorage.getItem(STORAGE_KEYS.COLUMN_WIDTHS)
     return saved ? JSON.parse(saved) : DEFAULT_COLUMN_WIDTHS
   })
-  const [sortField, setSortField] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_FIELD) || 'created_at')
-  const [sortDirection, setSortDirection] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_DIRECTION) || 'desc')
   const [itemsPerPage, setItemsPerPage] = useState(25)
   const [currentPage, setCurrentPage] = useState(1)
   
@@ -808,100 +1278,226 @@ export default function Conciliacao() {
   // Atalhos de teclado
   useEffect(() => {
     const handleKeyDown = (e) => {
-      // Ctrl/Cmd + N: Nova conciliação
-      if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
-        e.preventDefault()
-        navigate('/conciliacao/nova')
-      }
-      // Ctrl/Cmd + F: Focar busca
-      if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
-        e.preventDefault()
-        document.getElementById('search-input')?.focus()
-      }
-      // Ctrl/Cmd + R: Recarregar
-      if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
-        e.preventDefault()
-        carregarConciliacoes()
-      }
-      // Ctrl/Cmd + A: Selecionar todos
-      if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
-        e.preventDefault()
-        if (filteredConciliacoes.length > 0) {
-          setSelectedRows(new Set(filteredConciliacoes.map(c => c.id)))
-        }
-      }
-      // Esc: Limpar seleção
-      if (e.key === 'Escape') {
-        setSelectedRows(new Set())
-        setSearchTerm('')
-      }
-      // Ctrl/Cmd + E: Exportar
-      if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
-        e.preventDefault()
-        handleExport()
-      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'n') { e.preventDefault(); navigate('/conciliacao/nova') }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); document.getElementById('search-input')?.focus() }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'r') { e.preventDefault(); carregarConciliacoes() }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'a') { e.preventDefault(); if (filteredConciliacoes.length > 0) setSelectedRows(new Set(filteredConciliacoes.map(c => c.id))) }
+      if (e.key === 'Escape') { setSelectedRows(new Set()); setSearchTerm('') }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'e') { e.preventDefault(); handleExport() }
     }
-    
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [filteredConciliacoes])
   
-  // Dicas de atalhos
+  // Tour inicial
   useEffect(() => {
     const tourVisto = localStorage.getItem('tour_visto')
-    if (!tourVisto) {
-      setTimeout(() => setTourAberto(true), 1000)
-    }
+    if (!tourVisto) setTimeout(() => setTourAberto(true), 1000)
   }, [])
   
   const tourSteps = [
     { target: '.stats-cards', title: 'Dashboard de Métricas', description: 'Acompanhe os principais indicadores da sua conciliação' },
     { target: '.search-bar', title: 'Busca Rápida', description: 'Use Ctrl+F para focar rapidamente na busca' },
     { target: '.filter-buttons', title: 'Filtros Avançados', description: 'Filtre por status, período, valores e muito mais' },
-    { target: '.view-mode-buttons', title: 'Modos de Visualização', description: 'Alterne entre Tabela, Kanban, Calendário, Gantt e Visão por Convênio' },
-    { target: '.mass-actions', title: 'Ações em Massa', description: 'Selecione múltiplas conciliações e aplique ações em lote' },
-    { target: '.action-buttons', title: 'Botões de Ação', description: 'Cada botão tem uma função específica. Passe o mouse para ver dicas' }
+    { target: '.view-mode-buttons', title: 'Modos de Visualização', description: 'Alterne entre os diferentes modos de visualização' }
   ]
   
   const handleNextTour = () => {
-    if (tourStep === tourSteps.length - 1) {
-      setTourAberto(false)
-      localStorage.setItem('tour_visto', 'true')
-    } else {
-      setTourStep(tourStep + 1)
+    if (tourStep === tourSteps.length - 1) { setTourAberto(false); localStorage.setItem('tour_visto', 'true') }
+    else setTourStep(tourStep + 1)
+  }
+  
+  const handlePrevTour = () => { if (tourStep > 0) setTourStep(tourStep - 1) }
+  
+  // Função principal de carregamento
+  const carregarConciliacoes = async () => {
+    setLoading(true)
+    try {
+      const tenantId = tenantAtual?.id
+      if (!tenantId) { setConciliacoes([]); setLoading(false); return }
+      
+      let query = supabase.from('conciliacoes').select('*').eq('tenant_id', tenantId).order(sortField, { ascending: sortDirection === 'asc' })
+      if (unidadeAtual?.id) query = query.eq('unidade_id', unidadeAtual.id)
+      
+      const { data: conciliacoesData, error } = await query
+      if (error) throw error
+      
+      if (!conciliacoesData?.length) { setConciliacoes([]); setLoading(false); return }
+      
+      const unidadeIds = [...new Set(conciliacoesData.map(c => c.unidade_id).filter(Boolean))]
+      const convenioIds = [...new Set(conciliacoesData.map(c => c.convenio_id).filter(Boolean))]
+      
+      const [unidadesResult, conveniosResult] = await Promise.all([
+        unidadeIds.length ? supabase.from('unidades').select('id, nome').in('id', unidadeIds) : { data: [] },
+        convenioIds.length ? supabase.from('convenios').select('id, nome').in('id', convenioIds) : { data: [] }
+      ])
+      
+      const unidadesMap = (unidadesResult.data || []).reduce((acc, u) => ({ ...acc, [u.id]: u }), {})
+      const conveniosMap = (conveniosResult.data || []).reduce((acc, c) => ({ ...acc, [c.id]: c }), {})
+      
+      const conciliacoesCompletas = conciliacoesData.map(c => ({ ...c, unidades: unidadesMap[c.unidade_id] || { nome: 'N/A' }, convenios: conveniosMap[c.convenio_id] || { nome: 'N/A' } }))
+      setConciliacoes(conciliacoesCompletas)
+      
+      setStats({
+        total: conciliacoesCompletas.length,
+        pendentes: conciliacoesCompletas.filter(c => c.status === 'pendente').length,
+        processadas: conciliacoesCompletas.filter(c => c.status === 'processada').length,
+        conciliadas: conciliacoesCompletas.filter(c => c.status === 'conciliada').length,
+        canceladas: conciliacoesCompletas.filter(c => c.status === 'cancelada').length,
+        comGlosa: conciliacoesCompletas.filter(c => c.valor_glosa > 0).length,
+        comRecurso: conciliacoesCompletas.filter(c => c.valor_recurso > 0).length
+      })
+    } catch (error) { console.error('Erro:', error); notify.error('Erro ao carregar conciliações') } 
+    finally { setLoading(false) }
+  }
+  
+  // Filtros
+  const filtrarConciliacoes = () => {
+    let filtered = [...conciliacoes]
+    if (searchTerm) filtered = filtered.filter(c => c.numero_lote?.toLowerCase().includes(searchTerm.toLowerCase()) || c.unidades?.nome?.toLowerCase().includes(searchTerm.toLowerCase()) || c.convenios?.nome?.toLowerCase().includes(searchTerm.toLowerCase()))
+    if (statusFilter !== 'todas') {
+      if (statusFilter === 'pendentes') filtered = filtered.filter(c => c.status === 'pendente')
+      else if (statusFilter === 'processadas') filtered = filtered.filter(c => c.status === 'processada')
+      else if (statusFilter === 'conciliadas') filtered = filtered.filter(c => c.status === 'conciliada')
+      else if (statusFilter === 'canceladas') filtered = filtered.filter(c => c.status === 'cancelada')
+      else if (statusFilter === 'com_glosa') filtered = filtered.filter(c => c.valor_glosa > 0)
+      else if (statusFilter === 'com_recurso') filtered = filtered.filter(c => c.valor_recurso > 0)
     }
+    if (notaFilter === 'pendentes') filtered = filtered.filter(c => !temNotaFiscal(c))
+    else if (notaFilter === 'anexadas') filtered = filtered.filter(c => temNotaFiscal(c))
+    if (protocoloFilter === 'pendentes') filtered = filtered.filter(c => !temProtocolo(c))
+    else if (protocoloFilter === 'anexados') filtered = filtered.filter(c => temProtocolo(c))
+    if (dateFilter === 'hoje') { const hoje = new Date().toDateString(); filtered = filtered.filter(c => new Date(c.created_at).toDateString() === hoje) }
+    else if (dateFilter === 'semana') { const umaSemana = new Date(); umaSemana.setDate(umaSemana.getDate() - 7); filtered = filtered.filter(c => new Date(c.created_at) >= umaSemana) }
+    else if (dateFilter === 'mes') { const umMes = new Date(); umMes.setMonth(umMes.getMonth() - 1); filtered = filtered.filter(c => new Date(c.created_at) >= umMes) }
+    
+    // Filtros avançados
+    if (filters.valorMin) filtered = filtered.filter(c => (c.valor_cobrado || 0) >= parseFloat(filters.valorMin))
+    if (filters.valorMax) filtered = filtered.filter(c => (c.valor_cobrado || 0) <= parseFloat(filters.valorMax))
+    if (filters.glosaAcima) filtered = filtered.filter(c => (c.valor_glosa || 0) >= parseFloat(filters.glosaAcima))
+    
+    setFilteredConciliacoes(filtered)
+    setCurrentPage(1)
+    setSelectedRows(new Set())
   }
   
-  const handlePrevTour = () => {
-    if (tourStep > 0) setTourStep(tourStep - 1)
+  useEffect(() => { if (tenantAtual?.id) carregarConciliacoes() }, [tenantAtual?.id, unidadeAtual?.id, sortField, sortDirection])
+  useEffect(() => { filtrarConciliacoes() }, [conciliacoes, searchTerm, statusFilter, notaFilter, protocoloFilter, dateFilter, filters])
+  
+  const handleSort = (field) => {
+    if (sortField === field) setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')
+    else { setSortField(field); setSortDirection('asc') }
+    carregarConciliacoes()
   }
   
-  const handleFilterChange = (key, value) => {
-    setFilters(prev => ({ ...prev, [key]: value }))
+  const handleResizeColumn = (columnKey, newWidth) => setColumnWidths(prev => ({ ...prev, [columnKey]: Math.max(60, newWidth) }))
+  const handleToggleColumn = (columnKey) => setVisibleColumns(prev => ({ ...prev, [columnKey]: !prev[columnKey] }))
+  const handleResetColumns = () => setVisibleColumns(DEFAULT_VISIBLE_COLUMNS)
+  
+  const handleSelectRow = (id) => {
+    const newSelected = new Set(selectedRows)
+    if (newSelected.has(id)) newSelected.delete(id)
+    else newSelected.add(id)
+    setSelectedRows(newSelected)
   }
   
-  const handleClearFilters = () => {
-    setFilters({})
-    setSearchTerm('')
-    setStatusFilter('todas')
-    setNotaFilter('todas')
-    setProtocoloFilter('todas')
-    setDateFilter('todos')
-    setActiveFilter(null)
+  const handleSelectAll = () => {
+    if (selectAll) setSelectedRows(new Set())
+    else setSelectedRows(new Set(filteredConciliacoes.map(c => c.id)))
   }
+  
+  const handleExport = () => {
+    if (filteredConciliacoes.length === 0) { notify.error('Nenhuma conciliação para exportar'); return }
+    try {
+      const headers = ['ID', 'Pré-Nota', 'Convênio', 'Valor', 'Apresentação', 'Previsão', 'Competência', 'Status', 'Unidade', 'Nota Fiscal', 'Protocolo']
+      const rows = filteredConciliacoes.map(c => [
+        c.id?.substring(0, 8), c.numero_lote || '', c.convenios?.nome || '',
+        (c.valor_cobrado || 0).toFixed(2), formatarDataLocal(c.data_processamento), formatarDataLocal(c.data_pagamento),
+        formatarDataLocal(c.data_competencia), c.status, c.unidades?.nome || '',
+        temNotaFiscal(c) ? 'Sim' : 'Não', temProtocolo(c) ? 'Sim' : 'Não'
+      ])
+      const csv = [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
+      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `conciliacoes_${new Date().toISOString().split('T')[0]}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+      notify.success(`📊 ${filteredConciliacoes.length} conciliação(ões) exportada(s)!`)
+    } catch (error) { notify.error('Erro ao exportar') }
+  }
+  
+  const handleMassExport = () => handleExport()
+  const handleMassDelete = async () => {
+    if (selectedRows.size === 0) return notify.error('Nenhuma conciliação selecionada')
+    if (!confirm(`Excluir ${selectedRows.size} conciliação(ões)?`)) return
+    try {
+      for (const id of selectedRows) await supabase.from('conciliacoes').delete().eq('id', id)
+      notify.success(`${selectedRows.size} conciliação(ões) excluída(s)!`)
+      setSelectedRows(new Set())
+      carregarConciliacoes()
+    } catch (error) { notify.error('Erro ao excluir') }
+  }
+  
+  const handleMassArchive = async () => {
+    if (selectedRows.size === 0) return notify.error('Nenhuma conciliação selecionada')
+    if (!confirm(`Arquivar ${selectedRows.size} conciliação(ões)?`)) return
+    try {
+      for (const id of selectedRows) await supabase.from('conciliacoes').update({ status: 'cancelada' }).eq('id', id)
+      notify.success(`${selectedRows.size} conciliação(ões) arquivada(s)!`)
+      setSelectedRows(new Set())
+      carregarConciliacoes()
+    } catch (error) { notify.error('Erro ao arquivar') }
+  }
+  
+  const handleMarkAsProcessed = async () => {
+    if (selectedRows.size === 0) return notify.error('Nenhuma conciliação selecionada')
+    try {
+      for (const id of selectedRows) await supabase.from('conciliacoes').update({ status: 'processada' }).eq('id', id)
+      notify.success(`${selectedRows.size} conciliação(ões) processada(s)!`)
+      setSelectedRows(new Set())
+      carregarConciliacoes()
+    } catch (error) { notify.error('Erro ao processar') }
+  }
+  
+  const handleSendReminder = () => notify.success(`Lembrete enviado para ${selectedRows.size} conciliação(ões)!`)
+  
+  const handleBatchUpdate = async (campo, valor) => {
+    if (selectedRows.size === 0) return
+    try {
+      const updateData = campo === 'status' ? { status: valor } : { observacoes: valor }
+      for (const id of selectedRows) await supabase.from('conciliacoes').update(updateData).eq('id', id)
+      notify.success(`${selectedRows.size} conciliação(ões) atualizada(s)!`)
+      setSelectedRows(new Set())
+      carregarConciliacoes()
+    } catch (error) { notify.error('Erro ao atualizar') }
+  }
+  
+  const handleGenerateReport = () => {
+    const selected = conciliacoes.filter(c => selectedRows.has(c.id))
+    const totalValor = selected.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
+    const report = `Relatório de Conciliações Selecionadas\nData: ${new Date().toLocaleString('pt-BR')}\nTotal: ${selected.length}\nValor total: R$ ${totalValor.toLocaleString('pt-BR')}`
+    const blob = new Blob([report], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `relatorio_conciliacoes_${new Date().toISOString().split('T')[0]}.txt`
+    a.click()
+    URL.revokeObjectURL(url)
+    notify.success('Relatório gerado!')
+  }
+  
+  const handleFilterChange = (key, value) => setFilters(prev => ({ ...prev, [key]: value }))
+  const handleClearFilters = () => { setFilters({}); setSearchTerm(''); setStatusFilter('todas'); setNotaFilter('todas'); setProtocoloFilter('todas'); setDateFilter('todos'); setActiveFilter(null) }
   
   const handleSalvarFiltro = () => {
     const nome = prompt('Nome do filtro:')
     if (nome) {
-      const novoFiltro = {
-        id: Date.now(),
-        nome,
-        filters: { searchTerm, statusFilter, notaFilter, protocoloFilter, dateFilter, ...filters }
-      }
-      const novos = [...filtrosSalvos, novoFiltro]
-      setFiltrosSalvos(novos)
-      localStorage.setItem(STORAGE_KEYS.SAVED_FILTERS, JSON.stringify(novos))
-      notify.success('Filtro salvo com sucesso!')
+      const novoFiltro = { id: Date.now(), nome, filters: { searchTerm, statusFilter, notaFilter, protocoloFilter, dateFilter, ...filters } }
+      setFiltrosSalvos([...filtrosSalvos, novoFiltro])
+      localStorage.setItem(STORAGE_KEYS.SAVED_FILTERS, JSON.stringify([...filtrosSalvos, novoFiltro]))
+      notify.success('Filtro salvo!')
     }
   }
   
@@ -922,131 +1518,52 @@ export default function Conciliacao() {
     notify.success('Filtro removido!')
   }
   
-  const handleBatchUpdate = async (campo, valor) => {
-    const ids = Array.from(selectedRows)
-    if (ids.length === 0) return
-    
-    try {
-      let updateData = {}
-      if (campo === 'status') updateData = { status: valor }
-      else if (campo === 'observacao') updateData = { observacoes: valor }
-      
-      const { error } = await supabase
-        .from('conciliacoes')
-        .update({ ...updateData, updated_at: new Date() })
-        .in('id', ids)
-      
-      if (error) throw error
-      notify.success(`${ids.length} conciliação(ões) atualizada(s) com sucesso!`)
-      setSelectedRows(new Set())
-      carregarConciliacoes()
-    } catch (error) {
-      notify.error('Erro ao atualizar conciliações')
-    }
+  const handleViewConciliacao = (conc) => { setConciliacaoSelecionada(conc); setModalOpen(true) }
+  const filtrarPorStatus = (statusKey, filterValue) => {
+    if (activeFilter === statusKey) { setActiveFilter(null); setStatusFilter('todas') }
+    else { setActiveFilter(statusKey); setStatusFilter(filterValue) }
   }
   
-  const handleMarkAsProcessed = async () => {
-    const ids = Array.from(selectedRows)
-    if (ids.length === 0) return
-    
-    try {
-      const { error } = await supabase
-        .from('conciliacoes')
-        .update({ status: 'processada', updated_at: new Date() })
-        .in('id', ids)
-      
-      if (error) throw error
-      notify.success(`${ids.length} conciliação(ões) marcada(s) como processada(s)!`)
-      setSelectedRows(new Set())
-      carregarConciliacoes()
-    } catch (error) {
-      notify.error('Erro ao processar conciliações')
-    }
-  }
-  
-  const handleSendReminder = async () => {
-    const ids = Array.from(selectedRows)
-    if (ids.length === 0) return
-    
-    // Simular envio de lembretes
-    notify.success(`Lembrete enviado para ${ids.length} conciliação(ões)!`)
-  }
-  
-  const handleGenerateReport = async () => {
-    const ids = Array.from(selectedRows)
-    if (ids.length === 0) {
-      notify.error('Selecione pelo menos uma conciliação')
-      return
-    }
-    
-    try {
-      const selected = conciliacoes.filter(c => ids.includes(c.id))
-      const totalValor = selected.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
-      const totalGlosa = selected.reduce((sum, c) => sum + (c.valor_glosa || 0), 0)
-      
-      const report = `Relatório de Conciliações Selecionadas
-Data: ${new Date().toLocaleString('pt-BR')}
-Total de conciliações: ${selected.length}
-Valor total: R$ ${totalValor.toLocaleString('pt-BR')}
-Valor total glosa: R$ ${totalGlosa.toLocaleString('pt-BR')}
-Taxa de glosa: ${totalValor > 0 ? ((totalGlosa / totalValor) * 100).toFixed(2) : 0}%
-`
-      const blob = new Blob([report], { type: 'text/plain' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `relatorio_conciliacoes_${new Date().toISOString().split('T')[0]}.txt`
-      a.click()
-      URL.revokeObjectURL(url)
-      notify.success('Relatório gerado com sucesso!')
-    } catch (error) {
-      notify.error('Erro ao gerar relatório')
-    }
-  }
-  
-  // Funções existentes...
-  const carregarConciliacoes = async () => {
-    // ... manter a implementação existente ...
-  }
-  
-  const handleExport = () => {
-    // ... manter a implementação existente ...
-  }
-  
-  // ... resto das funções existentes ...
+  const pagination = { current: currentPage, itemsPerPage, totalPages: Math.ceil(filteredConciliacoes.length / itemsPerPage) }
+  const notasPendentesCount = conciliacoes.filter(c => !temNotaFiscal(c)).length
+  const protocolosPendentesCount = conciliacoes.filter(c => !temProtocolo(c)).length
   
   if (loading) return <div className="flex items-center justify-center h-screen"><div className="w-12 h-12 border-3 border-sky-500 border-t-transparent rounded-full animate-spin"></div></div>
   
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      {/* Header com indicador de atalhos */}
+      {/* Header */}
       <div className="bg-white border-b border-gray-100 px-6 py-4 sticky top-0 z-10 shadow-sm">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
-              <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-md">
-                <FileText className="w-5 h-5 text-white" />
-              </div>
+              <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-md"><FileText className="w-5 h-5 text-white" /></div>
               Conciliações
             </h1>
             <p className="text-sm text-gray-500 mt-1 flex items-center gap-2">
-              <Keyboard className="w-3 h-3" />
-              Atalhos: Ctrl+N (nova) | Ctrl+F (buscar) | Ctrl+R (recarregar) | Ctrl+A (selecionar) | Esc (limpar)
+              <Keyboard className="w-3 h-3" /> Atalhos: Ctrl+N (nova) | Ctrl+F (buscar) | Ctrl+R (recarregar) | Ctrl+A (selecionar) | Esc (limpar)
             </p>
           </div>
           <div className="flex items-center gap-3">
-            {/* Botões existentes... */}
-            <button onClick={() => setTourAberto(true)} className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
-              <HelpCircle className="w-4 h-4 text-gray-600" />
+            <button onClick={() => setTourAberto(true)} className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm"><HelpCircle className="w-4 h-4 text-gray-600" /></button>
+            <button onClick={() => navigate('/conciliacao/nova')} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 transition shadow-md font-medium">
+              <Plus className="w-4 h-4" /> Nova
             </button>
           </div>
         </div>
       </div>
       
       <div className="p-6">
-        {/* Stats Cards - com classe para tour */}
+        {/* Stats Cards */}
         <div className="stats-cards grid grid-cols-2 lg:grid-cols-8 gap-3 mb-6">
-          {/* ... stats cards existentes ... */}
+          <StatCard title="Total" value={stats.total} icon={FileText} color="blue" active={activeFilter === 'total'} onClick={() => filtrarPorStatus('total', 'todas')} />
+          <StatCard title="Pendentes" value={stats.pendentes} icon={Clock} color="yellow" active={activeFilter === 'pendentes'} onClick={() => filtrarPorStatus('pendentes', 'pendentes')} />
+          <StatCard title="Processadas" value={stats.processadas} icon={RefreshCw} color="blue" active={activeFilter === 'processadas'} onClick={() => filtrarPorStatus('processadas', 'processadas')} />
+          <StatCard title="Finalizadas" value={stats.conciliadas} icon={CheckCircle} color="green" active={activeFilter === 'conciliadas'} onClick={() => filtrarPorStatus('conciliadas', 'conciliadas')} />
+          <StatCard title="Canceladas" value={stats.canceladas} icon={X} color="red" active={activeFilter === 'canceladas'} onClick={() => filtrarPorStatus('canceladas', 'canceladas')} />
+          <StatCard title="Com Glosa" value={stats.comGlosa} icon={AlertCircle} color="orange" active={activeFilter === 'com_glosa'} onClick={() => filtrarPorStatus('com_glosa', 'com_glosa')} />
+          <StatCard title="Com Recurso" value={stats.comRecurso} icon={FileWarning} color="purple" active={activeFilter === 'com_recurso'} onClick={() => filtrarPorStatus('com_recurso', 'com_recurso')} />
+          <StatCard title="% Conciliação" value={`${stats.total > 0 ? ((stats.conciliadas / stats.total) * 100).toFixed(0) : 0}%`} icon={TrendingUp} color="teal" active={false} onClick={() => {}} />
         </div>
         
         {/* Barra de Busca e Filtros */}
@@ -1054,41 +1571,22 @@ Taxa de glosa: ${totalValor > 0 ? ((totalGlosa / totalValor) * 100).toFixed(2) :
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[250px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input 
-                id="search-input"
-                type="text" 
-                placeholder="Buscar... (Ctrl+F)" 
-                value={searchTerm} 
-                onChange={(e) => setSearchTerm(e.target.value)} 
-                className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-sky-500 transition" 
-              />
+              <input id="search-input" type="text" placeholder="Buscar... (Ctrl+F)" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-sky-500 transition" />
             </div>
             
             <div className="filter-buttons flex flex-wrap gap-2">
-              <button
-                onClick={() => setMostrarFiltrosAvancados(!mostrarFiltrosAvancados)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm transition ${mostrarFiltrosAvancados ? 'bg-sky-600 text-white' : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'}`}
-              >
-                <Sliders className="w-4 h-4" />
-                Filtros Avançados
+              <button onClick={() => setMostrarFiltrosAvancados(!mostrarFiltrosAvancados)} className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm transition ${mostrarFiltrosAvancados ? 'bg-sky-600 text-white' : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'}`}>
+                <Sliders className="w-4 h-4" /> Filtros Avançados
               </button>
-              <button onClick={handleSalvarFiltro} className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-700 text-sm">
-                <Save className="w-4 h-4" /> Salvar Filtro
-              </button>
+              <button onClick={handleSalvarFiltro} className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-700 text-sm"><Save className="w-4 h-4" /> Salvar Filtro</button>
               {filtrosSalvos.length > 0 && (
                 <div className="relative group">
-                  <button className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-700 text-sm">
-                    <Bookmark className="w-4 h-4" /> Filtros Salvos
-                  </button>
+                  <button className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-700 text-sm"><Bookmark className="w-4 h-4" /> Filtros Salvos</button>
                   <div className="absolute top-full left-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-100 py-2 hidden group-hover:block z-50">
                     {filtrosSalvos.map(filtro => (
                       <div key={filtro.id} className="flex items-center justify-between px-4 py-2 hover:bg-gray-50">
-                        <button onClick={() => handleCarregarFiltro(filtro)} className="text-sm text-gray-700 flex-1 text-left">
-                          {filtro.nome}
-                        </button>
-                        <button onClick={() => handleRemoverFiltroSalvo(filtro.id)} className="text-rose-500 hover:text-rose-700">
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                        <button onClick={() => handleCarregarFiltro(filtro)} className="text-sm text-gray-700 flex-1 text-left">{filtro.nome}</button>
+                        <button onClick={() => handleRemoverFiltroSalvo(filtro.id)} className="text-rose-500 hover:text-rose-700"><Trash2 className="w-3 h-3" /></button>
                       </div>
                     ))}
                   </div>
@@ -1096,180 +1594,80 @@ Taxa de glosa: ${totalValor > 0 ? ((totalGlosa / totalValor) * 100).toFixed(2) :
               )}
             </div>
             
-            {/* ... outros filtros ... */}
+            <FilterDropdown options={[{ value: 'todas', label: 'Todas' }, { value: 'pendentes', label: 'Pendentes' }, { value: 'processadas', label: 'Processadas' }, { value: 'conciliadas', label: 'Conciliadas' }, { value: 'canceladas', label: 'Canceladas' }, { value: 'com_glosa', label: 'Com Glosa' }, { value: 'com_recurso', label: 'Com Recurso' }]} value={statusFilter} onChange={(val) => { setStatusFilter(val); setActiveFilter(val === 'todas' ? null : val) }} label="Status" />
+            <FilterDropdown options={[{ value: 'todas', label: 'Todas' }, { value: 'pendentes', label: 'Notas Pendentes' }, { value: 'anexadas', label: 'Notas Anexadas' }]} value={notaFilter} onChange={setNotaFilter} label="Nota Fiscal" count={notaFilter === 'pendentes' ? notasPendentesCount : 0} />
+            <FilterDropdown options={[{ value: 'todas', label: 'Todas' }, { value: 'pendentes', label: 'Protocolos Pendentes' }, { value: 'anexados', label: 'Protocolos Anexados' }]} value={protocoloFilter} onChange={setProtocoloFilter} label="Protocolo" count={protocoloFilter === 'pendentes' ? protocolosPendentesCount : 0} />
+            <FilterDropdown options={[{ value: 'todos', label: 'Todos' }, { value: 'hoje', label: 'Hoje' }, { value: 'semana', label: 'Esta Semana' }, { value: 'mes', label: 'Este Mês' }]} value={dateFilter} onChange={setDateFilter} label="Período" />
+            
+            <div className="flex items-center gap-2 text-sm text-gray-500 bg-gray-50 px-3 py-2 rounded-xl"><Calendar className="w-4 h-4" /> {new Date().toLocaleDateString('pt-BR')}</div>
           </div>
         </div>
         
         {/* Filtros Avançados */}
-        <FiltrosAvancados 
-          filters={filters}
-          onFilterChange={handleFilterChange}
-          onClearFilters={handleClearFilters}
-          isOpen={mostrarFiltrosAvancados}
-          onToggle={() => setMostrarFiltrosAvancados(!mostrarFiltrosAvancados)}
-        />
+        <FiltrosAvancados filters={filters} onFilterChange={handleFilterChange} onClearFilters={handleClearFilters} isOpen={mostrarFiltrosAvancados} />
         
         {/* Botões de visualização */}
         <div className="view-mode-buttons flex gap-2 mb-4">
-          <button onClick={() => setViewMode('table')} className={`p-2 px-4 rounded-xl text-sm transition ${viewMode === 'table' ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
-            <List className="w-4 h-4 inline mr-1" /> Tabela
-          </button>
-          <button onClick={() => setViewMode('kanban')} className={`p-2 px-4 rounded-xl text-sm transition ${viewMode === 'kanban' ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
-            <LayoutGrid className="w-4 h-4 inline mr-1" /> Kanban
-          </button>
-          <button onClick={() => setViewMode('calendar')} className={`p-2 px-4 rounded-xl text-sm transition ${viewMode === 'calendar' ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
-            <Calendar className="w-4 h-4 inline mr-1" /> Calendário
-          </button>
-          <button onClick={() => setViewMode('gantt')} className={`p-2 px-4 rounded-xl text-sm transition ${viewMode === 'gantt' ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
-            <Layout className="w-4 h-4 inline mr-1" /> Gantt
-          </button>
-          <button onClick={() => setViewMode('convenio')} className={`p-2 px-4 rounded-xl text-sm transition ${viewMode === 'convenio' ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
-            <Users className="w-4 h-4 inline mr-1" /> Por Convênio
-          </button>
-          <button onClick={() => setViewMode('timeline')} className={`p-2 px-4 rounded-xl text-sm transition ${viewMode === 'timeline' ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
-            <GitBranch className="w-4 h-4 inline mr-1" /> Timeline
-          </button>
-          <button onClick={() => setViewMode('heatmap')} className={`p-2 px-4 rounded-xl text-sm transition ${viewMode === 'heatmap' ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
-            <Thermometer className="w-4 h-4 inline mr-1" /> Mapa de Calor
-          </button>
+          {['table', 'kanban', 'calendar', 'gantt', 'convenio', 'timeline', 'heatmap'].map(mode => (
+            <button key={mode} onClick={() => setViewMode(mode)} className={`p-2 px-4 rounded-xl text-sm transition ${viewMode === mode ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
+              {mode === 'table' && <List className="w-4 h-4 inline mr-1" />}
+              {mode === 'kanban' && <LayoutGrid className="w-4 h-4 inline mr-1" />}
+              {mode === 'calendar' && <Calendar className="w-4 h-4 inline mr-1" />}
+              {mode === 'gantt' && <Layout className="w-4 h-4 inline mr-1" />}
+              {mode === 'convenio' && <Users className="w-4 h-4 inline mr-1" />}
+              {mode === 'timeline' && <GitBranch className="w-4 h-4 inline mr-1" />}
+              {mode === 'heatmap' && <Thermometer className="w-4 h-4 inline mr-1" />}
+              {mode.charAt(0).toUpperCase() + mode.slice(1)}
+            </button>
+          ))}
         </div>
         
         {/* Conteúdo da visualização */}
-        {viewMode === 'table' && (
-          <TableView 
-            conciliacoes={filteredConciliacoes}
-            onViewDetails={(conc) => {
-              setConciliacaoSelecionada(conc)
-              setModalOpen(true)
-            }}
-            onRefresh={carregarConciliacoes}
-            profile={profile}
-            // ... outras props
-          />
-        )}
-        
-        {viewMode === 'kanban' && (
-          <KanbanView 
-            conciliacoes={filteredConciliacoes}
-            onViewDetails={(conc) => {
-              setConciliacaoSelecionada(conc)
-              setModalOpen(true)
-            }}
-            onRefresh={carregarConciliacoes}
-            profile={profile}
-          />
-        )}
-        
-        {viewMode === 'calendar' && (
-          <CalendarView 
-            conciliacoes={filteredConciliacoes}
-            onViewDetails={(conc) => {
-              setConciliacaoSelecionada(conc)
-              setModalOpen(true)
-            }}
-          />
-        )}
-        
-        {viewMode === 'gantt' && (
-          <GanttView 
-            conciliacoes={filteredConciliacoes}
-            onViewDetails={(conc) => {
-              setConciliacaoSelecionada(conc)
-              setModalOpen(true)
-            }}
-          />
-        )}
-        
-        {viewMode === 'convenio' && (
-          <VisaoPorConvenio 
-            conciliacoes={filteredConciliacoes}
-            onViewDetails={(conc) => {
-              setConciliacaoSelecionada(conc)
-              setModalOpen(true)
-            }}
-          />
-        )}
-        
-        {viewMode === 'timeline' && (
-          <TimelineInterativa 
-            conciliacoes={filteredConciliacoes}
-            onViewDetails={(conc) => {
-              setConciliacaoSelecionada(conc)
-              setModalOpen(true)
-            }}
-          />
-        )}
-        
-        {viewMode === 'heatmap' && (
-          <MapaCalor conciliacoes={filteredConciliacoes} />
-        )}
+        {viewMode === 'table' && <TableView conciliacoes={filteredConciliacoes} columns={COLUMNS} visibleColumns={visibleColumns} columnWidths={columnWidths} sortField={sortField} sortDirection={sortDirection} onSort={handleSort} onResizeColumn={handleResizeColumn} onViewDetails={handleViewConciliacao} onRefresh={carregarConciliacoes} profile={profile} selectedRows={selectedRows} onSelectRow={handleSelectRow} onSelectAll={handleSelectAll} selectAll={selectAll} pagination={pagination} onPageChange={setCurrentPage} onItemsPerPageChange={setItemsPerPage} />}
+        {viewMode === 'kanban' && <KanbanView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} onRefresh={carregarConciliacoes} profile={profile} />}
+        {viewMode === 'calendar' && <CalendarView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} />}
+        {viewMode === 'gantt' && <GanttView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} />}
+        {viewMode === 'convenio' && <VisaoPorConvenio conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} />}
+        {viewMode === 'timeline' && <TimelineInterativa conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} />}
+        {viewMode === 'heatmap' && <MapaCalor conciliacoes={filteredConciliacoes} />}
       </div>
       
       {/* Mass Actions Bar */}
-      {selectedRows.size > 0 && (
-        <MassActionsBar 
-          selectedCount={selectedRows.size}
-          selectedItems={Array.from(selectedRows)}
-          onExport={() => {}}
-          onDelete={() => {}}
-          onArchive={() => {}}
-          onClear={() => setSelectedRows(new Set())}
-          onMarkAsProcessed={handleMarkAsProcessed}
-          onSendReminder={handleSendReminder}
-          onBatchUpdate={handleBatchUpdate}
-          onGenerateReport={handleGenerateReport}
-        />
-      )}
+      {selectedRows.size > 0 && <MassActionsBar selectedCount={selectedRows.size} onExport={handleMassExport} onDelete={handleMassDelete} onArchive={handleMassArchive} onClear={() => setSelectedRows(new Set())} onMarkAsProcessed={handleMarkAsProcessed} onSendReminder={handleSendReminder} onBatchUpdate={handleBatchUpdate} onGenerateReport={handleGenerateReport} />}
       
-      {/* Modal de Detalhes com botão de Log */}
+      {/* Modal de Detalhes */}
       {modalOpen && conciliacaoSelecionada && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
           <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4">
             <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-sky-500 to-indigo-500">
               <h2 className="font-bold text-xl text-white">Detalhes da Conciliação</h2>
               <div className="flex gap-2">
-                <button 
-                  onClick={() => {
-                    setModalOpen(false)
-                    setConciliacaoLogId(conciliacaoSelecionada.id)
-                    setLogAuditoriaAberto(true)
-                  }}
-                  className="p-1.5 hover:bg-white/20 rounded-lg transition"
-                >
-                  <History className="w-5 h-5 text-white" />
-                </button>
-                <button onClick={() => setModalOpen(false)} className="p-1.5 hover:bg-white/20 rounded-lg transition">
-                  <X className="w-5 h-5 text-white" />
-                </button>
+                <button onClick={() => { setModalOpen(false); setConciliacaoLogId(conciliacaoSelecionada.id); setLogAuditoriaAberto(true) }} className="p-1.5 hover:bg-white/20 rounded-lg transition"><History className="w-5 h-5 text-white" /></button>
+                <button onClick={() => setModalOpen(false)} className="p-1.5 hover:bg-white/20 rounded-lg transition"><X className="w-5 h-5 text-white" /></button>
               </div>
             </div>
-            {/* ... resto do modal ... */}
+            <div className="p-6 overflow-y-auto max-h-[calc(85vh-70px)]">
+              <div className="grid grid-cols-2 gap-4 mb-5"><div className="bg-gray-50 p-4 rounded-xl"><p className="text-xs text-gray-500 mb-1">Unidade</p><p className="font-semibold text-gray-900">{conciliacaoSelecionada.unidades?.nome || 'N/A'}</p></div><div className="bg-gray-50 p-4 rounded-xl"><p className="text-xs text-gray-500 mb-1">Convênio</p><p className="font-semibold text-gray-900">{conciliacaoSelecionada.convenios?.nome || 'N/A'}</p></div></div>
+              <div className="grid grid-cols-2 gap-4 mb-5"><div className="bg-gray-50 p-4 rounded-xl"><p className="text-xs text-gray-500 mb-1">Pré-Nota</p><p className="font-semibold text-gray-900">{conciliacaoSelecionada.numero_lote || 'N/A'}</p></div><div className="bg-gray-50 p-4 rounded-xl"><p className="text-xs text-gray-500 mb-1">Protocolo</p><p className="font-semibold text-gray-900">{conciliacaoSelecionada.protocolo || 'N/A'}</p></div></div>
+              <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl p-5 mb-5">
+                <div className="grid grid-cols-2 gap-4"><div><p className="text-xs text-gray-500 mb-1">Valor Cobrado</p><p className="text-2xl font-bold text-sky-600">R$ {(conciliacaoSelecionada.valor_cobrado || 0).toLocaleString('pt-BR')}</p></div><div><p className="text-xs text-gray-500 mb-1">Valor Pago</p><p className="text-2xl font-bold text-emerald-600">R$ {(conciliacaoSelecionada.valor_pago || 0).toLocaleString('pt-BR')}</p></div><div><p className="text-xs text-gray-500 mb-1">Valor Glosa</p><p className="text-2xl font-bold text-rose-600">R$ {(conciliacaoSelecionada.valor_glosa || 0).toLocaleString('pt-BR')}</p></div><div><p className="text-xs text-gray-500 mb-1">Valor Recurso</p><p className="text-2xl font-bold text-purple-600">R$ {(conciliacaoSelecionada.valor_recurso || 0).toLocaleString('pt-BR')}</p></div></div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-gray-500">Status:</p><StatusBadge status={conciliacaoSelecionada.status} />
+                {!temNotaFiscal(conciliacaoSelecionada) && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Nota Fiscal Pendente</span>}
+                {!temProtocolo(conciliacaoSelecionada) && <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">Protocolo Pendente</span>}
+              </div>
+            </div>
+            <div className="p-5 border-t bg-gray-50 flex justify-end"><button onClick={() => setModalOpen(false)} className="px-5 py-2 border border-gray-200 rounded-xl hover:bg-white text-gray-700 transition font-medium">Fechar</button></div>
           </div>
         </div>
       )}
       
       {/* Tour Guide */}
-      <TourGuide 
-        isOpen={tourAberto}
-        onClose={() => {
-          setTourAberto(false)
-          localStorage.setItem('tour_visto', 'true')
-        }}
-        steps={tourSteps}
-        currentStep={tourStep}
-        onNext={handleNextTour}
-        onPrev={handlePrevTour}
-      />
+      <TourGuide isOpen={tourAberto} onClose={() => { setTourAberto(false); localStorage.setItem('tour_visto', 'true') }} steps={tourSteps} currentStep={tourStep} onNext={handleNextTour} onPrev={handlePrevTour} />
       
       {/* Log de Auditoria */}
-      <LogAuditoria 
-        isOpen={logAuditoriaAberto}
-        onClose={() => {
-          setLogAuditoriaAberto(false)
-          setConciliacaoLogId(null)
-        }}
-        conciliacaoId={conciliacaoLogId}
-      />
+      <LogAuditoria isOpen={logAuditoriaAberto} onClose={() => { setLogAuditoriaAberto(false); setConciliacaoLogId(null) }} conciliacaoId={conciliacaoLogId} />
     </div>
   )
 }
