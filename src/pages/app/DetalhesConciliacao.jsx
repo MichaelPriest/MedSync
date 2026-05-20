@@ -902,94 +902,339 @@ export default function DetalhesConciliacao() {
 
   const exportToPDF = () => {
     try {
-      const doc = new jsPDF()
-      const dataAtual = new Date().toLocaleDateString('pt-BR')
-      
-      doc.setFontSize(16)
-      doc.text(`Conciliação - ${conciliacao.numero_lote}`, 14, 20)
-      doc.setFontSize(10)
-      doc.text(`Gerado em: ${dataAtual}`, 14, 30)
-      doc.text(`Unidade: ${conciliacao.unidades?.nome || 'N/A'}`, 14, 38)
-      doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, 14, 46)
-      
-      doc.setFontSize(12)
-      doc.text('Resumo Financeiro', 14, 58)
-      autoTable(doc, {
-        startY: 62,
-        head: [['Descrição', 'Valor']],
-        body: [
-          ['Valor Cobrado', `R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}`],
-          ['Valor Pago', `R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}`],
-          ['Valor Glosa', `R$ ${totalGlosas.toLocaleString('pt-BR')}`],
-          ['Recurso Solicitado', `R$ ${totalRecursos.toLocaleString('pt-BR')}`],
-          ['Recurso Deferido', `R$ ${totalRecursosDeferidos.toLocaleString('pt-BR')}`],
-          ['Recurso Indeferido', `R$ ${totalRecursosIndeferidos.toLocaleString('pt-BR')}`],
-          ['Saldo a Receber', `R$ ${saldoReceber.toLocaleString('pt-BR')}`]
-        ],
-        theme: 'striped',
-        headStyles: { fillColor: [14, 165, 233], textColor: 255 },
-        styles: { fontSize: 9 }
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
       })
       
+      const pageWidth = doc.internal.pageSize.getWidth()
+      const marginLeft = 15
+      const marginRight = 15
+      const contentWidth = pageWidth - marginLeft - marginRight
+      const dataAtual = new Date().toLocaleDateString('pt-BR')
+      const horaAtual = new Date().toLocaleTimeString('pt-BR')
+      
+      // ========== CABEÇALHO ==========
+      // Logo ou título principal
+      doc.setFillColor(14, 165, 233) // sky-500
+      doc.rect(0, 0, pageWidth, 40, 'F')
+      doc.setFillColor(99, 102, 241) // indigo-500
+      doc.rect(0, 0, pageWidth, 8, 'F')
+      
+      doc.setTextColor(255, 255, 255)
+      doc.setFontSize(22)
+      doc.setFont('helvetica', 'bold')
+      doc.text('Relatório de Conciliação', marginLeft, 22)
+      
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'normal')
+      doc.text(`Gerado em: ${dataAtual} às ${horaAtual}`, marginLeft, 32)
+      
+      // Linha divisória
+      doc.setDrawColor(229, 231, 235)
+      doc.setLineWidth(0.5)
+      doc.line(marginLeft, 45, pageWidth - marginRight, 45)
+      
+      let yPos = 55
+      
+      // ========== INFORMAÇÕES DA CONCILIAÇÃO ==========
+      doc.setFillColor(249, 250, 251)
+      doc.rect(marginLeft, yPos - 5, contentWidth, 35, 'F')
+      
+      doc.setTextColor(17, 24, 39)
+      doc.setFontSize(14)
+      doc.setFont('helvetica', 'bold')
+      doc.text(`Conciliação: ${conciliacao.numero_lote || 'N/A'}`, marginLeft, yPos)
+      
+      yPos += 8
+      doc.setFontSize(9)
+      doc.setFont('helvetica', 'normal')
+      doc.text(`Unidade: ${conciliacao.unidades?.nome || 'N/A'}`, marginLeft, yPos)
+      doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, pageWidth - marginRight - 60, yPos)
+      
+      yPos += 6
+      doc.text(`Status: ${conciliacao.status || 'N/A'}`, marginLeft, yPos)
+      
+      // Badge de status colorido
+      let statusColor = [16, 185, 129] // verde para conciliada
+      if (conciliacao.status === 'pendente') statusColor = [245, 158, 11] // amarelo
+      else if (conciliacao.status === 'com_glosa') statusColor = [239, 68, 68] // vermelho
+      else if (conciliacao.status === 'processada') statusColor = [14, 165, 233] // azul
+      
+      doc.setFillColor(statusColor[0], statusColor[1], statusColor[2])
+      doc.roundedRect(pageWidth - marginRight - 35, yPos - 4, 35, 6, 3, 3, 'F')
+      doc.setTextColor(255, 255, 255)
+      doc.setFontSize(7)
+      let statusText = conciliacao.status === 'conciliada' ? 'CONCILIADA' : 
+                       conciliacao.status === 'pendente' ? 'PENDENTE' :
+                       conciliacao.status === 'com_glosa' ? 'COM GLOSA' : 
+                       conciliacao.status?.toUpperCase() || 'N/A'
+      doc.text(statusText, pageWidth - marginRight - 17.5, yPos)
+      
+      yPos += 12
+      
+      // ========== DATAS IMPORTANTES ==========
+      doc.setFillColor(241, 245, 249)
+      doc.rect(marginLeft, yPos - 3, contentWidth, 20, 'F')
+      doc.setTextColor(71, 85, 105)
+      doc.setFontSize(8)
+      doc.setFont('helvetica', 'bold')
+      doc.text('DATAS IMPORTANTES', marginLeft, yPos + 2)
+      doc.setTextColor(51, 65, 85)
+      doc.setFont('helvetica', 'normal')
+      
+      const dataCompetencia = conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A'
+      const dataApresentacao = conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A'
+      const dataPagamento = conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'
+      
+      doc.text(`Competência: ${dataCompetencia}`, marginLeft + 10, yPos + 8)
+      doc.text(`Apresentação: ${dataApresentacao}`, marginLeft + 70, yPos + 8)
+      doc.text(`Previsão Pagamento: ${dataPagamento}`, marginLeft + 130, yPos + 8)
+      
+      yPos += 22
+      
+      // ========== RESUMO FINANCEIRO (CARDS) ==========
+      doc.setFillColor(14, 165, 233, 0.1)
+      doc.rect(marginLeft, yPos - 3, contentWidth, 45, 'F')
+      
+      doc.setTextColor(17, 24, 39)
+      doc.setFontSize(11)
+      doc.setFont('helvetica', 'bold')
+      doc.text('Resumo Financeiro', marginLeft, yPos + 3)
+      
+      // Card 1 - Valor Cobrado
+      doc.setFillColor(239, 246, 255)
+      doc.roundedRect(marginLeft, yPos + 8, (contentWidth / 4) - 5, 25, 3, 3, 'F')
+      doc.setTextColor(14, 165, 233)
+      doc.setFontSize(8)
+      doc.text('Valor Cobrado', marginLeft + 5, yPos + 15)
+      doc.setTextColor(0, 0, 0)
+      doc.setFontSize(12)
+      doc.setFont('helvetica', 'bold')
+      doc.text(`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
+      
+      // Card 2 - Valor Pago
+      doc.setFillColor(236, 253, 245)
+      doc.roundedRect(marginLeft + (contentWidth / 4), yPos + 8, (contentWidth / 4) - 5, 25, 3, 3, 'F')
+      doc.setTextColor(16, 185, 129)
+      doc.setFontSize(8)
+      doc.text('Valor Pago', marginLeft + 5 + (contentWidth / 4), yPos + 15)
+      doc.setTextColor(0, 0, 0)
+      doc.setFontSize(12)
+      doc.setFont('helvetica', 'bold')
+      doc.text(`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (contentWidth / 4), yPos + 26)
+      
+      // Card 3 - Valor Glosa
+      doc.setFillColor(254, 242, 242)
+      doc.roundedRect(marginLeft + 2 * (contentWidth / 4), yPos + 8, (contentWidth / 4) - 5, 25, 3, 3, 'F')
+      doc.setTextColor(239, 68, 68)
+      doc.setFontSize(8)
+      doc.text('Valor Glosa', marginLeft + 5 + 2 * (contentWidth / 4), yPos + 15)
+      doc.setTextColor(0, 0, 0)
+      doc.setFontSize(12)
+      doc.setFont('helvetica', 'bold')
+      doc.text(`R$ ${totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + 2 * (contentWidth / 4), yPos + 26)
+      
+      // Card 4 - Saldo a Receber
+      doc.setFillColor(255, 237, 213)
+      doc.roundedRect(marginLeft + 3 * (contentWidth / 4), yPos + 8, (contentWidth / 4) - 5, 25, 3, 3, 'F')
+      doc.setTextColor(249, 115, 22)
+      doc.setFontSize(8)
+      doc.text('Saldo a Receber', marginLeft + 5 + 3 * (contentWidth / 4), yPos + 15)
+      doc.setTextColor(0, 0, 0)
+      doc.setFontSize(12)
+      doc.setFont('helvetica', 'bold')
+      doc.text(`R$ ${saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + 3 * (contentWidth / 4), yPos + 26)
+      
+      yPos += 45
+      
+      // ========== DETALHES ADICIONAIS ==========
+      if (totalRecursos > 0 || totalRecursosDeferidos > 0) {
+        doc.setFillColor(245, 243, 255)
+        doc.rect(marginLeft, yPos - 3, contentWidth, 30, 'F')
+        doc.setTextColor(17, 24, 39)
+        doc.setFontSize(10)
+        doc.setFont('helvetica', 'bold')
+        doc.text('Recursos', marginLeft, yPos + 3)
+        
+        doc.setFontSize(8)
+        doc.setFont('helvetica', 'normal')
+        doc.text(`Total Solicitado: R$ ${totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 10, yPos + 12)
+        doc.text(`Total Deferido: R$ ${totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 80, yPos + 12)
+        doc.text(`Taxa de Aprovação: ${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`, marginLeft + 150, yPos + 12)
+        
+        yPos += 32
+      }
+      
+      // ========== TABELA DE GLOSAS ==========
       if (glosas.length > 0) {
-        doc.addPage()
-        doc.text('Glosas', 14, 20)
+        // Verificar se precisa de nova página
+        if (yPos > 250) {
+          doc.addPage()
+          yPos = 20
+        }
+        
+        doc.setFillColor(241, 245, 249)
+        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
+        doc.setTextColor(17, 24, 39)
+        doc.setFontSize(11)
+        doc.setFont('helvetica', 'bold')
+        doc.text(`Glosas (${glosas.length})`, marginLeft, yPos + 3)
+        
+        yPos += 10
+        
         autoTable(doc, {
-          startY: 24,
+          startY: yPos,
           head: [['Código', 'Descrição', 'Valor', 'Status']],
           body: glosas.map(g => [
             g.codigo_glosa || '-',
-            g.descricao?.substring(0, 40) || '-',
-            `R$ ${(g.valor || 0).toLocaleString('pt-BR')}`,
-            g.status || 'pendente'
+            g.descricao?.substring(0, 50) || '-',
+            `R$ ${(g.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+            g.status === 'pendente' ? 'Pendente' : g.status === 'em_recurso' ? 'Em Recurso' : 'Resolvida'
           ]),
           theme: 'striped',
-          headStyles: { fillColor: [14, 165, 233], textColor: 255 },
-          styles: { fontSize: 8 }
+          headStyles: { 
+            fillColor: [14, 165, 233], 
+            textColor: 255,
+            fontStyle: 'bold',
+            fontSize: 9
+          },
+          bodyStyles: { fontSize: 8 },
+          columnStyles: {
+            0: { cellWidth: 30 },
+            1: { cellWidth: 80 },
+            2: { cellWidth: 35, halign: 'right' },
+            3: { cellWidth: 30, halign: 'center' }
+          },
+          margin: { left: marginLeft, right: marginRight }
         })
+        
+        yPos = doc.lastAutoTable.finalY + 10
       }
       
+      // ========== TABELA DE RECURSOS ==========
       if (recursos.length > 0) {
-        doc.addPage()
-        doc.text('Recursos', 14, 20)
+        if (yPos > 250) {
+          doc.addPage()
+          yPos = 20
+        }
+        
+        doc.setFillColor(241, 245, 249)
+        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
+        doc.setTextColor(17, 24, 39)
+        doc.setFontSize(11)
+        doc.setFont('helvetica', 'bold')
+        doc.text(`Recursos (${recursos.length})`, marginLeft, yPos + 3)
+        
+        yPos += 10
+        
         autoTable(doc, {
-          startY: 24,
-          head: [['Protocolo', 'Valor Solicitado', 'Valor Deferido', 'Status', 'Data']],
+          startY: yPos,
+          head: [['Protocolo', 'Justificativa', 'Solicitado', 'Deferido', 'Status']],
           body: recursos.map(r => [
             r.numero_protocolo || '-',
-            `R$ ${(r.valor_solicitado || 0).toLocaleString('pt-BR')}`,
-            `R$ ${(r.valor_deferido || 0).toLocaleString('pt-BR')}`,
-            r.status || 'aberto',
-            new Date(r.data_abertura).toLocaleDateString('pt-BR')
+            r.justificativa?.substring(0, 40) || '-',
+            `R$ ${(r.valor_solicitado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+            `R$ ${(r.valor_deferido || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+            r.status === 'aberto' ? 'Aberto' : r.status === 'em_analise' ? 'Em Análise' : 'Finalizado'
           ]),
           theme: 'striped',
-          headStyles: { fillColor: [14, 165, 233], textColor: 255 },
-          styles: { fontSize: 8 }
+          headStyles: { 
+            fillColor: [139, 92, 246], 
+            textColor: 255,
+            fontStyle: 'bold',
+            fontSize: 9
+          },
+          bodyStyles: { fontSize: 8 },
+          columnStyles: {
+            0: { cellWidth: 35 },
+            1: { cellWidth: 70 },
+            2: { cellWidth: 30, halign: 'right' },
+            3: { cellWidth: 30, halign: 'right' },
+            4: { cellWidth: 25, halign: 'center' }
+          },
+          margin: { left: marginLeft, right: marginRight }
         })
+        
+        yPos = doc.lastAutoTable.finalY + 10
       }
       
+      // ========== TABELA DE GUIAS (resumo) ==========
       if (guias.length > 0) {
-        doc.addPage()
-        doc.text('Guias TISS', 14, 20)
+        if (yPos > 220) {
+          doc.addPage()
+          yPos = 20
+        }
+        
+        doc.setFillColor(241, 245, 249)
+        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
+        doc.setTextColor(17, 24, 39)
+        doc.setFontSize(11)
+        doc.setFont('helvetica', 'bold')
+        doc.text(`Guias TISS (${guias.length})`, marginLeft, yPos + 3)
+        
+        yPos += 10
+        
+        // Limitar a 15 guias para não sobrecarregar o PDF
+        const guiasLimitadas = guias.slice(0, 15)
+        
         autoTable(doc, {
-          startY: 24,
-          head: [['Guia', 'Senha', 'Valor Info.', 'Valor Pago', 'Valor Glosa', 'Status']],
-          body: guias.slice(0, 20).map(g => [
+          startY: yPos,
+          head: [['Guia', 'Senha', 'Valor Informado', 'Valor Pago', 'Valor Glosa', 'Status']],
+          body: guiasLimitadas.map(g => [
             g.numero_guia_prestador || g.numero_guia_operadora || '-',
             g.senha || '-',
-            `R$ ${(g.valor_informado_guia || 0).toLocaleString('pt-BR')}`,
-            `R$ ${(g.valor_pago_guia || 0).toLocaleString('pt-BR')}`,
-            `R$ ${(g.valor_glosa_guia || 0).toLocaleString('pt-BR')}`,
-            g.status_conciliacao || (g.valor_glosa_guia > 0 ? 'Com Glosa' : 'Pendente')
+            `R$ ${(g.valor_informado_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+            `R$ ${(g.valor_pago_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+            `R$ ${(g.valor_glosa_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+            g.status_conciliacao === 'conciliada' ? 'Conciliada' : 
+            g.valor_glosa_guia > 0 ? 'Com Glosa' : 'Pendente'
           ]),
           theme: 'striped',
-          headStyles: { fillColor: [14, 165, 233], textColor: 255 },
-          styles: { fontSize: 7 }
+          headStyles: { 
+            fillColor: [16, 185, 129], 
+            textColor: 255,
+            fontStyle: 'bold',
+            fontSize: 8
+          },
+          bodyStyles: { fontSize: 7 },
+          columnStyles: {
+            0: { cellWidth: 35 },
+            1: { cellWidth: 30 },
+            2: { cellWidth: 30, halign: 'right' },
+            3: { cellWidth: 30, halign: 'right' },
+            4: { cellWidth: 30, halign: 'right' },
+            5: { cellWidth: 25, halign: 'center' }
+          },
+          margin: { left: marginLeft, right: marginRight }
         })
+        
+        if (guias.length > 15) {
+          yPos = doc.lastAutoTable.finalY + 5
+          doc.setFontSize(8)
+          doc.setTextColor(107, 114, 128)
+          doc.text(`* Exibindo as primeiras 15 guias de um total de ${guias.length}`, marginLeft, yPos)
+        }
       }
       
-      doc.save(`conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.pdf`)
+      // ========== RODAPÉ ==========
+      const pageCount = doc.internal.getNumberOfPages()
+      for (let i = 1; i <= pageCount; i++) {
+        doc.setPage(i)
+        doc.setFontSize(8)
+        doc.setTextColor(156, 163, 175)
+        doc.text(
+          `Sistema de Conciliação - Documento gerado em ${dataAtual} - Página ${i} de ${pageCount}`,
+          pageWidth / 2,
+          doc.internal.pageSize.getHeight() - 10,
+          { align: 'center' }
+        )
+      }
+      
+      doc.save(`relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.pdf`)
       notify.success('PDF exportado com sucesso!')
+      
     } catch (error) {
       console.error('Erro ao exportar PDF:', error)
       notify.error('Erro ao exportar PDF')
