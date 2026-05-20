@@ -895,14 +895,8 @@ export default function DetalhesConciliacao() {
       ]
       
       const wsResumo = XLSX.utils.json_to_sheet(resumoExecutivo, { skipHeader: true })
-      
-      // Ajustar larguras das colunas
-      wsResumo['!cols'] = [
-        { wch: 25 },  // Coluna A
-        { wch: 20 },  // Coluna B
-        { wch: 20 }   // Coluna C
-      ]
-      
+      wsResumo['!cols'] = [{ wch: 25 }, { wch: 20 }, { wch: 20 }]
+  
       // ========== ABA 2: DETALHES DA CONCILIAÇÃO ==========
       const dadosConciliacao = [{
         'ID': conciliacao.id,
@@ -1044,6 +1038,8 @@ export default function DetalhesConciliacao() {
   
       // ========== ABA 7: PRÉ-NOTAS ASSOCIADAS ==========
       let preNotas = []
+      let wsPreNotas
+      
       if (notaFiscalNumero && conciliacao.convenio_id) {
         try {
           const { data: preNotasData } = await supabase
@@ -1084,6 +1080,16 @@ export default function DetalhesConciliacao() {
           console.error('Erro ao buscar pré-notas:', e)
         }
       }
+      
+      if (preNotas.length > 0) {
+        wsPreNotas = XLSX.utils.json_to_sheet(preNotas)
+        wsPreNotas['!cols'] = [
+          { wch: 38 }, { wch: 15 }, { wch: 25 }, { wch: 18 },
+          { wch: 15 }, { wch: 18 }, { wch: 18 }, { wch: 18 }
+        ]
+      } else {
+        wsPreNotas = XLSX.utils.json_to_sheet([{ 'Mensagem': 'Nenhuma pré-nota associada a esta nota fiscal' }])
+      }
   
       // ========== ABA 8: ANEXOS ==========
       const dadosAnexos = anexos.map(a => ({
@@ -1106,7 +1112,6 @@ export default function DetalhesConciliacao() {
       // ========== CRIAR WORKBOOK ==========
       const workbook = XLSX.utils.book_new()
       
-      // Adicionar todas as abas
       XLSX.utils.book_append_sheet(workbook, wsResumo, 'Resumo Executivo')
       XLSX.utils.book_append_sheet(workbook, wsConciliacao, 'Detalhes Conciliação')
       XLSX.utils.book_append_sheet(workbook, wsGlosas, 'Glosas')
@@ -1116,7 +1121,6 @@ export default function DetalhesConciliacao() {
       XLSX.utils.book_append_sheet(workbook, wsPreNotas, 'Pré-Notas Associadas')
       XLSX.utils.book_append_sheet(workbook, wsAnexos, 'Anexos')
       
-      // Salvar arquivo
       XLSX.writeFile(workbook, `relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
       notify.success('Excel exportado com sucesso!')
       
