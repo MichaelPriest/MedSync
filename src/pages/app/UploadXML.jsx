@@ -164,7 +164,7 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       numero_guia_prestador: numeroGuiaPrestador,
       numero_guia_operadora: numeroGuiaOperadora,
       senha: senha,
-      nome_beneficiario: nomeBenefiziario,
+      nome_beneficiario: nomeBeneficiario,
       numero_carteira: numeroCarteira,
       situacao_guia: situacaoGuia,
       valor_informado_guia: valorInformadoGuia,
