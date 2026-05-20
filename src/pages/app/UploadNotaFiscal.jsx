@@ -8,7 +8,7 @@ import {
   Eye, File, Image, Scan, Calendar, DollarSign,
   Building2, CreditCard, Hash, ArrowLeft, Receipt, Clock,
   Sparkles, Fingerprint, ClipboardList, List, CheckSquare,
-  Square, Layers, ChevronRight
+  Square, Layers, ChevronRight, Edit
 } from 'lucide-react'
 
 // Configurar worker do PDF.js
@@ -45,7 +45,7 @@ export default function UploadNotaFiscal() {
   const [conciliacoesSelecionadas, setConciliacoesSelecionadas] = useState([])
   const [loadingConciliacoes, setLoadingConciliacoes] = useState(false)
   const [totalValorSelecionado, setTotalValorSelecionado] = useState(0)
-  const [carregouConciliacoes, setCarregouConciliacoes] = useState(false) // Flag para evitar loop
+  const [carregouConciliacoes, setCarregouConciliacoes] = useState(false)
   
   const [formData, setFormData] = useState({
     nota_fiscal: '',
@@ -69,7 +69,7 @@ export default function UploadNotaFiscal() {
     vencimento: '',
     discriminacao: '',
     arquivo: null,
-    conciliacoes_ids: [] // IDs das conciliações que compõem a nota fiscal
+    conciliacoes_ids: []
   })
 
   // Carregar conciliação inicial
@@ -143,7 +143,6 @@ export default function UploadNotaFiscal() {
     try {
       console.log('Buscando conciliações para tenant:', conciliacao.tenant_id)
       
-      // Buscar todas as conciliações do tenant, EXCETO a atual
       const { data, error } = await supabase
         .from('conciliacoes')
         .select(`
@@ -157,7 +156,7 @@ export default function UploadNotaFiscal() {
           convenios (id, nome)
         `)
         .eq('tenant_id', conciliacao.tenant_id)
-        .neq('id', id) // Excluir a conciliação atual
+        .neq('id', id)
         .in('status', ['processada', 'conciliada', 'pendente'])
         .order('data_competencia', { ascending: false })
       
@@ -165,7 +164,6 @@ export default function UploadNotaFiscal() {
       
       console.log(`Total de conciliações encontradas: ${data?.length || 0}`)
       
-      // Filtrar conciliações que NÃO têm nota fiscal associada
       const semNota = (data || []).filter(conc => {
         const notaFiscal = conc.metadata?.nota_fiscal
         if (!notaFiscal) return true
@@ -188,7 +186,7 @@ export default function UploadNotaFiscal() {
       
       console.log(`Conciliações sem nota fiscal: ${semNota.length}`)
       setConciliacoesDisponiveis(semNota)
-      setCarregouConciliacoes(true) // Marcar que já carregou para evitar loop
+      setCarregouConciliacoes(true)
       
     } catch (error) {
       console.error('Erro ao carregar conciliações:', error)
@@ -197,12 +195,10 @@ export default function UploadNotaFiscal() {
     }
   }
 
-  // Abrir modal de seleção de conciliações
   const abrirSelecaoConciliacoes = () => {
     setModoSelecaoConciliacoes(true)
   }
 
-  // Alternar seleção de uma conciliação
   const toggleConciliacao = (conc) => {
     const isSelected = conciliacoesSelecionadas.some(c => c.id === conc.id)
     
@@ -219,7 +215,6 @@ export default function UploadNotaFiscal() {
     }
   }
 
-  // Confirmar seleção de conciliações
   const confirmarSelecaoConciliacoes = () => {
     const conciliacoesIds = conciliacoesSelecionadas.map(c => c.id)
     setFormData(prev => ({
@@ -249,7 +244,6 @@ export default function UploadNotaFiscal() {
     
     const dados = {}
     
-    // Número da Nota Fiscal
     const nfPatterns = [
       /N[uú]mero da Nota[^\d]*(\d{6,15})/i,
       /NFS-e[^\d]*(\d{6,15})/i,
@@ -266,11 +260,9 @@ export default function UploadNotaFiscal() {
       }
     }
     
-    // Código de Verificação
     const cvMatch = texto.match(/C[oó]digo de Verifica[cç][aã]o[:\s]*([A-Z0-9]{4}-[A-Z0-9]{4})/i)
     if (cvMatch) dados.codigo_verificacao = cvMatch[1]
     
-    // Data e Hora
     const dataHoraMatch = texto.match(/(\d{2}\/\d{2}\/\d{4})\s+(\d{2}:\d{2}:\d{2})/)
     if (dataHoraMatch) {
       const partes = dataHoraMatch[1].split('/')
@@ -284,7 +276,6 @@ export default function UploadNotaFiscal() {
       }
     }
     
-    // Valor Total
     const valorPatterns = [
       /VALOR TOTAL[^\d]*R?\$\s*([\d.,]+)/i,
       /VALOR\s+DA\s+NOTA[^\d]*R?\$\s*([\d.,]+)/i,
@@ -303,7 +294,6 @@ export default function UploadNotaFiscal() {
       }
     }
     
-    // CNPJ do Prestador/Emitente
     const cnpjPatterns = [
       /PRESTADOR DE SERVI[ÇC]OS[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i,
       /PRESTADOR[\s\S]*?CNPJ[:\s]*(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i,
@@ -319,7 +309,6 @@ export default function UploadNotaFiscal() {
       }
     }
     
-    // Nome do Prestador/Emitente
     const nomePatterns = [
       /PRESTADOR DE SERVI[ÇC]OS[\s\S]*?Nome\/Raz[aã]o Social[:\s]*([^\n]{5,100})/i,
       /PRESTADOR[\s\S]*?Nome[:\s]*([^\n]{5,100})/i,
@@ -334,7 +323,6 @@ export default function UploadNotaFiscal() {
       }
     }
     
-    // CNPJ do Intermediário/Tomador
     const cnpjInterPatterns = [
       /INTERMEDI[ÁA]RIO[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i,
       /TOMADOR[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i,
@@ -350,11 +338,9 @@ export default function UploadNotaFiscal() {
       }
     }
     
-    // Inscrição Municipal
     const inscMatch = texto.match(/Inscri[cç][aã]o Municipal[:\s]*([\d.-]+)/i)
     if (inscMatch) dados.inscricao_municipal_emitente = inscMatch[1]
     
-    // Protocolo
     const protPatterns = [
       /PROTOCOLO\s*(?:DE\s+AUTORIZA[ÇC][ÃA]O)?[:\s]*(\d{10,15})/i,
       /PROTOCOLO[:\s]*(\d{10,15})/i,
@@ -369,18 +355,15 @@ export default function UploadNotaFiscal() {
       }
     }
     
-    // Lote
     const loteMatch = texto.match(/LOTE\s*(?:DE\s+PROCESSAMENTO)?[:\s]*(\d+)/i)
     if (loteMatch) dados.lote = loteMatch[1]
     
-    // Vencimento
     const vencMatch = texto.match(/VENCIMENTO[:\s]*(\d{2}\/\d{2}\/\d{4})/i)
     if (vencMatch) {
       const partes = vencMatch[1].split('/')
       dados.vencimento = `${partes[2]}-${partes[1]}-${partes[0]}`
     }
     
-    // Tributos
     const issMatch = texto.match(/ISS\s*(?:QN)?\s*\(R\$\)\s*([\d.,]+)/i)
     if (issMatch) dados.iss_valor = issMatch[1].replace(/\./g, '').replace(',', '.')
     
@@ -399,7 +382,6 @@ export default function UploadNotaFiscal() {
     const pisMatch = texto.match(/PIS\/PASEP\s*\(R\$\)\s*([\d.,]+)/i)
     if (pisMatch) dados.pis_valor = pisMatch[1].replace(/\./g, '').replace(',', '.')
     
-    // Discriminação dos Serviços
     const discrimMatch = texto.match(/DISCRIMINA[ÇC][ÃA]O DE SERVI[ÇC]OS([\s\S]*?)(?=VALOR TOTAL|VALOR:|TOTAL|$)/i)
     if (discrimMatch) {
       dados.discriminacao = discrimMatch[1].trim().substring(0, 500)
@@ -1022,11 +1004,11 @@ export default function UploadNotaFiscal() {
         </form>
       </div>
 
-      {/* Modal de Seleção de Conciliações */}
+      {/* Modal de Seleção de Conciliações - CORRIGIDO */}
       {modoSelecaoConciliacoes && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[85vh] overflow-hidden mx-4 animate-scaleIn">
-            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-purple-600 to-indigo-600">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] mx-4 flex flex-col">
+            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-purple-600 to-indigo-600 rounded-t-2xl flex-shrink-0">
               <div>
                 <h3 className="font-bold text-xl text-white flex items-center gap-2">
                   <CheckSquare className="w-5 h-5" />
@@ -1039,7 +1021,7 @@ export default function UploadNotaFiscal() {
               </button>
             </div>
             
-            <div className="p-5 overflow-y-auto max-h-[calc(85vh-120px)]">
+            <div className="flex-1 overflow-y-auto p-5">
               {loadingConciliacoes ? (
                 <div className="flex justify-center py-8">
                   <Loader className="w-8 h-8 animate-spin text-purple-600" />
@@ -1091,7 +1073,7 @@ export default function UploadNotaFiscal() {
               )}
             </div>
             
-            <div className="p-5 border-t bg-gray-50 flex justify-between items-center rounded-b-2xl">
+            <div className="p-5 border-t bg-gray-50 flex justify-between items-center rounded-b-2xl flex-shrink-0">
               <div>
                 <p className="text-sm text-gray-600">Selecionadas: <strong>{conciliacoesSelecionadas.length}</strong></p>
                 <p className="text-sm font-semibold text-green-600">
@@ -1118,11 +1100,11 @@ export default function UploadNotaFiscal() {
         </div>
       )}
 
-      {/* Modal de Seleção de Campos OCR */}
+      {/* Modal de Seleção de Campos OCR - CORRIGIDO */}
       {modoSelecao && extractedFields && Object.keys(extractedFields).length > 0 && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4">
-            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-purple-600 to-indigo-600">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] mx-4 flex flex-col">
+            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-purple-600 to-indigo-600 rounded-t-2xl flex-shrink-0">
               <div>
                 <h3 className="font-bold text-xl text-white flex items-center gap-2">
                   <Sparkles className="w-5 h-5" />
@@ -1135,7 +1117,7 @@ export default function UploadNotaFiscal() {
               </button>
             </div>
             
-            <div className="p-5 overflow-y-auto max-h-[calc(85vh-120px)] space-y-4">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {extractedFields.nota_fiscal && (
                 <div className="bg-blue-50 rounded-lg p-3 border border-blue-200">
                   <label className="block text-xs font-medium text-blue-700 mb-1">Número da Nota Fiscal</label>
@@ -1188,7 +1170,7 @@ export default function UploadNotaFiscal() {
               )}
             </div>
             
-            <div className="p-5 border-t bg-gray-50 flex justify-end gap-3 rounded-b-xl">
+            <div className="p-5 border-t bg-gray-50 flex justify-end gap-3 rounded-b-2xl flex-shrink-0">
               <button 
                 onClick={() => setModoSelecao(false)} 
                 className="px-4 py-2 border border-gray-200 rounded-lg hover:bg-white text-gray-700 text-sm transition"
