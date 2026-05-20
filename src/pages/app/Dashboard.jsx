@@ -260,7 +260,7 @@ const UltimasConciliacoes = ({ data, onView }) => {
             </tr>
           ))}
         </tbody>
-      </table>
+      追赶
     </div>
   )
 }
@@ -403,32 +403,72 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
 }
 
 // =============================================
-// COMPONENTE: DateFilter Moderno
+// COMPONENTE: PeriodoFilter Moderno
 // =============================================
-const DateFilter = ({ dataInicio, dataFim, setDataInicio, setDataFim, onFilter }) => (
-  <div className="flex items-center gap-2 bg-white p-1 rounded-xl border border-gray-200">
-    <input
-      type="date"
-      value={dataInicio}
-      onChange={(e) => setDataInicio(e.target.value)}
-      className="px-3 py-1.5 border-0 rounded-lg text-sm bg-transparent focus:ring-2 focus:ring-sky-500"
-    />
-    <span className="text-gray-400">até</span>
-    <input
-      type="date"
-      value={dataFim}
-      onChange={(e) => setDataFim(e.target.value)}
-      className="px-3 py-1.5 border-0 rounded-lg text-sm bg-transparent focus:ring-2 focus:ring-sky-500"
-    />
-    <button
-      onClick={onFilter}
-      className="px-3 py-1.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-lg text-sm hover:from-sky-600 hover:to-indigo-600 flex items-center gap-1 transition shadow-sm"
-    >
-      <Filter className="w-3 h-3" />
-      Filtrar
-    </button>
-  </div>
-)
+const PeriodoFilter = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, setDataFim, onFilter }) => {
+  const [mostrarCustom, setMostrarCustom] = useState(false)
+  
+  const periodos = [
+    { value: 'mes', label: 'Este Mês' },
+    { value: 'trimestre', label: 'Este Trimestre' },
+    { value: 'semestre', label: 'Este Semestre' },
+    { value: 'ano', label: 'Este Ano' },
+    { value: 'custom', label: 'Personalizado' }
+  ]
+  
+  const handlePeriodoChange = (value) => {
+    setPeriodo(value)
+    setMostrarCustom(value === 'custom')
+    if (value !== 'custom') {
+      onFilter()
+    }
+  }
+  
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="flex bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+        {periodos.map((p) => (
+          <button
+            key={p.value}
+            onClick={() => handlePeriodoChange(p.value)}
+            className={`px-4 py-2 text-sm transition-all ${
+              periodo === p.value 
+                ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' 
+                : 'text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      
+      {mostrarCustom && (
+        <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-gray-200">
+          <input
+            type="date"
+            value={dataInicio}
+            onChange={(e) => setDataInicio(e.target.value)}
+            className="px-3 py-1.5 border-0 rounded-lg text-sm bg-transparent focus:ring-2 focus:ring-sky-500"
+          />
+          <span className="text-gray-400">até</span>
+          <input
+            type="date"
+            value={dataFim}
+            onChange={(e) => setDataFim(e.target.value)}
+            className="px-3 py-1.5 border-0 rounded-lg text-sm bg-transparent focus:ring-2 focus:ring-sky-500"
+          />
+          <button
+            onClick={onFilter}
+            className="px-3 py-1.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-lg text-sm hover:from-sky-600 hover:to-indigo-600 flex items-center gap-1 transition shadow-sm"
+          >
+            <Filter className="w-3 h-3" />
+            Filtrar
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
 
 // =============================================
 // COMPONENTE: ModalDetalhes Moderno
@@ -789,21 +829,90 @@ export default function Dashboard() {
   const [modalContent, setModalContent] = useState(null)
   const [modalNavigateTo, setModalNavigateTo] = useState(null)
 
-  const handleViewConciliacao = (conciliacao) => {
-    setConciliacaoSelecionada(conciliacao)
-    setModalConciliacaoOpen(true)
-  }
-
-  const handleNavigate = (path) => {
-    setModalOpen(false)
-    setModalConciliacaoOpen(false)
-    navigate(path)
+  // =============================================
+  // FUNÇÕES DE PERÍODO
+  // =============================================
+  const getPeriodoData = () => {
+    const hoje = new Date()
+    const ano = hoje.getFullYear()
+    const mes = hoje.getMonth()
+    
+    let inicio = new Date()
+    let fim = new Date()
+    
+    switch (periodo) {
+      case 'mes':
+        inicio = new Date(ano, mes, 1)
+        fim = new Date(ano, mes + 1, 0)
+        break
+      case 'trimestre':
+        const trimestre = Math.floor(mes / 3)
+        inicio = new Date(ano, trimestre * 3, 1)
+        fim = new Date(ano, trimestre * 3 + 3, 0)
+        break
+      case 'semestre':
+        const semestre = Math.floor(mes / 6)
+        inicio = new Date(ano, semestre * 6, 1)
+        fim = new Date(ano, semestre * 6 + 6, 0)
+        break
+      case 'ano':
+        inicio = new Date(ano, 0, 1)
+        fim = new Date(ano, 11, 31)
+        break
+      case 'custom':
+        if (dataInicio && dataFim) {
+          inicio = new Date(dataInicio)
+          fim = new Date(dataFim)
+        }
+        break
+    }
+    
+    return {
+      inicio: inicio.toISOString().split('T')[0],
+      fim: fim.toISOString().split('T')[0]
+    }
   }
 
   // =============================================
-  // FUNÇÕES DE BUSCA (mantidas iguais)
+  // FUNÇÕES DE BUSCA COM FILTRO POR DATA_COMPETENCIA
   // =============================================
+  const buscarConciliacoesPorPeriodo = async (tenantId, unidadeId) => {
+    const { inicio, fim } = getPeriodoData()
+    
+    let query = supabase
+      .from('conciliacoes')
+      .select(`
+        id,
+        numero_lote,
+        valor_cobrado,
+        valor_pago,
+        valor_glosa,
+        valor_recurso,
+        data_competencia,
+        data_processamento,
+        data_pagamento,
+        status,
+        observacoes,
+        created_at,
+        unidades (id, nome),
+        convenios (id, nome)
+      `)
+      .eq('tenant_id', tenantId)
+      .gte('data_competencia', inicio)
+      .lte('data_competencia', fim)
+    
+    if (unidadeId) {
+      query = query.eq('unidade_id', unidadeId)
+    }
+    
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
+  }
+
   const buscarNotasFiscaisPendentes = async (tenantId, unidadeId) => {
+    const { inicio, fim } = getPeriodoData()
+    
     try {
       let query = supabase
         .from('conciliacoes')
@@ -820,6 +929,8 @@ export default function Dashboard() {
         `)
         .eq('tenant_id', tenantId)
         .in('status', ['processada', 'conciliada'])
+        .gte('data_competencia', inicio)
+        .lte('data_competencia', fim)
         .order('created_at', { ascending: false })
       
       if (unidadeId) {
@@ -856,6 +967,8 @@ export default function Dashboard() {
   }
 
   const buscarSemProtocolo = async (tenantId, unidadeId) => {
+    const { inicio, fim } = getPeriodoData()
+    
     try {
       let query = supabase
         .from('conciliacoes')
@@ -865,11 +978,14 @@ export default function Dashboard() {
           valor_cobrado,
           data_competencia,
           status,
+          created_at,
           unidades (id, nome),
           convenios (id, nome)
         `)
         .eq('tenant_id', tenantId)
         .or('protocolo.is.null,protocolo.eq.,protocolo.eq.')
+        .gte('data_competencia', inicio)
+        .lte('data_competencia', fim)
         .order('created_at', { ascending: false })
       
       if (unidadeId) {
@@ -886,11 +1002,15 @@ export default function Dashboard() {
   }
 
   const buscarStats = async (tenantId, unidadeId) => {
+    const { inicio, fim } = getPeriodoData()
+    
     try {
       let query = supabase
         .from('conciliacoes')
         .select('valor_cobrado, valor_pago, valor_glosa, status')
         .eq('tenant_id', tenantId)
+        .gte('data_competencia', inicio)
+        .lte('data_competencia', fim)
       
       if (unidadeId) {
         query = query.eq('unidade_id', unidadeId)
@@ -924,6 +1044,8 @@ export default function Dashboard() {
   }
 
   const buscarConciliacoesRecentes = async (tenantId, unidadeId, limit = 5) => {
+    const { inicio, fim } = getPeriodoData()
+    
     try {
       let query = supabase
         .from('conciliacoes')
@@ -937,6 +1059,8 @@ export default function Dashboard() {
           convenios (id, nome)
         `)
         .eq('tenant_id', tenantId)
+        .gte('data_competencia', inicio)
+        .lte('data_competencia', fim)
         .order('created_at', { ascending: false })
         .limit(limit)
       
@@ -954,6 +1078,8 @@ export default function Dashboard() {
   }
 
   const buscarGlosasRecentes = async (tenantId, unidadeId, limit = 10) => {
+    const { inicio, fim } = getPeriodoData()
+    
     try {
       let query = supabase
         .from('glosas')
@@ -963,11 +1089,14 @@ export default function Dashboard() {
           descricao,
           codigo_glosa,
           status,
+          created_at,
           conciliacao_id,
           unidades (id, nome),
           convenios (id, nome)
         `)
         .eq('tenant_id', tenantId)
+        .gte('created_at', inicio)
+        .lte('created_at', fim)
         .order('created_at', { ascending: false })
         .limit(limit)
       
@@ -985,6 +1114,8 @@ export default function Dashboard() {
   }
 
   const buscarRecursos = async (tenantId, unidadeId, statusList) => {
+    const { inicio, fim } = getPeriodoData()
+    
     try {
       let query = supabase
         .from('recursos')
@@ -994,12 +1125,15 @@ export default function Dashboard() {
           status,
           numero_protocolo,
           justificativa,
+          created_at,
           conciliacao_id,
           unidades (id, nome),
           glosas (valor, descricao)
         `)
         .eq('tenant_id', tenantId)
         .in('status', statusList)
+        .gte('created_at', inicio)
+        .lte('created_at', fim)
       
       if (unidadeId) {
         query = query.eq('unidade_id', unidadeId)
@@ -1015,6 +1149,8 @@ export default function Dashboard() {
   }
 
   const buscarConciliacoesPendentes = async (tenantId, unidadeId, statusList) => {
+    const { inicio, fim } = getPeriodoData()
+    
     try {
       let query = supabase
         .from('conciliacoes')
@@ -1030,6 +1166,8 @@ export default function Dashboard() {
         `)
         .eq('tenant_id', tenantId)
         .in('status', statusList)
+        .gte('data_competencia', inicio)
+        .lte('data_competencia', fim)
         .order('created_at', { ascending: false })
       
       if (unidadeId) {
@@ -1046,6 +1184,8 @@ export default function Dashboard() {
   }
 
   const buscarTodasGlosas = async (tenantId, unidadeId, status) => {
+    const { inicio, fim } = getPeriodoData()
+    
     try {
       let query = supabase
         .from('glosas')
@@ -1055,12 +1195,15 @@ export default function Dashboard() {
           descricao,
           codigo_glosa,
           status,
+          created_at,
           conciliacao_id,
           unidades (id, nome),
           convenios (id, nome)
         `)
         .eq('tenant_id', tenantId)
         .eq('status', status)
+        .gte('created_at', inicio)
+        .lte('created_at', fim)
       
       if (unidadeId) {
         query = query.eq('unidade_id', unidadeId)
@@ -1076,118 +1219,68 @@ export default function Dashboard() {
   }
 
   const buscarFaturamentoPorConvenio = async (tenantId, unidadeId) => {
-    try {
-      let query = supabase
-        .from('conciliacoes')
-        .select(`
-          valor_cobrado,
-          convenios (id, nome)
-        `)
-        .eq('tenant_id', tenantId)
-        .eq('status', 'conciliada')
-      
-      if (unidadeId) {
-        query = query.eq('unidade_id', unidadeId)
-      }
-      
-      const { data, error } = await query
-      if (error) throw error
-      
-      const conveniosMap = new Map()
-      data.forEach(item => {
-        const nome = item.convenios?.nome || 'Outros'
-        const valor = item.valor_cobrado || 0
-        conveniosMap.set(nome, (conveniosMap.get(nome) || 0) + valor)
-      })
-      
-      return Array.from(conveniosMap.entries()).map(([nome, valor]) => ({
-        nome,
-        valor
-      })).sort((a, b) => b.valor - a.valor).slice(0, 5)
-    } catch (error) {
-      console.error('Erro ao buscar faturamento por convênio:', error)
-      return []
-    }
+    const conciliacoes = await buscarConciliacoesPorPeriodo(tenantId, unidadeId)
+    
+    const conveniosMap = new Map()
+    conciliacoes.forEach(item => {
+      const nome = item.convenios?.nome || 'Outros'
+      const valor = item.valor_cobrado || 0
+      conveniosMap.set(nome, (conveniosMap.get(nome) || 0) + valor)
+    })
+    
+    return Array.from(conveniosMap.entries())
+      .map(([nome, valor]) => ({ nome, valor }))
+      .sort((a, b) => b.valor - a.valor)
+      .slice(0, 5)
   }
 
   const buscarFaturamentoPorUnidade = async (tenantId) => {
-    try {
-      const { data, error } = await supabase
-        .from('conciliacoes')
-        .select(`
-          valor_cobrado,
-          unidades (id, nome)
-        `)
-        .eq('tenant_id', tenantId)
-        .eq('status', 'conciliada')
-        .not('unidade_id', 'is', null)
-      
-      if (error) throw error
-      
-      const unidadesMap = new Map()
-      data.forEach(item => {
+    const conciliacoes = await buscarConciliacoesPorPeriodo(tenantId, null)
+    
+    const unidadesMap = new Map()
+    conciliacoes.forEach(item => {
+      if (item.unidade_id) {
         const nome = item.unidades?.nome || 'N/A'
         const valor = item.valor_cobrado || 0
         unidadesMap.set(nome, (unidadesMap.get(nome) || 0) + valor)
-      })
-      
-      return Array.from(unidadesMap.entries()).map(([nome, valor]) => ({
-        nome,
-        valor
-      })).sort((a, b) => b.valor - a.valor)
-    } catch (error) {
-      console.error('Erro ao buscar faturamento por unidade:', error)
-      return []
-    }
+      }
+    })
+    
+    return Array.from(unidadesMap.entries())
+      .map(([nome, valor]) => ({ nome, valor }))
+      .sort((a, b) => b.valor - a.valor)
   }
 
   const buscarEvolucaoMensal = async (tenantId, unidadeId, meses = 6) => {
-    try {
-      let query = supabase
-        .from('conciliacoes')
-        .select('valor_cobrado, data_competencia')
-        .eq('tenant_id', tenantId)
-        .eq('status', 'conciliada')
-        .not('data_competencia', 'is', null)
-      
-      if (unidadeId) {
-        query = query.eq('unidade_id', unidadeId)
-      }
-      
-      const { data, error } = await query
-      if (error) throw error
-      
-      const mesesMap = new Map()
-      const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
-      
-      data.forEach(item => {
-        if (item.data_competencia) {
-          const date = new Date(item.data_competencia)
-          const key = `${date.getFullYear()}-${date.getMonth()}`
-          const label = `${mesesNomes[date.getMonth()]}/${date.getFullYear().toString().slice(-2)}`
-          const valor = item.valor_cobrado || 0
-          
-          if (!mesesMap.has(key)) {
-            mesesMap.set(key, { mes: label, valor: 0, ordem: date.getTime() })
-          }
-          mesesMap.get(key).valor += valor
+    const conciliacoes = await buscarConciliacoesPorPeriodo(tenantId, unidadeId)
+    
+    const mesesMap = new Map()
+    const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+    
+    conciliacoes.forEach(item => {
+      if (item.data_competencia) {
+        const date = new Date(item.data_competencia)
+        const key = `${date.getFullYear()}-${date.getMonth()}`
+        const label = `${mesesNomes[date.getMonth()]}/${date.getFullYear().toString().slice(-2)}`
+        const valor = item.valor_cobrado || 0
+        
+        if (!mesesMap.has(key)) {
+          mesesMap.set(key, { mes: label, valor: 0, ordem: date.getTime() })
         }
-      })
-      
-      return Array.from(mesesMap.values())
-        .sort((a, b) => a.ordem - b.ordem)
-        .slice(-meses)
-    } catch (error) {
-      console.error('Erro ao buscar evolução mensal:', error)
-      return []
-    }
+        mesesMap.get(key).valor += valor
+      }
+    })
+    
+    return Array.from(mesesMap.values())
+      .sort((a, b) => a.ordem - b.ordem)
+      .slice(-meses)
   }
 
   useEffect(() => {
     if (tenantAtual?.id) {
       carregarDados()
     }
-  }, [tenantAtual, unidadeAtual, periodo])
+  }, [tenantAtual, unidadeAtual, periodo, dataInicio, dataFim])
 
   const carregarDados = async () => {
     setLoading(true)
@@ -1452,7 +1545,7 @@ export default function Dashboard() {
         
       case 'notas':
         setModalTitle(`Notas Fiscais Pendentes (${conciliacoesSemNotaData.length})`)
-        setModalNavigateTo('/conciliacao')
+        setModalNavigateTo('/conciliacao/upload-nota-fiscal')
         setModalContent(
           <div className="space-y-3">
             {conciliacoesSemNotaData.map((conc) => {
@@ -1499,7 +1592,7 @@ export default function Dashboard() {
         
       case 'protocolos':
         setModalTitle(`Registros sem Protocolo (${conciliacoesSemProtocoloData.length})`)
-        setModalNavigateTo('/conciliacao')
+        setModalNavigateTo('/conciliacao/upload-protocolo')
         setModalContent(
           <div className="space-y-3">
             {conciliacoesSemProtocoloData.map((conc) => {
@@ -1548,6 +1641,17 @@ export default function Dashboard() {
     setModalOpen(true)
   }
 
+  const handleViewConciliacao = (conciliacao) => {
+    setConciliacaoSelecionada(conciliacao)
+    setModalConciliacaoOpen(true)
+  }
+
+  const handleNavigate = (path) => {
+    setModalOpen(false)
+    setModalConciliacaoOpen(false)
+    navigate(path)
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen bg-gradient-to-br from-gray-50 to-gray-100">
@@ -1584,17 +1688,6 @@ export default function Dashboard() {
           </div>
           
           <div className="flex items-center gap-3">
-            <select 
-              value={periodo}
-              onChange={(e) => setPeriodo(e.target.value)}
-              className="px-4 py-2 border border-gray-200 rounded-xl text-sm bg-white text-gray-700 focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-            >
-              <option value="mes">Este mês</option>
-              <option value="trimestre">Este trimestre</option>
-              <option value="semestre">Este semestre</option>
-              <option value="ano">Este ano</option>
-            </select>
-            
             <button 
               onClick={handleRefresh}
               className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm"
@@ -1612,6 +1705,19 @@ export default function Dashboard() {
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Periodo Filter */}
+      <div className="mb-6">
+        <PeriodoFilter 
+          periodo={periodo}
+          setPeriodo={setPeriodo}
+          dataInicio={dataInicio}
+          setDataInicio={setDataInicio}
+          dataFim={dataFim}
+          setDataFim={setDataFim}
+          onFilter={carregarDados}
+        />
       </div>
 
       {/* Quick Stats Cards */}
@@ -1798,7 +1904,7 @@ export default function Dashboard() {
           {faturamentoConvenio.length > 0 ? (
             <SimpleBarChart data={faturamentoConvenio.slice(0, 5)} />
           ) : (
-            <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+            <p className="text-gray-500 text-center py-8">Nenhum dado disponível para o período</p>
           )}
         </div>
 
@@ -1815,7 +1921,7 @@ export default function Dashboard() {
           {faturamentoUnidade.length > 0 ? (
             <SimpleBarChart data={faturamentoUnidade} />
           ) : (
-            <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+            <p className="text-gray-500 text-center py-8">Nenhum dado disponível para o período</p>
           )}
         </div>
       </div>
@@ -1824,18 +1930,11 @@ export default function Dashboard() {
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
         <div className="flex items-center justify-between mb-4 flex-wrap gap-4">
           <h3 className="text-lg font-semibold text-gray-900">Evolução do Faturamento</h3>
-          <DateFilter 
-            dataInicio={dataInicio}
-            dataFim={dataFim}
-            setDataInicio={setDataInicio}
-            setDataFim={setDataFim}
-            onFilter={carregarDados}
-          />
         </div>
         {evolucaoMensal.length > 0 ? (
           <LineChart data={evolucaoMensal} />
         ) : (
-          <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+          <p className="text-gray-500 text-center py-8">Nenhum dado disponível para o período</p>
         )}
       </div>
 
