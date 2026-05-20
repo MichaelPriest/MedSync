@@ -1350,8 +1350,8 @@ export default function Dashboard() {
     console.log(`🔍 Verificando ${conciliacoesPeriodo.length} conciliações para notas fiscais pendentes...`)
     
     const semNota = conciliacoesPeriodo.filter(conc => {
-      // Apenas conciliações processadas ou conciliadas
-      if (!['processada', 'conciliada'].includes(conc.status)) return false
+      // Incluir também conciliações pendentes (que já foram processadas mas podem estar pendentes)
+      if (!['processada', 'conciliada', 'pendente'].includes(conc.status)) return false
       
       // Garantir que metadata é um objeto
       let metadata = conc.metadata
