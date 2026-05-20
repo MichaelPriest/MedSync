@@ -825,95 +825,74 @@ export default function DetalhesConciliacao() {
   const exportToExcel = () => {
     try {
       // ========== ABA 1: RESUMO EXECUTIVO ==========
-      const resumoExecutivo = [{
-        'RELATÓRIO DE CONCILIAÇÃO': '',
-        '': '',
-        '': ''
-      }, {
-        'INFORMAÇÕES GERAIS': '',
-        '': '',
-        '': ''
-      }, {
-        'Número do Lote': conciliacao.numero_lote || 'N/A',
-        'Unidade': conciliacao.unidades?.nome || 'N/A',
-        'Convênio': conciliacao.convenios?.nome || 'N/A'
-      }, {
-        'Status': conciliacao.status || 'N/A',
-        'Data de Geração': new Date().toLocaleDateString('pt-BR'),
-        'Horário': new Date().toLocaleTimeString('pt-BR')
-      }, {
-        '': '',
-        '': '',
-        '': ''
-      }, {
-        'DATAS IMPORTANTES': '',
-        '': '',
-        '': ''
-      }, {
-        'Data Competência': conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A',
-        'Data Apresentação': conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A',
-        'Data Pagamento': conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'
-      }, {
-        '': '',
-        '': '',
-        '': ''
-      }, {
-        'RESUMO FINANCEIRO': '',
-        '': '',
-        '': ''
-      }, {
-        'Descrição': 'Valor (R$)',
-        'Percentual': '',
-        ''
-      }, {
-        'Valor Cobrado': (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        '100%': '',
-        ''
-      }, {
-        'Valor Pago': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        `${conciliacao.valor_cobrado > 0 ? ((conciliacao.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`: '',
-        ''
-      }, {
-        'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        `${taxaGlosa.toFixed(1)}%`: '',
-        ''
-      }, {
-        'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        `${conciliacao.valor_cobrado > 0 ? ((saldoReceber / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`: '',
-        ''
-      }, {
-        '': '',
-        '': '',
-        '': ''
-      }, {
-        'RECURSOS': '',
-        '': '',
-        '': ''
-      }, {
-        'Total Solicitado': totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        'Total Deferido': totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        'Taxa de Aprovação': `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`
-      }, {
-        '': '',
-        '': '',
-        '': ''
-      }, {
-        'MÉTRICAS ADICIONAIS': '',
-        '': '',
-        '': ''
-      }, {
-        'Total de Guias': guias.length,
-        'Guias com Glosa': guiasComGlosa,
-        'Guias Pagas': guiasPagas
-      }, {
-        'Total de Glosas': glosas.length,
-        'Glosas Pendentes': glosas.filter(g => g.status === 'pendente').length,
-        'Glosas em Recurso': glosas.filter(g => g.status === 'em_recurso').length
-      }, {
-        'Total de Recursos': recursos.length,
-        'Recursos Abertos': recursos.filter(r => r.status === 'aberto').length,
-        'Recursos Finalizados': recursos.filter(r => r.status !== 'aberto' && r.status !== 'em_analise').length
-      }]
+      const resumoExecutivo = [
+        { 'RELATÓRIO DE CONCILIAÇÃO': '', '': '', '': '' },
+        { 'INFORMAÇÕES GERAIS': '', '': '', '': '' },
+        { 
+          'Número do Lote': conciliacao.numero_lote || 'N/A', 
+          'Unidade': conciliacao.unidades?.nome || 'N/A', 
+          'Convênio': conciliacao.convenios?.nome || 'N/A' 
+        },
+        { 
+          'Status': conciliacao.status || 'N/A', 
+          'Data de Geração': new Date().toLocaleDateString('pt-BR'), 
+          'Horário': new Date().toLocaleTimeString('pt-BR') 
+        },
+        { '': '', '': '', '': '' },
+        { 'DATAS IMPORTANTES': '', '': '', '': '' },
+        { 
+          'Data Competência': conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A',
+          'Data Apresentação': conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A',
+          'Data Pagamento': conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'
+        },
+        { '': '', '': '', '': '' },
+        { 'RESUMO FINANCEIRO': '', '': '', '': '' },
+        { 'Descrição': 'Valor (R$)', 'Percentual': '', '': '' },
+        { 
+          'Valor Cobrado': (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          '100%': '',
+          '': '' 
+        },
+        { 
+          'Valor Pago': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          `${conciliacao.valor_cobrado > 0 ? ((conciliacao.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`: '',
+          '': '' 
+        },
+        { 
+          'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          `${taxaGlosa.toFixed(1)}%`: '',
+          '': '' 
+        },
+        { 
+          'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          `${conciliacao.valor_cobrado > 0 ? ((saldoReceber / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`: '',
+          '': '' 
+        },
+        { '': '', '': '', '': '' },
+        { 'RECURSOS': '', '': '', '': '' },
+        { 
+          'Total Solicitado': totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          'Total Deferido': totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          'Taxa de Aprovação': `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`
+        },
+        { '': '', '': '', '': '' },
+        { 'MÉTRICAS ADICIONAIS': '', '': '', '': '' },
+        { 
+          'Total de Guias': guias.length,
+          'Guias com Glosa': guiasComGlosa,
+          'Guias Pagas': guiasPagas
+        },
+        { 
+          'Total de Glosas': glosas.length,
+          'Glosas Pendentes': glosas.filter(g => g.status === 'pendente').length,
+          'Glosas em Recurso': glosas.filter(g => g.status === 'em_recurso').length
+        },
+        { 
+          'Total de Recursos': recursos.length,
+          'Recursos Abertos': recursos.filter(r => r.status === 'aberto').length,
+          'Recursos Finalizados': recursos.filter(r => r.status !== 'aberto' && r.status !== 'em_analise').length
+        }
+      ]
       
       const wsResumo = XLSX.utils.json_to_sheet(resumoExecutivo, { skipHeader: true })
       
@@ -924,20 +903,6 @@ export default function DetalhesConciliacao() {
         { wch: 20 }   // Coluna C
       ]
       
-      // Aplicar estilos básicos (negrito para títulos)
-      const range = XLSX.utils.decode_range(wsResumo['!ref'] || 'A1:C30')
-      for (let row = range.s.r; row <= range.e.r; row++) {
-        const cellAddress = XLSX.utils.encode_cell({ r: row, c: 0 })
-        const cell = wsResumo[cellAddress]
-        if (cell && typeof cell.v === 'string' && 
-            (cell.v.includes('RELATÓRIO') || cell.v.includes('INFORMAÇÕES') || 
-             cell.v.includes('DATAS') || cell.v.includes('RESUMO') || 
-             cell.v.includes('RECURSOS') || cell.v.includes('MÉTRICAS'))) {
-          // Marcar como título (será formatado pelo Excel)
-          cell.s = { font: { bold: true, sz: 12 }, fill: { fgColor: { rgb: "E5E7EB" } } }
-        }
-      }
-  
       // ========== ABA 2: DETALHES DA CONCILIAÇÃO ==========
       const dadosConciliacao = [{
         'ID': conciliacao.id,
@@ -1078,10 +1043,9 @@ export default function DetalhesConciliacao() {
       ]
   
       // ========== ABA 7: PRÉ-NOTAS ASSOCIADAS ==========
-      const preNotas = []
+      let preNotas = []
       if (notaFiscalNumero && conciliacao.convenio_id) {
         try {
-          // Buscar pré-notas para esta seção
           const { data: preNotasData } = await supabase
             .from('conciliacoes')
             .select(`
@@ -1106,18 +1070,16 @@ export default function DetalhesConciliacao() {
             return numero === notaFiscalNumero
           })
           
-          preNotasFiltradas.forEach(p => {
-            preNotas.push({
-              'ID': p.id,
-              'Número Lote': p.numero_lote || 'N/A',
-              'Unidade': p.unidades?.nome || 'N/A',
-              'Valor Cobrado': p.valor_cobrado || 0,
-              'Status': p.status || 'N/A',
-              'Data Competência': p.data_competencia ? formatarData(p.data_competencia) : 'N/A',
-              'Data Apresentação': p.data_processamento ? formatarData(p.data_processamento) : 'N/A',
-              'Data Pagamento': p.data_pagamento ? formatarData(p.data_pagamento) : 'N/A'
-            })
-          })
+          preNotas = preNotasFiltradas.map(p => ({
+            'ID': p.id,
+            'Número Lote': p.numero_lote || 'N/A',
+            'Unidade': p.unidades?.nome || 'N/A',
+            'Valor Cobrado': p.valor_cobrado || 0,
+            'Status': p.status || 'N/A',
+            'Data Competência': p.data_competencia ? formatarData(p.data_competencia) : 'N/A',
+            'Data Apresentação': p.data_processamento ? formatarData(p.data_processamento) : 'N/A',
+            'Data Pagamento': p.data_pagamento ? formatarData(p.data_pagamento) : 'N/A'
+          }))
         } catch (e) {
           console.error('Erro ao buscar pré-notas:', e)
         }
@@ -1190,28 +1152,29 @@ export default function DetalhesConciliacao() {
       const dataAtual = new Date().toLocaleDateString('pt-BR')
       const horaAtual = new Date().toLocaleTimeString('pt-BR')
       
-      // ========== CABEÇALHO ==========
-      // Logo ou título principal
-      doc.setFillColor(14, 165, 233) // sky-500
-      doc.rect(0, 0, pageWidth, 40, 'F')
-      doc.setFillColor(99, 102, 241) // indigo-500
-      doc.rect(0, 0, pageWidth, 8, 'F')
+      // ========== FUNÇÃO PARA ADICIONAR CABEÇALHO ==========
+      const adicionarCabecalho = () => {
+        doc.setFillColor(14, 165, 233)
+        doc.rect(0, 0, pageWidth, 40, 'F')
+        doc.setFillColor(99, 102, 241)
+        doc.rect(0, 0, pageWidth, 8, 'F')
+        
+        doc.setTextColor(255, 255, 255)
+        doc.setFontSize(22)
+        doc.setFont('helvetica', 'bold')
+        doc.text('Relatório de Conciliação', marginLeft, 22)
+        
+        doc.setFontSize(10)
+        doc.setFont('helvetica', 'normal')
+        doc.text(`Gerado em: ${dataAtual} às ${horaAtual}`, marginLeft, 32)
+        
+        doc.setDrawColor(229, 231, 235)
+        doc.setLineWidth(0.5)
+        doc.line(marginLeft, 45, pageWidth - marginRight, 45)
+        return 55
+      }
       
-      doc.setTextColor(255, 255, 255)
-      doc.setFontSize(22)
-      doc.setFont('helvetica', 'bold')
-      doc.text('Relatório de Conciliação', marginLeft, 22)
-      
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'normal')
-      doc.text(`Gerado em: ${dataAtual} às ${horaAtual}`, marginLeft, 32)
-      
-      // Linha divisória
-      doc.setDrawColor(229, 231, 235)
-      doc.setLineWidth(0.5)
-      doc.line(marginLeft, 45, pageWidth - marginRight, 45)
-      
-      let yPos = 55
+      let yPos = adicionarCabecalho()
       
       // ========== INFORMAÇÕES DA CONCILIAÇÃO ==========
       doc.setFillColor(249, 250, 251)
@@ -1226,26 +1189,29 @@ export default function DetalhesConciliacao() {
       doc.setFontSize(9)
       doc.setFont('helvetica', 'normal')
       doc.text(`Unidade: ${conciliacao.unidades?.nome || 'N/A'}`, marginLeft, yPos)
-      doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, pageWidth - marginRight - 60, yPos)
+      doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, pageWidth - marginRight - 70, yPos)
+      
+      yPos += 6
+      doc.text(`Protocolo: ${conciliacao.protocolo || 'N/A'}`, marginLeft, yPos)
       
       yPos += 6
       doc.text(`Status: ${conciliacao.status || 'N/A'}`, marginLeft, yPos)
       
-      // Badge de status colorido
-      let statusColor = [16, 185, 129] // verde para conciliada
-      if (conciliacao.status === 'pendente') statusColor = [245, 158, 11] // amarelo
-      else if (conciliacao.status === 'com_glosa') statusColor = [239, 68, 68] // vermelho
-      else if (conciliacao.status === 'processada') statusColor = [14, 165, 233] // azul
+      // Badge de status
+      let statusColor = [16, 185, 129]
+      if (conciliacao.status === 'pendente') statusColor = [245, 158, 11]
+      else if (conciliacao.status === 'com_glosa') statusColor = [239, 68, 68]
+      else if (conciliacao.status === 'processada') statusColor = [14, 165, 233]
       
       doc.setFillColor(statusColor[0], statusColor[1], statusColor[2])
-      doc.roundedRect(pageWidth - marginRight - 35, yPos - 4, 35, 6, 3, 3, 'F')
+      doc.roundedRect(pageWidth - marginRight - 40, yPos - 4, 40, 6, 3, 3, 'F')
       doc.setTextColor(255, 255, 255)
       doc.setFontSize(7)
       let statusText = conciliacao.status === 'conciliada' ? 'CONCILIADA' : 
                        conciliacao.status === 'pendente' ? 'PENDENTE' :
                        conciliacao.status === 'com_glosa' ? 'COM GLOSA' : 
                        conciliacao.status?.toUpperCase() || 'N/A'
-      doc.text(statusText, pageWidth - marginRight - 17.5, yPos)
+      doc.text(statusText, pageWidth - marginRight - 20, yPos)
       
       yPos += 12
       
@@ -1259,13 +1225,9 @@ export default function DetalhesConciliacao() {
       doc.setTextColor(51, 65, 85)
       doc.setFont('helvetica', 'normal')
       
-      const dataCompetencia = conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A'
-      const dataApresentacao = conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A'
-      const dataPagamento = conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'
-      
-      doc.text(`Competência: ${dataCompetencia}`, marginLeft + 10, yPos + 8)
-      doc.text(`Apresentação: ${dataApresentacao}`, marginLeft + 70, yPos + 8)
-      doc.text(`Previsão Pagamento: ${dataPagamento}`, marginLeft + 130, yPos + 8)
+      doc.text(`Competência: ${conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A'}`, marginLeft + 10, yPos + 8)
+      doc.text(`Apresentação: ${conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A'}`, marginLeft + 80, yPos + 8)
+      doc.text(`Previsão Pagamento: ${conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'}`, marginLeft + 150, yPos + 8)
       
       yPos += 22
       
@@ -1278,53 +1240,55 @@ export default function DetalhesConciliacao() {
       doc.setFont('helvetica', 'bold')
       doc.text('Resumo Financeiro', marginLeft, yPos + 3)
       
+      const cardWidth = (contentWidth / 4) - 5
+      
       // Card 1 - Valor Cobrado
       doc.setFillColor(239, 246, 255)
-      doc.roundedRect(marginLeft, yPos + 8, (contentWidth / 4) - 5, 25, 3, 3, 'F')
+      doc.roundedRect(marginLeft, yPos + 8, cardWidth, 25, 3, 3, 'F')
       doc.setTextColor(14, 165, 233)
       doc.setFontSize(8)
       doc.text('Valor Cobrado', marginLeft + 5, yPos + 15)
       doc.setTextColor(0, 0, 0)
-      doc.setFontSize(12)
+      doc.setFontSize(11)
       doc.setFont('helvetica', 'bold')
       doc.text(`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
       
       // Card 2 - Valor Pago
       doc.setFillColor(236, 253, 245)
-      doc.roundedRect(marginLeft + (contentWidth / 4), yPos + 8, (contentWidth / 4) - 5, 25, 3, 3, 'F')
+      doc.roundedRect(marginLeft + cardWidth + 5, yPos + 8, cardWidth, 25, 3, 3, 'F')
       doc.setTextColor(16, 185, 129)
       doc.setFontSize(8)
-      doc.text('Valor Pago', marginLeft + 5 + (contentWidth / 4), yPos + 15)
+      doc.text('Valor Pago', marginLeft + 5 + cardWidth + 5, yPos + 15)
       doc.setTextColor(0, 0, 0)
-      doc.setFontSize(12)
+      doc.setFontSize(11)
       doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (contentWidth / 4), yPos + 26)
+      doc.text(`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + cardWidth + 5, yPos + 26)
       
       // Card 3 - Valor Glosa
       doc.setFillColor(254, 242, 242)
-      doc.roundedRect(marginLeft + 2 * (contentWidth / 4), yPos + 8, (contentWidth / 4) - 5, 25, 3, 3, 'F')
+      doc.roundedRect(marginLeft + (cardWidth + 5) * 2, yPos + 8, cardWidth, 25, 3, 3, 'F')
       doc.setTextColor(239, 68, 68)
       doc.setFontSize(8)
-      doc.text('Valor Glosa', marginLeft + 5 + 2 * (contentWidth / 4), yPos + 15)
+      doc.text('Valor Glosa', marginLeft + 5 + (cardWidth + 5) * 2, yPos + 15)
       doc.setTextColor(0, 0, 0)
-      doc.setFontSize(12)
+      doc.setFontSize(11)
       doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + 2 * (contentWidth / 4), yPos + 26)
+      doc.text(`R$ ${totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 2, yPos + 26)
       
       // Card 4 - Saldo a Receber
       doc.setFillColor(255, 237, 213)
-      doc.roundedRect(marginLeft + 3 * (contentWidth / 4), yPos + 8, (contentWidth / 4) - 5, 25, 3, 3, 'F')
+      doc.roundedRect(marginLeft + (cardWidth + 5) * 3, yPos + 8, cardWidth, 25, 3, 3, 'F')
       doc.setTextColor(249, 115, 22)
       doc.setFontSize(8)
-      doc.text('Saldo a Receber', marginLeft + 5 + 3 * (contentWidth / 4), yPos + 15)
+      doc.text('Saldo a Receber', marginLeft + 5 + (cardWidth + 5) * 3, yPos + 15)
       doc.setTextColor(0, 0, 0)
-      doc.setFontSize(12)
+      doc.setFontSize(11)
       doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + 3 * (contentWidth / 4), yPos + 26)
+      doc.text(`R$ ${saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 3, yPos + 26)
       
       yPos += 45
       
-      // ========== DETALHES ADICIONAIS ==========
+      // ========== RECURSOS ==========
       if (totalRecursos > 0 || totalRecursosDeferidos > 0) {
         doc.setFillColor(245, 243, 255)
         doc.rect(marginLeft, yPos - 3, contentWidth, 30, 'F')
@@ -1336,18 +1300,118 @@ export default function DetalhesConciliacao() {
         doc.setFontSize(8)
         doc.setFont('helvetica', 'normal')
         doc.text(`Total Solicitado: R$ ${totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 10, yPos + 12)
-        doc.text(`Total Deferido: R$ ${totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 80, yPos + 12)
-        doc.text(`Taxa de Aprovação: ${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`, marginLeft + 150, yPos + 12)
+        doc.text(`Total Deferido: R$ ${totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 90, yPos + 12)
+        doc.text(`Taxa de Aprovação: ${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`, marginLeft + 170, yPos + 12)
         
         yPos += 32
       }
       
-      // ========== TABELA DE GLOSAS ==========
-      if (glosas.length > 0) {
-        // Verificar se precisa de nova página
+      // ========== MÉTRICAS DE GUIAS ==========
+      if (guias.length > 0) {
         if (yPos > 250) {
           doc.addPage()
-          yPos = 20
+          yPos = adicionarCabecalho()
+        }
+        
+        doc.setFillColor(241, 245, 249)
+        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
+        doc.setTextColor(17, 24, 39)
+        doc.setFontSize(11)
+        doc.setFont('helvetica', 'bold')
+        doc.text('Métricas de Guias', marginLeft, yPos + 3)
+        
+        yPos += 10
+        
+        // Cards de métricas de guias
+        const cardWidthGuias = (contentWidth / 3) - 5
+        
+        // Total de Guias
+        doc.setFillColor(239, 246, 255)
+        doc.roundedRect(marginLeft, yPos, cardWidthGuias, 20, 3, 3, 'F')
+        doc.setTextColor(14, 165, 233)
+        doc.setFontSize(7)
+        doc.text('Total de Guias', marginLeft + 5, yPos + 8)
+        doc.setTextColor(0, 0, 0)
+        doc.setFontSize(12)
+        doc.setFont('helvetica', 'bold')
+        doc.text(`${guias.length}`, marginLeft + 5, yPos + 16)
+        
+        // Guias com Glosa
+        doc.setFillColor(254, 242, 242)
+        doc.roundedRect(marginLeft + cardWidthGuias + 5, yPos, cardWidthGuias, 20, 3, 3, 'F')
+        doc.setTextColor(239, 68, 68)
+        doc.setFontSize(7)
+        doc.text('Guias com Glosa', marginLeft + 5 + cardWidthGuias + 5, yPos + 8)
+        doc.setTextColor(0, 0, 0)
+        doc.setFontSize(12)
+        doc.setFont('helvetica', 'bold')
+        doc.text(`${guiasComGlosa}`, marginLeft + 5 + cardWidthGuias + 5, yPos + 16)
+        
+        // Guias Pagas
+        doc.setFillColor(236, 253, 245)
+        doc.roundedRect(marginLeft + (cardWidthGuias + 5) * 2, yPos, cardWidthGuias, 20, 3, 3, 'F')
+        doc.setTextColor(16, 185, 129)
+        doc.setFontSize(7)
+        doc.text('Guias Pagas', marginLeft + 5 + (cardWidthGuias + 5) * 2, yPos + 8)
+        doc.setTextColor(0, 0, 0)
+        doc.setFontSize(12)
+        doc.setFont('helvetica', 'bold')
+        doc.text(`${guiasPagas}`, marginLeft + 5 + (cardWidthGuias + 5) * 2, yPos + 16)
+        
+        yPos += 25
+      }
+      
+      // ========== NOTA FISCAL ==========
+      const notaFiscal = conciliacao.metadata?.nota_fiscal
+      if (notaFiscal) {
+        if (yPos > 250) {
+          doc.addPage()
+          yPos = adicionarCabecalho()
+        }
+        
+        doc.setFillColor(241, 245, 249)
+        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
+        doc.setTextColor(17, 24, 39)
+        doc.setFontSize(11)
+        doc.setFont('helvetica', 'bold')
+        doc.text('Nota Fiscal', marginLeft, yPos + 3)
+        
+        yPos += 10
+        
+        const notaFiscalNumero = typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero
+        const linha1Y = yPos
+        
+        doc.setFontSize(8)
+        doc.setFont('helvetica', 'normal')
+        doc.text(`Número: ${notaFiscalNumero || 'N/A'}`, marginLeft + 5, linha1Y)
+        doc.text(`Valor Total: R$ ${(notaFiscal.valor_total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 80, linha1Y)
+        doc.text(`Data Emissão: ${notaFiscal.data_emissao ? formatarData(notaFiscal.data_emissao) : 'N/A'}`, marginLeft + 150, linha1Y)
+        
+        if (notaFiscal.codigo_verificacao) {
+          yPos += 5
+          doc.text(`Código Verificação: ${notaFiscal.codigo_verificacao}`, marginLeft + 5, yPos)
+        }
+        
+        if (notaFiscal.emitente?.nome) {
+          yPos += 5
+          doc.text(`Emitente: ${notaFiscal.emitente.nome}`, marginLeft + 5, yPos)
+          doc.text(`CNPJ: ${notaFiscal.emitente.cnpj || 'N/A'}`, marginLeft + 120, yPos)
+        }
+        
+        if (notaFiscal.intermediario?.nome) {
+          yPos += 5
+          doc.text(`Intermediário: ${notaFiscal.intermediario.nome}`, marginLeft + 5, yPos)
+          doc.text(`CNPJ: ${notaFiscal.intermediario.cnpj || 'N/A'}`, marginLeft + 120, yPos)
+        }
+        
+        yPos += 15
+      }
+      
+      // ========== TABELA DE GLOSAS ==========
+      if (glosas.length > 0) {
+        if (yPos > 250) {
+          doc.addPage()
+          yPos = adicionarCabecalho()
         }
         
         doc.setFillColor(241, 245, 249)
@@ -1392,7 +1456,7 @@ export default function DetalhesConciliacao() {
       if (recursos.length > 0) {
         if (yPos > 250) {
           doc.addPage()
-          yPos = 20
+          yPos = adicionarCabecalho()
         }
         
         doc.setFillColor(241, 245, 249)
@@ -1435,11 +1499,11 @@ export default function DetalhesConciliacao() {
         yPos = doc.lastAutoTable.finalY + 10
       }
       
-      // ========== TABELA DE GUIAS (resumo) ==========
+      // ========== TABELA DE GUIAS ==========
       if (guias.length > 0) {
         if (yPos > 220) {
           doc.addPage()
-          yPos = 20
+          yPos = adicionarCabecalho()
         }
         
         doc.setFillColor(241, 245, 249)
@@ -1451,7 +1515,6 @@ export default function DetalhesConciliacao() {
         
         yPos += 10
         
-        // Limitar a 15 guias para não sobrecarregar o PDF
         const guiasLimitadas = guias.slice(0, 15)
         
         autoTable(doc, {
@@ -1477,9 +1540,9 @@ export default function DetalhesConciliacao() {
           columnStyles: {
             0: { cellWidth: 35 },
             1: { cellWidth: 30 },
-            2: { cellWidth: 30, halign: 'right' },
-            3: { cellWidth: 30, halign: 'right' },
-            4: { cellWidth: 30, halign: 'right' },
+            2: { cellWidth: 35, halign: 'right' },
+            3: { cellWidth: 35, halign: 'right' },
+            4: { cellWidth: 35, halign: 'right' },
             5: { cellWidth: 25, halign: 'center' }
           },
           margin: { left: marginLeft, right: marginRight }
