@@ -15,15 +15,12 @@ import {
 const getElementText = (element, selector) => {
   if (!element) return ''
   
-  // Tenta com querySelector normal
   let el = element.querySelector(selector)
   if (el) return el.textContent || ''
   
-  // Tenta com namespace (ans:)
   el = element.querySelector(`ans\\:${selector}`)
   if (el) return el.textContent || ''
   
-  // Tenta com namespace genérico
   el = element.querySelector(`*|${selector}`)
   if (el) return el.textContent || ''
   
@@ -33,10 +30,9 @@ const getElementText = (element, selector) => {
 // =============================================
 // FUNÇÃO PARA EXTRAIR GLOSAS DOS DETALHES DA GUIA
 // =============================================
-const extrairGlosasDeDetalhes = (detalhesGuia, conciliacaoId, guiaTissId) => {
+const extrairGlosasDeDetalhes = (detalhesGuia, conciliacaoId, guiaTissId, tenantId) => {
   const glosas = []
   
-  // Buscar relacaoGlosa dentro de detalhesGuia
   let relacaoGlosa = null
   for (let i = 0; i < detalhesGuia.children.length; i++) {
     const child = detalhesGuia.children[i]
@@ -60,7 +56,8 @@ const extrairGlosasDeDetalhes = (detalhesGuia, conciliacaoId, guiaTissId) => {
         motivo: descricaoGlosa,
         status: 'pendente',
         conciliacao_id: conciliacaoId,
-        guia_tiss_id: guiaTissId
+        guia_tiss_id: guiaTissId,
+        tenant_id: tenantId
       })
     }
   }
@@ -83,7 +80,6 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
   
   const allElements = xmlDoc.getElementsByTagName('*')
   
-  // Buscar número do protocolo e lote
   for (let i = 0; i < allElements.length; i++) {
     const el = allElements[i]
     const localName = el.localName || el.tagName
@@ -95,7 +91,6 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     }
   }
   
-  // Buscar todas as guias (relacaoGuias)
   const relacaoGuiasElements = []
   for (let i = 0; i < allElements.length; i++) {
     const el = allElements[i]
@@ -108,7 +103,6 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
   console.log(`📄 Total de guias encontradas: ${relacaoGuiasElements.length}`)
   
   for (const guiaElement of relacaoGuiasElements) {
-    // Extrair dados da guia
     let numeroGuiaPrestador = getElementText(guiaElement, 'numeroGuiaPrestador')
     let numeroGuiaOperadora = getElementText(guiaElement, 'numeroGuiaOperadora')
     let senha = getElementText(guiaElement, 'senha')
@@ -120,16 +114,13 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     let valorLiberadoGuia = parseFloat(getElementText(guiaElement, 'valorLiberadoGuia') || '0')
     let valorGlosaGuia = parseFloat(getElementText(guiaElement, 'valorGlosaGuia') || '0')
     
-    // Se não tiver valorGlosaGuia, calcular
     if (valorGlosaGuia === 0 && valorInformadoGuia > valorLiberadoGuia) {
       valorGlosaGuia = valorInformadoGuia - valorLiberadoGuia
     }
     
-    // Extrair motivo da glosa da guia
     let codigoGlosa = ''
     let descricaoGlosa = ''
     
-    // Buscar motivoGlosaGuia
     let motivoGlosaGuia = null
     for (let i = 0; i < guiaElement.children.length; i++) {
       const child = guiaElement.children[i]
@@ -145,7 +136,6 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       descricaoGlosa = getElementText(motivoGlosaGuia, 'descricaoGlosa')
     }
     
-    // Buscar detalhesGuia (itens glosados)
     const detalhesGuias = []
     for (let i = 0; i < guiaElement.children.length; i++) {
       const child = guiaElement.children[i]
@@ -155,7 +145,6 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       }
     }
     
-    // Inserir ou atualizar a guia
     const guiaData = {
       tenant_id: tenantId,
       conciliacao_id: conciliacaoId,
@@ -164,7 +153,7 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       numero_guia_prestador: numeroGuiaPrestador,
       numero_guia_operadora: numeroGuiaOperadora,
       senha: senha,
-      nome_beneficiario: nomeBeneficiario,
+      nome_beneficiario: nomeBeneficiario || '',
       numero_carteira: numeroCarteira,
       situacao_guia: situacaoGuia,
       valor_informado_guia: valorInformadoGuia,
@@ -179,7 +168,6 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     
     let guiaTissId = null
     
-    // Verificar se a guia já existe
     const { data: existingGuia } = await supabase
       .from('guias_tiss')
       .select('id')
@@ -210,13 +198,11 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       }
     }
     
-    // Processar glosas dos detalhes da guia
     if (guiaTissId) {
       for (const detalheGuia of detalhesGuias) {
-        const glosas = extrairGlosasDeDetalhes(detalheGuia, conciliacaoId, guiaTissId)
+        const glosas = extrairGlosasDeDetalhes(detalheGuia, conciliacaoId, guiaTissId, tenantId)
         
         for (const glosa of glosas) {
-          // Verificar se a glosa já existe
           const { data: existingGlosa } = await supabase
             .from('glosas')
             .select('id')
@@ -233,14 +219,13 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
           } else {
             await supabase
               .from('glosas')
-              .insert([{ ...glosa, created_at: new Date().toISOString(), tenant_id: tenantId }])
+              .insert([{ ...glosa, created_at: new Date().toISOString() }])
           }
           
           todasGlosas.push(glosa)
         }
       }
       
-      // Se a guia tem glosa no nível da guia (valorGlosaGuia > 0) e não tem detalhes, criar glosa genérica
       if (valorGlosaGuia > 0 && detalhesGuias.length === 0 && codigoGlosa) {
         const { data: existingGlosa } = await supabase
           .from('glosas')
@@ -297,7 +282,7 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
 }
 
 // =============================================
-// FUNÇÃO PARA PARSEAR XML (PREVIEW)
+// FUNÇÃO PARA PARSEAR XML (PREVIEW ORIGINAL)
 // =============================================
 const parseXML = (xmlText) => {
   const parser = new DOMParser()
@@ -308,7 +293,6 @@ const parseXML = (xmlText) => {
     throw new Error('Erro ao parsear XML: ' + parseError.textContent)
   }
   
-  // Buscar o tipo de transação
   let tipoTransacao = ''
   const allElements = xmlDoc.getElementsByTagName('*')
   for (let i = 0; i < allElements.length; i++) {
@@ -322,35 +306,73 @@ const parseXML = (xmlText) => {
     tipo: tipoTransacao,
     numeroLote: '',
     numeroProtocolo: '',
-    dataEmissao: '',
-    valorInformadoGeral: 0,
+    dataEnvio: '',
+    valorTotal: 0,
     guias: [],
-    registroANS: '',
-    nomeOperadora: '',
-    numeroDemonstrativo: ''
+    registroANS: ''
   }
   
   if (tipoTransacao === 'DEMONSTRATIVO_ANALISE_CONTA') {
-    // Buscar dados para preview
     for (let i = 0; i < allElements.length; i++) {
       const el = allElements[i]
       const localName = el.localName || el.tagName
-      const value = el.textContent || ''
-      
-      if (localName === 'numeroLotePrestador') dados.numeroLote = value
-      if (localName === 'numeroProtocolo') dados.numeroProtocolo = value
-      if (localName === 'dataEmissao') dados.dataEmissao = value
-      if (localName === 'registroANS') dados.registroANS = value
-      if (localName === 'nomeOperadora') dados.nomeOperadora = value
-      if (localName === 'numeroDemonstrativo') dados.numeroDemonstrativo = value
-      if (localName === 'valorInformadoGeral') dados.valorInformadoGeral = parseFloat(value) || 0
+      if (localName === 'numeroLotePrestador') dados.numeroLote = el.textContent
+      if (localName === 'numeroProtocolo') dados.numeroProtocolo = el.textContent
+      if (localName === 'dataEmissao') dados.dataEnvio = el.textContent
+      if (localName === 'registroANS') dados.registroANS = el.textContent
+      if (localName === 'nomeOperadora') dados.nomeOperadora = el.textContent
+      if (localName === 'numeroDemonstrativo') dados.numeroDemonstrativo = el.textContent
+      if (localName === 'valorInformadoGeral') dados.valorTotal = parseFloat(el.textContent) || 0
       if (localName === 'relacaoGuias') {
         const guiaNumero = getElementText(el, 'numeroGuiaPrestador')
+        const guiaValor = parseFloat(getElementText(el, 'valorInformadoGuia') || '0')
         if (guiaNumero) {
-          dados.guias.push({ numeroGuiaPrestador: guiaNumero })
+          dados.guias.push({ 
+            numeroGuia: guiaNumero, 
+            valorTotal: guiaValor,
+            senha: getElementText(el, 'senha'),
+            carteira: getElementText(el, 'numeroCarteira'),
+            beneficiario: getElementText(el, 'nomeBeneficiario')
+          })
         }
       }
     }
+  } else if (tipoTransacao === 'ENVIO_LOTE_GUIAS') {
+    dados.numeroLote = getElementText(xmlDoc, 'numeroLote')
+    dados.dataEnvio = getElementText(xmlDoc, 'dataRegistroTransacao')
+    dados.registroANS = getElementText(xmlDoc, 'registroANS')
+    
+    const guias = xmlDoc.querySelectorAll('guiaResumoInternacao, guiaConsulta, guiaSP-SADT')
+    guias.forEach((guia, index) => {
+      const numeroGuia = getElementText(guia, 'numeroGuiaPrestador') || `GUIA-${index}`
+      const valorTotal = parseFloat(getElementText(guia, 'valorTotalGeral') || '0')
+      dados.guias.push({ 
+        numeroGuia, 
+        valorTotal,
+        senha: getElementText(guia, 'senha'),
+        carteira: getElementText(guia, 'numeroCarteira')
+      })
+      dados.valorTotal += valorTotal
+    })
+  } else if (tipoTransacao === 'PROTOCOLO_RECEBIMENTO') {
+    const protocolo = xmlDoc.querySelector('protocoloRecebimento')
+    if (protocolo) {
+      dados.numeroLote = getElementText(protocolo, 'numeroLote')
+      dados.numeroProtocolo = getElementText(protocolo, 'numeroProtocolo')
+      dados.dataEnvio = getElementText(protocolo, 'dataEnvioLote')
+      dados.valorTotal = parseFloat(getElementText(protocolo, 'valorTotalProtocolo') || '0')
+      dados.registroANS = getElementText(protocolo, 'registroANS')
+    }
+    
+    const guias = xmlDoc.querySelectorAll('dadosGuias')
+    guias.forEach((guia) => {
+      dados.guias.push({
+        numeroGuia: getElementText(guia, 'numeroGuiaPrestador'),
+        numeroGuiaOperadora: getElementText(guia, 'numeroGuiaOperadora'),
+        carteira: getElementText(guia, 'numeroCarteira'),
+        situacao: getElementText(guia, 'situacaoGuia')
+      })
+    })
   }
   
   return dados
@@ -447,7 +469,6 @@ export default function UploadXML() {
         throw new Error('Erro ao parsear XML: ' + parseError.textContent)
       }
       
-      // Identificar tipo de transação
       let tipoTransacao = ''
       const allElements = xmlDoc.getElementsByTagName('*')
       for (let i = 0; i < allElements.length; i++) {
@@ -470,14 +491,13 @@ export default function UploadXML() {
           conciliacao.convenio_id
         )
       } else {
-        // Para outros tipos, usar o parse padrão
         const dados = parseXML(xmlText)
         resultado = {
           guias: [],
           glosas: [],
           totalGuias: 0,
           totalGlosas: 0,
-          valorTotalInformado: dados.valorInformadoGeral,
+          valorTotalInformado: dados.valorTotal,
           valorTotalGlosa: 0,
           numeroProtocolo: dados.numeroProtocolo,
           numeroLote: dados.numeroLote
@@ -496,7 +516,6 @@ export default function UploadXML() {
         lote: resultado.numeroLote
       })
       
-      // Atualizar conciliação
       const metadata = conciliacao.metadata || {}
       metadata.xml_processado = {
         tipo: tipoTransacao,
@@ -510,7 +529,6 @@ export default function UploadXML() {
         status: 'processado'
       }
       
-      // Nome do arquivo para storage
       const fileName = `${conciliacao.tenant_id}/xmls/${Date.now()}_${arquivo.name}`
       
       const { error: uploadError } = await supabase.storage
@@ -523,7 +541,6 @@ export default function UploadXML() {
         .from('anexos')
         .getPublicUrl(fileName)
       
-      // Atualizar conciliação
       await supabase
         .from('conciliacoes')
         .update({ 
@@ -537,7 +554,6 @@ export default function UploadXML() {
         })
         .eq('id', id)
       
-      // Registrar anexo
       await supabase.from('anexos').insert({
         tenant_id: conciliacao.tenant_id,
         conciliacao_id: id,
@@ -798,68 +814,173 @@ export default function UploadXML() {
         </div>
       </div>
 
-      {/* Modal de Preview do XML */}
+      {/* Modal de Preview do XML (ORIGINAL - MAIS COMPLETO) */}
       {showPreview && xmlPreview && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden mx-4">
-            <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[85vh] overflow-hidden mx-4 animate-scaleIn">
+            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-blue-600 to-indigo-600">
               <div>
-                <h3 className="font-bold text-gray-900">Preview do XML</h3>
-                <p className="text-sm text-gray-600">Tipo: {xmlPreview.tipo || 'Não identificado'}</p>
+                <h3 className="font-bold text-xl text-white flex items-center gap-2">
+                  <FileCode className="w-5 h-5" />
+                  Preview do XML
+                </h3>
+                <p className="text-white/80 text-sm mt-1">Tipo: {xmlPreview.tipo || 'Não identificado'}</p>
               </div>
-              <button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-white/50 rounded">
-                <X className="w-5 h-5" />
+              <button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-white/20 rounded-xl transition">
+                <X className="w-5 h-5 text-white" />
               </button>
             </div>
             
-            <div className="p-4 overflow-y-auto max-h-[calc(80vh-120px)]">
-              <div className="grid grid-cols-2 gap-3 mb-4">
-                <div className="bg-gray-50 p-3 rounded">
-                  <p className="text-xs text-gray-500">Número do Lote</p>
-                  <p className="font-medium">{xmlPreview.numeroLote || 'N/A'}</p>
+            <div className="overflow-y-auto max-h-[calc(85vh-100px)]">
+              {/* Cabeçalho do Demonstrativo */}
+              <div className="p-5 bg-gradient-to-r from-blue-50 to-indigo-50 border-b">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  {xmlPreview.numeroLote && (
+                    <div className="bg-white p-3 rounded-xl shadow-sm">
+                      <p className="text-xs text-gray-500">Número do Lote</p>
+                      <p className="font-medium text-gray-900">{xmlPreview.numeroLote}</p>
+                    </div>
+                  )}
+                  {xmlPreview.numeroProtocolo && (
+                    <div className="bg-white p-3 rounded-xl shadow-sm">
+                      <p className="text-xs text-gray-500">Número do Protocolo</p>
+                      <p className="font-medium text-green-600">{xmlPreview.numeroProtocolo}</p>
+                    </div>
+                  )}
+                  {xmlPreview.dataEnvio && (
+                    <div className="bg-white p-3 rounded-xl shadow-sm">
+                      <p className="text-xs text-gray-500">Data de Emissão</p>
+                      <p className="font-medium text-gray-900">{xmlPreview.dataEnvio}</p>
+                    </div>
+                  )}
+                  {xmlPreview.registroANS && (
+                    <div className="bg-white p-3 rounded-xl shadow-sm">
+                      <p className="text-xs text-gray-500">Registro ANS</p>
+                      <p className="font-medium text-gray-900">{xmlPreview.registroANS}</p>
+                    </div>
+                  )}
+                  {xmlPreview.nomeOperadora && (
+                    <div className="bg-white p-3 rounded-xl shadow-sm col-span-2">
+                      <p className="text-xs text-gray-500">Operadora</p>
+                      <p className="font-medium text-gray-900">{xmlPreview.nomeOperadora}</p>
+                    </div>
+                  )}
+                  {xmlPreview.numeroDemonstrativo && (
+                    <div className="bg-white p-3 rounded-xl shadow-sm">
+                      <p className="text-xs text-gray-500">Nº Demonstrativo</p>
+                      <p className="font-medium text-purple-600">{xmlPreview.numeroDemonstrativo}</p>
+                    </div>
+                  )}
                 </div>
-                {xmlPreview.numeroProtocolo && (
-                  <div className="bg-gray-50 p-3 rounded">
-                    <p className="text-xs text-gray-500">Protocolo</p>
-                    <p className="font-medium text-green-600">{xmlPreview.numeroProtocolo}</p>
-                  </div>
-                )}
-                {xmlPreview.numeroDemonstrativo && (
-                  <div className="bg-gray-50 p-3 rounded">
-                    <p className="text-xs text-gray-500">Nº Demonstrativo</p>
-                    <p className="font-medium">{xmlPreview.numeroDemonstrativo}</p>
-                  </div>
-                )}
-                {xmlPreview.nomeOperadora && (
-                  <div className="bg-gray-50 p-3 rounded col-span-2">
-                    <p className="text-xs text-gray-500">Operadora</p>
-                    <p className="font-medium">{xmlPreview.nomeOperadora}</p>
-                  </div>
-                )}
               </div>
               
+              {/* Resumo de Valores */}
+              {xmlPreview.valorTotal > 0 && (
+                <div className="p-5 border-b">
+                  <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                    <DollarSign className="w-4 h-4 text-emerald-600" />
+                    Resumo de Valores
+                  </h4>
+                  <div className="bg-gradient-to-r from-emerald-50 to-teal-50 rounded-xl p-4">
+                    <p className="text-2xl font-bold text-emerald-700 text-center">
+                      R$ {xmlPreview.valorTotal.toFixed(2)}
+                    </p>
+                    <p className="text-center text-sm text-gray-600 mt-1">Valor Total Informado</p>
+                  </div>
+                </div>
+              )}
+              
+              {/* Lista de Guias */}
               {xmlPreview.guias.length > 0 && (
-                <>
-                  <h4 className="font-medium text-sm mb-2">Guias ({xmlPreview.guias.length})</h4>
-                  <div className="space-y-1 max-h-40 overflow-y-auto">
+                <div className="p-5">
+                  <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                    <List className="w-4 h-4 text-blue-600" />
+                    Guias ({xmlPreview.guias.length})
+                  </h4>
+                  <div className="space-y-3 max-h-96 overflow-y-auto">
                     {xmlPreview.guias.map((guia, idx) => (
-                      <div key={idx} className="text-sm text-gray-600">
-                        • {guia.numeroGuiaPrestador}
+                      <div key={idx} className="border border-gray-100 rounded-xl p-4 hover:bg-gray-50 transition">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <p className="font-medium text-gray-900">
+                              {guia.numeroGuia}
+                            </p>
+                            {guia.beneficiario && (
+                              <p className="text-sm text-gray-600 mt-1">
+                                Beneficiário: {guia.beneficiario}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap gap-3 mt-2">
+                              {guia.senha && (
+                                <span className="text-xs text-gray-500">Senha: {guia.senha}</span>
+                              )}
+                              {guia.carteira && (
+                                <span className="text-xs text-gray-500">Carteira: {guia.carteira}</span>
+                              )}
+                            </div>
+                          </div>
+                          {guia.valorTotal > 0 && (
+                            <div className="text-right">
+                              <p className="text-lg font-bold text-emerald-600">
+                                R$ {guia.valorTotal.toFixed(2)}
+                              </p>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
-                </>
+                </div>
               )}
             </div>
             
-            <div className="p-4 border-t bg-gray-50 flex justify-end">
-              <button onClick={() => setShowPreview(false)} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+            <div className="p-5 border-t bg-gray-50 flex justify-end gap-3 rounded-b-2xl">
+              <button onClick={() => setShowPreview(false)} className="px-4 py-2 border border-gray-200 rounded-xl hover:bg-white text-gray-700 text-sm transition font-medium">
                 Fechar
+              </button>
+              <button 
+                onClick={() => {
+                  setShowPreview(false)
+                  if (arquivo && !uploaded) {
+                    const event = new Event('submit')
+                    document.querySelector('form')?.dispatchEvent(event)
+                  }
+                }}
+                className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:from-blue-700 hover:to-indigo-700 text-sm flex items-center gap-2 transition shadow-md font-medium"
+              >
+                <CheckCircle className="w-4 h-4" />
+                Processar Agora
               </button>
             </div>
           </div>
         </div>
       )}
+
+      <style>{`
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        
+        @keyframes scaleIn {
+          from { 
+            opacity: 0;
+            transform: scale(0.95);
+          }
+          to { 
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+        
+        .animate-fadeIn {
+          animation: fadeIn 0.2s ease-out;
+        }
+        
+        .animate-scaleIn {
+          animation: scaleIn 0.2s ease-out;
+        }
+      `}</style>
     </div>
   )
 }
