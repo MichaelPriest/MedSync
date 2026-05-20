@@ -268,12 +268,40 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
 }
 
 // =============================================
-// COMPONENTE: GlosasRecentes (CORRIGIDO - PUXA PELA DATA DO CADASTRO)
+// COMPONENTE: GlosasRecentes (UNIFICADO POR CONCILIAÇÃO)
 // =============================================
 const GlosasRecentes = ({ data, onViewGlosa }) => {
-  const [modalGlosaAberto, setModalGlosaAberto] = useState(false)
-  const [glosaSelecionada, setGlosaSelecionada] = useState(null)
+  const [modalGuiasAberto, setModalGuiasAberto] = useState(false)
+  const [loteSelecionado, setLoteSelecionado] = useState(null)
+  const [guiasGlosadas, setGuiasGlosadas] = useState([])
+  const [loadingGuias, setLoadingGuias] = useState(false)
   const navigate = useNavigate()
+
+  // Agrupar glosas por conciliação
+  const glosasPorLote = data.reduce((acc, glosa) => {
+    const loteId = glosa.conciliacao_id
+    if (!acc[loteId]) {
+      acc[loteId] = {
+        conciliacao_id: loteId,
+        unidade: glosa.unidades?.nome || 'N/A',
+        convenio: glosa.convenios?.nome || 'N/A',
+        numero_lote: glosa.numero_lote || loteId?.slice(-8) || 'N/A',
+        valor_cobrado: glosa.valor_cobrado || 0,
+        total_glosa: 0,
+        quantidade: 0,
+        glosas: [],
+        data_mais_recente: glosa.created_at
+      }
+    }
+    acc[loteId].total_glosa += (glosa.valor || 0)
+    acc[loteId].quantidade += 1
+    acc[loteId].glosas.push(glosa)
+    return acc
+  }, {})
+
+  const lotesComGlosas = Object.values(glosasPorLote).sort((a, b) => 
+    new Date(b.data_mais_recente) - new Date(a.data_mais_recente)
+  )
 
   const getStatusBadge = (status) => {
     const config = {
@@ -301,12 +329,46 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
     )
   }
 
-  const handleAbrirModal = (glosa) => {
-    setGlosaSelecionada(glosa)
-    setModalGlosaAberto(true)
+  const carregarGuiasGlosadas = async (conciliacaoId) => {
+    setLoadingGuias(true)
+    try {
+      const { data: guias, error } = await supabase
+        .from('guias_tiss')
+        .select(`
+          id,
+          numero_guia,
+          valor_total_guia,
+          valor_pago_guia,
+          valor_glosa_guia,
+          status,
+          glosas:glosas (
+            id,
+            valor,
+            descricao,
+            codigo_glosa,
+            tipo_glosa,
+            status
+          )
+        `)
+        .eq('conciliacao_id', conciliacaoId)
+        .gt('valor_glosa_guia', 0)
+
+      if (error) throw error
+      setGuiasGlosadas(guias || [])
+    } catch (error) {
+      console.error('Erro ao carregar guias glosadas:', error)
+    } finally {
+      setLoadingGuias(false)
+    }
   }
 
-  if (data.length === 0) {
+  const handleAbrirModalGuias = async (lote) => {
+    setLoteSelecionado(lote)
+    setModalGuiasAberto(true)
+    await carregarGuiasGlosadas(lote.conciliacao_id)
+  }
+
+  if (lotesComGlosas.length === 0) {
     return (
       <div className="text-center py-8">
         <p className="text-gray-500">Nenhuma glosa encontrada</p>
@@ -316,67 +378,241 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
 
   return (
     <>
-      <div className="space-y-3 max-h-[500px] overflow-y-auto">
-        {data.map((glosa) => (
+      <div className="space-y-4 max-h-[500px] overflow-y-auto">
+        {lotesComGlosas.map((lote) => (
           <div 
-            key={glosa.id}
-            className="border border-gray-100 rounded-xl p-3 hover:bg-gray-50 cursor-pointer transition-all"
-            onClick={() => handleAbrirModal(glosa)}
+            key={lote.conciliacao_id}
+            className="border border-gray-100 rounded-xl overflow-hidden hover:shadow-md transition-all cursor-pointer bg-white"
+            onClick={() => handleAbrirModalGuias(lote)}
           >
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="font-medium text-gray-900">{glosa.unidades?.nome || 'N/A'}</span>
-                  <span className="text-xs text-gray-400">•</span>
-                  <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
+            <div className="bg-gradient-to-r from-gray-50 to-white p-4 border-b border-gray-100">
+              <div className="flex items-center justify-between flex-wrap gap-3">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-gray-900">
+                      {lote.unidade}
+                    </span>
+                    <span className="text-xs text-gray-400">•</span>
+                    <span className="text-sm text-gray-600">
+                      {lote.convenio}
+                    </span>
+                    <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">
+                      {lote.quantidade} glosa{lote.quantidade !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Lote: {lote.numero_lote}
+                  </p>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap mt-1">
-                  <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                    Lote: {glosa.numero_lote || glosa.conciliacao_id?.slice(-8) || 'N/A'}
-                  </span>
-                  <span className="text-xs text-gray-400">•</span>
-                  <span className="font-mono text-xs text-gray-500">
-                    Cód: {glosa.codigo_glosa || 'N/A'}
-                  </span>
-                </div>
-                <p className="text-sm text-gray-600 line-clamp-2 mt-2">
-                  {glosa.descricao || glosa.motivo || 'Sem descrição'}
-                </p>
-                <div className="flex items-center gap-2 mt-2">
-                  <span className="text-xs text-gray-400 flex items-center gap-1">
-                    <Calendar className="w-3 h-3" />
-                    {glosa.created_at ? new Date(glosa.created_at).toLocaleDateString('pt-BR') : 'N/A'}
-                  </span>
-                  {getStatusBadge(glosa.status)}
+                <div className="text-right">
+                  <p className="text-sm text-gray-500 line-through">
+                    R$ {lote.valor_cobrado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </p>
+                  <p className="text-xl font-bold text-rose-600">
+                    R$ {lote.total_glosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </p>
                 </div>
               </div>
-              <div className="text-right ml-3">
-                <p className="font-semibold text-rose-600">
-                  R$ {(glosa.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                </p>
-                <button 
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (glosa.conciliacao_id) {
-                      navigate(`/conciliacao/glosas/${glosa.conciliacao_id}`)
-                    }
-                  }}
-                  className="mt-2 text-xs text-sky-600 hover:text-sky-800 flex items-center gap-1"
-                >
-                  <Eye className="w-3 h-3" /> Ver detalhes
-                </button>
-              </div>
+            </div>
+
+            <div className="bg-white p-3 space-y-2 max-h-[200px] overflow-y-auto">
+              {lote.glosas.slice(0, 3).map((glosa, idx) => (
+                <div key={glosa.id} className="flex items-start justify-between text-sm border-l-2 border-amber-400 pl-3 py-1 hover:bg-gray-50 rounded-r">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-xs text-gray-500">
+                        Cód: {glosa.codigo_glosa || 'N/A'}
+                      </span>
+                      <span className="text-xs text-gray-400">•</span>
+                      <span className="text-xs text-gray-600 line-clamp-1">
+                        {glosa.descricao || glosa.motivo || 'Sem descrição'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-right ml-3">
+                    <p className="font-semibold text-rose-600 text-sm">
+                      R$ {(glosa.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                  </div>
+                </div>
+              ))}
+              
+              {lote.glosas.length > 3 && (
+                <div className="text-center pt-1">
+                  <span className="text-xs text-sky-600">
+                    + {lote.glosas.length - 3} outra{lote.glosas.length - 3 !== 1 ? 's' : ''} glosa(s)
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         ))}
       </div>
 
-      <ModalDetalhesGlosa 
-        isOpen={modalGlosaAberto}
-        onClose={() => setModalGlosaAberto(false)}
-        glosa={glosaSelecionada}
-        navigate={navigate}
-      />
+      {/* Modal de Guias Glosadas */}
+      {modalGuiasAberto && loteSelecionado && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden mx-4 animate-scaleIn">
+            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-amber-500 to-orange-500">
+              <div>
+                <h3 className="font-bold text-xl text-white flex items-center gap-2">
+                  <Layers className="w-5 h-5" />
+                  Guias Glosadas
+                </h3>
+                <p className="text-white/80 text-sm mt-0.5">
+                  {loteSelecionado.unidade} • {loteSelecionado.convenio} • Lote: {loteSelecionado.numero_lote}
+                </p>
+              </div>
+              <button onClick={() => setModalGuiasAberto(false)} className="p-1.5 hover:bg-white/20 rounded-xl transition">
+                <X className="w-5 h-5 text-white" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto max-h-[calc(90vh-100px)]">
+              {/* Resumo */}
+              <div className="p-5 bg-gradient-to-r from-amber-50 to-orange-50 border-b">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="text-center">
+                    <p className="text-xs text-gray-500">Total de Glosas</p>
+                    <p className="text-2xl font-bold text-rose-600">
+                      R$ {loteSelecionado.total_glosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-gray-500">Quantidade de Glosas</p>
+                    <p className="text-2xl font-bold text-gray-900">{loteSelecionado.quantidade}</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-gray-500">Guias Glosadas</p>
+                    <p className="text-2xl font-bold text-gray-900">{guiasGlosadas.length}</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-gray-500">Valor Apresentado</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      R$ {loteSelecionado.valor_cobrado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Lista de Glosas do Lote */}
+              <div className="p-5 border-b">
+                <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-600" />
+                  Glosas do Lote
+                  <span className="px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs">
+                    {loteSelecionado.quantidade}
+                  </span>
+                </h4>
+                <div className="space-y-2">
+                  {loteSelecionado.glosas.map((glosa) => (
+                    <div key={glosa.id} className="flex items-start justify-between text-sm border-l-2 border-amber-400 pl-3 py-2 hover:bg-gray-50 rounded-r">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-xs text-gray-500">
+                            Cód: {glosa.codigo_glosa || 'N/A'}
+                          </span>
+                          <span className="text-xs text-gray-400">•</span>
+                          <span className="text-xs text-gray-600">
+                            {glosa.descricao || glosa.motivo || 'Sem descrição'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-right ml-3">
+                        <p className="font-semibold text-rose-600 text-sm">
+                          R$ {(glosa.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Guias Glosadas */}
+              <div className="p-5">
+                <h4 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                  <FileSpreadsheet className="w-5 h-5 text-amber-600" />
+                  Guias com Glosa
+                  <span className="px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs">
+                    {guiasGlosadas.length} guias
+                  </span>
+                </h4>
+
+                {loadingGuias ? (
+                  <div className="flex justify-center py-8">
+                    <Loader className="w-8 h-8 animate-spin text-amber-600" />
+                  </div>
+                ) : guiasGlosadas.length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-gray-500">Nenhuma guia glosada encontrada</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {guiasGlosadas.map((guia) => (
+                      <div key={guia.id} className="border border-gray-200 rounded-xl overflow-hidden">
+                        <div className="bg-gray-50 p-3 flex items-center justify-between flex-wrap gap-2">
+                          <div className="flex items-center gap-2">
+                            <FileSpreadsheet className="w-4 h-4 text-gray-500" />
+                            <span className="font-mono text-sm font-medium text-gray-900">
+                              Guia: {guia.numero_guia || 'N/A'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-xs text-gray-500">
+                              Valor: R$ {(guia.valor_total_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </span>
+                            <span className="text-xs font-semibold text-rose-600">
+                              Glosa: R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                        </div>
+                        
+                        <div className="p-3 space-y-2">
+                          {guia.glosas?.map((g) => (
+                            <div key={g.id} className="flex items-start justify-between text-sm border-l-2 border-amber-400 pl-3 py-1 hover:bg-gray-50 rounded-r">
+                              <div className="flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-mono text-xs text-gray-500">
+                                    Cód: {g.codigo_glosa || 'N/A'}
+                                  </span>
+                                  <span className="text-xs text-gray-400">•</span>
+                                  <span className="text-xs text-gray-600 line-clamp-1">
+                                    {g.descricao || 'Sem descrição'}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="text-right ml-3">
+                                <p className="font-semibold text-rose-600 text-sm">
+                                  R$ {(g.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="p-5 border-t bg-gray-50 flex justify-end gap-3 rounded-b-2xl">
+              <button
+                onClick={() => {
+                  setModalGuiasAberto(false)
+                  navigate(`/conciliacao/glosas/${loteSelecionado.conciliacao_id}`)
+                }}
+                className="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-xl hover:from-amber-600 hover:to-orange-600 transition flex items-center gap-2 shadow-sm"
+              >
+                <ExternalLink className="w-4 h-4" /> Ver Todas as Glosas
+              </button>
+              <button onClick={() => setModalGuiasAberto(false)} className="px-4 py-2 border border-gray-200 text-gray-700 rounded-xl hover:bg-white transition">
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }
@@ -1111,17 +1347,45 @@ export default function Dashboard() {
   const buscarNotasFiscaisPendentes = async (tenantId, unidadeId) => {
     const conciliacoesPeriodo = await buscarConciliacoesPorPeriodo(tenantId, unidadeId)
     
+    console.log(`🔍 Verificando ${conciliacoesPeriodo.length} conciliações para notas fiscais pendentes...`)
+    
     const semNota = conciliacoesPeriodo.filter(conc => {
+      // Apenas conciliações processadas ou conciliadas
       if (!['processada', 'conciliada'].includes(conc.status)) return false
-      const notaFiscal = conc.metadata?.nota_fiscal
-      if (!notaFiscal) return true
-      const temNumero = notaFiscal.numero && typeof notaFiscal.numero === 'string' && notaFiscal.numero.trim() !== ''
-      const temUrl = notaFiscal.url_arquivo && typeof notaFiscal.url_arquivo === 'string' && notaFiscal.url_arquivo.trim() !== ''
-      const temDataEmissao = notaFiscal.data_emissao && notaFiscal.data_emissao !== ''
+      
+      // Garantir que metadata é um objeto
+      let metadata = conc.metadata
+      if (typeof metadata === 'string') {
+        try {
+          metadata = JSON.parse(metadata)
+        } catch (e) {
+          metadata = {}
+        }
+      }
+      
+      // Verificar se tem nota fiscal
+      const notaFiscal = metadata?.nota_fiscal
+      
+      if (!notaFiscal) {
+        console.log(`❌ Sem nota fiscal: Lote ${conc.numero_lote || conc.id} - ${conc.unidades?.nome}`)
+        return true
+      }
+      
+      const temNumero = notaFiscal.numero && notaFiscal.numero.toString().trim() !== ''
+      const temUrl = notaFiscal.url_arquivo && notaFiscal.url_arquivo.toString().trim() !== ''
+      const temDataEmissao = notaFiscal.data_emissao && notaFiscal.data_emissao.toString().trim() !== ''
       const temNotaFiscal = temNumero || temUrl || temDataEmissao
-      return !temNotaFiscal
+      
+      if (!temNotaFiscal) {
+        console.log(`❌ Nota fiscal vazia: Lote ${conc.numero_lote || conc.id}`)
+        return true
+      }
+      
+      console.log(`✅ Com nota fiscal: ${notaFiscal.numero} - Lote ${conc.numero_lote || conc.id}`)
+      return false
     })
     
+    console.log(`📊 Total de notas fiscais pendentes: ${semNota.length}`)
     return semNota
   }
 
