@@ -45,6 +45,7 @@ export default function UploadNotaFiscal() {
   const [conciliacoesSelecionadas, setConciliacoesSelecionadas] = useState([])
   const [loadingConciliacoes, setLoadingConciliacoes] = useState(false)
   const [totalValorSelecionado, setTotalValorSelecionado] = useState(0)
+  const [carregouConciliacoes, setCarregouConciliacoes] = useState(false) // Flag para evitar loop
   
   const [formData, setFormData] = useState({
     nota_fiscal: '',
@@ -71,15 +72,21 @@ export default function UploadNotaFiscal() {
     conciliacoes_ids: [] // IDs das conciliações que compõem a nota fiscal
   })
 
+  // Carregar conciliação inicial
   useEffect(() => {
-    // Carregar conciliações disponíveis apenas quando conciliacao estiver carregado
-    if (conciliacao?.tenant_id) {
+    carregarConciliacao()
+  }, [id])
+
+  // Carregar conciliações disponíveis APENAS quando conciliacao estiver carregado e ainda não carregou
+  useEffect(() => {
+    if (conciliacao?.tenant_id && !carregouConciliacoes) {
       carregarConciliacoesDisponiveis()
     }
-  }, [conciliacao])
+  }, [conciliacao, carregouConciliacoes])
 
   const carregarConciliacao = async () => {
     try {
+      setLoading(true)
       const { data: conc, error: concError } = await supabase
         .from('conciliacoes')
         .select('*')
@@ -127,7 +134,6 @@ export default function UploadNotaFiscal() {
 
   // Carregar conciliações disponíveis para compor a nota fiscal
   const carregarConciliacoesDisponiveis = async () => {
-    // Aguardar o conciliacao estar carregado
     if (!conciliacao?.tenant_id) {
       console.log('Aguardando conciliacao carregar...')
       return
@@ -137,7 +143,7 @@ export default function UploadNotaFiscal() {
     try {
       console.log('Buscando conciliações para tenant:', conciliacao.tenant_id)
       
-      // Buscar todas as conciliações do tenant
+      // Buscar todas as conciliações do tenant, EXCETO a atual
       const { data, error } = await supabase
         .from('conciliacoes')
         .select(`
@@ -151,6 +157,7 @@ export default function UploadNotaFiscal() {
           convenios (id, nome)
         `)
         .eq('tenant_id', conciliacao.tenant_id)
+        .neq('id', id) // Excluir a conciliação atual
         .in('status', ['processada', 'conciliada', 'pendente'])
         .order('data_competencia', { ascending: false })
       
@@ -160,13 +167,9 @@ export default function UploadNotaFiscal() {
       
       // Filtrar conciliações que NÃO têm nota fiscal associada
       const semNota = (data || []).filter(conc => {
-        // Verificar se tem nota fiscal no metadata
         const notaFiscal = conc.metadata?.nota_fiscal
-        
-        // Se não tem objeto nota_fiscal, está sem nota
         if (!notaFiscal) return true
         
-        // Se tem objeto nota_fiscal, verificar se tem número válido
         const temNumero = notaFiscal.numero && 
                          notaFiscal.numero.toString().trim() !== '' &&
                          notaFiscal.numero !== '0'
@@ -174,7 +177,6 @@ export default function UploadNotaFiscal() {
         const temUrl = notaFiscal.url_arquivo && 
                       notaFiscal.url_arquivo.toString().trim() !== ''
         
-        // Se não tem número e não tem URL, está sem nota
         const temNota = temNumero || temUrl
         
         if (temNota) {
@@ -186,6 +188,7 @@ export default function UploadNotaFiscal() {
       
       console.log(`Conciliações sem nota fiscal: ${semNota.length}`)
       setConciliacoesDisponiveis(semNota)
+      setCarregouConciliacoes(true) // Marcar que já carregou para evitar loop
       
     } catch (error) {
       console.error('Erro ao carregar conciliações:', error)
@@ -224,7 +227,6 @@ export default function UploadNotaFiscal() {
       conciliacoes_ids: conciliacoesIds
     }))
     
-    // Calcular valor total das conciliações selecionadas
     const total = conciliacoesSelecionadas.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
     if (total > 0 && !formData.valor_total) {
       setFormData(prev => ({ ...prev, valor_total: total.toString() }))
@@ -684,7 +686,7 @@ export default function UploadNotaFiscal() {
         discriminacao: formData.discriminacao || null,
         url_arquivo: arquivoUrl,
         data_upload: new Date().toISOString(),
-        conciliacoes_ids: formData.conciliacoes_ids // Salvar os IDs das conciliações que compõem a nota fiscal
+        conciliacoes_ids: formData.conciliacoes_ids
       }
       
       const { error } = await supabase
