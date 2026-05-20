@@ -82,49 +82,76 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
 // COMPONENTE: ModalDetalhesGlosa
 // =============================================
 const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
-  const [guiasGlosadas, setGuiasGlosadas] = useState([])
+  const [guiaInfo, setGuiaInfo] = useState(null)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    if (isOpen && glosa?.conciliacao_id) {
-      carregarGuiasGlosadas()
+    if (isOpen && glosa?.guia_tiss_id) {
+      carregarInfoGuia()
     }
   }, [isOpen, glosa])
 
-  const carregarGuiasGlosadas = async () => {
+  const carregarInfoGuia = async () => {
     setLoading(true)
     try {
-      const { data: guias, error } = await supabase
+      // Buscar informações da guia relacionada
+      const { data: guia, error } = await supabase
         .from('guias_tiss')
         .select(`
           id,
           numero_guia,
+          numero_guia_prestador,
           valor_total_guia,
           valor_pago_guia,
           valor_glosa_guia,
           status,
-          glosas:glosas (
-            id,
-            valor,
-            descricao,
-            codigo_glosa,
-            tipo_glosa,
-            status
-          )
+          data_realizacao,
+          procedimentos,
+          itens
         `)
-        .eq('conciliacao_id', glosa.conciliacao_id)
-        .gt('valor_glosa_guia', 0)
+        .eq('id', glosa.guia_tiss_id)
+        .single()
 
       if (error) throw error
-      setGuiasGlosadas(guias || [])
+      setGuiaInfo(guia)
     } catch (error) {
-      console.error('Erro ao carregar guias glosadas:', error)
+      console.error('Erro ao carregar informações da guia:', error)
     } finally {
       setLoading(false)
     }
   }
 
   if (!isOpen || !glosa) return null
+
+  // Tentar extrair itens glosados do metadata ou do campo itens
+  const itensGlosados = []
+  
+  // Verificar se tem itens no metadata
+  if (glosa.metadata?.itens && Array.isArray(glosa.metadata.itens)) {
+    itensGlosados.push(...glosa.metadata.itens)
+  }
+  
+  // Verificar se tem itens na guia
+  if (guiaInfo?.itens && Array.isArray(guiaInfo.itens)) {
+    // Filtrar apenas itens com glosa
+    const itensComGlosa = guiaInfo.itens.filter(item => item.valor_glosa > 0)
+    itensGlosados.push(...itensComGlosa)
+  }
+  
+  // Verificar se tem procedimentos na guia
+  if (guiaInfo?.procedimentos && Array.isArray(guiaInfo.procedimentos)) {
+    const procedimentosComGlosa = guiaInfo.procedimentos.filter(proc => proc.valor_glosa > 0)
+    itensGlosados.push(...procedimentosComGlosa)
+  }
+
+  // Remover duplicatas por sequencial_item
+  const itensUnicos = itensGlosados.reduce((acc, item) => {
+    const key = item.sequencial_item || item.codigo_procedimento
+    if (!acc.find(i => (i.sequencial_item || i.codigo_procedimento) === key)) {
+      acc.push(item)
+    }
+    return acc
+  }, [])
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
@@ -147,7 +174,7 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
         <div className="overflow-y-auto max-h-[calc(90vh-100px)]">
           {/* Informações da Glosa */}
           <div className="p-5 bg-gradient-to-r from-amber-50 to-orange-50 border-b">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="text-center">
                 <p className="text-xs text-gray-500">Valor da Glosa</p>
                 <p className="text-2xl font-bold text-rose-600">
@@ -164,6 +191,12 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
                   {glosa.created_at ? new Date(glosa.created_at).toLocaleDateString('pt-BR') : 'N/A'}
                 </p>
               </div>
+              <div className="text-center">
+                <p className="text-xs text-gray-500">Número da Guia</p>
+                <p className="text-lg font-bold text-gray-900">
+                  {guiaInfo?.numero_guia || glosa.metadata?.numero_guia || 'N/A'}
+                </p>
+              </div>
             </div>
           </div>
 
@@ -178,13 +211,13 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
             </p>
           </div>
 
-          {/* Guias Glosadas */}
+          {/* Itens Glosados */}
           <div className="p-5">
             <h4 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
               <Layers className="w-5 h-5 text-amber-600" />
-              Guias com Glosa
+              Itens Glosados
               <span className="px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs">
-                {guiasGlosadas.length} guias
+                {itensUnicos.length} itens
               </span>
             </h4>
 
@@ -192,52 +225,58 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
               <div className="flex justify-center py-8">
                 <Loader className="w-8 h-8 animate-spin text-amber-600" />
               </div>
-            ) : guiasGlosadas.length === 0 ? (
+            ) : itensUnicos.length === 0 ? (
               <div className="text-center py-8">
-                <p className="text-gray-500">Nenhuma guia glosada encontrada</p>
+                <p className="text-gray-500">Nenhum item glosado encontrado</p>
               </div>
             ) : (
-              <div className="space-y-4">
-                {guiasGlosadas.map((guia) => (
-                  <div key={guia.id} className="border border-gray-200 rounded-xl overflow-hidden">
+              <div className="space-y-3">
+                {itensUnicos.map((item, idx) => (
+                  <div key={idx} className="border border-gray-200 rounded-xl overflow-hidden hover:bg-gray-50 transition">
                     <div className="bg-gray-50 p-3 flex items-center justify-between flex-wrap gap-2">
                       <div className="flex items-center gap-2">
                         <FileSpreadsheet className="w-4 h-4 text-gray-500" />
                         <span className="font-mono text-sm font-medium text-gray-900">
-                          Guia: {guia.numero_guia || 'N/A'}
+                          {item.codigo_procedimento || 'N/A'}
                         </span>
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-xs text-gray-500">
-                          Valor: R$ {(guia.valor_total_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </span>
-                        <span className="text-xs font-semibold text-rose-600">
-                          Glosa: R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          {item.descricao_procedimento || item.descricao || 'Procedimento'}
                         </span>
                       </div>
                     </div>
                     
-                    <div className="p-3 space-y-2">
-                      {guia.glosas?.map((g) => (
-                        <div key={g.id} className="flex items-start justify-between text-sm border-l-2 border-amber-400 pl-3 py-1 hover:bg-gray-50 rounded-r">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-xs text-gray-500">
-                                Cód: {g.codigo_glosa || 'N/A'}
-                              </span>
-                              <span className="text-xs text-gray-400">•</span>
-                              <span className="text-xs text-gray-600 line-clamp-1">
-                                {g.descricao || 'Sem descrição'}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="text-right ml-3">
-                            <p className="font-semibold text-rose-600 text-sm">
-                              R$ {(g.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </p>
-                          </div>
+                    <div className="p-3">
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                        <div>
+                          <p className="text-xs text-gray-500">Data</p>
+                          <p className="font-medium">
+                            {item.data_realizacao ? new Date(item.data_realizacao).toLocaleDateString('pt-BR') : 'N/A'}
+                          </p>
                         </div>
-                      ))}
+                        <div>
+                          <p className="text-xs text-gray-500">Quantidade</p>
+                          <p className="font-medium">{item.quantidade || 1}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-500">Valor Informado</p>
+                          <p className="font-medium">
+                            R$ {(item.valor_informado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-500">Valor Glosado</p>
+                          <p className="font-medium text-rose-600">
+                            R$ {(item.valor_glosa || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                      </div>
+                      {item.codigo_glosa && (
+                        <div className="mt-2 text-xs text-gray-500">
+                          Código da Glosa: {item.codigo_glosa}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1536,20 +1575,63 @@ export default function Dashboard() {
   }
 
   const buscarFaturamentoPorUnidade = async (tenantId) => {
-    const conciliacoesPeriodo = await buscarConciliacoesPorPeriodo(tenantId, null)
+    const { inicio, fim } = getPeriodoData()
     
+    console.log(`📊 Buscando faturamento por unidade para período: ${inicio} até ${fim}`)
+    
+    // Buscar conciliações com join nas unidades
+    let query = supabase
+      .from('conciliacoes')
+      .select(`
+        valor_cobrado,
+        unidade_id,
+        unidades!inner (
+          id,
+          nome,
+          cidade,
+          uf
+        )
+      `)
+      .eq('tenant_id', tenantId)
+      .gte('data_competencia', inicio)
+      .lte('data_competencia', fim)
+    
+    const { data, error } = await query
+    
+    if (error) {
+      console.error('Erro ao buscar faturamento por unidade:', error)
+      return []
+    }
+    
+    console.log(`📊 Total de conciliações encontradas: ${data?.length || 0}`)
+    
+    // Agrupar por unidade
     const unidadesMap = new Map()
-    conciliacoesPeriodo.forEach(item => {
-      if (item.unidade_id && item.unidades) {
-        const nome = item.unidades.nome || 'N/A'
+    
+    data?.forEach(item => {
+      if (item.unidades && item.unidades.nome) {
+        const unidadeNome = item.unidades.nome
         const valor = item.valor_cobrado || 0
-        unidadesMap.set(nome, (unidadesMap.get(nome) || 0) + valor)
+        
+        if (!unidadesMap.has(unidadeNome)) {
+          unidadesMap.set(unidadeNome, {
+            nome: unidadeNome,
+            valor: 0,
+            cidade: item.unidades.cidade,
+            uf: item.unidades.uf,
+            id: item.unidade_id
+          })
+        }
+        unidadesMap.get(unidadeNome).valor += valor
       }
     })
     
-    return Array.from(unidadesMap.entries())
-      .map(([nome, valor]) => ({ nome, valor }))
+    const resultado = Array.from(unidadesMap.values())
       .sort((a, b) => b.valor - a.valor)
+    
+    console.log('📊 Faturamento por Unidade (resultado):', resultado)
+    
+    return resultado
   }
 
   const buscarEvolucaoMensal = async (tenantId, unidadeId, meses = 6) => {
