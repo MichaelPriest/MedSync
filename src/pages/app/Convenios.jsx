@@ -11,7 +11,8 @@ import {
   AlertCircle, Clock, LayoutGrid, List, Columns, HelpCircle,
   Bell, Info, Archive, Share2, Copy, Printer, Upload,
   ImageIcon, Star, Award, Users, Settings, Shield,
-  Zap, Sparkles, Palette, Eye, ChevronLeft, ChevronRight
+  Zap, Sparkles, Palette, Eye, ChevronLeft, ChevronRight,
+  ExternalLink, QrCode, ShieldCheck, Heart, Briefcase
 } from 'lucide-react'
 
 // =============================================
@@ -70,7 +71,302 @@ const LogoImage = ({ src, alt, size = 'md', fallbackIcon: FallbackIcon, onClick 
 }
 
 // =============================================
-// COMPONENTE: StatusBadge Moderno
+// COMPONENTE: ModalVisualizarConvenio - Visualização detalhada
+// =============================================
+const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) => {
+  const [unidadesAssociadas, setUnidadesAssociadas] = useState([])
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (isOpen && convenio) {
+      carregarUnidadesAssociadas()
+    }
+  }, [isOpen, convenio])
+
+  const carregarUnidadesAssociadas = async () => {
+    setLoading(true)
+    try {
+      const { data } = await supabase
+        .from('convenios_unidades')
+        .select(`
+          unidade_id,
+          codigo_prestador,
+          unidades:unidade_id (id, nome, cidade, uf, status)
+        `)
+        .eq('convenio_id', convenio.id)
+
+      if (data) {
+        setUnidadesAssociadas(data.map(item => ({
+          id: item.unidade_id,
+          nome: item.unidades?.nome,
+          cidade: item.unidades?.cidade,
+          uf: item.unidades?.uf,
+          status: item.unidades?.status,
+          codigo_prestador: item.codigo_prestador
+        })))
+      }
+    } catch (error) {
+      console.error('Erro ao carregar unidades associadas:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const getTipoIcon = (tipo) => {
+    const icons = {
+      operadora: { icon: '🏥', label: 'Operadora de Saúde', color: 'bg-blue-100 text-blue-700' },
+      cooperativa: { icon: '🤝', label: 'Cooperativa Médica', color: 'bg-green-100 text-green-700' },
+      seguradora: { icon: '🛡️', label: 'Seguradora', color: 'bg-purple-100 text-purple-700' },
+      autogestao: { icon: '🏢', label: 'Autogestão', color: 'bg-orange-100 text-orange-700' },
+      outro: { icon: '📋', label: 'Outro', color: 'bg-gray-100 text-gray-700' }
+    }
+    return icons[tipo] || icons.outro
+  }
+
+  if (!isOpen) return null
+
+  const tipoInfo = getTipoIcon(convenio?.tipo)
+
+  return (
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden mx-4 animate-scaleIn">
+        <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-purple-600 to-indigo-600">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-white/20 rounded-xl">
+              <Eye className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h3 className="font-bold text-xl text-white">Detalhes do Convênio</h3>
+              <p className="text-white/80 text-sm mt-0.5">Informações completas do cadastro</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 hover:bg-white/20 rounded-xl transition">
+            <X className="w-5 h-5 text-white" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto max-h-[calc(90vh-80px)]">
+          {/* Header com Logo e Nome */}
+          <div className="p-6 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white">
+            <div className="flex items-center gap-5">
+              <LogoImage 
+                src={convenio?.logo_url} 
+                alt={convenio?.nome}
+                size="xl"
+                fallbackIcon={() => <span className="text-4xl">{tipoInfo.icon}</span>}
+              />
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-2">
+                  <h2 className="text-2xl font-bold text-gray-900">{convenio?.nome}</h2>
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${convenio?.status === 'ativo' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-700'}`}>
+                    {convenio?.status === 'ativo' ? 'Ativo' : 'Inativo'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`px-2 py-1 rounded-lg text-xs font-medium ${tipoInfo.color}`}>
+                    {tipoInfo.icon} {tipoInfo.label}
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => window.open(`/convenios/${convenio?.id}/editar`, '_blank')}
+                className="p-2 text-gray-500 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition"
+                title="Abrir em nova aba"
+              >
+                <ExternalLink className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-6 space-y-6">
+            {/* Informações Básicas */}
+            <div>
+              <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <Info className="w-4 h-4 text-purple-600" />
+                Informações Básicas
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 rounded-xl p-4">
+                <div className="flex items-start gap-3">
+                  <Hash className="w-4 h-4 text-gray-400 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-gray-500">CNPJ</p>
+                    <p className="font-mono text-sm text-gray-900">{convenio?.cnpj || '-'}</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <CreditCard className="w-4 h-4 text-gray-400 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-gray-500">Código ANS</p>
+                    <p className="font-mono text-sm text-gray-900">{convenio?.codigo_ans || '-'}</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <ShieldCheck className="w-4 h-4 text-gray-400 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-gray-500">Registro ANS</p>
+                    <p className="font-mono text-sm text-gray-900">{convenio?.registro_ans || '-'}</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <Calendar className="w-4 h-4 text-gray-400 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-gray-500">Data de Cadastro</p>
+                    <p className="text-sm text-gray-900">
+                      {convenio?.created_at ? new Date(convenio.created_at).toLocaleDateString('pt-BR') : '-'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Contato */}
+            {(convenio?.telefone || convenio?.email || convenio?.site) && (
+              <div>
+                <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                  <Phone className="w-4 h-4 text-emerald-600" />
+                  Contato
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 rounded-xl p-4">
+                  {convenio?.telefone && (
+                    <div className="flex items-start gap-3">
+                      <Phone className="w-4 h-4 text-gray-400 mt-0.5" />
+                      <div>
+                        <p className="text-xs text-gray-500">Telefone</p>
+                        <p className="text-sm text-gray-900">{convenio.telefone}</p>
+                      </div>
+                    </div>
+                  )}
+                  {convenio?.email && (
+                    <div className="flex items-start gap-3">
+                      <Mail className="w-4 h-4 text-gray-400 mt-0.5" />
+                      <div>
+                        <p className="text-xs text-gray-500">E-mail</p>
+                        <a href={`mailto:${convenio.email}`} className="text-sm text-purple-600 hover:underline">
+                          {convenio.email}
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                  {convenio?.site && (
+                    <div className="flex items-start gap-3">
+                      <Globe className="w-4 h-4 text-gray-400 mt-0.5" />
+                      <div>
+                        <p className="text-xs text-gray-500">Site</p>
+                        <a href={convenio.site} target="_blank" rel="noopener noreferrer" className="text-sm text-purple-600 hover:underline">
+                          {convenio.site}
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Código Prestador (se houver associação) */}
+            {associacaoInfo?.codigo_prestador && (
+              <div>
+                <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                  <Hash className="w-4 h-4 text-blue-600" />
+                  Código do Prestador
+                </h4>
+                <div className="bg-blue-50 rounded-xl p-4 border border-blue-100">
+                  <p className="font-mono text-lg font-bold text-blue-700">{associacaoInfo.codigo_prestador}</p>
+                  <p className="text-xs text-blue-600 mt-1">Código do prestador para esta unidade</p>
+                </div>
+              </div>
+            )}
+
+            {/* Unidades Associadas */}
+            <div>
+              <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-indigo-600" />
+                Unidades Associadas
+                {unidadesAssociadas.length > 0 && (
+                  <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-full text-xs">
+                    {unidadesAssociadas.length}
+                  </span>
+                )}
+              </h4>
+              
+              {loading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader className="w-6 h-6 animate-spin text-purple-600" />
+                </div>
+              ) : unidadesAssociadas.length === 0 ? (
+                <div className="bg-gray-50 rounded-xl p-8 text-center">
+                  <Building2 className="w-12 h-12 text-gray-300 mx-auto mb-2" />
+                  <p className="text-gray-500">Nenhuma unidade associada</p>
+                  <p className="text-xs text-gray-400 mt-1">Associe unidades para visualizar aqui</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {unidadesAssociadas.map((unidade) => (
+                    <div key={unidade.id} className="bg-gray-50 rounded-xl p-3 hover:bg-gray-100 transition">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <p className="font-medium text-gray-900">{unidade.nome}</p>
+                          <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
+                            <MapPin className="w-3 h-3" />
+                            {unidade.cidade}/{unidade.uf}
+                          </p>
+                          {unidade.codigo_prestador && (
+                            <p className="text-xs text-blue-600 mt-1 flex items-center gap-1">
+                              <Hash className="w-3 h-3" />
+                              Código: {unidade.codigo_prestador}
+                            </p>
+                          )}
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                          unidade.status === 'ativo' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-700'
+                        }`}>
+                          {unidade.status === 'ativo' ? 'Ativo' : 'Inativo'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Metadados */}
+            <div className="pt-4 border-t border-gray-100">
+              <div className="flex justify-between text-xs text-gray-400">
+                <div>
+                  <span className="font-medium">Última atualização:</span>{' '}
+                  {convenio?.updated_at ? new Date(convenio.updated_at).toLocaleString('pt-BR') : '-'}
+                </div>
+                <div>
+                  <span className="font-medium">ID:</span> {convenio?.id}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-5 border-t bg-gray-50 flex justify-end gap-3 rounded-b-2xl">
+          <button onClick={onClose} className="px-5 py-2 border border-gray-200 rounded-xl hover:bg-white text-gray-700 text-sm transition font-medium">
+            Fechar
+          </button>
+          <button
+            onClick={() => {
+              onClose()
+              // Abrir modal de edição
+              const editEvent = new CustomEvent('openEditConvenio', { detail: convenio })
+              window.dispatchEvent(editEvent)
+            }}
+            className="px-5 py-2 bg-gradient-to-r from-purple-500 to-indigo-500 text-white rounded-xl hover:from-purple-600 hover:to-indigo-600 text-sm flex items-center gap-2 transition shadow-md font-medium"
+          >
+            <Edit className="w-4 h-4" />
+            Editar Convênio
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: StatusBadge
 // =============================================
 const StatusBadge = ({ status }) => {
   const config = {
@@ -88,7 +384,7 @@ const StatusBadge = ({ status }) => {
 }
 
 // =============================================
-// COMPONENTE: StatCard Moderno
+// COMPONENTE: StatCard
 // =============================================
 const StatCard = ({ title, value, icon: Icon, color, onClick, active }) => {
   const gradients = {
@@ -118,7 +414,7 @@ const StatCard = ({ title, value, icon: Icon, color, onClick, active }) => {
 }
 
 // =============================================
-// COMPONENTE: Tooltip Moderno
+// COMPONENTE: Tooltip
 // =============================================
 const Tooltip = ({ children, content }) => {
   const [show, setShow] = useState(false)
@@ -138,7 +434,7 @@ const Tooltip = ({ children, content }) => {
 }
 
 // =============================================
-// COMPONENTE: FilterDropdown Moderno
+// COMPONENTE: FilterDropdown
 // =============================================
 const FilterDropdown = ({ options, value, onChange, label }) => {
   const [isOpen, setIsOpen] = useState(false)
@@ -359,7 +655,7 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
                           >
                             {dados.associada ? <CheckCircle className="w-5 h-5" /> : <Circle className="w-5 h-5" />}
                           </button>
-                        </td>
+                         </td>
                       </tr>
                     )
                   })
@@ -388,7 +684,7 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
 }
 
 // =============================================
-// COMPONENTE: ModalConvenio com upload de logo melhorado
+// COMPONENTE: ModalConvenio
 // =============================================
 const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
   const { tenantAtual } = useTenant()
@@ -449,14 +745,12 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
     const file = e.target.files[0]
     if (!file) return
     
-    // Validar tipo de arquivo
     const validTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/svg+xml', 'image/webp']
     if (!validTypes.includes(file.type)) {
       notify.error('Formato não suportado. Use JPG, PNG, SVG ou WEBP')
       return
     }
     
-    // Validar tamanho (2MB)
     if (file.size > 2 * 1024 * 1024) {
       notify.error('A imagem deve ter no máximo 2MB')
       return
@@ -465,7 +759,6 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
     setUploadingLogo(true)
     setLogoError(false)
     
-    // Criar preview local primeiro para feedback imediato
     const localPreview = URL.createObjectURL(file)
     setLogoPreview(localPreview)
     
@@ -580,7 +873,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
         
         <form onSubmit={handleSubmit} className="p-5 overflow-y-auto max-h-[calc(90vh-120px)]">
           <div className="space-y-5">
-            {/* Logo Upload - Versão melhorada */}
+            {/* Logo Upload */}
             <div className="bg-gradient-to-r from-gray-50 to-white rounded-xl p-4 border border-gray-100">
               <div className="flex items-start gap-5">
                 <div className="relative group">
@@ -603,7 +896,6 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
                     </div>
                   )}
                   
-                  {/* Botões de ação sobrepostos */}
                   <div className="absolute -bottom-2 -right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-all duration-200">
                     <label 
                       htmlFor="logo-upload-convenio" 
@@ -828,6 +1120,7 @@ export default function Convenios() {
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('convenios_view_mode') || 'grid')
   const [modalOpen, setModalOpen] = useState(false)
   const [modalAssociarOpen, setModalAssociarOpen] = useState(false)
+  const [modalVisualizarOpen, setModalVisualizarOpen] = useState(false)
   const [convenioSelecionado, setConvenioSelecionado] = useState(null)
   const [activeFilter, setActiveFilter] = useState(null)
   const [stats, setStats] = useState({ total: 0, ativos: 0, inativos: 0 })
@@ -844,6 +1137,17 @@ export default function Convenios() {
   useEffect(() => {
     filtrarConvenios()
   }, [searchTerm, statusFilter, convenios])
+
+  // Listener para abrir edição a partir do modal de visualização
+  useEffect(() => {
+    const handleOpenEdit = (e) => {
+      setConvenioSelecionado(e.detail)
+      setModalOpen(true)
+      setModalVisualizarOpen(false)
+    }
+    window.addEventListener('openEditConvenio', handleOpenEdit)
+    return () => window.removeEventListener('openEditConvenio', handleOpenEdit)
+  }, [])
 
   const carregarConvenios = async () => {
     setLoading(true)
@@ -914,6 +1218,11 @@ export default function Convenios() {
     }
     
     setFilteredConvenios(filtered)
+  }
+
+  const handleView = (convenio) => {
+    setConvenioSelecionado(convenio)
+    setModalVisualizarOpen(true)
   }
 
   const handleEdit = (convenio) => {
@@ -1012,7 +1321,7 @@ export default function Convenios() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      {/* Header Moderno */}
+      {/* Header */}
       <div className="bg-white border-b border-gray-100 px-6 py-4 sticky top-0 z-10 shadow-sm">
         <div className="flex items-center justify-between">
           <div>
@@ -1049,7 +1358,7 @@ export default function Convenios() {
       </div>
 
       <div className="p-6">
-        {/* Stats Cards Modernos */}
+        {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
           <StatCard 
             title="Total de Convênios" 
@@ -1077,7 +1386,7 @@ export default function Convenios() {
           />
         </div>
 
-        {/* Barra de Busca e Filtros Moderna */}
+        {/* Barra de Busca e Filtros */}
         <div className="bg-white rounded-xl border border-gray-100 p-4 mb-6 shadow-sm">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[250px]">
@@ -1103,7 +1412,7 @@ export default function Convenios() {
           </div>
         </div>
 
-        {/* Visualização em Grid (Cards) com LogoImage otimizado */}
+        {/* Visualização em Grid */}
         {viewMode === 'grid' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {filteredConvenios.length === 0 ? (
@@ -1161,7 +1470,6 @@ export default function Convenios() {
                       </p>
                     )}
                     
-                    {/* Código Prestador */}
                     {unidadeAtual && associacoes[convenio.id]?.codigo_prestador && (
                       <p className="text-xs text-blue-600 flex items-center gap-1.5 mt-1 bg-blue-50 p-1.5 rounded-lg">
                         <Hash className="w-3 h-3" /> 
@@ -1171,10 +1479,18 @@ export default function Convenios() {
                   </div>
                   
                   <div className="flex justify-end gap-1 mt-3 pt-3 border-t border-gray-100">
+                    <Tooltip content="Visualizar detalhes">
+                      <button
+                        onClick={() => handleView(convenio)}
+                        className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                    </Tooltip>
                     <Tooltip content="Associar unidades">
                       <button
                         onClick={() => handleAssociar(convenio)}
-                        className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                        className="p-2 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
                       >
                         <Link2 className="w-4 h-4" />
                       </button>
@@ -1202,7 +1518,7 @@ export default function Convenios() {
           </div>
         )}
 
-        {/* Visualização em Lista (Tabela) */}
+        {/* Visualização em Lista */}
         {viewMode === 'list' && (
           <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
@@ -1223,7 +1539,7 @@ export default function Convenios() {
                     <tr>
                       <td colSpan={7} className="text-center py-12 text-gray-500">
                         Nenhum convênio encontrado
-                       </td>
+                      </td>
                     </tr>
                   ) : (
                     filteredConvenios.map((convenio) => (
@@ -1249,8 +1565,15 @@ export default function Convenios() {
                         <td className="py-3 px-4 text-center">
                           <div className="flex items-center justify-center gap-1">
                             <button 
-                              onClick={() => handleAssociar(convenio)} 
+                              onClick={() => handleView(convenio)} 
                               className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" 
+                              title="Visualizar"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button 
+                              onClick={() => handleAssociar(convenio)} 
+                              className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition" 
                               title="Associar"
                             >
                               <Link2 className="w-4 h-4" />
@@ -1271,7 +1594,7 @@ export default function Convenios() {
                             </button>
                           </div>
                         </td>
-                       </tr>
+                      </tr>
                     ))
                   )}
                 </tbody>
@@ -1287,6 +1610,7 @@ export default function Convenios() {
         )}
       </div>
 
+      {/* Modais */}
       <ModalConvenio
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
@@ -1299,6 +1623,13 @@ export default function Convenios() {
         onClose={() => setModalAssociarOpen(false)}
         convenio={convenioSelecionado}
         onSave={carregarConvenios}
+      />
+
+      <ModalVisualizarConvenio
+        isOpen={modalVisualizarOpen}
+        onClose={() => setModalVisualizarOpen(false)}
+        convenio={convenioSelecionado}
+        associacaoInfo={unidadeAtual ? associacoes[convenioSelecionado?.id] : null}
       />
 
       <style>{`
