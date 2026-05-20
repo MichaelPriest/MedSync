@@ -10,7 +10,7 @@ import {
   Upload, Filter, RefreshCw, TrendingDown, Wallet,
   CreditCard, FileWarning, Receipt, Hash, X, Edit,
   ExternalLink, List, Printer, Sparkles, Shield, Zap,
-  Layers, FileSpreadsheet, ClipboardList
+  Layers, FileSpreadsheet, ClipboardList, Loader
 } from 'lucide-react'
 
 // =============================================
@@ -81,15 +81,15 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
 // =============================================
 // COMPONENTE: ModalDetalhesGlosa
 // =============================================
-const ModalDetalhesGlosa = ({ isOpen, onClose, glosas, loteInfo }) => {
+const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
   const [guiasGlosadas, setGuiasGlosadas] = useState([])
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    if (isOpen && loteInfo?.conciliacao_id) {
+    if (isOpen && glosa?.conciliacao_id) {
       carregarGuiasGlosadas()
     }
-  }, [isOpen, loteInfo])
+  }, [isOpen, glosa])
 
   const carregarGuiasGlosadas = async () => {
     setLoading(true)
@@ -112,7 +112,7 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosas, loteInfo }) => {
             status
           )
         `)
-        .eq('conciliacao_id', loteInfo.conciliacao_id)
+        .eq('conciliacao_id', glosa.conciliacao_id)
         .gt('valor_glosa_guia', 0)
 
       if (error) throw error
@@ -124,10 +124,7 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosas, loteInfo }) => {
     }
   }
 
-  if (!isOpen) return null
-
-  const totalGlosas = glosas.reduce((sum, g) => sum + (g.valor || 0), 0)
-  const totalGuias = guiasGlosadas.length
+  if (!isOpen || !glosa) return null
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
@@ -136,10 +133,10 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosas, loteInfo }) => {
           <div>
             <h3 className="font-bold text-xl text-white flex items-center gap-2">
               <AlertCircle className="w-5 h-5" />
-              Glosas em Aberto
+              Detalhes da Glosa
             </h3>
             <p className="text-white/80 text-sm mt-0.5">
-              {loteInfo?.unidade} • {loteInfo?.convenio} • Lote: {loteInfo?.numero_lote || 'N/A'}
+              {glosa.unidades?.nome || 'N/A'} • {glosa.convenios?.nome || 'N/A'}
             </p>
           </div>
           <button onClick={onClose} className="p-1.5 hover:bg-white/20 rounded-xl transition">
@@ -148,30 +145,37 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosas, loteInfo }) => {
         </div>
 
         <div className="overflow-y-auto max-h-[calc(90vh-100px)]">
-          {/* Resumo */}
+          {/* Informações da Glosa */}
           <div className="p-5 bg-gradient-to-r from-amber-50 to-orange-50 border-b">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="text-center">
-                <p className="text-xs text-gray-500">Total de Glosas</p>
+                <p className="text-xs text-gray-500">Valor da Glosa</p>
                 <p className="text-2xl font-bold text-rose-600">
-                  R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  R$ {(glosa.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </p>
               </div>
               <div className="text-center">
-                <p className="text-xs text-gray-500">Quantidade de Glosas</p>
-                <p className="text-2xl font-bold text-gray-900">{glosas.length}</p>
+                <p className="text-xs text-gray-500">Código da Glosa</p>
+                <p className="text-lg font-bold text-gray-900">{glosa.codigo_glosa || 'N/A'}</p>
               </div>
               <div className="text-center">
-                <p className="text-xs text-gray-500">Guias Glosadas</p>
-                <p className="text-2xl font-bold text-gray-900">{totalGuias}</p>
-              </div>
-              <div className="text-center">
-                <p className="text-xs text-gray-500">Valor Apresentado</p>
-                <p className="text-2xl font-bold text-gray-900">
-                  R$ {(loteInfo?.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                <p className="text-xs text-gray-500">Data de Cadastro</p>
+                <p className="text-lg font-bold text-gray-900">
+                  {glosa.created_at ? new Date(glosa.created_at).toLocaleDateString('pt-BR') : 'N/A'}
                 </p>
               </div>
             </div>
+          </div>
+
+          {/* Descrição */}
+          <div className="p-5 border-b">
+            <h4 className="font-semibold text-gray-900 mb-2 flex items-center gap-2">
+              <FileText className="w-4 h-4 text-amber-600" />
+              Descrição
+            </h4>
+            <p className="text-gray-700 bg-gray-50 p-3 rounded-lg">
+              {glosa.descricao || glosa.motivo || 'Sem descrição'}
+            </p>
           </div>
 
           {/* Guias Glosadas */}
@@ -180,7 +184,7 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosas, loteInfo }) => {
               <Layers className="w-5 h-5 text-amber-600" />
               Guias com Glosa
               <span className="px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs">
-                {totalGuias} guias
+                {guiasGlosadas.length} guias
               </span>
             </h4>
 
@@ -205,7 +209,7 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosas, loteInfo }) => {
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-xs text-gray-500">
-                          Valor Apresentado: R$ {(guia.valor_total_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          Valor: R$ {(guia.valor_total_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                         </span>
                         <span className="text-xs font-semibold text-rose-600">
                           Glosa: R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -214,37 +218,23 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosas, loteInfo }) => {
                     </div>
                     
                     <div className="p-3 space-y-2">
-                      {guia.glosas?.map((glosa) => (
-                        <div key={glosa.id} className="flex items-start justify-between text-sm border-l-2 border-amber-400 pl-3 py-1 hover:bg-gray-50 rounded-r">
+                      {guia.glosas?.map((g) => (
+                        <div key={g.id} className="flex items-start justify-between text-sm border-l-2 border-amber-400 pl-3 py-1 hover:bg-gray-50 rounded-r">
                           <div className="flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-mono text-xs text-gray-500">
-                                Cód: {glosa.codigo_glosa || 'N/A'}
+                                Cód: {g.codigo_glosa || 'N/A'}
                               </span>
                               <span className="text-xs text-gray-400">•</span>
                               <span className="text-xs text-gray-600 line-clamp-1">
-                                {glosa.descricao || glosa.motivo || 'Sem descrição'}
+                                {g.descricao || 'Sem descrição'}
                               </span>
-                              {glosa.tipo_glosa && (
-                                <span className={`text-xs px-1.5 py-0.5 rounded ${
-                                  glosa.tipo_glosa === 'total' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'
-                                }`}>
-                                  {glosa.tipo_glosa === 'total' ? 'Glosa Total' : 'Glosa Parcial'}
-                                </span>
-                              )}
                             </div>
                           </div>
                           <div className="text-right ml-3">
                             <p className="font-semibold text-rose-600 text-sm">
-                              R$ {(glosa.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              R$ {(g.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </p>
-                            {glosa.status && (
-                              <span className={`text-xs ${
-                                glosa.status === 'pendente' ? 'text-amber-600' : 'text-green-600'
-                              }`}>
-                                {glosa.status === 'pendente' ? 'Pendente' : 'Resolvida'}
-                              </span>
-                            )}
                           </div>
                         </div>
                       ))}
@@ -260,8 +250,8 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosas, loteInfo }) => {
           <button
             onClick={() => {
               onClose()
-              if (loteInfo?.conciliacao_id) {
-                navigate(`/conciliacao/glosas/${loteInfo.conciliacao_id}`)
+              if (glosa?.conciliacao_id) {
+                navigate(`/conciliacao/glosas/${glosa.conciliacao_id}`)
               }
             }}
             className="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-xl hover:from-amber-600 hover:to-orange-600 transition flex items-center gap-2 shadow-sm"
@@ -278,44 +268,12 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosas, loteInfo }) => {
 }
 
 // =============================================
-// COMPONENTE: GlosasRecentes (melhorado com modal)
+// COMPONENTE: GlosasRecentes (CORRIGIDO - PUXA PELA DATA DO CADASTRO)
 // =============================================
 const GlosasRecentes = ({ data, onViewGlosa }) => {
   const [modalGlosaAberto, setModalGlosaAberto] = useState(false)
-  const [loteSelecionado, setLoteSelecionado] = useState(null)
-  const [glosasSelecionadas, setGlosasSelecionadas] = useState([])
-
-  const glosasPorLote = data.reduce((acc, glosa) => {
-    const loteId = glosa.conciliacao_id
-    if (!acc[loteId]) {
-      acc[loteId] = {
-        conciliacao_id: loteId,
-        unidade: glosa.unidades?.nome || 'N/A',
-        convenio: glosa.convenios?.nome || 'N/A',
-        numero_lote: glosa.numero_lote,
-        valor_cobrado: glosa.valor_cobrado || 0,
-        total_valor: 0,
-        quantidade: 0,
-        glosas: [],
-        status: glosa.status,
-        data_primeira_glosa: glosa.created_at
-      }
-    }
-    acc[loteId].total_valor += (glosa.valor || 0)
-    acc[loteId].quantidade += 1
-    acc[loteId].glosas.push(glosa)
-    return acc
-  }, {})
-
-  const lotesComGlosas = Object.values(glosasPorLote).sort((a, b) => 
-    new Date(b.data_primeira_glosa) - new Date(a.data_primeira_glosa)
-  )
-
-  const handleAbrirModalGlosa = (lote) => {
-    setLoteSelecionado(lote)
-    setGlosasSelecionadas(lote.glosas)
-    setModalGlosaAberto(true)
-  }
+  const [glosaSelecionada, setGlosaSelecionada] = useState(null)
+  const navigate = useNavigate()
 
   const getStatusBadge = (status) => {
     const config = {
@@ -343,7 +301,12 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
     )
   }
 
-  if (lotesComGlosas.length === 0) {
+  const handleAbrirModal = (glosa) => {
+    setGlosaSelecionada(glosa)
+    setModalGlosaAberto(true)
+  }
+
+  if (data.length === 0) {
     return (
       <div className="text-center py-8">
         <p className="text-gray-500">Nenhuma glosa encontrada</p>
@@ -353,76 +316,56 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
 
   return (
     <>
-      <div className="space-y-4 max-h-[500px] overflow-y-auto">
-        {lotesComGlosas.map((lote) => (
+      <div className="space-y-3 max-h-[500px] overflow-y-auto">
+        {data.map((glosa) => (
           <div 
-            key={lote.conciliacao_id}
-            className="border border-gray-100 rounded-xl overflow-hidden hover:shadow-md transition-all cursor-pointer bg-white"
-            onClick={() => handleAbrirModalGlosa(lote)}
+            key={glosa.id}
+            className="border border-gray-100 rounded-xl p-3 hover:bg-gray-50 cursor-pointer transition-all"
+            onClick={() => handleAbrirModal(glosa)}
           >
-            <div className="bg-gradient-to-r from-gray-50 to-white p-4 border-b border-gray-100">
-              <div className="flex items-center justify-between flex-wrap gap-3">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold text-gray-900">
-                      {lote.unidade}
-                    </span>
-                    <span className="text-xs text-gray-400">•</span>
-                    <span className="text-sm text-gray-600">
-                      {lote.convenio}
-                    </span>
-                    <span className="text-xs bg-sky-100 text-sky-700 px-2 py-0.5 rounded-full">
-                      {lote.quantidade} glosa{lote.quantidade !== 1 ? 's' : ''}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Lote: {lote.numero_lote || lote.conciliacao_id?.slice(-8) || 'N/A'}
-                  </p>
+            <div className="flex items-start justify-between">
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="font-medium text-gray-900">{glosa.unidades?.nome || 'N/A'}</span>
+                  <span className="text-xs text-gray-400">•</span>
+                  <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
                 </div>
-                <div className="text-right">
-                  <p className="text-sm text-gray-500 line-through">
-                    R$ {lote.valor_cobrado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                  </p>
-                  <p className="text-xl font-bold text-rose-600">
-                    R$ {lote.total_valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                  </p>
-                  {getStatusBadge(lote.status)}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white p-3 space-y-2 max-h-[200px] overflow-y-auto">
-              {lote.glosas.slice(0, 3).map((glosa, idx) => (
-                <div key={glosa.id} className="flex items-start justify-between text-sm border-l-2 border-amber-400 pl-3 py-1 hover:bg-gray-50 rounded-r">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-xs text-gray-500">
-                        Cód: {glosa.codigo_glosa}
-                      </span>
-                      <span className="text-xs text-gray-400">•</span>
-                      <span className="text-xs text-gray-600 line-clamp-1">
-                        {glosa.descricao || glosa.motivo || 'Sem descrição'}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-right ml-3">
-                    <p className="font-semibold text-rose-600 text-sm">
-                      R$ {(glosa.valor || 0).toLocaleString('pt-BR')}
-                    </p>
-                    {glosa.possui_recurso && (
-                      <span className="text-xs text-sky-600">Em recurso</span>
-                    )}
-                  </div>
-                </div>
-              ))}
-              
-              {lote.glosas.length > 3 && (
-                <div className="text-center pt-1">
-                  <span className="text-xs text-sky-600 hover:text-sky-800 cursor-pointer">
-                    + {lote.glosas.length - 3} outra{lote.glosas.length - 3 !== 1 ? 's' : ''} glosa(s)
+                <div className="flex items-center gap-2 flex-wrap mt-1">
+                  <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                    Lote: {glosa.numero_lote || glosa.conciliacao_id?.slice(-8) || 'N/A'}
+                  </span>
+                  <span className="text-xs text-gray-400">•</span>
+                  <span className="font-mono text-xs text-gray-500">
+                    Cód: {glosa.codigo_glosa || 'N/A'}
                   </span>
                 </div>
-              )}
+                <p className="text-sm text-gray-600 line-clamp-2 mt-2">
+                  {glosa.descricao || glosa.motivo || 'Sem descrição'}
+                </p>
+                <div className="flex items-center gap-2 mt-2">
+                  <span className="text-xs text-gray-400 flex items-center gap-1">
+                    <Calendar className="w-3 h-3" />
+                    {glosa.created_at ? new Date(glosa.created_at).toLocaleDateString('pt-BR') : 'N/A'}
+                  </span>
+                  {getStatusBadge(glosa.status)}
+                </div>
+              </div>
+              <div className="text-right ml-3">
+                <p className="font-semibold text-rose-600">
+                  R$ {(glosa.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </p>
+                <button 
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (glosa.conciliacao_id) {
+                      navigate(`/conciliacao/glosas/${glosa.conciliacao_id}`)
+                    }
+                  }}
+                  className="mt-2 text-xs text-sky-600 hover:text-sky-800 flex items-center gap-1"
+                >
+                  <Eye className="w-3 h-3" /> Ver detalhes
+                </button>
+              </div>
             </div>
           </div>
         ))}
@@ -431,8 +374,8 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
       <ModalDetalhesGlosa 
         isOpen={modalGlosaAberto}
         onClose={() => setModalGlosaAberto(false)}
-        glosas={glosasSelecionadas}
-        loteInfo={loteSelecionado}
+        glosa={glosaSelecionada}
+        navigate={navigate}
       />
     </>
   )
@@ -861,7 +804,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
         <div className="p-6 overflow-y-auto max-h-[calc(90vh-100px)]">
           {loading ? (
             <div className="flex justify-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-sky-600"></div>
+              <Loader className="w-8 h-8 animate-spin text-sky-600" />
             </div>
           ) : (
             <>
@@ -1218,11 +1161,6 @@ export default function Dashboard() {
   const buscarGlosasRecentes = async (tenantId, unidadeId, limit = 10) => {
     const { inicio, fim } = getPeriodoData()
     
-    const conciliacoesPeriodo = await buscarConciliacoesPorPeriodo(tenantId, unidadeId)
-    const conciliacaoIds = conciliacoesPeriodo.map(c => c.id)
-    
-    if (conciliacaoIds.length === 0) return []
-    
     let query = supabase
       .from('glosas')
       .select(`
@@ -1238,26 +1176,18 @@ export default function Dashboard() {
         convenios (id, nome)
       `)
       .eq('tenant_id', tenantId)
-      .in('conciliacao_id', conciliacaoIds)
+      .gte('created_at', inicio)
+      .lte('created_at', fim)
       .order('created_at', { ascending: false })
       .limit(limit)
     
+    if (unidadeId) {
+      query = query.eq('unidade_id', unidadeId)
+    }
+    
     const { data, error } = await query
     if (error) throw error
-    
-    const conciliacaoMap = new Map()
-    conciliacoesPeriodo.forEach(c => {
-      conciliacaoMap.set(c.id, {
-        numero_lote: c.numero_lote,
-        valor_cobrado: c.valor_cobrado
-      })
-    })
-    
-    return (data || []).map(glosa => ({
-      ...glosa,
-      numero_lote: conciliacaoMap.get(glosa.conciliacao_id)?.numero_lote,
-      valor_cobrado: conciliacaoMap.get(glosa.conciliacao_id)?.valor_cobrado || 0
-    }))
+    return data || []
   }
 
   const buscarRecursos = async (tenantId, unidadeId, statusList) => {
@@ -1296,8 +1226,33 @@ export default function Dashboard() {
   }
 
   const buscarTodasGlosas = async (tenantId, unidadeId, status) => {
-    const glosasRecentesData = await buscarGlosasRecentes(tenantId, unidadeId, 1000)
-    return glosasRecentesData.filter(g => g.status === status)
+    const { inicio, fim } = getPeriodoData()
+    
+    let query = supabase
+      .from('glosas')
+      .select(`
+        id,
+        valor,
+        descricao,
+        codigo_glosa,
+        status,
+        created_at,
+        conciliacao_id,
+        unidades (id, nome),
+        convenios (id, nome)
+      `)
+      .eq('tenant_id', tenantId)
+      .eq('status', status)
+      .gte('created_at', inicio)
+      .lte('created_at', fim)
+    
+    if (unidadeId) {
+      query = query.eq('unidade_id', unidadeId)
+    }
+    
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
   }
 
   const buscarFaturamentoPorConvenio = async (tenantId, unidadeId) => {
@@ -1615,14 +1570,6 @@ export default function Dashboard() {
         setModalContent(
           <div className="space-y-3">
             {conciliacoesSemNotaData.map((conc) => {
-              const dataProcessamento = conc.data_processamento ? new Date(conc.data_processamento) : null
-              let diasProcessado = ''
-              if (dataProcessamento) {
-                const diffTime = new Date() - dataProcessamento
-                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-                diasProcessado = `Processado há ${diffDays} dias`
-              }
-              
               return (
                 <div key={conc.id} className="flex items-center justify-between p-3 border border-gray-100 rounded-xl hover:bg-gray-50 transition">
                   <div>
@@ -1630,11 +1577,10 @@ export default function Dashboard() {
                     <p className="text-sm text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
                     <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
                     <p className="text-xs text-gray-400">Lote: {conc.numero_lote || 'N/A'}</p>
-                    {diasProcessado && <p className="text-xs text-amber-500 mt-1">⚠️ {diasProcessado}</p>}
                   </div>
                   <div className="text-right">
                     <p className="font-semibold text-gray-700 mb-2">
-                      R$ {conc.valor_cobrado?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </p>
                     <button 
                       onClick={() => {
@@ -1662,14 +1608,6 @@ export default function Dashboard() {
         setModalContent(
           <div className="space-y-3">
             {conciliacoesSemProtocoloData.map((conc) => {
-              const dataCriacao = conc.created_at ? new Date(conc.created_at) : null
-              let diasCriado = ''
-              if (dataCriacao) {
-                const diffTime = new Date() - dataCriacao
-                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-                diasCriado = `Criado há ${diffDays} dias`
-              }
-              
               return (
                 <div key={conc.id} className="flex items-center justify-between p-3 border border-gray-100 rounded-xl hover:bg-gray-50 transition">
                   <div>
@@ -1677,11 +1615,10 @@ export default function Dashboard() {
                     <p className="text-sm text-gray-500">{conc.convenios?.nome || 'N/A'}</p>
                     <p className="text-xs text-gray-400">Competência: {conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</p>
                     <p className="text-xs text-gray-400">Lote: {conc.numero_lote || 'N/A'}</p>
-                    {diasCriado && <p className="text-xs text-amber-500 mt-1">⚠️ {diasCriado}</p>}
                   </div>
                   <div className="text-right">
                     <p className="font-semibold text-gray-700 mb-2">
-                      R$ {conc.valor_cobrado?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </p>
                     <button 
                       onClick={() => {
