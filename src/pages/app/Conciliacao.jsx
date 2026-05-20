@@ -17,6 +17,44 @@ import {
 } from 'lucide-react'
 
 // =============================================
+// FUNÇÃO AUXILIAR: formatar data sem fuso horário
+// =============================================
+const formatarDataLocal = (dataString) => {
+  if (!dataString) return '-'
+  // Se for string no formato YYYY-MM-DD
+  if (typeof dataString === 'string' && dataString.match(/^\d{4}-\d{2}-\d{2}/)) {
+    const [ano, mes, dia] = dataString.split('T')[0].split('-')
+    return `${dia}/${mes}/${ano}`
+  }
+  // Fallback
+  try {
+    const data = new Date(dataString)
+    if (isNaN(data.getTime())) return '-'
+    return data.toLocaleDateString('pt-BR')
+  } catch {
+    return '-'
+  }
+}
+
+// =============================================
+// FUNÇÕES AUXILIARES: Verificar Nota e Protocolo
+// =============================================
+const temNotaFiscal = (conciliacao) => {
+  const notaFiscal = conciliacao.metadata?.nota_fiscal
+  if (!notaFiscal) return false
+  
+  const temNumero = notaFiscal.numero && notaFiscal.numero.toString().trim() !== '' && notaFiscal.numero !== '0'
+  const temUrl = notaFiscal.url_arquivo && notaFiscal.url_arquivo.toString().trim() !== ''
+  const temDataEmissao = notaFiscal.data_emissao && notaFiscal.data_emissao !== ''
+  
+  return temNumero || temUrl || temDataEmissao
+}
+
+const temProtocolo = (conciliacao) => {
+  return conciliacao.protocolo && conciliacao.protocolo.toString().trim() !== ''
+}
+
+// =============================================
 // CONSTANTES
 // =============================================
 const STORAGE_KEYS = {
@@ -88,7 +126,7 @@ const StatusBadge = ({ status }) => {
   )
 }
 
-const FilterDropdown = ({ options, value, onChange, label }) => {
+const FilterDropdown = ({ options, value, onChange, label, icon: Icon, count }) => {
   const [isOpen, setIsOpen] = useState(false)
   const dropdownRef = useRef(null)
   
@@ -105,8 +143,12 @@ const FilterDropdown = ({ options, value, onChange, label }) => {
   return (
     <div className="relative" ref={dropdownRef}>
       <button onClick={() => setIsOpen(!isOpen)} className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-700 text-sm transition shadow-sm">
+        {Icon && <Icon className="w-4 h-4 text-gray-400" />}
         <Filter className="w-4 h-4 text-gray-400" />
         <span>{selected?.label || label || 'Filtrar'}</span>
+        {count !== undefined && count > 0 && (
+          <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs">{count}</span>
+        )}
         <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
       {isOpen && (
@@ -168,7 +210,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   const navigate = useNavigate()
 
   const { id, valor_pago = 0, valor_glosa = 0, protocolo, arquivo_xml_url, metadata = {}, status } = conciliacao
-  const nota_fiscal = metadata?.nota_fiscal?.numero || metadata?.nota_fiscal || null
+  const nota_fiscal = temNotaFiscal(conciliacao)
   const recebido = valor_pago > 0
   const isConciliada = status === 'conciliada'
 
@@ -232,7 +274,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   const buttonBase = "p-1.5 rounded-lg transition-all duration-200 hover:scale-110"
 
   return (
-    <div className="flex items-center gap-1 relative">
+    <div className="flex items-center gap-1 relative flex-wrap">
       <Tooltip content="Visualizar detalhes">
         <button onClick={() => navigate(`/conciliacao/detalhes/${id}`)} className={`${buttonBase} text-sky-600 hover:bg-sky-50`}>
           <Eye className="w-4 h-4" />
@@ -291,9 +333,15 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
                 </div>
               </div>
               
-              <div className="flex justify-between items-center">
+              <div className="flex flex-wrap justify-between items-center gap-2">
                 <span className="text-gray-500">Status:</span>
                 <StatusBadge status={conciliacao.status} />
+                {!temNotaFiscal(conciliacao) && (
+                  <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Sem NF</span>
+                )}
+                {!temProtocolo(conciliacao) && (
+                  <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">Sem Protocolo</span>
+                )}
               </div>
               
               <button 
@@ -332,13 +380,13 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
       </Tooltip>
       
       <Tooltip content={nota_fiscal ? 'Nota fiscal já adicionada' : 'Adicionar nota fiscal'}>
-        <button onClick={() => navigate(`/conciliacao/upload-nota-fiscal/${id}`)} className={`${buttonBase} ${getButtonClass(!nota_fiscal, 'text-sky-600 hover:bg-sky-50', 'text-sky-600 bg-sky-50', 'text-gray-300', Boolean(nota_fiscal))}`}>
+        <button onClick={() => navigate(`/conciliacao/upload-nota-fiscal/${id}`)} className={`${buttonBase} ${getButtonClass(!nota_fiscal, 'text-sky-600 hover:bg-sky-50', 'text-sky-600 bg-sky-50', 'text-gray-300', nota_fiscal)}`}>
           <Receipt className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      <Tooltip content={protocolo ? 'Protocolo já adicionado' : 'Adicionar protocolo'}>
-        <button onClick={() => navigate(`/conciliacao/upload-protocolo/${id}`)} className={`${buttonBase} ${getButtonClass(!protocolo, 'text-purple-600 hover:bg-purple-50', 'text-purple-600 bg-purple-50', 'text-gray-300', Boolean(protocolo))}`}>
+      <Tooltip content={temProtocolo(conciliacao) ? 'Protocolo já adicionado' : 'Adicionar protocolo'}>
+        <button onClick={() => navigate(`/conciliacao/upload-protocolo/${id}`)} className={`${buttonBase} ${getButtonClass(!temProtocolo(conciliacao), 'text-purple-600 hover:bg-purple-50', 'text-purple-600 bg-purple-50', 'text-gray-300', temProtocolo(conciliacao))}`}>
           <Hash className="w-4 h-4" />
         </button>
       </Tooltip>
@@ -439,8 +487,8 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
                     <FileText className="w-12 h-12 text-gray-300" />
                     <p>Nenhuma conciliação encontrada</p>
                   </div>
-                </td>
-              </tr>
+                 </td>
+               </tr>
             ) : (
               paginatedData.map((conc) => (
                 <tr key={conc.id} className="hover:bg-gray-50 transition-colors">
@@ -451,10 +499,26 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
                   {visibleColumns.pre_nota && <td className="py-3 px-3 text-sm font-medium text-gray-900">{conc.numero_lote || '-'}</td>}
                   {visibleColumns.convenio && <td className="py-3 px-3 text-sm text-gray-600">{conc.convenios?.nome || '-'}</td>}
                   {visibleColumns.valor && <td className="py-3 px-3 text-sm text-right font-semibold text-gray-900">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR')}</td>}
-                  {visibleColumns.apresentacao && <td className="py-3 px-3 text-sm text-gray-500">{conc.data_processamento ? new Date(conc.data_processamento).toLocaleDateString('pt-BR') : '-'}</td>}
-                  {visibleColumns.previsao && <td className="py-3 px-3 text-sm text-gray-500">{conc.data_pagamento ? new Date(conc.data_pagamento).toLocaleDateString('pt-BR') : '-'}</td>}
-                  {visibleColumns.competencia && <td className="py-3 px-3 text-sm text-gray-500">{conc.data_competencia ? new Date(conc.data_competencia).toLocaleDateString('pt-BR') : '-'}</td>}
-                  {visibleColumns.status && <td className="py-3 px-3"><StatusBadge status={conc.status} /></td>}
+                  {visibleColumns.apresentacao && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_processamento)}</td>}
+                  {visibleColumns.previsao && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_pagamento)}</td>}
+                  {visibleColumns.competencia && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_competencia)}</td>}
+                  {visibleColumns.status && (
+                    <td className="py-3 px-3">
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <StatusBadge status={conc.status} />
+                        {!temNotaFiscal(conc) && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full text-[10px] font-medium">
+                            <Receipt className="w-2.5 h-2.5" /> NF
+                          </span>
+                        )}
+                        {!temProtocolo(conc) && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-purple-100 text-purple-700 rounded-full text-[10px] font-medium">
+                            <Hash className="w-2.5 h-2.5" /> Prot
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  )}
                   {visibleColumns.unidade && <td className="py-3 px-3 text-sm text-gray-600">{conc.unidades?.nome || '-'}</td>}
                   {visibleColumns.acoes && <td className="py-3 px-3"><ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} onViewDetails={onViewDetails} /></td>}
                 </tr>
@@ -519,6 +583,14 @@ const KanbanView = ({ conciliacoes, onViewDetails, onRefresh, profile }) => {
                 <p className="font-semibold text-sm text-gray-900">{conc.numero_lote || 'Sem número'}</p>
                 <p className="text-xs text-gray-500 mt-1">{conc.convenios?.nome}</p>
                 <p className="text-sm font-bold mt-2 text-gray-900">R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}</p>
+                <div className="flex gap-1 mt-2 flex-wrap">
+                  {!temNotaFiscal(conc) && (
+                    <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">Sem NF</span>
+                  )}
+                  {!temProtocolo(conc) && (
+                    <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">Sem Protocolo</span>
+                  )}
+                </div>
                 <div className="mt-3 pt-2 border-t border-gray-100">
                   <ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} onViewDetails={onViewDetails} />
                 </div>
@@ -719,7 +791,7 @@ const GanttView = ({ conciliacoes, onViewDetails }) => {
                     className={`flex-1 text-center text-xs p-2 border-l border-gray-200 ${isHoje ? 'bg-sky-100' : isFimDeSemana ? 'bg-gray-100' : ''}`} 
                     style={{ minWidth: '70px' }}
                   >
-                    <div className="font-medium">{date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</div>
+                    <div className="font-medium">{formatarDataLocal(date.toISOString().split('T')[0])}</div>
                     <div className="text-gray-400 text-[10px]">{date.toLocaleDateString('pt-BR', { weekday: 'short' })}</div>
                   </div>
                 )
@@ -752,6 +824,14 @@ const GanttView = ({ conciliacoes, onViewDetails }) => {
                       {isAtrasado ? `⏰ Atrasado ${Math.abs(diasRestantes)} dias` : `📅 ${diasRestantes} dias restantes`}
                     </p>
                   )}
+                  <div className="flex gap-1 mt-1">
+                    {!temNotaFiscal(conc) && (
+                      <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">Sem NF</span>
+                    )}
+                    {!temProtocolo(conc) && (
+                      <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">Sem Protocolo</span>
+                    )}
+                  </div>
                 </div>
                 
                 <div className="flex-1 relative p-3">
@@ -1077,6 +1157,8 @@ export default function Conciliacao() {
   const [stats, setStats] = useState({ total: 0, pendentes: 0, processadas: 0, conciliadas: 0, canceladas: 0, comGlosa: 0, comRecurso: 0 })
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('todas')
+  const [notaFilter, setNotaFilter] = useState('todas')
+  const [protocoloFilter, setProtocoloFilter] = useState('todas')
   const [dateFilter, setDateFilter] = useState('todos')
   const [activeFilter, setActiveFilter] = useState(null)
   const [modalOpen, setModalOpen] = useState(false)
@@ -1109,7 +1191,11 @@ export default function Conciliacao() {
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.VISIBLE_COLUMNS, JSON.stringify(visibleColumns)) }, [visibleColumns])
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.COLUMN_WIDTHS, JSON.stringify(columnWidths)) }, [columnWidths])
   
-  // 🔧 CORREÇÃO: Função para recarregar com a unidade atual
+  // Calcular contadores para exibir nos filtros
+  const notasPendentesCount = conciliacoes.filter(c => !temNotaFiscal(c)).length
+  const protocolosPendentesCount = conciliacoes.filter(c => !temProtocolo(c)).length
+  
+  // Carregar conciliações
   const carregarConciliacoes = async () => {
     setLoading(true)
     try {
@@ -1123,14 +1209,12 @@ export default function Conciliacao() {
       
       console.log('🔄 Carregando conciliações para unidade:', unidadeAtual?.id || 'TODAS')
       
-      // Construir query com filtro de unidade
       let query = supabase
         .from('conciliacoes')
         .select('*')
         .eq('tenant_id', tenantId)
         .order(sortField, { ascending: sortDirection === 'asc' })
       
-      // Se tem unidade selecionada, filtrar por ela
       if (unidadeAtual?.id) {
         query = query.eq('unidade_id', unidadeAtual.id)
       }
@@ -1182,36 +1266,33 @@ export default function Conciliacao() {
     }
   }
   
-  // 🔧 CORREÇÃO: Recarregar quando tenant, unidade, ordenação ou filtros mudarem
   useEffect(() => { 
     if (tenantAtual?.id) {
       carregarConciliacoes()
     }
   }, [tenantAtual?.id, unidadeAtual?.id, sortField, sortDirection])
   
-  // 🔧 CORREÇÃO: Quando o perfil da unidade mudar (via contexto), recarregar também
-  useEffect(() => {
-    if (tenantAtual?.id) {
-      carregarConciliacoes()
-    }
-  }, [unidadeAtual]) // Dependência específica para a unidade
-  
   useEffect(() => { 
     filtrarConciliacoes() 
-  }, [conciliacoes, searchTerm, statusFilter, dateFilter])
+  }, [conciliacoes, searchTerm, statusFilter, notaFilter, protocoloFilter, dateFilter])
   
   useEffect(() => { 
     setSelectAll(selectedRows.size === filteredConciliacoes.length && filteredConciliacoes.length > 0) 
   }, [selectedRows, filteredConciliacoes])
   
-  // Função para forçar recarregamento (usada no botão de refresh)
-  const handleRefresh = () => {
-    carregarConciliacoes()
-  }
-  
   const filtrarConciliacoes = () => {
     let filtered = [...conciliacoes]
-    if (searchTerm) filtered = filtered.filter(c => c.numero_lote?.toLowerCase().includes(searchTerm.toLowerCase()) || c.unidades?.nome?.toLowerCase().includes(searchTerm.toLowerCase()) || c.convenios?.nome?.toLowerCase().includes(searchTerm.toLowerCase()))
+    
+    // Busca por texto
+    if (searchTerm) {
+      filtered = filtered.filter(c => 
+        c.numero_lote?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+        c.unidades?.nome?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+        c.convenios?.nome?.toLowerCase().includes(searchTerm.toLowerCase())
+      )
+    }
+    
+    // Filtro por status
     if (statusFilter !== 'todas') {
       if (statusFilter === 'pendentes') filtered = filtered.filter(c => c.status === 'pendente')
       else if (statusFilter === 'processadas') filtered = filtered.filter(c => c.status === 'processada')
@@ -1220,9 +1301,33 @@ export default function Conciliacao() {
       else if (statusFilter === 'com_glosa') filtered = filtered.filter(c => c.valor_glosa > 0)
       else if (statusFilter === 'com_recurso') filtered = filtered.filter(c => c.valor_recurso > 0)
     }
-    if (dateFilter === 'hoje') { const hoje = new Date().toDateString(); filtered = filtered.filter(c => new Date(c.created_at).toDateString() === hoje) }
-    else if (dateFilter === 'semana') { const umaSemana = new Date(); umaSemana.setDate(umaSemana.getDate() - 7); filtered = filtered.filter(c => new Date(c.created_at) >= umaSemana) }
-    else if (dateFilter === 'mes') { const umMes = new Date(); umMes.setMonth(umMes.getMonth() - 1); filtered = filtered.filter(c => new Date(c.created_at) >= umMes) }
+    
+    // Filtro por nota fiscal
+    if (notaFilter === 'pendentes') {
+      filtered = filtered.filter(c => !temNotaFiscal(c))
+    } else if (notaFilter === 'anexadas') {
+      filtered = filtered.filter(c => temNotaFiscal(c))
+    }
+    
+    // Filtro por protocolo
+    if (protocoloFilter === 'pendentes') {
+      filtered = filtered.filter(c => !temProtocolo(c))
+    } else if (protocoloFilter === 'anexados') {
+      filtered = filtered.filter(c => temProtocolo(c))
+    }
+    
+    // Filtro por data
+    if (dateFilter === 'hoje') { 
+      const hoje = new Date().toDateString(); 
+      filtered = filtered.filter(c => new Date(c.created_at).toDateString() === hoje) 
+    } else if (dateFilter === 'semana') { 
+      const umaSemana = new Date(); umaSemana.setDate(umaSemana.getDate() - 7); 
+      filtered = filtered.filter(c => new Date(c.created_at) >= umaSemana) 
+    } else if (dateFilter === 'mes') { 
+      const umMes = new Date(); umMes.setMonth(umMes.getMonth() - 1); 
+      filtered = filtered.filter(c => new Date(c.created_at) >= umMes) 
+    }
+    
     setFilteredConciliacoes(filtered)
     setCurrentPage(1)
     setSelectedRows(new Set())
@@ -1256,14 +1361,14 @@ export default function Conciliacao() {
     if (selected.length === 0) { notify.error('Nenhuma conciliação selecionada para exportar'); return }
     
     try {
-      const headers = ['ID', 'Pré-Nota', 'Convênio', 'Valor Cobrado', 'Valor Pago', 'Glosa', 'Recurso', 'Status', 'Unidade', 'Data Apresentação', 'Previsão Pagamento']
+      const headers = ['ID', 'Pré-Nota', 'Convênio', 'Valor Cobrado', 'Valor Pago', 'Glosa', 'Recurso', 'Status', 'Unidade', 'Data Apresentação', 'Previsão Pagamento', 'Nota Fiscal', 'Protocolo']
       const rows = selected.map(c => [
         c.id?.substring(0, 8), c.numero_lote || '', c.convenios?.nome || '',
         (c.valor_cobrado || 0).toFixed(2), (c.valor_pago || 0).toFixed(2),
         (c.valor_glosa || 0).toFixed(2), (c.valor_recurso || 0).toFixed(2),
         c.status, c.unidades?.nome || '',
-        c.data_processamento ? new Date(c.data_processamento).toLocaleDateString('pt-BR') : '',
-        c.data_pagamento ? new Date(c.data_pagamento).toLocaleDateString('pt-BR') : ''
+        formatarDataLocal(c.data_processamento), formatarDataLocal(c.data_pagamento),
+        temNotaFiscal(c) ? 'Sim' : 'Não', temProtocolo(c) ? 'Sim' : 'Não'
       ])
       
       const csv = [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
@@ -1315,7 +1420,7 @@ export default function Conciliacao() {
     
     try {
       const visibleCols = COLUMNS.filter(col => visibleColumns[col.key])
-      const headers = visibleCols.map(col => col.label)
+      const headers = [...visibleCols.map(col => col.label), 'Nota Fiscal', 'Protocolo']
       const rows = filteredConciliacoes.map(c => {
         const row = []
         visibleCols.forEach(col => {
@@ -1324,14 +1429,16 @@ export default function Conciliacao() {
             case 'pre_nota': row.push(c.numero_lote || ''); break
             case 'convenio': row.push(c.convenios?.nome || ''); break
             case 'valor': row.push((c.valor_cobrado || 0).toFixed(2)); break
-            case 'apresentacao': row.push(c.data_processamento ? new Date(c.data_processamento).toLocaleDateString('pt-BR') : ''); break
-            case 'previsao': row.push(c.data_pagamento ? new Date(c.data_pagamento).toLocaleDateString('pt-BR') : ''); break
-            case 'competencia': row.push(c.data_competencia ? new Date(c.data_competencia).toLocaleDateString('pt-BR') : ''); break
+            case 'apresentacao': row.push(formatarDataLocal(c.data_processamento)); break
+            case 'previsao': row.push(formatarDataLocal(c.data_pagamento)); break
+            case 'competencia': row.push(formatarDataLocal(c.data_competencia)); break
             case 'status': row.push(c.status); break
             case 'unidade': row.push(c.unidades?.nome || ''); break
             default: row.push('')
           }
         })
+        row.push(temNotaFiscal(c) ? 'Sim' : 'Não')
+        row.push(temProtocolo(c) ? 'Sim' : 'Não')
         return row
       })
       
@@ -1400,7 +1507,7 @@ export default function Conciliacao() {
                 <Columns className="w-4 h-4 text-gray-600" />
               </button>
             )}
-            <button onClick={handleRefresh} className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
+            <button onClick={carregarConciliacoes} className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm">
               <RefreshCw className="w-4 h-4 text-gray-600" />
             </button>
             <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition shadow-md font-medium">
@@ -1434,10 +1541,68 @@ export default function Conciliacao() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[250px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input type="text" placeholder="Buscar por pré-nota, convênio ou unidade..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" />
+              <input 
+                type="text" 
+                placeholder="Buscar por pré-nota, convênio ou unidade..." 
+                value={searchTerm} 
+                onChange={(e) => setSearchTerm(e.target.value)} 
+                className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" 
+              />
             </div>
-            <FilterDropdown options={[{ value: 'todas', label: 'Todas' }, { value: 'pendentes', label: 'Pendentes' }, { value: 'processadas', label: 'Processadas' }, { value: 'conciliadas', label: 'Conciliadas' }, { value: 'canceladas', label: 'Canceladas' }, { value: 'com_glosa', label: 'Com Glosa' }, { value: 'com_recurso', label: 'Com Recurso' }]} value={statusFilter} onChange={(val) => { setStatusFilter(val); setActiveFilter(val === 'todas' ? null : val) }} label="Status" />
-            <FilterDropdown options={[{ value: 'todos', label: 'Todos' }, { value: 'hoje', label: 'Hoje' }, { value: 'semana', label: 'Esta Semana' }, { value: 'mes', label: 'Este Mês' }]} value={dateFilter} onChange={setDateFilter} label="Período" />
+            
+            <FilterDropdown 
+              options={[
+                { value: 'todas', label: 'Todas' },
+                { value: 'pendentes', label: 'Pendentes' },
+                { value: 'processadas', label: 'Processadas' },
+                { value: 'conciliadas', label: 'Conciliadas' },
+                { value: 'canceladas', label: 'Canceladas' },
+                { value: 'com_glosa', label: 'Com Glosa' },
+                { value: 'com_recurso', label: 'Com Recurso' }
+              ]} 
+              value={statusFilter} 
+              onChange={(val) => { setStatusFilter(val); setActiveFilter(val === 'todas' ? null : val) }} 
+              label="Status" 
+            />
+            
+            <FilterDropdown 
+              options={[
+                { value: 'todas', label: 'Todas' },
+                { value: 'pendentes', label: 'Notas Pendentes', icon: Receipt },
+                { value: 'anexadas', label: 'Notas Anexadas', icon: Receipt }
+              ]} 
+              value={notaFilter} 
+              onChange={setNotaFilter} 
+              label="Nota Fiscal" 
+              icon={Receipt}
+              count={notaFilter === 'pendentes' ? notasPendentesCount : 0}
+            />
+            
+            <FilterDropdown 
+              options={[
+                { value: 'todas', label: 'Todos' },
+                { value: 'pendentes', label: 'Protocolos Pendentes', icon: Hash },
+                { value: 'anexados', label: 'Protocolos Anexados', icon: Hash }
+              ]} 
+              value={protocoloFilter} 
+              onChange={setProtocoloFilter} 
+              label="Protocolo" 
+              icon={Hash}
+              count={protocoloFilter === 'pendentes' ? protocolosPendentesCount : 0}
+            />
+            
+            <FilterDropdown 
+              options={[
+                { value: 'todos', label: 'Todos' },
+                { value: 'hoje', label: 'Hoje' },
+                { value: 'semana', label: 'Esta Semana' },
+                { value: 'mes', label: 'Este Mês' }
+              ]} 
+              value={dateFilter} 
+              onChange={setDateFilter} 
+              label="Período" 
+            />
+            
             <div className="flex items-center gap-2 text-sm text-gray-500 bg-gray-50 px-3 py-2 rounded-xl">
               <Calendar className="w-4 h-4" />
               {new Date().toLocaleDateString('pt-BR')}
@@ -1445,7 +1610,7 @@ export default function Conciliacao() {
           </div>
         </div>
         
-        {/* Views - CORRIGIDO: Agora todas as 4 views funcionam */}
+        {/* Views */}
         {viewMode === 'table' && (
           <TableView 
             conciliacoes={filteredConciliacoes} 
@@ -1493,7 +1658,7 @@ export default function Conciliacao() {
         )}
       </div>
       
-      {/* Mass Actions Bar - aparece quando há seleções */}
+      {/* Mass Actions Bar */}
       {selectedRows.size > 0 && (
         <MassActionsBar 
           selectedCount={selectedRows.size} 
@@ -1504,7 +1669,7 @@ export default function Conciliacao() {
         />
       )}
       
-      {/* Painel de Alertas - CORRIGIDO: agora abre/fecha corretamente */}
+      {/* Painel de Alertas */}
       {showAlerts && (
         <AlertsPanel 
           conciliacoes={conciliacoes} 
@@ -1537,9 +1702,15 @@ export default function Conciliacao() {
                   <div><p className="text-xs text-gray-500 mb-1">Valor Recurso</p><p className="text-2xl font-bold text-purple-600">R$ {(conciliacaoSelecionada.valor_recurso || 0).toLocaleString('pt-BR')}</p></div>
                 </div>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm text-gray-500">Status:</p>
                 <StatusBadge status={conciliacaoSelecionada.status} />
+                {!temNotaFiscal(conciliacaoSelecionada) && (
+                  <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Nota Fiscal Pendente</span>
+                )}
+                {!temProtocolo(conciliacaoSelecionada) && (
+                  <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">Protocolo Pendente</span>
+                )}
               </div>
             </div>
             <div className="p-5 border-t bg-gray-50 flex justify-end">
