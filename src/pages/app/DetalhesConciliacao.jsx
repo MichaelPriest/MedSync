@@ -855,17 +855,17 @@ export default function DetalhesConciliacao() {
         },
         { 
           'Valor Pago': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${conciliacao.valor_cobrado > 0 ? ((conciliacao.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`: '',
+          'Percentual Pago': `${conciliacao.valor_cobrado > 0 ? ((conciliacao.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`,
           '': '' 
         },
         { 
           'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${taxaGlosa.toFixed(1)}%`: '',
+          'Percentual Glosa': `${taxaGlosa.toFixed(1)}%`,
           '': '' 
         },
         { 
           'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${conciliacao.valor_cobrado > 0 ? ((saldoReceber / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`: '',
+          'Percentual Saldo': `${conciliacao.valor_cobrado > 0 ? ((saldoReceber / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`,
           '': '' 
         },
         { '': '', '': '', '': '' },
