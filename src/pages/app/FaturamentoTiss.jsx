@@ -296,17 +296,25 @@ function StatCard({ title, value, detail, icon: Icon, tone }) {
   )
 }
 
-function SectionCard({ title, description, icon: Icon, children, action }) {
+function SectionCard({ title, description, icon: Icon, children, action, tone = 'sky' }) {
+  const tones = {
+    sky: 'from-sky-50 to-indigo-50 text-sky-700 ring-sky-100',
+    emerald: 'from-emerald-50 to-teal-50 text-emerald-700 ring-emerald-100',
+    violet: 'from-violet-50 to-purple-50 text-violet-700 ring-violet-100',
+    amber: 'from-amber-50 to-orange-50 text-amber-700 ring-amber-100',
+    rose: 'from-rose-50 to-pink-50 text-rose-700 ring-rose-100'
+  }
+
   return (
-    <section className="rounded-2xl border border-gray-100 bg-white shadow-sm">
-      <div className="flex flex-col gap-4 border-b border-gray-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+    <section className="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm">
+      <div className={`flex flex-col gap-4 border-b border-gray-100 bg-gradient-to-r ${tones[tone] || tones.sky} p-5 sm:flex-row sm:items-center sm:justify-between`}>
         <div className="flex items-start gap-3">
-          <div className="rounded-xl bg-sky-50 p-2 text-sky-600">
+          <div className="rounded-2xl bg-white/80 p-3 shadow-sm ring-1 ring-current/10">
             <Icon className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-gray-900">{title}</h2>
-            <p className="text-sm text-gray-500">{description}</p>
+            <h2 className="text-lg font-bold text-gray-950">{title}</h2>
+            <p className="text-sm leading-6 text-gray-600">{description}</p>
           </div>
         </div>
         {action}
@@ -340,34 +348,85 @@ function EmptyState({ title, description, action }) {
   )
 }
 
-function Field({ label, children }) {
+function ClinicalFlowBanner() {
   return (
-    <label className="block">
+    <div className="rounded-3xl border border-sky-100 bg-white p-5 shadow-sm">
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-600">Fluxo assistencial + financeiro</p>
+          <h2 className="mt-1 text-xl font-bold text-gray-950">Da recepção ao lote TISS</h2>
+        </div>
+        <StatusBadge variant="blue">Clínica • Laboratório • Hospital</StatusBadge>
+      </div>
+      <div className="grid gap-3 lg:grid-cols-5">
+        {workflow.map((step, index) => (
+          <div key={step} className="relative rounded-2xl border border-gray-100 bg-gradient-to-br from-white to-gray-50 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-600 text-sm font-bold text-white shadow-sm">{index + 1}</span>
+              {index < workflow.length - 1 && <ArrowRight className="hidden h-4 w-4 text-sky-300 lg:block" />}
+            </div>
+            <p className="text-sm font-semibold leading-5 text-gray-800">{step}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Field({ label, children, className = '' }) {
+  return (
+    <label className={`block ${className}`}>
       <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</span>
       <div className="mt-1">{children}</div>
     </label>
   )
 }
 
-const inputClass = 'w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100'
+function FormStage({ number, title, description, children, tone = 'sky' }) {
+  const tones = {
+    sky: 'bg-sky-100 text-sky-700 border-sky-200',
+    emerald: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    violet: 'bg-violet-100 text-violet-700 border-violet-200',
+    amber: 'bg-amber-100 text-amber-700 border-amber-200'
+  }
+
+  return (
+    <div className="rounded-2xl border border-gray-100 bg-gray-50/60 p-4">
+      <div className="mb-4 flex items-start gap-3">
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-bold ${tones[tone] || tones.sky}`}>{number}</span>
+        <div>
+          <h3 className="font-bold text-gray-900">{title}</h3>
+          <p className="text-sm text-gray-500">{description}</p>
+        </div>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{children}</div>
+    </div>
+  )
+}
+
+const inputClass = 'w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100'
 
 function ModuleNavigation({ activeModule }) {
   const navigate = useNavigate()
 
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-      {moduleRoutes.map((item) => {
+      {moduleRoutes.map((item, index) => {
         const Icon = item.icon
         const active = item.id === activeModule
         return (
           <button
             key={item.id}
             onClick={() => navigate(item.path)}
-            className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg ${active ? 'border-sky-200 bg-sky-50 shadow-sm' : 'border-gray-100 bg-white'}`}
+            className={`relative overflow-hidden rounded-3xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-xl ${active ? 'border-sky-200 bg-white shadow-md ring-2 ring-sky-100' : 'border-gray-100 bg-white/90'}`}
           >
+            <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${item.color}`} />
             <div className="flex items-center justify-between gap-3">
-              <div className={`rounded-xl bg-gradient-to-br ${item.color} p-2 shadow-sm`}>
-                <Icon className="h-5 w-5 text-white" />
+              <div className="flex items-center gap-3">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-600">{index + 1}</span>
+                <div className={`rounded-xl bg-gradient-to-br ${item.color} p-2 shadow-sm`}>
+                  <Icon className="h-5 w-5 text-white" />
+                </div>
               </div>
               <ChevronRight className={`h-4 w-4 ${active ? 'text-sky-600' : 'text-gray-300'}`} />
             </div>
@@ -433,95 +492,132 @@ function AtendimentoForm({ form, setForm, unidades, convenios, pacientes, onSubm
   return (
     <SectionCard
       title="Abrir atendimento completo"
-      description="Fluxo operacional para clínica, laboratório ou hospital: paciente, guia, autorização e primeiro procedimento faturável."
+      description="Fluxo operacional para clínica, laboratório ou hospital organizado em quatro etapas: identificação, operação, autorização e procedimento."
       icon={UserPlus}
+      tone="emerald"
       action={<button onClick={onSubmit} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">{saving ? <Loader className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Salvar atendimento</button>}
     >
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Field label="Paciente existente">
-          <select className={inputClass} value={form.paciente_id} onChange={(event) => update('paciente_id', event.target.value)}>
-            <option value="">Cadastrar novo paciente</option>
-            {pacientes.map((paciente) => <option key={paciente.id} value={paciente.id}>{paciente.nome} {paciente.numero_carteira ? `• ${paciente.numero_carteira}` : ''}</option>)}
-          </select>
-        </Field>
-        <Field label="Nome do paciente">
-          <input className={inputClass} value={form.nome} onChange={(event) => update('nome', event.target.value)} placeholder="Nome completo" />
-        </Field>
-        <Field label="CPF">
-          <input className={inputClass} value={form.cpf} onChange={(event) => update('cpf', event.target.value)} placeholder="Somente números" />
-        </Field>
-        <Field label="Data de nascimento">
-          <input type="date" className={inputClass} value={form.data_nascimento} onChange={(event) => update('data_nascimento', event.target.value)} />
-        </Field>
-        <Field label="Carteirinha">
-          <input className={inputClass} value={form.numero_carteira} onChange={(event) => update('numero_carteira', event.target.value)} placeholder="Número do beneficiário" />
-        </Field>
-        <Field label="Validade da carteira">
-          <input type="date" className={inputClass} value={form.validade_carteira} onChange={(event) => update('validade_carteira', event.target.value)} />
-        </Field>
-        <Field label="Unidade">
-          <select className={inputClass} value={form.unidade_id} onChange={(event) => update('unidade_id', event.target.value)}>
-            <option value="">Selecione</option>
-            {unidades.map((unidade) => <option key={unidade.id} value={unidade.id}>{unidade.nome}</option>)}
-          </select>
-        </Field>
-        <Field label="Convênio">
-          <select className={inputClass} value={form.convenio_id} onChange={(event) => update('convenio_id', event.target.value)}>
-            <option value="">Selecione</option>
-            {convenios.map((convenio) => <option key={convenio.id} value={convenio.id}>{convenio.nome}</option>)}
-          </select>
-        </Field>
-        <Field label="Tipo de operação">
-          <select className={inputClass} value={form.tipo_unidade} onChange={(event) => update('tipo_unidade', event.target.value)}>
-            <option value="clinica">Clínica/consultório</option>
-            <option value="laboratorio">Laboratório/SADT</option>
-            <option value="hospital">Hospital/internação</option>
-          </select>
-        </Field>
-        <Field label="Tipo de guia">
-          <select className={inputClass} value={form.tipo_guia} onChange={(event) => update('tipo_guia', event.target.value)}>
-            <option value="consulta">Consulta</option>
-            <option value="sadt">SP/SADT</option>
-            <option value="internacao">Resumo de internação</option>
-            <option value="honorario">Honorário individual</option>
-          </select>
-        </Field>
-        <Field label="Data do atendimento">
-          <input type="date" className={inputClass} value={form.data_atendimento} onChange={(event) => update('data_atendimento', event.target.value)} />
-        </Field>
-        <Field label="Caráter">
-          <select className={inputClass} value={form.carater_atendimento} onChange={(event) => update('carater_atendimento', event.target.value)}>
-            <option value="eletivo">Eletivo</option>
-            <option value="urgencia">Urgência/emergência</option>
-          </select>
-        </Field>
-        <Field label="Guia prestador">
-          <input className={inputClass} value={form.numero_guia_prestador} onChange={(event) => update('numero_guia_prestador', event.target.value)} placeholder="Número da guia" />
-        </Field>
-        <Field label="Guia operadora">
-          <input className={inputClass} value={form.numero_guia_operadora} onChange={(event) => update('numero_guia_operadora', event.target.value)} placeholder="Retorno da operadora" />
-        </Field>
-        <Field label="Senha/autorização">
-          <input className={inputClass} value={form.senha} onChange={(event) => update('senha', event.target.value)} placeholder="Senha quando exigida" />
-        </Field>
-        <Field label="Tabela">
-          <input className={inputClass} value={form.codigo_tabela} onChange={(event) => update('codigo_tabela', event.target.value)} placeholder="22" />
-        </Field>
-        <Field label="Código procedimento">
-          <input className={inputClass} value={form.codigo_procedimento} onChange={(event) => update('codigo_procedimento', event.target.value)} placeholder="Código TUSS" />
-        </Field>
-        <Field label="Descrição procedimento">
-          <input className={inputClass} value={form.descricao} onChange={(event) => update('descricao', event.target.value)} placeholder="Descrição do item executado" />
-        </Field>
-        <Field label="Quantidade">
-          <input type="number" min="0" step="0.01" className={inputClass} value={form.quantidade} onChange={(event) => update('quantidade', event.target.value)} />
-        </Field>
-        <Field label="Valor unitário">
-          <input type="number" min="0" step="0.01" className={inputClass} value={form.valor_unitario} onChange={(event) => update('valor_unitario', event.target.value)} />
-        </Field>
-        <Field label="Observações">
-          <input className={inputClass} value={form.observacoes} onChange={(event) => update('observacoes', event.target.value)} placeholder="Informações clínicas/administrativas" />
-        </Field>
+      <div className="space-y-4">
+        <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">Entrada assistencial</p>
+              <h3 className="mt-1 font-bold text-gray-950">Recepção → atendimento → procedimento → faturamento</h3>
+              <p className="mt-1 text-sm text-gray-600">Preencha os dados mínimos para que a guia já nasça elegível para lote TISS.</p>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center text-xs font-semibold text-emerald-800">
+              <span className="rounded-xl bg-white px-3 py-2 shadow-sm">Clínica</span>
+              <span className="rounded-xl bg-white px-3 py-2 shadow-sm">Laboratório</span>
+              <span className="rounded-xl bg-white px-3 py-2 shadow-sm">Hospital</span>
+            </div>
+          </div>
+        </div>
+
+        <FormStage number="1" title="Paciente e elegibilidade" description="Identifique o beneficiário e deixe o cadastro reutilizável para próximos atendimentos." tone="emerald">
+          <Field label="Paciente existente">
+            <select className={inputClass} value={form.paciente_id} onChange={(event) => update('paciente_id', event.target.value)}>
+              <option value="">Cadastrar novo paciente</option>
+              {pacientes.map((paciente) => <option key={paciente.id} value={paciente.id}>{paciente.nome} {paciente.numero_carteira ? `• ${paciente.numero_carteira}` : ''}</option>)}
+            </select>
+          </Field>
+          <Field label="Nome do paciente">
+            <input className={inputClass} value={form.nome} onChange={(event) => update('nome', event.target.value)} placeholder="Nome completo" />
+          </Field>
+          <Field label="CPF">
+            <input className={inputClass} value={form.cpf} onChange={(event) => update('cpf', event.target.value)} placeholder="Somente números" />
+          </Field>
+          <Field label="Data de nascimento">
+            <input type="date" className={inputClass} value={form.data_nascimento} onChange={(event) => update('data_nascimento', event.target.value)} />
+          </Field>
+          <Field label="Carteirinha">
+            <input className={inputClass} value={form.numero_carteira} onChange={(event) => update('numero_carteira', event.target.value)} placeholder="Número do beneficiário" />
+          </Field>
+          <Field label="Validade da carteira">
+            <input type="date" className={inputClass} value={form.validade_carteira} onChange={(event) => update('validade_carteira', event.target.value)} />
+          </Field>
+        </FormStage>
+
+        <FormStage number="2" title="Unidade, convênio e guia" description="Defina onde ocorreu o atendimento e qual guia será cobrada no padrão TISS." tone="sky">
+          <Field label="Unidade">
+            <select className={inputClass} value={form.unidade_id} onChange={(event) => update('unidade_id', event.target.value)}>
+              <option value="">Selecione</option>
+              {unidades.map((unidade) => <option key={unidade.id} value={unidade.id}>{unidade.nome}</option>)}
+            </select>
+          </Field>
+          <Field label="Convênio">
+            <select className={inputClass} value={form.convenio_id} onChange={(event) => update('convenio_id', event.target.value)}>
+              <option value="">Selecione</option>
+              {convenios.map((convenio) => <option key={convenio.id} value={convenio.id}>{convenio.nome}</option>)}
+            </select>
+          </Field>
+          <Field label="Tipo de operação">
+            <select className={inputClass} value={form.tipo_unidade} onChange={(event) => update('tipo_unidade', event.target.value)}>
+              <option value="clinica">Clínica/consultório</option>
+              <option value="laboratorio">Laboratório/SADT</option>
+              <option value="hospital">Hospital/internação</option>
+            </select>
+          </Field>
+          <Field label="Tipo de guia">
+            <select className={inputClass} value={form.tipo_guia} onChange={(event) => update('tipo_guia', event.target.value)}>
+              <option value="consulta">Consulta</option>
+              <option value="sadt">SP/SADT</option>
+              <option value="internacao">Resumo de internação</option>
+              <option value="honorario">Honorário individual</option>
+            </select>
+          </Field>
+          <Field label="Data do atendimento">
+            <input type="date" className={inputClass} value={form.data_atendimento} onChange={(event) => update('data_atendimento', event.target.value)} />
+          </Field>
+          <Field label="Caráter">
+            <select className={inputClass} value={form.carater_atendimento} onChange={(event) => update('carater_atendimento', event.target.value)}>
+              <option value="eletivo">Eletivo</option>
+              <option value="urgencia">Urgência/emergência</option>
+            </select>
+          </Field>
+        </FormStage>
+
+        <FormStage number="3" title="Autorização e rastreabilidade" description="Informe senha, guia prestador/operadora e observações clínicas ou administrativas." tone="violet">
+          <Field label="Guia prestador">
+            <input className={inputClass} value={form.numero_guia_prestador} onChange={(event) => update('numero_guia_prestador', event.target.value)} placeholder="Número da guia" />
+          </Field>
+          <Field label="Guia operadora">
+            <input className={inputClass} value={form.numero_guia_operadora} onChange={(event) => update('numero_guia_operadora', event.target.value)} placeholder="Retorno da operadora" />
+          </Field>
+          <Field label="Senha/autorização">
+            <input className={inputClass} value={form.senha} onChange={(event) => update('senha', event.target.value)} placeholder="Senha quando exigida" />
+          </Field>
+          <Field label="Telefone">
+            <input className={inputClass} value={form.telefone} onChange={(event) => update('telefone', event.target.value)} placeholder="Contato do paciente" />
+          </Field>
+          <Field label="E-mail">
+            <input className={inputClass} value={form.email} onChange={(event) => update('email', event.target.value)} placeholder="email@dominio.com" />
+          </Field>
+          <Field label="Observações">
+            <input className={inputClass} value={form.observacoes} onChange={(event) => update('observacoes', event.target.value)} placeholder="Informações clínicas/administrativas" />
+          </Field>
+        </FormStage>
+
+        <FormStage number="4" title="Procedimento faturável" description="Lance o primeiro item executado para alimentar procedimentos e lote de faturamento." tone="amber">
+          <Field label="Tabela">
+            <input className={inputClass} value={form.codigo_tabela} onChange={(event) => update('codigo_tabela', event.target.value)} placeholder="22" />
+          </Field>
+          <Field label="Código procedimento">
+            <input className={inputClass} value={form.codigo_procedimento} onChange={(event) => update('codigo_procedimento', event.target.value)} placeholder="Código TUSS" />
+          </Field>
+          <Field label="Descrição procedimento" className="xl:col-span-1">
+            <input className={inputClass} value={form.descricao} onChange={(event) => update('descricao', event.target.value)} placeholder="Descrição do item executado" />
+          </Field>
+          <Field label="Quantidade">
+            <input type="number" min="0" step="0.01" className={inputClass} value={form.quantidade} onChange={(event) => update('quantidade', event.target.value)} />
+          </Field>
+          <Field label="Valor unitário">
+            <input type="number" min="0" step="0.01" className={inputClass} value={form.valor_unitario} onChange={(event) => update('valor_unitario', event.target.value)} />
+          </Field>
+          <div className="rounded-xl border border-amber-100 bg-white p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Total previsto</p>
+            <p className="mt-1 text-xl font-bold text-gray-950">{currency.format((Number(form.quantidade) || 0) * (Number(form.valor_unitario) || 0))}</p>
+          </div>
+        </FormStage>
       </div>
     </SectionCard>
   )
@@ -535,7 +631,7 @@ function AtendimentoModule({ data, unidades, convenios, form, setForm, onSubmit,
     <div className="space-y-6">
       <AtendimentoForm form={form} setForm={setForm} unidades={unidades} convenios={convenios} pacientes={data.pacientesCadastrados} onSubmit={onSubmit} saving={saving} />
 
-      <SectionCard title="Fila operacional de atendimentos" description="Atendimentos abertos no fluxo clínico/laboratorial/hospitalar até o fechamento para faturamento." icon={HeartPulse}>
+      <SectionCard title="Fila operacional de atendimentos" description="Atendimentos abertos no fluxo clínico/laboratorial/hospitalar até o fechamento para faturamento." icon={HeartPulse} tone="emerald">
         {atendimentos.length === 0 ? (
           <EmptyState title="Nenhum atendimento aberto pelo módulo" description="Cadastre o primeiro atendimento acima para iniciar a jornada do paciente até o faturamento TISS." />
         ) : (
@@ -562,7 +658,7 @@ function AtendimentoModule({ data, unidades, convenios, form, setForm, onSubmit,
         )}
       </SectionCard>
 
-      <SectionCard title="Guias importadas por XML" description="Atendimentos que já chegaram por XML TISS continuam visíveis para conciliação e histórico." icon={FileCode2}>
+      <SectionCard title="Guias importadas por XML" description="Atendimentos que já chegaram por XML TISS continuam visíveis para conciliação e histórico." icon={FileCode2} tone="sky">
         {legacyGuias.length === 0 ? (
           <EmptyState title="Nenhuma guia XML importada" description="Importe XML em uma conciliação para cruzar os atendimentos lançados manualmente com os arquivos TISS recebidos/enviados." />
         ) : (
@@ -588,7 +684,7 @@ function AtendimentoModule({ data, unidades, convenios, form, setForm, onSubmit,
 function PacientesModule({ pacientes }) {
   return (
     <div className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
-      <SectionCard title="Cadastro desde a recepção" description="Pacientes podem nascer no atendimento operacional ou vir importados por guia XML TISS." icon={UserRound}>
+      <SectionCard title="Cadastro desde a recepção" description="Pacientes podem nascer no atendimento operacional ou vir importados por guia XML TISS." icon={UserRound} tone="violet">
         <div className="space-y-4 text-sm text-gray-600">
           <div className="rounded-xl bg-violet-50 p-4 text-violet-800">
             <div className="flex items-start gap-3">
@@ -606,7 +702,7 @@ function PacientesModule({ pacientes }) {
           </div>
         </div>
       </SectionCard>
-      <SectionCard title="Beneficiários reais" description="Cadastros operacionais e beneficiários agrupados por carteirinha importada." icon={Users}>
+      <SectionCard title="Beneficiários reais" description="Cadastros operacionais e beneficiários agrupados por carteirinha importada." icon={Users} tone="violet">
         {pacientes.length === 0 ? (
           <EmptyState title="Nenhum beneficiário encontrado" description="Abra um atendimento ou importe guias com número de carteirinha para alimentar o cadastro de pacientes." />
         ) : (
@@ -637,6 +733,7 @@ function ProcedimentosModule({ procedimentos }) {
       title="Procedimentos executados"
       description="Catálogo real consolidado a partir de atendimentos lançados e procedimentos importados de guias TISS."
       icon={PackagePlus}
+      tone="amber"
       action={<button className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"><Filter className="h-4 w-4" /> Dados do período</button>}
     >
       <div className="mb-4 flex flex-col gap-3 md:flex-row">
@@ -679,6 +776,7 @@ function FaturamentoModule({ data, onGenerateLote, generatingLote }) {
         title="Atendimentos prontos para faturar"
         description="Gere lote TISS a partir dos atendimentos cadastrados e executados no fluxo operacional."
         icon={FileSpreadsheet}
+        tone="sky"
         action={<button onClick={onGenerateLote} disabled={generatingLote || faturaveis.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60">{generatingLote ? <Loader className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />} Gerar lote</button>}
       >
         {faturaveis.length === 0 ? (
@@ -720,7 +818,7 @@ function FaturamentoModule({ data, onGenerateLote, generatingLote }) {
         )}
       </SectionCard>
 
-      <SectionCard title="Lotes gerados" description="Faturamentos criados pelo módulo antes do envio/retorno da operadora." icon={ListChecks}>
+      <SectionCard title="Lotes gerados" description="Faturamentos criados pelo módulo antes do envio/retorno da operadora." icon={ListChecks} tone="emerald">
         {data.lotes.length === 0 ? (
           <EmptyState title="Nenhum lote gerado" description="Depois de gerar o primeiro lote, acompanhe competência, valor, protocolo e quantidade de guias aqui." />
         ) : (
@@ -740,7 +838,7 @@ function FaturamentoModule({ data, onGenerateLote, generatingLote }) {
         )}
       </SectionCard>
 
-      <SectionCard title="Conciliações/XML importados" description="Histórico real existente no módulo de conciliações continua disponível." icon={FileText}>
+      <SectionCard title="Conciliações/XML importados" description="Histórico real existente no módulo de conciliações continua disponível." icon={FileText} tone="violet">
         {data.conciliacoes.length === 0 ? (
           <EmptyState title="Nenhuma conciliação importada" description="Além do fluxo operacional, você pode importar XML TISS em Conciliações para cruzamento de retorno e glosas." />
         ) : (
@@ -780,7 +878,7 @@ function TabelasModule({ convenios, procedimentos, guias, unidades }) {
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_0.8fr]">
-      <SectionCard title="Parametrizações reais" description="Unidades, convênios, registros ANS e códigos utilizados nos atendimentos/guias." icon={Database}>
+      <SectionCard title="Parametrizações reais" description="Unidades, convênios, registros ANS e códigos utilizados nos atendimentos/guias." icon={Database} tone="rose">
         {convenios.length === 0 && unidades.length === 0 && usedTableCodes.length === 0 ? (
           <EmptyState title="Sem parametrizações reais para exibir" description="Cadastre convênios/unidades e lance atendimentos para visualizar registros ANS, tabelas usadas e domínios efetivamente recebidos." />
         ) : (
@@ -813,7 +911,7 @@ function TabelasModule({ convenios, procedimentos, guias, unidades }) {
           </div>
         )}
       </SectionCard>
-      <SectionCard title="Referência de domínios TISS" description="Domínios esperados e onde o sistema captura esses dados reais." icon={ShieldCheck}>
+      <SectionCard title="Referência de domínios TISS" description="Domínios esperados e onde o sistema captura esses dados reais." icon={ShieldCheck} tone="sky">
         <div className="space-y-4 text-sm text-gray-600">
           <div className="rounded-xl bg-sky-50 p-4 text-sky-800">
             <div className="flex items-start gap-3">
@@ -1167,6 +1265,7 @@ export default function FaturamentoTiss() {
           </div>
         </div>
 
+        <ClinicalFlowBanner />
         <ModuleNavigation activeModule={activeModule} />
         <OperationalStepper data={data} />
 
