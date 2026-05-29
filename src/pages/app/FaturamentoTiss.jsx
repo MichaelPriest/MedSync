@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
   BadgeCheck,
   BookOpen,
   Building2,
-  CalendarDays,
   CheckCircle2,
   ChevronRight,
   ClipboardList,
@@ -27,21 +25,48 @@ import {
   Lock,
   PackagePlus,
   RefreshCw,
+  Save,
   Search,
   Send,
   ShieldCheck,
   Stethoscope,
   Table2,
+  UserPlus,
   UserRound,
   Users,
   WalletCards
 } from 'lucide-react'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
+import { notify } from '../../lib/notify'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
 const moduleRoutes = [
+  {
+    id: 'atendimento',
+    title: 'Atendimento',
+    subtitle: 'Cadastro, elegibilidade e execução assistencial',
+    path: '/tiss/atendimento',
+    icon: Stethoscope,
+    color: 'from-emerald-500 to-teal-500'
+  },
+  {
+    id: 'pacientes',
+    title: 'Cadastro de Pacientes',
+    subtitle: 'Beneficiários reais do fluxo TISS',
+    path: '/tiss/pacientes',
+    icon: Users,
+    color: 'from-violet-500 to-purple-500'
+  },
+  {
+    id: 'procedimentos',
+    title: 'Procedimentos',
+    subtitle: 'Itens executados e cobrados',
+    path: '/tiss/procedimentos',
+    icon: ClipboardList,
+    color: 'from-amber-500 to-orange-500'
+  },
   {
     id: 'faturamento',
     title: 'Faturamento TISS',
@@ -51,33 +76,9 @@ const moduleRoutes = [
     color: 'from-sky-500 to-indigo-500'
   },
   {
-    id: 'atendimento',
-    title: 'Atendimento',
-    subtitle: 'Elegibilidade, autorizações e execução assistencial',
-    path: '/tiss/atendimento',
-    icon: Stethoscope,
-    color: 'from-emerald-500 to-teal-500'
-  },
-  {
-    id: 'pacientes',
-    title: 'Cadastro de Pacientes',
-    subtitle: 'Beneficiários extraídos das guias TISS',
-    path: '/tiss/pacientes',
-    icon: Users,
-    color: 'from-violet-500 to-purple-500'
-  },
-  {
-    id: 'procedimentos',
-    title: 'Procedimentos',
-    subtitle: 'Itens TUSS executados e cobrados',
-    path: '/tiss/procedimentos',
-    icon: ClipboardList,
-    color: 'from-amber-500 to-orange-500'
-  },
-  {
     id: 'tabelas',
     title: 'Tabelas TISS/ANS',
-    subtitle: 'Parametrizações reais de convênios e guias',
+    subtitle: 'Convênios, domínios e parametrizações',
     path: '/tiss/tabelas',
     icon: Table2,
     color: 'from-rose-500 to-pink-500'
@@ -85,11 +86,11 @@ const moduleRoutes = [
 ]
 
 const workflow = [
-  'Cadastrar/importar dados de convênios, unidades e beneficiários',
-  'Importar XML TISS ou registrar guias na conciliação',
-  'Validar procedimentos, carteirinha, autorização e valores',
-  'Enviar lote à operadora e registrar protocolo/retorno',
-  'Conciliar pagamento, glosas e recursos com base nos dados importados'
+  'Cadastrar paciente/beneficiário, convênio, carteirinha e unidade de atendimento',
+  'Abrir atendimento de clínica, laboratório ou hospital com tipo de guia e autorização',
+  'Lançar procedimentos executados com tabela, código TUSS, quantidade e valor',
+  'Fechar atendimento para faturamento e gerar lote TISS por competência/convênio',
+  'Enviar XML/lote, registrar protocolo, conciliar pagamento, glosas e recursos'
 ]
 
 const tableReference = [
@@ -98,6 +99,33 @@ const tableReference = [
   { codigo: '52', nome: 'Tipo de consulta', origem: 'campo tipo_consulta' },
   { codigo: '57', nome: 'Regime de atendimento', origem: 'campo regime_atendimento' }
 ]
+
+const initialAtendimentoForm = {
+  paciente_id: '',
+  nome: '',
+  cpf: '',
+  data_nascimento: '',
+  numero_carteira: '',
+  validade_carteira: '',
+  telefone: '',
+  email: '',
+  unidade_id: '',
+  convenio_id: '',
+  tipo_unidade: 'clinica',
+  tipo_guia: 'consulta',
+  data_atendimento: new Date().toISOString().split('T')[0],
+  numero_guia_prestador: '',
+  numero_guia_operadora: '',
+  senha: '',
+  carater_atendimento: 'eletivo',
+  tipo_atendimento: 'consulta',
+  observacoes: '',
+  codigo_tabela: '22',
+  codigo_procedimento: '',
+  descricao: '',
+  quantidade: '1',
+  valor_unitario: '0'
+}
 
 const formatDate = (value) => {
   if (!value) return '-'
@@ -121,7 +149,15 @@ const getConvenioName = (record) => record?.convenios?.nome || record?.convenio_
 
 const getUnidadeName = (record) => record?.unidades?.nome || record?.unidade_nome || record?.unidade || 'Unidade não informada'
 
-const extractProcedimentos = (guias) => {
+const getAtendimentoValor = (atendimento, procedimentos) => {
+  const totalProcedimentos = procedimentos
+    .filter((procedimento) => procedimento.atendimento_id === atendimento.id)
+    .reduce((sum, procedimento) => sum + (Number(procedimento.valor_total) || 0), 0)
+
+  return totalProcedimentos || Number(atendimento.valor_total) || 0
+}
+
+const extractProcedimentosFromGuias = (guias) => {
   const grouped = new Map()
 
   guias.forEach((guia) => {
@@ -133,7 +169,7 @@ const extractProcedimentos = (guias) => {
       const quantidade = Number(getValue(procedimento.quantidade, procedimento.quantidadeExecutada, procedimento.qtd, 1)) || 1
       const valor = Number(getValue(procedimento.valorTotal, procedimento.valor_total, procedimento.valor, procedimento.valorUnitario, 0)) || 0
       const key = `${codigo}-${descricao}`
-      const current = grouped.get(key) || { codigo, descricao, tabela: codigoTabela, quantidade: 0, valor: 0, guias: new Set() }
+      const current = grouped.get(key) || { codigo, descricao, tabela: codigoTabela, quantidade: 0, valor: 0, guias: new Set(), origem: 'XML importado' }
 
       current.quantidade += quantidade
       current.valor += valor
@@ -147,7 +183,7 @@ const extractProcedimentos = (guias) => {
     .sort((a, b) => b.valor - a.valor)
 }
 
-const extractPacientes = (guias) => {
+const extractPacientesFromGuias = (guias) => {
   const grouped = new Map()
 
   guias.forEach((guia) => {
@@ -155,13 +191,17 @@ const extractPacientes = (guias) => {
     if (!carteira) return
 
     const current = grouped.get(carteira) || {
-      carteira,
+      id: carteira,
+      nome: 'Beneficiário importado do XML',
+      numero_carteira: carteira,
       guias: 0,
+      atendimentos: 0,
       valor: 0,
       ultimaGuia: null,
       ultimaData: null,
       autorizacoes: new Set(),
-      convenios: new Set()
+      convenios: new Set(),
+      origem: 'XML importado'
     }
 
     current.guias += 1
@@ -173,9 +213,70 @@ const extractPacientes = (guias) => {
     grouped.set(carteira, current)
   })
 
-  return Array.from(grouped.values())
-    .map((patient) => ({ ...patient, autorizacoes: patient.autorizacoes.size, convenios: patient.convenios.size }))
-    .sort((a, b) => b.guias - a.guias)
+  return Array.from(grouped.values()).map((patient) => ({
+    ...patient,
+    autorizacoes: patient.autorizacoes.size,
+    convenios: patient.convenios.size
+  }))
+}
+
+const mergePacientes = (pacientesCadastrados, pacientesXml, atendimentos, procedimentos) => {
+  const mapped = pacientesCadastrados.map((paciente) => {
+    const atendimentosPaciente = atendimentos.filter((atendimento) => atendimento.paciente_id === paciente.id)
+    const atendimentoIds = new Set(atendimentosPaciente.map((atendimento) => atendimento.id))
+    const valor = procedimentos
+      .filter((procedimento) => atendimentoIds.has(procedimento.atendimento_id))
+      .reduce((sum, procedimento) => sum + (Number(procedimento.valor_total) || 0), 0)
+
+    return {
+      ...paciente,
+      guias: atendimentosPaciente.length,
+      atendimentos: atendimentosPaciente.length,
+      valor,
+      ultimaGuia: atendimentosPaciente[0]?.numero_guia_prestador || atendimentosPaciente[0]?.numero_guia_operadora,
+      ultimaData: atendimentosPaciente[0]?.data_atendimento || paciente.updated_at,
+      autorizacoes: atendimentosPaciente.filter((atendimento) => atendimento.senha).length,
+      convenios: new Set(atendimentosPaciente.map((atendimento) => atendimento.convenio_id).filter(Boolean)).size,
+      origem: 'Cadastro operacional'
+    }
+  })
+
+  return [...mapped, ...pacientesXml].sort((a, b) => (b.valor || 0) - (a.valor || 0))
+}
+
+const mergeProcedimentos = (procedimentosCadastrados, procedimentosXml) => {
+  const grouped = new Map()
+
+  procedimentosCadastrados.forEach((procedimento) => {
+    const codigo = procedimento.codigo_procedimento || 'SEM_CODIGO'
+    const descricao = procedimento.descricao || 'Procedimento sem descrição'
+    const key = `${codigo}-${descricao}`
+    const current = grouped.get(key) || {
+      codigo,
+      descricao,
+      tabela: procedimento.codigo_tabela || '22',
+      quantidade: 0,
+      valor: 0,
+      guias: 0,
+      origem: 'Atendimento operacional'
+    }
+
+    current.quantidade += Number(procedimento.quantidade) || 0
+    current.valor += Number(procedimento.valor_total) || 0
+    current.guias += 1
+    grouped.set(key, current)
+  })
+
+  procedimentosXml.forEach((procedimento) => {
+    const key = `${procedimento.codigo}-${procedimento.descricao}`
+    const current = grouped.get(key) || { ...procedimento, quantidade: 0, valor: 0, guias: 0 }
+    current.quantidade += Number(procedimento.quantidade) || 0
+    current.valor += Number(procedimento.valor) || 0
+    current.guias += Number(procedimento.guias) || 0
+    grouped.set(key, current)
+  })
+
+  return Array.from(grouped.values()).sort((a, b) => b.valor - a.valor)
 }
 
 function StatCard({ title, value, detail, icon: Icon, tone }) {
@@ -239,6 +340,17 @@ function EmptyState({ title, description, action }) {
   )
 }
 
+function Field({ label, children }) {
+  return (
+    <label className="block">
+      <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</span>
+      <div className="mt-1">{children}</div>
+    </label>
+  )
+}
+
+const inputClass = 'w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100'
+
 function ModuleNavigation({ activeModule }) {
   const navigate = useNavigate()
 
@@ -268,123 +380,224 @@ function ModuleNavigation({ activeModule }) {
   )
 }
 
-function FaturamentoModule({ conciliacoes, guias }) {
-  const navigate = useNavigate()
+function OperationalStepper({ data }) {
+  const steps = [
+    { label: 'Pacientes', value: data.pacientesCadastrados.length, detail: 'cadastros próprios', icon: UserRound },
+    { label: 'Atendimentos', value: data.atendimentos.length, detail: 'clínica/lab/hospital', icon: Stethoscope },
+    { label: 'Procedimentos', value: data.atendimentoProcedimentos.length, detail: 'itens lançados', icon: ClipboardList },
+    { label: 'Lotes', value: data.lotes.length, detail: 'faturamentos gerados', icon: WalletCards }
+  ]
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
-      <SectionCard
-        title="Lotes e conciliações reais"
-        description="Dados carregados das conciliações e guias TISS do tenant atual."
-        icon={FileSpreadsheet}
-        action={<button onClick={() => navigate('/conciliacao/nova')} className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700"><FilePlus2 className="h-4 w-4" /> Nova conciliação</button>}
-      >
-        {conciliacoes.length === 0 ? (
-          <EmptyState
-            title="Nenhuma conciliação real encontrada"
-            description="Importe um XML TISS ou crie uma conciliação para que os lotes apareçam aqui com valores reais."
-            action={<button onClick={() => navigate('/conciliacao/nova')} className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white">Criar conciliação</button>}
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-100 text-sm">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
-                  <th className="pb-3">Conciliação/Lote</th>
-                  <th className="pb-3">Convênio</th>
-                  <th className="pb-3">Unidade</th>
-                  <th className="pb-3">Valor cobrado</th>
-                  <th className="pb-3">Protocolo</th>
-                  <th className="pb-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {conciliacoes.map((conciliacao) => {
-                  const guiasDaConciliacao = guias.filter((guia) => guia.conciliacao_id === conciliacao.id)
-                  return (
-                    <tr key={conciliacao.id} className="text-gray-700">
-                      <td className="py-4 font-semibold text-gray-900">
-                        <button onClick={() => navigate(`/conciliacao/detalhes/${conciliacao.id}`)} className="text-left hover:text-sky-700">
-                          {conciliacao.numero_lote || conciliacao.pre_nota || conciliacao.id}
-                        </button>
-                        <p className="text-xs font-normal text-gray-500">{guiasDaConciliacao.length} guia(s) • {formatDate(conciliacao.created_at)}</p>
-                      </td>
-                      <td className="py-4">{getConvenioName(conciliacao)}</td>
-                      <td className="py-4">{getUnidadeName(conciliacao)}</td>
-                      <td className="py-4 font-semibold">{currency.format(Number(conciliacao.valor_cobrado || 0))}</td>
-                      <td className="py-4">{conciliacao.protocolo || '-'}</td>
-                      <td className="py-4"><StatusBadge variant={conciliacao.status === 'conciliada' ? 'green' : conciliacao.status === 'cancelada' ? 'rose' : 'amber'}>{normalizeStatus(conciliacao.status)}</StatusBadge></td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </SectionCard>
-
-      <SectionCard title="Checklist operacional" description="Etapas baseadas no fluxo real de importação, envio e conciliação." icon={ListChecks}>
-        <div className="space-y-3">
-          {workflow.map((step, index) => (
-            <div key={step} className="flex items-start gap-3 rounded-xl border border-gray-100 p-3">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sm font-bold text-sky-700">{index + 1}</span>
-              <p className="text-sm font-medium text-gray-700">{step}</p>
+    <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+      <div className="grid gap-3 md:grid-cols-4">
+        {steps.map((step, index) => {
+          const Icon = step.icon
+          return (
+            <div key={step.label} className="flex items-center gap-3 rounded-xl bg-gray-50 p-3">
+              <div className="rounded-xl bg-white p-2 text-sky-600 shadow-sm"><Icon className="h-5 w-5" /></div>
+              <div>
+                <p className="text-xl font-bold text-gray-900">{step.value}</p>
+                <p className="text-xs font-semibold text-gray-700">{step.label}</p>
+                <p className="text-xs text-gray-500">{step.detail}</p>
+              </div>
+              {index < steps.length - 1 && <ArrowRight className="ml-auto hidden h-4 w-4 text-gray-300 md:block" />}
             </div>
-          ))}
-        </div>
-      </SectionCard>
+          )
+        })}
+      </div>
     </div>
   )
 }
 
-function AtendimentoModule({ guias }) {
-  const navigate = useNavigate()
-  const atendimentos = guias.slice(0, 12)
+function AtendimentoForm({ form, setForm, unidades, convenios, pacientes, onSubmit, saving }) {
+  const update = (field, value) => setForm((current) => ({ ...current, [field]: value }))
+  const selectedPatient = pacientes.find((paciente) => paciente.id === form.paciente_id)
+
+  useEffect(() => {
+    if (!selectedPatient) return
+    setForm((current) => ({
+      ...current,
+      nome: selectedPatient.nome || current.nome,
+      cpf: selectedPatient.cpf || current.cpf,
+      data_nascimento: selectedPatient.data_nascimento || current.data_nascimento,
+      numero_carteira: selectedPatient.numero_carteira || current.numero_carteira,
+      validade_carteira: selectedPatient.validade_carteira || current.validade_carteira,
+      telefone: selectedPatient.telefone || current.telefone,
+      email: selectedPatient.email || current.email,
+      convenio_id: selectedPatient.convenio_id || current.convenio_id,
+      unidade_id: selectedPatient.unidade_id || current.unidade_id
+    }))
+  }, [selectedPatient?.id])
 
   return (
     <SectionCard
-      title="Atendimentos das guias TISS"
-      description="Lista real extraída da tabela guias_tiss: senha, guia, carteirinha e status de conciliação."
-      icon={HeartPulse}
-      action={<button onClick={() => navigate('/conciliacao')} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"><CalendarDays className="h-4 w-4" /> Ver conciliações</button>}
+      title="Abrir atendimento completo"
+      description="Fluxo operacional para clínica, laboratório ou hospital: paciente, guia, autorização e primeiro procedimento faturável."
+      icon={UserPlus}
+      action={<button onClick={onSubmit} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">{saving ? <Loader className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Salvar atendimento</button>}
     >
-      {atendimentos.length === 0 ? (
-        <EmptyState title="Nenhuma guia TISS importada" description="Os atendimentos serão exibidos automaticamente após a importação de XML TISS em uma conciliação." />
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-3">
-          {atendimentos.map((item) => (
-            <div key={item.id} className="rounded-2xl border border-gray-100 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-mono text-sm font-bold text-gray-900">{getValue(item.numero_guia_prestador, item.numero_guia_operadora, item.numero_guia, 'Sem guia')}</span>
-                <StatusBadge variant={item.senha ? 'green' : 'amber'}>{item.senha ? `Senha ${item.senha}` : 'Sem senha'}</StatusBadge>
-              </div>
-              <h3 className="mt-4 font-bold text-gray-900">Carteira {item.numero_carteira || '-'}</h3>
-              <p className="mt-1 text-sm text-gray-500">Solicitação: {formatDate(getValue(item.data_solicitacao, item.data_autorizacao, item.created_at))}</p>
-              <p className="mt-1 text-sm text-gray-500">Valor: {currency.format(Number(getValue(item.valor_informado_guia, item.valor_total_guia, 0)) || 0)}</p>
-              <div className="mt-4 flex items-center gap-2 text-sm font-semibold text-sky-700">
-                <Activity className="h-4 w-4" /> {normalizeStatus(item.status_conciliacao || item.status)}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Field label="Paciente existente">
+          <select className={inputClass} value={form.paciente_id} onChange={(event) => update('paciente_id', event.target.value)}>
+            <option value="">Cadastrar novo paciente</option>
+            {pacientes.map((paciente) => <option key={paciente.id} value={paciente.id}>{paciente.nome} {paciente.numero_carteira ? `• ${paciente.numero_carteira}` : ''}</option>)}
+          </select>
+        </Field>
+        <Field label="Nome do paciente">
+          <input className={inputClass} value={form.nome} onChange={(event) => update('nome', event.target.value)} placeholder="Nome completo" />
+        </Field>
+        <Field label="CPF">
+          <input className={inputClass} value={form.cpf} onChange={(event) => update('cpf', event.target.value)} placeholder="Somente números" />
+        </Field>
+        <Field label="Data de nascimento">
+          <input type="date" className={inputClass} value={form.data_nascimento} onChange={(event) => update('data_nascimento', event.target.value)} />
+        </Field>
+        <Field label="Carteirinha">
+          <input className={inputClass} value={form.numero_carteira} onChange={(event) => update('numero_carteira', event.target.value)} placeholder="Número do beneficiário" />
+        </Field>
+        <Field label="Validade da carteira">
+          <input type="date" className={inputClass} value={form.validade_carteira} onChange={(event) => update('validade_carteira', event.target.value)} />
+        </Field>
+        <Field label="Unidade">
+          <select className={inputClass} value={form.unidade_id} onChange={(event) => update('unidade_id', event.target.value)}>
+            <option value="">Selecione</option>
+            {unidades.map((unidade) => <option key={unidade.id} value={unidade.id}>{unidade.nome}</option>)}
+          </select>
+        </Field>
+        <Field label="Convênio">
+          <select className={inputClass} value={form.convenio_id} onChange={(event) => update('convenio_id', event.target.value)}>
+            <option value="">Selecione</option>
+            {convenios.map((convenio) => <option key={convenio.id} value={convenio.id}>{convenio.nome}</option>)}
+          </select>
+        </Field>
+        <Field label="Tipo de operação">
+          <select className={inputClass} value={form.tipo_unidade} onChange={(event) => update('tipo_unidade', event.target.value)}>
+            <option value="clinica">Clínica/consultório</option>
+            <option value="laboratorio">Laboratório/SADT</option>
+            <option value="hospital">Hospital/internação</option>
+          </select>
+        </Field>
+        <Field label="Tipo de guia">
+          <select className={inputClass} value={form.tipo_guia} onChange={(event) => update('tipo_guia', event.target.value)}>
+            <option value="consulta">Consulta</option>
+            <option value="sadt">SP/SADT</option>
+            <option value="internacao">Resumo de internação</option>
+            <option value="honorario">Honorário individual</option>
+          </select>
+        </Field>
+        <Field label="Data do atendimento">
+          <input type="date" className={inputClass} value={form.data_atendimento} onChange={(event) => update('data_atendimento', event.target.value)} />
+        </Field>
+        <Field label="Caráter">
+          <select className={inputClass} value={form.carater_atendimento} onChange={(event) => update('carater_atendimento', event.target.value)}>
+            <option value="eletivo">Eletivo</option>
+            <option value="urgencia">Urgência/emergência</option>
+          </select>
+        </Field>
+        <Field label="Guia prestador">
+          <input className={inputClass} value={form.numero_guia_prestador} onChange={(event) => update('numero_guia_prestador', event.target.value)} placeholder="Número da guia" />
+        </Field>
+        <Field label="Guia operadora">
+          <input className={inputClass} value={form.numero_guia_operadora} onChange={(event) => update('numero_guia_operadora', event.target.value)} placeholder="Retorno da operadora" />
+        </Field>
+        <Field label="Senha/autorização">
+          <input className={inputClass} value={form.senha} onChange={(event) => update('senha', event.target.value)} placeholder="Senha quando exigida" />
+        </Field>
+        <Field label="Tabela">
+          <input className={inputClass} value={form.codigo_tabela} onChange={(event) => update('codigo_tabela', event.target.value)} placeholder="22" />
+        </Field>
+        <Field label="Código procedimento">
+          <input className={inputClass} value={form.codigo_procedimento} onChange={(event) => update('codigo_procedimento', event.target.value)} placeholder="Código TUSS" />
+        </Field>
+        <Field label="Descrição procedimento">
+          <input className={inputClass} value={form.descricao} onChange={(event) => update('descricao', event.target.value)} placeholder="Descrição do item executado" />
+        </Field>
+        <Field label="Quantidade">
+          <input type="number" min="0" step="0.01" className={inputClass} value={form.quantidade} onChange={(event) => update('quantidade', event.target.value)} />
+        </Field>
+        <Field label="Valor unitário">
+          <input type="number" min="0" step="0.01" className={inputClass} value={form.valor_unitario} onChange={(event) => update('valor_unitario', event.target.value)} />
+        </Field>
+        <Field label="Observações">
+          <input className={inputClass} value={form.observacoes} onChange={(event) => update('observacoes', event.target.value)} placeholder="Informações clínicas/administrativas" />
+        </Field>
+      </div>
     </SectionCard>
+  )
+}
+
+function AtendimentoModule({ data, unidades, convenios, form, setForm, onSubmit, saving }) {
+  const atendimentos = data.atendimentos.slice(0, 12)
+  const legacyGuias = data.guias.slice(0, 6)
+
+  return (
+    <div className="space-y-6">
+      <AtendimentoForm form={form} setForm={setForm} unidades={unidades} convenios={convenios} pacientes={data.pacientesCadastrados} onSubmit={onSubmit} saving={saving} />
+
+      <SectionCard title="Fila operacional de atendimentos" description="Atendimentos abertos no fluxo clínico/laboratorial/hospitalar até o fechamento para faturamento." icon={HeartPulse}>
+        {atendimentos.length === 0 ? (
+          <EmptyState title="Nenhum atendimento aberto pelo módulo" description="Cadastre o primeiro atendimento acima para iniciar a jornada do paciente até o faturamento TISS." />
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-3">
+            {atendimentos.map((item) => {
+              const paciente = item.tiss_pacientes
+              return (
+                <div key={item.id} className="rounded-2xl border border-gray-100 p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-mono text-sm font-bold text-gray-900">{item.numero_guia_prestador || item.numero_guia_operadora || 'Sem guia'}</span>
+                    <StatusBadge variant={item.status === 'faturado' ? 'green' : item.status === 'executado' ? 'blue' : 'amber'}>{normalizeStatus(item.status)}</StatusBadge>
+                  </div>
+                  <h3 className="mt-4 font-bold text-gray-900">{paciente?.nome || 'Paciente não vinculado'}</h3>
+                  <p className="mt-1 text-sm text-gray-500">{normalizeStatus(item.tipo_unidade)} • {normalizeStatus(item.tipo_guia)} • {formatDate(item.data_atendimento)}</p>
+                  <p className="mt-1 text-sm text-gray-500">Carteira {paciente?.numero_carteira || '-'} • Senha {item.senha || '-'}</p>
+                  <div className="mt-4 flex items-center justify-between text-sm font-semibold text-gray-900">
+                    <span>{getConvenioName(item)}</span>
+                    <span>{currency.format(getAtendimentoValor(item, data.atendimentoProcedimentos))}</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard title="Guias importadas por XML" description="Atendimentos que já chegaram por XML TISS continuam visíveis para conciliação e histórico." icon={FileCode2}>
+        {legacyGuias.length === 0 ? (
+          <EmptyState title="Nenhuma guia XML importada" description="Importe XML em uma conciliação para cruzar os atendimentos lançados manualmente com os arquivos TISS recebidos/enviados." />
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-3">
+            {legacyGuias.map((item) => (
+              <div key={item.id} className="rounded-2xl border border-gray-100 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-mono text-sm font-bold text-gray-900">{getValue(item.numero_guia_prestador, item.numero_guia_operadora, item.numero_guia, 'Sem guia')}</span>
+                  <StatusBadge variant={item.senha ? 'green' : 'amber'}>{item.senha ? `Senha ${item.senha}` : 'Sem senha'}</StatusBadge>
+                </div>
+                <h3 className="mt-4 font-bold text-gray-900">Carteira {item.numero_carteira || '-'}</h3>
+                <p className="mt-1 text-sm text-gray-500">Solicitação: {formatDate(getValue(item.data_solicitacao, item.data_autorizacao, item.created_at))}</p>
+                <p className="mt-1 text-sm text-gray-500">Valor: {currency.format(Number(getValue(item.valor_informado_guia, item.valor_total_guia, 0)) || 0)}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </SectionCard>
+    </div>
   )
 }
 
 function PacientesModule({ pacientes }) {
   return (
     <div className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
-      <SectionCard title="Origem do cadastro" description="Este módulo não usa exemplos: consolida beneficiários reais encontrados nas guias TISS importadas." icon={UserRound}>
+      <SectionCard title="Cadastro desde a recepção" description="Pacientes podem nascer no atendimento operacional ou vir importados por guia XML TISS." icon={UserRound}>
         <div className="space-y-4 text-sm text-gray-600">
           <div className="rounded-xl bg-violet-50 p-4 text-violet-800">
             <div className="flex items-start gap-3">
               <Info className="mt-0.5 h-5 w-5 shrink-0" />
-              <p>Como o padrão TISS recebido no sistema armazena a identificação do beneficiário pela carteirinha, os cartões abaixo são agrupados por número de carteira.</p>
+              <p>Para clínica, laboratório e hospital, o cadastro guarda dados administrativos necessários para autorização, execução e cobrança.</p>
             </div>
           </div>
           <div className="grid gap-3">
-            {['Número da carteirinha', 'Guias vinculadas', 'Senhas/autorização', 'Valor faturado por beneficiário'].map((item) => (
+            {['Dados pessoais e contato', 'Convênio e número da carteirinha', 'Vínculo com unidade de atendimento', 'Histórico de guias, senhas e faturamento'].map((item) => (
               <div key={item} className="flex items-center gap-3 rounded-xl border border-gray-100 p-3">
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                 <span className="font-medium text-gray-700">{item}</span>
@@ -393,20 +606,20 @@ function PacientesModule({ pacientes }) {
           </div>
         </div>
       </SectionCard>
-      <SectionCard title="Beneficiários reais" description="Agrupamento por carteirinha a partir das guias_tiss." icon={Users}>
+      <SectionCard title="Beneficiários reais" description="Cadastros operacionais e beneficiários agrupados por carteirinha importada." icon={Users}>
         {pacientes.length === 0 ? (
-          <EmptyState title="Nenhum beneficiário encontrado" description="Importe guias com número de carteirinha para alimentar o cadastro de pacientes com dados reais." />
+          <EmptyState title="Nenhum beneficiário encontrado" description="Abra um atendimento ou importe guias com número de carteirinha para alimentar o cadastro de pacientes." />
         ) : (
           <div className="space-y-3">
             {pacientes.slice(0, 20).map((patient) => (
-              <div key={patient.carteira} className="flex flex-col gap-3 rounded-2xl border border-gray-100 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div key={patient.id || patient.numero_carteira} className="flex flex-col gap-3 rounded-2xl border border-gray-100 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h3 className="font-bold text-gray-900">Carteira {patient.carteira}</h3>
-                  <p className="text-sm text-gray-500">{patient.guias} guia(s) • {patient.autorizacoes} senha(s) • Última guia {patient.ultimaGuia || '-'}</p>
-                  <p className="mt-1 text-xs text-gray-400">Último atendimento: {formatDate(patient.ultimaData)}</p>
+                  <h3 className="font-bold text-gray-900">{patient.nome || `Carteira ${patient.numero_carteira}`}</h3>
+                  <p className="text-sm text-gray-500">Carteira {patient.numero_carteira || '-'} • {patient.guias || 0} atendimento(s)/guia(s) • {patient.autorizacoes || 0} senha(s)</p>
+                  <p className="mt-1 text-xs text-gray-400">Origem: {patient.origem} • Último evento: {formatDate(patient.ultimaData)}</p>
                 </div>
                 <div className="text-left sm:text-right">
-                  <p className="font-bold text-gray-900">{currency.format(patient.valor)}</p>
+                  <p className="font-bold text-gray-900">{currency.format(patient.valor || 0)}</p>
                   <StatusBadge variant="purple">{patient.convenios || 0} convênio(s)</StatusBadge>
                 </div>
               </div>
@@ -422,7 +635,7 @@ function ProcedimentosModule({ procedimentos }) {
   return (
     <SectionCard
       title="Procedimentos executados"
-      description="Catálogo real consolidado a partir do JSON de procedimentos das guias TISS importadas."
+      description="Catálogo real consolidado a partir de atendimentos lançados e procedimentos importados de guias TISS."
       icon={PackagePlus}
       action={<button className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"><Filter className="h-4 w-4" /> Dados do período</button>}
     >
@@ -433,20 +646,21 @@ function ProcedimentosModule({ procedimentos }) {
         </div>
       </div>
       {procedimentos.length === 0 ? (
-        <EmptyState title="Nenhum procedimento real encontrado" description="Quando houver guias TISS com o campo procedimentos preenchido, os códigos TUSS e valores serão consolidados aqui." />
+        <EmptyState title="Nenhum procedimento real encontrado" description="Lance procedimentos no atendimento ou importe guias TISS com procedimentos para consolidar códigos, quantidades e valores." />
       ) : (
         <div className="grid gap-4 md:grid-cols-3">
           {procedimentos.slice(0, 12).map((procedure) => (
-            <div key={`${procedure.codigo}-${procedure.descricao}`} className="rounded-2xl border border-gray-100 p-4">
+            <div key={`${procedure.codigo}-${procedure.descricao}-${procedure.origem}`} className="rounded-2xl border border-gray-100 p-4">
               <div className="flex items-center justify-between">
                 <span className="rounded-lg bg-gray-100 px-2 py-1 font-mono text-xs font-bold text-gray-700">{procedure.codigo}</span>
                 <StatusBadge variant="gray">Tabela {procedure.tabela}</StatusBadge>
               </div>
               <h3 className="mt-4 min-h-12 font-bold text-gray-900">{procedure.descricao}</h3>
               <div className="mt-4 flex items-center justify-between text-sm">
-                <span className="text-gray-500">{procedure.quantidade} exec. • {procedure.guias} guia(s)</span>
+                <span className="text-gray-500">{procedure.quantidade} exec. • {procedure.guias} origem(ns)</span>
                 <span className="font-bold text-gray-900">{currency.format(procedure.valor)}</span>
               </div>
+              <p className="mt-2 text-xs text-gray-400">{procedure.origem}</p>
             </div>
           ))}
         </div>
@@ -455,17 +669,129 @@ function ProcedimentosModule({ procedimentos }) {
   )
 }
 
-function TabelasModule({ convenios, procedimentos, guias }) {
+function FaturamentoModule({ data, onGenerateLote, generatingLote }) {
+  const navigate = useNavigate()
+  const faturaveis = data.atendimentos.filter((atendimento) => ['executado', 'aberto'].includes(atendimento.status) && !atendimento.lote_id)
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
+      <SectionCard
+        title="Atendimentos prontos para faturar"
+        description="Gere lote TISS a partir dos atendimentos cadastrados e executados no fluxo operacional."
+        icon={FileSpreadsheet}
+        action={<button onClick={onGenerateLote} disabled={generatingLote || faturaveis.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60">{generatingLote ? <Loader className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />} Gerar lote</button>}
+      >
+        {faturaveis.length === 0 ? (
+          <EmptyState
+            title="Nenhum atendimento pronto para faturar"
+            description="Abra atendimentos com paciente, convênio e procedimento. Depois gere o lote TISS por competência."
+            action={<button onClick={() => navigate('/tiss/atendimento')} className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white">Abrir atendimento</button>}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-100 text-sm">
+              <thead>
+                <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
+                  <th className="pb-3">Guia/Atendimento</th>
+                  <th className="pb-3">Paciente</th>
+                  <th className="pb-3">Convênio</th>
+                  <th className="pb-3">Operação</th>
+                  <th className="pb-3">Valor</th>
+                  <th className="pb-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {faturaveis.map((atendimento) => (
+                  <tr key={atendimento.id} className="text-gray-700">
+                    <td className="py-4 font-semibold text-gray-900">
+                      {atendimento.numero_guia_prestador || atendimento.numero_guia_operadora || atendimento.id.slice(0, 8)}
+                      <p className="text-xs font-normal text-gray-500">{formatDate(atendimento.data_atendimento)} • Senha {atendimento.senha || '-'}</p>
+                    </td>
+                    <td className="py-4">{atendimento.tiss_pacientes?.nome || '-'}</td>
+                    <td className="py-4">{getConvenioName(atendimento)}</td>
+                    <td className="py-4">{normalizeStatus(atendimento.tipo_unidade)} / {normalizeStatus(atendimento.tipo_guia)}</td>
+                    <td className="py-4 font-semibold">{currency.format(getAtendimentoValor(atendimento, data.atendimentoProcedimentos))}</td>
+                    <td className="py-4"><StatusBadge variant="amber">{normalizeStatus(atendimento.status)}</StatusBadge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard title="Lotes gerados" description="Faturamentos criados pelo módulo antes do envio/retorno da operadora." icon={ListChecks}>
+        {data.lotes.length === 0 ? (
+          <EmptyState title="Nenhum lote gerado" description="Depois de gerar o primeiro lote, acompanhe competência, valor, protocolo e quantidade de guias aqui." />
+        ) : (
+          <div className="space-y-3">
+            {data.lotes.slice(0, 10).map((lote) => (
+              <div key={lote.id} className="rounded-xl border border-gray-100 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-bold text-gray-900">{lote.numero_lote}</p>
+                  <StatusBadge variant={lote.status === 'pago' ? 'green' : 'blue'}>{normalizeStatus(lote.status)}</StatusBadge>
+                </div>
+                <p className="mt-1 text-sm text-gray-500">Competência {lote.competencia} • {lote.quantidade_guias} guia(s)</p>
+                <p className="mt-2 font-bold text-gray-900">{currency.format(Number(lote.valor_total || 0))}</p>
+                <p className="mt-1 text-xs text-gray-400">Protocolo: {lote.protocolo || 'aguardando envio'}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard title="Conciliações/XML importados" description="Histórico real existente no módulo de conciliações continua disponível." icon={FileText}>
+        {data.conciliacoes.length === 0 ? (
+          <EmptyState title="Nenhuma conciliação importada" description="Além do fluxo operacional, você pode importar XML TISS em Conciliações para cruzamento de retorno e glosas." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-100 text-sm">
+              <thead>
+                <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
+                  <th className="pb-3">Conciliação</th>
+                  <th className="pb-3">Convênio</th>
+                  <th className="pb-3">Valor cobrado</th>
+                  <th className="pb-3">Protocolo</th>
+                  <th className="pb-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {data.conciliacoes.slice(0, 8).map((conciliacao) => (
+                  <tr key={conciliacao.id} className="text-gray-700">
+                    <td className="py-4 font-semibold text-gray-900">{conciliacao.numero_lote || conciliacao.pre_nota || conciliacao.id}</td>
+                    <td className="py-4">{getConvenioName(conciliacao)}</td>
+                    <td className="py-4 font-semibold">{currency.format(Number(conciliacao.valor_cobrado || 0))}</td>
+                    <td className="py-4">{conciliacao.protocolo || '-'}</td>
+                    <td className="py-4"><StatusBadge variant={conciliacao.status === 'conciliada' ? 'green' : conciliacao.status === 'cancelada' ? 'rose' : 'amber'}>{normalizeStatus(conciliacao.status)}</StatusBadge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SectionCard>
+    </div>
+  )
+}
+
+function TabelasModule({ convenios, procedimentos, guias, unidades }) {
   const usedTableCodes = Array.from(new Set(procedimentos.map((item) => item.tabela).filter(Boolean)))
   const usedTypes = Array.from(new Set(guias.map((guia) => guia.tipo_atendimento).filter(Boolean)))
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_0.8fr]">
-      <SectionCard title="Parametrizações reais" description="Convênios, registros ANS e códigos utilizados nas guias carregadas." icon={Database}>
-        {convenios.length === 0 && usedTableCodes.length === 0 ? (
-          <EmptyState title="Sem parametrizações reais para exibir" description="Cadastre convênios e importe guias TISS para visualizar registros ANS, tabelas usadas e domínios efetivamente recebidos." />
+      <SectionCard title="Parametrizações reais" description="Unidades, convênios, registros ANS e códigos utilizados nos atendimentos/guias." icon={Database}>
+        {convenios.length === 0 && unidades.length === 0 && usedTableCodes.length === 0 ? (
+          <EmptyState title="Sem parametrizações reais para exibir" description="Cadastre convênios/unidades e lance atendimentos para visualizar registros ANS, tabelas usadas e domínios efetivamente recebidos." />
         ) : (
           <div className="space-y-3">
+            {unidades.map((unidade) => (
+              <div key={unidade.id} className="rounded-2xl border border-gray-100 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Unidade de atendimento</p>
+                <h3 className="font-bold text-gray-900">{unidade.nome}</h3>
+                <p className="mt-1 text-sm text-gray-500">{unidade.tipo || 'tipo não informado'} • {unidade.cidade || '-'} / {unidade.uf || '-'}</p>
+              </div>
+            ))}
             {convenios.map((convenio) => (
               <div key={convenio.id} className="rounded-2xl border border-gray-100 p-4">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -492,7 +818,7 @@ function TabelasModule({ convenios, procedimentos, guias }) {
           <div className="rounded-xl bg-sky-50 p-4 text-sky-800">
             <div className="flex items-start gap-3">
               <Info className="mt-0.5 h-5 w-5 shrink-0" />
-              <p>Os domínios abaixo não são registros fictícios de produção; são referências de parametrização para validar os dados reais importados via XML TISS.</p>
+              <p>Os domínios abaixo são referências de parametrização para validar os dados reais lançados no atendimento ou importados via XML TISS.</p>
             </div>
           </div>
           <div className="grid gap-3">
@@ -512,96 +838,293 @@ function TabelasModule({ convenios, procedimentos, guias }) {
   )
 }
 
-function ModuleContent({ activeModule, data }) {
-  if (activeModule === 'atendimento') return <AtendimentoModule guias={data.guias} />
+function ModuleContent({ activeModule, data, unidades, convenios, form, setForm, onSubmit, saving, onGenerateLote, generatingLote }) {
+  if (activeModule === 'atendimento') return <AtendimentoModule data={data} unidades={unidades} convenios={convenios} form={form} setForm={setForm} onSubmit={onSubmit} saving={saving} />
   if (activeModule === 'pacientes') return <PacientesModule pacientes={data.pacientes} />
   if (activeModule === 'procedimentos') return <ProcedimentosModule procedimentos={data.procedimentos} />
-  if (activeModule === 'tabelas') return <TabelasModule convenios={data.convenios} procedimentos={data.procedimentos} guias={data.guias} />
-  return <FaturamentoModule conciliacoes={data.conciliacoes} guias={data.guias} />
+  if (activeModule === 'tabelas') return <TabelasModule convenios={convenios} procedimentos={data.procedimentos} guias={data.guias} unidades={unidades} />
+  return <FaturamentoModule data={data} onGenerateLote={onGenerateLote} generatingLote={generatingLote} />
 }
 
 export default function FaturamentoTiss() {
   const { modulo } = useParams()
   const navigate = useNavigate()
-  const { tenantAtual } = useTenant()
-  const activeModule = moduleRoutes.some((item) => item.id === modulo) ? modulo : 'faturamento'
+  const { tenantAtual, unidades } = useTenant()
+  const activeModule = moduleRoutes.some((item) => item.id === modulo) ? modulo : 'atendimento'
   const activeInfo = moduleRoutes.find((item) => item.id === activeModule)
   const ActiveIcon = activeInfo.icon
   const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [generatingLote, setGeneratingLote] = useState(false)
   const [error, setError] = useState(null)
-  const [data, setData] = useState({ conciliacoes: [], guias: [], glosas: [], convenios: [], pacientes: [], procedimentos: [] })
+  const [form, setForm] = useState(initialAtendimentoForm)
+  const [data, setData] = useState({
+    conciliacoes: [],
+    guias: [],
+    glosas: [],
+    convenios: [],
+    pacientes: [],
+    pacientesCadastrados: [],
+    atendimentos: [],
+    atendimentoProcedimentos: [],
+    procedimentos: [],
+    lotes: []
+  })
 
-  useEffect(() => {
+  const loadData = async () => {
     if (!tenantAtual?.id) return
 
-    let isMounted = true
+    setLoading(true)
+    setError(null)
 
-    const loadData = async () => {
-      setLoading(true)
-      setError(null)
+    try {
+      const [conciliacoesResult, guiasResult, glosasResult, conveniosResult, pacientesResult, atendimentosResult, procedimentosResult, lotesResult] = await Promise.all([
+        supabase
+          .from('conciliacoes')
+          .select('*, unidades(nome), convenios(nome)')
+          .eq('tenant_id', tenantAtual.id)
+          .order('created_at', { ascending: false })
+          .limit(100),
+        supabase
+          .from('guias_tiss')
+          .select('*')
+          .eq('tenant_id', tenantAtual.id)
+          .order('created_at', { ascending: false })
+          .limit(500),
+        supabase
+          .from('glosas')
+          .select('*')
+          .eq('tenant_id', tenantAtual.id)
+          .limit(500),
+        supabase
+          .from('convenios')
+          .select('id, nome, codigo_ans, registro_ans, tipo, status')
+          .eq('tenant_id', tenantAtual.id)
+          .order('nome'),
+        supabase
+          .from('tiss_pacientes')
+          .select('*')
+          .eq('tenant_id', tenantAtual.id)
+          .order('created_at', { ascending: false })
+          .limit(500),
+        supabase
+          .from('tiss_atendimentos')
+          .select('*, tiss_pacientes(nome, numero_carteira), unidades(nome), convenios(nome)')
+          .eq('tenant_id', tenantAtual.id)
+          .order('created_at', { ascending: false })
+          .limit(500),
+        supabase
+          .from('tiss_atendimento_procedimentos')
+          .select('*')
+          .eq('tenant_id', tenantAtual.id)
+          .order('created_at', { ascending: false })
+          .limit(1000),
+        supabase
+          .from('tiss_lotes_faturamento')
+          .select('*, unidades(nome), convenios(nome)')
+          .eq('tenant_id', tenantAtual.id)
+          .order('created_at', { ascending: false })
+          .limit(100)
+      ])
 
-      try {
-        const [conciliacoesResult, guiasResult, glosasResult, conveniosResult] = await Promise.all([
-          supabase
-            .from('conciliacoes')
-            .select('*, unidades(nome), convenios(nome)')
-            .eq('tenant_id', tenantAtual.id)
-            .order('created_at', { ascending: false })
-            .limit(100),
-          supabase
-            .from('guias_tiss')
-            .select('*')
-            .eq('tenant_id', tenantAtual.id)
-            .order('created_at', { ascending: false })
-            .limit(500),
-          supabase
-            .from('glosas')
-            .select('*')
-            .eq('tenant_id', tenantAtual.id)
-            .limit(500),
-          supabase
-            .from('convenios')
-            .select('id, nome, codigo_ans, registro_ans, tipo, status')
-            .eq('tenant_id', tenantAtual.id)
-            .order('nome')
-        ])
+      const firstError = conciliacoesResult.error || guiasResult.error || glosasResult.error || conveniosResult.error || pacientesResult.error || atendimentosResult.error || procedimentosResult.error || lotesResult.error
+      if (firstError) throw firstError
 
-        const firstError = conciliacoesResult.error || guiasResult.error || glosasResult.error || conveniosResult.error
-        if (firstError) throw firstError
+      const guias = guiasResult.data || []
+      const pacientesCadastrados = pacientesResult.data || []
+      const atendimentos = atendimentosResult.data || []
+      const atendimentoProcedimentos = procedimentosResult.data || []
+      const pacientesXml = extractPacientesFromGuias(guias)
+      const procedimentosXml = extractProcedimentosFromGuias(guias)
 
-        const guias = guiasResult.data || []
-
-        if (isMounted) {
-          setData({
-            conciliacoes: conciliacoesResult.data || [],
-            guias,
-            glosas: glosasResult.data || [],
-            convenios: conveniosResult.data || [],
-            pacientes: extractPacientes(guias),
-            procedimentos: extractProcedimentos(guias)
-          })
-        }
-      } catch (loadError) {
-        console.error('Erro ao carregar dados reais TISS:', loadError)
-        if (isMounted) setError(loadError.message || 'Erro ao carregar dados reais do faturamento TISS.')
-      } finally {
-        if (isMounted) setLoading(false)
-      }
+      setData({
+        conciliacoes: conciliacoesResult.data || [],
+        guias,
+        glosas: glosasResult.data || [],
+        convenios: conveniosResult.data || [],
+        pacientesCadastrados,
+        atendimentos,
+        atendimentoProcedimentos,
+        lotes: lotesResult.data || [],
+        pacientes: mergePacientes(pacientesCadastrados, pacientesXml, atendimentos, atendimentoProcedimentos),
+        procedimentos: mergeProcedimentos(atendimentoProcedimentos, procedimentosXml)
+      })
+    } catch (loadError) {
+      console.error('Erro ao carregar dados reais TISS:', loadError)
+      setError(loadError.message || 'Erro ao carregar dados reais do faturamento TISS.')
+    } finally {
+      setLoading(false)
     }
+  }
 
+  useEffect(() => {
     loadData()
-
-    return () => {
-      isMounted = false
-    }
   }, [tenantAtual?.id])
 
+  const handleCreateAtendimento = async () => {
+    if (!tenantAtual?.id) return
+    if (!form.nome.trim() && !form.paciente_id) {
+      notify.error('Informe ou selecione o paciente.')
+      return
+    }
+    if (!form.convenio_id) {
+      notify.error('Selecione o convênio do atendimento.')
+      return
+    }
+    if (!form.codigo_procedimento.trim() || !form.descricao.trim()) {
+      notify.error('Informe o procedimento executado.')
+      return
+    }
+
+    setSaving(true)
+
+    try {
+      let pacienteId = form.paciente_id
+
+      if (!pacienteId) {
+        const { data: paciente, error: pacienteError } = await supabase
+          .from('tiss_pacientes')
+          .insert({
+            tenant_id: tenantAtual.id,
+            unidade_id: form.unidade_id || null,
+            convenio_id: form.convenio_id || null,
+            nome: form.nome.trim(),
+            cpf: form.cpf || null,
+            data_nascimento: form.data_nascimento || null,
+            numero_carteira: form.numero_carteira || null,
+            validade_carteira: form.validade_carteira || null,
+            telefone: form.telefone || null,
+            email: form.email || null,
+            status: 'ativo'
+          })
+          .select()
+          .single()
+
+        if (pacienteError) throw pacienteError
+        pacienteId = paciente.id
+      }
+
+      const quantidade = Number(form.quantidade) || 1
+      const valorUnitario = Number(form.valor_unitario) || 0
+      const valorTotal = quantidade * valorUnitario
+
+      const { data: atendimento, error: atendimentoError } = await supabase
+        .from('tiss_atendimentos')
+        .insert({
+          tenant_id: tenantAtual.id,
+          paciente_id: pacienteId,
+          unidade_id: form.unidade_id || null,
+          convenio_id: form.convenio_id || null,
+          tipo_unidade: form.tipo_unidade,
+          tipo_guia: form.tipo_guia,
+          numero_guia_prestador: form.numero_guia_prestador || null,
+          numero_guia_operadora: form.numero_guia_operadora || null,
+          senha: form.senha || null,
+          data_atendimento: form.data_atendimento || new Date().toISOString().split('T')[0],
+          carater_atendimento: form.carater_atendimento,
+          tipo_atendimento: form.tipo_atendimento,
+          status: 'executado',
+          observacoes: form.observacoes || null,
+          valor_total: valorTotal
+        })
+        .select()
+        .single()
+
+      if (atendimentoError) throw atendimentoError
+
+      const { error: procedimentoError } = await supabase
+        .from('tiss_atendimento_procedimentos')
+        .insert({
+          tenant_id: tenantAtual.id,
+          atendimento_id: atendimento.id,
+          codigo_tabela: form.codigo_tabela || '22',
+          codigo_procedimento: form.codigo_procedimento.trim(),
+          descricao: form.descricao.trim(),
+          quantidade,
+          valor_unitario: valorUnitario,
+          valor_total: valorTotal,
+          status: 'executado'
+        })
+
+      if (procedimentoError) throw procedimentoError
+
+      notify.success('Atendimento criado e pronto para faturamento.')
+      setForm(initialAtendimentoForm)
+      await loadData()
+      navigate('/tiss/faturamento')
+    } catch (createError) {
+      console.error('Erro ao criar atendimento TISS:', createError)
+      notify.error(createError.message || 'Erro ao criar atendimento.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleGenerateLote = async () => {
+    if (!tenantAtual?.id) return
+
+    const faturaveis = data.atendimentos.filter((atendimento) => ['executado', 'aberto'].includes(atendimento.status) && !atendimento.lote_id)
+    if (faturaveis.length === 0) {
+      notify.error('Não há atendimentos prontos para faturar.')
+      return
+    }
+
+    setGeneratingLote(true)
+
+    try {
+      const competencia = new Date().toISOString().slice(0, 7)
+      const first = faturaveis[0]
+      const total = faturaveis.reduce((sum, atendimento) => sum + getAtendimentoValor(atendimento, data.atendimentoProcedimentos), 0)
+      const numeroLote = `TISS-${competencia.replace('-', '')}-${String(data.lotes.length + 1).padStart(4, '0')}`
+
+      const { data: lote, error: loteError } = await supabase
+        .from('tiss_lotes_faturamento')
+        .insert({
+          tenant_id: tenantAtual.id,
+          unidade_id: first.unidade_id || null,
+          convenio_id: first.convenio_id || null,
+          numero_lote: numeroLote,
+          competencia,
+          status: 'gerado',
+          quantidade_guias: faturaveis.length,
+          valor_total: total,
+          metadata: { atendimento_ids: faturaveis.map((atendimento) => atendimento.id) }
+        })
+        .select()
+        .single()
+
+      if (loteError) throw loteError
+
+      const { error: updateError } = await supabase
+        .from('tiss_atendimentos')
+        .update({ lote_id: lote.id, status: 'faturado', updated_at: new Date().toISOString() })
+        .in('id', faturaveis.map((atendimento) => atendimento.id))
+
+      if (updateError) throw updateError
+
+      notify.success(`Lote ${numeroLote} gerado com ${faturaveis.length} guia(s).`)
+      await loadData()
+    } catch (loteError) {
+      console.error('Erro ao gerar lote TISS:', loteError)
+      notify.error(loteError.message || 'Erro ao gerar lote TISS.')
+    } finally {
+      setGeneratingLote(false)
+    }
+  }
+
   const totals = useMemo(() => {
-    const totalFaturado = data.conciliacoes.reduce((sum, item) => sum + (Number(item.valor_cobrado) || 0), 0)
+    const totalFaturadoConciliacoes = data.conciliacoes.reduce((sum, item) => sum + (Number(item.valor_cobrado) || 0), 0)
+    const totalLotes = data.lotes.reduce((sum, item) => sum + (Number(item.valor_total) || 0), 0)
     const totalRecebido = data.conciliacoes.reduce((sum, item) => sum + (Number(item.valor_pago) || 0), 0)
     const totalGlosas = data.glosas.reduce((sum, item) => sum + (Number(item.valor) || Number(item.valor_glosa) || 0), 0)
-    const guiasSemSenha = data.guias.filter((guia) => !guia.senha).length
-    return { totalFaturado, totalRecebido, totalGlosas, guiasSemSenha, totalGuias: data.guias.length }
+    const guiasSemSenha = [...data.guias.filter((guia) => !guia.senha), ...data.atendimentos.filter((atendimento) => !atendimento.senha)].length
+    return {
+      totalFaturado: totalFaturadoConciliacoes + totalLotes,
+      totalRecebido,
+      totalGlosas,
+      guiasSemSenha,
+      totalGuias: data.guias.length + data.atendimentos.length
+    }
   }, [data])
 
   return (
@@ -611,7 +1134,7 @@ export default function FaturamentoTiss() {
           <div className="grid gap-6 p-6 text-white lg:grid-cols-[1fr_0.65fr] lg:p-8">
             <div>
               <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide backdrop-blur">
-                <BadgeCheck className="h-4 w-4" /> Dados reais do tenant • Padrão TISS ANS
+                <BadgeCheck className="h-4 w-4" /> Jornada clínica/laboratorial/hospitalar • Padrão TISS ANS
               </div>
               <div className="mt-5 flex items-start gap-4">
                 <div className={`rounded-2xl bg-gradient-to-br ${activeInfo.color} p-4 shadow-lg ring-1 ring-white/20`}>
@@ -619,19 +1142,20 @@ export default function FaturamentoTiss() {
                 </div>
                 <div>
                   <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{activeInfo.title}</h1>
-                  <p className="mt-2 max-w-3xl text-sm leading-6 text-sky-100 md:text-base">Módulos integrados alimentados por conciliações, guias TISS, convênios e glosas cadastrados no banco. Sem dados demonstrativos ou pacientes fictícios.</p>
+                  <p className="mt-2 max-w-3xl text-sm leading-6 text-sky-100 md:text-base">Fluxo completo para operar uma clínica, laboratório ou hospital: cadastro do paciente, abertura do atendimento, autorização, procedimentos, lote TISS, protocolo, retorno e conciliação.</p>
                 </div>
               </div>
               <div className="mt-6 flex flex-wrap gap-3">
-                <button onClick={() => navigate('/conciliacao/nova')} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-sky-700 shadow-sm hover:bg-sky-50"><Send className="h-4 w-4" /> Importar XML TISS</button>
-                <button onClick={() => navigate('/conciliacao')} className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm font-bold text-white ring-1 ring-white/20 hover:bg-white/15"><Download className="h-4 w-4" /> Ver conciliações</button>
-                <button onClick={() => window.location.reload()} className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm font-bold text-white ring-1 ring-white/20 hover:bg-white/15"><RefreshCw className="h-4 w-4" /> Recarregar dados</button>
+                <button onClick={() => navigate('/tiss/atendimento')} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-sky-700 shadow-sm hover:bg-sky-50"><UserPlus className="h-4 w-4" /> Novo atendimento</button>
+                <button onClick={() => navigate('/tiss/faturamento')} className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm font-bold text-white ring-1 ring-white/20 hover:bg-white/15"><Send className="h-4 w-4" /> Gerar faturamento</button>
+                <button onClick={() => navigate('/conciliacao/nova')} className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm font-bold text-white ring-1 ring-white/20 hover:bg-white/15"><Download className="h-4 w-4" /> Importar XML</button>
+                <button onClick={loadData} className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm font-bold text-white ring-1 ring-white/20 hover:bg-white/15"><RefreshCw className="h-4 w-4" /> Recarregar</button>
               </div>
             </div>
             <div className="rounded-2xl bg-white/10 p-5 ring-1 ring-white/20 backdrop-blur">
               <h2 className="flex items-center gap-2 font-bold"><Layers className="h-5 w-5" /> Esteira operacional</h2>
               <div className="mt-4 space-y-3">
-                {['Cadastro real', 'XML/Guias', 'Autorização', 'Faturamento', 'Retorno/Glosa'].map((item, index) => (
+                {['Cadastro', 'Atendimento', 'Procedimentos', 'Lote TISS', 'Retorno/Glosa'].map((item, index) => (
                   <div key={item} className="flex items-center gap-3 text-sm text-sky-50">
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 font-bold">{index + 1}</span>
                     <span>{item}</span>
@@ -644,19 +1168,24 @@ export default function FaturamentoTiss() {
         </div>
 
         <ModuleNavigation activeModule={activeModule} />
+        <OperationalStepper data={data} />
 
         {error && (
           <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm text-rose-700">
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-              <p>{error}</p>
+              <div>
+                <p className="font-semibold">Não foi possível carregar todo o fluxo TISS.</p>
+                <p className="mt-1">{error}</p>
+                <p className="mt-1 text-xs">Verifique se a migration `2026-05-29_tiss_clinical_billing_workflow.sql` foi aplicada no Supabase.</p>
+              </div>
             </div>
           </div>
         )}
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="Faturado real" value={currency.format(totals.totalFaturado)} detail={`${data.conciliacoes.length} conciliação(ões)`} icon={CreditCard} tone="from-sky-500 to-indigo-500" />
-          <StatCard title="Guias importadas" value={totals.totalGuias} detail="Registros em guias_tiss" icon={FileText} tone="from-emerald-500 to-teal-500" />
+          <StatCard title="Faturado real" value={currency.format(totals.totalFaturado)} detail={`${data.lotes.length} lote(s) + ${data.conciliacoes.length} conciliação(ões)`} icon={CreditCard} tone="from-sky-500 to-indigo-500" />
+          <StatCard title="Guias/atendimentos" value={totals.totalGuias} detail="Atendimentos + guias_tiss" icon={FileText} tone="from-emerald-500 to-teal-500" />
           <StatCard title="Glosas reais" value={currency.format(totals.totalGlosas)} detail={`${data.glosas.length} registro(s)`} icon={AlertTriangle} tone="from-amber-500 to-orange-500" />
           <StatCard title="Recebido" value={currency.format(totals.totalRecebido)} detail={`${totals.guiasSemSenha} guia(s) sem senha`} icon={Lock} tone="from-violet-500 to-purple-500" />
         </div>
@@ -664,28 +1193,39 @@ export default function FaturamentoTiss() {
         {loading ? (
           <div className="rounded-2xl border border-gray-100 bg-white p-10 text-center shadow-sm">
             <Loader className="mx-auto h-8 w-8 animate-spin text-sky-600" />
-            <p className="mt-3 font-semibold text-gray-900">Carregando dados reais do faturamento TISS...</p>
-            <p className="mt-1 text-sm text-gray-500">Consultando conciliações, guias, convênios e glosas do tenant atual.</p>
+            <p className="mt-3 font-semibold text-gray-900">Carregando jornada real TISS...</p>
+            <p className="mt-1 text-sm text-gray-500">Consultando pacientes, atendimentos, procedimentos, lotes, conciliações, guias, convênios e glosas do tenant atual.</p>
           </div>
         ) : (
-          <ModuleContent activeModule={activeModule} data={data} />
+          <ModuleContent
+            activeModule={activeModule}
+            data={data}
+            unidades={unidades || []}
+            convenios={data.convenios}
+            form={form}
+            setForm={setForm}
+            onSubmit={handleCreateAtendimento}
+            saving={saving}
+            onGenerateLote={handleGenerateLote}
+            generatingLote={generatingLote}
+          />
         )}
 
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <BookOpen className="h-6 w-6 text-sky-600" />
-            <h3 className="mt-3 font-bold text-gray-900">Sem massa fictícia</h3>
-            <p className="mt-2 text-sm text-gray-500">As listas exibem somente dados retornados do Supabase para o tenant selecionado.</p>
+            <h3 className="mt-3 font-bold text-gray-900">Operação desde a recepção</h3>
+            <p className="mt-2 text-sm text-gray-500">O atendimento nasce com paciente, convênio, carteirinha, guia e unidade, sem depender de dados demonstrativos.</p>
           </div>
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <FileCode2 className="h-6 w-6 text-indigo-600" />
-            <h3 className="mt-3 font-bold text-gray-900">Origem XML TISS</h3>
-            <p className="mt-2 text-sm text-gray-500">Procedimentos e carteirinhas são derivados dos campos importados em guias_tiss.</p>
+            <h3 className="mt-3 font-bold text-gray-900">Compatível com XML TISS</h3>
+            <p className="mt-2 text-sm text-gray-500">Além dos lançamentos operacionais, XMLs importados continuam alimentando guias, procedimentos e conciliações.</p>
           </div>
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <Building2 className="h-6 w-6 text-emerald-600" />
-            <h3 className="mt-3 font-bold text-gray-900">Regras por convênio</h3>
-            <p className="mt-2 text-sm text-gray-500">Convênios usam cadastro real com código ANS, registro ANS e status operacional.</p>
+            <h3 className="mt-3 font-bold text-gray-900">Clínica, laboratório e hospital</h3>
+            <p className="mt-2 text-sm text-gray-500">O tipo de operação controla consulta, SP/SADT, internação e honorários até o fechamento do lote.</p>
           </div>
         </div>
       </div>
