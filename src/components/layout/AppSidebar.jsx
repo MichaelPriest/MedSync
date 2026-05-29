@@ -13,10 +13,10 @@ import {
   Bell,
   Shield,
   Sparkles,
-  TrendingUp,
-  Users,
-  Calendar,
-  FileSpreadsheet
+  ClipboardList,
+  Table2,
+  UserRound,
+  WalletCards
 } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { useTenant } from '../../contexts/TenantContext'
@@ -80,6 +80,11 @@ export default function AppSidebar() {
     { href: '/conciliacao', label: 'Conciliações', icon: FileText, color: 'text-indigo-600' },
     { href: '/unidades', label: 'Unidades', icon: Building2, color: 'text-emerald-600' },
     { href: '/convenios', label: 'Convênios', icon: CreditCard, color: 'text-purple-600' },
+    { href: '/tiss/faturamento', label: 'Faturamento TISS', icon: WalletCards, color: 'text-sky-600' },
+    { href: '/tiss/atendimento', label: 'Atendimento', icon: Stethoscope, color: 'text-emerald-600' },
+    { href: '/tiss/pacientes', label: 'Pacientes', icon: UserRound, color: 'text-violet-600' },
+    { href: '/tiss/procedimentos', label: 'Procedimentos', icon: ClipboardList, color: 'text-amber-600' },
+    { href: '/tiss/tabelas', label: 'Tabelas TISS', icon: Table2, color: 'text-rose-600' },
     { href: '/relatorios', label: 'Relatórios', icon: BarChart3, color: 'text-amber-600' },
     { href: '/notificacoes', label: 'Notificações', icon: Bell, color: 'text-rose-600' },
   ]

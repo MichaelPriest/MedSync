@@ -60,6 +60,7 @@ import DetalhesGuia from './pages/app/DetalhesGuia'
 import ConfiguracoesSistema from './pages/app/ConfiguracoesSistema'
 import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
 import CentralAjuda from './pages/app/CentralAjuda'
+import FaturamentoTiss from './pages/app/FaturamentoTiss'
 
 // Página de Teste
 import TesteSaaS from './pages/TesteSaaS'
@@ -224,6 +225,18 @@ const AppRoutes = () => {
             </ProtectedRoute>
           } />
           
+          {/* Módulos TISS / ANS */}
+          <Route path="/tiss" element={
+            <ProtectedRoute requiredPlan="basic">
+              <FaturamentoTiss />
+            </ProtectedRoute>
+          } />
+          <Route path="/tiss/:modulo" element={
+            <ProtectedRoute requiredPlan="basic">
+              <FaturamentoTiss />
+            </ProtectedRoute>
+          } />
+
           {/* Relatórios - Basic+ */}
           <Route path="/relatorios" element={
             <ProtectedRoute requiredPlan="basic">
