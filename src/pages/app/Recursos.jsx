@@ -952,13 +952,10 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, glosas, onProc
 const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm, sidebarCollapsed, setSidebarCollapsed, itensDisponiveis = [], indiceAtual = 0, onIrParaItem }) => {
   const [searchTerm, setSearchTerm] = useState('')
   const [isCollapsed, setIsCollapsed] = useState(sidebarCollapsed !== undefined ? sidebarCollapsed : false)
-  const [guiasInfo, setGuiasInfo] = useState({})
-  const [loadingGuias, setLoadingGuias] = useState(false)
-  const [guiasExpandidas, setGuiasExpandidas] = useState({})
+  const [expandedGuias, setExpandedGuias] = useState({})
   const [glosasANS, setGlosasANS] = useState({})
   const [loadingGlosasANS, setLoadingGlosasANS] = useState(true)
 
-  // Função para alternar a sidebar (adicionada)
   const toggleSidebar = () => {
     const newState = !isCollapsed
     setIsCollapsed(newState)
@@ -991,116 +988,131 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
     buscarGlosasANS()
   }, [])
 
-  // Buscar informações das guias
-  useEffect(() => {
-    const guiasIds = [...new Set(glosas.filter(g => g.guia_tiss_id).map(g => g.guia_tiss_id))]
-    if (guiasIds.length === 0) return
-
-    const buscarGuias = async () => {
-      setLoadingGuias(true)
-      try {
-        const { data, error } = await supabase
-          .from('guias_tiss')
-          .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens')
-          .in('id', guiasIds)
-        
-        if (error) throw error
-        
-        const guiasMap = {}
-        data.forEach(guia => {
-          let itensArray = []
-          if (guia.itens) {
-            if (typeof guia.itens === 'string') {
-              try {
-                itensArray = JSON.parse(guia.itens)
-              } catch (e) {
-                itensArray = []
-              }
-            } else if (Array.isArray(guia.itens)) {
-              itensArray = guia.itens
-            }
-          }
-          
-          guiasMap[guia.id] = {
-            numero: guia.numero_guia_prestador,
-            numeroOperadora: guia.numero_guia_operadora,
-            senha: guia.senha,
-            itens: itensArray
-          }
-        })
-        setGuiasInfo(guiasMap)
-      } catch (error) {
-        console.error('Erro ao buscar guias:', error)
-      } finally {
-        setLoadingGuias(false)
-      }
-    }
-
-    buscarGuias()
-  }, [glosas])
-
-  const getNumeroGuia = (glosa) => {
-    if (glosa?.metadata?.numero_guia) return glosa.metadata.numero_guia
-    if (glosa?.numero_guia_prestador) return glosa.numero_guia_prestador
-    if (glosa?.guia_tiss_id && guiasInfo[glosa.guia_tiss_id]?.numero) {
-      return guiasInfo[glosa.guia_tiss_id].numero
-    }
-    return 'NÃO INFORMADA'
-  }
-
   const getDescricaoGlosa = (codigo) => {
     if (!codigo) return ''
     return glosasANS[String(codigo).trim()] || `Código ${codigo}`
   }
 
-  // Filtrar itens
-  const itensFiltrados = searchTerm === '' 
+  const toggleGuiaExpandida = (numeroGuia) => {
+    setExpandedGuias(prev => ({
+      ...prev,
+      [numeroGuia]: !prev[numeroGuia]
+    }))
+  }
+
+  // Filtrar guias
+  const guiasFiltradas = searchTerm === '' 
     ? itensDisponiveis 
-    : itensDisponiveis.filter(item => 
-        item.numeroGuia?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.glosa?.descricao?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.glosa?.codigo_glosa?.includes(searchTerm)
+    : itensDisponiveis.filter(guia => 
+        guia.numeroGuia?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        guia.guia?.nome_beneficiario?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        guia.itens.some(item => 
+          item.descricaoProcedimento?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          item.glosa?.codigo_glosa?.includes(searchTerm)
+        )
       )
 
-  // Renderizar item com indicador de navegação
-  const renderItem = (item, index) => {
-    const isCurrent = index === indiceAtual
-    const valor = item.glosa?.valor || 0
+  const renderGuia = (guia, guiaIndex) => {
+    const isCurrent = guiaIndex === indiceAtual
+    const isExpanded = expandedGuias[guia.numeroGuia] || isCurrent
+    const totalValor = guia.totalGlosa
     
     return (
-      <div 
-        key={`${item.numeroGuia}_${item.sequencialItem}`} 
-        className={`p-2 rounded-lg border transition cursor-pointer hover:border-purple-300 ${isCurrent ? 'bg-purple-50 border-purple-400' : 'bg-gray-50'}`}
-        onClick={() => {
-          if (onIrParaItem) onIrParaItem(index)
-          if (onSelecionarGlosa) onSelecionarGlosa(item.glosa)
-          if (setShowManualForm) setShowManualForm(true)
-        }}
-      >
-        <div className="flex justify-between items-start">
-          <div className="flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-medium text-xs text-gray-900">Guia: {item.numeroGuia}</span>
-              {isCurrent && (
-                <span className="px-1.5 py-0.5 bg-purple-200 text-purple-800 text-[10px] rounded-full">Atual</span>
+      <div key={guia.numeroGuia} className={`border rounded-lg overflow-hidden transition ${isCurrent ? 'ring-2 ring-purple-400' : ''}`}>
+        {/* Cabeçalho da Guia */}
+        <div 
+          className={`p-3 cursor-pointer hover:bg-gray-50 ${isCurrent ? 'bg-purple-50' : 'bg-white'}`}
+          onClick={() => toggleGuiaExpandida(guia.numeroGuia)}
+        >
+          <div className="flex justify-between items-start">
+            <div className="flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-medium text-sm text-gray-900">
+                  Guia: {guia.numeroGuia}
+                </span>
+                {isCurrent && (
+                  <span className="px-1.5 py-0.5 bg-purple-200 text-purple-800 text-[10px] rounded-full">Atual</span>
+                )}
+                {guia.totalItens > 1 && (
+                  <span className="px-1.5 py-0.5 bg-gray-200 text-gray-700 text-[10px] rounded-full">
+                    {guia.totalItens} itens
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-gray-500 mt-1">Senha: {guia.senha || '-'}</p>
+              {guia.guia?.nome_beneficiario && (
+                <p className="text-xs text-gray-600 mt-1">Beneficiário: {guia.guia.nome_beneficiario}</p>
               )}
             </div>
-            <p className="text-xs text-gray-600 mt-1">Item: {item.sequencialItem}</p>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-xs text-gray-500">Cód: {item.glosa?.codigo_glosa || '-'}</span>
-              <span className="text-xs font-bold text-red-600">R$ {valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+            <div className="text-right">
+              <p className="font-bold text-red-600 text-sm">
+                R$ {totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </p>
+              <div className="flex items-center gap-1 mt-1">
+                {isExpanded ? 
+                  <ChevronDown className="w-3 h-3 text-gray-400" /> : 
+                  <ChevronRight className="w-3 h-3 text-gray-400" />
+                }
+              </div>
             </div>
-            {item.item?.descricao_procedimento && (
-              <p className="text-xs text-gray-400 mt-1 truncate">{item.item.descricao_procedimento}</p>
-            )}
           </div>
-          <ChevronRight className="w-3 h-3 text-gray-400 flex-shrink-0" />
         </div>
+        
+        {/* Itens da Guia (expansível) */}
+        {isExpanded && (
+          <div className="border-t bg-gray-50 divide-y">
+            {guia.itens.map((item, itemIndex) => (
+              <div 
+                key={`${guia.numeroGuia}_${item.sequencialItem}`}
+                className="p-3 hover:bg-purple-50 cursor-pointer transition"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (onIrParaItem) onIrParaItem(guiaIndex)
+                  if (onSelecionarGlosa) onSelecionarGlosa(item.glosa)
+                  if (setShowManualForm) setShowManualForm(true)
+                }}
+              >
+                <div className="flex justify-between items-start">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-gray-700">Item {item.sequencialItem}</span>
+                      {item.codigoProcedimento && (
+                        <span className="text-xs text-gray-500">Cód: {item.codigoProcedimento}</span>
+                      )}
+                    </div>
+                    {item.descricaoProcedimento && (
+                      <p className="text-xs text-gray-600 mt-1 line-clamp-2">{item.descricaoProcedimento}</p>
+                    )}
+                    <div className="flex items-center gap-2 mt-1">
+                      {item.glosa?.codigo_glosa && (
+                        <span className="text-xs text-gray-500">Cód. Glosa: {item.glosa.codigo_glosa}</span>
+                      )}
+                      {item.dataRealizacao && (
+                        <span className="text-xs text-gray-400">Data: {item.dataRealizacao}</span>
+                      )}
+                    </div>
+                    {item.glosa?.codigo_glosa && (
+                      <p className="text-xs text-red-600 mt-1 truncate">
+                        {getDescricaoGlosa(item.glosa.codigo_glosa)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold text-red-600 text-sm">
+                      R$ {item.valorGlosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                    <ChevronRight className="w-3 h-3 text-gray-400 mt-1" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     )
   }
 
-  if (loadingGlosasANS || loadingGuias) {
+  if (loadingGlosasANS) {
     return (
       <div className="bg-white rounded-lg border overflow-hidden sticky top-20">
         <div className="p-8 text-center">
@@ -1119,7 +1131,7 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
       >
         <div className="flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-purple-600" />
-          <h3 className="font-medium text-sm">Itens Disponíveis</h3>
+          <h3 className="font-medium text-sm">Guias com Glosa</h3>
           <span className="px-1.5 py-0.5 bg-purple-200 text-purple-800 text-xs rounded-full">{itensDisponiveis.length}</span>
         </div>
         {isCollapsed ? <ChevronDown className="w-4 h-4 text-gray-500" /> : <ChevronUp className="w-4 h-4 text-gray-500" />}
@@ -1131,20 +1143,20 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
             <input
               type="text"
-              placeholder="Buscar por guia, código ou procedimento..."
+              placeholder="Buscar por guia, beneficiário, procedimento..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-8 pr-3 py-1.5 text-xs border rounded-lg focus:ring-1 focus:ring-purple-500"
             />
           </div>
           
-          <div className="space-y-2 max-h-[calc(100vh-450px)] overflow-y-auto pr-1">
-            {itensFiltrados.length === 0 ? (
+          <div className="space-y-3 max-h-[calc(100vh-450px)] overflow-y-auto pr-1">
+            {guiasFiltradas.length === 0 ? (
               <div className="text-center py-6">
-                <p className="text-xs text-gray-500">Nenhum item disponível</p>
+                <p className="text-xs text-gray-500">Nenhuma guia disponível</p>
               </div>
             ) : (
-              itensFiltrados.map((item, index) => renderItem(item, index))
+              guiasFiltradas.map((guia, index) => renderGuia(guia, index))
             )}
           </div>
           
@@ -1152,22 +1164,34 @@ const GlosasDisponiveisSidebar = ({ glosas, onSelecionarGlosa, setShowManualForm
             <div className="mt-3 pt-2 border-t">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-gray-500">
-                  Progresso: {indiceAtual + 1}/{itensDisponiveis.length}
+                  Progresso: {indiceAtual + 1}/{itensDisponiveis.length} guias
                 </span>
-                <button 
-                  onClick={() => {
-                    if (indiceAtual < itensDisponiveis.length - 1 && onIrParaItem) {
-                      const novoIndice = indiceAtual + 1
-                      onIrParaItem(novoIndice)
-                      if (onSelecionarGlosa) onSelecionarGlosa(itensDisponiveis[novoIndice]?.glosa)
-                      if (setShowManualForm) setShowManualForm(true)
-                    }
-                  }}
-                  className="text-purple-600 hover:text-purple-700 text-xs flex items-center gap-1"
-                  disabled={indiceAtual >= itensDisponiveis.length - 1}
-                >
-                  Próximo item <ChevronRight className="w-3 h-3" />
-                </button>
+                <div className="flex gap-2">
+                  <button 
+                    onClick={() => {
+                      if (indiceAtual > 0 && onIrParaItem) {
+                        onIrParaItem(indiceAtual - 1)
+                        if (setShowManualForm) setShowManualForm(true)
+                      }
+                    }}
+                    className="text-purple-600 hover:text-purple-700 text-xs flex items-center gap-1"
+                    disabled={indiceAtual === 0}
+                  >
+                    <ArrowLeft className="w-3 h-3" /> Anterior
+                  </button>
+                  <button 
+                    onClick={() => {
+                      if (indiceAtual < itensDisponiveis.length - 1 && onIrParaItem) {
+                        onIrParaItem(indiceAtual + 1)
+                        if (setShowManualForm) setShowManualForm(true)
+                      }
+                    }}
+                    className="text-purple-600 hover:text-purple-700 text-xs flex items-center gap-1"
+                    disabled={indiceAtual >= itensDisponiveis.length - 1}
+                  >
+                    Próximo <ChevronRight className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
               <div className="w-full bg-gray-200 rounded-full h-1 mt-2">
                 <div 
@@ -1250,91 +1274,158 @@ export default function Recursos() {
 
   // Função para carregar todos os itens disponíveis (guias e seus itens)
   const carregarItensDisponiveis = async (glosasList) => {
-    const itens = []
+    const guiasMap = new Map() // Usar Map para unificar por número da guia
     
     for (const glosa of glosasList) {
       // Buscar dados da guia
+      let guia = null
       if (glosa.guia_tiss_id) {
-        const { data: guia } = await supabase
+        const { data } = await supabase
           .from('guias_tiss')
           .select('*')
           .eq('id', glosa.guia_tiss_id)
           .single()
+        guia = data
+      }
+      
+      const numeroGuia = guia?.numero_guia_prestador || glosa.metadata?.numero_guia || 'SEM GUIA'
+      
+      // Se a guia já existe no Map, adiciona o item a ela
+      if (guiasMap.has(numeroGuia)) {
+        const existing = guiasMap.get(numeroGuia)
         
-        if (guia) {
-          let itensArray = []
-          if (guia.itens) {
-            if (typeof guia.itens === 'string') {
-              try {
-                itensArray = JSON.parse(guia.itens)
-              } catch (e) {
-                itensArray = []
-              }
-            } else if (Array.isArray(guia.itens)) {
-              itensArray = guia.itens
+        // Processar itens da guia
+        let itensArray = []
+        if (guia?.itens) {
+          if (typeof guia.itens === 'string') {
+            try {
+              itensArray = JSON.parse(guia.itens)
+            } catch (e) {
+              itensArray = []
             }
-          }
-          
-          // Para cada item com glosa, criar um registro
-          for (const item of itensArray) {
-            if (item.valor_glosa > 0 || item.codigo_glosa) {
-              itens.push({
-                glosa: glosa,
-                guia: guia,
-                item: item,
-                numeroGuia: guia.numero_guia_prestador,
-                sequencialItem: item.sequencial_item
-              })
-            }
-          }
-          
-          // Se não tiver itens na guia, mas tem glosa na própria glosa
-          if (itensArray.length === 0 && (glosa.valor > 0 || glosa.codigo_glosa)) {
-            itens.push({
-              glosa: glosa,
-              guia: guia,
-              item: null,
-              numeroGuia: guia.numero_guia_prestador,
-              sequencialItem: '1'
-            })
+          } else if (Array.isArray(guia.itens)) {
+            itensArray = guia.itens
           }
         }
-      } else if (glosa.valor > 0 || glosa.codigo_glosa) {
-        // Glosa sem guia associada
-        itens.push({
+        
+        // Encontrar o item específico
+        let itemEncontrado = null
+        if (glosa.sequencial_item) {
+          itemEncontrado = itensArray.find(item => 
+            String(item.sequencial_item) === String(glosa.sequencial_item)
+          )
+        }
+        
+        if (!itemEncontrado && glosa.codigo_glosa) {
+          itemEncontrado = itensArray.find(item => 
+            item.codigo_glosa === glosa.codigo_glosa
+          )
+        }
+        
+        existing.itens.push({
           glosa: glosa,
-          guia: null,
-          item: null,
-          numeroGuia: 'SEM GUIA',
-          sequencialItem: '1'
+          item: itemEncontrado,
+          sequencialItem: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
+          descricaoProcedimento: itemEncontrado?.descricao_procedimento || '',
+          codigoProcedimento: itemEncontrado?.codigo_procedimento || '',
+          valorGlosa: glosa.valor || itemEncontrado?.valor_glosa || 0,
+          dataRealizacao: itemEncontrado?.data_realizacao || ''
+        })
+        
+        // Atualizar total da guia
+        existing.totalGlosa += (glosa.valor || itemEncontrado?.valor_glosa || 0)
+        existing.totalItens = existing.itens.length
+        
+      } else {
+        // Nova guia - criar entrada
+        let itensArray = []
+        if (guia?.itens) {
+          if (typeof guia.itens === 'string') {
+            try {
+              itensArray = JSON.parse(guia.itens)
+            } catch (e) {
+              itensArray = []
+            }
+          } else if (Array.isArray(guia.itens)) {
+            itensArray = guia.itens
+          }
+        }
+        
+        // Encontrar o item específico
+        let itemEncontrado = null
+        if (glosa.sequencial_item) {
+          itemEncontrado = itensArray.find(item => 
+            String(item.sequencial_item) === String(glosa.sequencial_item)
+          )
+        }
+        
+        if (!itemEncontrado && glosa.codigo_glosa) {
+          itemEncontrado = itensArray.find(item => 
+            item.codigo_glosa === glosa.codigo_glosa
+          )
+        }
+        
+        guiasMap.set(numeroGuia, {
+          glosa: glosa,
+          guia: guia,
+          numeroGuia: numeroGuia,
+          numeroGuiaOperadora: guia?.numero_guia_operadora || '',
+          senha: guia?.senha || '',
+          totalGlosa: (glosa.valor || itemEncontrado?.valor_glosa || 0),
+          totalItens: 1,
+          itens: [{
+            glosa: glosa,
+            item: itemEncontrado,
+            sequencialItem: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
+            descricaoProcedimento: itemEncontrado?.descricao_procedimento || '',
+            codigoProcedimento: itemEncontrado?.codigo_procedimento || '',
+            valorGlosa: glosa.valor || itemEncontrado?.valor_glosa || 0,
+            dataRealizacao: itemEncontrado?.data_realizacao || ''
+          }]
         })
       }
     }
     
-    setItensDisponiveis(itens)
+    // Converter Map para Array
+    const itensUnificados = Array.from(guiasMap.values())
+    
+    setItensDisponiveis(itensUnificados)
+    console.log(`📊 ${itensUnificados.length} guias unificadas com ${itensUnificados.reduce((sum, g) => sum + g.totalItens, 0)} itens no total`)
   }
 
-  // Navegar para o próximo item
+  // Navegar para o próximo item (próxima GUIA)
   const proximoItem = () => {
     if (indiceItemAtual < itensDisponiveis.length - 1) {
       const novoIndice = indiceItemAtual + 1
       setIndiceItemAtual(novoIndice)
-      setGlosaSelecionada(itensDisponiveis[novoIndice].glosa)
+      // Seleciona o PRIMEIRO item da próxima guia
+      const proximaGuia = itensDisponiveis[novoIndice]
+      if (proximaGuia && proximaGuia.itens.length > 0) {
+        setGlosaSelecionada(proximaGuia.itens[0].glosa)
+      } else if (proximaGuia && proximaGuia.glosa) {
+        setGlosaSelecionada(proximaGuia.glosa)
+      }
       setShowManualForm(true)
     } else {
-      notify.success('Você chegou ao último item disponível!')
+      notify.success('Você chegou à última guia disponível!')
     }
   }
-
-  // Navegar para o item anterior
+  
+  // Navegar para o item anterior (guia anterior)
   const anteriorItem = () => {
     if (indiceItemAtual > 0) {
       const novoIndice = indiceItemAtual - 1
       setIndiceItemAtual(novoIndice)
-      setGlosaSelecionada(itensDisponiveis[novoIndice].glosa)
+      // Seleciona o PRIMEIRO item da guia anterior
+      const guiaAnterior = itensDisponiveis[novoIndice]
+      if (guiaAnterior && guiaAnterior.itens.length > 0) {
+        setGlosaSelecionada(guiaAnterior.itens[0].glosa)
+      } else if (guiaAnterior && guiaAnterior.glosa) {
+        setGlosaSelecionada(guiaAnterior.glosa)
+      }
       setShowManualForm(true)
     } else {
-      notify.info('Você está no primeiro item')
+      notify.info('Você está na primeira guia')
     }
   }
 
