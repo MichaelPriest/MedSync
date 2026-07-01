@@ -91,6 +91,54 @@ const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebit
   }
 }
 
+
+const extractProtocolosPagamento = (xmlDoc) => {
+  const protocolos = getElementsByLocalName(xmlDoc, 'relacaoProtocolos')
+    .map((protocolo) => getElementText(protocolo, 'numeroProtocolo').trim())
+    .filter(Boolean)
+
+  return [...new Set(protocolos)]
+}
+
+const validarLotePorProtocoloPagamento = async (xmlDoc, conciliacaoAtual) => {
+  const protocolos = extractProtocolosPagamento(xmlDoc)
+
+  if (protocolos.length === 0) {
+    throw new Error('Demonstrativo de pagamento sem numeroProtocolo. Não é possível identificar o lote correto para importação.')
+  }
+
+  if (protocolos.length > 1) {
+    throw new Error(`Demonstrativo de pagamento possui múltiplos protocolos (${protocolos.join(', ')}). Envie um demonstrativo por protocolo para evitar importação em lote errado.`)
+  }
+
+  const numeroProtocolo = protocolos[0]
+
+  const { data: conciliacoes, error } = await supabase
+    .from('conciliacoes')
+    .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, valor_cobrado, valor_glosa, valor_tributos, status, metadata')
+    .eq('tenant_id', conciliacaoAtual.tenant_id)
+    .eq('protocolo', numeroProtocolo)
+
+  if (error) throw error
+
+  if (!conciliacoes || conciliacoes.length === 0) {
+    throw new Error(`Nenhum lote encontrado com o protocolo ${numeroProtocolo}. Cadastre/importe o protocolo do lote antes do demonstrativo de pagamento.`)
+  }
+
+  if (conciliacoes.length > 1) {
+    const lotes = conciliacoes.map((item) => item.numero_lote || item.id).join(', ')
+    throw new Error(`Protocolo ${numeroProtocolo} está vinculado a mais de um lote (${lotes}). Corrija o cadastro antes de importar o pagamento.`)
+  }
+
+  const conciliacaoProtocolo = conciliacoes[0]
+
+  if (conciliacaoAtual.id !== conciliacaoProtocolo.id) {
+    throw new Error(`Este demonstrativo pertence ao lote ${conciliacaoProtocolo.numero_lote || conciliacaoProtocolo.id} (protocolo ${numeroProtocolo}), não ao lote ${conciliacaoAtual.numero_lote || conciliacaoAtual.id}. Importação bloqueada para evitar inserir no lote errado.`)
+  }
+
+  return conciliacaoProtocolo
+}
+
 // =============================================
 // FUNÇÃO PARA SALVAR GUIA NO BANCO
 // =============================================
@@ -525,7 +573,7 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
 // =============================================
 // FUNÇÃO PARA PROCESSAR DEMONSTRATIVO_PAGAMENTO
 // =============================================
-const processarDemonstrativoPagamento = async (xmlDoc, conciliacaoId, tenantId, unidadeId, convenioId) => {
+const processarDemonstrativoPagamento = async (xmlDoc, conciliacaoId, tenantId, unidadeId, convenioId, loteSistema = null) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento')
   const guiasSalvas = []
   const debitosCreditos = []
@@ -587,7 +635,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, conciliacaoId, tenantId, 
       const protocolos = getElementsByLocalName(pagamentoPorData, 'relacaoProtocolos')
       for (const protocolo of protocolos) {
         const numeroProtocolo = getElementText(protocolo, 'numeroProtocolo')
-        const numeroLote = getElementText(protocolo, 'numeroLote')
+        const numeroLoteXml = getElementText(protocolo, 'numeroLote')
+        const numeroLote = loteSistema?.numero_lote || numeroLoteXml
         if (!primeiroProtocolo) primeiroProtocolo = numeroProtocolo
         if (!primeiroLote) primeiroLote = numeroLote
 
@@ -980,13 +1029,17 @@ export default function UploadXML() {
           conciliacao.convenio_id
         )
       } else if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO') {
+        addLog('🔎 Validando lote pelo número do protocolo...')
+        const lotePagamento = await validarLotePorProtocoloPagamento(xmlDoc, conciliacao)
+        addLog(`✅ Protocolo vinculado ao lote ${lotePagamento.numero_lote || lotePagamento.id}`)
         addLog('🔄 Processando demonstrativo de pagamento...')
         resultado = await processarDemonstrativoPagamento(
           xmlDoc,
-          id,
-          conciliacao.tenant_id,
-          conciliacao.unidade_id,
-          conciliacao.convenio_id
+          lotePagamento.id,
+          lotePagamento.tenant_id,
+          lotePagamento.unidade_id,
+          lotePagamento.convenio_id,
+          lotePagamento
         )
       } else {
         addLog(`⚠️ Tipo de transação: ${tipoTransacao} - apenas armazenando arquivo`)
