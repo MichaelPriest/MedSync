@@ -170,6 +170,7 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose, onGenerat
             <div className="flex"><span className="w-32 font-medium">Competência:</span><span>{conciliacao?.data_competencia ? new Date(conciliacao.data_competencia).toLocaleDateString('pt-BR') : 'N/A'}</span></div>
             <div className="flex"><span className="w-32 font-medium">Data Apresentação:</span><span>{conciliacao?.data_processamento ? new Date(conciliacao.data_processamento).toLocaleDateString('pt-BR') : 'N/A'}</span></div>
             <div className="flex"><span className="w-32 font-medium">Data Pagamento:</span><span>{conciliacao?.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}</span></div>
+            <div className="flex"><span className="w-32 font-medium">Tributos:</span><span>R$ {(conciliacao?.valor_tributos || 0).toLocaleString('pt-BR')}</span></div>
             <div className="flex"><span className="w-32 font-medium">Status:</span><span className="capitalize">{conciliacao?.status || 'Pendente'}</span></div>
           </div>
         </div>
@@ -177,9 +178,10 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose, onGenerat
         {/* Resumo Financeiro */}
         <div className="mb-6">
           <h2 className="text-lg font-semibold bg-gray-100 p-2 mb-3">RESUMO FINANCEIRO</h2>
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-7 gap-3">
             <div className="text-center p-3 bg-blue-50 rounded"><p className="text-xs text-gray-500">Valor Cobrado</p><p className="text-xl font-bold text-blue-600">R$ {(conciliacao?.valor_cobrado || 0).toLocaleString('pt-BR')}</p></div>
             <div className="text-center p-3 bg-green-50 rounded"><p className="text-xs text-gray-500">Valor Pago</p><p className="text-xl font-bold text-green-600">R$ {(conciliacao?.valor_pago || 0).toLocaleString('pt-BR')}</p></div>
+            <div className="text-center p-3 bg-amber-50 rounded"><p className="text-xs text-gray-500">Tributos</p><p className="text-xl font-bold text-amber-600">R$ {(conciliacao?.valor_tributos || 0).toLocaleString('pt-BR')}</p></div>
             <div className="text-center p-3 bg-red-50 rounded"><p className="text-xs text-gray-500">Valor Glosa</p><p className="text-xl font-bold text-red-600">R$ {totalGlosas.toLocaleString('pt-BR')}</p></div>
             <div className="text-center p-3 bg-purple-50 rounded"><p className="text-xs text-gray-500">Recurso Solicitado</p><p className="text-xl font-bold text-purple-600">R$ {totalRecursosSolicitados.toLocaleString('pt-BR')}</p></div>
             <div className="text-center p-3 bg-green-50 rounded"><p className="text-xs text-gray-500">Recurso Deferido</p><p className="text-xl font-bold text-green-600">R$ {totalRecursosDeferidos.toLocaleString('pt-BR')}</p></div>

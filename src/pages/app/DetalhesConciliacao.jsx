@@ -1872,6 +1872,7 @@ export default function DetalhesConciliacao() {
                       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                         <div><p className="text-xs text-gray-500">Valor Cobrado</p><p className="text-xl font-bold text-gray-900">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
                         <div><p className="text-xs text-gray-500">Valor Pago</p><p className="text-xl font-bold text-emerald-600">R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
+                        <div><p className="text-xs text-gray-500">Tributos/Retenções</p><p className="text-xl font-bold text-amber-600">R$ {(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
                         <div><p className="text-xs text-gray-500">Valor Glosa</p><p className="text-xl font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
                         <div><p className="text-xs text-gray-500">Valor Recurso</p><p className="text-xl font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
                       </div>

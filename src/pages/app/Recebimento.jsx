@@ -101,7 +101,7 @@ export default function Recebimento() {
   const [editando, setEditando] = useState(false)
   const [conciliacao, setConciliacao] = useState(null)
   const [anexos, setAnexos] = useState([])
-  const [formData, setFormData] = useState({ valor_pago: '', data_pagamento: new Date().toISOString().split('T')[0], observacoes: '' })
+  const [formData, setFormData] = useState({ valor_pago: '', valor_tributos: '', data_pagamento: new Date().toISOString().split('T')[0], observacoes: '' })
 
   useEffect(() => { carregarDados() }, [id])
 
@@ -112,6 +112,7 @@ export default function Recebimento() {
       setConciliacao(conc)
       setFormData({
         valor_pago: (conc.valor_pago ?? conc.valor_cobrado ?? '').toString(),
+        valor_tributos: (conc.valor_tributos ?? '').toString(),
         data_pagamento: conc.data_pagamento || new Date().toISOString().split('T')[0],
         observacoes: conc.observacoes || ''
       })
@@ -123,8 +124,9 @@ export default function Recebimento() {
   const handleSubmit = async (e) => {
     e.preventDefault(); setSaving(true)
     try {
-      const valorPago = parseFloat(formData.valor_pago)
-      await supabase.from('conciliacoes').update({ valor_pago: valorPago, data_pagamento: formData.data_pagamento, status: valorPago >= (conciliacao.valor_cobrado || 0) ? 'conciliada' : 'processada', observacoes: formData.observacoes ? `${conciliacao.observacoes || ''}\nRecebimento: ${formData.observacoes}` : conciliacao.observacoes }).eq('id', id)
+      const valorPago = parseFloat(formData.valor_pago) || 0
+      const valorTributos = parseFloat(formData.valor_tributos) || 0
+      await supabase.from('conciliacoes').update({ valor_pago: valorPago, valor_tributos: valorTributos, data_pagamento: formData.data_pagamento, status: valorPago >= (conciliacao.valor_cobrado || 0) ? 'conciliada' : 'processada', observacoes: formData.observacoes ? `${conciliacao.observacoes || ''}\nRecebimento: ${formData.observacoes}` : conciliacao.observacoes }).eq('id', id)
       alert('Recebimento registrado!'); navigate('/conciliacao')
     } catch (error) { alert('Erro ao registrar') } finally { setSaving(false) }
   }
@@ -154,7 +156,7 @@ export default function Recebimento() {
                 <div className="flex items-center gap-2"><Building2 className="w-4 h-4 text-green-600" /><div><p className="text-xs text-gray-600">Unidade</p><p className="font-medium">{conciliacao?.unidades?.nome}</p></div></div>
                 <div className="flex items-center gap-2"><CreditCard className="w-4 h-4 text-green-600" /><div><p className="text-xs text-gray-600">Convênio</p><p className="font-medium">{conciliacao?.convenios?.nome}</p></div></div>
               </div>
-              <div className="mt-3 pt-3 border-t border-green-200"><p className="text-xs text-gray-600">Valor Cobrado</p><p className="text-xl font-bold">R$ {conciliacao?.valor_cobrado?.toLocaleString('pt-BR')}</p></div>
+              <div className="mt-3 pt-3 border-t border-green-200 grid grid-cols-2 gap-3"><div><p className="text-xs text-gray-600">Valor Cobrado</p><p className="text-xl font-bold">R$ {conciliacao?.valor_cobrado?.toLocaleString('pt-BR')}</p></div><div><p className="text-xs text-gray-600">Tributos/Retenções</p><p className="text-xl font-bold text-amber-600">R$ {(conciliacao?.valor_tributos || 0).toLocaleString('pt-BR')}</p></div></div>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -166,6 +168,10 @@ export default function Recebimento() {
                 <div>
                   <label className="block text-xs font-medium mb-1"><Calendar className="w-3.5 h-3.5 inline mr-1" />Data Pagamento *</label>
                   <input disabled={somenteVisualizacao} type="date" value={formData.data_pagamento} onChange={(e) => setFormData({...formData, data_pagamento: e.target.value})} className="w-full px-3 py-2 border rounded-lg disabled:bg-gray-100" required />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1"><Hash className="w-3.5 h-3.5 inline mr-1" />Tributos/Retenções</label>
+                  <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">R$</span><input disabled={somenteVisualizacao} type="number" step="0.01" min="0" value={formData.valor_tributos} onChange={(e) => setFormData({...formData, valor_tributos: e.target.value})} className="w-full pl-10 pr-3 py-2 border rounded-lg disabled:bg-gray-100" /></div>
                 </div>
               </div>
               <div>

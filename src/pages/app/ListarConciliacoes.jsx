@@ -633,6 +633,10 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
             <span className="w-32 font-medium">Data Pagamento:</span>
             <span>{conciliacao?.data_pagamento ? new Date(conciliacao.data_pagamento).toLocaleDateString('pt-BR') : 'N/A'}</span>
           </div>
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-gray-500">Tributos:</span>
+            <span className="font-medium text-amber-600">R$ {(conciliacao?.valor_tributos || 0).toLocaleString('pt-BR')}</span>
+          </div>
           <div className="flex">
             <span className="w-32 font-medium">Status:</span>
             <span className="capitalize">{conciliacao?.status || 'Pendente'}</span>
@@ -651,6 +655,10 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
           <div className="text-center p-3 bg-green-50 rounded">
             <p className="text-xs text-gray-500">Valor Pago</p>
             <p className="text-xl font-bold text-green-600">R$ {(conciliacao?.valor_pago || 0).toLocaleString('pt-BR')}</p>
+          </div>
+          <div className="bg-amber-50 rounded-xl p-4 border border-amber-100">
+            <p className="text-xs text-gray-500">Tributos/Retenções</p>
+            <p className="text-xl font-bold text-amber-600">R$ {(conciliacao?.valor_tributos || 0).toLocaleString('pt-BR')}</p>
           </div>
           <div className="text-center p-3 bg-red-50 rounded">
             <p className="text-xs text-gray-500">Valor Glosa</p>
