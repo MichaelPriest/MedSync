@@ -52,6 +52,92 @@ const getElementsByLocalName = (element, name) => {
   return result
 }
 
+
+const parseMoney = (value) => parseFloat(String(value || '0').replace(',', '.')) || 0
+
+const normalizeXmlText = (xmlText) => {
+  const text = String(xmlText || '').trim()
+  const firstRoot = text.search(/<mensagemTISS\b/)
+  if (firstRoot === -1) return text
+
+  const closeTag = '</mensagemTISS>'
+  const firstClose = text.indexOf(closeTag, firstRoot)
+  if (firstClose === -1) return text
+
+  // Alguns arquivos chegam concatenados/repetidos no mesmo upload. O DOMParser não
+  // aceita múltiplas raízes; processamos a primeira mensagem TISS completa.
+  return text.slice(0, firstClose + closeTag.length)
+}
+
+const extractDebitosCreditos = (parent) => getElementsByLocalName(parent, 'debitosCreditos').map((item) => ({
+  indicador: getElementText(item, 'indicador'),
+  tipo_debito_credito: getElementText(item, 'tipoDebitoCredito'),
+  descricao: getElementText(item, 'descricaoDbCr'),
+  valor: parseMoney(getElementText(item, 'valorDbCr'))
+}))
+
+const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebitos, debitosCreditos }) => {
+  const debitosCreditosTotal = debitosCreditos.reduce((sum, item) => sum + (item.valor || 0), 0)
+  const valorTributos = Math.max(0, parseMoney(totalDebitos) - debitosCreditosTotal)
+  const valorRetido = valorTributos || Math.max(0, parseMoney(valorLiberadoBruto) - parseMoney(valorLiberadoLiquido) - debitosCreditosTotal)
+
+  return {
+    valor_total_tributos: Number(valorRetido.toFixed(2)),
+    total_debitos: parseMoney(totalDebitos),
+    total_debitos_creditos: Number(debitosCreditosTotal.toFixed(2)),
+    observacao: valorRetido > 0
+      ? 'Tributos/retencoes calculados pela diferenca entre total de debitos e debitos/creditos discriminados no demonstrativo.'
+      : ''
+  }
+}
+
+
+const extractProtocolosPagamento = (xmlDoc) => {
+  const protocolos = getElementsByLocalName(xmlDoc, 'relacaoProtocolos')
+    .map((protocolo) => getElementText(protocolo, 'numeroProtocolo').trim())
+    .filter(Boolean)
+
+  return [...new Set(protocolos)]
+}
+
+const validarLotesPorProtocoloPagamento = async (xmlDoc, conciliacaoAtual) => {
+  const protocolos = extractProtocolosPagamento(xmlDoc)
+
+  if (protocolos.length === 0) {
+    throw new Error('Demonstrativo de pagamento sem numeroProtocolo. Não é possível identificar os lotes corretos para importação.')
+  }
+
+  const { data: conciliacoes, error } = await supabase
+    .from('conciliacoes')
+    .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, valor_cobrado, valor_glosa, valor_tributos, status, metadata')
+    .eq('tenant_id', conciliacaoAtual.tenant_id)
+    .in('protocolo', protocolos)
+
+  if (error) throw error
+
+  const porProtocolo = {}
+  const duplicados = []
+
+  for (const item of conciliacoes || []) {
+    if (porProtocolo[item.protocolo]) {
+      duplicados.push(item.protocolo)
+    } else {
+      porProtocolo[item.protocolo] = item
+    }
+  }
+
+  if (duplicados.length > 0) {
+    throw new Error(`Protocolo(s) vinculado(s) a mais de um lote: ${[...new Set(duplicados)].join(', ')}. Corrija o cadastro antes de importar o pagamento.`)
+  }
+
+  const naoEncontrados = protocolos.filter((protocolo) => !porProtocolo[protocolo])
+  if (naoEncontrados.length > 0) {
+    throw new Error(`Nenhum lote encontrado para o(s) protocolo(s): ${naoEncontrados.join(', ')}. Cadastre/importe os protocolos dos lotes antes do demonstrativo de pagamento.`)
+  }
+
+  return porProtocolo
+}
+
 // =============================================
 // FUNÇÃO PARA SALVAR GUIA NO BANCO
 // =============================================
@@ -482,12 +568,197 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
   }
 }
 
+
+// =============================================
+// FUNÇÃO PARA PROCESSAR DEMONSTRATIVO_PAGAMENTO
+// =============================================
+const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
+  const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento')
+  const guiasSalvas = []
+  const debitosCreditos = []
+  const conciliacoesProcessadas = {}
+  let totalInformado = 0
+  let totalGlosa = 0
+  let totalTributos = 0
+  let primeiroProtocolo = ''
+  let primeiroLote = ''
+
+  for (const demonstrativo of demonstrativos) {
+    const cabecalho = demonstrativo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo, cabecalhoDemonstrativo')
+    const registroANS = getElementText(cabecalho, 'registroANS')
+    const numeroDemonstrativo = getElementText(cabecalho, 'numeroDemonstrativo')
+    const nomeOperadora = getElementText(cabecalho, 'nomeOperadora')
+    const cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ')
+    const dataEmissao = getElementText(cabecalho, 'dataEmissao')
+
+    const totaisBrutos = demonstrativo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo, totaisBrutosDemonstrativo')
+    const totaisLiquidos = demonstrativo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo, totaisLiquidosDemonstrativo')
+    const valorLiberadoBruto = parseMoney(getElementText(totaisBrutos, 'valorLiberadoBruto'))
+    const valorGlosaBruto = parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'))
+    const valorInformadoBruto = parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'))
+    const valorLiberadoLiquido = parseMoney(getElementText(totaisLiquidos, 'valorLiberadoDemonstrativo'))
+    const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo'))
+    const debitosDemo = extractDebitosCreditos(demonstrativo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo, totaisDemonstrativo') || demonstrativo)
+    debitosCreditos.push(...debitosDemo)
+    const tributosDemo = calcularTributos({
+      valorLiberadoBruto,
+      valorLiberadoLiquido,
+      totalDebitos: totalDebitosDemonstrativo,
+      debitosCreditos: debitosDemo
+    })
+
+    totalInformado += valorInformadoBruto
+    totalGlosa += valorGlosaBruto
+    totalTributos += tributosDemo.valor_total_tributos
+
+    const pagamentosPorData = getElementsByLocalName(demonstrativo, 'pagamentosPorData')
+    for (const pagamentoPorData of pagamentosPorData) {
+      const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento')
+      const dataPagamento = getElementText(dadosPagamento, 'dataPagamento')
+      const dadosBancarios = {
+        forma_pagamento: getElementText(dadosPagamento, 'formaPagamento'),
+        banco: getElementText(dadosPagamento, 'banco'),
+        agencia: getElementText(dadosPagamento, 'agencia'),
+        conta: getElementText(dadosPagamento, 'nrContaCheque')
+      }
+
+      const totaisLiquidosPorData = pagamentoPorData.querySelector('*|totaisLiquidosPorData, ans\\:totaisLiquidosPorData, totaisLiquidosPorData')
+      const totaisBrutosPorData = pagamentoPorData.querySelector('*|totaisBrutosPorData, ans\\:totaisBrutosPorData, totaisBrutosPorData')
+      const debitosPorData = extractDebitosCreditos(pagamentoPorData.querySelector('*|debitosCreditosPorData, ans\\:debitosCreditosPorData, debitosCreditosPorData') || pagamentoPorData)
+      const tributosPorData = calcularTributos({
+        valorLiberadoBruto: parseMoney(getElementText(totaisBrutosPorData, 'totaLiberadoPorData') || getElementText(totaisBrutosPorData, 'totalLiberadoPorData')),
+        valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidosPorData, 'liquidoPorData')),
+        totalDebitos: parseMoney(getElementText(totaisLiquidosPorData, 'totalDebitosPorData')),
+        debitosCreditos: debitosPorData
+      })
+
+      const protocolos = getElementsByLocalName(pagamentoPorData, 'relacaoProtocolos')
+      const protocolosComValores = protocolos.map((protocolo) => {
+        const numeroProtocolo = getElementText(protocolo, 'numeroProtocolo')
+        const valorBaseRateio = parseMoney(getElementText(protocolo, 'valorLiberado')) || parseMoney(getElementText(protocolo, 'valorProcessado'))
+        return { protocolo, numeroProtocolo, valorBaseRateio }
+      })
+      const totalBaseRateio = protocolosComValores.reduce((sum, item) => sum + item.valorBaseRateio, 0)
+
+      for (const protocoloInfo of protocolosComValores) {
+        const { protocolo, numeroProtocolo, valorBaseRateio } = protocoloInfo
+        const loteSistema = lotesPorProtocolo[numeroProtocolo]
+        const numeroLoteXml = getElementText(protocolo, 'numeroLote')
+        const numeroLote = loteSistema?.numero_lote || numeroLoteXml
+        const fatorRateioProtocolo = totalBaseRateio > 0 ? valorBaseRateio / totalBaseRateio : 1 / protocolosComValores.length
+        const tributosProtocolo = Number((tributosPorData.valor_total_tributos * fatorRateioProtocolo).toFixed(2))
+        if (!primeiroProtocolo) primeiroProtocolo = numeroProtocolo
+        if (!primeiroLote) primeiroLote = numeroLote
+
+        const guias = getElementsByLocalName(protocolo, 'guiasDoLote')
+        const totalGuiasProtocolo = guias.reduce((sum, guia) => sum + (parseMoney(getElementText(guia, 'valorLiberadoGuia')) || parseMoney(getElementText(guia, 'valorProcessadoGuia'))), 0)
+
+        for (const guia of guias) {
+          const valorProcessadoGuia = parseMoney(getElementText(guia, 'valorProcessadoGuia'))
+          const valorLiberadoGuia = parseMoney(getElementText(guia, 'valorLiberadoGuia'))
+          const valorGlosaGuia = parseMoney(getElementText(guia, 'valorGlosaGuia'))
+          const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador').trim()
+          const numeroGuiaOperadora = getElementText(guia, 'numeroGuiaOperadora').trim()
+          const fatorRateioGuia = totalGuiasProtocolo > 0 ? (valorLiberadoGuia || valorProcessadoGuia) / totalGuiasProtocolo : 1 / guias.length
+          const tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2))
+          const tributosRateados = {
+            ...tributosPorData,
+            valor_total_tributos: tributosGuia,
+            valor_tributos_protocolo: tributosProtocolo,
+            criterio_rateio: 'proporcional_valor_liberado',
+            base_rateio_protocolo: valorBaseRateio,
+            base_rateio_total_pagamento: totalBaseRateio
+          }
+          const guiaData = {
+            tenant_id: loteSistema.tenant_id,
+            conciliacao_id: loteSistema.id,
+            unidade_id: loteSistema.unidade_id,
+            convenio_id: loteSistema.convenio_id,
+            numero_demonstrativo: numeroDemonstrativo,
+            registro_ans: registroANS,
+            nome_operadora: nomeOperadora,
+            cnpj_operadora: cnpjOperadora,
+            data_emissao: dataEmissao,
+            numero_protocolo: numeroProtocolo,
+            data_protocolo: getElementText(protocolo, 'dataProtocolo'),
+            numero_lote: numeroLote,
+            numero_guia_prestador: numeroGuiaPrestador,
+            numero_guia_operadora: numeroGuiaOperadora,
+            senha: getElementText(guia, 'senha'),
+            situacao_guia: getElementText(guia, 'tipoPagamento'),
+            valor_informado_guia: valorProcessadoGuia,
+            valor_processado_guia: valorProcessadoGuia,
+            valor_liberado_guia: valorLiberadoGuia,
+            valor_glosa_guia: valorGlosaGuia,
+            valor_pago_guia: valorLiberadoGuia,
+            data_pagamento: dataPagamento,
+            demonstrativo_pagamento: { dados_bancarios: dadosBancarios, debitos_creditos: debitosPorData, tributos: tributosRateados },
+            valor_tributos: tributosGuia,
+            total_debitos_pagamento: tributosPorData.total_debitos,
+            total_creditos_pagamento: parseMoney(getElementText(totaisLiquidosPorData, 'totalCreditosPorData')),
+            valor_liquido_pagamento: parseMoney(getElementText(totaisLiquidosPorData, 'liquidoPorData')),
+            valor_informado_protocolo: parseMoney(getElementText(protocolo, 'valorInformado')),
+            valor_processado_protocolo: parseMoney(getElementText(protocolo, 'valorProcessado')),
+            valor_liberado_protocolo: parseMoney(getElementText(protocolo, 'valorLiberado')),
+            valor_glosa_protocolo: parseMoney(getElementText(protocolo, 'valorGlosa')),
+            valor_informado_geral: valorInformadoBruto,
+            valor_processado_geral: parseMoney(getElementText(totaisBrutos, 'valorProcessadoBruto')),
+            valor_liberado_geral: valorLiberadoBruto,
+            valor_glosa_geral: valorGlosaBruto,
+            status_conciliacao: valorGlosaGuia > 0 ? 'com_glosa' : 'conciliada',
+            status_utilizacao: 'disponivel',
+            status_recurso: 'pendente',
+            itens: JSON.stringify({ demonstrativo_pagamento: { dados_bancarios: dadosBancarios, debitos_creditos: debitosPorData, tributos: tributosRateados } }),
+            procedimentos: { demonstrativo_pagamento: { dados_bancarios: dadosBancarios, debitos_creditos: debitosPorData, tributos: tributosRateados } }
+          }
+
+          const guiaSalva = await salvarGuia(guiaData, loteSistema.id)
+          if (guiaSalva) guiasSalvas.push(guiaSalva)
+        }
+
+        const resumo = conciliacoesProcessadas[loteSistema.id] || {
+          conciliacao: loteSistema,
+          numeroProtocolo,
+          numeroLote,
+          totalGuias: 0,
+          valorTotalInformado: 0,
+          valorTotalGlosa: 0,
+          valorTotalTributos: 0,
+          debitosCreditos: []
+        }
+        resumo.totalGuias += guias.length
+        resumo.valorTotalInformado += parseMoney(getElementText(protocolo, 'valorInformado'))
+        resumo.valorTotalGlosa += parseMoney(getElementText(protocolo, 'valorGlosa'))
+        resumo.valorTotalTributos = Number((resumo.valorTotalTributos + tributosProtocolo).toFixed(2))
+        resumo.debitosCreditos = debitosPorData
+        conciliacoesProcessadas[loteSistema.id] = resumo
+      }
+    }
+  }
+
+  return {
+    guias: guiasSalvas,
+    glosas: [],
+    demonstrativos,
+    totalDemonstrativos: demonstrativos.length,
+    totalGuias: guiasSalvas.length,
+    totalGlosas: 0,
+    valorTotalInformado: totalInformado,
+    valorTotalGlosa: totalGlosa,
+    valorTotalTributos: Number(totalTributos.toFixed(2)),
+    debitosCreditos,
+    conciliacoesProcessadas: Object.values(conciliacoesProcessadas),
+    numeroProtocolo: primeiroProtocolo,
+    numeroLote: primeiroLote
+  }
+}
+
 // =============================================
 // FUNÇÃO PARA PARSEAR XML (PREVIEW)
 // =============================================
 const parseXML = (xmlText) => {
   const parser = new DOMParser()
-  const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
+  const xmlDoc = parser.parseFromString(normalizeXmlText(xmlText), 'text/xml')
   
   const parseError = xmlDoc.querySelector('parsererror')
   if (parseError) {
@@ -615,6 +886,58 @@ const parseXML = (xmlText) => {
         }
       }
     }
+  } else if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO') {
+    const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento')
+    let totalGuias = 0
+    let totalInformado = 0
+    let totalGlosa = 0
+    let totalTributos = 0
+
+    for (const demo of demonstrativos) {
+      const cabecalho = demo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo')
+      const totaisBrutos = demo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo')
+      const totaisLiquidos = demo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo')
+      const debitosDemo = extractDebitosCreditos(demo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demo)
+      const tributos = calcularTributos({
+        valorLiberadoBruto: parseMoney(getElementText(totaisBrutos, 'valorLiberadoBruto')),
+        valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidos, 'valorLiberadoDemonstrativo')),
+        totalDebitos: parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo')),
+        debitosCreditos: debitosDemo
+      })
+      totalTributos += tributos.valor_total_tributos
+      totalInformado += parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'))
+      totalGlosa += parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'))
+
+      const guiasDoDemo = getElementsByLocalName(demo, 'guiasDoLote').map((guiaEl) => ({
+        numeroGuia: getElementText(guiaEl, 'numeroGuiaPrestador').trim(),
+        valorTotal: parseMoney(getElementText(guiaEl, 'valorProcessadoGuia')),
+        valorGlosa: parseMoney(getElementText(guiaEl, 'valorGlosaGuia')),
+        senha: getElementText(guiaEl, 'senha')
+      }))
+      totalGuias += guiasDoDemo.length
+
+      dados.demonstrativos.push({
+        registroANS: getElementText(cabecalho, 'registroANS'),
+        nomeOperadora: getElementText(cabecalho, 'nomeOperadora'),
+        numeroDemonstrativo: getElementText(cabecalho, 'numeroDemonstrativo'),
+        dataEmissao: getElementText(cabecalho, 'dataEmissao'),
+        valorInformado: parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto')),
+        valorGlosa: parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto')),
+        valorTributos: tributos.valor_total_tributos,
+        totalGuias: guiasDoDemo.length,
+        guias: guiasDoDemo
+      })
+
+      if (dados.guias.length === 0) dados.guias = guiasDoDemo
+    }
+
+    const primeiroProtocolo = getElementsByLocalName(xmlDoc, 'relacaoProtocolos')[0]
+    dados.numeroProtocolo = getElementText(primeiroProtocolo, 'numeroProtocolo')
+    dados.numeroLote = getElementText(primeiroProtocolo, 'numeroLote')
+    dados.valorTotal = totalInformado
+    dados.valorTotalGlosa = totalGlosa
+    dados.valorTotalTributos = Number(totalTributos.toFixed(2))
+    dados.totalGuias = totalGuias
   }
   
   return dados
@@ -716,7 +1039,7 @@ export default function UploadXML() {
       
       addLog('🔍 Parseando XML...')
       const parser = new DOMParser()
-      const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
+      const xmlDoc = parser.parseFromString(normalizeXmlText(xmlText), 'text/xml')
       
       const parseError = xmlDoc.querySelector('parsererror')
       if (parseError) {
@@ -745,6 +1068,12 @@ export default function UploadXML() {
           conciliacao.unidade_id,
           conciliacao.convenio_id
         )
+      } else if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO') {
+        addLog('🔎 Validando lotes pelo número do protocolo...')
+        const lotesPagamento = await validarLotesPorProtocoloPagamento(xmlDoc, conciliacao)
+        addLog(`✅ ${Object.keys(lotesPagamento).length} protocolo(s) vinculado(s) aos seus lotes`)
+        addLog('🔄 Processando demonstrativo de pagamento...')
+        resultado = await processarDemonstrativoPagamento(xmlDoc, lotesPagamento)
       } else {
         addLog(`⚠️ Tipo de transação: ${tipoTransacao} - apenas armazenando arquivo`)
         const dados = parseXML(xmlText)
@@ -787,6 +1116,8 @@ export default function UploadXML() {
         total_glosas: resultado.totalGlosas,
         valor_informado: resultado.valorTotalInformado,
         valor_glosa: resultado.valorTotalGlosa,
+        valor_tributos: resultado.valorTotalTributos || 0,
+        debitos_creditos: resultado.debitosCreditos || [],
         data_processamento: new Date().toISOString(),
         status: 'processado'
       }
@@ -805,29 +1136,72 @@ export default function UploadXML() {
         .getPublicUrl(fileName)
       
       addLog('📝 Atualizando conciliação...')
-      await supabase
-        .from('conciliacoes')
-        .update({ 
-          arquivo_xml_url: publicUrl,
-          metadata,
-          valor_cobrado: resultado.valorTotalInformado || conciliacao.valor_cobrado,
-          valor_glosa: resultado.valorTotalGlosa || conciliacao.valor_glosa,
-          protocolo: resultado.numeroProtocolo || conciliacao.protocolo,
-          status: resultado.totalGuias > 0 ? 'processada' : conciliacao.status,
-          updated_at: new Date().toISOString()
+      if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO' && resultado.conciliacoesProcessadas?.length > 0) {
+        for (const item of resultado.conciliacoesProcessadas) {
+          const conciliacaoLote = item.conciliacao
+          const metadataLote = conciliacaoLote.metadata || {}
+          metadataLote.xml_processado = {
+            ...metadata.xml_processado,
+            numero_lote: item.numeroLote,
+            numero_protocolo: item.numeroProtocolo,
+            total_guias: item.totalGuias,
+            valor_informado: item.valorTotalInformado,
+            valor_glosa: item.valorTotalGlosa,
+            valor_tributos: item.valorTotalTributos,
+            debitos_creditos: item.debitosCreditos || []
+          }
+
+          await supabase
+            .from('conciliacoes')
+            .update({
+              arquivo_xml_url: publicUrl,
+              metadata: metadataLote,
+              valor_cobrado: item.valorTotalInformado || conciliacaoLote.valor_cobrado,
+              valor_glosa: item.valorTotalGlosa || conciliacaoLote.valor_glosa,
+              valor_tributos: item.valorTotalTributos || conciliacaoLote.valor_tributos || 0,
+              protocolo: item.numeroProtocolo || conciliacaoLote.protocolo,
+              status: item.totalGuias > 0 ? 'processada' : conciliacaoLote.status,
+              updated_at: new Date().toISOString()
+            })
+            .eq('id', conciliacaoLote.id)
+
+          await supabase.from('anexos').insert({
+            tenant_id: conciliacaoLote.tenant_id,
+            conciliacao_id: conciliacaoLote.id,
+            categoria: 'xml',
+            nome: arquivo.name,
+            descricao: `${tipoTransacao} - ${item.totalGuias} guia(s), tributos R$ ${(item.valorTotalTributos || 0).toFixed(2)}`,
+            url: publicUrl,
+            tipo: arquivo.type,
+            tamanho: arquivo.size
+          })
+        }
+      } else {
+        await supabase
+          .from('conciliacoes')
+          .update({
+            arquivo_xml_url: publicUrl,
+            metadata,
+            valor_cobrado: resultado.valorTotalInformado || conciliacao.valor_cobrado,
+            valor_glosa: resultado.valorTotalGlosa || conciliacao.valor_glosa,
+            valor_tributos: resultado.valorTotalTributos || conciliacao.valor_tributos || 0,
+            protocolo: resultado.numeroProtocolo || conciliacao.protocolo,
+            status: resultado.totalGuias > 0 ? 'processada' : conciliacao.status,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', id)
+
+        await supabase.from('anexos').insert({
+          tenant_id: conciliacao.tenant_id,
+          conciliacao_id: id,
+          categoria: 'xml',
+          nome: arquivo.name,
+          descricao: `${tipoTransacao} - ${resultado.totalGuias} guia(s), ${resultado.totalGlosas} glosa(s)`,
+          url: publicUrl,
+          tipo: arquivo.type,
+          tamanho: arquivo.size
         })
-        .eq('id', id)
-      
-      await supabase.from('anexos').insert({
-        tenant_id: conciliacao.tenant_id,
-        conciliacao_id: id,
-        categoria: 'xml',
-        nome: arquivo.name,
-        descricao: `${tipoTransacao} - ${resultado.totalGuias} guia(s), ${resultado.totalGlosas} glosa(s)`,
-        url: publicUrl,
-        tipo: arquivo.type,
-        tamanho: arquivo.size
-      })
+      }
       
       setUploaded(true)
       
@@ -837,7 +1211,8 @@ export default function UploadXML() {
         `Total de guias: ${resultado.totalGuias}\n` +
         `Total de glosas: ${resultado.totalGlosas}\n` +
         `Valor Informado: R$ ${(resultado.valorTotalInformado || 0).toFixed(2)}\n` +
-        `Valor Glosa: R$ ${(resultado.valorTotalGlosa || 0).toFixed(2)}`
+        `Valor Glosa: R$ ${(resultado.valorTotalGlosa || 0).toFixed(2)}\n` +
+        `Valor Tributos: R$ ${(resultado.valorTotalTributos || 0).toFixed(2)}`
       
       alert(mensagem)
       
@@ -989,7 +1364,7 @@ export default function UploadXML() {
                         {arquivo ? arquivo.name : 'Clique para selecionar ou arraste um arquivo XML'}
                       </p>
                       <p className="text-xs text-gray-400 mb-4">
-                        Formatos aceitos: DEMONSTRATIVO_ANALISE_CONTA, ENVIO_LOTE_GUIAS, PROTOCOLO_RECEBIMENTO
+                        Formatos aceitos: DEMONSTRATIVO_ANALISE_CONTA, DEMONSTRATIVO_PAGAMENTO, ENVIO_LOTE_GUIAS, PROTOCOLO_RECEBIMENTO
                       </p>
                       <input
                         ref={fileInputRef}
@@ -1227,6 +1602,12 @@ export default function UploadXML() {
                         <p className="text-xl font-bold text-rose-700">R$ {xmlPreview.valorTotalGlosa.toFixed(2)}</p>
                       </div>
                     )}
+                    {xmlPreview.valorTotalTributos > 0 && (
+                      <div className="bg-amber-50 rounded-xl p-3 text-center">
+                        <p className="text-xs text-gray-500">Tributos/Retenções</p>
+                        <p className="text-xl font-bold text-amber-700">R$ {xmlPreview.valorTotalTributos.toFixed(2)}</p>
+                      </div>
+                    )}
                   </div>
                 )}
                 
@@ -1246,6 +1627,9 @@ export default function UploadXML() {
                               <p className="text-sm font-semibold text-emerald-600">R$ {demo.valorInformado?.toFixed(2)}</p>
                               {demo.valorGlosa > 0 && (
                                 <p className="text-xs text-rose-600">Glosa: R$ {demo.valorGlosa.toFixed(2)}</p>
+                              )}
+                              {demo.valorTributos > 0 && (
+                                <p className="text-xs text-amber-600">Tributos: R$ {demo.valorTributos.toFixed(2)}</p>
                               )}
                             </div>
                           </div>
