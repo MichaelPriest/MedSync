@@ -1,5 +1,5 @@
 // =============================================
-// ARQUIVO: components/PDFTemplates.jsx (COMPLETO)
+// ARQUIVO: components/PDFTemplates.jsx (COMPLETO E FINAL)
 // =============================================
 import React from 'react'
 
@@ -24,6 +24,13 @@ const formatarValor = (valor) => {
   return `R$ ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 }
 
+const formatarCNPJ = (cnpj) => {
+  if (!cnpj) return 'N/A'
+  const limpo = cnpj.replace(/\D/g, '')
+  if (limpo.length !== 14) return cnpj
+  return limpo.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
+}
+
 const getStatusPrevisao = (dataPrevisao) => {
   if (!dataPrevisao) return { text: 'Sem previsão', class: 'status-normal' }
   const hoje = new Date()
@@ -46,7 +53,9 @@ const getStatusBadge = (status) => {
     aberto: 'badge-aberto',
     em_analise: 'badge-em_analise',
     deferido: 'badge-deferido',
-    indeferido: 'badge-indeferido'
+    indeferido: 'badge-indeferido',
+    ativo: 'badge-ativo',
+    inativo: 'badge-inativo'
   }
   return styles[status] || 'badge-pendente'
 }
@@ -61,7 +70,9 @@ const labels = {
   aberto: 'Aberto',
   em_analise: 'Em Análise',
   deferido: 'Deferido',
-  indeferido: 'Indeferido'
+  indeferido: 'Indeferido',
+  ativo: 'Ativo',
+  inativo: 'Inativo'
 }
 
 const getCompetencia = (item) => {
@@ -76,7 +87,7 @@ const getCompetencia = (item) => {
 }
 
 // =============================================
-// FUNÇÃO: Gerar HTML da Logo
+// FUNÇÃO: Gerar HTML da Logo (Base64 ou URL)
 // =============================================
 const gerarLogoHTML = (logoUrl, nome, tipo = 'convenio') => {
   if (!logoUrl) {
@@ -153,10 +164,22 @@ const agruparHierarquico = (data, anexos = []) => {
     const unidadeNome = item.unidades?.nome || 'Sem Unidade'
     const unidadeId = item.unidades?.id || 'sem_unidade'
     const unidadeLogo = item.unidades?.logo_url || null
+    const unidadeCidade = item.unidades?.cidade || ''
+    const unidadeUF = item.unidades?.uf || ''
+    const unidadeCNPJ = item.unidades?.cnpj || ''
+    const unidadeTelefone = item.unidades?.telefone || ''
+    const unidadeEmail = item.unidades?.email || ''
+    
     const convenioNome = item.convenios?.nome || 'Sem Convênio'
     const convenioId = item.convenios?.id || 'sem_convenio'
     const convenioLogo = item.convenios?.logo_url || null
     const convenioTipo = item.convenios?.tipo || 'convenio'
+    const convenioCNPJ = item.convenios?.cnpj || ''
+    const convenioCodigoANS = item.convenios?.codigo_ans || ''
+    const convenioRegistroANS = item.convenios?.registro_ans || ''
+    const convenioTelefone = item.convenios?.telefone || ''
+    const convenioEmail = item.convenios?.email || ''
+    
     const competencia = getCompetencia(item)
     const anexosItem = getAnexosPorConciliacao(anexos, item.id || item.conciliacao_id)
     
@@ -165,6 +188,11 @@ const agruparHierarquico = (data, anexos = []) => {
         id: unidadeId,
         nome: unidadeNome,
         logo: unidadeLogo,
+        cidade: unidadeCidade,
+        uf: unidadeUF,
+        cnpj: unidadeCNPJ,
+        telefone: unidadeTelefone,
+        email: unidadeEmail,
         convenios: {}
       }
     }
@@ -174,6 +202,11 @@ const agruparHierarquico = (data, anexos = []) => {
         nome: convenioNome,
         logo: convenioLogo,
         tipo: convenioTipo,
+        cnpj: convenioCNPJ,
+        codigoANS: convenioCodigoANS,
+        registroANS: convenioRegistroANS,
+        telefone: convenioTelefone,
+        email: convenioEmail,
         competencias: {}
       }
     }
@@ -188,7 +221,26 @@ const agruparHierarquico = (data, anexos = []) => {
     }
     resultado[unidadeId].convenios[convenioId].competencias[competencia].itens.push({
       ...item,
-      anexos: anexosItem
+      anexos: anexosItem,
+      unidade_detalhes: {
+        nome: unidadeNome,
+        logo: unidadeLogo,
+        cidade: unidadeCidade,
+        uf: unidadeUF,
+        cnpj: unidadeCNPJ,
+        telefone: unidadeTelefone,
+        email: unidadeEmail
+      },
+      convenio_detalhes: {
+        nome: convenioNome,
+        logo: convenioLogo,
+        tipo: convenioTipo,
+        cnpj: convenioCNPJ,
+        codigoANS: convenioCodigoANS,
+        registroANS: convenioRegistroANS,
+        telefone: convenioTelefone,
+        email: convenioEmail
+      }
     })
     resultado[unidadeId].convenios[convenioId].competencias[competencia].total += (item.valor_cobrado || item.valor_informado_guia || 0)
     resultado[unidadeId].convenios[convenioId].competencias[competencia].totalGlosa += (item.valor_glosa_guia || item.valor_glosa || 0)
@@ -220,7 +272,6 @@ const agruparHierarquico = (data, anexos = []) => {
 
 // =============================================
 // TEMPLATE 1: RELATÓRIO DE GLOSAS EM ABERTO
-// Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | NF | Tipo | Valor Glosado | Data
 // =============================================
 export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
   const dadosComGlosa = data.filter(item => (item.valor_glosa_guia || item.valor_glosa || 0) > 0)
@@ -238,6 +289,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] 
           ${unidadeLogoHTML}
           <div>
             <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
+            ${unidadeGroup.cidade ? `<span style="font-size: 11px; color: #64748b; margin-left: 8px;">${unidadeGroup.cidade}/${unidadeGroup.uf}</span>` : ''}
           </div>
         </div>
         <span class="unidade-total">Total: ${formatarValor(totalUnidade)}</span>
@@ -252,7 +304,10 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] 
           <div class="convenio-header">
             <div class="convenio-header-left">
               ${convenioLogoHTML}
-              <span class="convenio-nome">🤝 ${convenio.nome}</span>
+              <div>
+                <span class="convenio-nome">🤝 ${convenio.nome}</span>
+                ${convenio.registroANS ? `<span style="font-size: 10px; color: #94a3b8; margin-left: 6px;">ANS: ${convenio.registroANS}</span>` : ''}
+              </div>
             </div>
             <span class="convenio-total">${formatarValor(totalConvenio)}</span>
           </div>
@@ -448,7 +503,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] 
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
+      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
     </body>
     </html>
   `
@@ -456,7 +511,6 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] 
 
 // =============================================
 // TEMPLATE 2: RELATÓRIO DE PAGAMENTOS PENDENTES
-// Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | NF | Valor | Previsão
 // =============================================
 export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
   const dadosPendentes = data.filter(item => item.status !== 'conciliada' && item.status !== 'aprovada')
@@ -474,6 +528,7 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
           ${unidadeLogoHTML}
           <div>
             <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
+            ${unidadeGroup.cidade ? `<span style="font-size: 11px; color: #64748b; margin-left: 8px;">${unidadeGroup.cidade}/${unidadeGroup.uf}</span>` : ''}
           </div>
         </div>
         <span class="unidade-total">Total: ${formatarValor(totalUnidade)}</span>
@@ -488,7 +543,10 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
           <div class="convenio-header">
             <div class="convenio-header-left">
               ${convenioLogoHTML}
-              <span class="convenio-nome">🤝 ${convenio.nome}</span>
+              <div>
+                <span class="convenio-nome">🤝 ${convenio.nome}</span>
+                ${convenio.registroANS ? `<span style="font-size: 10px; color: #94a3b8; margin-left: 6px;">ANS: ${convenio.registroANS}</span>` : ''}
+              </div>
             </div>
             <span class="convenio-total">${formatarValor(totalConvenio)}</span>
           </div>
@@ -691,7 +749,7 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
+      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
     </body>
     </html>
   `
@@ -699,7 +757,6 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
 
 // =============================================
 // TEMPLATE 3: RELATÓRIO DE RECURSOS EM ABERTO
-// Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | Valor | Data Apresentação | Previsão Pagamento
 // =============================================
 export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
   const dadosRecursos = data.filter(item => item.status === 'aberto' || item.status === 'em_analise' || item.status === 'em_recurso')
@@ -717,6 +774,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
           ${unidadeLogoHTML}
           <div>
             <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
+            ${unidadeGroup.cidade ? `<span style="font-size: 11px; color: #64748b; margin-left: 8px;">${unidadeGroup.cidade}/${unidadeGroup.uf}</span>` : ''}
           </div>
         </div>
         <span class="unidade-total">Total: ${formatarValor(totalUnidade)}</span>
@@ -731,7 +789,10 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
           <div class="convenio-header">
             <div class="convenio-header-left">
               ${convenioLogoHTML}
-              <span class="convenio-nome">🤝 ${convenio.nome}</span>
+              <div>
+                <span class="convenio-nome">🤝 ${convenio.nome}</span>
+                ${convenio.registroANS ? `<span style="font-size: 10px; color: #94a3b8; margin-left: 6px;">ANS: ${convenio.registroANS}</span>` : ''}
+              </div>
             </div>
             <span class="convenio-total">${formatarValor(totalConvenio)}</span>
           </div>
@@ -928,7 +989,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
+      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
     </body>
     </html>
   `
@@ -936,7 +997,6 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
 
 // =============================================
 // TEMPLATE 4: RELATÓRIO DE NOTAS FISCAIS PENDENTES
-// Colunas: Unidade | Convênio | Competência | Pré-Nota | Nota Fiscal | Protocolo | Valor | Data Apresentação | Previsão
 // =============================================
 export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
   // Filtrar registros sem nota fiscal anexada
@@ -959,6 +1019,7 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade, anexos
           ${unidadeLogoHTML}
           <div>
             <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
+            ${unidadeGroup.cidade ? `<span style="font-size: 11px; color: #64748b; margin-left: 8px;">${unidadeGroup.cidade}/${unidadeGroup.uf}</span>` : ''}
           </div>
         </div>
         <span class="unidade-total">Total: ${formatarValor(totalUnidade)}</span>
@@ -973,7 +1034,10 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade, anexos
           <div class="convenio-header">
             <div class="convenio-header-left">
               ${convenioLogoHTML}
-              <span class="convenio-nome">🤝 ${convenio.nome}</span>
+              <div>
+                <span class="convenio-nome">🤝 ${convenio.nome}</span>
+                ${convenio.registroANS ? `<span style="font-size: 10px; color: #94a3b8; margin-left: 6px;">ANS: ${convenio.registroANS}</span>` : ''}
+              </div>
             </div>
             <span class="convenio-total">${formatarValor(totalConvenio)}</span>
           </div>
@@ -1172,7 +1236,7 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade, anexos
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
+      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
     </body>
     </html>
   `
@@ -1180,7 +1244,6 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade, anexos
 
 // =============================================
 // TEMPLATE 5: RELATÓRIO DE FATURAMENTO SEM PROTOCOLO
-// Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | Tipo | Valor | Data Apres. | Previsão
 // =============================================
 export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
   // Filtrar registros sem protocolo anexado
@@ -1203,6 +1266,7 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade, anexos =
           ${unidadeLogoHTML}
           <div>
             <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
+            ${unidadeGroup.cidade ? `<span style="font-size: 11px; color: #64748b; margin-left: 8px;">${unidadeGroup.cidade}/${unidadeGroup.uf}</span>` : ''}
           </div>
         </div>
         <span class="unidade-total">Total: ${formatarValor(totalUnidade)}</span>
@@ -1217,7 +1281,10 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade, anexos =
           <div class="convenio-header">
             <div class="convenio-header-left">
               ${convenioLogoHTML}
-              <span class="convenio-nome">🤝 ${convenio.nome}</span>
+              <div>
+                <span class="convenio-nome">🤝 ${convenio.nome}</span>
+                ${convenio.registroANS ? `<span style="font-size: 10px; color: #94a3b8; margin-left: 6px;">ANS: ${convenio.registroANS}</span>` : ''}
+              </div>
             </div>
             <span class="convenio-total">${formatarValor(totalConvenio)}</span>
           </div>
@@ -1414,7 +1481,7 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade, anexos =
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
+      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
     </body>
     </html>
   `
