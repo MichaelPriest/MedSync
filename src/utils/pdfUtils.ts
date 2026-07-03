@@ -1,8 +1,8 @@
 // =============================================
-// ARQUIVO: utils/pdfUtils.ts
+// ARQUIVO: utils/pdfUtils.js
 // =============================================
 
-export const getPeriodoData = (mesSelecionado: number, anoSelecionado: number) => {
+export const getPeriodoData = (mesSelecionado, anoSelecionado) => {
   const inicio = new Date(anoSelecionado, mesSelecionado, 1)
   const fim = new Date(anoSelecionado, mesSelecionado + 1, 0)
   return {
@@ -12,12 +12,12 @@ export const getPeriodoData = (mesSelecionado: number, anoSelecionado: number) =
   }
 }
 
-export const gerarNomeArquivo = (tipo: string, periodo: string, unidade: string) => {
+export const gerarNomeArquivo = (tipo, periodo, unidade) => {
   const data = new Date().toISOString().split('T')[0]
   return `relatorio_${tipo}_${periodo}_${unidade}_${data}.pdf`
 }
 
-export const baixarPDF = (htmlContent: string, nomeArquivo: string) => {
+export const baixarPDF = (htmlContent, nomeArquivo) => {
   const blob = new Blob([htmlContent], { type: 'text/html' })
   const url = URL.createObjectURL(blob)
   
