@@ -1,9 +1,11 @@
+// =============================================
+// ARQUIVO COMPLETO: Dashboard.tsx
+// =============================================
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
-import { PrintPDFButton } from './components/PrintPDFButton'
 import { 
   DollarSign, FileText, AlertCircle, PieChart,
   Clock, TrendingUp, Calendar, Download, Eye,
@@ -13,6 +15,12 @@ import {
   ExternalLink, List, Printer, Sparkles, Shield, Zap,
   Layers, FileSpreadsheet, ClipboardList, Loader
 } from 'lucide-react'
+
+// =============================================
+// IMPORTS DOS COMPONENTES DE PDF
+// =============================================
+import { PrintPDFButton } from '../../components/PrintPDFButton'
+import { getPeriodoData } from '../../utils/pdfUtils'
 
 // =============================================
 // CONSTANTES
@@ -82,7 +90,7 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
 // =============================================
 // COMPONENTE: ModalDetalhesGlosa
 // =============================================
-const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
+const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, unidadeAtual }) => {
   const [guiaInfo, setGuiaInfo] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -95,7 +103,6 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
   const carregarInfoGuia = async () => {
     setLoading(true)
     try {
-      // Buscar informações da guia relacionada
       const { data: guia, error } = await supabase
         .from('guias_tiss')
         .select(`
@@ -124,28 +131,22 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
 
   if (!isOpen || !glosa) return null
 
-  // Tentar extrair itens glosados do metadata ou do campo itens
   const itensGlosados = []
   
-  // Verificar se tem itens no metadata
   if (glosa.metadata?.itens && Array.isArray(glosa.metadata.itens)) {
     itensGlosados.push(...glosa.metadata.itens)
   }
   
-  // Verificar se tem itens na guia
   if (guiaInfo?.itens && Array.isArray(guiaInfo.itens)) {
-    // Filtrar apenas itens com glosa
     const itensComGlosa = guiaInfo.itens.filter(item => item.valor_glosa > 0)
     itensGlosados.push(...itensComGlosa)
   }
   
-  // Verificar se tem procedimentos na guia
   if (guiaInfo?.procedimentos && Array.isArray(guiaInfo.procedimentos)) {
     const procedimentosComGlosa = guiaInfo.procedimentos.filter(proc => proc.valor_glosa > 0)
     itensGlosados.push(...procedimentosComGlosa)
   }
 
-  // Remover duplicatas por sequencial_item
   const itensUnicos = itensGlosados.reduce((acc, item) => {
     const key = item.sequencial_item || item.codigo_procedimento
     if (!acc.find(i => (i.sequencial_item || i.codigo_procedimento) === key)) {
@@ -153,6 +154,11 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
     }
     return acc
   }, [])
+
+  const periodo = {
+    inicio: new Date().toISOString().split('T')[0],
+    fim: new Date().toISOString().split('T')[0]
+  }
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
@@ -167,9 +173,19 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate }) => {
               {glosa.unidades?.nome || 'N/A'} • {glosa.convenios?.nome || 'N/A'}
             </p>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-white/20 rounded-xl transition">
-            <X className="w-5 h-5 text-white" />
-          </button>
+          <div className="flex items-center gap-2">
+            <PrintPDFButton
+              template="glosas"
+              data={[glosa]}
+              periodo={periodo}
+              tenant={tenantAtual}
+              unidade={unidadeAtual}
+              title="Relatório de Glosa"
+            />
+            <button onClick={onClose} className="p-1.5 hover:bg-white/20 rounded-xl transition">
+              <X className="w-5 h-5 text-white" />
+            </button>
+          </div>
         </div>
 
         <div className="overflow-y-auto max-h-[calc(90vh-100px)]">
@@ -317,7 +333,6 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
   const [loadingGuias, setLoadingGuias] = useState(false)
   const navigate = useNavigate()
 
-  // Agrupar glosas por conciliação
   const glosasPorLote = data.reduce((acc, glosa) => {
     const loteId = glosa.conciliacao_id
     if (!acc[loteId]) {
@@ -937,7 +952,7 @@ const UltimasConciliacoes = ({ data, onView }) => {
 // =============================================
 // COMPONENTE: ModalDetalhes
 // =============================================
-const ModalDetalhes = ({ isOpen, onClose, title, children, onNavigate }) => {
+const ModalDetalhes = ({ isOpen, onClose, title, children, onNavigate, printButton }) => {
   if (!isOpen) return null
 
   return (
@@ -946,6 +961,7 @@ const ModalDetalhes = ({ isOpen, onClose, title, children, onNavigate }) => {
         <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-sky-500 to-indigo-500">
           <h2 className="text-xl font-bold text-white">{title}</h2>
           <div className="flex items-center gap-2">
+            {printButton && printButton}
             {onNavigate && (
               <button
                 onClick={onNavigate}
@@ -971,7 +987,7 @@ const ModalDetalhes = ({ isOpen, onClose, title, children, onNavigate }) => {
 // =============================================
 // COMPONENTE: ModalDetalhesConciliacao
 // =============================================
-const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) => {
+const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, tenantAtual, unidadeAtual }) => {
   const [detalhesCompletos, setDetalhesCompletos] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -1048,6 +1064,11 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
   const valorLiquido = (conciliacao.valor_cobrado || 0) - (conciliacao.valor_glosa || 0)
   const saldoPendente = (conciliacao.valor_cobrado || 0) - (conciliacao.valor_pago || 0)
 
+  const periodo = {
+    inicio: new Date().toISOString().split('T')[0],
+    fim: new Date().toISOString().split('T')[0]
+  }
+
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
       <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden mx-4 animate-scaleIn">
@@ -1057,6 +1078,14 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate }) 
             <p className="text-sm text-white/80 mt-0.5">Lote: {conciliacao.numero_lote || 'N/A'}</p>
           </div>
           <div className="flex items-center gap-2">
+            <PrintPDFButton
+              template="pagamentos"
+              data={[conciliacao]}
+              periodo={periodo}
+              tenant={tenantAtual}
+              unidade={unidadeAtual}
+              title="Relatório da Conciliação"
+            />
             <button
               onClick={() => onNavigate && onNavigate(`/conciliacao/resumo/${conciliacao.id}`)}
               className="p-2 text-white hover:bg-white/20 rounded-lg transition"
@@ -1292,12 +1321,13 @@ export default function Dashboard() {
   const [modalTitle, setModalTitle] = useState('')
   const [modalContent, setModalContent] = useState(null)
   const [modalNavigateTo, setModalNavigateTo] = useState(null)
+  const [modalPrintButton, setModalPrintButton] = useState(null)
 
   // =============================================
   // FUNÇÕES DE BUSCA
   // =============================================
   
-  const getPeriodoData = () => {
+  const getPeriodo = () => {
     const inicio = new Date(anoSelecionado, mesSelecionado, 1)
     const fim = new Date(anoSelecionado, mesSelecionado + 1, 0)
     return {
@@ -1349,7 +1379,7 @@ export default function Dashboard() {
   }
 
   const buscarConciliacoesPorPeriodo = async (tenantId, unidadeId) => {
-    const { inicio, fim } = getPeriodoData()
+    const { inicio, fim } = getPeriodo()
     
     let query = supabase
       .from('conciliacoes')
@@ -1387,13 +1417,9 @@ export default function Dashboard() {
   const buscarNotasFiscaisPendentes = async (tenantId, unidadeId) => {
     const conciliacoesPeriodo = await buscarConciliacoesPorPeriodo(tenantId, unidadeId)
     
-    console.log(`🔍 Verificando ${conciliacoesPeriodo.length} conciliações para notas fiscais pendentes...`)
-    
     const semNota = conciliacoesPeriodo.filter(conc => {
-      // Incluir também conciliações pendentes (que já foram processadas mas podem estar pendentes)
       if (!['processada', 'conciliada', 'pendente'].includes(conc.status)) return false
       
-      // Garantir que metadata é um objeto
       let metadata = conc.metadata
       if (typeof metadata === 'string') {
         try {
@@ -1403,29 +1429,18 @@ export default function Dashboard() {
         }
       }
       
-      // Verificar se tem nota fiscal
       const notaFiscal = metadata?.nota_fiscal
       
-      if (!notaFiscal) {
-        console.log(`❌ Sem nota fiscal: Lote ${conc.numero_lote || conc.id} - ${conc.unidades?.nome}`)
-        return true
-      }
+      if (!notaFiscal) return true
       
       const temNumero = notaFiscal.numero && notaFiscal.numero.toString().trim() !== ''
       const temUrl = notaFiscal.url_arquivo && notaFiscal.url_arquivo.toString().trim() !== ''
       const temDataEmissao = notaFiscal.data_emissao && notaFiscal.data_emissao.toString().trim() !== ''
       const temNotaFiscal = temNumero || temUrl || temDataEmissao
       
-      if (!temNotaFiscal) {
-        console.log(`❌ Nota fiscal vazia: Lote ${conc.numero_lote || conc.id}`)
-        return true
-      }
-      
-      console.log(`✅ Com nota fiscal: ${notaFiscal.numero} - Lote ${conc.numero_lote || conc.id}`)
-      return false
+      return !temNotaFiscal
     })
     
-    console.log(`📊 Total de notas fiscais pendentes: ${semNota.length}`)
     return semNota
   }
 
@@ -1463,7 +1478,7 @@ export default function Dashboard() {
   }
 
   const buscarGlosasRecentes = async (tenantId, unidadeId, limit = 10) => {
-    const { inicio, fim } = getPeriodoData()
+    const { inicio, fim } = getPeriodo()
     
     let query = supabase
       .from('glosas')
@@ -1495,7 +1510,7 @@ export default function Dashboard() {
   }
 
   const buscarRecursos = async (tenantId, unidadeId, statusList) => {
-    const { inicio, fim } = getPeriodoData()
+    const { inicio, fim } = getPeriodo()
     
     let query = supabase
       .from('recursos')
@@ -1530,7 +1545,7 @@ export default function Dashboard() {
   }
 
   const buscarTodasGlosas = async (tenantId, unidadeId, status) => {
-    const { inicio, fim } = getPeriodoData()
+    const { inicio, fim } = getPeriodo()
     
     let query = supabase
       .from('glosas')
@@ -1576,11 +1591,8 @@ export default function Dashboard() {
   }
 
   const buscarFaturamentoPorUnidade = async (tenantId) => {
-    const { inicio, fim } = getPeriodoData()
+    const { inicio, fim } = getPeriodo()
     
-    console.log(`📊 Buscando faturamento por unidade para período: ${inicio} até ${fim}`)
-    
-    // Buscar conciliações com join nas unidades
     let query = supabase
       .from('conciliacoes')
       .select(`
@@ -1604,9 +1616,6 @@ export default function Dashboard() {
       return []
     }
     
-    console.log(`📊 Total de conciliações encontradas: ${data?.length || 0}`)
-    
-    // Agrupar por unidade
     const unidadesMap = new Map()
     
     data?.forEach(item => {
@@ -1627,12 +1636,8 @@ export default function Dashboard() {
       }
     })
     
-    const resultado = Array.from(unidadesMap.values())
+    return Array.from(unidadesMap.values())
       .sort((a, b) => b.valor - a.valor)
-    
-    console.log('📊 Faturamento por Unidade (resultado):', resultado)
-    
-    return resultado
   }
 
   const buscarEvolucaoMensal = async (tenantId, unidadeId, meses = 6) => {
@@ -1760,25 +1765,53 @@ export default function Dashboard() {
   }
 
   const handleQuickStatClick = (type) => {
+    const periodo = getPeriodo()
+    
     switch(type) {
-      case 'glosas':
+      case 'glosas': {
+        const printButton = (
+          <PrintPDFButton
+            template="glosas"
+            data={todasGlosasData}
+            periodo={periodo}
+            tenant={tenantAtual}
+            unidade={unidadeAtual}
+            title="Relatório de Glosas em Aberto"
+          />
+        )
+        
         setModalTitle(`Glosas em Aberto (${todasGlosasData.length})`)
         setModalNavigateTo('/conciliacao')
+        setModalPrintButton(printButton)
         setModalContent(
           <GlosasRecentes 
             data={todasGlosasData} 
             onViewGlosa={(item) => {
               if (item.conciliacao_id) {
+                setModalOpen(false)
                 navigate(`/conciliacao/glosas/${item.conciliacao_id}`)
               }
             }}
           />
         )
         break
+      }
         
-      case 'pagamentos':
+      case 'pagamentos': {
+        const printButton = (
+          <PrintPDFButton
+            template="pagamentos"
+            data={conciliacoesPendentesData}
+            periodo={periodo}
+            tenant={tenantAtual}
+            unidade={unidadeAtual}
+            title="Relatório de Pagamentos Pendentes"
+          />
+        )
+        
         setModalTitle(`Pagamentos Pendentes (${conciliacoesPendentesData.length})`)
         setModalNavigateTo('/conciliacao')
+        setModalPrintButton(printButton)
         setModalContent(
           <div className="space-y-3">
             {conciliacoesPendentesData.map((conc) => {
@@ -1852,10 +1885,23 @@ export default function Dashboard() {
           </div>
         )
         break
+      }
         
-      case 'recursos':
+      case 'recursos': {
+        const printButton = (
+          <PrintPDFButton
+            template="recursos"
+            data={recursosData}
+            periodo={periodo}
+            tenant={tenantAtual}
+            unidade={unidadeAtual}
+            title="Relatório de Recursos em Aberto"
+          />
+        )
+        
         setModalTitle(`Recursos em Aberto (${recursosData.length})`)
         setModalNavigateTo('/conciliacao')
+        setModalPrintButton(printButton)
         setModalContent(
           <div className="space-y-3">
             {recursosData.map((recurso) => {
@@ -1910,10 +1956,23 @@ export default function Dashboard() {
           </div>
         )
         break
+      }
         
-      case 'notas':
+      case 'notas': {
+        const printButton = (
+          <PrintPDFButton
+            template="notas"
+            data={conciliacoesSemNotaData}
+            periodo={periodo}
+            tenant={tenantAtual}
+            unidade={unidadeAtual}
+            title="Relatório de Notas Fiscais Pendentes"
+          />
+        )
+        
         setModalTitle(`Notas Fiscais Pendentes (${conciliacoesSemNotaData.length})`)
         setModalNavigateTo('/conciliacao')
+        setModalPrintButton(printButton)
         setModalContent(
           <div className="space-y-3">
             {conciliacoesSemNotaData.map((conc) => {
@@ -1948,10 +2007,23 @@ export default function Dashboard() {
           </div>
         )
         break
+      }
         
-      case 'protocolos':
+      case 'protocolos': {
+        const printButton = (
+          <PrintPDFButton
+            template="protocolos"
+            data={conciliacoesSemProtocoloData}
+            periodo={periodo}
+            tenant={tenantAtual}
+            unidade={unidadeAtual}
+            title="Relatório de Protocolos Pendentes"
+          />
+        )
+        
         setModalTitle(`Registros sem Protocolo (${conciliacoesSemProtocoloData.length})`)
         setModalNavigateTo('/conciliacao')
+        setModalPrintButton(printButton)
         setModalContent(
           <div className="space-y-3">
             {conciliacoesSemProtocoloData.map((conc) => {
@@ -1986,6 +2058,7 @@ export default function Dashboard() {
           </div>
         )
         break
+      }
     }
     
     setModalOpen(true)
@@ -2268,6 +2341,8 @@ export default function Dashboard() {
         onClose={() => setModalConciliacaoOpen(false)}
         conciliacao={conciliacaoSelecionada}
         onNavigate={handleNavigate}
+        tenantAtual={tenantAtual}
+        unidadeAtual={unidadeAtual}
       />
 
       <ModalDetalhes 
@@ -2275,9 +2350,20 @@ export default function Dashboard() {
         onClose={() => setModalOpen(false)} 
         title={modalTitle}
         onNavigate={modalNavigateTo ? () => handleNavigate(modalNavigateTo) : null}
+        printButton={modalPrintButton}
       >
         {modalContent}
       </ModalDetalhes>
+
+      {/* Modal de Detalhes da Glosa */}
+      <ModalDetalhesGlosa 
+        isOpen={false} 
+        onClose={() => {}} 
+        glosa={null} 
+        navigate={navigate}
+        tenantAtual={tenantAtual}
+        unidadeAtual={unidadeAtual}
+      />
     </div>
   )
 }
