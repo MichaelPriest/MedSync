@@ -1,5 +1,5 @@
 // =============================================
-// ARQUIVO COMPLETO: Dashboard.tsx
+// ARQUIVO COMPLETO: Dashboard.jsx
 // =============================================
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -15,10 +15,6 @@ import {
   ExternalLink, List, Printer, Sparkles, Shield, Zap,
   Layers, FileSpreadsheet, ClipboardList, Loader
 } from 'lucide-react'
-
-// =============================================
-// IMPORTS DOS COMPONENTES DE PDF
-// =============================================
 import { PrintPDFButton } from '../../components/PrintPDFButton'
 import { getPeriodoData } from '../../utils/pdfUtils'
 
@@ -189,7 +185,6 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
         </div>
 
         <div className="overflow-y-auto max-h-[calc(90vh-100px)]">
-          {/* Informações da Glosa */}
           <div className="p-5 bg-gradient-to-r from-amber-50 to-orange-50 border-b">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="text-center">
@@ -217,7 +212,6 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
             </div>
           </div>
 
-          {/* Descrição */}
           <div className="p-5 border-b">
             <h4 className="font-semibold text-gray-900 mb-2 flex items-center gap-2">
               <FileText className="w-4 h-4 text-amber-600" />
@@ -228,7 +222,6 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
             </p>
           </div>
 
-          {/* Itens Glosados */}
           <div className="p-5">
             <h4 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
               <Layers className="w-5 h-5 text-amber-600" />
@@ -324,7 +317,7 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
 }
 
 // =============================================
-// COMPONENTE: GlosasRecentes (UNIFICADO POR CONCILIAÇÃO)
+// COMPONENTE: GlosasRecentes
 // =============================================
 const GlosasRecentes = ({ data, onViewGlosa }) => {
   const [modalGuiasAberto, setModalGuiasAberto] = useState(false)
@@ -524,7 +517,6 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
             </div>
 
             <div className="overflow-y-auto max-h-[calc(90vh-100px)]">
-              {/* Resumo */}
               <div className="p-5 bg-gradient-to-r from-amber-50 to-orange-50 border-b">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <div className="text-center">
@@ -550,7 +542,6 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
                 </div>
               </div>
 
-              {/* Lista de Glosas do Lote */}
               <div className="p-5 border-b">
                 <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-amber-600" />
@@ -583,7 +574,6 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
                 </div>
               </div>
 
-              {/* Guias Glosadas */}
               <div className="p-5">
                 <h4 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
                   <FileSpreadsheet className="w-5 h-5 text-amber-600" />
@@ -1322,6 +1312,8 @@ export default function Dashboard() {
   const [modalContent, setModalContent] = useState(null)
   const [modalNavigateTo, setModalNavigateTo] = useState(null)
   const [modalPrintButton, setModalPrintButton] = useState(null)
+  const [modalGlosaOpen, setModalGlosaOpen] = useState(false)
+  const [glosaSelecionada, setGlosaSelecionada] = useState(null)
 
   // =============================================
   // FUNÇÕES DE BUSCA
@@ -1758,9 +1750,15 @@ export default function Dashboard() {
     setModalConciliacaoOpen(true)
   }
 
+  const handleViewGlosa = (glosa) => {
+    setGlosaSelecionada(glosa)
+    setModalGlosaOpen(true)
+  }
+
   const handleNavigate = (path) => {
     setModalOpen(false)
     setModalConciliacaoOpen(false)
+    setModalGlosaOpen(false)
     navigate(path)
   }
 
@@ -2357,9 +2355,9 @@ export default function Dashboard() {
 
       {/* Modal de Detalhes da Glosa */}
       <ModalDetalhesGlosa 
-        isOpen={false} 
-        onClose={() => {}} 
-        glosa={null} 
+        isOpen={modalGlosaOpen} 
+        onClose={() => setModalGlosaOpen(false)} 
+        glosa={glosaSelecionada} 
         navigate={navigate}
         tenantAtual={tenantAtual}
         unidadeAtual={unidadeAtual}
