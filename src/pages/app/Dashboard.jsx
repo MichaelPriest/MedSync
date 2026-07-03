@@ -14,7 +14,9 @@ import {
   CreditCard, FileWarning, Receipt, Hash, X, Edit,
   ExternalLink, List, Printer, Sparkles, Shield, Zap,
   Layers, FileSpreadsheet, ClipboardList, Loader,
-  ArrowUp, ArrowDown, Minus
+  ArrowUp, ArrowDown, Minus, Users, Activity,
+  Target, Award, Gift, Star, Trophy, Medal,
+  Percent, Calculator, Briefcase, PieChart as PieChartIcon
 } from 'lucide-react'
 import { PrintPDFButton } from '../../components/PrintPDFButton'
 
