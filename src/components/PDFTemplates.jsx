@@ -1,5 +1,5 @@
 // =============================================
-// ARQUIVO: components/PDFTemplates.jsx
+// ARQUIVO: components/PDFTemplates.jsx (COMPLETO COM AGRUPAMENTOS)
 // =============================================
 import React from 'react'
 
@@ -19,106 +19,182 @@ const formatarDataHora = (data) => {
   return date.toLocaleString('pt-BR')
 }
 
-const formatarMesAno = (data) => {
-  if (!data) return 'N/A'
-  const date = new Date(data)
-  const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 
-                 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
-  return `${meses[date.getMonth()]}/${date.getFullYear()}`
-}
-
-const calcularDiasVencimento = (dataPrevisao) => {
-  if (!dataPrevisao) return null
-  const hoje = new Date()
-  const diffTime = new Date(dataPrevisao) - hoje
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-  return diffDays
+const formatarValor = (valor) => {
+  if (!valor || isNaN(valor)) return 'R$ 0,00'
+  return `R$ ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 }
 
 const getStatusPrevisao = (dataPrevisao) => {
   if (!dataPrevisao) return { text: 'Sem previsão', class: 'status-normal' }
-  const dias = calcularDiasVencimento(dataPrevisao)
-  if (dias < 0) return { text: `⚠️ Atrasado ${Math.abs(dias)}d`, class: 'status-atrasado' }
-  if (dias === 0) return { text: '🔔 Vence hoje!', class: 'status-vencendo' }
-  if (dias <= 5) return { text: `🔔 ${dias}d`, class: 'status-vencendo' }
+  const hoje = new Date()
+  const diffTime = new Date(dataPrevisao) - hoje
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+  if (diffDays < 0) return { text: `⚠️ Atrasado ${Math.abs(diffDays)}d`, class: 'status-atrasado' }
+  if (diffDays === 0) return { text: '🔔 Vence hoje!', class: 'status-vencendo' }
+  if (diffDays <= 5) return { text: `🔔 ${diffDays}d`, class: 'status-vencendo' }
   return { text: formatarData(dataPrevisao), class: 'status-normal' }
 }
 
-const gerarLogoHTML = (logoUrl, nome, tipo = 'convenio') => {
-  if (!logoUrl) {
-    const icones = {
-      convenio: '🏥',
-      operadora: '🏥',
-      cooperativa: '🤝',
-      seguradora: '🛡️',
-      autogestao: '🏢',
-      hospital: '🏥',
-      clinica: '🏪',
-      laboratorio: '🔬',
-      consultorio: '🩺'
-    }
-    const icone = icones[tipo] || '🏢'
-    return `<span style="font-size: 28px;">${icone}</span>`
+const getStatusBadge = (status) => {
+  const styles = {
+    pendente: 'badge-pendente',
+    conciliada: 'badge-conciliada',
+    aprovada: 'badge-aprovada',
+    com_glosa: 'badge-com_glosa',
+    em_recurso: 'badge-em_recurso',
+    processada: 'badge-processada'
   }
-  return `<img src="${logoUrl}" alt="${nome}" style="width: 40px; height: 40px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e8f0;" />`
+  return styles[status] || 'badge-pendente'
+}
+
+const labels = {
+  pendente: 'Pendente',
+  conciliada: 'Conciliada',
+  aprovada: 'Aprovada',
+  com_glosa: 'Com Glosa',
+  em_recurso: 'Em Recurso',
+  processada: 'Processada'
+}
+
+const getCompetencia = (item) => {
+  const data = item.data_competencia || item.created_at || item.data_apresentacao
+  if (!data) return 'Sem Competência'
+  const date = new Date(data)
+  const mes = String(date.getMonth() + 1).padStart(2, '0')
+  const ano = date.getFullYear()
+  const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 
+                 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+  return `${meses[date.getMonth()]}/${ano}`
+}
+
+// =============================================
+// FUNÇÃO DE AGRUPAMENTO: Unidade → Convênio → Competência
+// =============================================
+const agruparHierarquico = (data) => {
+  const resultado = {}
+  
+  data.forEach(item => {
+    const unidadeNome = item.unidades?.nome || 'Sem Unidade'
+    const unidadeId = item.unidades?.id || 'sem_unidade'
+    const convenioNome = item.convenios?.nome || 'Sem Convênio'
+    const convenioId = item.convenios?.id || 'sem_convenio'
+    const competencia = getCompetencia(item)
+    
+    if (!resultado[unidadeId]) {
+      resultado[unidadeId] = {
+        id: unidadeId,
+        nome: unidadeNome,
+        convenios: {}
+      }
+    }
+    if (!resultado[unidadeId].convenios[convenioId]) {
+      resultado[unidadeId].convenios[convenioId] = {
+        id: convenioId,
+        nome: convenioNome,
+        competencias: {}
+      }
+    }
+    if (!resultado[unidadeId].convenios[convenioId].competencias[competencia]) {
+      resultado[unidadeId].convenios[convenioId].competencias[competencia] = {
+        nome: competencia,
+        itens: [],
+        total: 0
+      }
+    }
+    resultado[unidadeId].convenios[convenioId].competencias[competencia].itens.push(item)
+    resultado[unidadeId].convenios[convenioId].competencias[competencia].total += (item.valor || item.valor_cobrado || item.valor_glosa_guia || 0)
+  })
+  
+  // Converter para array e ordenar
+  const unidadesArray = Object.values(resultado).sort((a, b) => a.nome.localeCompare(b.nome))
+  
+  unidadesArray.forEach(unidade => {
+    const conveniosArray = Object.values(unidade.convenios).sort((a, b) => a.nome.localeCompare(b.nome))
+    unidade.convenios = conveniosArray
+    
+    unidade.convenios.forEach(convenio => {
+      // Ordenar competências por data (mais recente primeiro)
+      const competenciasArray = Object.values(convenio.competencias)
+      competenciasArray.sort((a, b) => {
+        const aDate = a.itens[0]?.data_competencia || a.itens[0]?.created_at
+        const bDate = b.itens[0]?.data_competencia || b.itens[0]?.created_at
+        if (!aDate) return 1
+        if (!bDate) return -1
+        return new Date(bDate) - new Date(aDate)
+      })
+      convenio.competencias = competenciasArray
+    })
+  })
+  
+  return unidadesArray
 }
 
 // =============================================
 // TEMPLATE 1: RELATÓRIO DE GLOSAS EM ABERTO
-// Colunas: Unidade | Convênio | Pré-Nota | Protocolo | NF | Tipo | Valor Glosado | Data
+// Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | NF | Tipo | Valor Glosado | Data
 // =============================================
 export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
-  const totalGeral = data.reduce((sum, item) => sum + (item.valor || 0), 0)
+  // Filtrar apenas registros com glosa > 0
+  const dadosComGlosa = data.filter(item => (item.valor_glosa_guia || item.valor_glosa || 0) > 0)
+  const totalGeral = dadosComGlosa.reduce((sum, item) => sum + (item.valor_glosa_guia || item.valor_glosa || 0), 0)
   
-  const grupos = {}
-  data.forEach(item => {
-    const unidadeNome = item.unidades?.nome || 'Sem Unidade'
-    if (!grupos[unidadeNome]) grupos[unidadeNome] = { nome: unidadeNome, itens: [], total: 0 }
-    grupos[unidadeNome].itens.push(item)
-    grupos[unidadeNome].total += (item.valor || 0)
-  })
+  const unidades = agruparHierarquico(dadosComGlosa)
 
-  const unidadesOrdenadas = Object.values(grupos).sort((a, b) => a.nome.localeCompare(b.nome))
-
-  let conteudoTabelas = unidadesOrdenadas.map(unidadeGroup => `
+  let conteudoTabelas = unidades.map(unidadeGroup => `
     <div class="unidade-section">
       <div class="unidade-header">
         <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
-        <span class="unidade-total">Total: R$ ${unidadeGroup.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+        <span class="unidade-total">Total: ${formatarValor(unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0))}</span>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Convênio</th>
-            <th>Pré-Nota</th>
-            <th>Protocolo</th>
-            <th>NF</th>
-            <th>Tipo</th>
-            <th class="text-right">Valor Glosado</th>
-            <th>Data</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${unidadeGroup.itens.map(item => `
-            <tr>
-              <td>${item.convenios?.nome || 'N/A'}</td>
-              <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
-              <td>${item.protocolo || 'N/A'}</td>
-              <td>${item.nota_fiscal || 'N/A'}</td>
-              <td>${item.tipo_atendimento || item.tipo || 'N/A'}</td>
-              <td class="text-right">R$ ${(item.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-              <td>${formatarData(item.data_identificacao || item.created_at)}</td>
-            </tr>
+      
+      ${unidadeGroup.convenios.map(convenio => `
+        <div class="convenio-section">
+          <div class="convenio-header">
+            <span class="convenio-nome">🤝 ${convenio.nome}</span>
+            <span class="convenio-total">${formatarValor(convenio.competencias.reduce((sum, comp) => sum + comp.total, 0))}</span>
+          </div>
+          
+          ${convenio.competencias.map(competencia => `
+            <div class="competencia-section">
+              <div class="competencia-header">
+                <span class="competencia-nome">📅 ${competencia.nome}</span>
+                <span class="competencia-total">${formatarValor(competencia.total)}</span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Pré-Nota</th>
+                    <th>Protocolo</th>
+                    <th>NF</th>
+                    <th>Tipo</th>
+                    <th class="text-right">Valor Glosado</th>
+                    <th>Data</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${competencia.itens.map(item => `
+                    <tr>
+                      <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
+                      <td>${item.protocolo || item.numero_protocolo || 'N/A'}</td>
+                      <td>${item.nota_fiscal || item.numero_demonstrativo || 'N/A'}</td>
+                      <td>${item.tipo_atendimento || item.carater_atendimento || 'N/A'}</td>
+                      <td class="text-right">${formatarValor(item.valor_glosa_guia || item.valor_glosa || 0)}</td>
+                      <td>${formatarData(item.data_identificacao || item.created_at)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="4" class="text-right"><strong>Subtotal</strong></td>
+                    <td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           `).join('')}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="5" class="text-right"><strong>Subtotal</strong></td>
-            <td class="text-right"><strong>R$ ${unidadeGroup.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
-            <td></td>
-          </tr>
-        </tfoot>
-      </table>
+        </div>
+      `).join('')}
     </div>
   `).join('')
 
@@ -157,20 +233,48 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
         .unidade-nome { font-weight: bold; font-size: 15px; color: #991b1b; }
         .unidade-total { font-weight: bold; color: #dc2626; font-size: 14px; }
         
-        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .convenio-section { padding: 0 16px 8px 16px; }
+        .convenio-header {
+          background: #f1f5f9;
+          padding: 8px 14px;
+          border-radius: 6px;
+          margin: 8px 0 8px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-left: 3px solid #8b5cf6;
+        }
+        .convenio-nome { font-weight: 600; font-size: 14px; color: #1e293b; }
+        .convenio-total { font-weight: bold; color: #7c3aed; font-size: 13px; }
+        
+        .competencia-section { padding: 0 0 8px 32px; }
+        .competencia-header {
+          background: #f8fafc;
+          padding: 6px 12px;
+          border-radius: 4px;
+          margin: 6px 0 6px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-left: 2px solid #3b82f6;
+        }
+        .competencia-nome { font-weight: 500; font-size: 13px; color: #0f172a; }
+        .competencia-total { font-weight: bold; color: #2563eb; font-size: 12px; }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 11px; }
         th { 
-          background: #f8fafc; 
-          padding: 8px 12px; 
+          background: #f1f5f9; 
+          padding: 6px 10px; 
           text-align: left; 
-          font-size: 10px; 
+          font-size: 9px; 
           text-transform: uppercase; 
           color: #64748b; 
           border-bottom: 2px solid #e2e8f0;
         }
-        td { padding: 7px 12px; border-bottom: 1px solid #f1f5f9; }
+        td { padding: 5px 10px; border-bottom: 1px solid #f1f5f9; }
         tfoot td { 
           font-weight: bold;
-          padding: 8px 12px;
+          padding: 6px 10px;
           background: #f8fafc;
           border-top: 2px solid #e2e8f0;
         }
@@ -200,9 +304,9 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
         <div class="subtitle">${tenant?.nome || 'Grupo Hospitalar'} • ${unidade?.nome || 'Todas as Unidades'}</div>
         <div class="subtitle">Período: ${periodo.inicio} a ${periodo.fim}</div>
         <div class="info">
-          <span><strong>Total de Glosas:</strong> ${data.length}</span>
-          <span><strong>Valor Total:</strong> R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-          <span><strong>Unidades:</strong> ${Object.keys(grupos).length}</span>
+          <span><strong>Total de Glosas:</strong> ${dadosComGlosa.length}</span>
+          <span><strong>Valor Total:</strong> ${formatarValor(totalGeral)}</span>
+          <span><strong>Unidades:</strong> ${unidades.length}</span>
           <span><strong>Data Emissão:</strong> ${new Date().toLocaleString('pt-BR')}</span>
         </div>
       </div>
@@ -214,24 +318,24 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
         <div class="resumo-grid">
           <div class="resumo-card">
             <div class="label">Total de Glosas</div>
-            <div class="value">${data.length}</div>
+            <div class="value">${dadosComGlosa.length}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Valor Total</div>
-            <div class="value">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+            <div class="value">${formatarValor(totalGeral)}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Unidades</div>
-            <div class="value">${Object.keys(grupos).length}</div>
+            <div class="value">${unidades.length}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Média por Glosa</div>
-            <div class="value">R$ ${data.length > 0 ? (totalGeral / data.length).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '0,00'}</div>
+            <div class="value">${formatarValor(dadosComGlosa.length > 0 ? totalGeral / dadosComGlosa.length : 0)}</div>
           </div>
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Conciliação</div>
+      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
     </body>
     </html>
   `
@@ -239,61 +343,71 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
 
 // =============================================
 // TEMPLATE 2: RELATÓRIO DE PAGAMENTOS PENDENTES
-// Colunas: Unidade | Convênio | Pré-Nota | Protocolo | NF | Valor | Previsão
+// Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | NF | Valor | Previsão
 // =============================================
 export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
-  const totalGeral = data.reduce((sum, item) => sum + (item.valor_cobrado || 0), 0)
+  // Filtrar registros pendentes ou com status não conciliado
+  const dadosPendentes = data.filter(item => item.status !== 'conciliada' && item.status !== 'aprovada')
+  const totalGeral = dadosPendentes.reduce((sum, item) => sum + (item.valor_cobrado || item.valor_informado_guia || 0), 0)
   
-  const grupos = {}
-  data.forEach(item => {
-    const unidadeNome = item.unidades?.nome || 'Sem Unidade'
-    if (!grupos[unidadeNome]) grupos[unidadeNome] = { nome: unidadeNome, itens: [], total: 0 }
-    grupos[unidadeNome].itens.push(item)
-    grupos[unidadeNome].total += (item.valor_cobrado || 0)
-  })
+  const unidades = agruparHierarquico(dadosPendentes)
 
-  const unidadesOrdenadas = Object.values(grupos).sort((a, b) => a.nome.localeCompare(b.nome))
-
-  let conteudoTabelas = unidadesOrdenadas.map(unidadeGroup => `
+  let conteudoTabelas = unidades.map(unidadeGroup => `
     <div class="unidade-section">
       <div class="unidade-header">
         <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
-        <span class="unidade-total">Total: R$ ${unidadeGroup.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+        <span class="unidade-total">Total: ${formatarValor(unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0))}</span>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Convênio</th>
-            <th>Pré-Nota</th>
-            <th>Protocolo</th>
-            <th>NF</th>
-            <th class="text-right">Valor</th>
-            <th>Previsão</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${unidadeGroup.itens.map(item => {
-            const previsao = getStatusPrevisao(item.data_pagamento)
-            return `
-              <tr>
-                <td>${item.convenios?.nome || 'N/A'}</td>
-                <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
-                <td>${item.protocolo || 'N/A'}</td>
-                <td>${item.nota_fiscal || 'N/A'}</td>
-                <td class="text-right">R$ ${(item.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                <td class="${previsao.class}">${previsao.text}</td>
-              </tr>
-            `
-          }).join('')}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="4" class="text-right"><strong>Subtotal</strong></td>
-            <td class="text-right"><strong>R$ ${unidadeGroup.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
-            <td></td>
-          </tr>
-        </tfoot>
-      </table>
+      
+      ${unidadeGroup.convenios.map(convenio => `
+        <div class="convenio-section">
+          <div class="convenio-header">
+            <span class="convenio-nome">🤝 ${convenio.nome}</span>
+            <span class="convenio-total">${formatarValor(convenio.competencias.reduce((sum, comp) => sum + comp.total, 0))}</span>
+          </div>
+          
+          ${convenio.competencias.map(competencia => `
+            <div class="competencia-section">
+              <div class="competencia-header">
+                <span class="competencia-nome">📅 ${competencia.nome}</span>
+                <span class="competencia-total">${formatarValor(competencia.total)}</span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Pré-Nota</th>
+                    <th>Protocolo</th>
+                    <th>NF</th>
+                    <th class="text-right">Valor</th>
+                    <th>Previsão</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${competencia.itens.map(item => {
+                    const previsao = getStatusPrevisao(item.data_pagamento || item.data_previsao_pagamento)
+                    return `
+                      <tr>
+                        <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
+                        <td>${item.protocolo || item.numero_protocolo || 'N/A'}</td>
+                        <td>${item.nota_fiscal || item.numero_demonstrativo || 'N/A'}</td>
+                        <td class="text-right">${formatarValor(item.valor_cobrado || item.valor_informado_guia || 0)}</td>
+                        <td class="${previsao.class}">${previsao.text}</td>
+                      </tr>
+                    `
+                  }).join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="3" class="text-right"><strong>Subtotal</strong></td>
+                    <td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          `).join('')}
+        </div>
+      `).join('')}
     </div>
   `).join('')
 
@@ -332,20 +446,48 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
         .unidade-nome { font-weight: bold; font-size: 15px; color: #92400e; }
         .unidade-total { font-weight: bold; color: #d97706; font-size: 14px; }
         
-        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .convenio-section { padding: 0 16px 8px 16px; }
+        .convenio-header {
+          background: #f1f5f9;
+          padding: 8px 14px;
+          border-radius: 6px;
+          margin: 8px 0 8px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-left: 3px solid #8b5cf6;
+        }
+        .convenio-nome { font-weight: 600; font-size: 14px; color: #1e293b; }
+        .convenio-total { font-weight: bold; color: #7c3aed; font-size: 13px; }
+        
+        .competencia-section { padding: 0 0 8px 32px; }
+        .competencia-header {
+          background: #f8fafc;
+          padding: 6px 12px;
+          border-radius: 4px;
+          margin: 6px 0 6px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-left: 2px solid #3b82f6;
+        }
+        .competencia-nome { font-weight: 500; font-size: 13px; color: #0f172a; }
+        .competencia-total { font-weight: bold; color: #2563eb; font-size: 12px; }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 11px; }
         th { 
-          background: #f8fafc; 
-          padding: 8px 12px; 
+          background: #f1f5f9; 
+          padding: 6px 10px; 
           text-align: left; 
-          font-size: 10px; 
+          font-size: 9px; 
           text-transform: uppercase; 
           color: #64748b; 
           border-bottom: 2px solid #e2e8f0;
         }
-        td { padding: 7px 12px; border-bottom: 1px solid #f1f5f9; }
+        td { padding: 5px 10px; border-bottom: 1px solid #f1f5f9; }
         tfoot td { 
           font-weight: bold;
-          padding: 8px 12px;
+          padding: 6px 10px;
           background: #f8fafc;
           border-top: 2px solid #e2e8f0;
         }
@@ -378,9 +520,9 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
         <div class="subtitle">${tenant?.nome || 'Grupo Hospitalar'} • ${unidade?.nome || 'Todas as Unidades'}</div>
         <div class="subtitle">Período: ${periodo.inicio} a ${periodo.fim}</div>
         <div class="info">
-          <span><strong>Total de Pagamentos:</strong> ${data.length}</span>
-          <span><strong>Valor Total:</strong> R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-          <span><strong>Unidades:</strong> ${Object.keys(grupos).length}</span>
+          <span><strong>Total de Pagamentos:</strong> ${dadosPendentes.length}</span>
+          <span><strong>Valor Total:</strong> ${formatarValor(totalGeral)}</span>
+          <span><strong>Unidades:</strong> ${unidades.length}</span>
           <span><strong>Data Emissão:</strong> ${new Date().toLocaleString('pt-BR')}</span>
         </div>
       </div>
@@ -392,28 +534,29 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
         <div class="resumo-grid">
           <div class="resumo-card">
             <div class="label">Total Pendente</div>
-            <div class="value">${data.length}</div>
+            <div class="value">${dadosPendentes.length}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Valor Total</div>
-            <div class="value">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+            <div class="value">${formatarValor(totalGeral)}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Atrasados</div>
-            <div class="value">${data.filter(item => item.data_pagamento && new Date(item.data_pagamento) < new Date()).length}</div>
+            <div class="value">${dadosPendentes.filter(item => item.data_pagamento && new Date(item.data_pagamento) < new Date()).length}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Vencem em 5 dias</div>
-            <div class="value">${data.filter(item => {
+            <div class="value">${dadosPendentes.filter(item => {
               if (!item.data_pagamento) return false
-              const dias = calcularDiasVencimento(item.data_pagamento)
-              return dias !== null && dias >= 0 && dias <= 5
+              const diffTime = new Date(item.data_pagamento) - new Date()
+              const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+              return diffDays >= 0 && diffDays <= 5
             }).length}</div>
           </div>
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Conciliação</div>
+      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
     </body>
     </html>
   `
@@ -421,61 +564,71 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
 
 // =============================================
 // TEMPLATE 3: RELATÓRIO DE RECURSOS EM ABERTO
-// Colunas: Unidade | Convênio | Pré-Nota | Protocolo | Valor | Data Apresentação | Previsão Pagamento
+// Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | Valor | Data Apresentação | Previsão Pagamento
 // =============================================
 export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
-  const totalGeral = data.reduce((sum, item) => sum + (item.valor_solicitado || 0), 0)
+  // Filtrar recursos em aberto
+  const dadosRecursos = data.filter(item => item.status === 'aberto' || item.status === 'em_analise')
+  const totalGeral = dadosRecursos.reduce((sum, item) => sum + (item.valor_solicitado || 0), 0)
   
-  const grupos = {}
-  data.forEach(item => {
-    const unidadeNome = item.unidades?.nome || 'Sem Unidade'
-    if (!grupos[unidadeNome]) grupos[unidadeNome] = { nome: unidadeNome, itens: [], total: 0 }
-    grupos[unidadeNome].itens.push(item)
-    grupos[unidadeNome].total += (item.valor_solicitado || 0)
-  })
+  const unidades = agruparHierarquico(dadosRecursos)
 
-  const unidadesOrdenadas = Object.values(grupos).sort((a, b) => a.nome.localeCompare(b.nome))
-
-  let conteudoTabelas = unidadesOrdenadas.map(unidadeGroup => `
+  let conteudoTabelas = unidades.map(unidadeGroup => `
     <div class="unidade-section">
       <div class="unidade-header">
         <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
-        <span class="unidade-total">Total: R$ ${unidadeGroup.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+        <span class="unidade-total">Total: ${formatarValor(unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0))}</span>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Convênio</th>
-            <th>Pré-Nota</th>
-            <th>Protocolo</th>
-            <th class="text-right">Valor</th>
-            <th>Data Apresentação</th>
-            <th>Previsão Pagamento</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${unidadeGroup.itens.map(item => {
-            const previsao = getStatusPrevisao(item.data_previsao_pagamento || item.data_pagamento)
-            return `
-              <tr>
-                <td>${item.convenios?.nome || 'N/A'}</td>
-                <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
-                <td>${item.numero_protocolo || item.protocolo || 'N/A'}</td>
-                <td class="text-right">R$ ${(item.valor_solicitado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                <td>${formatarData(item.data_apresentacao || item.created_at)}</td>
-                <td class="${previsao.class}">${previsao.text}</td>
-              </tr>
-            `
-          }).join('')}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="3" class="text-right"><strong>Subtotal</strong></td>
-            <td class="text-right"><strong>R$ ${unidadeGroup.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
-            <td colspan="2"></td>
-          </tr>
-        </tfoot>
-      </table>
+      
+      ${unidadeGroup.convenios.map(convenio => `
+        <div class="convenio-section">
+          <div class="convenio-header">
+            <span class="convenio-nome">🤝 ${convenio.nome}</span>
+            <span class="convenio-total">${formatarValor(convenio.competencias.reduce((sum, comp) => sum + comp.total, 0))}</span>
+          </div>
+          
+          ${convenio.competencias.map(competencia => `
+            <div class="competencia-section">
+              <div class="competencia-header">
+                <span class="competencia-nome">📅 ${competencia.nome}</span>
+                <span class="competencia-total">${formatarValor(competencia.total)}</span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Pré-Nota</th>
+                    <th>Protocolo</th>
+                    <th class="text-right">Valor</th>
+                    <th>Data Apresentação</th>
+                    <th>Previsão Pagamento</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${competencia.itens.map(item => {
+                    const previsao = getStatusPrevisao(item.data_previsao_pagamento || item.data_pagamento)
+                    return `
+                      <tr>
+                        <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
+                        <td>${item.numero_protocolo || item.protocolo || 'N/A'}</td>
+                        <td class="text-right">${formatarValor(item.valor_solicitado || 0)}</td>
+                        <td>${formatarData(item.data_apresentacao || item.created_at)}</td>
+                        <td class="${previsao.class}">${previsao.text}</td>
+                      </tr>
+                    `
+                  }).join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="2" class="text-right"><strong>Subtotal</strong></td>
+                    <td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
+                    <td colspan="2"></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          `).join('')}
+        </div>
+      `).join('')}
     </div>
   `).join('')
 
@@ -514,20 +667,48 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
         .unidade-nome { font-weight: bold; font-size: 15px; color: #5b21b6; }
         .unidade-total { font-weight: bold; color: #7c3aed; font-size: 14px; }
         
-        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .convenio-section { padding: 0 16px 8px 16px; }
+        .convenio-header {
+          background: #f1f5f9;
+          padding: 8px 14px;
+          border-radius: 6px;
+          margin: 8px 0 8px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-left: 3px solid #8b5cf6;
+        }
+        .convenio-nome { font-weight: 600; font-size: 14px; color: #1e293b; }
+        .convenio-total { font-weight: bold; color: #7c3aed; font-size: 13px; }
+        
+        .competencia-section { padding: 0 0 8px 32px; }
+        .competencia-header {
+          background: #f8fafc;
+          padding: 6px 12px;
+          border-radius: 4px;
+          margin: 6px 0 6px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-left: 2px solid #3b82f6;
+        }
+        .competencia-nome { font-weight: 500; font-size: 13px; color: #0f172a; }
+        .competencia-total { font-weight: bold; color: #2563eb; font-size: 12px; }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 11px; }
         th { 
-          background: #f8fafc; 
-          padding: 8px 12px; 
+          background: #f1f5f9; 
+          padding: 6px 10px; 
           text-align: left; 
-          font-size: 10px; 
+          font-size: 9px; 
           text-transform: uppercase; 
           color: #64748b; 
           border-bottom: 2px solid #e2e8f0;
         }
-        td { padding: 7px 12px; border-bottom: 1px solid #f1f5f9; }
+        td { padding: 5px 10px; border-bottom: 1px solid #f1f5f9; }
         tfoot td { 
           font-weight: bold;
-          padding: 8px 12px;
+          padding: 6px 10px;
           background: #f8fafc;
           border-top: 2px solid #e2e8f0;
         }
@@ -560,9 +741,9 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
         <div class="subtitle">${tenant?.nome || 'Grupo Hospitalar'} • ${unidade?.nome || 'Todas as Unidades'}</div>
         <div class="subtitle">Período: ${periodo.inicio} a ${periodo.fim}</div>
         <div class="info">
-          <span><strong>Total de Recursos:</strong> ${data.length}</span>
-          <span><strong>Valor Total:</strong> R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-          <span><strong>Unidades:</strong> ${Object.keys(grupos).length}</span>
+          <span><strong>Total de Recursos:</strong> ${dadosRecursos.length}</span>
+          <span><strong>Valor Total:</strong> ${formatarValor(totalGeral)}</span>
+          <span><strong>Unidades:</strong> ${unidades.length}</span>
           <span><strong>Data Emissão:</strong> ${new Date().toLocaleString('pt-BR')}</span>
         </div>
       </div>
@@ -574,24 +755,24 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
         <div class="resumo-grid">
           <div class="resumo-card">
             <div class="label">Total de Recursos</div>
-            <div class="value">${data.length}</div>
+            <div class="value">${dadosRecursos.length}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Valor Total</div>
-            <div class="value">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+            <div class="value">${formatarValor(totalGeral)}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Média por Recurso</div>
-            <div class="value">R$ ${data.length > 0 ? (totalGeral / data.length).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '0,00'}</div>
+            <div class="value">${formatarValor(dadosRecursos.length > 0 ? totalGeral / dadosRecursos.length : 0)}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Com Previsão</div>
-            <div class="value">${data.filter(item => item.data_previsao_pagamento || item.data_pagamento).length}</div>
+            <div class="value">${dadosRecursos.filter(item => item.data_previsao_pagamento || item.data_pagamento).length}</div>
           </div>
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Conciliação</div>
+      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
     </body>
     </html>
   `
@@ -599,61 +780,71 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
 
 // =============================================
 // TEMPLATE 4: RELATÓRIO DE NOTAS FISCAIS PENDENTES
-// Colunas: Unidade | Convênio | Pré-Nota | Nota Fiscal | Valor | Data Apresentação | Previsão
+// Colunas: Unidade | Convênio | Competência | Pré-Nota | Nota Fiscal | Valor | Data Apresentação | Previsão
 // =============================================
 export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
-  const totalGeral = data.reduce((sum, item) => sum + (item.valor_cobrado || 0), 0)
+  // Filtrar notas fiscais pendentes (sem NF ou com NF vazia)
+  const dadosNotas = data.filter(item => !item.nota_fiscal || item.nota_fiscal.trim() === '')
+  const totalGeral = dadosNotas.reduce((sum, item) => sum + (item.valor_cobrado || item.valor_informado_guia || 0), 0)
   
-  const grupos = {}
-  data.forEach(item => {
-    const unidadeNome = item.unidades?.nome || 'Sem Unidade'
-    if (!grupos[unidadeNome]) grupos[unidadeNome] = { nome: unidadeNome, itens: [], total: 0 }
-    grupos[unidadeNome].itens.push(item)
-    grupos[unidadeNome].total += (item.valor_cobrado || 0)
-  })
+  const unidades = agruparHierarquico(dadosNotas)
 
-  const unidadesOrdenadas = Object.values(grupos).sort((a, b) => a.nome.localeCompare(b.nome))
-
-  let conteudoTabelas = unidadesOrdenadas.map(unidadeGroup => `
+  let conteudoTabelas = unidades.map(unidadeGroup => `
     <div class="unidade-section">
       <div class="unidade-header">
         <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
-        <span class="unidade-total">Total: R$ ${unidadeGroup.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+        <span class="unidade-total">Total: ${formatarValor(unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0))}</span>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Convênio</th>
-            <th>Pré-Nota</th>
-            <th>Nota Fiscal</th>
-            <th class="text-right">Valor</th>
-            <th>Data Apresentação</th>
-            <th>Previsão</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${unidadeGroup.itens.map(item => {
-            const previsao = getStatusPrevisao(item.data_previsao_pagamento || item.data_pagamento)
-            return `
-              <tr>
-                <td>${item.convenios?.nome || 'N/A'}</td>
-                <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
-                <td>${item.nota_fiscal || 'N/A'}</td>
-                <td class="text-right">R$ ${(item.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                <td>${formatarData(item.data_apresentacao || item.created_at)}</td>
-                <td class="${previsao.class}">${previsao.text}</td>
-              </tr>
-            `
-          }).join('')}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="3" class="text-right"><strong>Subtotal</strong></td>
-            <td class="text-right"><strong>R$ ${unidadeGroup.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
-            <td colspan="2"></td>
-          </tr>
-        </tfoot>
-      </table>
+      
+      ${unidadeGroup.convenios.map(convenio => `
+        <div class="convenio-section">
+          <div class="convenio-header">
+            <span class="convenio-nome">🤝 ${convenio.nome}</span>
+            <span class="convenio-total">${formatarValor(convenio.competencias.reduce((sum, comp) => sum + comp.total, 0))}</span>
+          </div>
+          
+          ${convenio.competencias.map(competencia => `
+            <div class="competencia-section">
+              <div class="competencia-header">
+                <span class="competencia-nome">📅 ${competencia.nome}</span>
+                <span class="competencia-total">${formatarValor(competencia.total)}</span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Pré-Nota</th>
+                    <th>Nota Fiscal</th>
+                    <th class="text-right">Valor</th>
+                    <th>Data Apresentação</th>
+                    <th>Previsão</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${competencia.itens.map(item => {
+                    const previsao = getStatusPrevisao(item.data_previsao_pagamento || item.data_pagamento)
+                    return `
+                      <tr>
+                        <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
+                        <td>${item.nota_fiscal || 'N/A'}</td>
+                        <td class="text-right">${formatarValor(item.valor_cobrado || item.valor_informado_guia || 0)}</td>
+                        <td>${formatarData(item.data_apresentacao || item.created_at)}</td>
+                        <td class="${previsao.class}">${previsao.text}</td>
+                      </tr>
+                    `
+                  }).join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="2" class="text-right"><strong>Subtotal</strong></td>
+                    <td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
+                    <td colspan="2"></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          `).join('')}
+        </div>
+      `).join('')}
     </div>
   `).join('')
 
@@ -692,20 +883,48 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
         .unidade-nome { font-weight: bold; font-size: 15px; color: #1e40af; }
         .unidade-total { font-weight: bold; color: #2563eb; font-size: 14px; }
         
-        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .convenio-section { padding: 0 16px 8px 16px; }
+        .convenio-header {
+          background: #f1f5f9;
+          padding: 8px 14px;
+          border-radius: 6px;
+          margin: 8px 0 8px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-left: 3px solid #8b5cf6;
+        }
+        .convenio-nome { font-weight: 600; font-size: 14px; color: #1e293b; }
+        .convenio-total { font-weight: bold; color: #7c3aed; font-size: 13px; }
+        
+        .competencia-section { padding: 0 0 8px 32px; }
+        .competencia-header {
+          background: #f8fafc;
+          padding: 6px 12px;
+          border-radius: 4px;
+          margin: 6px 0 6px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-left: 2px solid #3b82f6;
+        }
+        .competencia-nome { font-weight: 500; font-size: 13px; color: #0f172a; }
+        .competencia-total { font-weight: bold; color: #2563eb; font-size: 12px; }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 11px; }
         th { 
-          background: #f8fafc; 
-          padding: 8px 12px; 
+          background: #f1f5f9; 
+          padding: 6px 10px; 
           text-align: left; 
-          font-size: 10px; 
+          font-size: 9px; 
           text-transform: uppercase; 
           color: #64748b; 
           border-bottom: 2px solid #e2e8f0;
         }
-        td { padding: 7px 12px; border-bottom: 1px solid #f1f5f9; }
+        td { padding: 5px 10px; border-bottom: 1px solid #f1f5f9; }
         tfoot td { 
           font-weight: bold;
-          padding: 8px 12px;
+          padding: 6px 10px;
           background: #f8fafc;
           border-top: 2px solid #e2e8f0;
         }
@@ -738,9 +957,9 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
         <div class="subtitle">${tenant?.nome || 'Grupo Hospitalar'} • ${unidade?.nome || 'Todas as Unidades'}</div>
         <div class="subtitle">Período: ${periodo.inicio} a ${periodo.fim}</div>
         <div class="info">
-          <span><strong>Total de Notas:</strong> ${data.length}</span>
-          <span><strong>Valor Total:</strong> R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-          <span><strong>Unidades:</strong> ${Object.keys(grupos).length}</span>
+          <span><strong>Total de Notas:</strong> ${dadosNotas.length}</span>
+          <span><strong>Valor Total:</strong> ${formatarValor(totalGeral)}</span>
+          <span><strong>Unidades:</strong> ${unidades.length}</span>
           <span><strong>Data Emissão:</strong> ${new Date().toLocaleString('pt-BR')}</span>
         </div>
       </div>
@@ -752,24 +971,24 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
         <div class="resumo-grid">
           <div class="resumo-card">
             <div class="label">Total de Notas</div>
-            <div class="value">${data.length}</div>
+            <div class="value">${dadosNotas.length}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Valor Total</div>
-            <div class="value">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+            <div class="value">${formatarValor(totalGeral)}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Média por Nota</div>
-            <div class="value">R$ ${data.length > 0 ? (totalGeral / data.length).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '0,00'}</div>
+            <div class="value">${formatarValor(dadosNotas.length > 0 ? totalGeral / dadosNotas.length : 0)}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Sem NF</div>
-            <div class="value">${data.filter(item => !item.nota_fiscal).length}</div>
+            <div class="value">${dadosNotas.filter(item => !item.nota_fiscal || item.nota_fiscal.trim() === '').length}</div>
           </div>
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Conciliação</div>
+      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
     </body>
     </html>
   `
@@ -777,63 +996,73 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
 
 // =============================================
 // TEMPLATE 5: RELATÓRIO DE FATURAMENTO SEM PROTOCOLO
-// Colunas: Unidade | Convênio | Pré-Nota | Protocolo | Tipo | Valor | Data Apres. | Previsão
+// Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | Tipo | Valor | Data Apres. | Previsão
 // =============================================
 export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
-  const totalGeral = data.reduce((sum, item) => sum + (item.valor_cobrado || 0), 0)
+  // Filtrar registros sem protocolo
+  const dadosSemProtocolo = data.filter(item => !item.protocolo || item.protocolo.trim() === '')
+  const totalGeral = dadosSemProtocolo.reduce((sum, item) => sum + (item.valor_cobrado || item.valor_informado_guia || 0), 0)
   
-  const grupos = {}
-  data.forEach(item => {
-    const unidadeNome = item.unidades?.nome || 'Sem Unidade'
-    if (!grupos[unidadeNome]) grupos[unidadeNome] = { nome: unidadeNome, itens: [], total: 0 }
-    grupos[unidadeNome].itens.push(item)
-    grupos[unidadeNome].total += (item.valor_cobrado || 0)
-  })
+  const unidades = agruparHierarquico(dadosSemProtocolo)
 
-  const unidadesOrdenadas = Object.values(grupos).sort((a, b) => a.nome.localeCompare(b.nome))
-
-  let conteudoTabelas = unidadesOrdenadas.map(unidadeGroup => `
+  let conteudoTabelas = unidades.map(unidadeGroup => `
     <div class="unidade-section">
       <div class="unidade-header">
         <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
-        <span class="unidade-total">Total: R$ ${unidadeGroup.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+        <span class="unidade-total">Total: ${formatarValor(unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0))}</span>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Convênio</th>
-            <th>Pré-Nota</th>
-            <th>Protocolo</th>
-            <th>Tipo</th>
-            <th class="text-right">Valor</th>
-            <th>Data Apres.</th>
-            <th>Previsão</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${unidadeGroup.itens.map(item => {
-            const previsao = getStatusPrevisao(item.data_previsao_pagamento || item.data_pagamento)
-            return `
-              <tr>
-                <td>${item.convenios?.nome || 'N/A'}</td>
-                <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
-                <td>${item.protocolo || 'N/A'}</td>
-                <td>${item.tipo_atendimento || item.tipo || 'N/A'}</td>
-                <td class="text-right">R$ ${(item.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                <td>${formatarData(item.data_apresentacao || item.created_at)}</td>
-                <td class="${previsao.class}">${previsao.text}</td>
-              </tr>
-            `
-          }).join('')}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="4" class="text-right"><strong>Subtotal</strong></td>
-            <td class="text-right"><strong>R$ ${unidadeGroup.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
-            <td colspan="2"></td>
-          </tr>
-        </tfoot>
-      </table>
+      
+      ${unidadeGroup.convenios.map(convenio => `
+        <div class="convenio-section">
+          <div class="convenio-header">
+            <span class="convenio-nome">🤝 ${convenio.nome}</span>
+            <span class="convenio-total">${formatarValor(convenio.competencias.reduce((sum, comp) => sum + comp.total, 0))}</span>
+          </div>
+          
+          ${convenio.competencias.map(competencia => `
+            <div class="competencia-section">
+              <div class="competencia-header">
+                <span class="competencia-nome">📅 ${competencia.nome}</span>
+                <span class="competencia-total">${formatarValor(competencia.total)}</span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Pré-Nota</th>
+                    <th>Protocolo</th>
+                    <th>Tipo</th>
+                    <th class="text-right">Valor</th>
+                    <th>Data Apres.</th>
+                    <th>Previsão</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${competencia.itens.map(item => {
+                    const previsao = getStatusPrevisao(item.data_previsao_pagamento || item.data_pagamento)
+                    return `
+                      <tr>
+                        <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
+                        <td>${item.protocolo || 'N/A'}</td>
+                        <td>${item.tipo_atendimento || item.carater_atendimento || 'N/A'}</td>
+                        <td class="text-right">${formatarValor(item.valor_cobrado || item.valor_informado_guia || 0)}</td>
+                        <td>${formatarData(item.data_apresentacao || item.created_at)}</td>
+                        <td class="${previsao.class}">${previsao.text}</td>
+                      </tr>
+                    `
+                  }).join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="3" class="text-right"><strong>Subtotal</strong></td>
+                    <td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
+                    <td colspan="2"></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          `).join('')}
+        </div>
+      `).join('')}
     </div>
   `).join('')
 
@@ -872,20 +1101,48 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
         .unidade-nome { font-weight: bold; font-size: 15px; color: #1e293b; }
         .unidade-total { font-weight: bold; color: #475569; font-size: 14px; }
         
-        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .convenio-section { padding: 0 16px 8px 16px; }
+        .convenio-header {
+          background: #f1f5f9;
+          padding: 8px 14px;
+          border-radius: 6px;
+          margin: 8px 0 8px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-left: 3px solid #8b5cf6;
+        }
+        .convenio-nome { font-weight: 600; font-size: 14px; color: #1e293b; }
+        .convenio-total { font-weight: bold; color: #7c3aed; font-size: 13px; }
+        
+        .competencia-section { padding: 0 0 8px 32px; }
+        .competencia-header {
+          background: #f8fafc;
+          padding: 6px 12px;
+          border-radius: 4px;
+          margin: 6px 0 6px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-left: 2px solid #3b82f6;
+        }
+        .competencia-nome { font-weight: 500; font-size: 13px; color: #0f172a; }
+        .competencia-total { font-weight: bold; color: #2563eb; font-size: 12px; }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 11px; }
         th { 
-          background: #f8fafc; 
-          padding: 8px 12px; 
+          background: #f1f5f9; 
+          padding: 6px 10px; 
           text-align: left; 
-          font-size: 10px; 
+          font-size: 9px; 
           text-transform: uppercase; 
           color: #64748b; 
           border-bottom: 2px solid #e2e8f0;
         }
-        td { padding: 7px 12px; border-bottom: 1px solid #f1f5f9; }
+        td { padding: 5px 10px; border-bottom: 1px solid #f1f5f9; }
         tfoot td { 
           font-weight: bold;
-          padding: 8px 12px;
+          padding: 6px 10px;
           background: #f8fafc;
           border-top: 2px solid #e2e8f0;
         }
@@ -918,9 +1175,9 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
         <div class="subtitle">${tenant?.nome || 'Grupo Hospitalar'} • ${unidade?.nome || 'Todas as Unidades'}</div>
         <div class="subtitle">Período: ${periodo.inicio} a ${periodo.fim}</div>
         <div class="info">
-          <span><strong>Total de Registros:</strong> ${data.length}</span>
-          <span><strong>Valor Total:</strong> R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-          <span><strong>Unidades:</strong> ${Object.keys(grupos).length}</span>
+          <span><strong>Total de Registros:</strong> ${dadosSemProtocolo.length}</span>
+          <span><strong>Valor Total:</strong> ${formatarValor(totalGeral)}</span>
+          <span><strong>Unidades:</strong> ${unidades.length}</span>
           <span><strong>Data Emissão:</strong> ${new Date().toLocaleString('pt-BR')}</span>
         </div>
       </div>
@@ -932,24 +1189,24 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
         <div class="resumo-grid">
           <div class="resumo-card">
             <div class="label">Total de Registros</div>
-            <div class="value">${data.length}</div>
+            <div class="value">${dadosSemProtocolo.length}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Valor Total</div>
-            <div class="value">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+            <div class="value">${formatarValor(totalGeral)}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Média por Registro</div>
-            <div class="value">R$ ${data.length > 0 ? (totalGeral / data.length).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '0,00'}</div>
+            <div class="value">${formatarValor(dadosSemProtocolo.length > 0 ? totalGeral / dadosSemProtocolo.length : 0)}</div>
           </div>
           <div class="resumo-card">
             <div class="label">Sem Protocolo</div>
-            <div class="value">${data.length}</div>
+            <div class="value">${dadosSemProtocolo.length}</div>
           </div>
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Conciliação</div>
+      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
     </body>
     </html>
   `
