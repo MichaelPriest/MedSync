@@ -1,5 +1,5 @@
 // =============================================
-// ARQUIVO: components/PDFTemplates.jsx
+// ARQUIVO: components/PDFTemplates.jsx (ATUALIZADO)
 // =============================================
 import React from 'react'
 
@@ -21,6 +21,26 @@ const formatarMesAno = (competencia) => {
 }
 
 // =============================================
+// FUNÇÃO: Formatar Data
+// =============================================
+const formatarData = (data) => {
+  if (!data) return 'N/A'
+  const date = new Date(data)
+  return date.toLocaleDateString('pt-BR')
+}
+
+// =============================================
+// FUNÇÃO: Calcular Dias para Vencimento
+// =============================================
+const calcularDiasVencimento = (dataPrevisao) => {
+  if (!dataPrevisao) return null
+  const hoje = new Date()
+  const diffTime = new Date(dataPrevisao) - hoje
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+  return diffDays
+}
+
+// =============================================
 // FUNÇÃO: Agrupar dados hierarquicamente
 // =============================================
 const agruparDados = (data, indiceValor, indiceData) => {
@@ -30,6 +50,7 @@ const agruparDados = (data, indiceValor, indiceData) => {
   const totaisPorConvenio = {}
   let totalGeral = 0
   let totalRegistros = 0
+  let totalAtendimentos = 0
 
   data.forEach(item => {
     // Extrair dados
@@ -42,6 +63,9 @@ const agruparDados = (data, indiceValor, indiceData) => {
     else if (indiceValor === 'valor') valor = item.valor || 0
     else if (indiceValor === 'valor_solicitado') valor = item.valor_solicitado || 0
     else valor = item.valor_cobrado || item.valor || 0
+
+    // Obter quantidade de atendimentos
+    const atendimentos = item.quantidade_atendimentos || item.qtd_atendimentos || item.atendimentos || 0
 
     // Obter data de competência
     let competencia = 'Desconhecido'
@@ -65,37 +89,43 @@ const agruparDados = (data, indiceValor, indiceData) => {
       dadosAgrupados[competencia][unidade][convenio] = {
         totalRegistros: 0,
         totalValor: 0,
+        totalAtendimentos: 0,
         itens: []
       }
     }
 
     dadosAgrupados[competencia][unidade][convenio].totalRegistros += 1
     dadosAgrupados[competencia][unidade][convenio].totalValor += valor
+    dadosAgrupados[competencia][unidade][convenio].totalAtendimentos += atendimentos
     dadosAgrupados[competencia][unidade][convenio].itens.push(item)
 
     // Totais por competência
     if (!totaisPorCompetencia[competencia]) {
-      totaisPorCompetencia[competencia] = { valor: 0, registros: 0 }
+      totaisPorCompetencia[competencia] = { valor: 0, registros: 0, atendimentos: 0 }
     }
     totaisPorCompetencia[competencia].valor += valor
     totaisPorCompetencia[competencia].registros += 1
+    totaisPorCompetencia[competencia].atendimentos += atendimentos
 
     // Totais por unidade
     if (!totaisPorUnidade[unidade]) {
-      totaisPorUnidade[unidade] = { valor: 0, registros: 0 }
+      totaisPorUnidade[unidade] = { valor: 0, registros: 0, atendimentos: 0 }
     }
     totaisPorUnidade[unidade].valor += valor
     totaisPorUnidade[unidade].registros += 1
+    totaisPorUnidade[unidade].atendimentos += atendimentos
 
     // Totais por convênio
     if (!totaisPorConvenio[convenio]) {
-      totaisPorConvenio[convenio] = { valor: 0, registros: 0 }
+      totaisPorConvenio[convenio] = { valor: 0, registros: 0, atendimentos: 0 }
     }
     totaisPorConvenio[convenio].valor += valor
     totaisPorConvenio[convenio].registros += 1
+    totaisPorConvenio[convenio].atendimentos += atendimentos
 
     totalGeral += valor
     totalRegistros += 1
+    totalAtendimentos += atendimentos
   })
 
   return {
@@ -104,7 +134,8 @@ const agruparDados = (data, indiceValor, indiceData) => {
     totaisPorUnidade,
     totaisPorConvenio,
     totalGeral,
-    totalRegistros
+    totalRegistros,
+    totalAtendimentos
   }
 }
 
@@ -113,7 +144,7 @@ const agruparDados = (data, indiceValor, indiceData) => {
 // =============================================
 export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
   const agrupado = agruparDados(data, 'valor', 'data_competencia')
-  const { dadosAgrupados, totaisPorCompetencia, totaisPorUnidade, totaisPorConvenio, totalGeral, totalRegistros } = agrupado
+  const { dadosAgrupados, totaisPorCompetencia, totaisPorUnidade, totaisPorConvenio, totalGeral, totalRegistros, totalAtendimentos } = agrupado
 
   const getStatusBadge = (status) => {
     const styles = {
@@ -134,7 +165,6 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
     cancelada: 'Cancelada'
   }
 
-  // Ordenar competências (mais recente primeiro)
   const competenciasOrdenadas = Object.keys(dadosAgrupados).sort((a, b) => {
     const [mesA, anoA] = a.split('/').map(Number)
     const [mesB, anoB] = b.split('/').map(Number)
@@ -149,13 +179,15 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
       const convenios = Object.keys(dadosAgrupados[competencia][unidade]).sort()
       
       let conteudoConvenios = convenios.map(convenio => {
-        const { totalRegistros: qtd, totalValor, itens } = dadosAgrupados[competencia][unidade][convenio]
+        const { totalRegistros: qtd, totalValor, totalAtendimentos: qtdAtendimentos, itens } = dadosAgrupados[competencia][unidade][convenio]
         
         let linhasTabela = itens.map(item => `
           <tr>
             <td>${item.numero_lote || 'N/A'}</td>
+            <td>${formatarData(item.data_competencia || item.created_at)}</td>
             <td>${item.codigo_glosa || 'N/A'}</td>
             <td>${item.descricao || item.motivo || 'Sem descrição'}</td>
+            <td class="text-center">${item.quantidade_atendimentos || item.qtd_atendimentos || item.atendimentos || 0}</td>
             <td class="text-right">R$ ${(item.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
             <td class="text-center"><span class="badge ${getStatusBadge(item.status)}">${labels[item.status] || item.status || 'Pendente'}</span></td>
           </tr>
@@ -164,16 +196,20 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
         return `
           <div class="convenio">
             <div class="convenio-header">
-              <strong>🤝 ${convenio}</strong>
+              <div>
+                <strong>🤝 ${convenio}</strong>
+                <span class="convenio-subtotal">${qtd} lote(s) • ${qtdAtendimentos} atendimento(s)</span>
+              </div>
               <span class="convenio-total">R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
             </div>
-            <div class="convenio-subtotal">${qtd} registro(s)</div>
             <table>
               <thead>
                 <tr>
                   <th>Lote</th>
+                  <th>Data</th>
                   <th>Código</th>
                   <th>Descrição</th>
+                  <th class="text-center">Atend.</th>
                   <th class="text-right">Valor</th>
                   <th class="text-center">Status</th>
                 </tr>
@@ -183,7 +219,8 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
               </tbody>
               <tfoot>
                 <tr>
-                  <td colspan="3" class="text-right"><strong>Subtotal</strong></td>
+                  <td colspan="4" class="text-right"><strong>Subtotal</strong></td>
+                  <td class="text-center"><strong>${qtdAtendimentos}</strong></td>
                   <td class="text-right"><strong>R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
                   <td></td>
                 </tr>
@@ -206,7 +243,10 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
     return `
       <div class="competencia">
         <div class="competencia-header">
-          📅 ${formatarMesAno(competencia)}
+          <div>
+            📅 ${formatarMesAno(competencia)}
+            <span class="competencia-subtotal">${totaisPorCompetencia[competencia].registros} lote(s) • ${totaisPorCompetencia[competencia].atendimentos} atendimento(s)</span>
+          </div>
           <span class="competencia-total">R$ ${totaisPorCompetencia[competencia].valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
         </div>
         ${conteudoUnidades}
@@ -214,27 +254,26 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
     `
   }).join('')
 
-  // Resumo dos Totais
   let resumoTotais = `
     <div class="resumo-totais">
       <h3>📊 Resumo Geral</h3>
       
       <div class="resumo-grid">
         <div class="resumo-card">
-          <div class="resumo-card-label">Total de Registros</div>
-          <div class="resumo-card-value">${totalRegistros}</div>
-        </div>
-        <div class="resumo-card">
-          <div class="resumo-card-label">Valor Total das Glosas</div>
+          <div class="resumo-card-label">Total de Glosas</div>
           <div class="resumo-card-value total">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
         </div>
         <div class="resumo-card">
-          <div class="resumo-card-label">Unidades com Glosa</div>
-          <div class="resumo-card-value">${Object.keys(totaisPorUnidade).length}</div>
+          <div class="resumo-card-label">Total de Lotes</div>
+          <div class="resumo-card-value">${totalRegistros}</div>
         </div>
         <div class="resumo-card">
-          <div class="resumo-card-label">Convênios com Glosa</div>
-          <div class="resumo-card-value">${Object.keys(totaisPorConvenio).length}</div>
+          <div class="resumo-card-label">Total de Atendimentos</div>
+          <div class="resumo-card-value">${totalAtendimentos}</div>
+        </div>
+        <div class="resumo-card">
+          <div class="resumo-card-label">Média por Lote</div>
+          <div class="resumo-card-value">R$ ${totalRegistros > 0 ? (totalGeral / totalRegistros).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '0,00'}</div>
         </div>
       </div>
 
@@ -245,7 +284,8 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
             <thead>
               <tr>
                 <th>Competência</th>
-                <th class="text-right">Registros</th>
+                <th class="text-right">Lotes</th>
+                <th class="text-right">Atend.</th>
                 <th class="text-right">Valor</th>
               </tr>
             </thead>
@@ -259,6 +299,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
                 <tr>
                   <td>${formatarMesAno(comp)}</td>
                   <td class="text-right">${totaisPorCompetencia[comp].registros}</td>
+                  <td class="text-right">${totaisPorCompetencia[comp].atendimentos}</td>
                   <td class="text-right">R$ ${totaisPorCompetencia[comp].valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                 </tr>
               `).join('')}
@@ -272,6 +313,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
             <thead>
               <tr>
                 <th>Unidade</th>
+                <th class="text-right">Atend.</th>
                 <th class="text-right">Valor</th>
               </tr>
             </thead>
@@ -279,6 +321,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
               ${Object.keys(totaisPorUnidade).sort().map(unidade => `
                 <tr>
                   <td>${unidade}</td>
+                  <td class="text-right">${totaisPorUnidade[unidade].atendimentos}</td>
                   <td class="text-right">R$ ${totaisPorUnidade[unidade].valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                 </tr>
               `).join('')}
@@ -292,6 +335,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
             <thead>
               <tr>
                 <th>Convênio</th>
+                <th class="text-right">Atend.</th>
                 <th class="text-right">Valor</th>
               </tr>
             </thead>
@@ -299,6 +343,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
               ${Object.keys(totaisPorConvenio).sort().map(convenio => `
                 <tr>
                   <td>${convenio}</td>
+                  <td class="text-right">${totaisPorConvenio[convenio].atendimentos}</td>
                   <td class="text-right">R$ ${totaisPorConvenio[convenio].valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                 </tr>
               `).join('')}
@@ -371,6 +416,12 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
           border-radius: 20px;
           font-size: 14px;
         }
+        .competencia-subtotal {
+          font-size: 12px;
+          font-weight: normal;
+          opacity: 0.8;
+          margin-left: 12px;
+        }
         
         .unidade {
           padding: 12px 20px 4px 20px;
@@ -405,7 +456,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
         .convenio-subtotal {
           font-size: 12px;
           color: #64748b;
-          margin-bottom: 8px;
+          margin-left: 8px;
         }
         
         table { 
@@ -537,16 +588,16 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
           <div class="value total">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
         </div>
         <div class="info-card">
-          <div class="label">Quantidade</div>
+          <div class="label">Total de Lotes</div>
           <div class="value primary">${totalRegistros}</div>
+        </div>
+        <div class="info-card">
+          <div class="label">Total de Atendimentos</div>
+          <div class="value">${totalAtendimentos}</div>
         </div>
         <div class="info-card">
           <div class="label">Unidades</div>
           <div class="value">${Object.keys(totaisPorUnidade).length}</div>
-        </div>
-        <div class="info-card">
-          <div class="label">Convênios</div>
-          <div class="value">${Object.keys(totaisPorConvenio).length}</div>
         </div>
       </div>
 
@@ -562,11 +613,11 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
 }
 
 // =============================================
-// TEMPLATE: Relatório de Pagamentos
+// TEMPLATE: Relatório de Pagamentos (ATUALIZADO)
 // =============================================
 export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
   const agrupado = agruparDados(data, 'valor_cobrado', 'data_competencia')
-  const { dadosAgrupados, totaisPorCompetencia, totaisPorUnidade, totaisPorConvenio, totalGeral, totalRegistros } = agrupado
+  const { dadosAgrupados, totaisPorCompetencia, totaisPorUnidade, totaisPorConvenio, totalGeral, totalRegistros, totalAtendimentos } = agrupado
 
   const competenciasOrdenadas = Object.keys(dadosAgrupados).sort((a, b) => {
     const [mesA, anoA] = a.split('/').map(Number)
@@ -582,19 +633,34 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
       const convenios = Object.keys(dadosAgrupados[competencia][unidade]).sort()
       
       let conteudoConvenios = convenios.map(convenio => {
-        const { totalRegistros: qtd, totalValor, itens } = dadosAgrupados[competencia][unidade][convenio]
+        const { totalRegistros: qtd, totalValor, totalAtendimentos: qtdAtendimentos, itens } = dadosAgrupados[competencia][unidade][convenio]
         
         let linhasTabela = itens.map(item => {
           const dataPrevisao = item.data_pagamento ? new Date(item.data_pagamento) : null
-          const hoje = new Date()
+          const diasVencimento = dataPrevisao ? calcularDiasVencimento(item.data_pagamento) : null
           let previsaoText = 'Sem previsão'
           let previsaoClass = 'status-normal'
+          let previsaoDetalhe = ''
           
           if (dataPrevisao) {
-            const diffDays = Math.ceil((dataPrevisao - hoje) / (1000 * 60 * 60 * 24))
-            if (diffDays < 0) { previsaoText = '⚠️ Atrasado'; previsaoClass = 'status-atrasado' }
-            else if (diffDays <= 5) { previsaoText = '🔔 Vence em breve'; previsaoClass = 'status-vencendo' }
-            else { previsaoText = dataPrevisao.toLocaleDateString('pt-BR'); previsaoClass = 'status-normal' }
+            const diffDays = diasVencimento
+            if (diffDays < 0) { 
+              previsaoText = `⚠️ Atrasado há ${Math.abs(diffDays)} dias`
+              previsaoClass = 'status-atrasado'
+              previsaoDetalhe = `Vencido em ${formatarData(item.data_pagamento)}`
+            } else if (diffDays === 0) { 
+              previsaoText = '🔔 Vence hoje!'
+              previsaoClass = 'status-vencendo'
+              previsaoDetalhe = formatarData(item.data_pagamento)
+            } else if (diffDays <= 5) { 
+              previsaoText = `🔔 Vence em ${diffDays} dias`
+              previsaoClass = 'status-vencendo'
+              previsaoDetalhe = formatarData(item.data_pagamento)
+            } else { 
+              previsaoText = formatarData(item.data_pagamento)
+              previsaoClass = 'status-normal'
+              previsaoDetalhe = `${diffDays} dias para vencer`
+            }
           }
           
           const statusMap = {
@@ -606,7 +672,13 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
           return `
             <tr>
               <td>${item.numero_lote || 'N/A'}</td>
-              <td class="${previsaoClass}">${previsaoText}</td>
+              <td>${formatarData(item.data_competencia || item.created_at)}</td>
+              <td>${item.codigo_glosa || 'N/A'}</td>
+              <td class="text-center">${item.quantidade_atendimentos || item.qtd_atendimentos || item.atendimentos || 0}</td>
+              <td class="${previsaoClass}">
+                ${previsaoText}
+                <div style="font-size: 10px; color: #94a3b8;">${previsaoDetalhe}</div>
+              </td>
               <td class="text-right">R$ ${(item.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
               <td class="text-center"><span class="badge badge-${item.status || 'pendente'}">${statusMap[item.status] || item.status || 'Pendente'}</span></td>
             </tr>
@@ -616,14 +688,19 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
         return `
           <div class="convenio">
             <div class="convenio-header">
-              <strong>🤝 ${convenio}</strong>
+              <div>
+                <strong>🤝 ${convenio}</strong>
+                <span class="convenio-subtotal">${qtd} lote(s) • ${qtdAtendimentos} atendimento(s)</span>
+              </div>
               <span class="convenio-total">R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
             </div>
-            <div class="convenio-subtotal">${qtd} registro(s)</div>
             <table>
               <thead>
                 <tr>
                   <th>Lote</th>
+                  <th>Data</th>
+                  <th>Código</th>
+                  <th class="text-center">Atend.</th>
                   <th>Previsão</th>
                   <th class="text-right">Valor</th>
                   <th class="text-center">Status</th>
@@ -634,7 +711,8 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
               </tbody>
               <tfoot>
                 <tr>
-                  <td colspan="2" class="text-right"><strong>Subtotal</strong></td>
+                  <td colspan="4" class="text-right"><strong>Subtotal</strong></td>
+                  <td></td>
                   <td class="text-right"><strong>R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
                   <td></td>
                 </tr>
@@ -657,7 +735,10 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
     return `
       <div class="competencia">
         <div class="competencia-header">
-          📅 ${formatarMesAno(competencia)}
+          <div>
+            📅 ${formatarMesAno(competencia)}
+            <span class="competencia-subtotal">${totaisPorCompetencia[competencia].registros} lote(s) • ${totaisPorCompetencia[competencia].atendimentos} atendimento(s)</span>
+          </div>
           <span class="competencia-total">R$ ${totaisPorCompetencia[competencia].valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
         </div>
         ${conteudoUnidades}
@@ -674,16 +755,16 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
           <div class="resumo-card-value total">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
         </div>
         <div class="resumo-card">
-          <div class="resumo-card-label">Total de Registros</div>
+          <div class="resumo-card-label">Total de Lotes</div>
           <div class="resumo-card-value">${totalRegistros}</div>
         </div>
         <div class="resumo-card">
-          <div class="resumo-card-label">Unidades</div>
-          <div class="resumo-card-value">${Object.keys(totaisPorUnidade).length}</div>
+          <div class="resumo-card-label">Total de Atendimentos</div>
+          <div class="resumo-card-value">${totalAtendimentos}</div>
         </div>
         <div class="resumo-card">
-          <div class="resumo-card-label">Convênios</div>
-          <div class="resumo-card-value">${Object.keys(totaisPorConvenio).length}</div>
+          <div class="resumo-card-label">Média por Lote</div>
+          <div class="resumo-card-value">R$ ${totalRegistros > 0 ? (totalGeral / totalRegistros).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '0,00'}</div>
         </div>
       </div>
     </div>
@@ -750,6 +831,12 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
           border-radius: 20px;
           font-size: 14px;
         }
+        .competencia-subtotal {
+          font-size: 12px;
+          font-weight: normal;
+          opacity: 0.8;
+          margin-left: 12px;
+        }
         
         .unidade {
           padding: 12px 20px 4px 20px;
@@ -784,7 +871,7 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
         .convenio-subtotal {
           font-size: 12px;
           color: #64748b;
-          margin-bottom: 8px;
+          margin-left: 8px;
         }
         
         table { 
@@ -893,16 +980,16 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
           <div class="value total">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
         </div>
         <div class="info-card">
-          <div class="label">Registros</div>
+          <div class="label">Total de Lotes</div>
           <div class="value">${totalRegistros}</div>
+        </div>
+        <div class="info-card">
+          <div class="label">Total de Atendimentos</div>
+          <div class="value">${totalAtendimentos}</div>
         </div>
         <div class="info-card">
           <div class="label">Unidades</div>
           <div class="value">${Object.keys(totaisPorUnidade).length}</div>
-        </div>
-        <div class="info-card">
-          <div class="label">Convênios</div>
-          <div class="value">${Object.keys(totaisPorConvenio).length}</div>
         </div>
       </div>
 
@@ -918,11 +1005,11 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
 }
 
 // =============================================
-// TEMPLATE: Relatório de Recursos
+// TEMPLATE: Relatório de Recursos (ATUALIZADO)
 // =============================================
 export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
   const agrupado = agruparDados(data, 'valor_solicitado', 'created_at')
-  const { dadosAgrupados, totaisPorCompetencia, totaisPorUnidade, totaisPorConvenio, totalGeral, totalRegistros } = agrupado
+  const { dadosAgrupados, totaisPorCompetencia, totaisPorUnidade, totaisPorConvenio, totalGeral, totalRegistros, totalAtendimentos } = agrupado
 
   const competenciasOrdenadas = Object.keys(dadosAgrupados).sort((a, b) => {
     const [mesA, anoA] = a.split('/').map(Number)
@@ -938,32 +1025,48 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
       const convenios = Object.keys(dadosAgrupados[competencia][unidade]).sort()
       
       let conteudoConvenios = convenios.map(convenio => {
-        const { totalRegistros: qtd, totalValor, itens } = dadosAgrupados[competencia][unidade][convenio]
+        const { totalRegistros: qtd, totalValor, totalAtendimentos: qtdAtendimentos, itens } = dadosAgrupados[competencia][unidade][convenio]
         
-        let linhasTabela = itens.map(item => `
-          <tr>
-            <td>${item.numero_lote || 'N/A'}</td>
-            <td>${item.numero_protocolo || 'N/A'}</td>
-            <td>${item.justificativa || 'Sem justificativa'}</td>
-            <td class="text-right">R$ ${(item.glosas?.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-            <td class="text-right">R$ ${(item.valor_solicitado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-            <td class="text-center"><span class="badge badge-${item.status || 'aberto'}">${item.status || 'Aberto'}</span></td>
-          </tr>
-        `).join('')
+        let linhasTabela = itens.map(item => {
+          const dataAbertura = item.created_at ? new Date(item.created_at) : null
+          let diasAberto = ''
+          if (dataAbertura) {
+            const diffTime = new Date() - dataAbertura
+            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+            diasAberto = `${diffDays} dias`
+          }
+          
+          return `
+            <tr>
+              <td>${item.numero_lote || 'N/A'}</td>
+              <td>${formatarData(item.created_at)}</td>
+              <td>${item.numero_protocolo || 'N/A'}</td>
+              <td class="text-center">${item.quantidade_atendimentos || item.qtd_atendimentos || item.atendimentos || 0}</td>
+              <td style="font-size: 11px; color: #64748b;">${diasAberto}</td>
+              <td class="text-right">R$ ${(item.glosas?.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+              <td class="text-right">R$ ${(item.valor_solicitado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+              <td class="text-center"><span class="badge badge-${item.status || 'aberto'}">${item.status || 'Aberto'}</span></td>
+            </tr>
+          `
+        }).join('')
 
         return `
           <div class="convenio">
             <div class="convenio-header">
-              <strong>🤝 ${convenio}</strong>
+              <div>
+                <strong>🤝 ${convenio}</strong>
+                <span class="convenio-subtotal">${qtd} lote(s) • ${qtdAtendimentos} atendimento(s)</span>
+              </div>
               <span class="convenio-total">R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
             </div>
-            <div class="convenio-subtotal">${qtd} registro(s)</div>
             <table>
               <thead>
                 <tr>
                   <th>Lote</th>
+                  <th>Data</th>
                   <th>Protocolo</th>
-                  <th>Justificativa</th>
+                  <th class="text-center">Atend.</th>
+                  <th>Dias</th>
                   <th class="text-right">Original</th>
                   <th class="text-right">Solicitado</th>
                   <th class="text-center">Status</th>
@@ -974,7 +1077,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
               </tbody>
               <tfoot>
                 <tr>
-                  <td colspan="3" class="text-right"><strong>Subtotal</strong></td>
+                  <td colspan="5" class="text-right"><strong>Subtotal</strong></td>
                   <td class="text-right"><strong>R$ ${itens.reduce((sum, i) => sum + (i.glosas?.valor || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
                   <td class="text-right"><strong>R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
                   <td></td>
@@ -998,7 +1101,10 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
     return `
       <div class="competencia">
         <div class="competencia-header">
-          📅 ${formatarMesAno(competencia)}
+          <div>
+            📅 ${formatarMesAno(competencia)}
+            <span class="competencia-subtotal">${totaisPorCompetencia[competencia].registros} lote(s) • ${totaisPorCompetencia[competencia].atendimentos} atendimento(s)</span>
+          </div>
           <span class="competencia-total">R$ ${totaisPorCompetencia[competencia].valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
         </div>
         ${conteudoUnidades}
@@ -1015,16 +1121,16 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
           <div class="resumo-card-value total">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
         </div>
         <div class="resumo-card">
-          <div class="resumo-card-label">Registros</div>
+          <div class="resumo-card-label">Total de Lotes</div>
           <div class="resumo-card-value">${totalRegistros}</div>
+        </div>
+        <div class="resumo-card">
+          <div class="resumo-card-label">Total de Atendimentos</div>
+          <div class="resumo-card-value">${totalAtendimentos}</div>
         </div>
         <div class="resumo-card">
           <div class="resumo-card-label">Unidades</div>
           <div class="resumo-card-value">${Object.keys(totaisPorUnidade).length}</div>
-        </div>
-        <div class="resumo-card">
-          <div class="resumo-card-label">Convênios</div>
-          <div class="resumo-card-value">${Object.keys(totaisPorConvenio).length}</div>
         </div>
       </div>
     </div>
@@ -1091,6 +1197,12 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
           border-radius: 20px;
           font-size: 14px;
         }
+        .competencia-subtotal {
+          font-size: 12px;
+          font-weight: normal;
+          opacity: 0.8;
+          margin-left: 12px;
+        }
         
         .unidade {
           padding: 12px 20px 4px 20px;
@@ -1125,7 +1237,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
         .convenio-subtotal {
           font-size: 12px;
           color: #64748b;
-          margin-bottom: 8px;
+          margin-left: 8px;
         }
         
         table { 
@@ -1231,16 +1343,16 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
           <div class="value total">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
         </div>
         <div class="info-card">
-          <div class="label">Registros</div>
+          <div class="label">Total de Lotes</div>
           <div class="value">${totalRegistros}</div>
+        </div>
+        <div class="info-card">
+          <div class="label">Total de Atendimentos</div>
+          <div class="value">${totalAtendimentos}</div>
         </div>
         <div class="info-card">
           <div class="label">Unidades</div>
           <div class="value">${Object.keys(totaisPorUnidade).length}</div>
-        </div>
-        <div class="info-card">
-          <div class="label">Convênios</div>
-          <div class="value">${Object.keys(totaisPorConvenio).length}</div>
         </div>
       </div>
 
@@ -1256,11 +1368,11 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
 }
 
 // =============================================
-// TEMPLATE: Relatório de Notas Fiscais
+// TEMPLATE: Relatório de Notas Fiscais (ATUALIZADO)
 // =============================================
 export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
   const agrupado = agruparDados(data, 'valor_cobrado', 'data_competencia')
-  const { dadosAgrupados, totaisPorCompetencia, totaisPorUnidade, totaisPorConvenio, totalGeral, totalRegistros } = agrupado
+  const { dadosAgrupados, totaisPorCompetencia, totaisPorUnidade, totaisPorConvenio, totalGeral, totalRegistros, totalAtendimentos } = agrupado
 
   const competenciasOrdenadas = Object.keys(dadosAgrupados).sort((a, b) => {
     const [mesA, anoA] = a.split('/').map(Number)
@@ -1276,11 +1388,13 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
       const convenios = Object.keys(dadosAgrupados[competencia][unidade]).sort()
       
       let conteudoConvenios = convenios.map(convenio => {
-        const { totalRegistros: qtd, totalValor, itens } = dadosAgrupados[competencia][unidade][convenio]
+        const { totalRegistros: qtd, totalValor, totalAtendimentos: qtdAtendimentos, itens } = dadosAgrupados[competencia][unidade][convenio]
         
         let linhasTabela = itens.map(item => `
           <tr>
             <td>${item.numero_lote || 'N/A'}</td>
+            <td>${formatarData(item.data_competencia || item.created_at)}</td>
+            <td class="text-center">${item.quantidade_atendimentos || item.qtd_atendimentos || item.atendimentos || 0}</td>
             <td class="text-right">R$ ${(item.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
             <td class="text-center"><span class="badge badge-pendente">Pendente</span></td>
           </tr>
@@ -1289,14 +1403,18 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
         return `
           <div class="convenio">
             <div class="convenio-header">
-              <strong>🤝 ${convenio}</strong>
+              <div>
+                <strong>🤝 ${convenio}</strong>
+                <span class="convenio-subtotal">${qtd} lote(s) • ${qtdAtendimentos} atendimento(s)</span>
+              </div>
               <span class="convenio-total">R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
             </div>
-            <div class="convenio-subtotal">${qtd} registro(s)</div>
             <table>
               <thead>
                 <tr>
                   <th>Lote</th>
+                  <th>Data</th>
+                  <th class="text-center">Atend.</th>
                   <th class="text-right">Valor</th>
                   <th class="text-center">Status</th>
                 </tr>
@@ -1306,7 +1424,8 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
               </tbody>
               <tfoot>
                 <tr>
-                  <td class="text-right"><strong>Subtotal</strong></td>
+                  <td colspan="2" class="text-right"><strong>Subtotal</strong></td>
+                  <td class="text-center"><strong>${qtdAtendimentos}</strong></td>
                   <td class="text-right"><strong>R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
                   <td></td>
                 </tr>
@@ -1329,7 +1448,10 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
     return `
       <div class="competencia">
         <div class="competencia-header">
-          📅 ${formatarMesAno(competencia)}
+          <div>
+            📅 ${formatarMesAno(competencia)}
+            <span class="competencia-subtotal">${totaisPorCompetencia[competencia].registros} lote(s) • ${totaisPorCompetencia[competencia].atendimentos} atendimento(s)</span>
+          </div>
           <span class="competencia-total">R$ ${totaisPorCompetencia[competencia].valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
         </div>
         ${conteudoUnidades}
@@ -1346,16 +1468,16 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
           <div class="resumo-card-value total">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
         </div>
         <div class="resumo-card">
-          <div class="resumo-card-label">Registros</div>
+          <div class="resumo-card-label">Total de Lotes</div>
           <div class="resumo-card-value">${totalRegistros}</div>
+        </div>
+        <div class="resumo-card">
+          <div class="resumo-card-label">Total de Atendimentos</div>
+          <div class="resumo-card-value">${totalAtendimentos}</div>
         </div>
         <div class="resumo-card">
           <div class="resumo-card-label">Unidades</div>
           <div class="resumo-card-value">${Object.keys(totaisPorUnidade).length}</div>
-        </div>
-        <div class="resumo-card">
-          <div class="resumo-card-label">Convênios</div>
-          <div class="resumo-card-value">${Object.keys(totaisPorConvenio).length}</div>
         </div>
       </div>
     </div>
@@ -1422,6 +1544,12 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
           border-radius: 20px;
           font-size: 14px;
         }
+        .competencia-subtotal {
+          font-size: 12px;
+          font-weight: normal;
+          opacity: 0.8;
+          margin-left: 12px;
+        }
         
         .unidade {
           padding: 12px 20px 4px 20px;
@@ -1456,7 +1584,7 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
         .convenio-subtotal {
           font-size: 12px;
           color: #64748b;
-          margin-bottom: 8px;
+          margin-left: 8px;
         }
         
         table { 
@@ -1559,16 +1687,16 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
           <div class="value total">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
         </div>
         <div class="info-card">
-          <div class="label">Registros</div>
+          <div class="label">Total de Lotes</div>
           <div class="value">${totalRegistros}</div>
+        </div>
+        <div class="info-card">
+          <div class="label">Total de Atendimentos</div>
+          <div class="value">${totalAtendimentos}</div>
         </div>
         <div class="info-card">
           <div class="label">Unidades</div>
           <div class="value">${Object.keys(totaisPorUnidade).length}</div>
-        </div>
-        <div class="info-card">
-          <div class="label">Convênios</div>
-          <div class="value">${Object.keys(totaisPorConvenio).length}</div>
         </div>
       </div>
 
@@ -1584,11 +1712,11 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
 }
 
 // =============================================
-// TEMPLATE: Relatório de Protocolos
+// TEMPLATE: Relatório de Protocolos (ATUALIZADO)
 // =============================================
 export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
   const agrupado = agruparDados(data, 'valor_cobrado', 'data_competencia')
-  const { dadosAgrupados, totaisPorCompetencia, totaisPorUnidade, totaisPorConvenio, totalGeral, totalRegistros } = agrupado
+  const { dadosAgrupados, totaisPorCompetencia, totaisPorUnidade, totaisPorConvenio, totalGeral, totalRegistros, totalAtendimentos } = agrupado
 
   const competenciasOrdenadas = Object.keys(dadosAgrupados).sort((a, b) => {
     const [mesA, anoA] = a.split('/').map(Number)
@@ -1604,11 +1732,13 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
       const convenios = Object.keys(dadosAgrupados[competencia][unidade]).sort()
       
       let conteudoConvenios = convenios.map(convenio => {
-        const { totalRegistros: qtd, totalValor, itens } = dadosAgrupados[competencia][unidade][convenio]
+        const { totalRegistros: qtd, totalValor, totalAtendimentos: qtdAtendimentos, itens } = dadosAgrupados[competencia][unidade][convenio]
         
         let linhasTabela = itens.map(item => `
           <tr>
             <td>${item.numero_lote || 'N/A'}</td>
+            <td>${formatarData(item.data_competencia || item.created_at)}</td>
+            <td class="text-center">${item.quantidade_atendimentos || item.qtd_atendimentos || item.atendimentos || 0}</td>
             <td class="text-right">R$ ${(item.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
             <td class="text-center"><span class="badge badge-sem_protocolo">Sem Protocolo</span></td>
           </tr>
@@ -1617,14 +1747,18 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
         return `
           <div class="convenio">
             <div class="convenio-header">
-              <strong>🤝 ${convenio}</strong>
+              <div>
+                <strong>🤝 ${convenio}</strong>
+                <span class="convenio-subtotal">${qtd} lote(s) • ${qtdAtendimentos} atendimento(s)</span>
+              </div>
               <span class="convenio-total">R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
             </div>
-            <div class="convenio-subtotal">${qtd} registro(s)</div>
             <table>
               <thead>
                 <tr>
                   <th>Lote</th>
+                  <th>Data</th>
+                  <th class="text-center">Atend.</th>
                   <th class="text-right">Valor</th>
                   <th class="text-center">Status</th>
                 </tr>
@@ -1634,7 +1768,8 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
               </tbody>
               <tfoot>
                 <tr>
-                  <td class="text-right"><strong>Subtotal</strong></td>
+                  <td colspan="2" class="text-right"><strong>Subtotal</strong></td>
+                  <td class="text-center"><strong>${qtdAtendimentos}</strong></td>
                   <td class="text-right"><strong>R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
                   <td></td>
                 </tr>
@@ -1657,7 +1792,10 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
     return `
       <div class="competencia">
         <div class="competencia-header">
-          📅 ${formatarMesAno(competencia)}
+          <div>
+            📅 ${formatarMesAno(competencia)}
+            <span class="competencia-subtotal">${totaisPorCompetencia[competencia].registros} lote(s) • ${totaisPorCompetencia[competencia].atendimentos} atendimento(s)</span>
+          </div>
           <span class="competencia-total">R$ ${totaisPorCompetencia[competencia].valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
         </div>
         ${conteudoUnidades}
@@ -1674,16 +1812,16 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
           <div class="resumo-card-value total">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
         </div>
         <div class="resumo-card">
-          <div class="resumo-card-label">Registros</div>
+          <div class="resumo-card-label">Total de Lotes</div>
           <div class="resumo-card-value">${totalRegistros}</div>
+        </div>
+        <div class="resumo-card">
+          <div class="resumo-card-label">Total de Atendimentos</div>
+          <div class="resumo-card-value">${totalAtendimentos}</div>
         </div>
         <div class="resumo-card">
           <div class="resumo-card-label">Unidades</div>
           <div class="resumo-card-value">${Object.keys(totaisPorUnidade).length}</div>
-        </div>
-        <div class="resumo-card">
-          <div class="resumo-card-label">Convênios</div>
-          <div class="resumo-card-value">${Object.keys(totaisPorConvenio).length}</div>
         </div>
       </div>
     </div>
@@ -1750,6 +1888,12 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
           border-radius: 20px;
           font-size: 14px;
         }
+        .competencia-subtotal {
+          font-size: 12px;
+          font-weight: normal;
+          opacity: 0.8;
+          margin-left: 12px;
+        }
         
         .unidade {
           padding: 12px 20px 4px 20px;
@@ -1784,7 +1928,7 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
         .convenio-subtotal {
           font-size: 12px;
           color: #64748b;
-          margin-bottom: 8px;
+          margin-left: 8px;
         }
         
         table { 
@@ -1887,16 +2031,16 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
           <div class="value total">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
         </div>
         <div class="info-card">
-          <div class="label">Registros</div>
+          <div class="label">Total de Lotes</div>
           <div class="value">${totalRegistros}</div>
+        </div>
+        <div class="info-card">
+          <div class="label">Total de Atendimentos</div>
+          <div class="value">${totalAtendimentos}</div>
         </div>
         <div class="info-card">
           <div class="label">Unidades</div>
           <div class="value">${Object.keys(totaisPorUnidade).length}</div>
-        </div>
-        <div class="info-card">
-          <div class="label">Convênios</div>
-          <div class="value">${Object.keys(totaisPorConvenio).length}</div>
         </div>
       </div>
 
