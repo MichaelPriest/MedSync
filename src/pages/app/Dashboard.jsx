@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
+import { PrintPDFButton } from './components/PrintPDFButton'
 import { 
   DollarSign, FileText, AlertCircle, PieChart,
   Clock, TrendingUp, Calendar, Download, Eye,
