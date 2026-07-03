@@ -1,5 +1,5 @@
 // =============================================
-// ARQUIVO: components/PDFTemplates.jsx (COMPLETO COM AGRUPAMENTOS)
+// ARQUIVO: components/PDFTemplates.jsx (COMPLETO COM LOGOS)
 // =============================================
 import React from 'react'
 
@@ -68,7 +68,58 @@ const getCompetencia = (item) => {
 }
 
 // =============================================
-// FUNÇÃO DE AGRUPAMENTO: Unidade → Convênio → Competência
+// FUNÇÃO: Gerar HTML da Logo (Base64 ou URL)
+// =============================================
+const gerarLogoHTML = (logoUrl, nome, tipo = 'convenio') => {
+  if (!logoUrl) {
+    const icones = {
+      convenio: '🏥',
+      operadora: '🏥',
+      cooperativa: '🤝',
+      seguradora: '🛡️',
+      autogestao: '🏢',
+      hospital: '🏥',
+      clinica: '🏪',
+      laboratorio: '🔬',
+      consultorio: '🩺'
+    }
+    const icone = icones[tipo] || '🏢'
+    return `
+      <div style="
+        width: 40px; 
+        height: 40px; 
+        background: linear-gradient(135deg, #e0e7ff, #c7d2fe);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        border: 2px solid #e2e8f0;
+        flex-shrink: 0;
+      ">
+        ${icone}
+      </div>
+    `
+  }
+  return `
+    <img 
+      src="${logoUrl}" 
+      alt="${nome}" 
+      style="
+        width: 40px; 
+        height: 40px; 
+        object-fit: cover; 
+        border-radius: 10px;
+        border: 2px solid #e2e8f0;
+        flex-shrink: 0;
+      "
+      onerror="this.style.display='none'"
+    />
+  `
+}
+
+// =============================================
+// FUNÇÃO DE AGRUPAMENTO: Unidade → Convênio → Competência (COM LOGOS)
 // =============================================
 const agruparHierarquico = (data) => {
   const resultado = {}
@@ -76,14 +127,18 @@ const agruparHierarquico = (data) => {
   data.forEach(item => {
     const unidadeNome = item.unidades?.nome || 'Sem Unidade'
     const unidadeId = item.unidades?.id || 'sem_unidade'
+    const unidadeLogo = item.unidades?.logo_url || null
     const convenioNome = item.convenios?.nome || 'Sem Convênio'
     const convenioId = item.convenios?.id || 'sem_convenio'
+    const convenioLogo = item.convenios?.logo_url || null
+    const convenioTipo = item.convenios?.tipo || 'convenio'
     const competencia = getCompetencia(item)
     
     if (!resultado[unidadeId]) {
       resultado[unidadeId] = {
         id: unidadeId,
         nome: unidadeNome,
+        logo: unidadeLogo,
         convenios: {}
       }
     }
@@ -91,6 +146,8 @@ const agruparHierarquico = (data) => {
       resultado[unidadeId].convenios[convenioId] = {
         id: convenioId,
         nome: convenioNome,
+        logo: convenioLogo,
+        tipo: convenioTipo,
         competencias: {}
       }
     }
@@ -130,28 +187,42 @@ const agruparHierarquico = (data) => {
 }
 
 // =============================================
-// TEMPLATE 1: RELATÓRIO DE GLOSAS EM ABERTO
+// TEMPLATE 1: RELATÓRIO DE GLOSAS EM ABERTO (COM LOGOS)
 // Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | NF | Tipo | Valor Glosado | Data
 // =============================================
 export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
-  // Filtrar apenas registros com glosa > 0
   const dadosComGlosa = data.filter(item => (item.valor_glosa_guia || item.valor_glosa || 0) > 0)
   const totalGeral = dadosComGlosa.reduce((sum, item) => sum + (item.valor_glosa_guia || item.valor_glosa || 0), 0)
-  
   const unidades = agruparHierarquico(dadosComGlosa)
 
-  let conteudoTabelas = unidades.map(unidadeGroup => `
+  let conteudoTabelas = unidades.map(unidadeGroup => {
+    const unidadeLogoHTML = gerarLogoHTML(unidadeGroup.logo, unidadeGroup.nome, 'hospital')
+    const totalUnidade = unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0)
+    
+    return `
     <div class="unidade-section">
       <div class="unidade-header">
-        <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
-        <span class="unidade-total">Total: ${formatarValor(unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0))}</span>
+        <div class="unidade-header-left">
+          ${unidadeLogoHTML}
+          <div>
+            <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
+          </div>
+        </div>
+        <span class="unidade-total">Total: ${formatarValor(totalUnidade)}</span>
       </div>
       
-      ${unidadeGroup.convenios.map(convenio => `
+      ${unidadeGroup.convenios.map(convenio => {
+        const convenioLogoHTML = gerarLogoHTML(convenio.logo, convenio.nome, convenio.tipo)
+        const totalConvenio = convenio.competencias.reduce((sum, comp) => sum + comp.total, 0)
+        
+        return `
         <div class="convenio-section">
           <div class="convenio-header">
-            <span class="convenio-nome">🤝 ${convenio.nome}</span>
-            <span class="convenio-total">${formatarValor(convenio.competencias.reduce((sum, comp) => sum + comp.total, 0))}</span>
+            <div class="convenio-header-left">
+              ${convenioLogoHTML}
+              <span class="convenio-nome">🤝 ${convenio.nome}</span>
+            </div>
+            <span class="convenio-total">${formatarValor(totalConvenio)}</span>
           </div>
           
           ${convenio.competencias.map(competencia => `
@@ -194,9 +265,11 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
             </div>
           `).join('')}
         </div>
-      `).join('')}
+        `
+      }).join('')}
     </div>
-  `).join('')
+    `
+  }).join('')
 
   return `
     <!DOCTYPE html>
@@ -230,6 +303,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
           justify-content: space-between;
           align-items: center;
         }
+        .unidade-header-left { display: flex; align-items: center; gap: 10px; }
         .unidade-nome { font-weight: bold; font-size: 15px; color: #991b1b; }
         .unidade-total { font-weight: bold; color: #dc2626; font-size: 14px; }
         
@@ -244,6 +318,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
           align-items: center;
           border-left: 3px solid #8b5cf6;
         }
+        .convenio-header-left { display: flex; align-items: center; gap: 10px; }
         .convenio-nome { font-weight: 600; font-size: 14px; color: #1e293b; }
         .convenio-total { font-weight: bold; color: #7c3aed; font-size: 13px; }
         
@@ -335,35 +410,49 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade }) => {
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
+      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
     </body>
     </html>
   `
 }
 
 // =============================================
-// TEMPLATE 2: RELATÓRIO DE PAGAMENTOS PENDENTES
+// TEMPLATE 2: RELATÓRIO DE PAGAMENTOS PENDENTES (COM LOGOS)
 // Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | NF | Valor | Previsão
 // =============================================
 export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
-  // Filtrar registros pendentes ou com status não conciliado
   const dadosPendentes = data.filter(item => item.status !== 'conciliada' && item.status !== 'aprovada')
   const totalGeral = dadosPendentes.reduce((sum, item) => sum + (item.valor_cobrado || item.valor_informado_guia || 0), 0)
-  
   const unidades = agruparHierarquico(dadosPendentes)
 
-  let conteudoTabelas = unidades.map(unidadeGroup => `
+  let conteudoTabelas = unidades.map(unidadeGroup => {
+    const unidadeLogoHTML = gerarLogoHTML(unidadeGroup.logo, unidadeGroup.nome, 'hospital')
+    const totalUnidade = unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0)
+    
+    return `
     <div class="unidade-section">
       <div class="unidade-header">
-        <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
-        <span class="unidade-total">Total: ${formatarValor(unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0))}</span>
+        <div class="unidade-header-left">
+          ${unidadeLogoHTML}
+          <div>
+            <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
+          </div>
+        </div>
+        <span class="unidade-total">Total: ${formatarValor(totalUnidade)}</span>
       </div>
       
-      ${unidadeGroup.convenios.map(convenio => `
+      ${unidadeGroup.convenios.map(convenio => {
+        const convenioLogoHTML = gerarLogoHTML(convenio.logo, convenio.nome, convenio.tipo)
+        const totalConvenio = convenio.competencias.reduce((sum, comp) => sum + comp.total, 0)
+        
+        return `
         <div class="convenio-section">
           <div class="convenio-header">
-            <span class="convenio-nome">🤝 ${convenio.nome}</span>
-            <span class="convenio-total">${formatarValor(convenio.competencias.reduce((sum, comp) => sum + comp.total, 0))}</span>
+            <div class="convenio-header-left">
+              ${convenioLogoHTML}
+              <span class="convenio-nome">🤝 ${convenio.nome}</span>
+            </div>
+            <span class="convenio-total">${formatarValor(totalConvenio)}</span>
           </div>
           
           ${convenio.competencias.map(competencia => `
@@ -407,9 +496,11 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
             </div>
           `).join('')}
         </div>
-      `).join('')}
+        `
+      }).join('')}
     </div>
-  `).join('')
+    `
+  }).join('')
 
   return `
     <!DOCTYPE html>
@@ -443,6 +534,7 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
           justify-content: space-between;
           align-items: center;
         }
+        .unidade-header-left { display: flex; align-items: center; gap: 10px; }
         .unidade-nome { font-weight: bold; font-size: 15px; color: #92400e; }
         .unidade-total { font-weight: bold; color: #d97706; font-size: 14px; }
         
@@ -457,6 +549,7 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
           align-items: center;
           border-left: 3px solid #8b5cf6;
         }
+        .convenio-header-left { display: flex; align-items: center; gap: 10px; }
         .convenio-nome { font-weight: 600; font-size: 14px; color: #1e293b; }
         .convenio-total { font-weight: bold; color: #7c3aed; font-size: 13px; }
         
@@ -556,35 +649,49 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade }) => {
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
+      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
     </body>
     </html>
   `
 }
 
 // =============================================
-// TEMPLATE 3: RELATÓRIO DE RECURSOS EM ABERTO
+// TEMPLATE 3: RELATÓRIO DE RECURSOS EM ABERTO (COM LOGOS)
 // Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | Valor | Data Apresentação | Previsão Pagamento
 // =============================================
 export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
-  // Filtrar recursos em aberto
   const dadosRecursos = data.filter(item => item.status === 'aberto' || item.status === 'em_analise')
   const totalGeral = dadosRecursos.reduce((sum, item) => sum + (item.valor_solicitado || 0), 0)
-  
   const unidades = agruparHierarquico(dadosRecursos)
 
-  let conteudoTabelas = unidades.map(unidadeGroup => `
+  let conteudoTabelas = unidades.map(unidadeGroup => {
+    const unidadeLogoHTML = gerarLogoHTML(unidadeGroup.logo, unidadeGroup.nome, 'hospital')
+    const totalUnidade = unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0)
+    
+    return `
     <div class="unidade-section">
       <div class="unidade-header">
-        <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
-        <span class="unidade-total">Total: ${formatarValor(unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0))}</span>
+        <div class="unidade-header-left">
+          ${unidadeLogoHTML}
+          <div>
+            <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
+          </div>
+        </div>
+        <span class="unidade-total">Total: ${formatarValor(totalUnidade)}</span>
       </div>
       
-      ${unidadeGroup.convenios.map(convenio => `
+      ${unidadeGroup.convenios.map(convenio => {
+        const convenioLogoHTML = gerarLogoHTML(convenio.logo, convenio.nome, convenio.tipo)
+        const totalConvenio = convenio.competencias.reduce((sum, comp) => sum + comp.total, 0)
+        
+        return `
         <div class="convenio-section">
           <div class="convenio-header">
-            <span class="convenio-nome">🤝 ${convenio.nome}</span>
-            <span class="convenio-total">${formatarValor(convenio.competencias.reduce((sum, comp) => sum + comp.total, 0))}</span>
+            <div class="convenio-header-left">
+              ${convenioLogoHTML}
+              <span class="convenio-nome">🤝 ${convenio.nome}</span>
+            </div>
+            <span class="convenio-total">${formatarValor(totalConvenio)}</span>
           </div>
           
           ${convenio.competencias.map(competencia => `
@@ -628,9 +735,11 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
             </div>
           `).join('')}
         </div>
-      `).join('')}
+        `
+      }).join('')}
     </div>
-  `).join('')
+    `
+  }).join('')
 
   return `
     <!DOCTYPE html>
@@ -664,6 +773,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
           justify-content: space-between;
           align-items: center;
         }
+        .unidade-header-left { display: flex; align-items: center; gap: 10px; }
         .unidade-nome { font-weight: bold; font-size: 15px; color: #5b21b6; }
         .unidade-total { font-weight: bold; color: #7c3aed; font-size: 14px; }
         
@@ -678,6 +788,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
           align-items: center;
           border-left: 3px solid #8b5cf6;
         }
+        .convenio-header-left { display: flex; align-items: center; gap: 10px; }
         .convenio-nome { font-weight: 600; font-size: 14px; color: #1e293b; }
         .convenio-total { font-weight: bold; color: #7c3aed; font-size: 13px; }
         
@@ -772,35 +883,49 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade }) => {
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
+      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
     </body>
     </html>
   `
 }
 
 // =============================================
-// TEMPLATE 4: RELATÓRIO DE NOTAS FISCAIS PENDENTES
+// TEMPLATE 4: RELATÓRIO DE NOTAS FISCAIS PENDENTES (COM LOGOS)
 // Colunas: Unidade | Convênio | Competência | Pré-Nota | Nota Fiscal | Valor | Data Apresentação | Previsão
 // =============================================
 export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
-  // Filtrar notas fiscais pendentes (sem NF ou com NF vazia)
   const dadosNotas = data.filter(item => !item.nota_fiscal || item.nota_fiscal.trim() === '')
   const totalGeral = dadosNotas.reduce((sum, item) => sum + (item.valor_cobrado || item.valor_informado_guia || 0), 0)
-  
   const unidades = agruparHierarquico(dadosNotas)
 
-  let conteudoTabelas = unidades.map(unidadeGroup => `
+  let conteudoTabelas = unidades.map(unidadeGroup => {
+    const unidadeLogoHTML = gerarLogoHTML(unidadeGroup.logo, unidadeGroup.nome, 'hospital')
+    const totalUnidade = unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0)
+    
+    return `
     <div class="unidade-section">
       <div class="unidade-header">
-        <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
-        <span class="unidade-total">Total: ${formatarValor(unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0))}</span>
+        <div class="unidade-header-left">
+          ${unidadeLogoHTML}
+          <div>
+            <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
+          </div>
+        </div>
+        <span class="unidade-total">Total: ${formatarValor(totalUnidade)}</span>
       </div>
       
-      ${unidadeGroup.convenios.map(convenio => `
+      ${unidadeGroup.convenios.map(convenio => {
+        const convenioLogoHTML = gerarLogoHTML(convenio.logo, convenio.nome, convenio.tipo)
+        const totalConvenio = convenio.competencias.reduce((sum, comp) => sum + comp.total, 0)
+        
+        return `
         <div class="convenio-section">
           <div class="convenio-header">
-            <span class="convenio-nome">🤝 ${convenio.nome}</span>
-            <span class="convenio-total">${formatarValor(convenio.competencias.reduce((sum, comp) => sum + comp.total, 0))}</span>
+            <div class="convenio-header-left">
+              ${convenioLogoHTML}
+              <span class="convenio-nome">🤝 ${convenio.nome}</span>
+            </div>
+            <span class="convenio-total">${formatarValor(totalConvenio)}</span>
           </div>
           
           ${convenio.competencias.map(competencia => `
@@ -844,9 +969,11 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
             </div>
           `).join('')}
         </div>
-      `).join('')}
+        `
+      }).join('')}
     </div>
-  `).join('')
+    `
+  }).join('')
 
   return `
     <!DOCTYPE html>
@@ -880,6 +1007,7 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
           justify-content: space-between;
           align-items: center;
         }
+        .unidade-header-left { display: flex; align-items: center; gap: 10px; }
         .unidade-nome { font-weight: bold; font-size: 15px; color: #1e40af; }
         .unidade-total { font-weight: bold; color: #2563eb; font-size: 14px; }
         
@@ -894,6 +1022,7 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
           align-items: center;
           border-left: 3px solid #8b5cf6;
         }
+        .convenio-header-left { display: flex; align-items: center; gap: 10px; }
         .convenio-nome { font-weight: 600; font-size: 14px; color: #1e293b; }
         .convenio-total { font-weight: bold; color: #7c3aed; font-size: 13px; }
         
@@ -988,35 +1117,49 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade }) => {
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
+      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
     </body>
     </html>
   `
 }
 
 // =============================================
-// TEMPLATE 5: RELATÓRIO DE FATURAMENTO SEM PROTOCOLO
+// TEMPLATE 5: RELATÓRIO DE FATURAMENTO SEM PROTOCOLO (COM LOGOS)
 // Colunas: Unidade | Convênio | Competência | Pré-Nota | Protocolo | Tipo | Valor | Data Apres. | Previsão
 // =============================================
 export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
-  // Filtrar registros sem protocolo
   const dadosSemProtocolo = data.filter(item => !item.protocolo || item.protocolo.trim() === '')
   const totalGeral = dadosSemProtocolo.reduce((sum, item) => sum + (item.valor_cobrado || item.valor_informado_guia || 0), 0)
-  
   const unidades = agruparHierarquico(dadosSemProtocolo)
 
-  let conteudoTabelas = unidades.map(unidadeGroup => `
+  let conteudoTabelas = unidades.map(unidadeGroup => {
+    const unidadeLogoHTML = gerarLogoHTML(unidadeGroup.logo, unidadeGroup.nome, 'hospital')
+    const totalUnidade = unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0)
+    
+    return `
     <div class="unidade-section">
       <div class="unidade-header">
-        <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
-        <span class="unidade-total">Total: ${formatarValor(unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0))}</span>
+        <div class="unidade-header-left">
+          ${unidadeLogoHTML}
+          <div>
+            <span class="unidade-nome">🏥 ${unidadeGroup.nome}</span>
+          </div>
+        </div>
+        <span class="unidade-total">Total: ${formatarValor(totalUnidade)}</span>
       </div>
       
-      ${unidadeGroup.convenios.map(convenio => `
+      ${unidadeGroup.convenios.map(convenio => {
+        const convenioLogoHTML = gerarLogoHTML(convenio.logo, convenio.nome, convenio.tipo)
+        const totalConvenio = convenio.competencias.reduce((sum, comp) => sum + comp.total, 0)
+        
+        return `
         <div class="convenio-section">
           <div class="convenio-header">
-            <span class="convenio-nome">🤝 ${convenio.nome}</span>
-            <span class="convenio-total">${formatarValor(convenio.competencias.reduce((sum, comp) => sum + comp.total, 0))}</span>
+            <div class="convenio-header-left">
+              ${convenioLogoHTML}
+              <span class="convenio-nome">🤝 ${convenio.nome}</span>
+            </div>
+            <span class="convenio-total">${formatarValor(totalConvenio)}</span>
           </div>
           
           ${convenio.competencias.map(competencia => `
@@ -1062,9 +1205,11 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
             </div>
           `).join('')}
         </div>
-      `).join('')}
+        `
+      }).join('')}
     </div>
-  `).join('')
+    `
+  }).join('')
 
   return `
     <!DOCTYPE html>
@@ -1098,6 +1243,7 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
           justify-content: space-between;
           align-items: center;
         }
+        .unidade-header-left { display: flex; align-items: center; gap: 10px; }
         .unidade-nome { font-weight: bold; font-size: 15px; color: #1e293b; }
         .unidade-total { font-weight: bold; color: #475569; font-size: 14px; }
         
@@ -1112,6 +1258,7 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
           align-items: center;
           border-left: 3px solid #8b5cf6;
         }
+        .convenio-header-left { display: flex; align-items: center; gap: 10px; }
         .convenio-nome { font-weight: 600; font-size: 14px; color: #1e293b; }
         .convenio-total { font-weight: bold; color: #7c3aed; font-size: 13px; }
         
@@ -1206,7 +1353,7 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade }) => {
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
+      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
     </body>
     </html>
   `
