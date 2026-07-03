@@ -1,5 +1,5 @@
 // =============================================
-// ARQUIVO: Dashboard.jsx (VERSÃO CORRIGIDA)
+// ARQUIVO: Dashboard.jsx (COMPLETO E CORRIGIDO)
 // =============================================
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -14,9 +14,7 @@ import {
   CreditCard, FileWarning, Receipt, Hash, X, Edit,
   ExternalLink, List, Printer, Sparkles, Shield, Zap,
   Layers, FileSpreadsheet, ClipboardList, Loader,
-  ArrowUp, ArrowDown, Minus, Users, Activity,
-  Target, Award, Gift, Star, Trophy, Medal,
-  Percent, Calculator, Briefcase, PieChart as PieChartIcon
+  ArrowUp, ArrowDown, Minus
 } from 'lucide-react'
 import { PrintPDFButton } from '../../components/PrintPDFButton'
 
@@ -88,9 +86,9 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
 }
 
 // =============================================
-// COMPONENTE: LineChart (REDUZIDO E COM SELETOR DE ANO)
+// COMPONENTE: LineChart
 // =============================================
-const LineChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
+const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
   const [hoveredIndex, setHoveredIndex] = useState(null)
   const chartRef = useRef(null)
 
@@ -131,7 +129,6 @@ const LineChart = ({ data, title, onDataPointClick, height = 220, anosDisponivei
   // Preparar dados com todos os meses do ano
   const dadosCompletos = mesesAbreviados.map((mes, index) => {
     const mesNum = index + 1
-    const mesStr = String(mesNum).padStart(2, '0')
     const encontrado = dadosFiltrados.find(d => {
       const partes = d.mes.split('/')
       return parseInt(partes[0]) === mesNum
@@ -351,6 +348,94 @@ const LineChart = ({ data, title, onDataPointClick, height = 220, anosDisponivei
 }
 
 // =============================================
+// COMPONENTE: DonutChart (CORRIGIDO)
+// =============================================
+const DonutChart = ({ data, title, colors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899'] }) => {
+  if (!data || data.length === 0) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-500 text-sm">Nenhum dado disponível</p>
+      </div>
+    )
+  }
+
+  const dadosFiltrados = data.filter(d => d.valor > 0)
+  
+  if (dadosFiltrados.length === 0) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-500 text-sm">Nenhum dado com valor positivo</p>
+      </div>
+    )
+  }
+
+  const total = dadosFiltrados.reduce((sum, d) => sum + d.valor, 0)
+  
+  if (total === 0) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-500 text-sm">Total zerado</p>
+      </div>
+    )
+  }
+
+  let startAngle = 0
+  const segments = dadosFiltrados.map((item, index) => {
+    const percentage = (item.valor / total) * 100
+    const angle = (item.valor / total) * 360
+    const endAngle = startAngle + angle
+    const startRad = (startAngle - 90) * Math.PI / 180
+    const endRad = (endAngle - 90) * Math.PI / 180
+    const largeArc = angle > 180 ? 1 : 0
+    
+    const x1 = 50 + 40 * Math.cos(startRad)
+    const y1 = 50 + 40 * Math.sin(startRad)
+    const x2 = 50 + 40 * Math.cos(endRad)
+    const y2 = 50 + 40 * Math.sin(endRad)
+    
+    const d = `M 50 50 L ${x1} ${y1} A 40 40 0 ${largeArc} 1 ${x2} ${y2} Z`
+    
+    const segment = { d, color: colors[index % colors.length], percentage, label: item.nome, valor: item.valor }
+    startAngle = endAngle
+    return segment
+  })
+
+  return (
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-all">
+      <h3 className="text-lg font-semibold text-gray-900 mb-4">{title}</h3>
+      <div className="flex flex-col md:flex-row items-center gap-6">
+        <div className="relative w-48 h-48">
+          <svg viewBox="0 0 100 100" className="w-full h-full">
+            {segments.map((seg, idx) => (
+              <path key={idx} d={seg.d} fill={seg.color} stroke="white" strokeWidth="1.5" />
+            ))}
+            <circle cx="50" cy="50" r="25" fill="white" />
+            <text x="50" y="48" textAnchor="middle" fontSize="12" fill="#1f2937" fontWeight="bold">
+              {total > 0 ? `R$ ${total.toLocaleString('pt-BR', { minimumFractionDigits: 0 })}` : '0'}
+            </text>
+            <text x="50" y="60" textAnchor="middle" fontSize="7" fill="#6b7280">Total</text>
+          </svg>
+        </div>
+        <div className="flex-1 space-y-2">
+          {segments.map((seg, idx) => (
+            <div key={idx} className="flex items-center justify-between text-sm">
+              <div className="flex items-center gap-2">
+                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: seg.color }} />
+                <span className="text-gray-700 truncate max-w-[120px]">{seg.label}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-gray-500 text-xs">{seg.percentage.toFixed(1)}%</span>
+                <span className="font-medium text-gray-900">R$ {seg.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE: MetricCardAvancado
 // =============================================
 const MetricCardAvancado = ({ title, value, subtitle, icon: Icon, color, change, changeLabel, onClick }) => {
@@ -545,7 +630,7 @@ const SimpleBarChart = ({ data, color = 'from-sky-500 to-indigo-500' }) => {
 // =============================================
 // COMPONENTE: HorizontalBarChart
 // =============================================
-const HorizontalBarChart = ({ data, title, color = 'from-sky-500 to-indigo-500' }) => {
+const HorizontalBarChart = ({ data, color = 'from-sky-500 to-indigo-500' }) => {
   if (!data || data.length === 0) {
     return (
       <div className="text-center py-8">
@@ -574,75 +659,6 @@ const HorizontalBarChart = ({ data, title, color = 'from-sky-500 to-indigo-500' 
           </div>
         </div>
       ))}
-    </div>
-  )
-}
-
-// =============================================
-// COMPONENTE: DonutChart
-// =============================================
-const DonutChart = ({ data, title, colors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899'] }) => {
-  if (!data || data.length === 0) {
-    return (
-      <div className="text-center py-8">
-        <p className="text-gray-500 text-sm">Nenhum dado disponível</p>
-      </div>
-    )
-  }
-
-  const total = data.reduce((sum, d) => sum + d.valor, 0)
-  let startAngle = 0
-  const segments = data.map((item, index) => {
-    const percentage = total > 0 ? (item.valor / total) * 100 : 0
-    const angle = (item.valor / total) * 360
-    const endAngle = startAngle + angle
-    const startRad = (startAngle - 90) * Math.PI / 180
-    const endRad = (endAngle - 90) * Math.PI / 180
-    const largeArc = angle > 180 ? 1 : 0
-    
-    const x1 = 50 + 40 * Math.cos(startRad)
-    const y1 = 50 + 40 * Math.sin(startRad)
-    const x2 = 50 + 40 * Math.cos(endRad)
-    const y2 = 50 + 40 * Math.sin(endRad)
-    
-    const d = `M 50 50 L ${x1} ${y1} A 40 40 0 ${largeArc} 1 ${x2} ${y2} Z`
-    
-    const segment = { d, color: colors[index % colors.length], percentage, label: item.nome, valor: item.valor }
-    startAngle = endAngle
-    return segment
-  })
-
-  return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-all">
-      <h3 className="text-lg font-semibold text-gray-900 mb-4">{title}</h3>
-      <div className="flex flex-col md:flex-row items-center gap-6">
-        <div className="relative w-48 h-48">
-          <svg viewBox="0 0 100 100" className="w-full h-full">
-            {segments.map((seg, idx) => (
-              <path key={idx} d={seg.d} fill={seg.color} stroke="white" strokeWidth="1.5" />
-            ))}
-            <circle cx="50" cy="50" r="25" fill="white" />
-            <text x="50" y="48" textAnchor="middle" fontSize="12" fill="#1f2937" fontWeight="bold">
-              {total > 0 ? `R$ ${total.toLocaleString('pt-BR', { minimumFractionDigits: 0 })}` : '0'}
-            </text>
-            <text x="50" y="60" textAnchor="middle" fontSize="7" fill="#6b7280">Total</text>
-          </svg>
-        </div>
-        <div className="flex-1 space-y-2">
-          {segments.map((seg, idx) => (
-            <div key={idx} className="flex items-center justify-between text-sm">
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: seg.color }} />
-                <span className="text-gray-700">{seg.label}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-gray-500 text-xs">{seg.percentage.toFixed(1)}%</span>
-                <span className="font-medium text-gray-900">R$ {seg.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
     </div>
   )
 }
@@ -1357,6 +1373,145 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
 }
 
 // =============================================
+// FUNÇÃO: buscar dados SEM filtro de período para os modais
+// =============================================
+const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
+  try {
+    // Buscar TODAS as glosas pendentes (sem filtro de data)
+    let queryGlosas = supabase
+      .from('glosas')
+      .select(`
+        id,
+        valor,
+        descricao,
+        motivo,
+        codigo_glosa,
+        status,
+        created_at,
+        conciliacao_id,
+        unidades (id, nome),
+        convenios (id, nome)
+      `)
+      .eq('tenant_id', tenantId)
+      .eq('status', 'pendente')
+      .order('created_at', { ascending: false })
+    
+    if (unidadeId) {
+      queryGlosas = queryGlosas.eq('unidade_id', unidadeId)
+    }
+    
+    const { data: glosas, error: glosasError } = await queryGlosas
+    if (glosasError) throw glosasError
+    
+    // Buscar TODAS as conciliações pendentes (sem filtro de data)
+    let queryConciliacoes = supabase
+      .from('conciliacoes')
+      .select(`
+        id,
+        numero_lote,
+        valor_cobrado,
+        valor_pago,
+        data_competencia,
+        data_processamento,
+        data_pagamento,
+        status,
+        protocolo,
+        metadata,
+        unidades (id, nome),
+        convenios (id, nome)
+      `)
+      .eq('tenant_id', tenantId)
+      .in('status', ['pendente', 'processada'])
+      .order('created_at', { ascending: false })
+    
+    if (unidadeId) {
+      queryConciliacoes = queryConciliacoes.eq('unidade_id', unidadeId)
+    }
+    
+    const { data: conciliacoes, error: conciliacoesError } = await queryConciliacoes
+    if (conciliacoesError) throw conciliacoesError
+    
+    // Buscar TODOS os recursos em aberto (sem filtro de data)
+    let queryRecursos = supabase
+      .from('recursos')
+      .select(`
+        id,
+        valor_solicitado,
+        status,
+        numero_protocolo,
+        justificativa,
+        created_at,
+        conciliacao_id,
+        unidades (id, nome),
+        glosas (valor, descricao)
+      `)
+      .eq('tenant_id', tenantId)
+      .in('status', ['aberto', 'em_analise'])
+      .order('created_at', { ascending: false })
+    
+    if (unidadeId) {
+      queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
+    }
+    
+    const { data: recursos, error: recursosError } = await queryRecursos
+    if (recursosError) throw recursosError
+    
+    // Buscar conciliações SEM nota fiscal (sem filtro de data)
+    let queryNotas = supabase
+      .from('conciliacoes')
+      .select(`
+        id,
+        numero_lote,
+        valor_cobrado,
+        data_competencia,
+        data_processamento,
+        status,
+        metadata,
+        unidades (id, nome),
+        convenios (id, nome)
+      `)
+      .eq('tenant_id', tenantId)
+      .in('status', ['processada', 'conciliada', 'pendente'])
+    
+    if (unidadeId) {
+      queryNotas = queryNotas.eq('unidade_id', unidadeId)
+    }
+    
+    const { data: concNotas, error: concNotasError } = await queryNotas
+    if (concNotasError) throw concNotasError
+    
+    const semNota = (concNotas || []).filter(conc => {
+      const metadata = typeof conc.metadata === 'string' ? JSON.parse(conc.metadata || '{}') : conc.metadata || {}
+      const notaFiscal = metadata?.nota_fiscal
+      if (!notaFiscal) return true
+      const temNumero = notaFiscal.numero && notaFiscal.numero.toString().trim() !== ''
+      const temUrl = notaFiscal.url_arquivo && notaFiscal.url_arquivo.toString().trim() !== ''
+      return !(temNumero || temUrl)
+    })
+    
+    // Buscar conciliações SEM protocolo (sem filtro de data)
+    const semProtocolo = (conciliacoes || []).filter(conc => !conc.protocolo || conc.protocolo.trim() === '')
+    
+    return {
+      glosas: glosas || [],
+      conciliacoesPendentes: conciliacoes || [],
+      recursos: recursos || [],
+      semNota: semNota || [],
+      semProtocolo: semProtocolo || []
+    }
+  } catch (error) {
+    console.error('Erro ao buscar dados sem período:', error)
+    return {
+      glosas: [],
+      conciliacoesPendentes: [],
+      recursos: [],
+      semNota: [],
+      semProtocolo: []
+    }
+  }
+}
+
+// =============================================
 // COMPONENTE PRINCIPAL: Dashboard
 // =============================================
 export default function Dashboard() {
@@ -1375,6 +1530,15 @@ export default function Dashboard() {
   const [conciliacoesSemNotaData, setConciliacoesSemNotaData] = useState([])
   const [todasGlosasData, setTodasGlosasData] = useState([])
   const [recursosData, setRecursosData] = useState([])
+  
+  // Dados para os modais (SEM PERÍODO)
+  const [dadosModais, setDadosModais] = useState({
+    glosas: [],
+    conciliacoesPendentes: [],
+    recursos: [],
+    semNota: [],
+    semProtocolo: []
+  })
   
   const [totaisGerais, setTotaisGerais] = useState({
     total_glosas: 0,
@@ -1489,273 +1653,14 @@ export default function Dashboard() {
     }
   }
 
-  // =============================================
-  // FUNÇÕES DE BUSCA SEM PERÍODO (TOTAIS GERAIS)
-  // =============================================
-  
-  const buscarTotaisGerais = async (tenantId, unidadeId) => {
+  const carregarDadosModais = async () => {
     try {
-      let queryGlosas = supabase
-        .from('glosas')
-        .select('id, valor', { count: 'exact' })
-        .eq('tenant_id', tenantId)
-        .eq('status', 'pendente')
-      
-      if (unidadeId) {
-        queryGlosas = queryGlosas.eq('unidade_id', unidadeId)
-      }
-      
-      const { data: glosas, error: glosasError } = await queryGlosas
-      if (glosasError) throw glosasError
-      
-      const totalGlosas = glosas?.length || 0
-      const valorTotalGlosas = glosas?.reduce((sum, g) => sum + (g.valor || 0), 0) || 0
-      
-      let queryPagamentos = supabase
-        .from('conciliacoes')
-        .select('id, status', { count: 'exact' })
-        .eq('tenant_id', tenantId)
-        .eq('status', 'pendente')
-      
-      if (unidadeId) {
-        queryPagamentos = queryPagamentos.eq('unidade_id', unidadeId)
-      }
-      
-      const { data: pagamentos, error: pagamentosError } = await queryPagamentos
-      if (pagamentosError) throw pagamentosError
-      
-      const totalPagamentos = pagamentos?.length || 0
-      
-      let queryRecursos = supabase
-        .from('recursos')
-        .select('id', { count: 'exact' })
-        .eq('tenant_id', tenantId)
-        .in('status', ['aberto', 'em_analise'])
-      
-      if (unidadeId) {
-        queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
-      }
-      
-      const { data: recursos, error: recursosError } = await queryRecursos
-      if (recursosError) throw recursosError
-      
-      const totalRecursos = recursos?.length || 0
-      
-      let queryNotas = supabase
-        .from('conciliacoes')
-        .select('id, metadata, protocolo', { count: 'exact' })
-        .eq('tenant_id', tenantId)
-        .in('status', ['processada', 'conciliada', 'pendente'])
-      
-      if (unidadeId) {
-        queryNotas = queryNotas.eq('unidade_id', unidadeId)
-      }
-      
-      const { data: conciliacoes, error: conciliacoesError } = await queryNotas
-      if (conciliacoesError) throw conciliacoesError
-      
-      const semNota = conciliacoes?.filter(conc => {
-        const metadata = typeof conc.metadata === 'string' ? JSON.parse(conc.metadata || '{}') : conc.metadata || {}
-        const notaFiscal = metadata?.nota_fiscal
-        if (!notaFiscal) return true
-        const temNumero = notaFiscal.numero && notaFiscal.numero.toString().trim() !== ''
-        const temUrl = notaFiscal.url_arquivo && notaFiscal.url_arquivo.toString().trim() !== ''
-        return !(temNumero || temUrl)
-      }) || []
-      
-      const totalNotas = semNota.length
-      const semProtocolo = conciliacoes?.filter(conc => !conc.protocolo || conc.protocolo.trim() === '') || []
-      const totalSemProtocolo = semProtocolo.length
-      
-      return {
-        total_glosas: totalGlosas,
-        total_pagamentos_pendentes: totalPagamentos,
-        total_recursos: totalRecursos,
-        total_notas_fiscais: totalNotas,
-        total_sem_protocolo: totalSemProtocolo,
-        valor_total_glosas: valorTotalGlosas
-      }
+      const tenantId = tenantAtual.id
+      const unidadeId = unidadeAtual?.id
+      const dados = await buscarDadosSemPeriodo(tenantId, unidadeId)
+      setDadosModais(dados)
     } catch (error) {
-      console.error('Erro ao buscar totais gerais:', error)
-      return {
-        total_glosas: 0,
-        total_pagamentos_pendentes: 0,
-        total_recursos: 0,
-        total_notas_fiscais: 0,
-        total_sem_protocolo: 0,
-        valor_total_glosas: 0
-      }
-    }
-  }
-
-  // =============================================
-  // FUNÇÕES DE MÉTRICAS AVANÇADAS
-  // =============================================
-  
-  const buscarMetricasAvancadas = async (tenantId, unidadeId) => {
-    try {
-      const { inicio, fim } = getPeriodo()
-      
-      let queryConciliacoes = supabase
-        .from('conciliacoes')
-        .select(`
-          id,
-          numero_lote,
-          valor_cobrado,
-          valor_pago,
-          valor_glosa,
-          valor_recurso,
-          data_competencia,
-          data_processamento,
-          data_pagamento,
-          status,
-          unidades (id, nome),
-          convenios (id, nome)
-        `)
-        .eq('tenant_id', tenantId)
-        .gte('data_competencia', inicio)
-        .lte('data_competencia', fim)
-      
-      if (unidadeId) {
-        queryConciliacoes = queryConciliacoes.eq('unidade_id', unidadeId)
-      }
-      
-      const { data: conciliacoes, error: conciliacoesError } = await queryConciliacoes
-      if (conciliacoesError) throw conciliacoesError
-      
-      let queryRecursos = supabase
-        .from('recursos')
-        .select('id, valor_solicitado, valor_deferido, status, conciliacao_id')
-        .eq('tenant_id', tenantId)
-        .gte('created_at', inicio)
-        .lte('created_at', fim)
-      
-      if (unidadeId) {
-        queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
-      }
-      
-      const { data: recursos, error: recursosError } = await queryRecursos
-      if (recursosError) throw recursosError
-      
-      const totalCobrado = conciliacoes?.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0) || 0
-      const totalConciliações = conciliacoes?.length || 0
-      const ticketMedioGeral = totalConciliações > 0 ? totalCobrado / totalConciliações : 0
-      
-      const conveniosMap = new Map()
-      conciliacoes?.forEach(c => {
-        const nome = c.convenios?.nome || 'Outros'
-        if (!conveniosMap.has(nome)) {
-          conveniosMap.set(nome, { total: 0, qtd: 0 })
-        }
-        conveniosMap.get(nome).total += (c.valor_cobrado || 0)
-        conveniosMap.get(nome).qtd += 1
-      })
-      
-      const ticketMedioPorConvenio = Array.from(conveniosMap.entries())
-        .map(([nome, data]) => ({
-          nome,
-          valor: data.qtd > 0 ? data.total / data.qtd : 0,
-          qtd: data.qtd,
-          total: data.total
-        }))
-        .sort((a, b) => b.valor - a.valor)
-        .slice(0, 5)
-      
-      const unidadesMap = new Map()
-      conciliacoes?.forEach(c => {
-        const nome = c.unidades?.nome || 'Outras'
-        if (!unidadesMap.has(nome)) {
-          unidadesMap.set(nome, { total: 0, qtd: 0 })
-        }
-        unidadesMap.get(nome).total += (c.valor_cobrado || 0)
-        unidadesMap.get(nome).qtd += 1
-      })
-      
-      const ticketMedioPorUnidade = Array.from(unidadesMap.entries())
-        .map(([nome, data]) => ({
-          nome,
-          valor: data.qtd > 0 ? data.total / data.qtd : 0,
-          qtd: data.qtd,
-          total: data.total
-        }))
-        .sort((a, b) => b.valor - a.valor)
-        .slice(0, 5)
-      
-      const totalRecursos = recursos?.length || 0
-      const recursosDeferidos = recursos?.filter(r => r.status === 'deferido' || r.status === 'parcialmente_deferido') || []
-      const taxaAprovacaoRecursos = totalRecursos > 0 ? (recursosDeferidos.length / totalRecursos) * 100 : 0
-      
-      const totalPago = conciliacoes?.reduce((sum, c) => sum + (c.valor_pago || 0), 0) || 0
-      const eficienciaConciliacao = totalCobrado > 0 ? (totalPago / totalCobrado) * 100 : 0
-      
-      let tempoMedioPagamento = 0
-      const conciliacoesComPagamento = conciliacoes?.filter(c => c.data_processamento && c.data_pagamento) || []
-      if (conciliacoesComPagamento.length > 0) {
-        const totalDias = conciliacoesComPagamento.reduce((sum, c) => {
-          const processamento = new Date(c.data_processamento)
-          const pagamento = new Date(c.data_pagamento)
-          const diffTime = Math.abs(pagamento - processamento)
-          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-          return sum + diffDays
-        }, 0)
-        tempoMedioPagamento = totalDias / conciliacoesComPagamento.length
-      }
-      
-      const glosasPorConvenioMap = new Map()
-      conciliacoes?.forEach(c => {
-        const nome = c.convenios?.nome || 'Outros'
-        if (!glosasPorConvenioMap.has(nome)) {
-          glosasPorConvenioMap.set(nome, { valor: 0, qtd: 0 })
-        }
-        glosasPorConvenioMap.get(nome).valor += (c.valor_glosa || 0)
-        glosasPorConvenioMap.get(nome).qtd += 1
-      })
-      
-      const glosasPorConvenio = Array.from(glosasPorConvenioMap.entries())
-        .map(([nome, data]) => ({
-          nome,
-          valor: data.valor,
-          qtd: data.qtd,
-          media: data.qtd > 0 ? data.valor / data.qtd : 0
-        }))
-        .sort((a, b) => b.valor - a.valor)
-        .slice(0, 5)
-      
-      const performanceConvenios = Array.from(conveniosMap.entries()).map(([nome, data]) => {
-        const glosaData = glosasPorConvenioMap.get(nome) || { valor: 0 }
-        const taxaGlosa = data.total > 0 ? (glosaData.valor / data.total) * 100 : 0
-        return {
-          nome,
-          total: data.total,
-          glosa: glosaData.valor,
-          taxaGlosa,
-          qtd: data.qtd,
-          ticketMedio: data.qtd > 0 ? data.total / data.qtd : 0
-        }
-      }).sort((a, b) => a.taxaGlosa - b.taxaGlosa).slice(0, 5)
-      
-      return {
-        ticketMedioGeral,
-        ticketMedioPorConvenio,
-        ticketMedioPorUnidade,
-        taxaAprovacaoRecursos,
-        eficienciaConciliacao,
-        tempoMedioPagamento,
-        glosasPorConvenio,
-        performanceConvenios
-      }
-    } catch (error) {
-      console.error('Erro ao buscar métricas avançadas:', error)
-      return {
-        ticketMedioGeral: 0,
-        ticketMedioPorConvenio: [],
-        ticketMedioPorUnidade: [],
-        taxaAprovacaoRecursos: 0,
-        eficienciaConciliacao: 0,
-        tempoMedioPagamento: 0,
-        glosasPorConvenio: [],
-        performanceConvenios: []
-      }
+      console.error('Erro ao carregar dados dos modais:', error)
     }
   }
 
@@ -2061,6 +1966,268 @@ export default function Dashboard() {
     return Array.from(mesesMap.values()).sort((a, b) => a.ordem - b.ordem)
   }
 
+  const buscarTotaisGerais = async (tenantId, unidadeId) => {
+    try {
+      let queryGlosas = supabase
+        .from('glosas')
+        .select('id, valor', { count: 'exact' })
+        .eq('tenant_id', tenantId)
+        .eq('status', 'pendente')
+      
+      if (unidadeId) {
+        queryGlosas = queryGlosas.eq('unidade_id', unidadeId)
+      }
+      
+      const { data: glosas, error: glosasError } = await queryGlosas
+      if (glosasError) throw glosasError
+      
+      const totalGlosas = glosas?.length || 0
+      const valorTotalGlosas = glosas?.reduce((sum, g) => sum + (g.valor || 0), 0) || 0
+      
+      let queryPagamentos = supabase
+        .from('conciliacoes')
+        .select('id, status', { count: 'exact' })
+        .eq('tenant_id', tenantId)
+        .eq('status', 'pendente')
+      
+      if (unidadeId) {
+        queryPagamentos = queryPagamentos.eq('unidade_id', unidadeId)
+      }
+      
+      const { data: pagamentos, error: pagamentosError } = await queryPagamentos
+      if (pagamentosError) throw pagamentosError
+      
+      const totalPagamentos = pagamentos?.length || 0
+      
+      let queryRecursos = supabase
+        .from('recursos')
+        .select('id', { count: 'exact' })
+        .eq('tenant_id', tenantId)
+        .in('status', ['aberto', 'em_analise'])
+      
+      if (unidadeId) {
+        queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
+      }
+      
+      const { data: recursos, error: recursosError } = await queryRecursos
+      if (recursosError) throw recursosError
+      
+      const totalRecursos = recursos?.length || 0
+      
+      let queryNotas = supabase
+        .from('conciliacoes')
+        .select('id, metadata, protocolo', { count: 'exact' })
+        .eq('tenant_id', tenantId)
+        .in('status', ['processada', 'conciliada', 'pendente'])
+      
+      if (unidadeId) {
+        queryNotas = queryNotas.eq('unidade_id', unidadeId)
+      }
+      
+      const { data: conciliacoes, error: conciliacoesError } = await queryNotas
+      if (conciliacoesError) throw conciliacoesError
+      
+      const semNota = conciliacoes?.filter(conc => {
+        const metadata = typeof conc.metadata === 'string' ? JSON.parse(conc.metadata || '{}') : conc.metadata || {}
+        const notaFiscal = metadata?.nota_fiscal
+        if (!notaFiscal) return true
+        const temNumero = notaFiscal.numero && notaFiscal.numero.toString().trim() !== ''
+        const temUrl = notaFiscal.url_arquivo && notaFiscal.url_arquivo.toString().trim() !== ''
+        return !(temNumero || temUrl)
+      }) || []
+      
+      const totalNotas = semNota.length
+      const semProtocolo = conciliacoes?.filter(conc => !conc.protocolo || conc.protocolo.trim() === '') || []
+      const totalSemProtocolo = semProtocolo.length
+      
+      return {
+        total_glosas: totalGlosas,
+        total_pagamentos_pendentes: totalPagamentos,
+        total_recursos: totalRecursos,
+        total_notas_fiscais: totalNotas,
+        total_sem_protocolo: totalSemProtocolo,
+        valor_total_glosas: valorTotalGlosas
+      }
+    } catch (error) {
+      console.error('Erro ao buscar totais gerais:', error)
+      return {
+        total_glosas: 0,
+        total_pagamentos_pendentes: 0,
+        total_recursos: 0,
+        total_notas_fiscais: 0,
+        total_sem_protocolo: 0,
+        valor_total_glosas: 0
+      }
+    }
+  }
+
+  const buscarMetricasAvancadas = async (tenantId, unidadeId) => {
+    try {
+      const { inicio, fim } = getPeriodo()
+      
+      let queryConciliacoes = supabase
+        .from('conciliacoes')
+        .select(`
+          id,
+          numero_lote,
+          valor_cobrado,
+          valor_pago,
+          valor_glosa,
+          valor_recurso,
+          data_competencia,
+          data_processamento,
+          data_pagamento,
+          status,
+          unidades (id, nome),
+          convenios (id, nome)
+        `)
+        .eq('tenant_id', tenantId)
+        .gte('data_competencia', inicio)
+        .lte('data_competencia', fim)
+      
+      if (unidadeId) {
+        queryConciliacoes = queryConciliacoes.eq('unidade_id', unidadeId)
+      }
+      
+      const { data: conciliacoes, error: conciliacoesError } = await queryConciliacoes
+      if (conciliacoesError) throw conciliacoesError
+      
+      let queryRecursos = supabase
+        .from('recursos')
+        .select('id, valor_solicitado, valor_deferido, status, conciliacao_id')
+        .eq('tenant_id', tenantId)
+        .gte('created_at', inicio)
+        .lte('created_at', fim)
+      
+      if (unidadeId) {
+        queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
+      }
+      
+      const { data: recursos, error: recursosError } = await queryRecursos
+      if (recursosError) throw recursosError
+      
+      const totalCobrado = conciliacoes?.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0) || 0
+      const totalConciliações = conciliacoes?.length || 0
+      const ticketMedioGeral = totalConciliações > 0 ? totalCobrado / totalConciliações : 0
+      
+      const conveniosMap = new Map()
+      conciliacoes?.forEach(c => {
+        const nome = c.convenios?.nome || 'Outros'
+        if (!conveniosMap.has(nome)) {
+          conveniosMap.set(nome, { total: 0, qtd: 0 })
+        }
+        conveniosMap.get(nome).total += (c.valor_cobrado || 0)
+        conveniosMap.get(nome).qtd += 1
+      })
+      
+      const ticketMedioPorConvenio = Array.from(conveniosMap.entries())
+        .map(([nome, data]) => ({
+          nome,
+          valor: data.qtd > 0 ? data.total / data.qtd : 0,
+          qtd: data.qtd,
+          total: data.total
+        }))
+        .sort((a, b) => b.valor - a.valor)
+        .slice(0, 5)
+      
+      const unidadesMap = new Map()
+      conciliacoes?.forEach(c => {
+        const nome = c.unidades?.nome || 'Outras'
+        if (!unidadesMap.has(nome)) {
+          unidadesMap.set(nome, { total: 0, qtd: 0 })
+        }
+        unidadesMap.get(nome).total += (c.valor_cobrado || 0)
+        unidadesMap.get(nome).qtd += 1
+      })
+      
+      const ticketMedioPorUnidade = Array.from(unidadesMap.entries())
+        .map(([nome, data]) => ({
+          nome,
+          valor: data.qtd > 0 ? data.total / data.qtd : 0,
+          qtd: data.qtd,
+          total: data.total
+        }))
+        .sort((a, b) => b.valor - a.valor)
+        .slice(0, 5)
+      
+      const totalRecursos = recursos?.length || 0
+      const recursosDeferidos = recursos?.filter(r => r.status === 'deferido' || r.status === 'parcialmente_deferido') || []
+      const taxaAprovacaoRecursos = totalRecursos > 0 ? (recursosDeferidos.length / totalRecursos) * 100 : 0
+      
+      const totalPago = conciliacoes?.reduce((sum, c) => sum + (c.valor_pago || 0), 0) || 0
+      const eficienciaConciliacao = totalCobrado > 0 ? (totalPago / totalCobrado) * 100 : 0
+      
+      let tempoMedioPagamento = 0
+      const conciliacoesComPagamento = conciliacoes?.filter(c => c.data_processamento && c.data_pagamento) || []
+      if (conciliacoesComPagamento.length > 0) {
+        const totalDias = conciliacoesComPagamento.reduce((sum, c) => {
+          const processamento = new Date(c.data_processamento)
+          const pagamento = new Date(c.data_pagamento)
+          const diffTime = Math.abs(pagamento - processamento)
+          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+          return sum + diffDays
+        }, 0)
+        tempoMedioPagamento = totalDias / conciliacoesComPagamento.length
+      }
+      
+      const glosasPorConvenioMap = new Map()
+      conciliacoes?.forEach(c => {
+        const nome = c.convenios?.nome || 'Outros'
+        if (!glosasPorConvenioMap.has(nome)) {
+          glosasPorConvenioMap.set(nome, { valor: 0, qtd: 0 })
+        }
+        glosasPorConvenioMap.get(nome).valor += (c.valor_glosa || 0)
+        glosasPorConvenioMap.get(nome).qtd += 1
+      })
+      
+      const glosasPorConvenio = Array.from(glosasPorConvenioMap.entries())
+        .map(([nome, data]) => ({
+          nome,
+          valor: data.valor,
+          qtd: data.qtd,
+          media: data.qtd > 0 ? data.valor / data.qtd : 0
+        }))
+        .sort((a, b) => b.valor - a.valor)
+        .slice(0, 5)
+      
+      const performanceConvenios = Array.from(conveniosMap.entries()).map(([nome, data]) => {
+        const glosaData = glosasPorConvenioMap.get(nome) || { valor: 0 }
+        const taxaGlosa = data.total > 0 ? (glosaData.valor / data.total) * 100 : 0
+        return {
+          nome,
+          total: data.total,
+          glosa: glosaData.valor,
+          taxaGlosa,
+          qtd: data.qtd,
+          ticketMedio: data.qtd > 0 ? data.total / data.qtd : 0
+        }
+      }).sort((a, b) => a.taxaGlosa - b.taxaGlosa).slice(0, 5)
+      
+      return {
+        ticketMedioGeral,
+        ticketMedioPorConvenio,
+        ticketMedioPorUnidade,
+        taxaAprovacaoRecursos,
+        eficienciaConciliacao,
+        tempoMedioPagamento,
+        glosasPorConvenio,
+        performanceConvenios
+      }
+    } catch (error) {
+      console.error('Erro ao buscar métricas avançadas:', error)
+      return {
+        ticketMedioGeral: 0,
+        ticketMedioPorConvenio: [],
+        ticketMedioPorUnidade: [],
+        taxaAprovacaoRecursos: 0,
+        eficienciaConciliacao: 0,
+        tempoMedioPagamento: 0,
+        glosasPorConvenio: [],
+        performanceConvenios: []
+      }
+    }
+  }
+
   // =============================================
   // CARREGAR DADOS
   // =============================================
@@ -2126,6 +2293,9 @@ export default function Dashboard() {
       setTodasGlosasData(todasGlosas || [])
       setRecursosData(recursos || [])
 
+      // Carregar dados para os modais (SEM PERÍODO)
+      await carregarDadosModais()
+
     } catch (error) {
       console.error('Erro ao carregar dados:', error)
     } finally {
@@ -2167,7 +2337,7 @@ export default function Dashboard() {
         const printButton = (
           <PrintPDFButton
             template="glosas"
-            data={todasGlosasData}
+            data={dadosModais.glosas}
             periodo={periodo}
             tenant={tenantAtual}
             unidade={unidadeAtual}
@@ -2175,12 +2345,12 @@ export default function Dashboard() {
           />
         )
         
-        setModalTitle(`Glosas em Aberto (${todasGlosasData.length})`)
+        setModalTitle(`Glosas em Aberto (${dadosModais.glosas.length})`)
         setModalNavigateTo('/conciliacao')
         setModalPrintButton(printButton)
         setModalContent(
           <GlosasRecentes 
-            data={todasGlosasData} 
+            data={dadosModais.glosas} 
             onViewGlosa={(item) => {
               setModalOpen(false)
               handleViewGlosa(item)
@@ -2194,7 +2364,7 @@ export default function Dashboard() {
         const printButton = (
           <PrintPDFButton
             template="pagamentos"
-            data={conciliacoesPendentesData}
+            data={dadosModais.conciliacoesPendentes}
             periodo={periodo}
             tenant={tenantAtual}
             unidade={unidadeAtual}
@@ -2202,12 +2372,14 @@ export default function Dashboard() {
           />
         )
         
-        setModalTitle(`Pagamentos Pendentes (${conciliacoesPendentesData.length})`)
+        const pendentes = dadosModais.conciliacoesPendentes.filter(c => c.status === 'pendente')
+        
+        setModalTitle(`Pagamentos Pendentes (${pendentes.length})`)
         setModalNavigateTo('/conciliacao')
         setModalPrintButton(printButton)
         setModalContent(
           <div className="space-y-3">
-            {conciliacoesPendentesData.map((conc) => {
+            {pendentes.map((conc) => {
               const dataPrevisao = conc.data_pagamento ? new Date(conc.data_pagamento) : null
               const hoje = new Date()
               let statusPagamento = ''
@@ -2272,7 +2444,7 @@ export default function Dashboard() {
                 </div>
               )
             })}
-            {conciliacoesPendentesData.length === 0 && (
+            {pendentes.length === 0 && (
               <p className="text-center text-gray-500 py-8">Nenhum pagamento pendente</p>
             )}
           </div>
@@ -2284,7 +2456,7 @@ export default function Dashboard() {
         const printButton = (
           <PrintPDFButton
             template="recursos"
-            data={recursosData}
+            data={dadosModais.recursos}
             periodo={periodo}
             tenant={tenantAtual}
             unidade={unidadeAtual}
@@ -2292,12 +2464,12 @@ export default function Dashboard() {
           />
         )
         
-        setModalTitle(`Recursos em Aberto (${recursosData.length})`)
+        setModalTitle(`Recursos em Aberto (${dadosModais.recursos.length})`)
         setModalNavigateTo('/conciliacao')
         setModalPrintButton(printButton)
         setModalContent(
           <div className="space-y-3">
-            {recursosData.map((recurso) => {
+            {dadosModais.recursos.map((recurso) => {
               const dataAbertura = recurso.created_at ? new Date(recurso.created_at) : null
               let diasAberto = ''
               if (dataAbertura) {
@@ -2343,7 +2515,7 @@ export default function Dashboard() {
                 </div>
               )
             })}
-            {recursosData.length === 0 && (
+            {dadosModais.recursos.length === 0 && (
               <p className="text-center text-gray-500 py-8">Nenhum recurso em aberto</p>
             )}
           </div>
@@ -2355,7 +2527,7 @@ export default function Dashboard() {
         const printButton = (
           <PrintPDFButton
             template="notas"
-            data={conciliacoesSemNotaData}
+            data={dadosModais.semNota}
             periodo={periodo}
             tenant={tenantAtual}
             unidade={unidadeAtual}
@@ -2363,12 +2535,12 @@ export default function Dashboard() {
           />
         )
         
-        setModalTitle(`Notas Fiscais Pendentes (${conciliacoesSemNotaData.length})`)
+        setModalTitle(`Notas Fiscais Pendentes (${dadosModais.semNota.length})`)
         setModalNavigateTo('/conciliacao')
         setModalPrintButton(printButton)
         setModalContent(
           <div className="space-y-3">
-            {conciliacoesSemNotaData.map((conc) => {
+            {dadosModais.semNota.map((conc) => {
               return (
                 <div key={conc.id} className="flex items-center justify-between p-3 border border-gray-100 rounded-xl hover:bg-gray-50 transition">
                   <div>
@@ -2394,7 +2566,7 @@ export default function Dashboard() {
                 </div>
               )
             })}
-            {conciliacoesSemNotaData.length === 0 && (
+            {dadosModais.semNota.length === 0 && (
               <p className="text-center text-gray-500 py-8">Nenhuma nota fiscal pendente</p>
             )}
           </div>
@@ -2406,7 +2578,7 @@ export default function Dashboard() {
         const printButton = (
           <PrintPDFButton
             template="protocolos"
-            data={conciliacoesSemProtocoloData}
+            data={dadosModais.semProtocolo}
             periodo={periodo}
             tenant={tenantAtual}
             unidade={unidadeAtual}
@@ -2414,12 +2586,12 @@ export default function Dashboard() {
           />
         )
         
-        setModalTitle(`Registros sem Protocolo (${conciliacoesSemProtocoloData.length})`)
+        setModalTitle(`Registros sem Protocolo (${dadosModais.semProtocolo.length})`)
         setModalNavigateTo('/conciliacao')
         setModalPrintButton(printButton)
         setModalContent(
           <div className="space-y-3">
-            {conciliacoesSemProtocoloData.map((conc) => {
+            {dadosModais.semProtocolo.map((conc) => {
               return (
                 <div key={conc.id} className="flex items-center justify-between p-3 border border-gray-100 rounded-xl hover:bg-gray-50 transition">
                   <div>
@@ -2445,7 +2617,7 @@ export default function Dashboard() {
                 </div>
               )
             })}
-            {conciliacoesSemProtocoloData.length === 0 && (
+            {dadosModais.semProtocolo.length === 0 && (
               <p className="text-center text-gray-500 py-8">Nenhum registro sem protocolo</p>
             )}
           </div>
@@ -2815,7 +2987,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Evolução Mensal - COM SELETOR DE ANO E TAMANHO REDUZIDO */}
+      {/* Evolução Mensal */}
       <div className="mb-6">
         <LineChart 
           data={evolucaoMensal} 
