@@ -1,5 +1,5 @@
 // =============================================
-// ARQUIVO: components/PDFTemplates.jsx (COMPLETO E FINAL)
+// ARQUIVO: components/PDFTemplates.jsx (COMPLETO E CORRIGIDO)
 // =============================================
 import React from 'react'
 
@@ -29,6 +29,13 @@ const formatarCNPJ = (cnpj) => {
   const limpo = cnpj.replace(/\D/g, '')
   if (limpo.length !== 14) return cnpj
   return limpo.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
+}
+
+// Extrair número da nota fiscal da descrição
+const extrairNumeroNF = (descricao) => {
+  if (!descricao) return null
+  const match = descricao.match(/(?:Nota Fiscal|NF)[:\s]*(\d+)/i)
+  return match ? match[1] : null
 }
 
 const getStatusPrevisao = (dataPrevisao) => {
@@ -76,7 +83,7 @@ const labels = {
 }
 
 const getCompetencia = (item) => {
-  const data = item.data_competencia || item.created_at || item.data_apresentacao
+  const data = item.data_competencia || item.created_at || item.data_apresentacao || item.data_inicio_fat
   if (!data) return 'Sem Competência'
   const date = new Date(data)
   const mes = String(date.getMonth() + 1).padStart(2, '0')
@@ -87,7 +94,7 @@ const getCompetencia = (item) => {
 }
 
 // =============================================
-// FUNÇÃO: Gerar HTML da Logo (Base64 ou URL)
+// FUNÇÃO: Gerar HTML da Logo
 // =============================================
 const gerarLogoHTML = (logoUrl, nome, tipo = 'convenio') => {
   if (!logoUrl) {
@@ -145,9 +152,23 @@ const getAnexosPorConciliacao = (anexos, conciliacaoId) => {
   
   const filtrados = anexos.filter(a => a.conciliacao_id === conciliacaoId)
   
+  const notasFiscais = filtrados
+    .filter(a => a.categoria === 'nota_fiscal' || a.categoria === 'notas_fiscais')
+    .map(nf => {
+      const numeroNF = extrairNumeroNF(nf.descricao) || nf.numero_nota || nf.nome?.match(/\d+/)?.[0] || 'N/A'
+      return { ...nf, numero_nota: numeroNF, display: `NF ${numeroNF}` }
+    })
+  
+  const protocolos = filtrados
+    .filter(a => a.categoria === 'protocolo' || a.categoria === 'protocolos')
+    .map(p => {
+      const numeroProtocolo = p.descricao?.match(/\d+/)?.[0] || p.numero_protocolo || 'N/A'
+      return { ...p, numero_protocolo: numeroProtocolo, display: `Protocolo ${numeroProtocolo}` }
+    })
+  
   return {
-    notasFiscais: filtrados.filter(a => a.categoria === 'nota_fiscal' || a.categoria === 'notas_fiscais'),
-    protocolos: filtrados.filter(a => a.categoria === 'protocolo' || a.categoria === 'protocolos'),
+    notasFiscais: notasFiscais,
+    protocolos: protocolos,
     glosas: filtrados.filter(a => a.categoria === 'glosa'),
     pagamentos: filtrados.filter(a => a.categoria === 'pagamento'),
     gerais: filtrados.filter(a => a.categoria === 'geral')
@@ -161,27 +182,39 @@ const agruparHierarquico = (data, anexos = []) => {
   const resultado = {}
   
   data.forEach(item => {
+    // Extrair dados da unidade
     const unidadeNome = item.unidades?.nome || 'Sem Unidade'
     const unidadeId = item.unidades?.id || 'sem_unidade'
     const unidadeLogo = item.unidades?.logo_url || null
     const unidadeCidade = item.unidades?.cidade || ''
     const unidadeUF = item.unidades?.uf || ''
     const unidadeCNPJ = item.unidades?.cnpj || ''
-    const unidadeTelefone = item.unidades?.telefone || ''
-    const unidadeEmail = item.unidades?.email || ''
     
+    // Extrair dados do convênio
     const convenioNome = item.convenios?.nome || 'Sem Convênio'
     const convenioId = item.convenios?.id || 'sem_convenio'
     const convenioLogo = item.convenios?.logo_url || null
     const convenioTipo = item.convenios?.tipo || 'convenio'
-    const convenioCNPJ = item.convenios?.cnpj || ''
-    const convenioCodigoANS = item.convenios?.codigo_ans || ''
     const convenioRegistroANS = item.convenios?.registro_ans || ''
-    const convenioTelefone = item.convenios?.telefone || ''
-    const convenioEmail = item.convenios?.email || ''
+    
+    // Extrair dados do lote/guia
+    const numeroLote = item.numero_lote || item.numero_guia_prestador || 'N/A'
+    const numeroGuia = item.numero_guia_prestador || item.numero_guia || 'N/A'
+    const protocolo = item.protocolo || item.numero_protocolo || 'N/A'
+    const notaFiscal = item.nota_fiscal || item.numero_demonstrativo || 'N/A'
+    const tipoAtendimento = item.tipo_atendimento || item.carater_atendimento || 'N/A'
+    const valorGlosa = item.valor_glosa_guia || item.valor_glosa || 0
+    const dataIdentificacao = item.data_identificacao || item.created_at || item.data_inicio_fat
     
     const competencia = getCompetencia(item)
     const anexosItem = getAnexosPorConciliacao(anexos, item.id || item.conciliacao_id)
+    
+    // Buscar NF e Protocolo dos anexos
+    const nfEncontrada = anexosItem.notasFiscais.length > 0 ? anexosItem.notasFiscais[0] : null
+    const protocoloEncontrado = anexosItem.protocolos.length > 0 ? anexosItem.protocolos[0] : null
+    
+    const notaFiscalDisplay = nfEncontrada ? nfEncontrada.numero_nota || 'N/A' : notaFiscal
+    const protocoloDisplay = protocoloEncontrado ? protocoloEncontrado.numero_protocolo || 'N/A' : protocolo
     
     if (!resultado[unidadeId]) {
       resultado[unidadeId] = {
@@ -191,8 +224,6 @@ const agruparHierarquico = (data, anexos = []) => {
         cidade: unidadeCidade,
         uf: unidadeUF,
         cnpj: unidadeCNPJ,
-        telefone: unidadeTelefone,
-        email: unidadeEmail,
         convenios: {}
       }
     }
@@ -202,11 +233,7 @@ const agruparHierarquico = (data, anexos = []) => {
         nome: convenioNome,
         logo: convenioLogo,
         tipo: convenioTipo,
-        cnpj: convenioCNPJ,
-        codigoANS: convenioCodigoANS,
         registroANS: convenioRegistroANS,
-        telefone: convenioTelefone,
-        email: convenioEmail,
         competencias: {}
       }
     }
@@ -215,36 +242,25 @@ const agruparHierarquico = (data, anexos = []) => {
         nome: competencia,
         itens: [],
         total: 0,
-        totalGlosa: 0,
-        totalRecurso: 0
+        totalGlosa: 0
       }
     }
+    
+    // Adicionar item com todos os dados
     resultado[unidadeId].convenios[convenioId].competencias[competencia].itens.push({
-      ...item,
-      anexos: anexosItem,
-      unidade_detalhes: {
-        nome: unidadeNome,
-        logo: unidadeLogo,
-        cidade: unidadeCidade,
-        uf: unidadeUF,
-        cnpj: unidadeCNPJ,
-        telefone: unidadeTelefone,
-        email: unidadeEmail
-      },
-      convenio_detalhes: {
-        nome: convenioNome,
-        logo: convenioLogo,
-        tipo: convenioTipo,
-        cnpj: convenioCNPJ,
-        codigoANS: convenioCodigoANS,
-        registroANS: convenioRegistroANS,
-        telefone: convenioTelefone,
-        email: convenioEmail
-      }
+      numero_lote: numeroLote,
+      numero_guia: numeroGuia,
+      protocolo: protocoloDisplay,
+      nota_fiscal: notaFiscalDisplay,
+      tipo_atendimento: tipoAtendimento,
+      valor_glosa: valorGlosa,
+      data_identificacao: dataIdentificacao,
+      convenio_nome: convenioNome,
+      unidade_nome: unidadeNome,
+      item_original: item
     })
     resultado[unidadeId].convenios[convenioId].competencias[competencia].total += (item.valor_cobrado || item.valor_informado_guia || 0)
-    resultado[unidadeId].convenios[convenioId].competencias[competencia].totalGlosa += (item.valor_glosa_guia || item.valor_glosa || 0)
-    resultado[unidadeId].convenios[convenioId].competencias[competencia].totalRecurso += (item.valor_solicitado || item.valor_recurso || 0)
+    resultado[unidadeId].convenios[convenioId].competencias[competencia].totalGlosa += valorGlosa
   })
   
   // Converter para array e ordenar
@@ -257,8 +273,8 @@ const agruparHierarquico = (data, anexos = []) => {
     unidade.convenios.forEach(convenio => {
       const competenciasArray = Object.values(convenio.competencias)
       competenciasArray.sort((a, b) => {
-        const aDate = a.itens[0]?.data_competencia || a.itens[0]?.created_at
-        const bDate = b.itens[0]?.data_competencia || b.itens[0]?.created_at
+        const aDate = a.itens[0]?.data_identificacao || a.itens[0]?.item_original?.created_at
+        const bDate = b.itens[0]?.data_identificacao || b.itens[0]?.item_original?.created_at
         if (!aDate) return 1
         if (!bDate) return -1
         return new Date(bDate) - new Date(aDate)
@@ -274,6 +290,7 @@ const agruparHierarquico = (data, anexos = []) => {
 // TEMPLATE 1: RELATÓRIO DE GLOSAS EM ABERTO
 // =============================================
 export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
+  // Filtrar apenas registros com glosa > 0
   const dadosComGlosa = data.filter(item => (item.valor_glosa_guia || item.valor_glosa || 0) > 0)
   const totalGeral = dadosComGlosa.reduce((sum, item) => sum + (item.valor_glosa_guia || item.valor_glosa || 0), 0)
   const unidades = agruparHierarquico(dadosComGlosa, anexos)
@@ -317,6 +334,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] 
               <div class="competencia-header">
                 <span class="competencia-nome">📅 ${competencia.nome}</span>
                 <span class="competencia-total">${formatarValor(competencia.totalGlosa)}</span>
+                <span style="font-size: 10px; color: #94a3b8; margin-left: 8px;">${competencia.itens.length} lote(s)</span>
               </div>
               <table>
                 <thead>
@@ -330,22 +348,16 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] 
                   </tr>
                 </thead>
                 <tbody>
-                  ${competencia.itens.map(item => {
-                    const anexosItem = getAnexosPorConciliacao(anexos, item.id || item.conciliacao_id)
-                    const nfEncontrada = anexosItem.notasFiscais.length > 0 ? anexosItem.notasFiscais[0] : null
-                    const protocoloEncontrado = anexosItem.protocolos.length > 0 ? anexosItem.protocolos[0] : null
-                    
-                    return `
-                      <tr>
-                        <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
-                        <td>${protocoloEncontrado ? protocoloEncontrado.descricao || protocoloEncontrado.nome : item.protocolo || item.numero_protocolo || 'N/A'}</td>
-                        <td>${nfEncontrada ? nfEncontrada.descricao || nfEncontrada.nome : item.nota_fiscal || item.numero_demonstrativo || 'N/A'}</td>
-                        <td>${item.tipo_atendimento || item.carater_atendimento || 'N/A'}</td>
-                        <td class="text-right">${formatarValor(item.valor_glosa_guia || item.valor_glosa || 0)}</td>
-                        <td>${formatarData(item.data_identificacao || item.created_at)}</td>
-                      </tr>
-                    `
-                  }).join('')}
+                  ${competencia.itens.map(item => `
+                    <tr>
+                      <td><strong>${item.numero_lote}</strong></td>
+                      <td>${item.protocolo}</td>
+                      <td>${item.nota_fiscal}</td>
+                      <td>${item.tipo_atendimento}</td>
+                      <td class="text-right">${formatarValor(item.valor_glosa)}</td>
+                      <td>${formatarData(item.data_identificacao)}</td>
+                    </tr>
+                  `).join('')}
                 </tbody>
                 <tfoot>
                   <tr>
@@ -503,7 +515,7 @@ export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] 
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
+      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
     </body>
     </html>
   `
@@ -556,6 +568,7 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
               <div class="competencia-header">
                 <span class="competencia-nome">📅 ${competencia.nome}</span>
                 <span class="competencia-total">${formatarValor(competencia.total)}</span>
+                <span style="font-size: 10px; color: #94a3b8; margin-left: 8px;">${competencia.itens.length} lote(s)</span>
               </div>
               <table>
                 <thead>
@@ -569,17 +582,13 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
                 </thead>
                 <tbody>
                   ${competencia.itens.map(item => {
-                    const previsao = getStatusPrevisao(item.data_pagamento || item.data_previsao_pagamento)
-                    const anexosItem = getAnexosPorConciliacao(anexos, item.id || item.conciliacao_id)
-                    const nfEncontrada = anexosItem.notasFiscais.length > 0 ? anexosItem.notasFiscais[0] : null
-                    const protocoloEncontrado = anexosItem.protocolos.length > 0 ? anexosItem.protocolos[0] : null
-                    
+                    const previsao = getStatusPrevisao(item.item_original?.data_pagamento || item.item_original?.data_previsao_pagamento)
                     return `
                       <tr>
-                        <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
-                        <td>${protocoloEncontrado ? protocoloEncontrado.descricao || protocoloEncontrado.nome : item.protocolo || item.numero_protocolo || 'N/A'}</td>
-                        <td>${nfEncontrada ? nfEncontrada.descricao || nfEncontrada.nome : item.nota_fiscal || item.numero_demonstrativo || 'N/A'}</td>
-                        <td class="text-right">${formatarValor(item.valor_cobrado || item.valor_informado_guia || 0)}</td>
+                        <td><strong>${item.numero_lote}</strong></td>
+                        <td>${item.protocolo}</td>
+                        <td>${item.nota_fiscal}</td>
+                        <td class="text-right">${formatarValor(item.item_original?.valor_cobrado || item.item_original?.valor_informado_guia || 0)}</td>
                         <td class="${previsao.class}">${previsao.text}</td>
                       </tr>
                     `
@@ -749,7 +758,7 @@ export const TemplatePagamentosPDF = ({ data, periodo, tenant, unidade, anexos =
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
+      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
     </body>
     </html>
   `
@@ -765,7 +774,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
 
   let conteudoTabelas = unidades.map(unidadeGroup => {
     const unidadeLogoHTML = gerarLogoHTML(unidadeGroup.logo, unidadeGroup.nome, 'hospital')
-    const totalUnidade = unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.totalRecurso, 0), 0)
+    const totalUnidade = unidadeGroup.convenios.reduce((sum, c) => sum + c.competencias.reduce((s, comp) => s + comp.total, 0), 0)
     
     return `
     <div class="unidade-section">
@@ -782,7 +791,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
       
       ${unidadeGroup.convenios.map(convenio => {
         const convenioLogoHTML = gerarLogoHTML(convenio.logo, convenio.nome, convenio.tipo)
-        const totalConvenio = convenio.competencias.reduce((sum, comp) => sum + comp.totalRecurso, 0)
+        const totalConvenio = convenio.competencias.reduce((sum, comp) => sum + comp.total, 0)
         
         return `
         <div class="convenio-section">
@@ -801,7 +810,8 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
             <div class="competencia-section">
               <div class="competencia-header">
                 <span class="competencia-nome">📅 ${competencia.nome}</span>
-                <span class="competencia-total">${formatarValor(competencia.totalRecurso)}</span>
+                <span class="competencia-total">${formatarValor(competencia.total)}</span>
+                <span style="font-size: 10px; color: #94a3b8; margin-left: 8px;">${competencia.itens.length} lote(s)</span>
               </div>
               <table>
                 <thead>
@@ -815,16 +825,13 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
                 </thead>
                 <tbody>
                   ${competencia.itens.map(item => {
-                    const previsao = getStatusPrevisao(item.data_previsao_pagamento || item.data_pagamento)
-                    const anexosItem = getAnexosPorConciliacao(anexos, item.id || item.conciliacao_id)
-                    const protocoloEncontrado = anexosItem.protocolos.length > 0 ? anexosItem.protocolos[0] : null
-                    
+                    const previsao = getStatusPrevisao(item.item_original?.data_previsao_pagamento || item.item_original?.data_pagamento)
                     return `
                       <tr>
-                        <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
-                        <td>${protocoloEncontrado ? protocoloEncontrado.descricao || protocoloEncontrado.nome : item.numero_protocolo || item.protocolo || 'N/A'}</td>
-                        <td class="text-right">${formatarValor(item.valor_solicitado || item.valor_recurso || 0)}</td>
-                        <td>${formatarData(item.data_apresentacao || item.created_at)}</td>
+                        <td><strong>${item.numero_lote}</strong></td>
+                        <td>${item.protocolo}</td>
+                        <td class="text-right">${formatarValor(item.item_original?.valor_solicitado || item.item_original?.valor_recurso || 0)}</td>
+                        <td>${formatarData(item.item_original?.data_apresentacao || item.item_original?.created_at)}</td>
                         <td class="${previsao.class}">${previsao.text}</td>
                       </tr>
                     `
@@ -833,7 +840,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
                 <tfoot>
                   <tr>
                     <td colspan="2" class="text-right"><strong>Subtotal</strong></td>
-                    <td class="text-right"><strong>${formatarValor(competencia.totalRecurso)}</strong></td>
+                    <td class="text-right"><strong>${formatarValor(competencia.total)}</strong></td>
                     <td colspan="2"></td>
                   </tr>
                 </tfoot>
@@ -989,7 +996,7 @@ export const TemplateRecursosPDF = ({ data, periodo, tenant, unidade, anexos = [
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
+      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
     </body>
     </html>
   `
@@ -1047,6 +1054,7 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade, anexos
               <div class="competencia-header">
                 <span class="competencia-nome">📅 ${competencia.nome}</span>
                 <span class="competencia-total">${formatarValor(competencia.total)}</span>
+                <span style="font-size: 10px; color: #94a3b8; margin-left: 8px;">${competencia.itens.length} lote(s)</span>
               </div>
               <table>
                 <thead>
@@ -1061,17 +1069,14 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade, anexos
                 </thead>
                 <tbody>
                   ${competencia.itens.map(item => {
-                    const previsao = getStatusPrevisao(item.data_previsao_pagamento || item.data_pagamento)
-                    const anexosItem = getAnexosPorConciliacao(anexos, item.id || item.conciliacao_id)
-                    const protocoloEncontrado = anexosItem.protocolos.length > 0 ? anexosItem.protocolos[0] : null
-                    
+                    const previsao = getStatusPrevisao(item.item_original?.data_previsao_pagamento || item.item_original?.data_pagamento)
                     return `
                       <tr>
-                        <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
+                        <td><strong>${item.numero_lote}</strong></td>
                         <td style="color: #dc2626; font-weight: bold;">⚠️ Pendente</td>
-                        <td>${protocoloEncontrado ? protocoloEncontrado.descricao || protocoloEncontrado.nome : item.protocolo || 'N/A'}</td>
-                        <td class="text-right">${formatarValor(item.valor_cobrado || item.valor_informado_guia || 0)}</td>
-                        <td>${formatarData(item.data_apresentacao || item.created_at)}</td>
+                        <td>${item.protocolo}</td>
+                        <td class="text-right">${formatarValor(item.item_original?.valor_cobrado || item.item_original?.valor_informado_guia || 0)}</td>
+                        <td>${formatarData(item.item_original?.data_apresentacao || item.item_original?.created_at)}</td>
                         <td class="${previsao.class}">${previsao.text}</td>
                       </tr>
                     `
@@ -1236,7 +1241,7 @@ export const TemplateNotasFiscaisPDF = ({ data, periodo, tenant, unidade, anexos
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
+      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
     </body>
     </html>
   `
@@ -1294,6 +1299,7 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade, anexos =
               <div class="competencia-header">
                 <span class="competencia-nome">📅 ${competencia.nome}</span>
                 <span class="competencia-total">${formatarValor(competencia.total)}</span>
+                <span style="font-size: 10px; color: #94a3b8; margin-left: 8px;">${competencia.itens.length} lote(s)</span>
               </div>
               <table>
                 <thead>
@@ -1308,15 +1314,14 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade, anexos =
                 </thead>
                 <tbody>
                   ${competencia.itens.map(item => {
-                    const previsao = getStatusPrevisao(item.data_previsao_pagamento || item.data_pagamento)
-                    
+                    const previsao = getStatusPrevisao(item.item_original?.data_previsao_pagamento || item.item_original?.data_pagamento)
                     return `
                       <tr>
-                        <td>${item.numero_lote || item.pre_nota || 'N/A'}</td>
+                        <td><strong>${item.numero_lote}</strong></td>
                         <td style="color: #dc2626; font-weight: bold;">⚠️ Pendente</td>
-                        <td>${item.tipo_atendimento || item.carater_atendimento || 'N/A'}</td>
-                        <td class="text-right">${formatarValor(item.valor_cobrado || item.valor_informado_guia || 0)}</td>
-                        <td>${formatarData(item.data_apresentacao || item.created_at)}</td>
+                        <td>${item.tipo_atendimento}</td>
+                        <td class="text-right">${formatarValor(item.item_original?.valor_cobrado || item.item_original?.valor_informado_guia || 0)}</td>
+                        <td>${formatarData(item.item_original?.data_apresentacao || item.item_original?.created_at)}</td>
                         <td class="${previsao.class}">${previsao.text}</td>
                       </tr>
                     `
@@ -1481,7 +1486,7 @@ export const TemplateProtocolosPDF = ({ data, periodo, tenant, unidade, anexos =
         </div>
       </div>
 
-      <div class="footer">Relatório gerado automaticamente pelo MedSync Concialiação</div>
+      <div class="footer">Relatório gerado automaticamente pelo Sys Conciliação Hospitalar</div>
     </body>
     </html>
   `
