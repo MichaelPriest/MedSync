@@ -1,5 +1,5 @@
 // =============================================
-// NOVO ARQUIVO: utils/pdfUtils.ts
+// ARQUIVO: utils/pdfUtils.ts
 // =============================================
 
 export const getPeriodoData = (mesSelecionado: number, anoSelecionado: number) => {
@@ -18,11 +18,9 @@ export const gerarNomeArquivo = (tipo: string, periodo: string, unidade: string)
 }
 
 export const baixarPDF = (htmlContent: string, nomeArquivo: string) => {
-  // Criar um blob com o HTML
   const blob = new Blob([htmlContent], { type: 'text/html' })
   const url = URL.createObjectURL(blob)
   
-  // Abrir em uma nova janela para impressão
   const win = window.open(url, '_blank')
   if (win) {
     win.onload = () => {
