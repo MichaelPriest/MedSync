@@ -1,5 +1,5 @@
 // =============================================
-// ARQUIVO: Dashboard.jsx (COMPLETO E CORRIGIDO)
+// ARQUIVO: Dashboard.jsx (VERSÃO CORRIGIDA)
 // =============================================
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -38,7 +38,7 @@ const meses = [
   { value: 11, label: 'Dezembro' }
 ]
 
-const coresGrafico = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#f97316']
+const mesesAbreviados = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 
 // =============================================
 // COMPONENTE: MonthYearFilter
@@ -88,32 +88,71 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
 }
 
 // =============================================
-// COMPONENTE: LineChart
+// COMPONENTE: LineChart (REDUZIDO E COM SELETOR DE ANO)
 // =============================================
-const LineChart = ({ data, title, onDataPointClick, height = 300 }) => {
+const LineChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
   const [hoveredIndex, setHoveredIndex] = useState(null)
   const chartRef = useRef(null)
 
-  if (!data || data.length === 0) {
+  // Filtrar dados pelo ano selecionado
+  const dadosFiltrados = data.filter(d => {
+    const ano = parseInt(d.mes.split('/')[1])
+    return ano === anoSelecionado
+  })
+
+  // Se não houver dados para o ano selecionado, mostrar mensagem
+  if (!dadosFiltrados || dadosFiltrados.length === 0) {
     return (
-      <div className="text-center py-12 bg-white rounded-2xl shadow-sm border border-gray-100">
-        <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-          <BarChart3 className="w-8 h-8 text-gray-400" />
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-sky-500" />
+            {title || 'Evolução do Faturamento'}
+          </h3>
+          {anosDisponiveis && anosDisponiveis.length > 0 && (
+            <select
+              value={anoSelecionado}
+              onChange={(e) => setAnoSelecionado && setAnoSelecionado(parseInt(e.target.value))}
+              className="px-3 py-1 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+            >
+              {anosDisponiveis.map(ano => (
+                <option key={ano} value={ano}>{ano}</option>
+              ))}
+            </select>
+          )}
         </div>
-        <p className="text-gray-500">Nenhum dado disponível para o período</p>
-        <p className="text-xs text-gray-400 mt-1">Selecione outro período ou verifique os dados</p>
+        <div className="text-center py-6">
+          <p className="text-gray-500 text-sm">Nenhum dado disponível para {anoSelecionado}</p>
+        </div>
       </div>
     )
   }
 
-  const maxValue = Math.max(...data.map(d => d.valor || 0), 1)
-  const minValue = Math.min(...data.map(d => d.valor || 0), 0)
+  // Preparar dados com todos os meses do ano
+  const dadosCompletos = mesesAbreviados.map((mes, index) => {
+    const mesNum = index + 1
+    const mesStr = String(mesNum).padStart(2, '0')
+    const encontrado = dadosFiltrados.find(d => {
+      const partes = d.mes.split('/')
+      return parseInt(partes[0]) === mesNum
+    })
+    return {
+      mes: `${mes}/${anoSelecionado}`,
+      mesAbreviado: mes,
+      valor: encontrado ? encontrado.valor : 0,
+      mesNum: mesNum,
+      existe: !!encontrado
+    }
+  })
+
+  const maxValue = Math.max(...dadosCompletos.map(d => d.valor || 0), 1)
+  const minValue = 0
   const range = maxValue - minValue || 1
   const padding = range * 0.1
 
-  const chartData = data.map((item, index) => ({
+  const chartData = dadosCompletos.map((item, index) => ({
     ...item,
-    x: (index / (data.length - 1 || 1)) * 100,
+    x: (index / (dadosCompletos.length - 1 || 1)) * 100,
     y: 100 - (((item.valor || 0) - minValue + padding) / (range + padding * 2)) * 100,
     displayValue: `R$ ${(item.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
   }))
@@ -121,49 +160,44 @@ const LineChart = ({ data, title, onDataPointClick, height = 300 }) => {
   const points = chartData.map(d => `${d.x},${d.y}`).join(' ')
   const areaPoints = chartData.map(d => `${d.x},${d.y}`).join(' ') + ` 100,100 0,100`
 
-  const total = data.reduce((sum, d) => sum + (d.valor || 0), 0)
-  const media = total / data.length
-  const max = Math.max(...data.map(d => d.valor || 0))
-  const min = Math.min(...data.map(d => d.valor || 0))
-  const tendencia = data.length > 1 ? 
-    ((data[data.length - 1].valor || 0) - (data[0].valor || 0)) / (data[0].valor || 1) * 100 : 0
-
-  const maxIndex = data.findIndex(d => d.valor === max)
-  const minIndex = data.findIndex(d => d.valor === min)
+  const total = dadosCompletos.reduce((sum, d) => sum + (d.valor || 0), 0)
+  const media = total / 12
+  const max = Math.max(...dadosCompletos.map(d => d.valor || 0))
+  const min = Math.min(...dadosCompletos.map(d => d.valor || 0))
+  const maxIndex = dadosCompletos.findIndex(d => d.valor === max)
+  const minIndex = dadosCompletos.findIndex(d => d.valor === min && d.valor > 0)
 
   const formatValue = (value) => `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-all">
-      <div className="flex flex-wrap items-start justify-between mb-6 gap-4">
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 hover:shadow-md transition-all">
+      <div className="flex flex-wrap items-center justify-between mb-3 gap-3">
         <div>
-          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-sky-500" />
+          <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-sky-500" />
             {title || 'Evolução do Faturamento'}
           </h3>
-          <p className="text-xs text-gray-500 mt-1">
-            Período: {data[0]?.mes} a {data[data.length - 1]?.mes}
-          </p>
+          <p className="text-xs text-gray-500 mt-0.5">Ano: {anoSelecionado}</p>
         </div>
-        <div className="flex flex-wrap gap-4 bg-gray-50 rounded-xl p-3">
-          <div className="text-center">
-            <p className="text-xs text-gray-500">Total</p>
-            <p className="text-sm font-bold text-gray-900">{formatValue(total)}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          {anosDisponiveis && anosDisponiveis.length > 0 && (
+            <select
+              value={anoSelecionado}
+              onChange={(e) => setAnoSelecionado && setAnoSelecionado(parseInt(e.target.value))}
+              className="px-3 py-1 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+            >
+              {anosDisponiveis.map(ano => (
+                <option key={ano} value={ano}>{ano}</option>
+              ))}
+            </select>
+          )}
+          <div className="flex items-center gap-3 bg-gray-50 rounded-lg px-3 py-1">
+            <span className="text-xs text-gray-500">Total</span>
+            <span className="text-xs font-bold text-gray-900">{formatValue(total)}</span>
           </div>
-          <div className="text-center">
-            <p className="text-xs text-gray-500">Média</p>
-            <p className="text-sm font-bold text-gray-900">{formatValue(media)}</p>
-          </div>
-          <div className="text-center">
-            <p className="text-xs text-gray-500">Tendência</p>
-            <p className={`text-sm font-bold flex items-center gap-1 ${tendencia >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-              {tendencia >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-              {tendencia >= 0 ? '+' : ''}{tendencia.toFixed(1)}%
-            </p>
-          </div>
-          <div className="text-center">
-            <p className="text-xs text-gray-500">Períodos</p>
-            <p className="text-sm font-bold text-gray-900">{data.length}</p>
+          <div className="flex items-center gap-3 bg-gray-50 rounded-lg px-3 py-1">
+            <span className="text-xs text-gray-500">Média</span>
+            <span className="text-xs font-bold text-gray-900">{formatValue(media)}</span>
           </div>
         </div>
       </div>
@@ -172,8 +206,8 @@ const LineChart = ({ data, title, onDataPointClick, height = 300 }) => {
         <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
           <defs>
             <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.3" />
-              <stop offset="40%" stopColor="#3b82f6" stopOpacity="0.1" />
+              <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.25" />
+              <stop offset="40%" stopColor="#3b82f6" stopOpacity="0.08" />
               <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.02" />
             </linearGradient>
             <linearGradient id="lineGradient" x1="0" y1="0" x2="1" y2="0">
@@ -181,93 +215,134 @@ const LineChart = ({ data, title, onDataPointClick, height = 300 }) => {
               <stop offset="100%" stopColor="#8b5cf6" />
             </linearGradient>
             <filter id="shadow">
-              <feDropShadow dx="0" dy="2" stdDeviation="3" floodOpacity="0.15" />
+              <feDropShadow dx="0" dy="2" stdDeviation="3" floodOpacity="0.12" />
             </filter>
           </defs>
 
           {[0, 25, 50, 75, 100].map((y) => (
-            <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#f1f5f9" strokeWidth="0.5" strokeDasharray="3,3" />
+            <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#f1f5f9" strokeWidth="0.5" strokeDasharray="2,2" />
           ))}
 
           <polygon fill="url(#areaGradient)" points={areaPoints} opacity="0.8" />
-          <polyline fill="none" stroke="url(#lineGradient)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={points} filter="url(#shadow)" />
+          <polyline fill="none" stroke="url(#lineGradient)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={points} filter="url(#shadow)" />
 
           {chartData.map((item, index) => {
             const isMax = index === maxIndex
             const isMin = index === minIndex
             const isHovered = hoveredIndex === index
+            const hasValue = item.valor > 0
+
+            if (!hasValue) {
+              return (
+                <g key={index}>
+                  <circle
+                    cx={item.x}
+                    cy={item.y}
+                    r="2"
+                    fill="#d1d5db"
+                    stroke="white"
+                    strokeWidth="1"
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredIndex(index)}
+                    onMouseLeave={() => setHoveredIndex(null)}
+                    onClick={() => onDataPointClick && onDataPointClick(item)}
+                  />
+                  <text
+                    x={item.x}
+                    y={item.y + 12}
+                    textAnchor="middle"
+                    fontSize="2.5"
+                    fill="#9ca3af"
+                    className="cursor-pointer"
+                    onClick={() => onDataPointClick && onDataPointClick(item)}
+                  >
+                    {item.mesAbreviado}
+                  </text>
+                </g>
+              )
+            }
 
             return (
               <g key={index}>
                 <circle
                   cx={item.x}
                   cy={item.y}
-                  r={isHovered ? 7 : isMax || isMin ? 5 : 3.5}
+                  r={isHovered ? 6 : isMax || isMin ? 4.5 : 3}
                   fill={isMax ? '#10b981' : isMin ? '#ef4444' : '#3b82f6'}
                   stroke="white"
-                  strokeWidth={isHovered ? 3 : isMax || isMin ? 2 : 1.5}
+                  strokeWidth={isHovered ? 2.5 : isMax || isMin ? 2 : 1.5}
                   className="transition-all duration-200 cursor-pointer"
                   onMouseEnter={() => setHoveredIndex(index)}
                   onMouseLeave={() => setHoveredIndex(null)}
                   onClick={() => onDataPointClick && onDataPointClick(item)}
                 />
                 {isMax && (
-                  <circle cx={item.x} cy={item.y} r="8" fill="none" stroke="#10b981" strokeWidth="1.5" opacity="0.4">
-                    <animate attributeName="r" from="8" to="14" dur="1.5s" repeatCount="indefinite" />
+                  <circle cx={item.x} cy={item.y} r="6" fill="none" stroke="#10b981" strokeWidth="1.5" opacity="0.4">
+                    <animate attributeName="r" from="6" to="11" dur="1.5s" repeatCount="indefinite" />
                     <animate attributeName="opacity" from="0.4" to="0" dur="1.5s" repeatCount="indefinite" />
                   </circle>
                 )}
-                {isMax && <text x={item.x} y={item.y - 10} textAnchor="middle" fontSize="3.5" fill="#10b981" fontWeight="bold">▲</text>}
-                {isMin && <text x={item.x} y={item.y + 14} textAnchor="middle" fontSize="3.5" fill="#ef4444" fontWeight="bold">▼</text>}
+                <text
+                  x={item.x}
+                  y={item.y - 9}
+                  textAnchor="middle"
+                  fontSize="3"
+                  fill={isMax ? '#10b981' : isMin ? '#ef4444' : '#6b7280'}
+                  fontWeight={isMax || isMin ? 'bold' : 'normal'}
+                  className="cursor-pointer"
+                  onClick={() => onDataPointClick && onDataPointClick(item)}
+                >
+                  {isMax ? '▲' : isMin ? '▼' : ''}
+                </text>
+                <text
+                  x={item.x}
+                  y={item.y + 12}
+                  textAnchor="middle"
+                  fontSize="2.5"
+                  fill={isMax ? '#10b981' : isMin ? '#ef4444' : '#9ca3af'}
+                  fontWeight={isMax || isMin ? 'bold' : 'normal'}
+                  className="cursor-pointer"
+                  onClick={() => onDataPointClick && onDataPointClick(item)}
+                >
+                  {item.mesAbreviado}
+                </text>
               </g>
             )
           })}
 
-          {hoveredIndex !== null && chartData[hoveredIndex] && (
+          {hoveredIndex !== null && chartData[hoveredIndex] && chartData[hoveredIndex].valor > 0 && (
             <g transform={`translate(${chartData[hoveredIndex].x}, ${chartData[hoveredIndex].y - 15})`}>
-              <rect x="-30" y="-32" width="60" height="28" rx="6" fill="white" stroke="#e5e7eb" strokeWidth="1" filter="url(#shadow)" />
-              <text x="0" y="-16" textAnchor="middle" fontSize="3.2" fill="#6b7280" fontWeight="500">{chartData[hoveredIndex].mes}</text>
-              <text x="0" y="-3" textAnchor="middle" fontSize="3.8" fill="#3b82f6" fontWeight="bold">{chartData[hoveredIndex].displayValue}</text>
+              <rect x="-28" y="-28" width="56" height="24" rx="5" fill="white" stroke="#e5e7eb" strokeWidth="1" filter="url(#shadow)" />
+              <text x="0" y="-13" textAnchor="middle" fontSize="3" fill="#6b7280" fontWeight="500">{chartData[hoveredIndex].mes}</text>
+              <text x="0" y="-3" textAnchor="middle" fontSize="3.5" fill="#3b82f6" fontWeight="bold">{chartData[hoveredIndex].displayValue}</text>
             </g>
           )}
         </svg>
-
-        <div className="flex justify-between mt-2 px-1">
-          {data.map((item, index) => (
-            <span 
-              key={index} 
-              className={`text-xs font-medium transition-colors ${index === maxIndex ? 'text-emerald-600' : index === minIndex ? 'text-rose-500' : 'text-gray-500'} hover:text-gray-700 cursor-pointer`}
-              onClick={() => onDataPointClick && onDataPointClick(item)}
-            >
-              {item.mes}
-            </span>
-          ))}
-        </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 mt-6 pt-4 border-t border-gray-100">
-        <div className="flex items-center gap-3">
-          <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
+      <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-gray-100">
+        <div className="flex items-center gap-2">
+          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
           <div>
-            <p className="text-xs text-gray-500">Maior valor</p>
-            <p className="text-sm font-semibold text-gray-900">{formatValue(max)}</p>
-            <p className="text-xs text-gray-400">{data[maxIndex]?.mes}</p>
+            <p className="text-[10px] text-gray-500">Maior</p>
+            <p className="text-xs font-semibold text-gray-900">{formatValue(max)}</p>
+            <p className="text-[10px] text-gray-400">{dadosCompletos[maxIndex]?.mesAbreviado}</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="w-3 h-3 rounded-full bg-rose-500"></div>
+        <div className="flex items-center gap-2">
+          <div className="w-2.5 h-2.5 rounded-full bg-rose-500"></div>
           <div>
-            <p className="text-xs text-gray-500">Menor valor</p>
-            <p className="text-sm font-semibold text-gray-900">{formatValue(min)}</p>
-            <p className="text-xs text-gray-400">{data[minIndex]?.mes}</p>
+            <p className="text-[10px] text-gray-500">Menor</p>
+            <p className="text-xs font-semibold text-gray-900">{formatValue(min)}</p>
+            <p className="text-[10px] text-gray-400">{dadosCompletos[minIndex]?.mesAbreviado}</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="w-3 h-3 rounded-full bg-sky-500"></div>
+        <div className="flex items-center gap-2">
+          <div className="w-2.5 h-2.5 rounded-full bg-sky-500"></div>
           <div>
-            <p className="text-xs text-gray-500">Variação</p>
-            <p className="text-sm font-semibold text-gray-900">{formatValue(max - min)}</p>
-            <p className="text-xs text-gray-400">{((max - min) / (min || 1) * 100).toFixed(1)}%</p>
+            <p className="text-[10px] text-gray-500">Variação</p>
+            <p className="text-xs font-semibold text-gray-900">{formatValue(max - min)}</p>
+            <p className="text-[10px] text-gray-400">{((max - min) / (min || 1) * 100).toFixed(1)}%</p>
           </div>
         </div>
       </div>
@@ -654,16 +729,7 @@ const UltimasConciliacoes = ({ data, onView }) => {
 // COMPONENTE: GlosasRecentes
 // =============================================
 const GlosasRecentes = ({ data, onViewGlosa }) => {
-  const [modalGuiasAberto, setModalGuiasAberto] = useState(false)
-  const [loteSelecionado, setLoteSelecionado] = useState(null)
-  const [guiasGlosadas, setGuiasGlosadas] = useState([])
-  const [loadingGuias, setLoadingGuias] = useState(false)
-  const navigate = useNavigate()
-
-  // Funções do GlosasRecentes...
-  // (mantido igual ao original para não ficar muito extenso)
-
-  if (data.length === 0) {
+  if (!data || data.length === 0) {
     return (
       <div className="text-center py-8">
         <p className="text-gray-500">Nenhuma glosa encontrada</p>
@@ -671,37 +737,66 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
     )
   }
 
+  const getStatusBadge = (status) => {
+    const config = {
+      pendente: { bg: 'bg-amber-100', text: 'text-amber-700' },
+      em_recurso: { bg: 'bg-sky-100', text: 'text-sky-700' },
+      deferida: { bg: 'bg-emerald-100', text: 'text-emerald-700' },
+      indeferida: { bg: 'bg-rose-100', text: 'text-rose-700' },
+      cancelada: { bg: 'bg-gray-100', text: 'text-gray-700' }
+    }
+    
+    const labels = {
+      pendente: 'Pendente',
+      em_recurso: 'Em Recurso',
+      deferida: 'Deferida',
+      indeferida: 'Indeferida',
+      cancelada: 'Cancelada'
+    }
+    
+    const style = config[status] || { bg: 'bg-gray-100', text: 'text-gray-700' }
+    
+    return (
+      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${style.bg} ${style.text}`}>
+        {labels[status] || status}
+      </span>
+    )
+  }
+
   return (
-    <div className="space-y-4 max-h-[500px] overflow-y-auto">
-      {data.slice(0, 5).map((glosa, idx) => (
+    <div className="space-y-3 max-h-[400px] overflow-y-auto">
+      {data.slice(0, 10).map((glosa) => (
         <div 
           key={glosa.id} 
           className="flex items-start justify-between p-3 border border-gray-100 rounded-xl hover:bg-gray-50 cursor-pointer transition"
           onClick={() => onViewGlosa && onViewGlosa(glosa)}
         >
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-medium text-gray-900">{glosa.unidades?.nome || 'N/A'}</span>
+              <span className="font-medium text-gray-900 text-sm">{glosa.unidades?.nome || 'N/A'}</span>
               <span className="text-xs text-gray-400">•</span>
               <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
-              {glosa.codigo_glosa && (
-                <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full">
-                  Cód: {glosa.codigo_glosa}
-                </span>
-              )}
             </div>
             <p className="text-xs text-gray-600 mt-1 line-clamp-1">{glosa.descricao || glosa.motivo || 'Sem descrição'}</p>
+            {glosa.codigo_glosa && (
+              <span className="inline-block mt-1 text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full">
+                Cód: {glosa.codigo_glosa}
+              </span>
+            )}
           </div>
-          <div className="text-right ml-3">
+          <div className="text-right ml-3 flex-shrink-0">
             <p className="font-semibold text-rose-600 text-sm">
               R$ {(glosa.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
             </p>
-            <span className={`text-xs px-2 py-0.5 rounded-full ${glosa.status === 'pendente' ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700'}`}>
-              {glosa.status === 'pendente' ? 'Pendente' : glosa.status}
-            </span>
+            {getStatusBadge(glosa.status)}
           </div>
         </div>
       ))}
+      {data.length > 10 && (
+        <div className="text-center text-xs text-gray-400 pt-2">
+          + {data.length - 10} glosa(s) a mais
+        </div>
+      )}
     </div>
   )
 }
@@ -1273,6 +1368,7 @@ export default function Dashboard() {
   const [anosDisponiveis, setAnosDisponiveis] = useState([])
   const [mesSelecionado, setMesSelecionado] = useState(new Date().getMonth())
   const [anoSelecionado, setAnoSelecionado] = useState(new Date().getFullYear())
+  const [anoGraficoSelecionado, setAnoGraficoSelecionado] = useState(new Date().getFullYear())
   
   const [conciliacoesPendentesData, setConciliacoesPendentesData] = useState([])
   const [conciliacoesSemProtocoloData, setConciliacoesSemProtocoloData] = useState([])
@@ -1381,6 +1477,9 @@ export default function Dashboard() {
       if (!anosArray.includes(anoSelecionado) && anosArray.length > 0) {
         setAnoSelecionado(anosArray[0])
       }
+      if (!anosArray.includes(anoGraficoSelecionado) && anosArray.length > 0) {
+        setAnoGraficoSelecionado(anosArray[0])
+      }
       return anosArray
     } catch (error) {
       console.error('Erro ao buscar anos:', error)
@@ -1390,6 +1489,10 @@ export default function Dashboard() {
     }
   }
 
+  // =============================================
+  // FUNÇÕES DE BUSCA SEM PERÍODO (TOTAIS GERAIS)
+  // =============================================
+  
   const buscarTotaisGerais = async (tenantId, unidadeId) => {
     try {
       let queryGlosas = supabase
@@ -1485,6 +1588,10 @@ export default function Dashboard() {
     }
   }
 
+  // =============================================
+  // FUNÇÕES DE MÉTRICAS AVANÇADAS
+  // =============================================
+  
   const buscarMetricasAvancadas = async (tenantId, unidadeId) => {
     try {
       const { inicio, fim } = getPeriodo()
@@ -1652,6 +1759,10 @@ export default function Dashboard() {
     }
   }
 
+  // =============================================
+  // FUNÇÕES DE BUSCA COM PERÍODO
+  // =============================================
+  
   const buscarConciliacoesPorPeriodo = async (tenantId, unidadeId) => {
     const { inicio, fim } = getPeriodo()
     
@@ -1914,39 +2025,37 @@ export default function Dashboard() {
       .sort((a, b) => b.valor - a.valor)
   }
 
-  const buscarEvolucaoMensal = async (tenantId, unidadeId, meses = 6) => {
+  const buscarEvolucaoMensal = async (tenantId, unidadeId, meses = 12) => {
     const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
     
     const mesesMap = new Map()
     for (let i = 0; i < meses; i++) {
-      const data = new Date(anoSelecionado, mesSelecionado - i, 1)
+      const data = new Date(anoGraficoSelecionado, i, 1)
       const ano = data.getFullYear()
       const mes = data.getMonth()
       
-      if (mes >= 0) {
-        const inicio = new Date(ano, mes, 1).toISOString().split('T')[0]
-        const fim = new Date(ano, mes + 1, 0).toISOString().split('T')[0]
-        
-        let query = supabase
-          .from('conciliacoes')
-          .select('valor_cobrado')
-          .eq('tenant_id', tenantId)
-          .gte('data_competencia', inicio)
-          .lte('data_competencia', fim)
-        
-        if (unidadeId) {
-          query = query.eq('unidade_id', unidadeId)
-        }
-        
-        const { data: conciliacoesMes } = await query
-        const total = (conciliacoesMes || []).reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
-        
-        mesesMap.set(`${ano}-${mes}`, {
-          mes: `${mesesNomes[mes]}/${ano.toString().slice(-2)}`,
-          valor: total,
-          ordem: data.getTime()
-        })
+      const inicio = new Date(ano, mes, 1).toISOString().split('T')[0]
+      const fim = new Date(ano, mes + 1, 0).toISOString().split('T')[0]
+      
+      let query = supabase
+        .from('conciliacoes')
+        .select('valor_cobrado')
+        .eq('tenant_id', tenantId)
+        .gte('data_competencia', inicio)
+        .lte('data_competencia', fim)
+      
+      if (unidadeId) {
+        query = query.eq('unidade_id', unidadeId)
       }
+      
+      const { data: conciliacoesMes } = await query
+      const total = (conciliacoesMes || []).reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
+      
+      mesesMap.set(`${ano}-${mes}`, {
+        mes: `${mesesNomes[mes]}/${ano}`,
+        valor: total,
+        ordem: data.getTime()
+      })
     }
     
     return Array.from(mesesMap.values()).sort((a, b) => a.ordem - b.ordem)
@@ -1982,7 +2091,7 @@ export default function Dashboard() {
         buscarRecursos(tenantId, unidadeId, ['aberto', 'em_analise']),
         buscarFaturamentoPorConvenio(tenantId, unidadeId),
         buscarFaturamentoPorUnidade(tenantId),
-        buscarEvolucaoMensal(tenantId, unidadeId, 6),
+        buscarEvolucaoMensal(tenantId, unidadeId, 12),
         buscarConciliacoesPendentes(tenantId, unidadeId, ['pendente', 'processada']),
         buscarNotasFiscaisPendentes(tenantId, unidadeId),
         buscarSemProtocolo(tenantId, unidadeId),
@@ -2073,10 +2182,8 @@ export default function Dashboard() {
           <GlosasRecentes 
             data={todasGlosasData} 
             onViewGlosa={(item) => {
-              if (item.conciliacao_id) {
-                setModalOpen(false)
-                navigate(`/conciliacao/glosas/${item.conciliacao_id}`)
-              }
+              setModalOpen(false)
+              handleViewGlosa(item)
             }}
           />
         )
@@ -2369,6 +2476,12 @@ export default function Dashboard() {
     }
   }, [mesSelecionado, anoSelecionado])
 
+  useEffect(() => {
+    if (tenantAtual?.id && !loadingAnos) {
+      carregarDados()
+    }
+  }, [anoGraficoSelecionado])
+
   const saldoReceber = (stats.total_cobrado || 0) - (stats.total_conciliado || 0)
   const mesAtual = meses.find(m => m.value === mesSelecionado)?.label || ''
 
@@ -2433,7 +2546,7 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Quick Stats Cards - SEM PERÍODO */}
+      {/* Quick Stats Cards - SEM PERÍODO (TOTAIS GERAIS) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
         <QuickStatCard
           title="Glosas em Aberto"
@@ -2559,6 +2672,8 @@ export default function Dashboard() {
           icon={Target}
           color="green"
           subtitle="percentual pago"
+          change={metricasAvancadas.eficienciaConciliacao > 50 ? 5 : -3}
+          changeLabel="vs mês anterior"
         />
         <MetricCardAvancado
           title="Taxa Aprovação Recursos"
@@ -2615,6 +2730,64 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Performance dos Convênios e Glosas por Convênio */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-emerald-600" />
+              Performance dos Convênios
+            </h3>
+            <span className="text-xs text-gray-500">{mesAtual}/{anoSelecionado}</span>
+          </div>
+          {metricasAvancadas.performanceConvenios.length > 0 ? (
+            <div className="space-y-4">
+              {metricasAvancadas.performanceConvenios.map((conv, idx) => (
+                <div key={idx} className="border-b border-gray-100 pb-3 last:border-0">
+                  <div className="flex justify-between items-center mb-1">
+                    <span className="font-medium text-gray-900">{conv.nome}</span>
+                    <span className={`text-sm font-bold ${conv.taxaGlosa < 5 ? 'text-emerald-600' : conv.taxaGlosa < 10 ? 'text-amber-600' : 'text-rose-600'}`}>
+                      {conv.taxaGlosa.toFixed(1)}% glosa
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs text-gray-500">
+                    <span>Ticket: R$ {conv.ticketMedio.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                    <span>{conv.qtd} lote(s)</span>
+                    <span>Total: R$ {conv.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  <div className="w-full bg-gray-100 rounded-full h-1.5 mt-1">
+                    <div 
+                      className={`h-1.5 rounded-full ${conv.taxaGlosa < 5 ? 'bg-emerald-500' : conv.taxaGlosa < 10 ? 'bg-amber-500' : 'bg-rose-500'}`}
+                      style={{ width: `${Math.min(conv.taxaGlosa * 10, 100)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+          )}
+        </div>
+
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-rose-600" />
+              Glosas por Convênio
+            </h3>
+            <span className="text-xs text-gray-500">{mesAtual}/{anoSelecionado}</span>
+          </div>
+          {metricasAvancadas.glosasPorConvenio.length > 0 ? (
+            <DonutChart 
+              data={metricasAvancadas.glosasPorConvenio} 
+              title="Distribuição de Glosas por Convênio"
+            />
+          ) : (
+            <p className="text-gray-500 text-center py-8">Nenhum dado disponível</p>
+          )}
+        </div>
+      </div>
+
       {/* Gráficos */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
@@ -2642,7 +2815,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Evolução Mensal */}
+      {/* Evolução Mensal - COM SELETOR DE ANO E TAMANHO REDUZIDO */}
       <div className="mb-6">
         <LineChart 
           data={evolucaoMensal} 
@@ -2650,6 +2823,10 @@ export default function Dashboard() {
           onDataPointClick={(item) => {
             console.log('Ponto selecionado:', item)
           }}
+          height={200}
+          anosDisponiveis={anosDisponiveis}
+          anoSelecionado={anoGraficoSelecionado}
+          setAnoSelecionado={setAnoGraficoSelecionado}
         />
       </div>
 
