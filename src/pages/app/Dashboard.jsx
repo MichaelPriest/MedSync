@@ -88,25 +88,24 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
 }
 
 // =============================================
-// COMPONENTE: BarChart (GRÁFICO DE BARRAS COMPACTO E AJUSTADO)
+// COMPONENTE: BarChart (GRÁFICO DE BARRAS BONITO E PROPORCIONAL)
 // =============================================
-const BarChart = ({ data, title, onDataPointClick, height = 120, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
+const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
   const [hoveredIndex, setHoveredIndex] = useState(null)
 
-  // Se não houver dados
   if (!data || data.length === 0) {
     return (
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-3">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-xs font-semibold text-gray-900 flex items-center gap-1.5">
-            <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-sky-500" />
             {title || 'Evolução do Faturamento'}
           </h3>
           {anosDisponiveis && anosDisponiveis.length > 0 && (
             <select
               value={anoSelecionado}
               onChange={(e) => setAnoSelecionado && setAnoSelecionado(parseInt(e.target.value))}
-              className="px-2 py-0.5 border border-gray-200 rounded-lg text-[10px] bg-white focus:ring-1 focus:ring-sky-500"
+              className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
             >
               {anosDisponiveis.map(ano => (
                 <option key={ano} value={ano}>{ano}</option>
@@ -114,14 +113,13 @@ const BarChart = ({ data, title, onDataPointClick, height = 120, anosDisponiveis
             </select>
           )}
         </div>
-        <div className="text-center py-3">
-          <p className="text-gray-400 text-[10px]">Nenhum dado disponível</p>
+        <div className="text-center py-8">
+          <p className="text-gray-500 text-sm">Nenhum dado disponível</p>
         </div>
       </div>
     )
   }
 
-  // Filtrar dados pelo ano selecionado
   const dadosFiltrados = data.filter(d => {
     if (!d.mes) return false
     const partes = d.mes.split('/')
@@ -144,17 +142,17 @@ const BarChart = ({ data, title, onDataPointClick, height = 120, anosDisponiveis
 
   if (dadosParaGrafico.length === 0) {
     return (
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-3">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-xs font-semibold text-gray-900 flex items-center gap-1.5">
-            <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-sky-500" />
             {title || 'Evolução do Faturamento'}
           </h3>
           {anosDisponiveis && anosDisponiveis.length > 0 && (
             <select
               value={anoSelecionado}
               onChange={(e) => setAnoSelecionado && setAnoSelecionado(parseInt(e.target.value))}
-              className="px-2 py-0.5 border border-gray-200 rounded-lg text-[10px] bg-white focus:ring-1 focus:ring-sky-500"
+              className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
             >
               {anosDisponiveis.map(ano => (
                 <option key={ano} value={ano}>{ano}</option>
@@ -162,14 +160,13 @@ const BarChart = ({ data, title, onDataPointClick, height = 120, anosDisponiveis
             </select>
           )}
         </div>
-        <div className="text-center py-3">
-          <p className="text-gray-400 text-[10px]">Nenhum dado disponível para {anoSelecionado}</p>
+        <div className="text-center py-8">
+          <p className="text-gray-500 text-sm">Nenhum dado disponível para {anoSelecionado}</p>
         </div>
       </div>
     )
   }
 
-  // Preparar dados com todos os meses do ano
   const dadosCompletos = mesesAbreviados.map((mes, index) => {
     const mesNum = index + 1
     const encontrado = dadosParaGrafico.find(d => {
@@ -195,7 +192,6 @@ const BarChart = ({ data, title, onDataPointClick, height = 120, anosDisponiveis
 
   const formatValue = (value) => `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-  // Cores para as barras
   const getBarColor = (index, valor) => {
     if (valor === 0) return '#e5e7eb'
     if (index === maxIndex) return '#10b981'
@@ -203,86 +199,128 @@ const BarChart = ({ data, title, onDataPointClick, height = 120, anosDisponiveis
     return '#3b82f6'
   }
 
+  const getBarGradient = (index, valor) => {
+    if (valor === 0) return 'from-gray-200 to-gray-300'
+    if (index === maxIndex) return 'from-emerald-400 to-emerald-600'
+    if (index === minIndex) return 'from-rose-400 to-rose-600'
+    return 'from-sky-400 to-indigo-600'
+  }
+
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-3">
-      {/* Cabeçalho compacto em uma linha */}
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <div className="p-1 bg-sky-50 rounded-lg">
-            <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
-          </div>
-          <span className="text-xs font-semibold text-gray-900">{title || 'Evolução do Faturamento'}</span>
-          <span className="text-[10px] text-gray-400 font-medium bg-gray-100 px-1.5 py-0.5 rounded">
-            {anoSelecionado}
-          </span>
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-all">
+      {/* Cabeçalho */}
+      <div className="flex flex-wrap items-center justify-between mb-4 gap-3">
+        <div>
+          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-sky-500" />
+            {title || 'Evolução do Faturamento'}
+          </h3>
+          <p className="text-xs text-gray-500 mt-0.5">Análise mensal do faturamento no ano de {anoSelecionado}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           {anosDisponiveis && anosDisponiveis.length > 0 && (
             <select
               value={anoSelecionado}
               onChange={(e) => setAnoSelecionado && setAnoSelecionado(parseInt(e.target.value))}
-              className="px-2 py-0.5 border border-gray-200 rounded-lg text-[10px] bg-white focus:ring-1 focus:ring-sky-500"
+              className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
             >
               {anosDisponiveis.map(ano => (
                 <option key={ano} value={ano}>{ano}</option>
               ))}
             </select>
           )}
-          <div className="flex items-center gap-2 bg-gray-50 rounded-lg px-2 py-0.5">
-            <span className="text-[9px] text-gray-400">Total</span>
-            <span className="text-[10px] font-semibold text-gray-900">{formatValue(total)}</span>
-          </div>
         </div>
       </div>
 
-      {/* Gráfico de Barras - Altura reduzida */}
+      {/* Resumo rápido em cards */}
+      <div className="grid grid-cols-4 gap-3 mb-4">
+        <div className="bg-gray-50 rounded-lg p-2.5 text-center">
+          <p className="text-[10px] text-gray-400 uppercase tracking-wider">Total</p>
+          <p className="text-sm font-bold text-gray-900">{formatValue(total)}</p>
+        </div>
+        <div className="bg-gray-50 rounded-lg p-2.5 text-center">
+          <p className="text-[10px] text-gray-400 uppercase tracking-wider">Média</p>
+          <p className="text-sm font-bold text-gray-900">{formatValue(media)}</p>
+        </div>
+        <div className="bg-emerald-50 rounded-lg p-2.5 text-center">
+          <p className="text-[10px] text-emerald-500 uppercase tracking-wider">Maior</p>
+          <p className="text-sm font-bold text-emerald-600">{formatValue(max)}</p>
+          <p className="text-[9px] text-emerald-400">{dadosCompletos[maxIndex]?.mesAbreviado}</p>
+        </div>
+        <div className="bg-rose-50 rounded-lg p-2.5 text-center">
+          <p className="text-[10px] text-rose-400 uppercase tracking-wider">Menor</p>
+          <p className="text-sm font-bold text-rose-600">{formatValue(min)}</p>
+          <p className="text-[9px] text-rose-400">{dadosCompletos[minIndex]?.mesAbreviado}</p>
+        </div>
+      </div>
+
+      {/* Gráfico */}
       <div className="relative" style={{ height: height }}>
         <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
           <defs>
             <filter id="barShadow">
-              <feDropShadow dx="0" dy="1" stdDeviation="1" floodOpacity="0.1" />
+              <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
             </filter>
+            
+            {dadosCompletos.map((item, index) => {
+              const gradId = `grad-${index}`
+              const color = getBarColor(index, item.valor)
+              return (
+                <linearGradient key={gradId} id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={color} stopOpacity="0.9" />
+                  <stop offset="100%" stopColor={color} stopOpacity="0.6" />
+                </linearGradient>
+              )
+            })}
           </defs>
 
-          {/* Grid lines - apenas 2 linhas */}
-          <line x1="0" y1="33" x2="100" y2="33" stroke="#f1f5f9" strokeWidth="0.3" strokeDasharray="2,2" />
-          <line x1="0" y1="66" x2="100" y2="66" stroke="#f1f5f9" strokeWidth="0.3" strokeDasharray="2,2" />
+          {/* Grid lines */}
+          {[25, 50, 75].map((y) => (
+            <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#f1f5f9" strokeWidth="0.5" strokeDasharray="3,3" />
+          ))}
+
+          {/* Eixo X */}
+          <line x1="0" y1="90" x2="100" y2="90" stroke="#e5e7eb" strokeWidth="0.5" />
 
           {/* Barras */}
           {dadosCompletos.map((item, index) => {
             const barWidth = 100 / dadosCompletos.length
             const x = index * barWidth + barWidth * 0.1
-            const barHeight = maxValue > 0 ? (item.valor / maxValue) * 72 : 0
+            const barHeight = maxValue > 0 ? (item.valor / maxValue) * 75 : 0
             const y = 88 - barHeight
             const isHovered = hoveredIndex === index
             const hasValue = item.valor > 0
-            const color = getBarColor(index, item.valor)
+            const gradId = `grad-${index}`
 
             return (
               <g key={index}>
-                {/* Barra */}
+                {/* Barra com gradiente */}
                 <rect
                   x={x}
                   y={y}
-                  width={barWidth * 0.6}
+                  width={barWidth * 0.7}
                   height={barHeight}
-                  rx="1.5"
-                  fill={hasValue ? color : '#e5e7eb'}
-                  opacity={hasValue ? (isHovered ? 1 : 0.8) : 0.4}
+                  rx="3"
+                  fill={hasValue ? `url(#${gradId})` : '#e5e7eb'}
+                  opacity={hasValue ? (isHovered ? 1 : 0.85) : 0.5}
                   className="transition-all duration-200 cursor-pointer"
                   onMouseEnter={() => setHoveredIndex(index)}
                   onMouseLeave={() => setHoveredIndex(null)}
                   onClick={() => onDataPointClick && onDataPointClick(item)}
                   filter={hasValue && isHovered ? 'url(#barShadow)' : ''}
-                />
+                >
+                  {hasValue && isHovered && (
+                    <animate attributeName="opacity" from="0.85" to="1" dur="0.2s" />
+                  )}
+                </rect>
 
-                {/* Valor acima da barra (apenas para valores relevantes) */}
-                {hasValue && item.valor > 1000 && (
+                {/* Valor acima da barra */}
+                {hasValue && (
                   <text
-                    x={x + barWidth * 0.3}
-                    y={y - 2}
+                    x={x + barWidth * 0.35}
+                    y={y - 4}
                     textAnchor="middle"
-                    fontSize="2.2"
+                    fontSize="3"
                     fill={isHovered ? '#1f2937' : '#6b7280'}
                     fontWeight={isHovered ? 'bold' : 'normal'}
                     className="cursor-pointer transition-all duration-200"
@@ -290,16 +328,16 @@ const BarChart = ({ data, title, onDataPointClick, height = 120, anosDisponiveis
                     onMouseLeave={() => setHoveredIndex(null)}
                     onClick={() => onDataPointClick && onDataPointClick(item)}
                   >
-                    {`R$ ${(item.valor / 1000).toFixed(0)}k`}
+                    {item.valor > 0 ? `R$ ${(item.valor / 1000).toFixed(1)}k` : ''}
                   </text>
                 )}
 
                 {/* Label do mês */}
                 <text
-                  x={x + barWidth * 0.3}
-                  y={94}
+                  x={x + barWidth * 0.35}
+                  y={97}
                   textAnchor="middle"
-                  fontSize="2.2"
+                  fontSize="2.8"
                   fill={isHovered ? '#1f2937' : '#9ca3af'}
                   fontWeight={isHovered ? 'bold' : 'normal'}
                   className="cursor-pointer transition-all duration-200"
@@ -310,13 +348,13 @@ const BarChart = ({ data, title, onDataPointClick, height = 120, anosDisponiveis
                   {item.mesAbreviado}
                 </text>
 
-                {/* Indicador de máximo */}
+                {/* Estrela para máximo */}
                 {index === maxIndex && hasValue && (
                   <text
-                    x={x + barWidth * 0.3}
-                    y={y - 6}
+                    x={x + barWidth * 0.35}
+                    y={y - 10}
                     textAnchor="middle"
-                    fontSize="2.5"
+                    fontSize="4"
                     fill="#10b981"
                     fontWeight="bold"
                   >
@@ -329,43 +367,22 @@ const BarChart = ({ data, title, onDataPointClick, height = 120, anosDisponiveis
         </svg>
       </div>
 
-      {/* Estatísticas em uma linha */}
-      <div className="flex items-center justify-between mt-1.5 pt-1.5 border-t border-gray-100">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
-            <span className="text-[8px] text-gray-400">Maior</span>
-            <span className="text-[9px] font-semibold text-gray-900">{formatValue(max)}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <div className="w-1.5 h-1.5 rounded-full bg-rose-500"></div>
-            <span className="text-[8px] text-gray-400">Menor</span>
-            <span className="text-[9px] font-semibold text-gray-900">{formatValue(min)}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <div className="w-1.5 h-1.5 rounded-full bg-sky-500"></div>
-            <span className="text-[8px] text-gray-400">Média</span>
-            <span className="text-[9px] font-semibold text-gray-900">{formatValue(media)}</span>
-          </div>
-        </div>
-        <span className="text-[8px] text-gray-400">{dadosCompletos.filter(d => d.valor > 0).length} meses</span>
-      </div>
-
       {/* Tooltip flutuante */}
       {hoveredIndex !== null && dadosCompletos[hoveredIndex] && dadosCompletos[hoveredIndex].valor > 0 && (
         <div 
-          className="absolute bg-white rounded-lg shadow-lg border border-gray-200 px-2 py-1.5 text-[10px] z-10 pointer-events-none"
+          className="absolute bg-white rounded-xl shadow-lg border border-gray-200 px-4 py-2.5 text-sm z-10 pointer-events-none"
           style={{
             left: `${(hoveredIndex / dadosCompletos.length) * 100}%`,
-            bottom: `${height + 8}px`,
+            bottom: `${height + 12}px`,
             transform: 'translateX(-50%)',
-            minWidth: '60px'
+            minWidth: '100px'
           }}
         >
-          <p className="font-semibold text-gray-900 text-center">{dadosCompletos[hoveredIndex].mes}</p>
-          <p className="text-center text-sky-600 font-bold">
+          <p className="font-semibold text-gray-900 text-center text-base">{dadosCompletos[hoveredIndex].mes}</p>
+          <p className="text-center text-sky-600 font-bold text-lg">
             {formatValue(dadosCompletos[hoveredIndex].valor)}
           </p>
+          <div className="absolute -bottom-1.5 left-1/2 transform -translate-x-1/2 w-3 h-3 bg-white border-b border-r border-gray-200 rotate-45"></div>
         </div>
       )}
     </div>
@@ -3042,15 +3059,15 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Evolução Mensal - GRÁFICO DE BARRAS COMPACTO */}
-      <div className="mb-4">
+      {/* Evolução Mensal - GRÁFICO DE BARRAS BONITO E PROPORCIONAL */}
+      <div className="mb-6">
         <BarChart 
           data={evolucaoMensal} 
           title="Evolução do Faturamento"
           onDataPointClick={(item) => {
             console.log('Mês selecionado:', item)
           }}
-          height={120}
+          height={220}
           anosDisponiveis={anosDisponiveis}
           anoSelecionado={anoGraficoSelecionado}
           setAnoSelecionado={setAnoGraficoSelecionado}
