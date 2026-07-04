@@ -88,18 +88,18 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
 }
 
 // =============================================
-// COMPONENTE: LineChart (EVOLUÇÃO DO FATURAMENTO - CORRIGIDO)
+// COMPONENTE: LineChart (VERSÃO COMPACTA E PROFISSIONAL)
 // =============================================
-const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
+const LineChart = ({ data, title, onDataPointClick, height = 160, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
   const [hoveredIndex, setHoveredIndex] = useState(null)
   const chartRef = useRef(null)
 
-  // Se não houver dados, mostrar mensagem
+  // Se não houver dados, mostrar mensagem compacta
   if (!data || data.length === 0) {
     return (
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-3">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4 text-sky-500" />
             {title || 'Evolução do Faturamento'}
           </h3>
@@ -107,7 +107,7 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
             <select
               value={anoSelecionado}
               onChange={(e) => setAnoSelecionado && setAnoSelecionado(parseInt(e.target.value))}
-              className="px-3 py-1 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+              className="px-2 py-0.5 border border-gray-200 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-500"
             >
               {anosDisponiveis.map(ano => (
                 <option key={ano} value={ano}>{ano}</option>
@@ -115,8 +115,8 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
             </select>
           )}
         </div>
-        <div className="text-center py-6">
-          <p className="text-gray-500 text-sm">Nenhum dado disponível para {anoSelecionado}</p>
+        <div className="text-center py-4">
+          <p className="text-gray-400 text-xs">Nenhum dado disponível para {anoSelecionado}</p>
         </div>
       </div>
     )
@@ -134,7 +134,6 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
   // Se não houver dados para o ano selecionado, tentar usar o primeiro ano disponível
   let dadosParaGrafico = dadosFiltrados
   if (dadosParaGrafico.length === 0 && data.length > 0) {
-    // Pega o primeiro ano disponível
     const primeiroAno = parseInt(data[0].mes.split('/')[1])
     if (setAnoSelecionado) {
       setAnoSelecionado(primeiroAno)
@@ -147,9 +146,9 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
 
   if (dadosParaGrafico.length === 0) {
     return (
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-3">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4 text-sky-500" />
             {title || 'Evolução do Faturamento'}
           </h3>
@@ -157,7 +156,7 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
             <select
               value={anoSelecionado}
               onChange={(e) => setAnoSelecionado && setAnoSelecionado(parseInt(e.target.value))}
-              className="px-3 py-1 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+              className="px-2 py-0.5 border border-gray-200 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-500"
             >
               {anosDisponiveis.map(ano => (
                 <option key={ano} value={ano}>{ano}</option>
@@ -165,8 +164,8 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
             </select>
           )}
         </div>
-        <div className="text-center py-6">
-          <p className="text-gray-500 text-sm">Nenhum dado disponível para {anoSelecionado}</p>
+        <div className="text-center py-4">
+          <p className="text-gray-400 text-xs">Nenhum dado disponível para {anoSelecionado}</p>
         </div>
       </div>
     )
@@ -213,62 +212,71 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
   const formatValue = (value) => `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 hover:shadow-md transition-all">
-      <div className="flex flex-wrap items-center justify-between mb-3 gap-3">
-        <div>
-          <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-3 hover:shadow-md transition-all">
+      {/* Cabeçalho compacto */}
+      <div className="flex flex-wrap items-center justify-between mb-2 gap-2">
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4 text-sky-500" />
             {title || 'Evolução do Faturamento'}
           </h3>
-          <p className="text-xs text-gray-500 mt-0.5">Ano: {anoSelecionado}</p>
+          <span className="text-[10px] text-gray-400 font-medium bg-gray-100 px-1.5 py-0.5 rounded">
+            {anoSelecionado}
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2">
           {anosDisponiveis && anosDisponiveis.length > 0 && (
             <select
               value={anoSelecionado}
               onChange={(e) => setAnoSelecionado && setAnoSelecionado(parseInt(e.target.value))}
-              className="px-3 py-1 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+              className="px-2 py-0.5 border border-gray-200 rounded-lg text-xs bg-white focus:ring-1 focus:ring-sky-500"
             >
               {anosDisponiveis.map(ano => (
                 <option key={ano} value={ano}>{ano}</option>
               ))}
             </select>
           )}
-          <div className="flex items-center gap-3 bg-gray-50 rounded-lg px-3 py-1">
-            <span className="text-xs text-gray-500">Total</span>
-            <span className="text-xs font-bold text-gray-900">{formatValue(total)}</span>
+          <div className="flex items-center gap-2 bg-gray-50 rounded-lg px-2 py-0.5">
+            <span className="text-[10px] text-gray-500">Total</span>
+            <span className="text-xs font-semibold text-gray-900">{formatValue(total)}</span>
           </div>
-          <div className="flex items-center gap-3 bg-gray-50 rounded-lg px-3 py-1">
-            <span className="text-xs text-gray-500">Média</span>
-            <span className="text-xs font-bold text-gray-900">{formatValue(media)}</span>
+          <div className="flex items-center gap-2 bg-gray-50 rounded-lg px-2 py-0.5">
+            <span className="text-[10px] text-gray-500">Média</span>
+            <span className="text-xs font-semibold text-gray-900">{formatValue(media)}</span>
           </div>
         </div>
       </div>
 
+      {/* Gráfico compacto */}
       <div className="relative" ref={chartRef} style={{ height: height }}>
         <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
           <defs>
             <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.25" />
-              <stop offset="40%" stopColor="#3b82f6" stopOpacity="0.08" />
-              <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.02" />
+              <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.2" />
+              <stop offset="60%" stopColor="#3b82f6" stopOpacity="0.05" />
+              <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.01" />
             </linearGradient>
             <linearGradient id="lineGradient" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#3b82f6" />
               <stop offset="100%" stopColor="#8b5cf6" />
             </linearGradient>
             <filter id="shadow">
-              <feDropShadow dx="0" dy="2" stdDeviation="3" floodOpacity="0.12" />
+              <feDropShadow dx="0" dy="1" stdDeviation="2" floodOpacity="0.1" />
             </filter>
           </defs>
 
-          {[0, 25, 50, 75, 100].map((y) => (
-            <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#f1f5f9" strokeWidth="0.5" strokeDasharray="2,2" />
+          {/* Grid lines mais suaves */}
+          {[25, 50, 75].map((y) => (
+            <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#f1f5f9" strokeWidth="0.3" strokeDasharray="2,2" />
           ))}
 
+          {/* Área sob a curva */}
           <polygon fill="url(#areaGradient)" points={areaPoints} opacity="0.8" />
-          <polyline fill="none" stroke="url(#lineGradient)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={points} filter="url(#shadow)" />
+          
+          {/* Linha do gráfico */}
+          <polyline fill="none" stroke="url(#lineGradient)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={points} filter="url(#shadow)" />
 
+          {/* Pontos do gráfico */}
           {chartData.map((item, index) => {
             const isMax = index === maxIndex
             const isMin = index === minIndex
@@ -281,10 +289,10 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
                   <circle
                     cx={item.x}
                     cy={item.y}
-                    r="2"
+                    r="1.5"
                     fill="#d1d5db"
                     stroke="white"
-                    strokeWidth="1"
+                    strokeWidth="0.5"
                     className="cursor-pointer"
                     onMouseEnter={() => setHoveredIndex(index)}
                     onMouseLeave={() => setHoveredIndex(null)}
@@ -292,9 +300,9 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
                   />
                   <text
                     x={item.x}
-                    y={item.y + 12}
+                    y={item.y + 10}
                     textAnchor="middle"
-                    fontSize="2.5"
+                    fontSize="2.2"
                     fill="#9ca3af"
                     className="cursor-pointer"
                     onClick={() => onDataPointClick && onDataPointClick(item)}
@@ -310,26 +318,26 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
                 <circle
                   cx={item.x}
                   cy={item.y}
-                  r={isHovered ? 6 : isMax || isMin ? 4.5 : 3}
+                  r={isHovered ? 4.5 : isMax || isMin ? 3.5 : 2.5}
                   fill={isMax ? '#10b981' : isMin ? '#ef4444' : '#3b82f6'}
                   stroke="white"
-                  strokeWidth={isHovered ? 2.5 : isMax || isMin ? 2 : 1.5}
+                  strokeWidth={isHovered ? 2 : isMax || isMin ? 1.5 : 1}
                   className="transition-all duration-200 cursor-pointer"
                   onMouseEnter={() => setHoveredIndex(index)}
                   onMouseLeave={() => setHoveredIndex(null)}
                   onClick={() => onDataPointClick && onDataPointClick(item)}
                 />
                 {isMax && (
-                  <circle cx={item.x} cy={item.y} r="6" fill="none" stroke="#10b981" strokeWidth="1.5" opacity="0.4">
-                    <animate attributeName="r" from="6" to="11" dur="1.5s" repeatCount="indefinite" />
-                    <animate attributeName="opacity" from="0.4" to="0" dur="1.5s" repeatCount="indefinite" />
+                  <circle cx={item.x} cy={item.y} r="5" fill="none" stroke="#10b981" strokeWidth="1" opacity="0.3">
+                    <animate attributeName="r" from="5" to="9" dur="1.5s" repeatCount="indefinite" />
+                    <animate attributeName="opacity" from="0.3" to="0" dur="1.5s" repeatCount="indefinite" />
                   </circle>
                 )}
                 <text
                   x={item.x}
-                  y={item.y - 9}
+                  y={item.y - 7}
                   textAnchor="middle"
-                  fontSize="3"
+                  fontSize="2.5"
                   fill={isMax ? '#10b981' : isMin ? '#ef4444' : '#6b7280'}
                   fontWeight={isMax || isMin ? 'bold' : 'normal'}
                   className="cursor-pointer"
@@ -339,9 +347,9 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
                 </text>
                 <text
                   x={item.x}
-                  y={item.y + 12}
+                  y={item.y + 10}
                   textAnchor="middle"
-                  fontSize="2.5"
+                  fontSize="2.2"
                   fill={isMax ? '#10b981' : isMin ? '#ef4444' : '#9ca3af'}
                   fontWeight={isMax || isMin ? 'bold' : 'normal'}
                   className="cursor-pointer"
@@ -353,39 +361,38 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
             )
           })}
 
+          {/* Tooltip compacto */}
           {hoveredIndex !== null && chartData[hoveredIndex] && chartData[hoveredIndex].valor > 0 && (
-            <g transform={`translate(${chartData[hoveredIndex].x}, ${chartData[hoveredIndex].y - 15})`}>
-              <rect x="-28" y="-28" width="56" height="24" rx="5" fill="white" stroke="#e5e7eb" strokeWidth="1" filter="url(#shadow)" />
-              <text x="0" y="-13" textAnchor="middle" fontSize="3" fill="#6b7280" fontWeight="500">{chartData[hoveredIndex].mes}</text>
-              <text x="0" y="-3" textAnchor="middle" fontSize="3.5" fill="#3b82f6" fontWeight="bold">{chartData[hoveredIndex].displayValue}</text>
+            <g transform={`translate(${chartData[hoveredIndex].x}, ${chartData[hoveredIndex].y - 12})`}>
+              <rect x="-22" y="-22" width="44" height="18" rx="4" fill="white" stroke="#e5e7eb" strokeWidth="0.5" filter="url(#shadow)" />
+              <text x="0" y="-10" textAnchor="middle" fontSize="2.5" fill="#6b7280" fontWeight="500">{chartData[hoveredIndex].mes}</text>
+              <text x="0" y="-2" textAnchor="middle" fontSize="2.8" fill="#3b82f6" fontWeight="bold">{chartData[hoveredIndex].displayValue}</text>
             </g>
           )}
         </svg>
       </div>
 
-      <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-gray-100">
-        <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
+      {/* Estatísticas compactas */}
+      <div className="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-gray-100">
+        <div className="flex items-center gap-1.5">
+          <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
           <div>
-            <p className="text-[10px] text-gray-500">Maior</p>
-            <p className="text-xs font-semibold text-gray-900">{formatValue(max)}</p>
-            <p className="text-[10px] text-gray-400">{dadosCompletos[maxIndex]?.mesAbreviado}</p>
+            <p className="text-[8px] text-gray-400">Maior</p>
+            <p className="text-[10px] font-semibold text-gray-900">{formatValue(max)}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-rose-500"></div>
+        <div className="flex items-center gap-1.5">
+          <div className="w-2 h-2 rounded-full bg-rose-500"></div>
           <div>
-            <p className="text-[10px] text-gray-500">Menor</p>
-            <p className="text-xs font-semibold text-gray-900">{formatValue(min)}</p>
-            <p className="text-[10px] text-gray-400">{dadosCompletos[minIndex]?.mesAbreviado}</p>
+            <p className="text-[8px] text-gray-400">Menor</p>
+            <p className="text-[10px] font-semibold text-gray-900">{formatValue(min)}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-sky-500"></div>
+        <div className="flex items-center gap-1.5">
+          <div className="w-2 h-2 rounded-full bg-sky-500"></div>
           <div>
-            <p className="text-[10px] text-gray-500">Variação</p>
-            <p className="text-xs font-semibold text-gray-900">{formatValue(max - min)}</p>
-            <p className="text-[10px] text-gray-400">{((max - min) / (min || 1) * 100).toFixed(1)}%</p>
+            <p className="text-[8px] text-gray-400">Variação</p>
+            <p className="text-[10px] font-semibold text-gray-900">{formatValue(max - min)}</p>
           </div>
         </div>
       </div>
@@ -3063,15 +3070,15 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Evolução Mensal */}
-      <div className="mb-6">
+      {/* Evolução Mensal - COMPACTA */}
+      <div className="mb-4">
         <LineChart 
           data={evolucaoMensal} 
           title="Evolução do Faturamento"
           onDataPointClick={(item) => {
             console.log('Ponto selecionado:', item)
           }}
-          height={200}
+          height={160}
           anosDisponiveis={anosDisponiveis}
           anoSelecionado={anoGraficoSelecionado}
           setAnoSelecionado={setAnoGraficoSelecionado}
