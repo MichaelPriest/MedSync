@@ -1,5 +1,5 @@
 // =============================================
-// ARQUIVO: Dashboard.jsx (COMPLETO E CORRIGIDO)
+// ARQUIVO: Dashboard.jsx (COMPLETO E CORRIGIDO - EVOLUÇÃO DO FATURAMENTO)
 // =============================================
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -88,20 +88,64 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
 }
 
 // =============================================
-// COMPONENTE: LineChart
+// COMPONENTE: LineChart (EVOLUÇÃO DO FATURAMENTO - CORRIGIDO)
 // =============================================
 const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
   const [hoveredIndex, setHoveredIndex] = useState(null)
   const chartRef = useRef(null)
 
+  // Se não houver dados, mostrar mensagem
+  if (!data || data.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-sky-500" />
+            {title || 'Evolução do Faturamento'}
+          </h3>
+          {anosDisponiveis && anosDisponiveis.length > 0 && (
+            <select
+              value={anoSelecionado}
+              onChange={(e) => setAnoSelecionado && setAnoSelecionado(parseInt(e.target.value))}
+              className="px-3 py-1 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+            >
+              {anosDisponiveis.map(ano => (
+                <option key={ano} value={ano}>{ano}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="text-center py-6">
+          <p className="text-gray-500 text-sm">Nenhum dado disponível para {anoSelecionado}</p>
+        </div>
+      </div>
+    )
+  }
+
   // Filtrar dados pelo ano selecionado
   const dadosFiltrados = data.filter(d => {
-    const ano = parseInt(d.mes.split('/')[1])
+    if (!d.mes) return false
+    const partes = d.mes.split('/')
+    if (partes.length !== 2) return false
+    const ano = parseInt(partes[1])
     return ano === anoSelecionado
   })
 
-  // Se não houver dados para o ano selecionado, mostrar mensagem
-  if (!dadosFiltrados || dadosFiltrados.length === 0) {
+  // Se não houver dados para o ano selecionado, tentar usar o primeiro ano disponível
+  let dadosParaGrafico = dadosFiltrados
+  if (dadosParaGrafico.length === 0 && data.length > 0) {
+    // Pega o primeiro ano disponível
+    const primeiroAno = parseInt(data[0].mes.split('/')[1])
+    if (setAnoSelecionado) {
+      setAnoSelecionado(primeiroAno)
+    }
+    dadosParaGrafico = data.filter(d => {
+      const partes = d.mes.split('/')
+      return parseInt(partes[1]) === primeiroAno
+    })
+  }
+
+  if (dadosParaGrafico.length === 0) {
     return (
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
         <div className="flex items-center justify-between mb-4">
@@ -131,7 +175,7 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
   // Preparar dados com todos os meses do ano
   const dadosCompletos = mesesAbreviados.map((mes, index) => {
     const mesNum = index + 1
-    const encontrado = dadosFiltrados.find(d => {
+    const encontrado = dadosParaGrafico.find(d => {
       const partes = d.mes.split('/')
       return parseInt(partes[0]) === mesNum
     })
@@ -151,7 +195,7 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
 
   const chartData = dadosCompletos.map((item, index) => ({
     ...item,
-    x: (index / (dadosCompletos.length - 1 || 1)) * 100,
+    x: dadosCompletos.length > 1 ? (index / (dadosCompletos.length - 1)) * 100 : 50,
     y: 100 - (((item.valor || 0) - minValue + padding) / (range + padding * 2)) * 100,
     displayValue: `R$ ${(item.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
   }))
@@ -350,7 +394,7 @@ const LineChart = ({ data, title, onDataPointClick, height = 200, anosDisponivei
 }
 
 // =============================================
-// COMPONENTE: DonutChart (CORRIGIDO)
+// COMPONENTE: DonutChart
 // =============================================
 const DonutChart = ({ data, title, colors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899'] }) => {
   if (!data || data.length === 0) {
@@ -1932,17 +1976,48 @@ export default function Dashboard() {
       .sort((a, b) => b.valor - a.valor)
   }
 
-  const buscarEvolucaoMensal = async (tenantId, unidadeId, meses = 12) => {
-    const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+  const buscarEvolucaoMensal = async (tenantId, unidadeId) => {
+    const anos = []
     
-    const mesesMap = new Map()
-    for (let i = 0; i < meses; i++) {
-      const data = new Date(anoGraficoSelecionado, i, 1)
-      const ano = data.getFullYear()
-      const mes = data.getMonth()
-      
-      const inicio = new Date(ano, mes, 1).toISOString().split('T')[0]
-      const fim = new Date(ano, mes + 1, 0).toISOString().split('T')[0]
+    // Buscar anos disponíveis nos dados
+    let queryAnos = supabase
+      .from('conciliacoes')
+      .select('data_competencia')
+      .eq('tenant_id', tenantId)
+      .not('data_competencia', 'is', null)
+    
+    if (unidadeId) {
+      queryAnos = queryAnos.eq('unidade_id', unidadeId)
+    }
+    
+    const { data: anosData } = await queryAnos
+    
+    if (anosData) {
+      const anosSet = new Set()
+      anosData.forEach(item => {
+        if (item.data_competencia) {
+          const ano = new Date(item.data_competencia).getFullYear()
+          anosSet.add(ano)
+        }
+      })
+      anos.push(...Array.from(anosSet).sort((a, b) => b - a))
+    }
+    
+    if (anos.length === 0) {
+      anos.push(new Date().getFullYear())
+    }
+    
+    // Usar o ano mais recente ou o selecionado
+    const anoParaBuscar = anoGraficoSelecionado || anos[0]
+    
+    const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+    const resultado = []
+    
+    for (let i = 0; i < 12; i++) {
+      const mes = i + 1
+      const mesStr = String(mes).padStart(2, '0')
+      const inicio = `${anoParaBuscar}-${mesStr}-01`
+      const fim = `${anoParaBuscar}-${mesStr}-${new Date(anoParaBuscar, mes, 0).getDate()}`
       
       let query = supabase
         .from('conciliacoes')
@@ -1958,14 +2033,13 @@ export default function Dashboard() {
       const { data: conciliacoesMes } = await query
       const total = (conciliacoesMes || []).reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
       
-      mesesMap.set(`${ano}-${mes}`, {
-        mes: `${mesesNomes[mes]}/${ano}`,
-        valor: total,
-        ordem: data.getTime()
+      resultado.push({
+        mes: `${mes}/${anoParaBuscar}`,
+        valor: total || 0
       })
     }
     
-    return Array.from(mesesMap.values()).sort((a, b) => a.ordem - b.ordem)
+    return resultado
   }
 
   const buscarTotaisGerais = async (tenantId, unidadeId) => {
@@ -2260,7 +2334,7 @@ export default function Dashboard() {
         buscarRecursos(tenantId, unidadeId, ['aberto', 'em_analise']),
         buscarFaturamentoPorConvenio(tenantId, unidadeId),
         buscarFaturamentoPorUnidade(tenantId),
-        buscarEvolucaoMensal(tenantId, unidadeId, 12),
+        buscarEvolucaoMensal(tenantId, unidadeId),
         buscarConciliacoesPendentes(tenantId, unidadeId, ['pendente', 'processada']),
         buscarNotasFiscaisPendentes(tenantId, unidadeId),
         buscarSemProtocolo(tenantId, unidadeId),
@@ -2720,7 +2794,7 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Quick Stats Cards - SEM PERÍODO (TOTAIS GERAIS) */}
+      {/* Quick Stats Cards - SEM PERÍODO */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
         <QuickStatCard
           title="Glosas em Aberto"
