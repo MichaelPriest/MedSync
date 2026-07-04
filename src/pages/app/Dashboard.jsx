@@ -88,10 +88,99 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
 }
 
 // =============================================
-// COMPONENTE: BarChart (GRÁFICO DE BARRAS BONITO E PROPORCIONAL)
+// COMPONENTE: BarChart (COM ZOOM, EXPORTAR E FILTROS)
 // =============================================
-const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
+const BarChart = ({ 
+  data, 
+  title, 
+  onDataPointClick, 
+  height = 220, 
+  anosDisponiveis, 
+  anoSelecionado, 
+  setAnoSelecionado,
+  unidades = [],
+  convenios = [],
+  onFilterChange,
+  onExport 
+}) => {
   const [hoveredIndex, setHoveredIndex] = useState(null)
+  const [zoomLevel, setZoomLevel] = useState(1)
+  const [unidadeFiltro, setUnidadeFiltro] = useState('')
+  const [convenioFiltro, setConvenioFiltro] = useState('')
+  const [showFilters, setShowFilters] = useState(false)
+  const chartRef = useRef(null)
+
+  // Aplicar filtros
+  const dadosFiltrados = data.filter(d => {
+    if (!d.mes) return false
+    const partes = d.mes.split('/')
+    if (partes.length !== 2) return false
+    const ano = parseInt(partes[1])
+    let match = ano === anoSelecionado
+    
+    if (unidadeFiltro && d.unidade !== unidadeFiltro) match = false
+    if (convenioFiltro && d.convenio !== convenioFiltro) match = false
+    
+    return match
+  })
+
+  // Funções de zoom
+  const handleZoomIn = () => {
+    setZoomLevel(prev => Math.min(prev * 1.2, 2))
+  }
+
+  const handleZoomOut = () => {
+    setZoomLevel(prev => Math.max(prev / 1.2, 0.5))
+  }
+
+  const handleResetZoom = () => {
+    setZoomLevel(1)
+  }
+
+  // Função de exportar imagem
+  const handleExportImage = () => {
+    if (!chartRef.current) return
+    
+    const svg = chartRef.current.querySelector('svg')
+    if (!svg) return
+    
+    try {
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')
+      
+      const svgData = new XMLSerializer().serializeToString(svg)
+      const img = new Image()
+      
+      img.onload = () => {
+        canvas.width = img.width
+        canvas.height = img.height
+        ctx.drawImage(img, 0, 0)
+        const link = document.createElement('a')
+        link.download = `grafico_${title}_${anoSelecionado}.png`
+        link.href = canvas.toDataURL('image/png')
+        link.click()
+        notify.success('Gráfico exportado com sucesso!')
+      }
+      
+      const svgBlob = new Blob([svgData], { type: 'image/svg+xml' })
+      const url = URL.createObjectURL(svgBlob)
+      img.src = url
+    } catch (error) {
+      console.error('Erro ao exportar:', error)
+      notify.error('Erro ao exportar gráfico')
+    }
+  }
+
+  // Aplicar zoom ao gráfico
+  const zoomStyle = {
+    transform: `scale(${zoomLevel})`,
+    transformOrigin: 'center center',
+    transition: 'transform 0.3s ease'
+  }
+
+  // Opções de unidades e convênios únicos
+  const unidadesUnicas = [...new Set(data.map(d => d.unidade).filter(Boolean))]
+  const conveniosUnicos = [...new Set(data.map(d => d.convenio).filter(Boolean))]
 
   if (!data || data.length === 0) {
     return (
@@ -120,52 +209,7 @@ const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis
     )
   }
 
-  const dadosFiltrados = data.filter(d => {
-    if (!d.mes) return false
-    const partes = d.mes.split('/')
-    if (partes.length !== 2) return false
-    const ano = parseInt(partes[1])
-    return ano === anoSelecionado
-  })
-
-  let dadosParaGrafico = dadosFiltrados
-  if (dadosParaGrafico.length === 0 && data.length > 0) {
-    const primeiroAno = parseInt(data[0].mes.split('/')[1])
-    if (setAnoSelecionado) {
-      setAnoSelecionado(primeiroAno)
-    }
-    dadosParaGrafico = data.filter(d => {
-      const partes = d.mes.split('/')
-      return parseInt(partes[1]) === primeiroAno
-    })
-  }
-
-  if (dadosParaGrafico.length === 0) {
-    return (
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-sky-500" />
-            {title || 'Evolução do Faturamento'}
-          </h3>
-          {anosDisponiveis && anosDisponiveis.length > 0 && (
-            <select
-              value={anoSelecionado}
-              onChange={(e) => setAnoSelecionado && setAnoSelecionado(parseInt(e.target.value))}
-              className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
-            >
-              {anosDisponiveis.map(ano => (
-                <option key={ano} value={ano}>{ano}</option>
-              ))}
-            </select>
-          )}
-        </div>
-        <div className="text-center py-8">
-          <p className="text-gray-500 text-sm">Nenhum dado disponível para {anoSelecionado}</p>
-        </div>
-      </div>
-    )
-  }
+  const dadosParaGrafico = dadosFiltrados.length > 0 ? dadosFiltrados : data
 
   const dadosCompletos = mesesAbreviados.map((mes, index) => {
     const mesNum = index + 1
@@ -199,25 +243,142 @@ const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis
     return '#3b82f6'
   }
 
-  const getBarGradient = (index, valor) => {
-    if (valor === 0) return 'from-gray-200 to-gray-300'
-    if (index === maxIndex) return 'from-emerald-400 to-emerald-600'
-    if (index === minIndex) return 'from-rose-400 to-rose-600'
-    return 'from-sky-400 to-indigo-600'
+  // Limpar filtros
+  const limparFiltros = () => {
+    setUnidadeFiltro('')
+    setConvenioFiltro('')
+    if (onFilterChange) {
+      onFilterChange({ unidade: '', convenio: '' })
+    }
+  }
+
+  // Aplicar filtros
+  const aplicarFiltros = () => {
+    if (onFilterChange) {
+      onFilterChange({ unidade: unidadeFiltro, convenio: convenioFiltro })
+    }
+    setShowFilters(false)
   }
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-all">
-      {/* Cabeçalho */}
+      {/* Cabeçalho com controles */}
       <div className="flex flex-wrap items-center justify-between mb-4 gap-3">
         <div>
           <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-sky-500" />
             {title || 'Evolução do Faturamento'}
           </h3>
-          <p className="text-xs text-gray-500 mt-0.5">Análise mensal do faturamento no ano de {anoSelecionado}</p>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Análise mensal do faturamento {unidadeFiltro ? `- ${unidadeFiltro}` : ''} {convenioFiltro ? `- ${convenioFiltro}` : ''}
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Filtros */}
+          <div className="relative">
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 flex items-center gap-2 transition"
+            >
+              <Filter className="w-4 h-4" />
+              Filtros
+              {(unidadeFiltro || convenioFiltro) && (
+                <span className="w-2 h-2 rounded-full bg-sky-500"></span>
+              )}
+            </button>
+            
+            {showFilters && (
+              <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-100 p-4 z-10">
+                <div className="space-y-3">
+                  {unidadesUnicas.length > 0 && (
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Unidade</label>
+                      <select
+                        value={unidadeFiltro}
+                        onChange={(e) => setUnidadeFiltro(e.target.value)}
+                        className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+                      >
+                        <option value="">Todas</option>
+                        {unidadesUnicas.map(u => (
+                          <option key={u} value={u}>{u}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  
+                  {conveniosUnicos.length > 0 && (
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Convênio</label>
+                      <select
+                        value={convenioFiltro}
+                        onChange={(e) => setConvenioFiltro(e.target.value)}
+                        className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+                      >
+                        <option value="">Todos</option>
+                        {conveniosUnicos.map(c => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  
+                  <div className="flex gap-2 pt-2 border-t border-gray-100">
+                    <button
+                      onClick={limparFiltros}
+                      className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs hover:bg-gray-50 transition"
+                    >
+                      Limpar
+                    </button>
+                    <button
+                      onClick={aplicarFiltros}
+                      className="px-3 py-1.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-lg text-xs hover:from-sky-600 hover:to-indigo-600 transition"
+                    >
+                      Aplicar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Zoom Controls */}
+          <div className="flex items-center gap-1 border border-gray-200 rounded-lg overflow-hidden">
+            <button
+              onClick={handleZoomOut}
+              className="p-1.5 hover:bg-gray-50 transition"
+              title="Diminuir zoom"
+            >
+              <Minus className="w-3.5 h-3.5 text-gray-600" />
+            </button>
+            <span className="text-xs text-gray-500 px-1">
+              {Math.round(zoomLevel * 100)}%
+            </span>
+            <button
+              onClick={handleZoomIn}
+              className="p-1.5 hover:bg-gray-50 transition"
+              title="Aumentar zoom"
+            >
+              <Plus className="w-3.5 h-3.5 text-gray-600" />
+            </button>
+            <button
+              onClick={handleResetZoom}
+              className="p-1.5 hover:bg-gray-50 transition border-l border-gray-200"
+              title="Resetar zoom"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-gray-600" />
+            </button>
+          </div>
+
+          {/* Exportar */}
+          <button
+            onClick={handleExportImage}
+            className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 flex items-center gap-2 transition"
+            title="Exportar gráfico"
+          >
+            <Download className="w-4 h-4" />
+          </button>
+
+          {/* Seletor de ano */}
           {anosDisponiveis && anosDisponiveis.length > 0 && (
             <select
               value={anoSelecionado}
@@ -233,7 +394,7 @@ const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis
       </div>
 
       {/* Resumo rápido em cards */}
-      <div className="grid grid-cols-4 gap-3 mb-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
         <div className="bg-gray-50 rounded-lg p-2.5 text-center">
           <p className="text-[10px] text-gray-400 uppercase tracking-wider">Total</p>
           <p className="text-sm font-bold text-gray-900">{formatValue(total)}</p>
@@ -254,117 +415,106 @@ const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis
         </div>
       </div>
 
-      {/* Gráfico */}
-      <div className="relative" style={{ height: height }}>
-        <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <defs>
-            <filter id="barShadow">
-              <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
-            </filter>
-            
+      {/* Gráfico com zoom */}
+      <div className="relative overflow-hidden" style={{ height: height }}>
+        <div ref={chartRef} style={zoomStyle}>
+          <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <defs>
+              <filter id="barShadow">
+                <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
+              </filter>
+              
+              {dadosCompletos.map((item, index) => {
+                const gradId = `grad-${index}`
+                const color = getBarColor(index, item.valor)
+                return (
+                  <linearGradient key={gradId} id={gradId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={color} stopOpacity="0.9" />
+                    <stop offset="100%" stopColor={color} stopOpacity="0.6" />
+                  </linearGradient>
+                )
+              })}
+            </defs>
+
+            <line x1="0" y1="33" x2="100" y2="33" stroke="#f1f5f9" strokeWidth="0.5" strokeDasharray="3,3" />
+            <line x1="0" y1="66" x2="100" y2="66" stroke="#f1f5f9" strokeWidth="0.5" strokeDasharray="3,3" />
+            <line x1="0" y1="90" x2="100" y2="90" stroke="#e5e7eb" strokeWidth="0.5" />
+
             {dadosCompletos.map((item, index) => {
+              const barWidth = 100 / dadosCompletos.length
+              const x = index * barWidth + barWidth * 0.1
+              const barHeight = maxValue > 0 ? (item.valor / maxValue) * 75 : 0
+              const y = 88 - barHeight
+              const isHovered = hoveredIndex === index
+              const hasValue = item.valor > 0
               const gradId = `grad-${index}`
-              const color = getBarColor(index, item.valor)
+
               return (
-                <linearGradient key={gradId} id={gradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={color} stopOpacity="0.9" />
-                  <stop offset="100%" stopColor={color} stopOpacity="0.6" />
-                </linearGradient>
-              )
-            })}
-          </defs>
+                <g key={index}>
+                  <rect
+                    x={x}
+                    y={y}
+                    width={barWidth * 0.7}
+                    height={barHeight}
+                    rx="3"
+                    fill={hasValue ? `url(#${gradId})` : '#e5e7eb'}
+                    opacity={hasValue ? (isHovered ? 1 : 0.85) : 0.5}
+                    className="transition-all duration-200 cursor-pointer"
+                    onMouseEnter={() => setHoveredIndex(index)}
+                    onMouseLeave={() => setHoveredIndex(null)}
+                    onClick={() => onDataPointClick && onDataPointClick(item)}
+                    filter={hasValue && isHovered ? 'url(#barShadow)' : ''}
+                  />
 
-          {/* Grid lines */}
-          {[25, 50, 75].map((y) => (
-            <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#f1f5f9" strokeWidth="0.5" strokeDasharray="3,3" />
-          ))}
-
-          {/* Eixo X */}
-          <line x1="0" y1="90" x2="100" y2="90" stroke="#e5e7eb" strokeWidth="0.5" />
-
-          {/* Barras */}
-          {dadosCompletos.map((item, index) => {
-            const barWidth = 100 / dadosCompletos.length
-            const x = index * barWidth + barWidth * 0.1
-            const barHeight = maxValue > 0 ? (item.valor / maxValue) * 75 : 0
-            const y = 88 - barHeight
-            const isHovered = hoveredIndex === index
-            const hasValue = item.valor > 0
-            const gradId = `grad-${index}`
-
-            return (
-              <g key={index}>
-                {/* Barra com gradiente */}
-                <rect
-                  x={x}
-                  y={y}
-                  width={barWidth * 0.7}
-                  height={barHeight}
-                  rx="3"
-                  fill={hasValue ? `url(#${gradId})` : '#e5e7eb'}
-                  opacity={hasValue ? (isHovered ? 1 : 0.85) : 0.5}
-                  className="transition-all duration-200 cursor-pointer"
-                  onMouseEnter={() => setHoveredIndex(index)}
-                  onMouseLeave={() => setHoveredIndex(null)}
-                  onClick={() => onDataPointClick && onDataPointClick(item)}
-                  filter={hasValue && isHovered ? 'url(#barShadow)' : ''}
-                >
-                  {hasValue && isHovered && (
-                    <animate attributeName="opacity" from="0.85" to="1" dur="0.2s" />
+                  {hasValue && (
+                    <text
+                      x={x + barWidth * 0.35}
+                      y={y - 4}
+                      textAnchor="middle"
+                      fontSize="3"
+                      fill={isHovered ? '#1f2937' : '#6b7280'}
+                      fontWeight={isHovered ? 'bold' : 'normal'}
+                      className="cursor-pointer transition-all duration-200"
+                      onMouseEnter={() => setHoveredIndex(index)}
+                      onMouseLeave={() => setHoveredIndex(null)}
+                      onClick={() => onDataPointClick && onDataPointClick(item)}
+                    >
+                      {item.valor > 0 ? `R$ ${(item.valor / 1000).toFixed(1)}k` : ''}
+                    </text>
                   )}
-                </rect>
 
-                {/* Valor acima da barra */}
-                {hasValue && (
                   <text
                     x={x + barWidth * 0.35}
-                    y={y - 4}
+                    y={97}
                     textAnchor="middle"
-                    fontSize="3"
-                    fill={isHovered ? '#1f2937' : '#6b7280'}
+                    fontSize="2.8"
+                    fill={isHovered ? '#1f2937' : '#9ca3af'}
                     fontWeight={isHovered ? 'bold' : 'normal'}
                     className="cursor-pointer transition-all duration-200"
                     onMouseEnter={() => setHoveredIndex(index)}
                     onMouseLeave={() => setHoveredIndex(null)}
                     onClick={() => onDataPointClick && onDataPointClick(item)}
                   >
-                    {item.valor > 0 ? `R$ ${(item.valor / 1000).toFixed(1)}k` : ''}
+                    {item.mesAbreviado}
                   </text>
-                )}
 
-                {/* Label do mês */}
-                <text
-                  x={x + barWidth * 0.35}
-                  y={97}
-                  textAnchor="middle"
-                  fontSize="2.8"
-                  fill={isHovered ? '#1f2937' : '#9ca3af'}
-                  fontWeight={isHovered ? 'bold' : 'normal'}
-                  className="cursor-pointer transition-all duration-200"
-                  onMouseEnter={() => setHoveredIndex(index)}
-                  onMouseLeave={() => setHoveredIndex(null)}
-                  onClick={() => onDataPointClick && onDataPointClick(item)}
-                >
-                  {item.mesAbreviado}
-                </text>
-
-                {/* Estrela para máximo */}
-                {index === maxIndex && hasValue && (
-                  <text
-                    x={x + barWidth * 0.35}
-                    y={y - 10}
-                    textAnchor="middle"
-                    fontSize="4"
-                    fill="#10b981"
-                    fontWeight="bold"
-                  >
-                    ★
-                  </text>
-                )}
-              </g>
-            )
-          })}
-        </svg>
+                  {index === maxIndex && hasValue && (
+                    <text
+                      x={x + barWidth * 0.35}
+                      y={y - 10}
+                      textAnchor="middle"
+                      fontSize="4"
+                      fill="#10b981"
+                      fontWeight="bold"
+                    >
+                      ★
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+          </svg>
+        </div>
       </div>
 
       {/* Tooltip flutuante */}
@@ -383,6 +533,34 @@ const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis
             {formatValue(dadosCompletos[hoveredIndex].valor)}
           </p>
           <div className="absolute -bottom-1.5 left-1/2 transform -translate-x-1/2 w-3 h-3 bg-white border-b border-r border-gray-200 rotate-45"></div>
+        </div>
+      )}
+
+      {/* Status dos filtros */}
+      {(unidadeFiltro || convenioFiltro) && (
+        <div className="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-gray-500">Filtros aplicados:</span>
+          {unidadeFiltro && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-sky-50 text-sky-700 text-xs rounded-full">
+              <Building2 className="w-3 h-3" />
+              {unidadeFiltro}
+              <button onClick={() => { setUnidadeFiltro(''); aplicarFiltros() }} className="hover:text-sky-900">
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          )}
+          {convenioFiltro && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-50 text-purple-700 text-xs rounded-full">
+              <CreditCard className="w-3 h-3" />
+              {convenioFiltro}
+              <button onClick={() => { setConvenioFiltro(''); aplicarFiltros() }} className="hover:text-purple-900">
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          )}
+          <button onClick={limparFiltros} className="text-xs text-gray-400 hover:text-gray-600">
+            Limpar todos
+          </button>
         </div>
       )}
     </div>
@@ -3059,7 +3237,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Evolução Mensal - GRÁFICO DE BARRAS BONITO E PROPORCIONAL */}
+      {/* Evolução Mensal - COM ZOOM, EXPORTAR E FILTROS */}
       <div className="mb-6">
         <BarChart 
           data={evolucaoMensal} 
@@ -3071,6 +3249,11 @@ export default function Dashboard() {
           anosDisponiveis={anosDisponiveis}
           anoSelecionado={anoGraficoSelecionado}
           setAnoSelecionado={setAnoGraficoSelecionado}
+          unidades={unidades.map(u => u.nome)}
+          convenios={convenios.map(c => c.nome)}
+          onFilterChange={(filtros) => {
+            console.log('Filtros aplicados:', filtros)
+          }}
         />
       </div>
 
