@@ -13,6 +13,22 @@ import {
   Shield, Sparkles, Zap, Bell, Eye, Edit, RefreshCw
 } from 'lucide-react'
 
+const parseValorMonetario = (valor) => {
+  if (valor === null || valor === undefined || valor === '') return 0
+  if (typeof valor === 'number') return Number.isFinite(valor) ? valor : 0
+  let texto = String(valor).trim().replace(/R\$\s?/g, '').replace(/\s/g, '')
+  if (texto.includes(',')) {
+    texto = texto.replace(/\./g, '').replace(',', '.')
+  } else {
+    const partes = texto.split('.')
+    if (partes.length > 2 || (partes.length === 2 && partes[1].length === 3)) texto = texto.replace(/\./g, '')
+  }
+  const numero = Number(texto)
+  return Number.isFinite(numero) ? numero : 0
+}
+
+const formatarMoeda = (valor) => parseValorMonetario(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
 // =============================================
 // COMPONENTE: Alert Moderno
 // =============================================
@@ -197,6 +213,7 @@ export default function EditarConciliacao() {
     valor_pago: '',
     valor_glosa: '',
     valor_recurso: '',
+    valor_tributos: '',
     
     // Controle
     status: 'pendente',
@@ -229,6 +246,7 @@ export default function EditarConciliacao() {
   const [valorPagoFormatado, setValorPagoFormatado] = useState('')
   const [valorGlosaFormatado, setValorGlosaFormatado] = useState('')
   const [valorRecursoFormatado, setValorRecursoFormatado] = useState('')
+  const [valorTributosFormatado, setValorTributosFormatado] = useState('')
 
   useEffect(() => {
     if (tenantAtual?.id && id) {
@@ -344,6 +362,7 @@ export default function EditarConciliacao() {
         valor_pago: data.valor_pago?.toString() || '',
         valor_glosa: data.valor_glosa?.toString() || '',
         valor_recurso: data.valor_recurso?.toString() || '',
+        valor_tributos: data.valor_tributos?.toString() || '',
         
         // Controle
         status: data.status || 'pendente',
@@ -382,7 +401,10 @@ export default function EditarConciliacao() {
         setValorGlosaFormatado(data.valor_glosa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
       }
       if (data.valor_recurso) {
-        setValorRecursoFormatado(data.valor_recurso.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
+        setValorRecursoFormatado(formatarMoeda(data.valor_recurso))
+      }
+      if (data.valor_tributos) {
+        setValorTributosFormatado(formatarMoeda(data.valor_tributos))
       }
       
     } catch (error) {
@@ -399,21 +421,28 @@ export default function EditarConciliacao() {
   }
 
   const handleValorChange = (field, value) => {
-    let cleanValue = value.replace(/[^\d.]/g, '')
+    let cleanValue = value.replace(/[^\d.,]/g, '')
+    const possuiVirgula = cleanValue.includes(',')
+    if (possuiVirgula) cleanValue = cleanValue.replace(/\./g, '').replace(',', '.')
     const parts = cleanValue.split('.')
     if (parts.length > 2) cleanValue = parts[0] + '.' + parts.slice(1).join('')
     
     setFormData(prev => ({ ...prev, [field]: cleanValue }))
     
     if (cleanValue) {
-      const num = parseFloat(cleanValue)
-      if (!isNaN(num)) {
-        const formatado = num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-        if (field === 'valor_cobrado') setValorCobradoFormatado(formatado)
-        else if (field === 'valor_pago') setValorPagoFormatado(formatado)
-        else if (field === 'valor_glosa') setValorGlosaFormatado(formatado)
-        else if (field === 'valor_recurso') setValorRecursoFormatado(formatado)
-      }
+      const num = parseValorMonetario(cleanValue)
+      const formatado = formatarMoeda(num)
+      if (field === 'valor_cobrado') setValorCobradoFormatado(formatado)
+      else if (field === 'valor_pago') setValorPagoFormatado(formatado)
+      else if (field === 'valor_glosa') setValorGlosaFormatado(formatado)
+      else if (field === 'valor_recurso') setValorRecursoFormatado(formatado)
+      else if (field === 'valor_tributos') setValorTributosFormatado(formatado)
+    } else {
+      if (field === 'valor_cobrado') setValorCobradoFormatado('')
+      else if (field === 'valor_pago') setValorPagoFormatado('')
+      else if (field === 'valor_glosa') setValorGlosaFormatado('')
+      else if (field === 'valor_recurso') setValorRecursoFormatado('')
+      else if (field === 'valor_tributos') setValorTributosFormatado('')
     }
   }
 
@@ -462,10 +491,11 @@ export default function EditarConciliacao() {
         data_competencia: formData.data_competencia,
         data_processamento: formData.data_processamento,
         data_pagamento: formData.data_pagamento || formData.data_previsao_pagamento || null,
-        valor_cobrado: parseFloat(formData.valor_cobrado) || 0,
-        valor_pago: parseFloat(formData.valor_pago) || 0,
-        valor_glosa: parseFloat(formData.valor_glosa) || 0,
-        valor_recurso: parseFloat(formData.valor_recurso) || 0,
+        valor_cobrado: parseValorMonetario(formData.valor_cobrado),
+        valor_pago: parseValorMonetario(formData.valor_pago),
+        valor_glosa: parseValorMonetario(formData.valor_glosa),
+        valor_recurso: parseValorMonetario(formData.valor_recurso),
+        valor_tributos: parseValorMonetario(formData.valor_tributos),
         status: formData.status,
         observacoes: formData.observacoes,
         protocolo: formData.protocolo,
@@ -580,6 +610,7 @@ export default function EditarConciliacao() {
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
             <InfoCard title="Valor Cobrado" value={valorCobradoFormatado || 'R$ 0,00'} icon={DollarSign} color="blue" />
             <InfoCard title="Valor Pago" value={valorPagoFormatado || 'R$ 0,00'} icon={CheckCircle} color="green" />
+            <InfoCard title="Tributos" value={valorTributosFormatado || 'R$ 0,00'} icon={Receipt} color="yellow" />
             <InfoCard title="Valor Glosa" value={valorGlosaFormatado || 'R$ 0,00'} icon={AlertCircle} color="red" subtitle={`${taxaGlosa.toFixed(1)}%`} />
             <InfoCard title="Saldo Pendente" value={saldoPendente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} icon={Wallet} color="yellow" />
             <InfoCard title="Valor Líquido" value={totalLiquido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} icon={TrendingUp} color="purple" />
@@ -823,7 +854,7 @@ export default function EditarConciliacao() {
                 </h2>
               </div>
               <div className="p-6 space-y-5">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">Valor Cobrado *</label>
                     <div className="relative">
@@ -867,6 +898,21 @@ export default function EditarConciliacao() {
                       />
                     </div>
                     {valorGlosaFormatado && <p className="text-xs text-rose-600 mt-1">{valorGlosaFormatado}</p>}
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Tributos/Retenções</label>
+                    <div className="relative">
+                      <Receipt className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                      <input
+                        type="text"
+                        value={formData.valor_tributos}
+                        onChange={(e) => handleValorChange('valor_tributos', e.target.value)}
+                        className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
+                        placeholder="0,00"
+                      />
+                    </div>
+                    {valorTributosFormatado && <p className="text-xs text-amber-600 mt-1">{valorTributosFormatado}</p>}
                   </div>
 
                   <div>

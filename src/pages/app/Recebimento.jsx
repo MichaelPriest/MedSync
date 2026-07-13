@@ -7,6 +7,20 @@ import {
   Building2, CreditCard, Upload, X, Hash
 } from 'lucide-react'
 
+const parseValorMonetario = (valor) => {
+  if (valor === null || valor === undefined || valor === '') return 0
+  if (typeof valor === 'number') return Number.isFinite(valor) ? valor : 0
+  let texto = String(valor).trim().replace(/R\$\s?/g, '').replace(/\s/g, '')
+  if (texto.includes(',')) {
+    texto = texto.replace(/\./g, '').replace(',', '.')
+  } else {
+    const partes = texto.split('.')
+    if (partes.length > 2 || (partes.length === 2 && partes[1].length === 3)) texto = texto.replace(/\./g, '')
+  }
+  const numero = Number(texto)
+  return Number.isFinite(numero) ? numero : 0
+}
+
 // Componentes de Anexo (mantidos iguais)
 const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId, readOnly = false }) => {
   const [uploading, setUploading] = useState(false)
@@ -121,20 +135,42 @@ export default function Recebimento() {
     } catch (error) { console.error('Erro:', error) } finally { setLoading(false) }
   }
 
+  const registroJaExiste = Number(conciliacao?.valor_pago || 0) > 0 || Number(conciliacao?.valor_tributos || 0) > 0
+  const somenteVisualizacao = registroJaExiste && !editando
+
   const handleSubmit = async (e) => {
-    e.preventDefault(); setSaving(true)
+    e.preventDefault()
+    if (somenteVisualizacao) {
+      setEditando(true)
+      return
+    }
+    setSaving(true)
     try {
-      const valorPago = parseFloat(formData.valor_pago) || 0
-      const valorTributos = parseFloat(formData.valor_tributos) || 0
-      await supabase.from('conciliacoes').update({ valor_pago: valorPago, valor_tributos: valorTributos, data_pagamento: formData.data_pagamento, status: valorPago >= (conciliacao.valor_cobrado || 0) ? 'conciliada' : 'processada', observacoes: formData.observacoes ? `${conciliacao.observacoes || ''}\nRecebimento: ${formData.observacoes}` : conciliacao.observacoes }).eq('id', id)
-      alert('Recebimento registrado!'); navigate('/conciliacao')
-    } catch (error) { alert('Erro ao registrar') } finally { setSaving(false) }
+      const valorPago = parseValorMonetario(formData.valor_pago)
+      const valorTributos = parseValorMonetario(formData.valor_tributos)
+      const observacaoAlterada = (formData.observacoes || '') !== (conciliacao.observacoes || '')
+      const observacoes = editando
+        ? formData.observacoes
+        : (observacaoAlterada && formData.observacoes ? `${conciliacao.observacoes || ''}\nRecebimento: ${formData.observacoes}` : conciliacao.observacoes)
+      const { error } = await supabase.from('conciliacoes').update({
+        valor_pago: valorPago,
+        valor_tributos: valorTributos,
+        data_pagamento: formData.data_pagamento,
+        status: valorPago >= (conciliacao.valor_cobrado || 0) ? 'conciliada' : 'processada',
+        observacoes
+      }).eq('id', id)
+      if (error) throw error
+      alert(editando ? 'Recebimento atualizado!' : 'Recebimento registrado!')
+      navigate('/conciliacao')
+    } catch (error) {
+      console.error('Erro ao salvar recebimento:', error)
+      alert('Erro ao registrar')
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (loading) return <div className="flex items-center justify-center h-screen bg-gray-50"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div></div>
-  const registroJaExiste = Number(conciliacao?.valor_pago || 0) > 0
-  const somenteVisualizacao = registroJaExiste && !editando
-
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header - SEM PADDING LATERAL */}
@@ -183,7 +219,7 @@ export default function Recebimento() {
                 {registroJaExiste && !editando ? (
                   <button type="button" onClick={() => setEditando(true)} className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1.5">Editar</button>
                 ) : (
-                  <button type="submit" disabled={saving} className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-1.5"><CheckCircle className="w-4 h-4" /> {saving ? 'Salvando...' : 'Registrar'}</button>
+                  <button type="submit" disabled={saving} className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-1.5"><CheckCircle className="w-4 h-4" /> {saving ? 'Salvando...' : (editando ? 'Atualizar' : 'Registrar')}</button>
                 )}
               </div>
             </form>
