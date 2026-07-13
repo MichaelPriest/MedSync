@@ -835,7 +835,7 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
               <span className="text-xs text-gray-400">•</span>
               <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
             </div>
-            <p className="text-xs text-gray-600 mt-1 line-clamp-1">{glosa.descricao || glosa.motivo || 'Sem descrição'}</p>
+            <p className="text-xs text-gray-600 mt-1 line-clamp-1">Lote: {glosa.numero_lote || glosa.conciliacoes?.numero_lote || 'N/A'} • {glosa.descricao || glosa.motivo || 'Sem descrição'}</p>
             {glosa.codigo_glosa && (
               <span className="inline-block mt-1 text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full">
                 Cód: {glosa.codigo_glosa}
@@ -914,6 +914,16 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
         .from('glosas')
         .select('*')
         .eq('conciliacao_id', conciliacao.id)
+      const glosasComLotes = (glosas || []).map(glosa => ({
+        ...glosa,
+        numero_lote: glosa.numero_lote || conciliacao.numero_lote,
+        protocolo: glosa.protocolo || conciliacao.protocolo,
+        metadata: glosa.metadata || conciliacao.metadata,
+        valor_cobrado: glosa.valor_cobrado || conciliacao.valor_cobrado,
+        data_competencia: glosa.data_competencia || conciliacao.data_competencia,
+        data_pagamento: glosa.data_pagamento || conciliacao.data_pagamento,
+        conciliacoes: conciliacao
+      }))
       
       const { data: recursos } = await supabase
         .from('recursos')
@@ -926,7 +936,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
         .eq('conciliacao_id', conciliacao.id)
       
       setDetalhesCompletos({
-        glosas: glosas || [],
+        glosas: glosasComLotes || [],
         recursos: recursos || [],
         guias: guias || [],
         total_glosas: (glosas || []).reduce((sum, g) => sum + (g.valor || 0), 0),
@@ -1414,6 +1424,39 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
   )
 }
 
+
+const enriquecerGlosasComConciliacoes = async (glosas = []) => {
+  const conciliacaoIds = [...new Set((glosas || []).map(g => g.conciliacao_id).filter(Boolean))]
+  if (conciliacaoIds.length === 0) return glosas || []
+
+  const { data: conciliacoes, error } = await supabase
+    .from('conciliacoes')
+    .select('id, numero_lote, protocolo, metadata, valor_cobrado, data_competencia, data_pagamento')
+    .in('id', conciliacaoIds)
+
+  if (error) {
+    console.error('Erro ao buscar lotes das glosas:', error)
+    return glosas || []
+  }
+
+  const conciliacoesPorId = new Map((conciliacoes || []).map(conciliacao => [conciliacao.id, conciliacao]))
+  return (glosas || []).map(glosa => {
+    const conciliacao = conciliacoesPorId.get(glosa.conciliacao_id)
+    if (!conciliacao) return glosa
+
+    return {
+      ...glosa,
+      numero_lote: glosa.numero_lote || conciliacao.numero_lote,
+      protocolo: glosa.protocolo || conciliacao.protocolo,
+      metadata: glosa.metadata || conciliacao.metadata,
+      valor_cobrado: glosa.valor_cobrado || conciliacao.valor_cobrado,
+      data_competencia: glosa.data_competencia || conciliacao.data_competencia,
+      data_pagamento: glosa.data_pagamento || conciliacao.data_pagamento,
+      conciliacoes: conciliacao
+    }
+  })
+}
+
 // =============================================
 // FUNÇÃO: buscar dados SEM filtro de período para os modais
 // =============================================
@@ -1444,6 +1487,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
     
     const { data: glosas, error: glosasError } = await queryGlosas
     if (glosasError) throw glosasError
+    const glosasComLotes = await enriquecerGlosasComConciliacoes(glosas || [])
     
     // Buscar TODAS as conciliações pendentes (sem filtro de data)
     let queryConciliacoes = supabase
@@ -1535,7 +1579,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
     const semProtocolo = (conciliacoes || []).filter(conc => !conc.protocolo || conc.protocolo.trim() === '')
     
     return {
-      glosas: glosas || [],
+      glosas: glosasComLotes || [],
       conciliacoesPendentes: conciliacoes || [],
       recursos: recursos || [],
       semNota: semNota || [],
@@ -1838,7 +1882,7 @@ export default function Dashboard() {
     
     const { data, error } = await query
     if (error) throw error
-    return data || []
+    return await enriquecerGlosasComConciliacoes(data || [])
   }
 
   const buscarRecursos = async (tenantId, unidadeId, statusList) => {
@@ -1903,7 +1947,7 @@ export default function Dashboard() {
     
     const { data, error } = await query
     if (error) throw error
-    return data || []
+    return await enriquecerGlosasComConciliacoes(data || [])
   }
 
   const buscarFaturamentoPorConvenio = async (tenantId, unidadeId) => {
