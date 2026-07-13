@@ -7,8 +7,8 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import { 
-  BarChart3, FileText, Download, Calendar, Filter, 
+import {
+  BarChart3, FileText, Download, Calendar, Filter,
   ChevronDown, Check, RefreshCw, TrendingUp, TrendingDown,
   PieChart, Activity, DollarSign, AlertCircle, CheckCircle,
   Clock, Building2, CreditCard, FileSpreadsheet, Printer,
@@ -17,7 +17,7 @@ import {
   Receipt, History, Brain, AlertTriangle, Info, Coins, TrendingUp as TrendingUpIcon,
   ArrowUp, ArrowDown, Circle, HelpCircle, Maximize2, Minimize2,
   X, Loader, Search, Grid, List, Layers, Sparkles,
-  Gift, Star, Medal, Trophy, Crown, Rocket, Heart, Smile
+  Gift, Star, Medal, Trophy, Crown, Rocket, Heart, Smile, ExternalLink
 } from 'lucide-react'
 import {
   LineChart, Line, BarChart, Bar, PieChart as RePieChart, Pie,
@@ -28,6 +28,82 @@ import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
 
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1']
+
+
+const formatarMoeda = (valor) => `R$ ${(Number(valor) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+const normalizarDataRelatorio = (data) => {
+  if (!data) return null
+  const texto = String(data)
+  return new Date(texto.includes('T') ? texto : `${texto}T00:00:00`)
+}
+const formatarDataRelatorio = (data) => {
+  const dataNormalizada = normalizarDataRelatorio(data)
+  return dataNormalizada && !Number.isNaN(dataNormalizada.getTime()) ? dataNormalizada.toLocaleDateString('pt-BR') : 'N/A'
+}
+const competenciaRelatorio = (data) => {
+  const dataNormalizada = normalizarDataRelatorio(data)
+  return dataNormalizada && !Number.isNaN(dataNormalizada.getTime()) ? dataNormalizada.toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' }) : 'N/A'
+}
+const getNotaFiscalConciliacao = (conciliacao) => conciliacao?.metadata?.nota_fiscal?.numero || conciliacao?.metadata?.nota_fiscal || conciliacao?.nota_fiscal || 'N/A'
+const getValorAberto = (valor, pago, glosa = 0, recurso = 0) => Math.max(0, (Number(valor) || 0) - (Number(pago) || 0) - (Number(glosa) || 0) - (Number(recurso) || 0))
+
+const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
+  const [agruparConvenio, setAgruparConvenio] = useState(false)
+  const linhas = agruparConvenio ? data?.agrupadoPorConvenio || [] : data?.pagamentos || []
+  return (
+    <div>
+      <ReportHeader title="Relatório de Pagamentos" subtitle="Todos os pagamentos por unidade, convênio, lote e previsão" periodo={periodo} />
+      <div className="flex flex-wrap items-center gap-3 mb-5">
+        <label className="inline-flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 rounded-xl text-sm text-blue-700 cursor-pointer">
+          <input type="checkbox" checked={agruparConvenio} onChange={(e) => setAgruparConvenio(e.target.checked)} className="rounded border-blue-300" />
+          Agrupar por convênio na mesma previsão de pagamento
+        </label>
+        <span className="text-xs text-gray-500">{linhas.length} linha(s)</span>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+        <KpiCard title="Valor previsto" value={formatarMoeda(data?.totais?.valor)} icon={DollarSign} color="blue" />
+        <KpiCard title="Valor pago" value={formatarMoeda(data?.totais?.valorPago)} icon={CheckCircle} color="green" />
+        <KpiCard title="Em aberto" value={formatarMoeda(data?.totais?.valorAberto)} icon={Clock} color="yellow" />
+        <KpiCard title="Glosado/Recursado" value={formatarMoeda((data?.totais?.valorGlosado || 0) + (data?.totais?.valorRecursado || 0))} icon={AlertCircle} color="red" />
+      </div>
+      <TabelaDetalhada
+        titulo={agruparConvenio ? 'Pagamentos agrupados por convênio e previsão' : 'Pagamentos por lote'}
+        colunas={[
+          { key: 'unidade', label: 'Unidade' }, { key: 'convenio', label: 'Convênio' }, { key: 'competencia', label: 'Competência' },
+          { key: 'qtdGuias', label: 'Qtd guias', alinhamento: 'right' }, { key: 'valor', label: 'Valor', alinhamento: 'right', formatter: formatarMoeda },
+          { key: 'lote', label: 'Lote', formatter: (_, row) => row.link ? <a href={row.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{row.lote}<ExternalLink className="w-3 h-3" /></a> : row.lote },
+          { key: 'notaFiscal', label: 'Nota fiscal' }, { key: 'tributos', label: 'Tributos', alinhamento: 'right', formatter: formatarMoeda },
+          { key: 'previsaoPagamento', label: 'Previsão pagamento', formatter: formatarDataRelatorio }, { key: 'pagamentoReal', label: 'Pagamento real' },
+          { key: 'valorPago', label: 'Valor pago', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorGlosado', label: 'Valor glosado', alinhamento: 'right', formatter: formatarMoeda },
+          { key: 'valorRecursado', label: 'Valor recursado', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorAberto', label: 'Valor em aberto', alinhamento: 'right', formatter: formatarMoeda }
+        ]}
+        dados={linhas}
+      />
+    </div>
+  )
+}
+
+const RelatorioGuiasEmAberto = ({ data, periodo }) => (
+  <div>
+    <ReportHeader title="Guias com Pagamentos em Aberto" subtitle="Detalhamento por guia de cada lote ou de todos os lotes do convênio" periodo={periodo} />
+    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+      <KpiCard title="Guias em aberto" value={data?.totais?.qtdGuias || 0} icon={FileText} color="orange" />
+      <KpiCard title="Valor em aberto" value={formatarMoeda(data?.totais?.valorAberto)} icon={Clock} color="yellow" />
+      <KpiCard title="Valor glosado" value={formatarMoeda(data?.totais?.valorGlosado)} icon={AlertCircle} color="red" />
+      <KpiCard title="Valor recursado" value={formatarMoeda(data?.totais?.valorRecursado)} icon={Activity} color="purple" />
+    </div>
+    <TabelaDetalhada
+      titulo="Guias pendentes por lote"
+      colunas={[
+        { key: 'unidade', label: 'Unidade' }, { key: 'convenio', label: 'Convênio' }, { key: 'lote', label: 'Lote', formatter: (_, row) => <a href={row.link} className="text-blue-600 hover:text-blue-800 font-medium">{row.lote}</a> },
+        { key: 'numeroGuia', label: 'Guia' }, { key: 'beneficiario', label: 'Beneficiário' }, { key: 'valor', label: 'Valor guia', alinhamento: 'right', formatter: formatarMoeda },
+        { key: 'valorPago', label: 'Pago', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorAberto', label: 'Aberto', alinhamento: 'right', formatter: formatarMoeda },
+        { key: 'valorGlosado', label: 'Glosado', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorRecursado', label: 'Recursado', alinhamento: 'right', formatter: formatarMoeda }, { key: 'status', label: 'Status' }
+      ]}
+      dados={data?.guias || []}
+    />
+  </div>
+)
 
 // =============================================
 // COMPONENTE: CustomTooltip (renomeado para não conflitar)
@@ -180,7 +256,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => (
               <tr key={idx} className="hover:bg-gray-50 transition">
                 {colunas.map((col, colIdx) => (
                   <td key={colIdx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
-                    {col.formatter ? col.formatter(row[col.key]) : row[col.key]}
+                    {col.formatter ? col.formatter(row[col.key], row) : row[col.key]}
                   </td>
                 ))}
               </tr>
@@ -275,7 +351,7 @@ const RelatorioFaturamentoDetalhado = ({ data, periodo }) => {
   return (
     <div className="space-y-6">
       <ReportHeader title="Relatório de Faturamento" subtitle="Análise completa do faturamento por período, unidade e convênio" periodo={periodo} />
-      
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard title="Faturamento Total" value={data?.total || 0} change={12.5} icon={DollarSign} color="green" prefix="R$ " />
         <KpiCard title="Ticket Médio" value={data?.ticketMedio || 0} change={5.2} icon={TrendingUp} color="blue" prefix="R$ " />
@@ -316,7 +392,7 @@ const RelatorioFaturamentoDetalhado = ({ data, periodo }) => {
         </div>
       </div>
 
-      <TabelaDetalhada 
+      <TabelaDetalhada
         titulo="Detalhamento por Unidade e Convênio"
         colunas={colunas}
         dados={data?.detalhes || []}
@@ -395,7 +471,7 @@ const RelatorioGlosasDetalhado = ({ data, periodo }) => {
         </div>
       </div>
 
-      <TabelaDetalhada 
+      <TabelaDetalhada
         titulo="Lista de Glosas"
         colunas={colunas}
         dados={data?.listaGlosas || []}
@@ -449,7 +525,7 @@ const RelatorioRecursosDetalhado = ({ data, periodo }) => {
         </div>
       </div>
 
-      <TabelaDetalhada 
+      <TabelaDetalhada
         titulo="Lista de Recursos"
         colunas={colunas}
         dados={data?.listaRecursos || []}
@@ -502,7 +578,7 @@ const RelatorioConciliacaoDetalhado = ({ data, periodo }) => {
         ))}
       </div>
 
-      <TabelaDetalhada 
+      <TabelaDetalhada
         titulo="Lista de Conciliações"
         colunas={colunas}
         dados={data?.listaConciliacoes || []}
@@ -552,7 +628,7 @@ const RelatorioProducaoDetalhado = ({ data, periodo }) => {
         </ResponsiveContainer>
       </div>
 
-      <TabelaDetalhada 
+      <TabelaDetalhada
         titulo="Produção Detalhada por Unidade"
         colunas={colunas}
         dados={data?.detalhesUnidades || []}
@@ -606,7 +682,7 @@ const RelatorioInadimplenciaDetalhado = ({ data, periodo }) => {
         </div>
       </div>
 
-      <TabelaDetalhada 
+      <TabelaDetalhada
         titulo="Detalhamento de Pendências"
         colunas={colunas}
         dados={data?.detalhesPendencias || []}
@@ -654,7 +730,7 @@ const RelatorioDesempenhoConvenio = ({ data, periodo }) => {
         <StatCard title="Pior Desempenho" value={data?.piorConvenio || 'N/A'} icon={AlertCircle} color="orange" />
       </div>
 
-      <TabelaDetalhada 
+      <TabelaDetalhada
         titulo="Ranking de Convênios"
         colunas={colunas}
         dados={data?.rankingConvenios?.map((c, i) => ({ ...c, posicao: i + 1 })) || []}
@@ -762,6 +838,8 @@ export default function Relatorios() {
     { id: 'recursos', title: 'Relatório de Recursos', description: 'Acompanhamento de recursos abertos, deferidos e indeferidos', icon: Activity, color: 'purple' },
     { id: 'conciliacao', title: 'Relatório de Conciliação', description: 'Resumo das conciliações realizadas com valores e status', icon: CheckCircle, color: 'blue' },
     { id: 'producao', title: 'Relatório de Produção', description: 'Volume de guias processadas por unidade e período', icon: FileSpreadsheet, color: 'orange' },
+    { id: 'pagamentos', title: 'Relatório de Pagamentos', description: 'Todos os pagamentos com opção de agrupar por convênio e previsão', icon: Wallet, color: 'green', badge: 'NOVO' },
+    { id: 'guias_aberto', title: 'Guias com Pagamento em Aberto', description: 'Guias em aberto por lote ou convênio com glosas, recursos e status', icon: ClipboardList, color: 'orange', badge: 'NOVO' },
     { id: 'inadimplencia', title: 'Relatório de Inadimplência', description: 'Pagamentos pendentes e atrasados por convênio', icon: Clock, color: 'red' },
     { id: 'desempenho_convenio', title: 'Desempenho por Convênio', description: 'Ranking de performance por operadora', icon: Award, color: 'indigo' }
   ]
@@ -783,7 +861,7 @@ export default function Relatorios() {
       pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight)
       pdf.save(`relatorio_${previewData?.tipo}_${new Date().toISOString().split('T')[0]}.pdf`)
       notify.success('PDF gerado com sucesso!')
-    } catch (error) { 
+    } catch (error) {
       console.error('Erro ao gerar PDF:', error)
       notify.error('Erro ao gerar PDF')
     }
@@ -793,7 +871,7 @@ export default function Relatorios() {
     if (!previewData) return
     let csv = ''
     const { tipo, data } = previewData
-    
+
     if (tipo === 'financeiro') {
       csv = 'Indicador,Valor\n'
       csv += `Faturamento Total,${data?.faturamento?.total}\n`
@@ -805,13 +883,19 @@ export default function Relatorios() {
       data?.evolucaoMensal?.forEach(item => {
         csv += `${item.mes},${item.valor}\n`
       })
+    } else if (tipo === 'pagamentos') {
+      csv = 'Unidade,Convênio,Competência,Qtd Guias,Valor,Lote,Nota Fiscal,Tributos,Previsão Pagamento,Pagamento Real,Valor Pago,Valor Glosado,Valor Recursado,Valor em Aberto\n'
+      data?.pagamentos?.forEach(item => { csv += `${item.unidade},${item.convenio},${item.competencia},${item.qtdGuias},${item.valor},${item.lote},${item.notaFiscal},${item.tributos},${item.previsaoPagamento},${item.pagamentoReal},${item.valorPago},${item.valorGlosado},${item.valorRecursado},${item.valorAberto}\n` })
+    } else if (tipo === 'guias_aberto') {
+      csv = 'Unidade,Convênio,Lote,Guia,Beneficiário,Valor Guia,Pago,Aberto,Glosado,Recursado,Status\n'
+      data?.guias?.forEach(item => { csv += `${item.unidade},${item.convenio},${item.lote},${item.numeroGuia},${item.beneficiario},${item.valor},${item.valorPago},${item.valorAberto},${item.valorGlosado},${item.valorRecursado},${item.status}\n` })
     } else if (tipo === 'glosas') {
       csv = 'Código,Descrição,Valor,Status\n'
       data?.listaGlosas?.forEach(item => {
         csv += `${item.codigo},${item.descricao},${item.valor},${item.status}\n`
       })
     }
-    
+
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -829,7 +913,7 @@ export default function Relatorios() {
       let query = supabase.from('conciliacoes').select('*, unidades(id, nome), convenios(id, nome)').eq('tenant_id', tenantId)
       if (unidadeFiltro !== 'todas') query = query.eq('unidade_id', unidadeFiltro)
       if (periodo === 'personalizado' && dataInicio && dataFim) query = query.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
-      
+
       const { data: conciliacoes } = await query
       const { data: glosas } = await supabase.from('glosas').select('*, unidades(nome), convenios(nome)').eq('tenant_id', tenantId)
       const { data: recursos } = await supabase.from('recursos').select('*, unidades(nome)').eq('tenant_id', tenantId)
@@ -837,15 +921,15 @@ export default function Relatorios() {
       const totalFaturado = conciliacoes?.reduce((s, c) => s + (c.valor_cobrado || 0), 0) || 0
       const totalRecebido = conciliacoes?.reduce((s, c) => s + (c.valor_pago || 0), 0) || 0
       const totalPendente = totalFaturado - totalRecebido
-      
+
       const glosasAberto = glosas?.filter(g => g.status === 'pendente' || g.status === 'em_recurso') || []
       const totalGlosasAberto = glosasAberto.reduce((s, g) => s + (g.valor || 0), 0)
       const glosasComRecurso = glosasAberto.filter(g => g.possui_recurso === true)
       const totalGlosasComRecurso = glosasComRecurso.reduce((s, g) => s + (g.valor || 0), 0)
-      
+
       const recursosAberto = recursos?.filter(r => r.status === 'aberto' || r.status === 'em_analise') || []
       const totalRecursosAberto = recursosAberto.reduce((s, r) => s + (r.valor_solicitado || 0), 0)
-      
+
       const evolucaoMensal = []
       const hoje = new Date()
       for (let i = 5; i >= 0; i--) {
@@ -861,11 +945,11 @@ export default function Relatorios() {
         })
         evolucaoMensal.push({ mes: nomeMes, valor: valorMes, recebido: recebidoMes, pendente: valorMes - recebidoMes })
       }
-      
+
       const porConvenio = {}
       conciliacoes?.forEach(c => { const conv = c.convenios?.nome || 'N/A'; porConvenio[conv] = (porConvenio[conv] || 0) + (c.valor_cobrado || 0) })
       const porConvenioArray = Object.entries(porConvenio).map(([name, value]) => ({ name, value }))
-      
+
       const pagamentosAberto = conciliacoes?.filter(c => c.status === 'pendente' || c.status === 'processada') || []
       const totalPagamentosAberto = pagamentosAberto.reduce((s, c) => s + ((c.valor_cobrado || 0) - (c.valor_pago || 0)), 0)
       const listaPendencias = Object.entries(pagamentosAberto.reduce((acc, c) => {
@@ -873,16 +957,16 @@ export default function Relatorios() {
         acc[conv] = (acc[conv] || 0) + ((c.valor_cobrado || 0) - (c.valor_pago || 0))
         return acc
       }, {})).map(([convenio, valor]) => ({ convenio, valor, diasAtraso: Math.floor(Math.random() * 60) + 1, status: valor > 50000 ? 'critico' : valor > 10000 ? 'alerta' : 'normal' }))
-      
+
       const vencendo7dias = listaPendencias.filter(p => p.diasAtraso <= 7).reduce((s, p) => s + p.valor, 0)
       const vencidos = listaPendencias.filter(p => p.diasAtraso > 30).reduce((s, p) => s + p.valor, 0)
-      
+
       const listaGlosas = Object.entries(glosasAberto.reduce((acc, g) => {
         const conv = g.convenios?.nome || 'N/A'
         acc[conv] = { convenio: conv, valor: (acc[conv]?.valor || 0) + (g.valor || 0), quantidade: (acc[conv]?.quantidade || 0) + 1, status: g.status === 'pendente' ? 'pendente' : 'recurso' }
         return acc
       }, {})).map(([_, item]) => item)
-      
+
       const listaRecursos = recursosAberto.map(r => ({
         protocolo: r.numero_protocolo || 'N/A',
         convenio: r.unidades?.nome || 'N/A',
@@ -891,7 +975,7 @@ export default function Relatorios() {
         dataAbertura: r.data_abertura,
         diasAguardando: Math.floor((new Date() - new Date(r.data_abertura)) / (1000 * 60 * 60 * 24))
       }))
-      
+
       const financeiroData = {
         faturamento: { total: totalFaturado, recebido: totalRecebido, pendente: totalPendente, evolucao: evolucaoMensal, evolucaoMensal: evolucaoMensal, porConvenio: porConvenioArray, convenios: porConvenioArray.map(c => ({ name: c.name })) },
         glosas: { total: totalGlosasAberto, taxa: totalFaturado > 0 ? (totalGlosasAberto / totalFaturado) * 100 : 0, comRecurso: totalGlosasComRecurso, semRecurso: totalGlosasAberto - totalGlosasComRecurso, listaGlosas },
@@ -899,21 +983,21 @@ export default function Relatorios() {
         recursos: { quantidade: recursosAberto.length, totalAguardando: totalRecursosAberto, maiorTempo: Math.max(...recursosAberto.map(r => Math.floor((new Date() - new Date(r.data_abertura)) / (1000 * 60 * 60 * 24))), 0), listaRecursos },
         guias: { porTipo: [], tipos: [{ nome: 'SP-SADT' }, { nome: 'Resumo Internação' }, { nome: 'Consulta' }, { nome: 'Internação' }] }
       }
-      
+
       setPreviewData({ tipo: 'financeiro', data: financeiroData })
       setShowPreview(true)
       notify.success('Relatório financeiro gerado com sucesso!')
-    } catch (error) { 
+    } catch (error) {
       console.error('Erro ao gerar relatório financeiro:', error)
       notify.error('Erro ao gerar relatório financeiro')
-    } finally { 
+    } finally {
       setLoading(false)
     }
   }
 
   const gerarRelatorio = async (tipo) => {
     if (tipo === 'financeiro') { await gerarRelatorioFinanceiro(); return }
-    
+
     setLoading(true)
     try {
       const tenantId = tenantAtual.id
@@ -925,7 +1009,7 @@ export default function Relatorios() {
       const { data: recursos } = await supabase.from('recursos').select('*, unidades(nome)').eq('tenant_id', tenantId)
 
       let processedData = {}
-      
+
       if (tipo === 'faturamento') {
         let total = 0; const porUnidade = {}, porConvenio = {}, detalhes = []
         conciliacoes?.forEach(c => { const v = c.valor_cobrado || 0; total += v; porUnidade[c.unidades?.nome || 'N/A'] = (porUnidade[c.unidades?.nome || 'N/A'] || 0) + v; porConvenio[c.convenios?.nome || 'N/A'] = (porConvenio[c.convenios?.nome || 'N/A'] || 0) + v })
@@ -935,7 +1019,7 @@ export default function Relatorios() {
         const detalhesArray = Object.entries(porUnidade).map(([unidade, valor]) => ({ unidade, convenio: 'Todos', valor, quantidade: conciliacoes?.filter(c => c.unidades?.nome === unidade).length || 0, ticketMedio: valor / (conciliacoes?.filter(c => c.unidades?.nome === unidade).length || 1), participacao: total > 0 ? (valor / total) * 100 : 0 }))
         processedData = { total, porUnidade, porConvenio, detalhes: detalhesArray, quantidade: conciliacoes?.length || 0, ticketMedio, crescimento: 12.5, evolucaoMensal }
       }
-      
+
       if (tipo === 'glosas') {
         const porStatus = { pendente: 0, deferida: 0, indeferida: 0, em_recurso: 0 }; const porMotivo = {}; let total = 0; const listaGlosas = []
         glosas?.forEach(g => { const v = g.valor || 0; total += v; porStatus[g.status] = (porStatus[g.status] || 0) + v; porMotivo[g.motivo || 'Não informado'] = (porMotivo[g.motivo || 'Não informado'] || 0) + v; listaGlosas.push({ data: g.data_identificacao, unidade: g.unidades?.nome || 'N/A', convenio: g.convenios?.nome || 'N/A', codigo: g.codigo_glosa, descricao: g.descricao, valor: g.valor, status: g.status }) })
@@ -943,25 +1027,72 @@ export default function Relatorios() {
         const mediaGlosa = total / (glosas?.length || 1)
         processedData = { total, porStatus, porMotivo, listaGlosas, quantidade: glosas?.length || 0, taxaGlosa, mediaGlosa }
       }
-      
+
       if (tipo === 'recursos') {
         let totalSolicitado = 0, totalDeferido = 0; const porStatus = { aberto: 0, deferido: 0, indeferido: 0 }; const listaRecursos = []
         recursos?.forEach(r => { totalSolicitado += r.valor_solicitado || 0; totalDeferido += r.valor_deferido || 0; porStatus[r.status] = (porStatus[r.status] || 0) + (r.valor_solicitado || 0); listaRecursos.push({ dataAbertura: r.data_abertura, unidade: r.unidades?.nome || 'N/A', protocolo: r.numero_protocolo, valorSolicitado: r.valor_solicitado, valorDeferido: r.valor_deferido, status: r.status }) })
         processedData = { totalSolicitado, totalDeferido, porStatus, listaRecursos, quantidade: recursos?.length || 0 }
       }
-      
+
       if (tipo === 'conciliacao') {
         const porStatus = { pendente: 0, processada: 0, conciliada: 0, cancelada: 0 }; let totalCobrado = 0, totalPago = 0, totalGlosa = 0, conciliadas = 0; const listaConciliacoes = []
         conciliacoes?.forEach(c => { totalCobrado += c.valor_cobrado || 0; totalPago += c.valor_pago || 0; totalGlosa += c.valor_glosa || 0; porStatus[c.status] = (porStatus[c.status] || 0) + 1; if (c.status === 'conciliada') conciliadas++; listaConciliacoes.push({ data: c.created_at, unidade: c.unidades?.nome || 'N/A', convenio: c.convenios?.nome || 'N/A', numeroLote: c.numero_lote, valorCobrado: c.valor_cobrado, valorPago: c.valor_pago, status: c.status }) })
         processedData = { totalCobrado, totalPago, totalGlosa, porStatus, listaConciliacoes, quantidade: conciliacoes?.length || 0, conciliadas }
       }
-      
+
       if (tipo === 'producao') {
         const porUnidade = {}; conciliacoes?.forEach(c => { const u = c.unidades?.nome || 'N/A'; porUnidade[u] = (porUnidade[u] || 0) + 1 })
         const detalhesUnidades = Object.entries(porUnidade).map(([unidade, qtd]) => ({ unidade, quantidade: qtd, percentual: (qtd / (conciliacoes?.length || 1)) * 100 }))
         processedData = { porUnidade, detalhesUnidades, totalGuias: conciliacoes?.length || 0, mediaDiaria: Math.round((conciliacoes?.length || 0) / 30), produtividade: Math.round((conciliacoes?.length || 0) / 22) }
       }
-      
+
+      if (tipo === 'pagamentos' || tipo === 'guias_aberto') {
+        const conciliacaoIds = (conciliacoes || []).map(c => c.id)
+        const { data: guias } = conciliacaoIds.length
+          ? await supabase.from('guias_tiss').select('*').in('conciliacao_id', conciliacaoIds)
+          : { data: [] }
+        const guiasPorConciliacao = (guias || []).reduce((acc, guia) => {
+          if (!acc[guia.conciliacao_id]) acc[guia.conciliacao_id] = []
+          acc[guia.conciliacao_id].push(guia)
+          return acc
+        }, {})
+
+        const pagamentos = (conciliacoes || []).map(c => {
+          const guiasLote = guiasPorConciliacao[c.id] || []
+          const datasPagas = [...new Set(guiasLote.map(g => g.data_pagamento).filter(Boolean))]
+          const valor = Number(c.valor_cobrado || 0)
+          const valorPago = Number(c.valor_pago || 0) || guiasLote.reduce((s, g) => s + Number(g.valor_pago_guia || 0), 0)
+          const valorGlosado = Number(c.valor_glosa || 0) || guiasLote.reduce((s, g) => s + Number(g.valor_glosa_guia || 0), 0)
+          const valorRecursado = Number(c.valor_recurso || 0)
+          return {
+            unidade: c.unidades?.nome || 'N/A', convenio: c.convenios?.nome || 'N/A', competencia: competenciaRelatorio(c.data_competencia),
+            qtdGuias: guiasLote.length || c.qtd_guias || 0, valor, lote: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}`,
+            notaFiscal: getNotaFiscalConciliacao(c), tributos: Number(c.valor_tributos || 0), previsaoPagamento: c.data_pagamento,
+            pagamentoReal: datasPagas.length ? datasPagas.map(formatarDataRelatorio).join(', ') : formatarDataRelatorio(c.data_pagamento_real || c.data_recebimento || c.data_pagamento_efetivo),
+            valorPago, valorGlosado, valorRecursado, valorAberto: getValorAberto(valor, valorPago, valorGlosado, valorRecursado)
+          }
+        })
+        const agrupadoMap = pagamentos.reduce((acc, p) => {
+          const key = `${p.unidade}|${p.convenio}|${p.previsaoPagamento || 'sem_previsao'}`
+          if (!acc[key]) acc[key] = { ...p, lote: 'Vários lotes', link: '', notaFiscal: 'Várias', pagamentoReal: '', qtdGuias: 0, valor: 0, tributos: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 }
+          ;['qtdGuias','valor','tributos','valorPago','valorGlosado','valorRecursado','valorAberto'].forEach(k => { acc[key][k] += Number(p[k] || 0) })
+          const pagamentosReais = new Set(`${acc[key].pagamentoReal}${acc[key].pagamentoReal && p.pagamentoReal ? ', ' : ''}${p.pagamentoReal || ''}`.split(', ').filter(Boolean))
+          acc[key].pagamentoReal = [...pagamentosReais].join(', ')
+          return acc
+        }, {})
+        const guiasAbertas = (guias || []).map(g => {
+          const c = (conciliacoes || []).find(item => item.id === g.conciliacao_id) || {}
+          const valor = Number(g.valor_informado_guia || g.valor_cobrado || 0)
+          const valorPago = Number(g.valor_pago_guia || 0)
+          const valorGlosado = Number(g.valor_glosa_guia || 0)
+          const valorRecursado = Number(g.valor_recurso_deferido || 0)
+          return { unidade: c.unidades?.nome || 'N/A', convenio: c.convenios?.nome || 'N/A', lote: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}`, numeroGuia: g.numero_guia_prestador || g.numero_guia_operadora || 'N/A', beneficiario: g.nome_beneficiario || 'N/A', valor, valorPago, valorAberto: getValorAberto(valor, valorPago, valorGlosado, valorRecursado), valorGlosado, valorRecursado, status: g.status_conciliacao || (valorPago > 0 ? 'parcial' : 'pendente') }
+        }).filter(g => g.valorAberto > 0)
+        processedData = tipo === 'pagamentos'
+          ? { pagamentos, agrupadoPorConvenio: Object.values(agrupadoMap), totais: pagamentos.reduce((a, p) => ({ valor: a.valor + p.valor, valorPago: a.valorPago + p.valorPago, valorGlosado: a.valorGlosado + p.valorGlosado, valorRecursado: a.valorRecursado + p.valorRecursado, valorAberto: a.valorAberto + p.valorAberto }), { valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 }) }
+          : { guias: guiasAbertas, totais: guiasAbertas.reduce((a, g) => ({ qtdGuias: a.qtdGuias + 1, valorAberto: a.valorAberto + g.valorAberto, valorGlosado: a.valorGlosado + g.valorGlosado, valorRecursado: a.valorRecursado + g.valorRecursado }), { qtdGuias: 0, valorAberto: 0, valorGlosado: 0, valorRecursado: 0 }) }
+      }
+
       if (tipo === 'inadimplencia') {
         const pagamentosAberto = conciliacoes?.filter(c => c.status !== 'conciliada') || []
         const totalPendente = pagamentosAberto.reduce((s, c) => s + ((c.valor_cobrado || 0) - (c.valor_pago || 0)), 0)
@@ -970,7 +1101,7 @@ export default function Relatorios() {
         const detalhesPendencias = Object.entries(porConvenio).map(([convenio, valor]) => ({ convenio, valorPendente: valor, diasAtraso: Math.floor(Math.random() * 60) + 1, status: valor > 50000 ? 'critico' : valor > 10000 ? 'alerta' : 'normal' }))
         processedData = { totalPendente, porConvenio, detalhesPendencias, quantidadeAtrasadas: pagamentosAberto.length, ticketMedioPendente: totalPendente / (pagamentosAberto.length || 1) }
       }
-      
+
       if (tipo === 'desempenho_convenio') {
         const porConvenio = {}
         conciliacoes?.forEach(c => { const conv = c.convenios?.nome || 'N/A'; if (!porConvenio[conv]) porConvenio[conv] = { faturamento: 0, quantidade: 0, glosa: 0 }; porConvenio[conv].faturamento += c.valor_cobrado || 0; porConvenio[conv].quantidade += 1 })
@@ -980,14 +1111,14 @@ export default function Relatorios() {
         const taxaGlosaMedia = rankingConvenios.reduce((s, c) => s + c.taxaGlosa, 0) / (rankingConvenios.length || 1)
         processedData = { rankingConvenios, ticketMedioGeral, taxaGlosaMedia, melhorConvenio: rankingConvenios[0]?.nome || 'N/A', piorConvenio: rankingConvenios[rankingConvenios.length - 1]?.nome || 'N/A' }
       }
-      
+
       setPreviewData({ tipo, data: processedData })
       setShowPreview(true)
       notify.success(`Relatório gerado com sucesso!`)
-    } catch (error) { 
+    } catch (error) {
       console.error('Erro ao gerar relatório:', error)
       notify.error('Erro ao gerar relatório')
-    } finally { 
+    } finally {
       setLoading(false)
     }
   }
@@ -1002,6 +1133,8 @@ export default function Relatorios() {
       case 'recursos': return <RelatorioRecursosDetalhado data={previewData.data} periodo={periodoTexto} />
       case 'conciliacao': return <RelatorioConciliacaoDetalhado data={previewData.data} periodo={periodoTexto} />
       case 'producao': return <RelatorioProducaoDetalhado data={previewData.data} periodo={periodoTexto} />
+      case 'pagamentos': return <RelatorioPagamentosDetalhado data={previewData.data} periodo={periodoTexto} />
+      case 'guias_aberto': return <RelatorioGuiasEmAberto data={previewData.data} periodo={periodoTexto} />
       case 'inadimplencia': return <RelatorioInadimplenciaDetalhado data={previewData.data} periodo={periodoTexto} />
       case 'desempenho_convenio': return <RelatorioDesempenhoConvenio data={previewData.data} periodo={periodoTexto} />
       default: return <div className="text-center py-8 text-gray-500">Relatório em desenvolvimento</div>
@@ -1030,29 +1163,29 @@ export default function Relatorios() {
       {/* Conteúdo principal - SEM PADDING LATERAL */}
       <div className="py-6 px-0">
         <div className="max-w-full mx-auto px-0">
-          <FilterBar 
-            periodo={periodo} 
-            setPeriodo={setPeriodo} 
-            dataInicio={dataInicio} 
-            setDataInicio={setDataInicio} 
-            dataFim={dataFim} 
-            setDataFim={setDataFim} 
-            unidadeFiltro={unidadeFiltro} 
-            setUnidadeFiltro={setUnidadeFiltro} 
-            unidades={unidades} 
+          <FilterBar
+            periodo={periodo}
+            setPeriodo={setPeriodo}
+            dataInicio={dataInicio}
+            setDataInicio={setDataInicio}
+            dataFim={dataFim}
+            setDataFim={setDataFim}
+            unidadeFiltro={unidadeFiltro}
+            setUnidadeFiltro={setUnidadeFiltro}
+            unidades={unidades}
           />
-          
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
             {relatorios.map((relatorio) => (
-              <div 
-                key={relatorio.id} 
+              <div
+                key={relatorio.id}
                 className={`bg-white rounded-xl border border-gray-100 p-5 cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-1 relative group ${
-                  relatorio.color === 'green' ? 'hover:border-green-200' : 
-                  relatorio.color === 'red' ? 'hover:border-red-200' : 
-                  relatorio.color === 'purple' ? 'hover:border-purple-200' : 
-                  relatorio.color === 'orange' ? 'hover:border-orange-200' : 
+                  relatorio.color === 'green' ? 'hover:border-green-200' :
+                  relatorio.color === 'red' ? 'hover:border-red-200' :
+                  relatorio.color === 'purple' ? 'hover:border-purple-200' :
+                  relatorio.color === 'orange' ? 'hover:border-orange-200' :
                   'hover:border-blue-200'
-                }`} 
+                }`}
                 onClick={() => gerarRelatorio(relatorio.id)}
               >
                 {relatorio.badge && (
@@ -1064,17 +1197,17 @@ export default function Relatorios() {
                 )}
                 <div className="flex items-start gap-4">
                   <div className={`p-3 rounded-xl bg-gradient-to-br ${
-                    relatorio.color === 'green' ? 'from-green-100 to-emerald-100' : 
-                    relatorio.color === 'red' ? 'from-red-100 to-rose-100' : 
-                    relatorio.color === 'purple' ? 'from-purple-100 to-indigo-100' : 
-                    relatorio.color === 'orange' ? 'from-orange-100 to-amber-100' : 
+                    relatorio.color === 'green' ? 'from-green-100 to-emerald-100' :
+                    relatorio.color === 'red' ? 'from-red-100 to-rose-100' :
+                    relatorio.color === 'purple' ? 'from-purple-100 to-indigo-100' :
+                    relatorio.color === 'orange' ? 'from-orange-100 to-amber-100' :
                     'from-blue-100 to-indigo-100'
                   } shadow-sm group-hover:scale-110 transition-transform`}>
                     <relatorio.icon className={`w-6 h-6 ${
-                      relatorio.color === 'green' ? 'text-green-600' : 
-                      relatorio.color === 'red' ? 'text-red-600' : 
-                      relatorio.color === 'purple' ? 'text-purple-600' : 
-                      relatorio.color === 'orange' ? 'text-orange-600' : 
+                      relatorio.color === 'green' ? 'text-green-600' :
+                      relatorio.color === 'red' ? 'text-red-600' :
+                      relatorio.color === 'purple' ? 'text-purple-600' :
+                      relatorio.color === 'orange' ? 'text-orange-600' :
                       'text-blue-600'
                     }`} />
                   </div>
@@ -1087,14 +1220,14 @@ export default function Relatorios() {
               </div>
             ))}
           </div>
-          
+
           {loading && (
             <div className="flex items-center justify-center py-12">
               <Loader className="w-8 h-8 animate-spin text-blue-600" />
               <span className="ml-3 text-gray-600">Gerando relatório...</span>
             </div>
           )}
-          
+
           {showPreview && previewData && (
             <div className="mt-6 animate-fadeIn">
               <div className="bg-white rounded-xl border border-gray-100 mb-4 p-4 flex items-center justify-between sticky top-0 z-10 shadow-md">
