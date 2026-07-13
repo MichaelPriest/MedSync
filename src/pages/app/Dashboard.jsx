@@ -40,6 +40,18 @@ const meses = [
 
 const mesesAbreviados = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 
+const normalizarNumeroDashboard = (valor) => {
+  if (valor === null || valor === undefined || valor === '') return 0
+  if (typeof valor === 'number') return Number.isFinite(valor) ? valor : 0
+  if (typeof valor === 'string') {
+    const limpo = valor.trim().replace(/R\$\s?/g, '').replace(/\./g, '').replace(',', '.')
+    const numero = Number(limpo)
+    return Number.isFinite(numero) ? numero : 0
+  }
+  const numero = Number(valor)
+  return Number.isFinite(numero) ? numero : 0
+}
+
 // =============================================
 // COMPONENTE: MonthYearFilter
 // =============================================
@@ -90,7 +102,7 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
 // =============================================
 // COMPONENTE: BarChart (GRÁFICO DE BARRAS BONITO E PROPORCIONAL)
 // =============================================
-const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
+const BarChart = ({ data, title, onDataPointClick, anosDisponiveis, anoSelecionado, setAnoSelecionado }) => {
   const [hoveredIndex, setHoveredIndex] = useState(null)
 
   if (!data || data.length === 0) {
@@ -176,7 +188,7 @@ const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis
     return {
       mes: `${mes}/${anoSelecionado}`,
       mesAbreviado: mes,
-      valor: encontrado ? encontrado.valor : 0,
+      valor: encontrado ? normalizarNumeroDashboard(encontrado.valor) : 0,
       mesNum: mesNum,
       existe: !!encontrado
     }
@@ -190,14 +202,7 @@ const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis
   const maxIndex = dadosCompletos.findIndex(d => d.valor === max)
   const minIndex = dadosCompletos.findIndex(d => d.valor === min && d.valor > 0)
 
-  const formatValue = (value) => `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-
-  const getBarColor = (index, valor) => {
-    if (valor === 0) return '#e5e7eb'
-    if (index === maxIndex) return '#10b981'
-    if (index === minIndex) return '#ef4444'
-    return '#3b82f6'
-  }
+  const formatValue = (value) => `R$ ${normalizarNumeroDashboard(value).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
   const getBarGradient = (index, valor) => {
     if (valor === 0) return 'from-gray-200 to-gray-300'
@@ -254,137 +259,35 @@ const BarChart = ({ data, title, onDataPointClick, height = 220, anosDisponiveis
         </div>
       </div>
 
-      {/* Gráfico */}
-      <div className="relative" style={{ height: height }}>
-        <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <defs>
-            <filter id="barShadow">
-              <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
-            </filter>
-            
-            {dadosCompletos.map((item, index) => {
-              const gradId = `grad-${index}`
-              const color = getBarColor(index, item.valor)
-              return (
-                <linearGradient key={gradId} id={gradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={color} stopOpacity="0.9" />
-                  <stop offset="100%" stopColor={color} stopOpacity="0.6" />
-                </linearGradient>
-              )
-            })}
-          </defs>
+      {/* Gráfico simples */}
+      <div className="space-y-3">
+        {dadosCompletos.map((item, index) => {
+          const percentual = maxValue > 0 ? Math.max((item.valor / maxValue) * 100, item.valor > 0 ? 4 : 0) : 0
+          const isHovered = hoveredIndex === index
+          const hasValue = item.valor > 0
 
-          {/* Grid lines */}
-          {[25, 50, 75].map((y) => (
-            <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#f1f5f9" strokeWidth="0.5" strokeDasharray="3,3" />
-          ))}
-
-          {/* Eixo X */}
-          <line x1="0" y1="90" x2="100" y2="90" stroke="#e5e7eb" strokeWidth="0.5" />
-
-          {/* Barras */}
-          {dadosCompletos.map((item, index) => {
-            const barWidth = 100 / dadosCompletos.length
-            const x = index * barWidth + barWidth * 0.1
-            const barHeight = maxValue > 0 ? (item.valor / maxValue) * 75 : 0
-            const y = 88 - barHeight
-            const isHovered = hoveredIndex === index
-            const hasValue = item.valor > 0
-            const gradId = `grad-${index}`
-
-            return (
-              <g key={index}>
-                {/* Barra com gradiente */}
-                <rect
-                  x={x}
-                  y={y}
-                  width={barWidth * 0.7}
-                  height={barHeight}
-                  rx="3"
-                  fill={hasValue ? `url(#${gradId})` : '#e5e7eb'}
-                  opacity={hasValue ? (isHovered ? 1 : 0.85) : 0.5}
-                  className="transition-all duration-200 cursor-pointer"
-                  onMouseEnter={() => setHoveredIndex(index)}
-                  onMouseLeave={() => setHoveredIndex(null)}
-                  onClick={() => onDataPointClick && onDataPointClick(item)}
-                  filter={hasValue && isHovered ? 'url(#barShadow)' : ''}
-                >
-                  {hasValue && isHovered && (
-                    <animate attributeName="opacity" from="0.85" to="1" dur="0.2s" />
-                  )}
-                </rect>
-
-                {/* Valor acima da barra */}
-                {hasValue && (
-                  <text
-                    x={x + barWidth * 0.35}
-                    y={y - 4}
-                    textAnchor="middle"
-                    fontSize="3"
-                    fill={isHovered ? '#1f2937' : '#6b7280'}
-                    fontWeight={isHovered ? 'bold' : 'normal'}
-                    className="cursor-pointer transition-all duration-200"
-                    onMouseEnter={() => setHoveredIndex(index)}
-                    onMouseLeave={() => setHoveredIndex(null)}
-                    onClick={() => onDataPointClick && onDataPointClick(item)}
-                  >
-                    {item.valor > 0 ? `R$ ${(item.valor / 1000).toFixed(1)}k` : ''}
-                  </text>
-                )}
-
-                {/* Label do mês */}
-                <text
-                  x={x + barWidth * 0.35}
-                  y={97}
-                  textAnchor="middle"
-                  fontSize="2.8"
-                  fill={isHovered ? '#1f2937' : '#9ca3af'}
-                  fontWeight={isHovered ? 'bold' : 'normal'}
-                  className="cursor-pointer transition-all duration-200"
-                  onMouseEnter={() => setHoveredIndex(index)}
-                  onMouseLeave={() => setHoveredIndex(null)}
-                  onClick={() => onDataPointClick && onDataPointClick(item)}
-                >
-                  {item.mesAbreviado}
-                </text>
-
-                {/* Estrela para máximo */}
-                {index === maxIndex && hasValue && (
-                  <text
-                    x={x + barWidth * 0.35}
-                    y={y - 10}
-                    textAnchor="middle"
-                    fontSize="4"
-                    fill="#10b981"
-                    fontWeight="bold"
-                  >
-                    ★
-                  </text>
-                )}
-              </g>
-            )
-          })}
-        </svg>
+          return (
+            <div
+              key={item.mes}
+              className={`grid grid-cols-[44px_1fr_120px] items-center gap-3 rounded-xl px-2 py-1.5 transition ${isHovered ? 'bg-sky-50' : 'hover:bg-gray-50'}`}
+              onMouseEnter={() => setHoveredIndex(index)}
+              onMouseLeave={() => setHoveredIndex(null)}
+              onClick={() => onDataPointClick && onDataPointClick(item)}
+            >
+              <span className={`text-xs font-semibold ${hasValue ? 'text-gray-700' : 'text-gray-400'}`}>{item.mesAbreviado}</span>
+              <div className="h-5 rounded-full bg-gray-100 overflow-hidden">
+                <div
+                  className={`h-full rounded-full bg-gradient-to-r ${getBarGradient(index, item.valor)} transition-all duration-300`}
+                  style={{ width: `${percentual}%` }}
+                />
+              </div>
+              <span className={`text-right text-xs font-semibold ${hasValue ? 'text-gray-900' : 'text-gray-400'}`}>
+                {formatValue(item.valor)}
+              </span>
+            </div>
+          )
+        })}
       </div>
-
-      {/* Tooltip flutuante */}
-      {hoveredIndex !== null && dadosCompletos[hoveredIndex] && dadosCompletos[hoveredIndex].valor > 0 && (
-        <div 
-          className="absolute bg-white rounded-xl shadow-lg border border-gray-200 px-4 py-2.5 text-sm z-10 pointer-events-none"
-          style={{
-            left: `${(hoveredIndex / dadosCompletos.length) * 100}%`,
-            bottom: `${height + 12}px`,
-            transform: 'translateX(-50%)',
-            minWidth: '100px'
-          }}
-        >
-          <p className="font-semibold text-gray-900 text-center text-base">{dadosCompletos[hoveredIndex].mes}</p>
-          <p className="text-center text-sky-600 font-bold text-lg">
-            {formatValue(dadosCompletos[hoveredIndex].valor)}
-          </p>
-          <div className="absolute -bottom-1.5 left-1/2 transform -translate-x-1/2 w-3 h-3 bg-white border-b border-r border-gray-200 rotate-45"></div>
-        </div>
-      )}
     </div>
   )
 }
@@ -835,7 +738,7 @@ const GlosasRecentes = ({ data, onViewGlosa }) => {
               <span className="text-xs text-gray-400">•</span>
               <span className="text-xs text-gray-500">{glosa.convenios?.nome || 'N/A'}</span>
             </div>
-            <p className="text-xs text-gray-600 mt-1 line-clamp-1">{glosa.descricao || glosa.motivo || 'Sem descrição'}</p>
+            <p className="text-xs text-gray-600 mt-1 line-clamp-1">Lote: {glosa.numero_lote || glosa.conciliacoes?.numero_lote || 'N/A'} • {glosa.descricao || glosa.motivo || 'Sem descrição'}</p>
             {glosa.codigo_glosa && (
               <span className="inline-block mt-1 text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full">
                 Cód: {glosa.codigo_glosa}
@@ -914,6 +817,16 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
         .from('glosas')
         .select('*')
         .eq('conciliacao_id', conciliacao.id)
+      const glosasComLotes = (glosas || []).map(glosa => ({
+        ...glosa,
+        numero_lote: glosa.numero_lote || conciliacao.numero_lote,
+        protocolo: glosa.protocolo || conciliacao.protocolo,
+        metadata: glosa.metadata || conciliacao.metadata,
+        valor_cobrado: glosa.valor_cobrado || conciliacao.valor_cobrado,
+        data_competencia: glosa.data_competencia || conciliacao.data_competencia,
+        data_pagamento: glosa.data_pagamento || conciliacao.data_pagamento,
+        conciliacoes: conciliacao
+      }))
       
       const { data: recursos } = await supabase
         .from('recursos')
@@ -926,7 +839,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
         .eq('conciliacao_id', conciliacao.id)
       
       setDetalhesCompletos({
-        glosas: glosas || [],
+        glosas: glosasComLotes || [],
         recursos: recursos || [],
         guias: guias || [],
         total_glosas: (glosas || []).reduce((sum, g) => sum + (g.valor || 0), 0),
@@ -1414,6 +1327,39 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
   )
 }
 
+
+const enriquecerGlosasComConciliacoes = async (glosas = []) => {
+  const conciliacaoIds = [...new Set((glosas || []).map(g => g.conciliacao_id).filter(Boolean))]
+  if (conciliacaoIds.length === 0) return glosas || []
+
+  const { data: conciliacoes, error } = await supabase
+    .from('conciliacoes')
+    .select('id, numero_lote, protocolo, metadata, valor_cobrado, data_competencia, data_pagamento')
+    .in('id', conciliacaoIds)
+
+  if (error) {
+    console.error('Erro ao buscar lotes das glosas:', error)
+    return glosas || []
+  }
+
+  const conciliacoesPorId = new Map((conciliacoes || []).map(conciliacao => [conciliacao.id, conciliacao]))
+  return (glosas || []).map(glosa => {
+    const conciliacao = conciliacoesPorId.get(glosa.conciliacao_id)
+    if (!conciliacao) return glosa
+
+    return {
+      ...glosa,
+      numero_lote: glosa.numero_lote || conciliacao.numero_lote,
+      protocolo: glosa.protocolo || conciliacao.protocolo,
+      metadata: glosa.metadata || conciliacao.metadata,
+      valor_cobrado: glosa.valor_cobrado || conciliacao.valor_cobrado,
+      data_competencia: glosa.data_competencia || conciliacao.data_competencia,
+      data_pagamento: glosa.data_pagamento || conciliacao.data_pagamento,
+      conciliacoes: conciliacao
+    }
+  })
+}
+
 // =============================================
 // FUNÇÃO: buscar dados SEM filtro de período para os modais
 // =============================================
@@ -1444,6 +1390,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
     
     const { data: glosas, error: glosasError } = await queryGlosas
     if (glosasError) throw glosasError
+    const glosasComLotes = await enriquecerGlosasComConciliacoes(glosas || [])
     
     // Buscar TODAS as conciliações pendentes (sem filtro de data)
     let queryConciliacoes = supabase
@@ -1535,7 +1482,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
     const semProtocolo = (conciliacoes || []).filter(conc => !conc.protocolo || conc.protocolo.trim() === '')
     
     return {
-      glosas: glosas || [],
+      glosas: glosasComLotes || [],
       conciliacoesPendentes: conciliacoes || [],
       recursos: recursos || [],
       semNota: semNota || [],
@@ -1838,7 +1785,7 @@ export default function Dashboard() {
     
     const { data, error } = await query
     if (error) throw error
-    return data || []
+    return await enriquecerGlosasComConciliacoes(data || [])
   }
 
   const buscarRecursos = async (tenantId, unidadeId, statusList) => {
@@ -1903,7 +1850,7 @@ export default function Dashboard() {
     
     const { data, error } = await query
     if (error) throw error
-    return data || []
+    return await enriquecerGlosasComConciliacoes(data || [])
   }
 
   const buscarFaturamentoPorConvenio = async (tenantId, unidadeId) => {
@@ -2027,7 +1974,7 @@ export default function Dashboard() {
       }
       
       const { data: conciliacoesMes } = await query
-      const total = (conciliacoesMes || []).reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
+      const total = (conciliacoesMes || []).reduce((sum, c) => sum + normalizarNumeroDashboard(c.valor_cobrado), 0)
       
       resultado.push({
         mes: `${mes}/${anoParaBuscar}`,

@@ -13,10 +13,25 @@ const formatarData = (data) => {
   return date.toLocaleDateString('pt-BR')
 }
 
-const formatarValor = (valor) => {
-  if (!valor || isNaN(valor)) return 'R$ 0,00'
-  return `R$ ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+const normalizarNumero = (valor) => {
+  if (valor === null || valor === undefined || valor === '') return 0
+  if (typeof valor === 'number') return Number.isFinite(valor) ? valor : 0
+  if (typeof valor === 'string') {
+    const limpo = valor.trim().replace(/R\$\s?/g, '').replace(/\./g, '').replace(',', '.')
+    const numero = Number(limpo)
+    return Number.isFinite(numero) ? numero : 0
+  }
+  const numero = Number(valor)
+  return Number.isFinite(numero) ? numero : 0
 }
+
+const formatarValor = (valor) => {
+  const numero = normalizarNumero(valor)
+  return `R$ ${numero.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+}
+
+const getValorGlosa = (item) => normalizarNumero(item.valor_glosa_guia ?? item.valor_glosa ?? item.valor ?? 0)
+const getValorCobrado = (item) => normalizarNumero(item.valor_cobrado ?? item.conciliacoes?.valor_cobrado ?? item.valor_informado_guia ?? 0)
 
 const getStatusPrevisao = (dataPrevisao) => {
   if (!dataPrevisao) return { text: 'Sem previsão', class: 'status-normal' }
@@ -30,7 +45,7 @@ const getStatusPrevisao = (dataPrevisao) => {
 }
 
 const getCompetencia = (item) => {
-  const data = item.data_competencia || item.created_at || item.data_apresentacao || item.data_inicio_fat
+  const data = item.data_competencia || item.conciliacoes?.data_competencia || item.created_at || item.data_apresentacao || item.data_inicio_fat
   if (!data) return 'Sem Competência'
   const date = new Date(data)
   const mes = String(date.getMonth() + 1).padStart(2, '0')
@@ -96,7 +111,7 @@ const gerarLogoHTML = (logoUrl, nome, tipo = 'convenio') => {
 // =============================================
 const getNotaFiscal = (item, anexos = []) => {
   // 1. Tentar buscar do metadata da conciliação
-  let notaFiscal = item.metadata?.nota_fiscal
+  let notaFiscal = item.metadata?.nota_fiscal || item.conciliacoes?.metadata?.nota_fiscal
   
   // 2. Se não encontrou no metadata, buscar dos anexos
   if (!notaFiscal && anexos && anexos.length > 0) {
@@ -162,7 +177,7 @@ const getProtocolo = (item, anexos = []) => {
   }
   
   // 2. Buscar do item diretamente
-  return item.protocolo || item.numero_protocolo || 'N/A'
+  return item.protocolo || item.numero_protocolo || item.conciliacoes?.protocolo || 'N/A'
 }
 
 // =============================================
@@ -225,25 +240,25 @@ const agruparHierarquico = (data, anexos = []) => {
     resultado[unidadeId].convenios[convenioId].competencias[competencia].itens.push({
       id: item.id,
       conciliacao_id: item.conciliacao_id || item.id,
-      numero_lote: item.numero_lote || item.pre_nota || 'N/A',
+      numero_lote: item.numero_lote || item.conciliacoes?.numero_lote || item.pre_nota || 'N/A',
       numero_guia: item.numero_guia_prestador || item.numero_guia || 'N/A',
       protocolo: protocoloDisplay,
       nota_fiscal: notaFiscalDisplay,
       nota_fiscal_url: notaFiscal?.url || null,
       tipo_atendimento: item.tipo_atendimento || item.carater_atendimento || 'N/A',
-      valor_glosa: item.valor_glosa_guia || item.valor_glosa || 0,
-      valor_cobrado: item.valor_cobrado || item.valor_informado_guia || 0,
+      valor_glosa: getValorGlosa(item),
+      valor_cobrado: getValorCobrado(item),
       valor_solicitado: item.valor_solicitado || item.valor_recurso || 0,
       data_identificacao: item.data_identificacao || item.created_at || item.data_inicio_fat,
-      data_pagamento: item.data_pagamento || item.data_previsao_pagamento,
+      data_pagamento: item.data_pagamento || item.conciliacoes?.data_pagamento || item.data_previsao_pagamento,
       data_apresentacao: item.data_apresentacao || item.created_at,
       status: item.status,
       item_original: item,
       tem_nf: notaFiscal && notaFiscal.numero && notaFiscal.numero !== 'N/A',
       tem_protocolo: protocolo && protocolo !== 'N/A'
     })
-    resultado[unidadeId].convenios[convenioId].competencias[competencia].total += (item.valor_cobrado || item.valor_informado_guia || 0)
-    resultado[unidadeId].convenios[convenioId].competencias[competencia].totalGlosa += (item.valor_glosa_guia || item.valor_glosa || 0)
+    resultado[unidadeId].convenios[convenioId].competencias[competencia].total += getValorCobrado(item)
+    resultado[unidadeId].convenios[convenioId].competencias[competencia].totalGlosa += getValorGlosa(item)
   })
   
   const unidadesArray = Object.values(resultado).sort((a, b) => a.nome.localeCompare(b.nome))
@@ -272,8 +287,8 @@ const agruparHierarquico = (data, anexos = []) => {
 // TEMPLATE 1: RELATÓRIO DE GLOSAS EM ABERTO
 // =============================================
 export const TemplateGlosasPDF = ({ data, periodo, tenant, unidade, anexos = [] }) => {
-  const dadosComGlosa = data.filter(item => (item.valor_glosa_guia || item.valor_glosa || 0) > 0)
-  const totalGeral = dadosComGlosa.reduce((sum, item) => sum + (item.valor_glosa_guia || item.valor_glosa || 0), 0)
+  const dadosComGlosa = data.filter(item => getValorGlosa(item) > 0)
+  const totalGeral = dadosComGlosa.reduce((sum, item) => sum + getValorGlosa(item), 0)
   const unidades = agruparHierarquico(dadosComGlosa, anexos)
 
   let conteudoTabelas = unidades.map(unidadeGroup => {
