@@ -17,7 +17,7 @@ import {
   Receipt, History, Brain, AlertTriangle, Info, Coins, TrendingUp as TrendingUpIcon,
   ArrowUp, ArrowDown, Circle, HelpCircle, Maximize2, Minimize2,
   X, Loader, Search, Grid, List, Layers, Sparkles,
-  Gift, Star, Medal, Trophy, Crown, Rocket, Heart, Smile, ExternalLink
+  Gift, Star, Medal, Trophy, Crown, Rocket, Heart, Smile, ExternalLink, ArrowUpDown
 } from 'lucide-react'
 import {
   LineChart, Line, BarChart, Bar, PieChart as RePieChart, Pie,
@@ -46,6 +46,7 @@ const competenciaRelatorio = (data) => {
 }
 const getNotaFiscalConciliacao = (conciliacao) => conciliacao?.metadata?.nota_fiscal?.numero || conciliacao?.metadata?.nota_fiscal || conciliacao?.nota_fiscal || 'N/A'
 const getValorAberto = (valor, pago, glosa = 0, recurso = 0) => Math.max(0, (Number(valor) || 0) - (Number(pago) || 0) - (Number(glosa) || 0) - (Number(recurso) || 0))
+const juntarValoresUnicos = (valores) => [...new Set((valores || []).filter(Boolean).filter(valor => valor !== 'N/A'))].join(', ') || 'N/A'
 
 const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   const [agruparConvenio, setAgruparConvenio] = useState(false)
@@ -71,7 +72,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         colunas={[
           { key: 'unidade', label: 'Unidade' }, { key: 'convenio', label: 'Convênio' }, { key: 'competencia', label: 'Competência' },
           { key: 'qtdGuias', label: 'Qtd guias', alinhamento: 'right' }, { key: 'valor', label: 'Valor', alinhamento: 'right', formatter: formatarMoeda },
-          { key: 'lote', label: 'Lote', formatter: (_, row) => row.link ? <a href={row.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{row.lote}<ExternalLink className="w-3 h-3" /></a> : row.lote },
+          { key: 'lote', label: 'Lote', formatter: (_, row) => row.lotes?.length ? <div className="flex flex-wrap gap-1">{row.lotes.map(lote => <a key={`${lote.id}-${lote.numero}`} href={lote.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{lote.numero}<ExternalLink className="w-3 h-3" /></a>)}</div> : row.link ? <a href={row.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{row.lote}<ExternalLink className="w-3 h-3" /></a> : row.lote },
           { key: 'notaFiscal', label: 'Nota fiscal' }, { key: 'tributos', label: 'Tributos', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'previsaoPagamento', label: 'Previsão pagamento', formatter: formatarDataRelatorio }, { key: 'pagamentoReal', label: 'Pagamento real' },
           { key: 'valorPago', label: 'Valor pago', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorGlosado', label: 'Valor glosado', alinhamento: 'right', formatter: formatarMoeda },
@@ -225,59 +226,81 @@ const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix 
 // =============================================
 // COMPONENTE: TabelaDetalhada (CORRIGIDO)
 // =============================================
-const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => (
-  <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm mt-6">
-    <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white">
-      <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-        <FileText className="w-4 h-4 text-blue-600" />
-        {titulo}
-      </h3>
-    </div>
-    <div className="overflow-x-auto">
-      <table className="w-full">
-        <thead className="bg-gray-50">
-          <tr>
-            {colunas.map((col, idx) => (
-              <th key={idx} className={`text-${col.alinhamento || 'left'} py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider`}>
-                {col.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100">
-          {dados.length === 0 ? (
+const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => {
+  const [ordenacao, setOrdenacao] = useState({ key: null, direction: 'asc' })
+  const dadosOrdenados = [...(dados || [])].sort((a, b) => {
+    if (!ordenacao.key) return 0
+    const valorA = a[ordenacao.key]
+    const valorB = b[ordenacao.key]
+    const numeroA = Number(valorA)
+    const numeroB = Number(valorB)
+    const comparacao = !Number.isNaN(numeroA) && !Number.isNaN(numeroB)
+      ? numeroA - numeroB
+      : String(valorA || '').localeCompare(String(valorB || ''), 'pt-BR', { numeric: true, sensitivity: 'base' })
+    return ordenacao.direction === 'asc' ? comparacao : -comparacao
+  })
+  const alternarOrdenacao = (key) => {
+    setOrdenacao(prev => prev.key === key ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' } : { key, direction: 'asc' })
+  }
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm mt-6">
+      <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white">
+        <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+          <FileText className="w-4 h-4 text-blue-600" />
+          {titulo}
+        </h3>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead className="bg-gray-50">
             <tr>
-              <td colSpan={colunas.length} className="text-center py-8 text-gray-500">
-                Nenhum dado encontrado
-              </td>
+              {colunas.map((col, idx) => (
+                <th key={idx} className={`text-${col.alinhamento || 'left'} py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider`}>
+                  <button type="button" onClick={() => alternarOrdenacao(col.key)} className={`inline-flex items-center gap-1 hover:text-blue-600 transition ${col.alinhamento === 'right' ? 'justify-end w-full' : ''}`}>
+                    {col.label}
+                    <ArrowUpDown className={`w-3 h-3 ${ordenacao.key === col.key ? 'text-blue-600' : 'text-gray-300'}`} />
+                    {ordenacao.key === col.key && <span className="text-[10px] text-blue-600">{ordenacao.direction === 'asc' ? 'ASC' : 'DESC'}</span>}
+                  </button>
+                </th>
+              ))}
             </tr>
-          ) : (
-            dados.map((row, idx) => (
-              <tr key={idx} className="hover:bg-gray-50 transition">
-                {colunas.map((col, colIdx) => (
-                  <td key={colIdx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
-                    {col.formatter ? col.formatter(row[col.key], row) : row[col.key]}
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {dadosOrdenados.length === 0 ? (
+              <tr>
+                <td colSpan={colunas.length} className="text-center py-8 text-gray-500">
+                  Nenhum dado encontrado
+                </td>
+              </tr>
+            ) : (
+              dadosOrdenados.map((row, idx) => (
+                <tr key={idx} className="hover:bg-gray-50 transition">
+                  {colunas.map((col, colIdx) => (
+                    <td key={colIdx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
+                      {col.formatter ? col.formatter(row[col.key], row) : row[col.key]}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+          {totalizadores && dadosOrdenados.length > 0 && (
+            <tfoot className="bg-gray-50 border-t font-semibold">
+              <tr>
+                {colunas.map((col, idx) => (
+                  <td key={idx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : 'text-left'}`}>
+                    {totalizadores[col.key] || ''}
                   </td>
                 ))}
               </tr>
-            ))
+            </tfoot>
           )}
-        </tbody>
-        {totalizadores && dados.length > 0 && (
-          <tfoot className="bg-gray-50 border-t font-semibold">
-            <tr>
-              {colunas.map((col, idx) => (
-                <td key={idx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : 'text-left'}`}>
-                  {totalizadores[col.key] || ''}
-                </td>
-              ))}
-            </tr>
-          </tfoot>
-        )}
-      </table>
+        </table>
+      </div>
     </div>
-  </div>
-)
+  )
+}
 
 // =============================================
 // COMPONENTE: FilterBar
@@ -1067,6 +1090,7 @@ export default function Relatorios() {
           return {
             unidade: c.unidades?.nome || 'N/A', convenio: c.convenios?.nome || 'N/A', competencia: competenciaRelatorio(c.data_competencia),
             qtdGuias: guiasLote.length || c.qtd_guias || 0, valor, lote: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}`,
+            lotes: [{ id: c.id, numero: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}` }],
             notaFiscal: getNotaFiscalConciliacao(c), tributos: Number(c.valor_tributos || 0), previsaoPagamento: c.data_pagamento,
             pagamentoReal: datasPagas.length ? datasPagas.map(formatarDataRelatorio).join(', ') : formatarDataRelatorio(c.data_pagamento_real || c.data_recebimento || c.data_pagamento_efetivo),
             valorPago, valorGlosado, valorRecursado, valorAberto: getValorAberto(valor, valorPago, valorGlosado, valorRecursado)
@@ -1074,10 +1098,14 @@ export default function Relatorios() {
         })
         const agrupadoMap = pagamentos.reduce((acc, p) => {
           const key = `${p.unidade}|${p.convenio}|${p.previsaoPagamento || 'sem_previsao'}`
-          if (!acc[key]) acc[key] = { ...p, lote: 'Vários lotes', link: '', notaFiscal: 'Várias', pagamentoReal: '', qtdGuias: 0, valor: 0, tributos: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 }
+          if (!acc[key]) acc[key] = { ...p, lote: '', link: '', lotes: [], notaFiscal: '', notasFiscais: [], pagamentoReal: '', pagamentosReais: [], qtdGuias: 0, valor: 0, tributos: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 }
+          acc[key].lotes = [...acc[key].lotes, ...(p.lotes || [])].filter((lote, index, array) => array.findIndex(item => item.id === lote.id) === index)
+          acc[key].lote = juntarValoresUnicos(acc[key].lotes.map(lote => lote.numero))
+          acc[key].notasFiscais = [...acc[key].notasFiscais, p.notaFiscal].filter(Boolean)
+          acc[key].notaFiscal = juntarValoresUnicos(acc[key].notasFiscais)
           ;['qtdGuias','valor','tributos','valorPago','valorGlosado','valorRecursado','valorAberto'].forEach(k => { acc[key][k] += Number(p[k] || 0) })
-          const pagamentosReais = new Set(`${acc[key].pagamentoReal}${acc[key].pagamentoReal && p.pagamentoReal ? ', ' : ''}${p.pagamentoReal || ''}`.split(', ').filter(Boolean))
-          acc[key].pagamentoReal = [...pagamentosReais].join(', ')
+          acc[key].pagamentosReais = [...acc[key].pagamentosReais, ...(p.pagamentoReal || '').split(', ')].filter(Boolean).filter(valor => valor !== 'N/A')
+          acc[key].pagamentoReal = juntarValoresUnicos(acc[key].pagamentosReais)
           return acc
         }, {})
         const guiasAbertas = (guias || []).map(g => {
