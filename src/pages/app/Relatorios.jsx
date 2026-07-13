@@ -26,6 +26,7 @@ import {
 } from 'recharts'
 import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
+import * as XLSX from 'xlsx'
 
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1']
 
@@ -99,6 +100,29 @@ const RelatorioGuiasEmAberto = ({ data, periodo }) => (
         { key: 'unidade', label: 'Unidade' }, { key: 'convenio', label: 'Convênio' }, { key: 'lote', label: 'Lote', formatter: (_, row) => <a href={row.link} className="text-blue-600 hover:text-blue-800 font-medium">{row.lote}</a> },
         { key: 'numeroGuia', label: 'Guia' }, { key: 'beneficiario', label: 'Beneficiário' }, { key: 'valor', label: 'Valor guia', alinhamento: 'right', formatter: formatarMoeda },
         { key: 'valorPago', label: 'Pago', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorAberto', label: 'Aberto', alinhamento: 'right', formatter: formatarMoeda },
+        { key: 'valorGlosado', label: 'Glosado', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorRecursado', label: 'Recursado', alinhamento: 'right', formatter: formatarMoeda }, { key: 'status', label: 'Status' }
+      ]}
+      dados={data?.guias || []}
+    />
+  </div>
+)
+
+
+const RelatorioGuiasPagas = ({ data, periodo }) => (
+  <div>
+    <ReportHeader title="Guias Pagas" subtitle="Guias com pagamento realizado por unidade, convênio e lote" periodo={periodo} />
+    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+      <KpiCard title="Guias pagas" value={data?.totais?.qtdGuias || 0} icon={CheckCircle} color="green" />
+      <KpiCard title="Valor guia" value={formatarMoeda(data?.totais?.valor)} icon={DollarSign} color="blue" />
+      <KpiCard title="Valor pago" value={formatarMoeda(data?.totais?.valorPago)} icon={Wallet} color="green" />
+      <KpiCard title="Glosado/Recursado" value={formatarMoeda((data?.totais?.valorGlosado || 0) + (data?.totais?.valorRecursado || 0))} icon={AlertCircle} color="red" />
+    </div>
+    <TabelaDetalhada
+      titulo="Guias pagas por lote"
+      colunas={[
+        { key: 'unidade', label: 'Unidade' }, { key: 'convenio', label: 'Convênio' }, { key: 'lote', label: 'Lote', formatter: (_, row) => <a href={row.link} className="text-blue-600 hover:text-blue-800 font-medium">{row.lote}</a> },
+        { key: 'numeroGuia', label: 'Guia' }, { key: 'beneficiario', label: 'Beneficiário' }, { key: 'dataPagamento', label: 'Pagamento', formatter: formatarDataRelatorio },
+        { key: 'valor', label: 'Valor guia', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorPago', label: 'Pago', alinhamento: 'right', formatter: formatarMoeda },
         { key: 'valorGlosado', label: 'Glosado', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorRecursado', label: 'Recursado', alinhamento: 'right', formatter: formatarMoeda }, { key: 'status', label: 'Status' }
       ]}
       dados={data?.guias || []}
@@ -305,7 +329,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => {
 // =============================================
 // COMPONENTE: FilterBar
 // =============================================
-const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, setDataFim, unidadeFiltro, setUnidadeFiltro, unidades }) => {
+const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, setDataFim, unidadeFiltro, setUnidadeFiltro, unidades, convenioFiltro, setConvenioFiltro, convenios }) => {
   const periodoOptions = [
     { value: 'mes', label: '📅 Este mês' },
     { value: 'trimestre', label: '📊 Este trimestre' },
@@ -320,7 +344,7 @@ const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, se
         <Filter className="w-4 h-4 text-blue-600" />
         <h2 className="font-medium text-gray-900">Filtros</h2>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">Período</label>
           <select value={periodo} onChange={(e) => setPeriodo(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
@@ -344,6 +368,13 @@ const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, se
           <select value={unidadeFiltro} onChange={(e) => setUnidadeFiltro(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
             <option value="todas">🏢 Todas as Unidades</option>
             {unidades?.map(u => <option key={u.id} value={u.id}>🏥 {u.nome}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-gray-700 mb-1">Convênio</label>
+          <select value={convenioFiltro} onChange={(e) => setConvenioFiltro(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+            <option value="todos">🤝 Todos os Convênios</option>
+            {convenios?.map(c => <option key={c.id} value={c.id}>🏥 {c.nome}</option>)}
           </select>
         </div>
       </div>
@@ -850,6 +881,8 @@ export default function Relatorios() {
   const [dataInicio, setDataInicio] = useState('')
   const [dataFim, setDataFim] = useState('')
   const [unidadeFiltro, setUnidadeFiltro] = useState('todas')
+  const [convenioFiltro, setConvenioFiltro] = useState('todos')
+  const [convenios, setConvenios] = useState([])
   const [showPreview, setShowPreview] = useState(false)
   const [previewData, setPreviewData] = useState(null)
   const previewRef = useRef(null)
@@ -863,9 +896,27 @@ export default function Relatorios() {
     { id: 'producao', title: 'Relatório de Produção', description: 'Volume de guias processadas por unidade e período', icon: FileSpreadsheet, color: 'orange' },
     { id: 'pagamentos', title: 'Relatório de Pagamentos', description: 'Todos os pagamentos com opção de agrupar por convênio e previsão', icon: Wallet, color: 'green', badge: 'NOVO' },
     { id: 'guias_aberto', title: 'Guias com Pagamento em Aberto', description: 'Guias em aberto por lote ou convênio com glosas, recursos e status', icon: ClipboardList, color: 'orange', badge: 'NOVO' },
+    { id: 'guias_pagas', title: 'Guias Pagas', description: 'Guias pagas por lote, convênio, data de pagamento e status', icon: CheckCircle, color: 'green', badge: 'NOVO' },
     { id: 'inadimplencia', title: 'Relatório de Inadimplência', description: 'Pagamentos pendentes e atrasados por convênio', icon: Clock, color: 'red' },
     { id: 'desempenho_convenio', title: 'Desempenho por Convênio', description: 'Ranking de performance por operadora', icon: Award, color: 'indigo' }
   ]
+
+  useEffect(() => {
+    const carregarConvenios = async () => {
+      if (!tenantAtual?.id) {
+        setConvenios([])
+        return
+      }
+      const { data, error } = await supabase.from('convenios').select('id, nome').eq('tenant_id', tenantAtual.id).order('nome')
+      if (error) {
+        console.error('Erro ao carregar convênios:', error)
+        setConvenios([])
+        return
+      }
+      setConvenios(data || [])
+    }
+    carregarConvenios()
+  }, [tenantAtual?.id])
 
   const getPeriodoTexto = () => {
     if (periodo === 'personalizado') return `${new Date(dataInicio).toLocaleDateString('pt-BR')} a ${new Date(dataFim).toLocaleDateString('pt-BR')}`
@@ -912,6 +963,9 @@ export default function Relatorios() {
     } else if (tipo === 'guias_aberto') {
       csv = 'Unidade,Convênio,Lote,Guia,Beneficiário,Valor Guia,Pago,Aberto,Glosado,Recursado,Status\n'
       data?.guias?.forEach(item => { csv += `${item.unidade},${item.convenio},${item.lote},${item.numeroGuia},${item.beneficiario},${item.valor},${item.valorPago},${item.valorAberto},${item.valorGlosado},${item.valorRecursado},${item.status}\n` })
+    } else if (tipo === 'guias_pagas') {
+      csv = 'Unidade,Convênio,Lote,Guia,Beneficiário,Data Pagamento,Valor Guia,Pago,Glosado,Recursado,Status\n'
+      data?.guias?.forEach(item => { csv += `${item.unidade},${item.convenio},${item.lote},${item.numeroGuia},${item.beneficiario},${item.dataPagamento},${item.valor},${item.valorPago},${item.valorGlosado},${item.valorRecursado},${item.status}\n` })
     } else if (tipo === 'glosas') {
       csv = 'Código,Descrição,Valor,Status\n'
       data?.listaGlosas?.forEach(item => {
@@ -929,17 +983,66 @@ export default function Relatorios() {
     notify.success('CSV exportado com sucesso!')
   }
 
+  const getDadosExportacao = () => {
+    if (!previewData) return []
+    const { tipo, data } = previewData
+    if (tipo === 'pagamentos') return data?.pagamentos || []
+    if (tipo === 'guias_aberto' || tipo === 'guias_pagas') return data?.guias || []
+    if (tipo === 'glosas') return data?.listaGlosas || []
+    if (tipo === 'recursos') return data?.listaRecursos || []
+    if (tipo === 'conciliacao') return data?.listaConciliacoes || []
+    if (tipo === 'producao') return data?.detalhesUnidades || []
+    if (tipo === 'inadimplencia') return data?.detalhesPendencias || []
+    if (tipo === 'desempenho_convenio') return data?.rankingConvenios || []
+    if (tipo === 'faturamento') return data?.detalhes || data?.evolucaoMensal || []
+    return Object.entries(data || {}).map(([indicador, valor]) => ({ indicador, valor: typeof valor === 'object' ? JSON.stringify(valor) : valor }))
+  }
+
+  const exportarExcel = () => {
+    if (!previewData) return
+    try {
+      const rows = getDadosExportacao()
+      const workbook = XLSX.utils.book_new()
+      const worksheet = XLSX.utils.json_to_sheet(rows.length ? rows : [{ mensagem: 'Nenhum dado encontrado' }])
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Relatório')
+      XLSX.writeFile(workbook, `relatorio_${previewData.tipo}_${new Date().toISOString().split('T')[0]}.xlsx`)
+      notify.success('Excel exportado com sucesso!')
+    } catch (error) {
+      console.error('Erro ao exportar Excel:', error)
+      notify.error('Erro ao exportar Excel')
+    }
+  }
+
+  const exportarJSON = () => {
+    if (!previewData) return
+    const blob = new Blob([JSON.stringify(previewData, null, 2)], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `relatorio_${previewData.tipo}_${new Date().toISOString().split('T')[0]}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    notify.success('JSON exportado com sucesso!')
+  }
+
   const gerarRelatorioFinanceiro = async () => {
     setLoading(true)
     try {
       const tenantId = tenantAtual.id
       let query = supabase.from('conciliacoes').select('*, unidades(id, nome), convenios(id, nome)').eq('tenant_id', tenantId)
       if (unidadeFiltro !== 'todas') query = query.eq('unidade_id', unidadeFiltro)
+      if (convenioFiltro !== 'todos') query = query.eq('convenio_id', convenioFiltro)
       if (periodo === 'personalizado' && dataInicio && dataFim) query = query.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
 
       const { data: conciliacoes } = await query
-      const { data: glosas } = await supabase.from('glosas').select('*, unidades(nome), convenios(nome)').eq('tenant_id', tenantId)
-      const { data: recursos } = await supabase.from('recursos').select('*, unidades(nome)').eq('tenant_id', tenantId)
+      let glosasQuery = supabase.from('glosas').select('*, unidades(nome), convenios(nome)').eq('tenant_id', tenantId)
+      if (unidadeFiltro !== 'todas') glosasQuery = glosasQuery.eq('unidade_id', unidadeFiltro)
+      if (convenioFiltro !== 'todos') glosasQuery = glosasQuery.eq('convenio_id', convenioFiltro)
+      const { data: glosas } = await glosasQuery
+      let recursosQuery = supabase.from('recursos').select('*, unidades(nome)').eq('tenant_id', tenantId)
+      if (unidadeFiltro !== 'todas') recursosQuery = recursosQuery.eq('unidade_id', unidadeFiltro)
+      if (convenioFiltro !== 'todos') recursosQuery = recursosQuery.eq('convenio_id', convenioFiltro)
+      const { data: recursos } = await recursosQuery
 
       const totalFaturado = conciliacoes?.reduce((s, c) => s + (c.valor_cobrado || 0), 0) || 0
       const totalRecebido = conciliacoes?.reduce((s, c) => s + (c.valor_pago || 0), 0) || 0
@@ -1026,10 +1129,17 @@ export default function Relatorios() {
       const tenantId = tenantAtual.id
       let query = supabase.from('conciliacoes').select('*, unidades(id, nome), convenios(id, nome)').eq('tenant_id', tenantId)
       if (unidadeFiltro !== 'todas') query = query.eq('unidade_id', unidadeFiltro)
+      if (convenioFiltro !== 'todos') query = query.eq('convenio_id', convenioFiltro)
       if (periodo === 'personalizado' && dataInicio && dataFim) query = query.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
       const { data: conciliacoes } = await query
-      const { data: glosas } = await supabase.from('glosas').select('*, unidades(nome), convenios(nome)').eq('tenant_id', tenantId)
-      const { data: recursos } = await supabase.from('recursos').select('*, unidades(nome)').eq('tenant_id', tenantId)
+      let glosasQuery = supabase.from('glosas').select('*, unidades(nome), convenios(nome)').eq('tenant_id', tenantId)
+      if (unidadeFiltro !== 'todas') glosasQuery = glosasQuery.eq('unidade_id', unidadeFiltro)
+      if (convenioFiltro !== 'todos') glosasQuery = glosasQuery.eq('convenio_id', convenioFiltro)
+      const { data: glosas } = await glosasQuery
+      let recursosQuery = supabase.from('recursos').select('*, unidades(nome)').eq('tenant_id', tenantId)
+      if (unidadeFiltro !== 'todas') recursosQuery = recursosQuery.eq('unidade_id', unidadeFiltro)
+      if (convenioFiltro !== 'todos') recursosQuery = recursosQuery.eq('convenio_id', convenioFiltro)
+      const { data: recursos } = await recursosQuery
 
       let processedData = {}
 
@@ -1069,7 +1179,7 @@ export default function Relatorios() {
         processedData = { porUnidade, detalhesUnidades, totalGuias: conciliacoes?.length || 0, mediaDiaria: Math.round((conciliacoes?.length || 0) / 30), produtividade: Math.round((conciliacoes?.length || 0) / 22) }
       }
 
-      if (tipo === 'pagamentos' || tipo === 'guias_aberto') {
+      if (tipo === 'pagamentos' || tipo === 'guias_aberto' || tipo === 'guias_pagas') {
         const conciliacaoIds = (conciliacoes || []).map(c => c.id)
         const { data: guias } = conciliacaoIds.length
           ? await supabase.from('guias_tiss').select('*').in('conciliacao_id', conciliacaoIds)
@@ -1108,17 +1218,22 @@ export default function Relatorios() {
           acc[key].pagamentoReal = juntarValoresUnicos(acc[key].pagamentosReais)
           return acc
         }, {})
-        const guiasAbertas = (guias || []).map(g => {
+        const guiasDetalhadas = (guias || []).map(g => {
           const c = (conciliacoes || []).find(item => item.id === g.conciliacao_id) || {}
           const valor = Number(g.valor_informado_guia || g.valor_cobrado || 0)
           const valorPago = Number(g.valor_pago_guia || 0)
           const valorGlosado = Number(g.valor_glosa_guia || 0)
           const valorRecursado = Number(g.valor_recurso_deferido || 0)
-          return { unidade: c.unidades?.nome || 'N/A', convenio: c.convenios?.nome || 'N/A', lote: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}`, numeroGuia: g.numero_guia_prestador || g.numero_guia_operadora || 'N/A', beneficiario: g.nome_beneficiario || 'N/A', valor, valorPago, valorAberto: getValorAberto(valor, valorPago, valorGlosado, valorRecursado), valorGlosado, valorRecursado, status: g.status_conciliacao || (valorPago > 0 ? 'parcial' : 'pendente') }
-        }).filter(g => g.valorAberto > 0)
+          return { unidade: c.unidades?.nome || 'N/A', convenio: c.convenios?.nome || 'N/A', lote: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}`, numeroGuia: g.numero_guia_prestador || g.numero_guia_operadora || 'N/A', beneficiario: g.nome_beneficiario || 'N/A', dataPagamento: g.data_pagamento || c.data_pagamento_real || c.data_recebimento || c.data_pagamento_efetivo || c.data_pagamento, valor, valorPago, valorAberto: getValorAberto(valor, valorPago, valorGlosado, valorRecursado), valorGlosado, valorRecursado, status: g.status_conciliacao || (valorPago > 0 ? 'paga' : 'pendente') }
+        })
+        const guiasAbertas = guiasDetalhadas.filter(g => g.valorAberto > 0)
+        const guiasPagas = guiasDetalhadas.filter(g => g.valorPago > 0 || g.status === 'conciliada' || g.status === 'paga')
+        const totaisGuiasPagas = guiasPagas.reduce((a, g) => ({ qtdGuias: a.qtdGuias + 1, valor: a.valor + g.valor, valorPago: a.valorPago + g.valorPago, valorGlosado: a.valorGlosado + g.valorGlosado, valorRecursado: a.valorRecursado + g.valorRecursado }), { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0 })
         processedData = tipo === 'pagamentos'
           ? { pagamentos, agrupadoPorConvenio: Object.values(agrupadoMap), totais: pagamentos.reduce((a, p) => ({ valor: a.valor + p.valor, valorPago: a.valorPago + p.valorPago, valorGlosado: a.valorGlosado + p.valorGlosado, valorRecursado: a.valorRecursado + p.valorRecursado, valorAberto: a.valorAberto + p.valorAberto }), { valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 }) }
-          : { guias: guiasAbertas, totais: guiasAbertas.reduce((a, g) => ({ qtdGuias: a.qtdGuias + 1, valorAberto: a.valorAberto + g.valorAberto, valorGlosado: a.valorGlosado + g.valorGlosado, valorRecursado: a.valorRecursado + g.valorRecursado }), { qtdGuias: 0, valorAberto: 0, valorGlosado: 0, valorRecursado: 0 }) }
+          : tipo === 'guias_pagas'
+            ? { guias: guiasPagas, totais: totaisGuiasPagas }
+            : { guias: guiasAbertas, totais: guiasAbertas.reduce((a, g) => ({ qtdGuias: a.qtdGuias + 1, valorAberto: a.valorAberto + g.valorAberto, valorGlosado: a.valorGlosado + g.valorGlosado, valorRecursado: a.valorRecursado + g.valorRecursado }), { qtdGuias: 0, valorAberto: 0, valorGlosado: 0, valorRecursado: 0 }) }
       }
 
       if (tipo === 'inadimplencia') {
@@ -1163,6 +1278,7 @@ export default function Relatorios() {
       case 'producao': return <RelatorioProducaoDetalhado data={previewData.data} periodo={periodoTexto} />
       case 'pagamentos': return <RelatorioPagamentosDetalhado data={previewData.data} periodo={periodoTexto} />
       case 'guias_aberto': return <RelatorioGuiasEmAberto data={previewData.data} periodo={periodoTexto} />
+      case 'guias_pagas': return <RelatorioGuiasPagas data={previewData.data} periodo={periodoTexto} />
       case 'inadimplencia': return <RelatorioInadimplenciaDetalhado data={previewData.data} periodo={periodoTexto} />
       case 'desempenho_convenio': return <RelatorioDesempenhoConvenio data={previewData.data} periodo={periodoTexto} />
       default: return <div className="text-center py-8 text-gray-500">Relatório em desenvolvimento</div>
@@ -1201,6 +1317,9 @@ export default function Relatorios() {
             unidadeFiltro={unidadeFiltro}
             setUnidadeFiltro={setUnidadeFiltro}
             unidades={unidades}
+            convenioFiltro={convenioFiltro}
+            setConvenioFiltro={setConvenioFiltro}
+            convenios={convenios}
           />
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
@@ -1267,6 +1386,16 @@ export default function Relatorios() {
                   <CustomTooltip content="Exportar CSV">
                     <button onClick={exportarCSV} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition">
                       <FileSpreadsheet className="w-4 h-4 text-green-600" /> CSV
+                    </button>
+                  </CustomTooltip>
+                  <CustomTooltip content="Exportar Excel">
+                    <button onClick={exportarExcel} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition">
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-600" /> Excel
+                    </button>
+                  </CustomTooltip>
+                  <CustomTooltip content="Exportar JSON">
+                    <button onClick={exportarJSON} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition">
+                      <Download className="w-4 h-4 text-blue-600" /> JSON
                     </button>
                   </CustomTooltip>
                   <CustomTooltip content="Exportar PDF">
