@@ -45,7 +45,20 @@ const competenciaRelatorio = (data) => {
   const dataNormalizada = normalizarDataRelatorio(data)
   return dataNormalizada && !Number.isNaN(dataNormalizada.getTime()) ? dataNormalizada.toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' }) : 'N/A'
 }
-const getNotaFiscalConciliacao = (conciliacao) => conciliacao?.metadata?.nota_fiscal?.numero || conciliacao?.metadata?.nota_fiscal || conciliacao?.nota_fiscal || 'N/A'
+const normalizarValorRelatorio = (valor) => {
+  if (valor === null || valor === undefined || valor === '') return 'N/A'
+  if (typeof valor === 'string' || typeof valor === 'number' || typeof valor === 'boolean') return String(valor)
+  if (Array.isArray(valor)) return valor.map(normalizarValorRelatorio).filter(v => v && v !== 'N/A').join(', ') || 'N/A'
+  if (typeof valor === 'object') {
+    const candidato = valor.numero || valor.nome || valor.descricao || valor.label || valor.url_arquivo || valor.url
+    return candidato ? String(candidato) : JSON.stringify(valor)
+  }
+  return String(valor)
+}
+const getNotaFiscalConciliacao = (conciliacao) => {
+  const notaFiscal = conciliacao?.metadata?.nota_fiscal || conciliacao?.nota_fiscal
+  return normalizarValorRelatorio(notaFiscal?.numero || notaFiscal)
+}
 const getValorAberto = (valor, pago, glosa = 0, recurso = 0) => Math.max(0, (Number(valor) || 0) - (Number(pago) || 0) - (Number(glosa) || 0) - (Number(recurso) || 0))
 const juntarValoresUnicos = (valores) => [...new Set((valores || []).filter(Boolean).filter(valor => valor !== 'N/A'))].join(', ') || 'N/A'
 
@@ -252,7 +265,12 @@ const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix 
 // =============================================
 const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => {
   const [ordenacao, setOrdenacao] = useState({ key: null, direction: 'asc' })
-  const dadosOrdenados = [...(dados || [])].sort((a, b) => {
+  const [pesquisa, setPesquisa] = useState('')
+  const termoPesquisa = pesquisa.trim().toLowerCase()
+  const dadosFiltrados = termoPesquisa
+    ? (dados || []).filter(row => colunas.some(col => normalizarValorRelatorio(col.formatter ? row[col.key] : row[col.key]).toLowerCase().includes(termoPesquisa)))
+    : (dados || [])
+  const dadosOrdenados = [...dadosFiltrados].sort((a, b) => {
     if (!ordenacao.key) return 0
     const valorA = a[ordenacao.key]
     const valorB = b[ordenacao.key]
@@ -270,10 +288,27 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => {
   return (
     <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm mt-6">
       <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white">
-        <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-          <FileText className="w-4 h-4 text-blue-600" />
-          {titulo}
-        </h3>
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+            <FileText className="w-4 h-4 text-blue-600" />
+            {titulo}
+          </h3>
+          <div className="relative w-full md:w-80">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              type="search"
+              value={pesquisa}
+              onChange={(e) => setPesquisa(e.target.value)}
+              placeholder="Pesquisar neste relatório..."
+              className="w-full rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+        {termoPesquisa && (
+          <p className="mt-2 text-xs text-gray-500">
+            {dadosOrdenados.length} de {(dados || []).length} registro(s) encontrados para “{pesquisa}”.
+          </p>
+        )}
       </div>
       <div className="overflow-x-auto">
         <table className="w-full">
@@ -302,7 +337,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => {
                 <tr key={idx} className="hover:bg-gray-50 transition">
                   {colunas.map((col, colIdx) => (
                     <td key={colIdx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
-                      {col.formatter ? col.formatter(row[col.key], row) : row[col.key]}
+                      {col.formatter ? col.formatter(row[col.key], row) : normalizarValorRelatorio(row[col.key])}
                     </td>
                   ))}
                 </tr>
