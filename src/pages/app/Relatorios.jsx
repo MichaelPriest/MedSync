@@ -1,5 +1,6 @@
 // =============================================
 // RELATORIOS.jsx - VERSÃO COMPLETA E CORRIGIDA
+// (Corrigido: coluna data_pagamento)
 // =============================================
 
 import { useState, useEffect, useRef } from 'react'
@@ -57,16 +58,29 @@ const normalizarValorRelatorio = (valor) => {
   }
   return String(valor)
 }
+
+// =============================================
+// FUNÇÃO PARA EXTRAIR NOTA FISCAL
+// =============================================
 const getNotaFiscalConciliacao = (conciliacao) => {
   const notaFiscal = conciliacao?.metadata?.nota_fiscal || conciliacao?.nota_fiscal
   if (!notaFiscal) return 'N/A'
   if (typeof notaFiscal === 'string') return notaFiscal || 'N/A'
   if (typeof notaFiscal === 'object') {
-    const numero = notaFiscal.numero || notaFiscal.nf || notaFiscal.nota_fiscal_numero
-    return numero || 'N/A'
+    const numero = notaFiscal.numero || notaFiscal.nf || notaFiscal.nota_fiscal_numero || notaFiscal.notaFiscalNumero
+    if (numero && String(numero).trim()) return String(numero).trim()
+    if (notaFiscal.url_arquivo) {
+      const partes = notaFiscal.url_arquivo.split('/')
+      return partes[partes.length - 1] || 'arquivo'
+    }
+    if (notaFiscal.data_emissao) {
+      return `NF ${formatarDataRelatorio(notaFiscal.data_emissao)}`
+    }
+    return 'N/A'
   }
   return 'N/A'
 }
+
 const getValorAberto = (valor, pago, glosa = 0, recurso = 0) => Math.max(0, (Number(valor) || 0) - (Number(pago) || 0) - (Number(glosa) || 0) - (Number(recurso) || 0))
 const juntarValoresUnicos = (valores) => [...new Set((valores || []).filter(Boolean).filter(valor => valor !== 'N/A'))].join(', ') || 'N/A'
 
@@ -271,7 +285,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores }) => {
 }
 
 // =============================================
-// FILTERBAR (COM DATA DE PAGAMENTO)
+// FILTERBAR (COM DATA DE PAGAMENTO - COLUNA data_pagamento)
 // =============================================
 const FilterBar = ({
   periodo, setPeriodo,
@@ -991,17 +1005,18 @@ export default function Relatorios() {
       let query = supabase.from('conciliacoes')
         .select('*, unidades(id, nome), convenios(id, nome)')
         .eq('tenant_id', tenantId)
+
       if (unidadeFiltro !== 'todas') query = query.eq('unidade_id', unidadeFiltro)
       if (convenioFiltro !== 'todos') query = query.eq('convenio_id', convenioFiltro)
       if (periodo === 'personalizado' && dataInicio && dataFim) {
         query = query.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
       }
+
+      // ✅ USANDO A COLUNA CORRETA: data_pagamento
       if (dataPagamentoInicio) query = query.gte('data_pagamento', dataPagamentoInicio)
       if (dataPagamentoFim) query = query.lte('data_pagamento', dataPagamentoFim)
 
       const { data: conciliacoes } = await query
-
-      // Buscar glosas e recursos (filtrados indiretamente pela conciliação)
       const ids = (conciliacoes || []).map(c => c.id)
       let glosas = [], recursos = []
       if (ids.length) {
@@ -1110,7 +1125,6 @@ export default function Relatorios() {
     try {
       const tenantId = tenantAtual.id
 
-      // 1. Buscar conciliações com todos os filtros
       let queryConc = supabase.from('conciliacoes')
         .select('*, unidades(id, nome), convenios(id, nome)')
         .eq('tenant_id', tenantId)
@@ -1120,13 +1134,14 @@ export default function Relatorios() {
       if (periodo === 'personalizado' && dataInicio && dataFim) {
         queryConc = queryConc.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
       }
+
+      // ✅ USANDO A COLUNA CORRETA: data_pagamento
       if (dataPagamentoInicio) queryConc = queryConc.gte('data_pagamento', dataPagamentoInicio)
       if (dataPagamentoFim) queryConc = queryConc.lte('data_pagamento', dataPagamentoFim)
 
       const { data: conciliacoes } = await queryConc
       const idsConciliacoes = (conciliacoes || []).map(c => c.id)
 
-      // 2. Buscar glosas e recursos relacionados a essas conciliações
       let glosas = [], recursos = []
       if (idsConciliacoes.length) {
         const { data: g } = await supabase.from('glosas').select('*, unidades(nome), convenios(nome)').in('conciliacao_id', idsConciliacoes)
@@ -1137,7 +1152,6 @@ export default function Relatorios() {
 
       let processedData = {}
 
-      // 3. Processar conforme o tipo
       if (tipo === 'faturamento') {
         let total = 0
         const porUnidade = {}, porConvenio = {}, detalhes = []
@@ -1294,7 +1308,7 @@ export default function Relatorios() {
             notaFiscal: getNotaFiscalConciliacao(c),
             tributos: Number(c.valor_tributos || 0),
             previsaoPagamento: c.data_pagamento,
-            pagamentoReal: datasPagas.length ? datasPagas.map(formatarDataRelatorio).join(', ') : formatarDataRelatorio(c.data_pagamento || c.data_recebimento || c.data_pagamento),
+            pagamentoReal: datasPagas.length ? datasPagas.map(formatarDataRelatorio).join(', ') : formatarDataRelatorio(c.data_pagamento),
             valorPago,
             valorGlosado,
             valorRecursado,
@@ -1329,7 +1343,7 @@ export default function Relatorios() {
             numeroGuia: g.numero_guia_prestador || g.numero_guia_operadora || 'N/A',
             beneficiario: g.nome_beneficiario || 'N/A',
             notaFiscal: getNotaFiscalConciliacao(c),
-            dataPagamento: g.data_pagamento || c.data_pagamento || c.data_recebimento || c.data_pagamento || c.data_pagamento,
+            dataPagamento: g.data_pagamento || c.data_pagamento,
             valor,
             valorPago,
             valorAberto: getValorAberto(valor, valorPago, valorGlosado, valorRecursado),
@@ -1363,7 +1377,7 @@ export default function Relatorios() {
           }
         } else if (tipo === 'guias_pagas') {
           processedData = { guias: guiasPagas, totais: totaisGuiasPagas }
-        } else { // guias_aberto
+        } else {
           processedData = {
             guias: guiasAbertas,
             totais: guiasAbertas.reduce((a, g) => ({
@@ -1502,13 +1516,7 @@ export default function Relatorios() {
             {relatorios.map((relatorio) => (
               <div
                 key={relatorio.id}
-                className={`bg-white rounded-xl border border-gray-100 p-5 cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-1 relative group ${
-                  relatorio.color === 'green' ? 'hover:border-green-200' :
-                  relatorio.color === 'red' ? 'hover:border-red-200' :
-                  relatorio.color === 'purple' ? 'hover:border-purple-200' :
-                  relatorio.color === 'orange' ? 'hover:border-orange-200' :
-                  'hover:border-blue-200'
-                }`}
+                className="bg-white rounded-xl border border-gray-100 p-5 cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-1 relative group"
                 onClick={() => gerarRelatorio(relatorio.id)}
               >
                 {relatorio.badge && (
