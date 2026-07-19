@@ -59,7 +59,13 @@ const normalizarValorRelatorio = (valor) => {
 }
 const getNotaFiscalConciliacao = (conciliacao) => {
   const notaFiscal = conciliacao?.metadata?.nota_fiscal || conciliacao?.nota_fiscal
-  return normalizarValorRelatorio(notaFiscal?.numero || notaFiscal)
+  if (!notaFiscal) return 'N/A'
+  if (typeof notaFiscal === 'string') return notaFiscal || 'N/A'
+  if (typeof notaFiscal === 'object') {
+    const numero = notaFiscal.numero || notaFiscal.nf || notaFiscal.nota_fiscal_numero
+    return numero || 'N/A'
+  }
+  return 'N/A'
 }
 const getValorAberto = (valor, pago, glosa = 0, recurso = 0) => Math.max(0, (Number(valor) || 0) - (Number(pago) || 0) - (Number(glosa) || 0) - (Number(recurso) || 0))
 const juntarValoresUnicos = (valores) => [...new Set((valores || []).filter(Boolean).filter(valor => valor !== 'N/A'))].join(', ') || 'N/A'
