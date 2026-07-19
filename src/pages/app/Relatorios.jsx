@@ -996,8 +996,8 @@ export default function Relatorios() {
       if (periodo === 'personalizado' && dataInicio && dataFim) {
         query = query.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
       }
-      if (dataPagamentoInicio) query = query.gte('data_pagamento_efetivo', dataPagamentoInicio)
-      if (dataPagamentoFim) query = query.lte('data_pagamento_efetivo', dataPagamentoFim)
+      if (dataPagamentoInicio) query = query.gte('data_pagamento_real', dataPagamentoInicio)
+      if (dataPagamentoFim) query = query.lte('data_pagamento_real', dataPagamentoFim)
 
       const { data: conciliacoes } = await query
 
@@ -1120,8 +1120,8 @@ export default function Relatorios() {
       if (periodo === 'personalizado' && dataInicio && dataFim) {
         queryConc = queryConc.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
       }
-      if (dataPagamentoInicio) queryConc = queryConc.gte('data_pagamento_efetivo', dataPagamentoInicio)
-      if (dataPagamentoFim) queryConc = queryConc.lte('data_pagamento_efetivo', dataPagamentoFim)
+      if (dataPagamentoInicio) queryConc = queryConc.gte('data_pagamento_real', dataPagamentoInicio)
+      if (dataPagamentoFim) queryConc = queryConc.lte('data_pagamento_real', dataPagamentoFim)
 
       const { data: conciliacoes } = await queryConc
       const idsConciliacoes = (conciliacoes || []).map(c => c.id)
@@ -1294,7 +1294,7 @@ export default function Relatorios() {
             notaFiscal: getNotaFiscalConciliacao(c),
             tributos: Number(c.valor_tributos || 0),
             previsaoPagamento: c.data_pagamento,
-            pagamentoReal: datasPagas.length ? datasPagas.map(formatarDataRelatorio).join(', ') : formatarDataRelatorio(c.data_pagamento_real || c.data_recebimento || c.data_pagamento_efetivo),
+            pagamentoReal: datasPagas.length ? datasPagas.map(formatarDataRelatorio).join(', ') : formatarDataRelatorio(c.data_pagamento_real || c.data_recebimento || c.data_pagamento_real),
             valorPago,
             valorGlosado,
             valorRecursado,
@@ -1329,7 +1329,7 @@ export default function Relatorios() {
             numeroGuia: g.numero_guia_prestador || g.numero_guia_operadora || 'N/A',
             beneficiario: g.nome_beneficiario || 'N/A',
             notaFiscal: getNotaFiscalConciliacao(c),
-            dataPagamento: g.data_pagamento || c.data_pagamento_real || c.data_recebimento || c.data_pagamento_efetivo || c.data_pagamento,
+            dataPagamento: g.data_pagamento || c.data_pagamento_real || c.data_recebimento || c.data_pagamento_real || c.data_pagamento,
             valor,
             valorPago,
             valorAberto: getValorAberto(valor, valorPago, valorGlosado, valorRecursado),
