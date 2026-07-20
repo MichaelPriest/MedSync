@@ -490,8 +490,8 @@ const FilterBar = ({
   periodo, setPeriodo,
   dataInicio, setDataInicio,
   dataFim, setDataFim,
-  dataRecebimentoInicio, setDataRecebimentoInicio,
-  dataRecebimentoFim, setDataRecebimentoFim,
+  pagamentoRealInicio, setpagamentoRealInicio,
+  pagamentoRealFim, setpagamentoRealFim,
   unidadeFiltro, setUnidadeFiltro,
   unidades,
   convenioFiltro, setConvenioFiltro,
@@ -531,11 +531,11 @@ const FilterBar = ({
         )}
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">Data Recebimento Início</label>
-          <input type="date" value={dataRecebimentoInicio} onChange={(e) => setDataRecebimentoInicio(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition" />
+          <input type="date" value={pagamentoRealInicio} onChange={(e) => setpagamentoRealInicio(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition" />
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">Data Recebimento Fim</label>
-          <input type="date" value={dataRecebimentoFim} onChange={(e) => setDataRecebimentoFim(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition" />
+          <input type="date" value={pagamentoRealFim} onChange={(e) => setpagamentoRealFim(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition" />
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">Unidade</label>
@@ -1011,7 +1011,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           { key: 'lote', label: 'Lote', formatter: (_, row) => row.lotes?.length ? <div className="flex flex-wrap gap-1">{row.lotes.map(lote => <a key={`${lote.id}-${lote.numero}`} href={lote.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{lote.numero}<ExternalLink className="w-3 h-3" /></a>)}</div> : row.link ? <a href={row.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{row.lote}<ExternalLink className="w-3 h-3" /></a> : row.lote },
           { key: 'notaFiscal', label: 'Nota fiscal' }, { key: 'tributos', label: 'Tributos', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'previsaoPagamento', label: 'Previsão pagamento', formatter: formatarDataRelatorio }, 
-          { key: 'dataRecebimento', label: 'Data recebimento', formatter: formatarDataRelatorio },
+          { key: 'pagamentoReal', label: 'Data recebimento', formatter: formatarDataRelatorio },
           { key: 'valorPago', label: 'Valor pago', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorGlosado', label: 'Valor glosado', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'valorRecursado', label: 'Valor recursado', alinhamento: 'right', formatter: formatarMoeda }, { key: 'valorAberto', label: 'Valor em aberto', alinhamento: 'right', formatter: formatarMoeda }
         ]}
@@ -1173,8 +1173,8 @@ export default function Relatorios() {
   const [periodo, setPeriodo] = useState('mes')
   const [dataInicio, setDataInicio] = useState('')
   const [dataFim, setDataFim] = useState('')
-  const [dataRecebimentoInicio, setDataRecebimentoInicio] = useState('')
-  const [dataRecebimentoFim, setDataRecebimentoFim] = useState('')
+  const [pagamentoRealInicio, setpagamentoRealInicio] = useState('')
+  const [pagamentoRealFim, setpagamentoRealFim] = useState('')
   const [unidadeFiltro, setUnidadeFiltro] = useState('todas')
   const [convenioFiltro, setConvenioFiltro] = useState('todos')
   const [convenios, setConvenios] = useState([])
@@ -1245,7 +1245,7 @@ export default function Relatorios() {
       data?.evolucaoMensal?.forEach(item => { csv += `${item.mes},${item.valor}\n` })
     } else if (tipo === 'pagamentos') {
       csv = 'Unidade,Convênio,Competência,Qtd Guias,Valor,Lote,Nota Fiscal,Tributos,Previsão Pagamento,Data Recebimento,Valor Pago,Valor Glosado,Valor Recursado,Valor em Aberto\n'
-      data?.pagamentos?.forEach(item => { csv += `${item.unidade},${item.convenio},${item.competencia},${item.qtdGuias},${item.valor},${item.lote},${item.notaFiscal},${item.tributos},${item.previsaoPagamento},${item.dataRecebimento},${item.valorPago},${item.valorGlosado},${item.valorRecursado},${item.valorAberto}\n` })
+      data?.pagamentos?.forEach(item => { csv += `${item.unidade},${item.convenio},${item.competencia},${item.qtdGuias},${item.valor},${item.lote},${item.notaFiscal},${item.tributos},${item.previsaoPagamento},${item.pagamentoReal},${item.valorPago},${item.valorGlosado},${item.valorRecursado},${item.valorAberto}\n` })
     } else if (tipo === 'guias_aberto' || tipo === 'guias_pagas') {
       const header = tipo === 'guias_aberto' 
         ? 'Unidade,Convênio,Lote,Guia,Beneficiário,NF,Valor Guia,Pago,Aberto,Glosado,Recursado,Status\n'
@@ -1349,8 +1349,8 @@ export default function Relatorios() {
       }
 
       // Filtro por data de recebimento (data_recebimento)
-      if (dataRecebimentoInicio) query = query.gte('data_recebimento', dataRecebimentoInicio)
-      if (dataRecebimentoFim) query = query.lte('data_recebimento', dataRecebimentoFim)
+      if (pagamentoRealInicio) query = query.gte('data_recebimento', pagamentoRealInicio)
+      if (pagamentoRealFim) query = query.lte('data_recebimento', pagamentoRealFim)
 
       const { data: conciliacoes } = await query
       const ids = (conciliacoes || []).map(c => c.id)
@@ -1472,8 +1472,8 @@ export default function Relatorios() {
       }
 
       // Filtro por data de recebimento (data_recebimento)
-      if (dataRecebimentoInicio) queryConc = queryConc.gte('data_recebimento', dataRecebimentoInicio)
-      if (dataRecebimentoFim) queryConc = queryConc.lte('data_recebimento', dataRecebimentoFim)
+      if (pagamentoRealInicio) queryConc = queryConc.gte('data_recebimento', pagamentoRealInicio)
+      if (pagamentoRealFim) queryConc = queryConc.lte('data_recebimento', pagamentoRealFim)
 
       const { data: conciliacoes } = await queryConc
       const idsConciliacoes = (conciliacoes || []).map(c => c.id)
@@ -1629,7 +1629,7 @@ export default function Relatorios() {
           const guiasLote = guiasPorConciliacao[c.id] || []
           const datasRecebidas = [...new Set(guiasLote.map(g => g.data_pagamento).filter(Boolean))]
           // Busca data_recebimento em múltiplos campos
-          const dataRecebimento = c.data_recebimento || 
+          const pagamentoReal = c.data_recebimento || 
                                  c.data_pagamento_real || 
                                  c.data_pagamento_efetivo || 
                                  c.data_recebimento_efetivo
@@ -1650,7 +1650,7 @@ export default function Relatorios() {
             tributos: Number(c.valor_tributos || 0),
             previsaoPagamento: c.data_pagamento,
             // data_recebimento é o campo principal agora
-            dataRecebimento: dataRecebimento || datasRecebidas.length ? datasRecebidas.map(formatarDataRelatorio).join(', ') : null,
+            pagamentoReal: pagamentoReal || datasRecebidas.length ? datasRecebidas.map(formatarDataRelatorio).join(', ') : null,
             valorPago,
             valorGlosado,
             valorRecursado,
@@ -1660,14 +1660,14 @@ export default function Relatorios() {
 
         const agrupadoMap = pagamentos.reduce((acc, p) => {
           const key = `${p.unidade}|${p.convenio}|${p.previsaoPagamento || 'sem_previsao'}`
-          if (!acc[key]) acc[key] = { ...p, lote: '', link: '', lotes: [], notaFiscal: '', notasFiscais: [], dataRecebimento: '', dataRecebimentos: [], qtdGuias: 0, valor: 0, tributos: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 }
+          if (!acc[key]) acc[key] = { ...p, lote: '', link: '', lotes: [], notaFiscal: '', notasFiscais: [], pagamentoReal: '', pagamentoReals: [], qtdGuias: 0, valor: 0, tributos: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 }
           acc[key].lotes = [...acc[key].lotes, ...(p.lotes || [])].filter((lote, index, array) => array.findIndex(item => item.id === lote.id) === index)
           acc[key].lote = juntarValoresUnicos(acc[key].lotes.map(lote => lote.numero))
           acc[key].notasFiscais = [...acc[key].notasFiscais, p.notaFiscal].filter(Boolean)
           acc[key].notaFiscal = juntarValoresUnicos(acc[key].notasFiscais)
           ;['qtdGuias','valor','tributos','valorPago','valorGlosado','valorRecursado','valorAberto'].forEach(k => { acc[key][k] += Number(p[k] || 0) })
-          acc[key].dataRecebimentos = [...acc[key].dataRecebimentos, ...(p.dataRecebimento || '').split(', ')].filter(Boolean).filter(valor => valor !== 'N/A')
-          acc[key].dataRecebimento = juntarValoresUnicos(acc[key].dataRecebimentos)
+          acc[key].pagamentoReals = [...acc[key].pagamentoReals, ...(p.pagamentoReal || '').split(', ')].filter(Boolean).filter(valor => valor !== 'N/A')
+          acc[key].pagamentoReal = juntarValoresUnicos(acc[key].pagamentoReals)
           return acc
         }, {})
 
@@ -1842,10 +1842,10 @@ export default function Relatorios() {
             setDataInicio={setDataInicio}
             dataFim={dataFim}
             setDataFim={setDataFim}
-            dataRecebimentoInicio={dataRecebimentoInicio}
-            setDataRecebimentoInicio={setDataRecebimentoInicio}
-            dataRecebimentoFim={dataRecebimentoFim}
-            setDataRecebimentoFim={setDataRecebimentoFim}
+            pagamentoRealInicio={pagamentoRealInicio}
+            setpagamentoRealInicio={setpagamentoRealInicio}
+            pagamentoRealFim={pagamentoRealFim}
+            setpagamentoRealFim={setpagamentoRealFim}
             unidadeFiltro={unidadeFiltro}
             setUnidadeFiltro={setUnidadeFiltro}
             unidades={unidades}
