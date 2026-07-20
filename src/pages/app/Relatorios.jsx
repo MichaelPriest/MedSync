@@ -1583,10 +1583,10 @@ export default function Relatorios() {
 
     // CORRIGIDO: Filtro por data de pagamento REAL
     if (dataPagamentoRealInicio) {
-      query = query.gte('data_pagamento_real', dataPagamentoRealInicio)
+      query = query.gte('data_pagamento', dataPagamentoRealInicio)
     }
     if (dataPagamentoRealFim) {
-      query = query.lte('data_pagamento_real', dataPagamentoRealFim)
+      query = query.lte('data_pagamento', dataPagamentoRealFim)
     }
 
     // Filtros de unidade e convênio
@@ -1661,7 +1661,7 @@ export default function Relatorios() {
         item.valor_cobrado?.toString(),
         item.valor_pago?.toString(),
         item.data_competencia,
-        item.data_pagamento_real,
+        item.data_pagamento,
         item.pre_nota,
         item.metadata?.nota_fiscal?.numero,
         item.descricao,
