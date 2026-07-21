@@ -1,66 +1,22 @@
-// pages/importar-demonstrativo.tsx
+// src/pages/app/ImportarDemonstrativo.jsx
 import { useState } from 'react';
-import { supabase } from '../lib/supabaseClient';
-import { useAuth } from '../hooks/useAuth';
-
-interface GuiaTiss {
-  numeroGuiaPrestador: string;
-  numeroGuiaOperadora: string;
-  senha: string;
-  tipoPagamento: string;
-  valorProcessadoGuia: number;
-  valorLiberadoGuia: number;
-  valorGlosaGuia: number;
-}
-
-interface LoteDemonstrativo {
-  dataProtocolo: string;
-  numeroProtocolo: string;
-  numeroLote: string;
-  valorInformado: number;
-  valorProcessado: number;
-  valorLiberado: number;
-  valorGlosa: number;
-  guias: GuiaTiss[];
-}
-
-interface DemonstrativoPagamento {
-  registroANS: string;
-  numeroDemonstrativo: string;
-  nomeOperadora: string;
-  numeroCNPJ: string;
-  dataEmissao: string;
-  codigoPrestadorNaOperadora: string;
-  dataPagamento: string;
-  formaPagamento: string;
-  banco: string;
-  nrContaCheque: string;
-  lotes: LoteDemonstrativo[];
-  debitos: Array<{
-    tipo: string;
-    descricao: string;
-    valor: number;
-  }>;
-  totalInformado: number;
-  totalProcessado: number;
-  totalLiberado: number;
-  totalGlosa: number;
-  totalDebitos: number;
-  totalCreditos: number;
-  valorLiquido: number;
-}
+import { supabase } from '../../lib/supabaseClient';
+import { useAuth } from '../../contexts/AuthContext';
+import { useTenant } from '../../contexts/TenantContext';
+import { toast } from 'react-hot-toast';
 
 export default function ImportarDemonstrativo() {
   const { user } = useAuth();
+  const { tenantAtual } = useTenant();
   const [xmlContent, setXmlContent] = useState('');
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [status, setStatus] = useState<'idle' | 'processing' | 'success' | 'error'>('idle');
+  const [status, setStatus] = useState('idle');
   const [message, setMessage] = useState('');
-  const [demonstrativo, setDemonstrativo] = useState<DemonstrativoPagamento | null>(null);
-  const [resultados, setResultados] = useState<any>(null);
+  const [demonstrativo, setDemonstrativo] = useState(null);
+  const [resultados, setResultados] = useState(null);
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -70,31 +26,41 @@ export default function ImportarDemonstrativo() {
       
       const parser = new DOMParser();
       const xmlDoc = parser.parseFromString(text, 'text/xml');
+      
+      const errorNode = xmlDoc.querySelector('parsererror');
+      if (errorNode) {
+        throw new Error('XML inválido. Verifique o formato do arquivo.');
+      }
+      
       const parsed = parseDemonstrativo(xmlDoc);
       setDemonstrativo(parsed);
       
       setStatus('idle');
-      setMessage(`✅ Arquivo carregado: ${file.name} - ${parsed.lotes.length} lotes encontrados`);
-    } catch (error: any) {
+      toast.success(`✅ Arquivo carregado: ${file.name} - ${parsed.lotes.length} lotes encontrados`);
+    } catch (error) {
       console.error('Erro ao ler arquivo:', error);
       setStatus('error');
-      setMessage(`❌ Erro ao ler o arquivo: ${error.message}`);
+      toast.error(`❌ Erro ao ler o arquivo: ${error.message}`);
     }
   };
 
-  const parseDemonstrativo = (xmlDoc: Document): DemonstrativoPagamento => {
+  const parseDemonstrativo = (xmlDoc) => {
+    const getTextContent = (parent, tagName) => {
+      const element = parent.getElementsByTagName(tagName)[0];
+      return element?.textContent?.trim() || '';
+    };
+
     const cabecalho = xmlDoc.getElementsByTagName('ans:cabecalhoDemonstrativo')[0];
     const dadosPagamento = xmlDoc.getElementsByTagName('ans:dadosPagamento')[0];
     const protocolos = xmlDoc.getElementsByTagName('ans:relacaoProtocolos');
     
-    // Extrair débitos
     const debitosElements = xmlDoc.getElementsByTagName('ans:debitosCreditos');
-    const debitos: Array<{ tipo: string; descricao: string; valor: number }> = [];
+    const debitos = [];
     
     for (let i = 0; i < debitosElements.length; i++) {
       const debito = debitosElements[i];
       const indicador = getTextContent(debito, 'ans:indicador');
-      if (indicador === '1') { // Apenas débitos
+      if (indicador === '1') {
         debitos.push({
           tipo: getTextContent(debito, 'ans:tipoDebitoCredito'),
           descricao: getTextContent(debito, 'ans:descricaoDbCr'),
@@ -103,16 +69,15 @@ export default function ImportarDemonstrativo() {
       }
     }
     
-    // Extrair totais
     const totaisBrutos = xmlDoc.getElementsByTagName('ans:totaisBrutosDemonstrativo')[0];
     const totaisLiquidos = xmlDoc.getElementsByTagName('ans:totaisLiquidosDemonstrativo')[0];
     
-    const lotes: LoteDemonstrativo[] = [];
+    const lotes = [];
     
     for (let i = 0; i < protocolos.length; i++) {
       const protocolo = protocolos[i];
       const guiasElements = protocolo.getElementsByTagName('ans:guiasDoLote');
-      const guias: GuiaTiss[] = [];
+      const guias = [];
       
       for (let j = 0; j < guiasElements.length; j++) {
         const guia = guiasElements[j];
@@ -162,158 +127,14 @@ export default function ImportarDemonstrativo() {
     };
   };
 
-  const getTextContent = (parent: Element, tagName: string): string => {
-    const element = parent.getElementsByTagName(tagName)[0];
-    return element?.textContent?.trim() || '';
-  };
-
-  const salvarDemonstrativo = async () => {
-    if (!demonstrativo || !user) return;
-
-    setLoading(true);
-    setStatus('processing');
-    setProgress(0);
-    setResultados(null);
-
-    const resultadosProcessamento = {
-      totalLotes: demonstrativo.lotes.length,
-      lotesAtualizados: 0,
-      guiasProcessadas: 0,
-      guiasAtualizadas: 0,
-      guiasCriadas: 0,
-      erros: [] as string[]
-    };
-
-    try {
-      const tenantId = await getTenantId();
-      
-      // 1. Buscar ou criar convenio (operadora)
-      setProgress(5);
-      const convenioId = await buscarOuCriarConvenio(
-        tenantId,
-        demonstrativo.nomeOperadora,
-        demonstrativo.numeroCNPJ,
-        demonstrativo.registroANS
-      );
-
-      // 2. Buscar unidade do tenant
-      setProgress(10);
-      const unidadeId = await buscarUnidade(tenantId);
-
-      // 3. Processar cada lote
-      let totalGuiasProcessadas = 0;
-      
-      for (let i = 0; i < demonstrativo.lotes.length; i++) {
-        const lote = demonstrativo.lotes[i];
-        const progressBase = 10 + (i / demonstrativo.lotes.length) * 80;
-        
-        try {
-          // 3.1 Buscar conciliação pelo número do lote (sem o prefixo "AMB/")
-          const conciliacao = await buscarConciliacao(tenantId, lote.numeroLote);
-          
-          if (!conciliacao) {
-            resultadosProcessamento.erros.push(
-              `Lote ${lote.numeroLote}: Conciliação não encontrada`
-            );
-            continue;
-          }
-          
-          // 3.2 Atualizar conciliação
-          await atualizarConciliacao(
-            conciliacao.id,
-            lote,
-            demonstrativo,
-            unidadeId,
-            convenioId
-          );
-          
-          resultadosProcessamento.lotesAtualizados++;
-          
-          // 3.3 Processar guias do lote
-          for (let j = 0; j < lote.guias.length; j++) {
-            const guia = lote.guias[j];
-            
-            await processarGuia(
-              tenantId,
-              unidadeId,
-              convenioId,
-              conciliacao.id,
-              lote.numeroLote,
-              guia,
-              demonstrativo
-            );
-            
-            totalGuiasProcessadas++;
-            resultadosProcessamento.guiasProcessadas++;
-          }
-          
-          setProgress(progressBase);
-          
-        } catch (error: any) {
-          resultadosProcessamento.erros.push(
-            `Lote ${lote.numeroLote}: ${error.message}`
-          );
-        }
-      }
-
-      // 4. Registrar demonstrativo importado
-      setProgress(95);
-      await registrarDemonstrativo(
-        tenantId,
-        demonstrativo,
-        unidadeId,
-        convenioId,
-        user.id,
-        xmlContent
-      );
-
-      setProgress(100);
-      setStatus('success');
-      setResultados(resultadosProcessamento);
-      
-      setMessage(
-        `✅ Demonstrativo importado com sucesso!\n` +
-        `📦 ${resultadosProcessamento.lotesAtualizados} lotes atualizados\n` +
-        `📄 ${resultadosProcessamento.guiasProcessadas} guias processadas\n` +
-        (resultadosProcessamento.erros.length > 0 
-          ? `⚠️ ${resultadosProcessamento.erros.length} erros encontrados` 
-          : '')
-      );
-
-    } catch (error: any) {
-      console.error('Erro ao salvar demonstrativo:', error);
-      setStatus('error');
-      setMessage(`❌ Erro ao importar: ${error.message}`);
-    } finally {
-      setLoading(false);
+  const getTenantId = async () => {
+    if (!tenantAtual?.id) {
+      throw new Error('Tenant não encontrado');
     }
+    return tenantAtual.id;
   };
 
-  // ============================================
-  // FUNÇÕES AUXILIARES
-  // ============================================
-
-  const getTenantId = async (): Promise<string> => {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('tenant_id')
-      .eq('id', user?.id)
-      .single();
-
-    if (error || !data?.tenant_id) {
-      throw new Error('Usuário sem tenant associado');
-    }
-
-    return data.tenant_id;
-  };
-
-  const buscarOuCriarConvenio = async (
-    tenantId: string,
-    nome: string,
-    cnpj: string,
-    registroANS: string
-  ): Promise<string> => {
-    // Buscar convenio existente
+  const buscarOuCriarConvenio = async (tenantId, nome, cnpj, registroANS) => {
     const { data: convenio, error } = await supabase
       .from('convenios')
       .select('id')
@@ -321,11 +142,8 @@ export default function ImportarDemonstrativo() {
       .eq('tenant_id', tenantId)
       .maybeSingle();
 
-    if (convenio) {
-      return convenio.id;
-    }
+    if (convenio) return convenio.id;
 
-    // Criar novo convenio
     const { data: newConvenio, error: insertError } = await supabase
       .from('convenios')
       .insert({
@@ -344,7 +162,7 @@ export default function ImportarDemonstrativo() {
     return newConvenio.id;
   };
 
-  const buscarUnidade = async (tenantId: string): Promise<string> => {
+  const buscarUnidade = async (tenantId) => {
     const { data: unidade, error } = await supabase
       .from('unidades')
       .select('id')
@@ -352,11 +170,8 @@ export default function ImportarDemonstrativo() {
       .limit(1)
       .maybeSingle();
 
-    if (unidade) {
-      return unidade.id;
-    }
+    if (unidade) return unidade.id;
 
-    // Criar unidade padrão se não existir
     const { data: newUnidade, error: insertError } = await supabase
       .from('unidades')
       .insert({
@@ -371,56 +186,19 @@ export default function ImportarDemonstrativo() {
     return newUnidade.id;
   };
 
-  const buscarConciliacao = async (tenantId: string, numeroLote: string) => {
-    // Buscar pelo numero_lote exato (sem prefixo)
+  const buscarConciliacao = async (tenantId, numeroLote) => {
     const { data, error } = await supabase
       .from('conciliacoes')
       .select('id, numero_lote, status, valor_pago, valor_glosa')
       .eq('tenant_id', tenantId)
-      .eq('numero_lote', `AMB/${numeroLote}`) // Busca com o prefixo AMB/
+      .eq('numero_lote', `AMB/${numeroLote}`)
       .maybeSingle();
 
     if (error) throw new Error(`Erro ao buscar conciliação: ${error.message}`);
     return data;
   };
 
-  const atualizarConciliacao = async (
-    conciliacaoId: string,
-    lote: LoteDemonstrativo,
-    demonstrativo: DemonstrativoPagamento,
-    unidadeId: string,
-    convenioId: string
-  ) => {
-    const updateData: any = {
-      data_pagamento: demonstrativo.dataPagamento,
-      valor_cobrado: lote.valorInformado,
-      valor_pago: lote.valorLiberado,
-      valor_glosa: lote.valorGlosa,
-      status: 'conciliada',
-      protocolo: lote.numeroProtocolo,
-      updated_at: new Date().toISOString(),
-      metadata: {
-        ...(await getConciliacaoMetadata(conciliacaoId)),
-        demonstrativo: {
-          numero: demonstrativo.numeroDemonstrativo,
-          data_emissao: demonstrativo.dataEmissao,
-          operadora: demonstrativo.nomeOperadora,
-          total_debitos: demonstrativo.totalDebitos,
-          debitos: demonstrativo.debitos,
-          valor_liquido: demonstrativo.valorLiquido
-        }
-      }
-    };
-
-    const { error } = await supabase
-      .from('conciliacoes')
-      .update(updateData)
-      .eq('id', conciliacaoId);
-
-    if (error) throw new Error(`Erro ao atualizar conciliação: ${error.message}`);
-  };
-
-  const getConciliacaoMetadata = async (conciliacaoId: string) => {
+  const getConciliacaoMetadata = async (conciliacaoId) => {
     const { data, error } = await supabase
       .from('conciliacoes')
       .select('metadata')
@@ -431,16 +209,68 @@ export default function ImportarDemonstrativo() {
     return data?.metadata || {};
   };
 
-  const processarGuia = async (
-    tenantId: string,
-    unidadeId: string,
-    convenioId: string,
-    conciliacaoId: string,
-    numeroLote: string,
-    guia: GuiaTiss,
-    demonstrativo: DemonstrativoPagamento
+  const atualizarConciliacao = async (
+    conciliacaoId,
+    lote,
+    demonstrativo,
+    unidadeId,
+    convenioId,
+    userId
   ) => {
-    // Buscar guia existente
+    const metadataExistente = await getConciliacaoMetadata(conciliacaoId);
+    
+    const updateData = {
+      data_pagamento: demonstrativo.dataPagamento,
+      data_processamento: new Date().toISOString().split('T')[0],
+      valor_cobrado: lote.valorInformado,
+      valor_pago: lote.valorLiberado,
+      valor_glosa: lote.valorGlosa,
+      status: 'conciliada',
+      protocolo: lote.numeroProtocolo,
+      observacoes: `Demonstrativo ${demonstrativo.numeroDemonstrativo} - ${demonstrativo.nomeOperadora} - Lote ${lote.numeroLote}`,
+      metadata: {
+        ...metadataExistente,
+        demonstrativo_importado: {
+          numero: demonstrativo.numeroDemonstrativo,
+          data_emissao: demonstrativo.dataEmissao,
+          data_pagamento: demonstrativo.dataPagamento,
+          operadora: demonstrativo.nomeOperadora,
+          cnpj_operadora: demonstrativo.numeroCNPJ,
+          registro_ans: demonstrativo.registroANS,
+          codigo_prestador: demonstrativo.codigoPrestadorNaOperadora,
+          total_guias_lote: lote.guias.length,
+          valor_total_liberado: lote.guias.reduce((sum, g) => sum + g.valorLiberadoGuia, 0),
+          valor_total_glosa: lote.guias.reduce((sum, g) => sum + g.valorGlosaGuia, 0),
+          debitos: demonstrativo.debitos,
+          total_debitos: demonstrativo.totalDebitos,
+          valor_liquido: demonstrativo.valorLiquido,
+          forma_pagamento: demonstrativo.formaPagamento,
+          banco: demonstrativo.banco,
+          conta: demonstrativo.nrContaCheque,
+          data_importacao: new Date().toISOString(),
+          importado_por: userId
+        }
+      },
+      updated_at: new Date().toISOString()
+    };
+
+    const { error } = await supabase
+      .from('conciliacoes')
+      .update(updateData)
+      .eq('id', conciliacaoId);
+
+    if (error) throw new Error(`Erro ao atualizar conciliação: ${error.message}`);
+  };
+
+  const processarGuia = async (
+    tenantId,
+    unidadeId,
+    convenioId,
+    conciliacaoId,
+    numeroLote,
+    guia,
+    demonstrativo
+  ) => {
     const { data: guiaExistente } = await supabase
       .from('guias_tiss')
       .select('id')
@@ -473,7 +303,6 @@ export default function ImportarDemonstrativo() {
     };
 
     if (guiaExistente) {
-      // Atualizar guia existente
       const { error } = await supabase
         .from('guias_tiss')
         .update(guiaData)
@@ -481,7 +310,6 @@ export default function ImportarDemonstrativo() {
 
       if (error) throw new Error(`Erro ao atualizar guia: ${error.message}`);
     } else {
-      // Criar nova guia
       const { error } = await supabase
         .from('guias_tiss')
         .insert({
@@ -493,13 +321,73 @@ export default function ImportarDemonstrativo() {
     }
   };
 
+  const atualizarLoteFaturamento = async (
+    tenantId,
+    numeroLote,
+    lote,
+    demonstrativo,
+    unidadeId,
+    convenioId
+  ) => {
+    const { data: loteExistente } = await supabase
+      .from('tiss_lotes_faturamento')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('numero_lote', numeroLote)
+      .maybeSingle();
+
+    const loteData = {
+      tenant_id: tenantId,
+      unidade_id: unidadeId,
+      convenio_id: convenioId,
+      numero_lote: numeroLote,
+      competencia: lote.dataProtocolo,
+      status: 'processado',
+      quantidade_guias: lote.guias.length,
+      valor_total: lote.valorLiberado,
+      protocolo: lote.numeroProtocolo,
+      data_envio: lote.dataProtocolo,
+      metadata: {
+        demonstrativo: {
+          numero: demonstrativo.numeroDemonstrativo,
+          data_pagamento: demonstrativo.dataPagamento,
+          data_emissao: demonstrativo.dataEmissao,
+          valor_informado: lote.valorInformado,
+          valor_processado: lote.valorProcessado,
+          valor_liberado: lote.valorLiberado,
+          valor_glosa: lote.valorGlosa,
+          operadora: demonstrativo.nomeOperadora
+        }
+      },
+      updated_at: new Date().toISOString()
+    };
+
+    if (loteExistente) {
+      const { error } = await supabase
+        .from('tiss_lotes_faturamento')
+        .update(loteData)
+        .eq('id', loteExistente.id);
+
+      if (error) throw new Error(`Erro ao atualizar lote de faturamento: ${error.message}`);
+    } else {
+      const { error } = await supabase
+        .from('tiss_lotes_faturamento')
+        .insert({
+          ...loteData,
+          created_at: new Date().toISOString()
+        });
+
+      if (error) throw new Error(`Erro ao criar lote de faturamento: ${error.message}`);
+    }
+  };
+
   const registrarDemonstrativo = async (
-    tenantId: string,
-    demonstrativo: DemonstrativoPagamento,
-    unidadeId: string,
-    convenioId: string,
-    userId: string,
-    xmlOriginal: string
+    tenantId,
+    demonstrativo,
+    unidadeId,
+    convenioId,
+    userId,
+    xmlOriginal
   ) => {
     const totalLotes = demonstrativo.lotes.length;
     const totalGuias = demonstrativo.lotes.reduce((sum, lote) => sum + lote.guias.length, 0);
@@ -508,7 +396,7 @@ export default function ImportarDemonstrativo() {
       .from('demonstrativos_importados')
       .insert({
         tenant_id: tenantId,
-        conciliacao_id: null, // Será atualizado após processar todos os lotes
+        conciliacao_id: null,
         numero_demonstrativo: demonstrativo.numeroDemonstrativo,
         operadora: demonstrativo.nomeOperadora,
         cnpj_operadora: demonstrativo.numeroCNPJ,
@@ -529,7 +417,7 @@ export default function ImportarDemonstrativo() {
           total_glosa: demonstrativo.totalGlosa,
           total_debitos: demonstrativo.totalDebitos,
           debitos: demonstrativo.debitos,
-          lotes: demonstrativo.lotes.map(l => ({
+          lotes: demonstrativo.lotes.map((l) => ({
             numero: l.numeroLote,
             protocolo: l.numeroProtocolo,
             data_protocolo: l.dataProtocolo,
@@ -547,18 +435,139 @@ export default function ImportarDemonstrativo() {
     if (error) throw new Error(`Erro ao registrar demonstrativo: ${error.message}`);
   };
 
-  // ============================================
-  // RENDER
-  // ============================================
+  const salvarDemonstrativo = async () => {
+    if (!demonstrativo || !user) return;
+
+    setLoading(true);
+    setStatus('processing');
+    setProgress(0);
+    setResultados(null);
+
+    const resultadosProcessamento = {
+      totalLotes: demonstrativo.lotes.length,
+      lotesAtualizados: 0,
+      guiasProcessadas: 0,
+      lotesFaturamentoAtualizados: 0,
+      dataPagamentoAtualizada: false,
+      erros: []
+    };
+
+    try {
+      const tenantId = await getTenantId();
+      
+      setProgress(5);
+      const convenioId = await buscarOuCriarConvenio(
+        tenantId,
+        demonstrativo.nomeOperadora,
+        demonstrativo.numeroCNPJ,
+        demonstrativo.registroANS
+      );
+
+      setProgress(10);
+      const unidadeId = await buscarUnidade(tenantId);
+
+      for (let i = 0; i < demonstrativo.lotes.length; i++) {
+        const lote = demonstrativo.lotes[i];
+        const progressBase = 10 + (i / demonstrativo.lotes.length) * 80;
+        
+        try {
+          const conciliacao = await buscarConciliacao(tenantId, lote.numeroLote);
+          
+          if (!conciliacao) {
+            resultadosProcessamento.erros.push(
+              `Lote ${lote.numeroLote}: Conciliação não encontrada`
+            );
+            continue;
+          }
+          
+          await atualizarConciliacao(
+            conciliacao.id,
+            lote,
+            demonstrativo,
+            unidadeId,
+            convenioId,
+            user.id
+          );
+          
+          resultadosProcessamento.lotesAtualizados++;
+          
+          await atualizarLoteFaturamento(
+            tenantId,
+            lote.numeroLote,
+            lote,
+            demonstrativo,
+            unidadeId,
+            convenioId
+          );
+          
+          resultadosProcessamento.lotesFaturamentoAtualizados++;
+          
+          for (let j = 0; j < lote.guias.length; j++) {
+            const guia = lote.guias[j];
+            
+            await processarGuia(
+              tenantId,
+              unidadeId,
+              convenioId,
+              conciliacao.id,
+              lote.numeroLote,
+              guia,
+              demonstrativo
+            );
+            
+            resultadosProcessamento.guiasProcessadas++;
+          }
+          
+          resultadosProcessamento.dataPagamentoAtualizada = true;
+          setProgress(progressBase);
+          
+        } catch (error) {
+          resultadosProcessamento.erros.push(
+            `Lote ${lote.numeroLote}: ${error.message}`
+          );
+        }
+      }
+
+      setProgress(95);
+      await registrarDemonstrativo(
+        tenantId,
+        demonstrativo,
+        unidadeId,
+        convenioId,
+        user.id,
+        xmlContent
+      );
+
+      setProgress(100);
+      setStatus('success');
+      setResultados(resultadosProcessamento);
+      
+      toast.success(
+        `✅ Demonstrativo importado com sucesso!\n` +
+        `📅 Data de Pagamento: ${demonstrativo.dataPagamento}\n` +
+        `📦 ${resultadosProcessamento.lotesAtualizados} lotes atualizados\n` +
+        `📄 ${resultadosProcessamento.guiasProcessadas} guias processadas`
+      );
+
+    } catch (error) {
+      console.error('Erro ao salvar demonstrativo:', error);
+      setStatus('error');
+      toast.error(`❌ Erro ao importar: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto p-6">
-      <h1 className="text-2xl font-bold mb-6">Importar Demonstrativo de Pagamento TISS</h1>
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-gray-900">Importar Demonstrativo de Pagamento</h1>
+        <p className="text-gray-600 mt-1">Importe arquivos XML TISS para atualizar conciliações e guias</p>
+      </div>
 
-      {/* Upload do arquivo */}
-      <div className="bg-white rounded-lg shadow p-6 mb-6">
+      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
         <h2 className="text-lg font-semibold mb-4">1. Selecionar Arquivo XML</h2>
-        <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center">
+        <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-500 transition-colors">
           <input
             type="file"
             accept=".xml"
@@ -568,46 +577,35 @@ export default function ImportarDemonstrativo() {
           />
           <label
             htmlFor="xmlUpload"
-            className="cursor-pointer inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            className="cursor-pointer inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
           >
             <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
             </svg>
             Selecionar XML
           </label>
-          <p className="mt-2 text-sm text-gray-500">Arquivo XML do Demonstrativo de Pagamento TISS</p>
+          <p className="mt-2 text-sm text-gray-500">Arquivo XML do Demonstrativo de Pagamento TISS (v4.02.00)</p>
         </div>
-        
-        {message && (
-          <div className={`mt-4 p-4 rounded whitespace-pre-line ${
-            status === 'error' ? 'bg-red-100 text-red-700 border border-red-400' :
-            status === 'success' ? 'bg-green-100 text-green-700 border border-green-400' :
-            'bg-blue-100 text-blue-700 border border-blue-400'
-          }`}>
-            {message}
-          </div>
-        )}
       </div>
 
-      {/* Preview do demonstrativo */}
       {demonstrativo && (
-        <div className="bg-white rounded-lg shadow p-6 mb-6">
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
           <h2 className="text-lg font-semibold mb-4">2. Preview do Demonstrativo</h2>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-            <div className="bg-gray-50 p-3 rounded">
+            <div className="bg-gray-50 p-3 rounded-lg">
               <p className="text-sm text-gray-500">Operadora</p>
               <p className="font-semibold">{demonstrativo.nomeOperadora}</p>
               <p className="text-sm text-gray-600">CNPJ: {demonstrativo.numeroCNPJ}</p>
             </div>
-            <div className="bg-gray-50 p-3 rounded">
+            <div className="bg-gray-50 p-3 rounded-lg">
               <p className="text-sm text-gray-500">Demonstrativo</p>
               <p className="font-semibold">Nº {demonstrativo.numeroDemonstrativo}</p>
               <p className="text-sm text-gray-600">Emissão: {demonstrativo.dataEmissao}</p>
             </div>
-            <div className="bg-gray-50 p-3 rounded">
+            <div className="bg-gray-50 p-3 rounded-lg">
               <p className="text-sm text-gray-500">Pagamento</p>
-              <p className="font-semibold">R$ {demonstrativo.valorLiquido.toFixed(2)}</p>
+              <p className="font-semibold text-green-700">R$ {demonstrativo.valorLiquido.toFixed(2)}</p>
               <p className="text-sm text-gray-600">Data: {demonstrativo.dataPagamento}</p>
             </div>
           </div>
@@ -631,12 +629,9 @@ export default function ImportarDemonstrativo() {
             </div>
           </div>
 
-          {/* Lista de lotes */}
           <div className="mt-4">
-            <h3 className="font-semibold mb-2">
-              Lotes ({demonstrativo.lotes.length})
-            </h3>
-            <div className="max-h-60 overflow-y-auto border rounded">
+            <h3 className="font-semibold mb-2">Lotes ({demonstrativo.lotes.length})</h3>
+            <div className="max-h-60 overflow-y-auto border rounded-lg">
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50 sticky top-0">
                   <tr>
@@ -649,14 +644,18 @@ export default function ImportarDemonstrativo() {
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
                   {demonstrativo.lotes.map((lote, index) => (
-                    <tr key={index}>
+                    <tr key={index} className="hover:bg-gray-50">
                       <td className="px-3 py-2 text-sm font-mono">{lote.numeroLote}</td>
                       <td className="px-3 py-2 text-sm">{lote.numeroProtocolo}</td>
                       <td className="px-3 py-2 text-sm text-right">{lote.guias.length}</td>
-                      <td className="px-3 py-2 text-sm text-right">R$ {lote.valorLiberado.toFixed(2)}</td>
+                      <td className="px-3 py-2 text-sm text-right font-medium">R$ {lote.valorLiberado.toFixed(2)}</td>
                       <td className="px-3 py-2 text-center">
-                        <span className="px-2 py-1 text-xs bg-green-100 text-green-800 rounded-full">
-                          {lote.valorGlosa === 0 ? 'Sem Glosa' : 'Com Glosa'}
+                        <span className={`px-2 py-1 text-xs rounded-full ${
+                          lote.valorGlosa === 0 
+                            ? 'bg-green-100 text-green-800' 
+                            : 'bg-yellow-100 text-yellow-800'
+                        }`}>
+                          {lote.valorGlosa === 0 ? 'Sem Glosa' : `Glosa: R$ ${lote.valorGlosa.toFixed(2)}`}
                         </span>
                       </td>
                     </tr>
@@ -666,11 +665,10 @@ export default function ImportarDemonstrativo() {
             </div>
           </div>
 
-          {/* Resultados do processamento */}
           {resultados && (
-            <div className="mt-4 p-4 bg-gray-50 rounded border">
+            <div className="mt-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
               <h3 className="font-semibold mb-2">📊 Resultado do Processamento</h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
                   <p className="text-xs text-gray-500">Lotes Atualizados</p>
                   <p className="font-bold text-green-700">{resultados.lotesAtualizados}</p>
@@ -680,13 +678,19 @@ export default function ImportarDemonstrativo() {
                   <p className="font-bold text-blue-700">{resultados.guiasProcessadas}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500">Erros</p>
-                  <p className="font-bold text-red-700">{resultados.erros.length}</p>
+                  <p className="text-xs text-gray-500">Lotes Faturamento</p>
+                  <p className="font-bold text-purple-700">{resultados.lotesFaturamentoAtualizados}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Data Pagamento</p>
+                  <p className="font-bold text-green-700">
+                    {resultados.dataPagamentoAtualizada ? '✅ Atualizada' : '⚠️ Pendente'}
+                  </p>
                 </div>
               </div>
               {resultados.erros.length > 0 && (
-                <div className="mt-2 max-h-32 overflow-y-auto">
-                  {resultados.erros.map((erro: string, i: number) => (
+                <div className="mt-2 max-h-32 overflow-y-auto bg-red-50 p-2 rounded">
+                  {resultados.erros.map((erro, i) => (
                     <p key={i} className="text-sm text-red-600">• {erro}</p>
                   ))}
                 </div>
@@ -694,12 +698,11 @@ export default function ImportarDemonstrativo() {
             </div>
           )}
 
-          {/* Botão de importação */}
           <div className="mt-6">
             <button
               onClick={salvarDemonstrativo}
               disabled={loading}
-              className={`w-full py-3 px-4 rounded-lg text-white font-semibold ${
+              className={`w-full py-3 px-4 rounded-lg text-white font-semibold transition-colors ${
                 loading
                   ? 'bg-gray-400 cursor-not-allowed'
                   : 'bg-green-600 hover:bg-green-700'
@@ -714,7 +717,7 @@ export default function ImportarDemonstrativo() {
                   Importando... {Math.round(progress)}%
                 </span>
               ) : (
-                'Importar Demonstrativo'
+                '📥 Importar Demonstrativo'
               )}
             </button>
 
@@ -726,21 +729,22 @@ export default function ImportarDemonstrativo() {
                     style={{ width: `${progress}%` }}
                   ></div>
                 </div>
+                <p className="text-sm text-gray-500 mt-1 text-center">{progress}% concluído</p>
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Instruções */}
-      <div className="bg-gray-50 rounded-lg p-4 text-sm text-gray-600">
+      <div className="bg-blue-50 rounded-lg p-4 text-sm text-blue-800 border border-blue-200">
         <h3 className="font-semibold mb-2">📌 Como funciona</h3>
         <ul className="list-disc pl-5 space-y-1">
           <li>O arquivo XML deve estar no formato TISS versão 4.02.00</li>
           <li>O sistema busca a conciliação pelo número do lote (sem o prefixo "AMB/")</li>
           <li>Atualiza a conciliação com os valores do demonstrativo</li>
+          <li>Atualiza a <strong>data de pagamento</strong> com a data do demonstrativo</li>
           <li>Cria ou atualiza as guias TISS associadas</li>
-          <li>Registra o demonstrativo importado para histórico</li>
+          <li>Atualiza os lotes de faturamento</li>
           <li>Operadoras são criadas automaticamente se não existirem</li>
         </ul>
       </div>
