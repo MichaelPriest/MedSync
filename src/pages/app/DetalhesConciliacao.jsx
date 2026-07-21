@@ -822,80 +822,80 @@ export default function DetalhesConciliacao() {
     }
   }
   
-  const exportToExcel = async () => {
-    try {
-      // ========== ABA 1: RESUMO EXECUTIVO ==========
-      const resumoExecutivo = [
-        { 'RELATÓRIO DE CONCILIAÇÃO': '', '': '', '': '' },
-        { 'INFORMAÇÕES GERAIS': '', '': '', '': '' },
-        { 
-          'Número do Lote': conciliacao.numero_lote || 'N/A', 
-          'Unidade': conciliacao.unidades?.nome || 'N/A', 
-          'Convênio': conciliacao.convenios?.nome || 'N/A' 
-        },
-        { 
-          'Status': conciliacao.status || 'N/A', 
-          'Data de Geração': new Date().toLocaleDateString('pt-BR'), 
-          'Horário': new Date().toLocaleTimeString('pt-BR') 
-        },
-        { '': '', '': '', '': '' },
-        { 'DATAS IMPORTANTES': '', '': '', '': '' },
-        { 
-          'Data Competência': conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A',
-          'Data Apresentação': conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A',
-          'Data Pagamento': conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'
-        },
-        { '': '', '': '', '': '' },
-        { 'RESUMO FINANCEIRO': '', '': '', '': '' },
-        { 'Descrição': 'Valor (R$)', 'Percentual': '', '': '' },
-        { 
-          'Valor Cobrado': (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          '100%': '',
-          '': '' 
-        },
-        { 
-          'Valor Pago': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          'Percentual Pago': `${conciliacao.valor_cobrado > 0 ? ((conciliacao.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`,
-          '': '' 
-        },
-        { 
-          'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          'Percentual Glosa': `${taxaGlosa.toFixed(1)}%`,
-          '': '' 
-        },
-        { 
-          'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          'Percentual Saldo': `${conciliacao.valor_cobrado > 0 ? ((saldoReceber / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`,
-          '': '' 
-        },
-        { '': '', '': '', '': '' },
-        { 'RECURSOS': '', '': '', '': '' },
-        { 
-          'Total Solicitado': totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          'Total Deferido': totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          'Taxa de Aprovação': `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`
-        },
-        { '': '', '': '', '': '' },
-        { 'MÉTRICAS ADICIONAIS': '', '': '', '': '' },
-        { 
-          'Total de Guias': guias.length,
-          'Guias com Glosa': guiasComGlosa,
-          'Guias Pagas': guiasPagas
-        },
-        { 
-          'Total de Glosas': glosas.length,
-          'Glosas Pendentes': glosas.filter(g => g.status === 'pendente').length,
-          'Glosas em Recurso': glosas.filter(g => g.status === 'em_recurso').length
-        },
-        { 
-          'Total de Recursos': recursos.length,
-          'Recursos Abertos': recursos.filter(r => r.status === 'aberto').length,
-          'Recursos Finalizados': recursos.filter(r => r.status !== 'aberto' && r.status !== 'em_analise').length
-        }
-      ]
-      
-      const wsResumo = XLSX.utils.json_to_sheet(resumoExecutivo, { skipHeader: true })
-      wsResumo['!cols'] = [{ wch: 25 }, { wch: 20 }, { wch: 20 }]
+const exportToExcel = async () => {
+  try {
+    // ========== ABA 1: RESUMO EXECUTIVO (CORRIGIDO) ==========
+    const resumoExecutivo = [
+      { 'RELATÓRIO DE CONCILIAÇÃO': '', '': '', '': '' },
+      { 'INFORMAÇÕES GERAIS': '', '': '', '': '' },
+      { 
+        'Número do Lote': conciliacao.numero_lote || 'N/A', 
+        'Unidade': conciliacao.unidades?.nome || 'N/A', 
+        'Convênio': conciliacao.convenios?.nome || 'N/A' 
+      },
+      { 
+        'Status': conciliacao.status || 'N/A', 
+        'Data de Geração': new Date().toLocaleDateString('pt-BR'), 
+        'Horário': new Date().toLocaleTimeString('pt-BR') 
+      },
+      { 'linha_vazia_1': '', 'linha_vazia_2': '', 'linha_vazia_3': '' },
+      { 'DATAS IMPORTANTES': '', '': '', '': '' },
+      { 
+        'Data Competência': conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A',
+        'Data Apresentação': conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A',
+        'Data Pagamento': conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'
+      },
+      { 'linha_vazia_4': '', 'linha_vazia_5': '', 'linha_vazia_6': '' },
+      { 'RESUMO FINANCEIRO': '', '': '', '': '' },
+      { 'Descrição': 'Valor (R$)', 'Percentual': '', '': '' },
+      { 
+        'Valor Cobrado': (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        '100%': '',
+        '': '' 
+      },
+      { 
+        'Valor Pago': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        'Percentual Pago': `${conciliacao.valor_cobrado > 0 ? ((conciliacao.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`,
+        '': '' 
+      },
+      { 
+        'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        'Percentual Glosa': `${taxaGlosa.toFixed(1)}%`,
+        '': '' 
+      },
+      { 
+        'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        'Percentual Saldo': `${conciliacao.valor_cobrado > 0 ? ((saldoReceber / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`,
+        '': '' 
+      },
+      { 'linha_vazia_7': '', 'linha_vazia_8': '', 'linha_vazia_9': '' },
+      { 'RECURSOS': '', '': '', '': '' },
+      { 
+        'Total Solicitado': totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        'Total Deferido': totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        'Taxa de Aprovação': `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`
+      },
+      { 'linha_vazia_10': '', 'linha_vazia_11': '', 'linha_vazia_12': '' },
+      { 'MÉTRICAS ADICIONAIS': '', '': '', '': '' },
+      { 
+        'Total de Guias': guias.length,
+        'Guias com Glosa': guiasComGlosa,
+        'Guias Pagas': guiasPagas
+      },
+      { 
+        'Total de Glosas': glosas.length,
+        'Glosas Pendentes': glosas.filter(g => g.status === 'pendente').length,
+        'Glosas em Recurso': glosas.filter(g => g.status === 'em_recurso').length
+      },
+      { 
+        'Total de Recursos': recursos.length,
+        'Recursos Abertos': recursos.filter(r => r.status === 'aberto').length,
+        'Recursos Finalizados': recursos.filter(r => r.status !== 'aberto' && r.status !== 'em_analise').length
+      }
+    ]
+    
+    const wsResumo = XLSX.utils.json_to_sheet(resumoExecutivo, { skipHeader: true })
+    wsResumo['!cols'] = [{ wch: 25 }, { wch: 20 }, { wch: 20 }]
   
       // ========== ABA 2: DETALHES DA CONCILIAÇÃO ==========
       const dadosConciliacao = [{
