@@ -60,6 +60,7 @@ import DetalhesGuia from './pages/app/DetalhesGuia'
 import ConfiguracoesSistema from './pages/app/ConfiguracoesSistema'
 import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
 import CentralAjuda from './pages/app/CentralAjuda'
+import ImportarDemonstrativo from './pages/app/ImportarDemonstrativo'
 
 // Página de Teste
 import TesteSaaS from './pages/TesteSaaS'
@@ -303,7 +304,12 @@ const AppRoutes = () => {
               <ResumoConciliacao />
             </ProtectedRoute>
           } />
-          
+          {/* Importe demo */}       
+           <Route path="/conciliacao/importar-demonstrativo" element={
+            <ProtectedRoute>
+              <ImportarDemonstrativo />
+            </ProtectedRoute>
+          } />         
           {/* Guias TISS */}
           <Route path="/conciliacao/guias/:id" element={
             <ProtectedRoute>
