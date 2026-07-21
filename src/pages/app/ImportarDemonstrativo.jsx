@@ -820,42 +820,73 @@ export default function ImportarDemonstrativo() {
           totalLotesProcessados++;
 
           for (const guia of guias) {
-            const valorProcessadoGuia = parseMoney(getElementText(guia, 'valorProcessadoGuia'));
-            const valorLiberadoGuia = parseMoney(getElementText(guia, 'valorLiberadoGuia'));
-            const valorGlosaGuia = parseMoney(getElementText(guia, 'valorGlosaGuia'));
+            // 🔥 EXTRAIR VALORES CORRETAMENTE DO XML
+            const valorInformadoGuia = parseMoney(getElementText(guia, 'valorInformado'));
+            const valorProcessadoGuia = parseMoney(getElementText(guia, 'valorProcessado'));
+            const valorLiberadoGuia = parseMoney(getElementText(guia, 'valorLiberado'));
+            const valorGlosaGuia = parseMoney(getElementText(guia, 'valorGlosa'));
+            
             const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador').trim();
             const numeroGuiaOperadora = getElementText(guia, 'numeroGuiaOperadora').trim();
+            const senha = getElementText(guia, 'senha');
+            const tipoPagamento = getElementText(guia, 'tipoPagamento');
             
             if (!numeroGuiaPrestador) continue;
-
-            // CORREÇÃO: Calcular valores corretos
+          
+            // 🔥 VALIDAÇÃO E CORREÇÃO DOS VALORES
+            let valorInformadoFinal = valorInformadoGuia;
+            let valorProcessadoFinal = valorProcessadoGuia;
             let valorLiberadoFinal = valorLiberadoGuia;
             let valorGlosaFinal = valorGlosaGuia;
-            
+          
+            // Se não veio valor informado, usar o processado
+            if (valorInformadoFinal === 0) {
+              valorInformadoFinal = valorProcessadoGuia;
+            }
+          
+            // Se não veio valor processado, usar o informado
+            if (valorProcessadoFinal === 0) {
+              valorProcessadoFinal = valorInformadoGuia;
+            }
+          
             // Se não veio valor liberado, calcular a partir do processado e glosa
-            if (valorLiberadoFinal === 0 && valorGlosaFinal > 0 && valorProcessadoGuia > 0) {
-              valorLiberadoFinal = valorProcessadoGuia - valorGlosaFinal;
+            if (valorLiberadoFinal === 0 && valorGlosaFinal > 0 && valorProcessadoFinal > 0) {
+              valorLiberadoFinal = valorProcessadoFinal - valorGlosaFinal;
             }
-            
+          
             // Se veio valor liberado mas não veio glosa, calcular glosa
-            if (valorLiberadoFinal > 0 && valorGlosaFinal === 0 && valorProcessadoGuia > 0) {
-              valorGlosaFinal = valorProcessadoGuia - valorLiberadoFinal;
+            if (valorLiberadoFinal > 0 && valorGlosaFinal === 0 && valorProcessadoFinal > 0) {
+              valorGlosaFinal = valorProcessadoFinal - valorLiberadoFinal;
             }
-
-            // Status baseado nos valores reais
+          
+            // Se o valor liberado for maior que o processado, ajustar
+            if (valorLiberadoFinal > valorProcessadoFinal && valorProcessadoFinal > 0) {
+              valorLiberadoFinal = valorProcessadoFinal;
+            }
+          
+            // 🔥 STATUS DA CONCILIAÇÃO BASEADO NOS VALORES REAIS
             let statusConciliacao = 'pendente';
             if (valorGlosaFinal > 0) {
               statusConciliacao = 'com_glosa';
-            } else if (valorLiberadoFinal < valorProcessadoGuia && valorProcessadoGuia > 0) {
+            } else if (valorLiberadoFinal < valorInformadoFinal && valorInformadoFinal > 0) {
               statusConciliacao = 'parcial';
-            } else if (valorLiberadoFinal >= valorProcessadoGuia && valorProcessadoGuia > 0) {
+            } else if (valorLiberadoFinal >= valorInformadoFinal && valorInformadoFinal > 0) {
               statusConciliacao = 'conciliada';
             }
-
-            const totalGuiasProtocolo = guias.reduce((sum, g) => sum + (parseMoney(getElementText(g, 'valorLiberadoGuia')) || parseMoney(getElementText(g, 'valorProcessadoGuia'))), 0);
-            const fatorRateioGuia = totalGuiasProtocolo > 0 ? (valorLiberadoFinal || valorProcessadoGuia) / totalGuiasProtocolo : 1 / guias.length;
+          
+            console.log(`   Guia: ${numeroGuiaPrestador}`);
+            console.log(`      Informado: R$ ${valorInformadoFinal}`);
+            console.log(`      Processado: R$ ${valorProcessadoFinal}`);
+            console.log(`      Liberado: R$ ${valorLiberadoFinal}`);
+            console.log(`      Glosa: R$ ${valorGlosaFinal}`);
+            console.log(`      Status: ${statusConciliacao}`);
+          
+            // 🔥 CALCULAR TRIBUTOS DA GUIA (RATEIO PROPORCIONAL)
+            const totalGuiasProtocolo = guias.reduce((sum, g) => sum + (parseMoney(getElementText(g, 'valorLiberado')) || parseMoney(getElementText(g, 'valorProcessado'))), 0);
+            const fatorRateioGuia = totalGuiasProtocolo > 0 ? (valorLiberadoFinal || valorProcessadoFinal) / totalGuiasProtocolo : 1 / guias.length;
             const tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2));
-
+          
+            // 🔥 MONTAR DADOS DA GUIA PARA SALVAR
             const guiaData = {
               tenant_id: tenantId,
               conciliacao_id: conciliacao.id,
@@ -871,13 +902,14 @@ export default function ImportarDemonstrativo() {
               numero_lote: numeroLote,
               numero_guia_prestador: numeroGuiaPrestador,
               numero_guia_operadora: numeroGuiaOperadora,
-              senha: getElementText(guia, 'senha'),
-              situacao_guia: getElementText(guia, 'tipoPagamento'),
-              valor_informado_guia: valorProcessadoGuia,
-              valor_processado_guia: valorProcessadoGuia,
-              valor_liberado_guia: valorLiberadoFinal,
-              valor_glosa_guia: valorGlosaFinal,
-              valor_pago_guia: valorLiberadoFinal,
+              senha: senha,
+              situacao_guia: tipoPagamento,
+              // 🔥 VALORES CORRETOS
+              valor_informado_guia: valorInformadoFinal,      // Valor total informado (da guia)
+              valor_processado_guia: valorProcessadoFinal,    // Valor processado (da guia)
+              valor_liberado_guia: valorLiberadoFinal,        // ✅ Valor liberado (pago)
+              valor_glosa_guia: valorGlosaFinal,              // ✅ Valor glosado
+              valor_pago_guia: valorLiberadoFinal,            // ✅ Valor pago (mesmo que liberado)
               data_pagamento: dataPagamento,
               valor_tributos: tributosGuia,
               total_debitos_pagamento: tributosPorData.total_debitos,
@@ -924,7 +956,7 @@ export default function ImportarDemonstrativo() {
                 }
               })
             };
-
+          
             const guiaSalva = await salvarGuia(guiaData);
             if (guiaSalva) {
               guiasSalvas.push(guiaSalva);
