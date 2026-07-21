@@ -649,7 +649,7 @@ export default function ImportarDemonstrativo() {
   };
 
   // =============================================
-  // PROCESSAR DEMONSTRATIVO_PAGAMENTO COMPLETO (USANDO CONVÊNIOS EXISTENTES)
+  // PROCESSAR DEMONSTRATIVO_PAGAMENTO COMPLETO
   // =============================================
   const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
     const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
@@ -742,7 +742,7 @@ export default function ImportarDemonstrativo() {
       const pagamentosPorData = getElementsByLocalName(demonstrativo, 'pagamentosPorData');
 
       for (const pagamentoPorData of pagamentosPorData) {
-        const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento');
+        const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
         const dataPagamento = getElementText(dadosPagamento, 'dataPagamento');
         const dadosBancarios = {
           forma_pagamento: getElementText(dadosPagamento, 'formaPagamento'),
@@ -800,8 +800,32 @@ export default function ImportarDemonstrativo() {
             
             if (!numeroGuiaPrestador) continue;
 
+            // CORREÇÃO: Calcular valores corretos
+            let valorLiberadoFinal = valorLiberadoGuia;
+            let valorGlosaFinal = valorGlosaGuia;
+            
+            // Se não veio valor liberado, calcular a partir do processado e glosa
+            if (valorLiberadoFinal === 0 && valorGlosaFinal > 0 && valorProcessadoGuia > 0) {
+              valorLiberadoFinal = valorProcessadoGuia - valorGlosaFinal;
+            }
+            
+            // Se veio valor liberado mas não veio glosa, calcular glosa
+            if (valorLiberadoFinal > 0 && valorGlosaFinal === 0 && valorProcessadoGuia > 0) {
+              valorGlosaFinal = valorProcessadoGuia - valorLiberadoFinal;
+            }
+
+            // Status baseado nos valores reais
+            let statusConciliacao = 'pendente';
+            if (valorGlosaFinal > 0) {
+              statusConciliacao = 'com_glosa';
+            } else if (valorLiberadoFinal < valorProcessadoGuia && valorProcessadoGuia > 0) {
+              statusConciliacao = 'parcial';
+            } else if (valorLiberadoFinal >= valorProcessadoGuia && valorProcessadoGuia > 0) {
+              statusConciliacao = 'conciliada';
+            }
+
             const totalGuiasProtocolo = guias.reduce((sum, g) => sum + (parseMoney(getElementText(g, 'valorLiberadoGuia')) || parseMoney(getElementText(g, 'valorProcessadoGuia'))), 0);
-            const fatorRateioGuia = totalGuiasProtocolo > 0 ? (valorLiberadoGuia || valorProcessadoGuia) / totalGuiasProtocolo : 1 / guias.length;
+            const fatorRateioGuia = totalGuiasProtocolo > 0 ? (valorLiberadoFinal || valorProcessadoGuia) / totalGuiasProtocolo : 1 / guias.length;
             const tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2));
 
             const guiaData = {
@@ -823,9 +847,9 @@ export default function ImportarDemonstrativo() {
               situacao_guia: getElementText(guia, 'tipoPagamento'),
               valor_informado_guia: valorProcessadoGuia,
               valor_processado_guia: valorProcessadoGuia,
-              valor_liberado_guia: valorLiberadoGuia,
-              valor_glosa_guia: valorGlosaGuia,
-              valor_pago_guia: valorLiberadoGuia,
+              valor_liberado_guia: valorLiberadoFinal,
+              valor_glosa_guia: valorGlosaFinal,
+              valor_pago_guia: valorLiberadoFinal,
               data_pagamento: dataPagamento,
               valor_tributos: tributosGuia,
               total_debitos_pagamento: tributosPorData.total_debitos,
@@ -839,7 +863,7 @@ export default function ImportarDemonstrativo() {
               valor_processado_geral: parseMoney(getElementText(totaisBrutos, 'valorProcessadoBruto')),
               valor_liberado_geral: valorLiberadoBruto,
               valor_glosa_geral: valorGlosaBruto,
-              status_conciliacao: valorGlosaGuia > 0 ? 'com_glosa' : 'conciliada',
+              status_conciliacao: statusConciliacao,
               status_utilizacao: 'utilizado',
               data_utilizacao: dataPagamento,
               status_recurso: 'pendente',
@@ -899,7 +923,7 @@ export default function ImportarDemonstrativo() {
       }
     }
 
-    // ATUALIZAR CONCILIAÇÕES
+    // ATUALIZAR CONCILIAÇÕES - CORRIGIDO: NÃO ALTERA valor_cobrado
     for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
       const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, debitosCreditos } = resumo;
       
@@ -914,12 +938,16 @@ export default function ImportarDemonstrativo() {
         debitos_creditos: debitosCreditos
       };
 
+      // 🔥 NÃO ALTERA valor_cobrado (mantém o valor original enviado)
+      // valor_pago = valor_cobrado - valor_glosa - valor_tributos
+      const valorPago = (conciliacao.valor_cobrado || 0) - valorTotalGlosa - valorTotalTributos;
+
       await supabase
         .from('conciliacoes')
         .update({
-          valor_cobrado: valorTotalInformado || conciliacao.valor_cobrado,
-          valor_glosa: valorTotalGlosa || conciliacao.valor_glosa,
-          valor_tributos: valorTotalTributos || conciliacao.valor_tributos || 0,
+          valor_pago: Math.max(0, valorPago), // ✅ Atualiza valor pago (líquido)
+          valor_glosa: valorTotalGlosa,       // ✅ Atualiza glosa
+          valor_tributos: valorTotalTributos, // ✅ Atualiza tributos
           status: totalGuias > 0 ? 'processada' : conciliacao.status,
           metadata,
           updated_at: new Date().toISOString()
@@ -1099,9 +1127,10 @@ export default function ImportarDemonstrativo() {
         `📋 Demonstrativos: ${totalDemonstrativos}\n` +
         `📦 Lotes: ${totalLotes}\n` +
         `📄 Guias: ${totalGuias}\n` +
-        `💰 Valor Total: R$ ${totalInformado.toFixed(2)}\n` +
-        `🔴 Glosa: R$ ${totalGlosa.toFixed(2)}\n` +
-        `🧾 Tributos: R$ ${totalTributos.toFixed(2)}`;
+        `💰 Valor Informado: R$ ${totalInformado.toFixed(2)}\n` +
+        `🔴 Valor Glosa: R$ ${totalGlosa.toFixed(2)}\n` +
+        `🧾 Tributos: R$ ${totalTributos.toFixed(2)}\n` +
+        `💵 Valor Líquido: R$ ${(totalInformado - totalGlosa - totalTributos).toFixed(2)}`;
       
       if (arquivosComErro > 0) {
         toast.warning(mensagem + `\n⚠️ ${arquivosComErro} arquivo(s) com erro`);
@@ -1436,21 +1465,27 @@ export default function ImportarDemonstrativo() {
                     <p className="text-xs text-gray-500">Valor Informado</p>
                     <p className="text-lg font-bold text-emerald-700">R$ {processStats.valorTotalInformado.toFixed(2)}</p>
                   </div>
-                  <div className="bg-rose-50 rounded-xl p-3 text-center border border-rose-100">
+                  <div className="bg-red-50 rounded-xl p-3 text-center border border-red-100">
                     <p className="text-xs text-gray-500">Valor Glosa</p>
-                    <p className="text-lg font-bold text-rose-700">R$ {processStats.valorTotalGlosa.toFixed(2)}</p>
+                    <p className="text-lg font-bold text-red-700">R$ {processStats.valorTotalGlosa.toFixed(2)}</p>
                   </div>
                   <div className="bg-amber-50 rounded-xl p-3 text-center border border-amber-100">
                     <p className="text-xs text-gray-500">Tributos/Retenções</p>
                     <p className="text-lg font-bold text-amber-700">R$ {processStats.valorTotalTributos.toFixed(2)}</p>
                   </div>
-                  {processStats.arquivosComErro > 0 && (
-                    <div className="bg-red-50 rounded-xl p-3 text-center border border-red-100">
-                      <p className="text-xs text-gray-500">Erros</p>
-                      <p className="text-lg font-bold text-red-700">{processStats.arquivosComErro}</p>
-                    </div>
-                  )}
+                  <div className="bg-blue-50 rounded-xl p-3 text-center border border-blue-100">
+                    <p className="text-xs text-gray-500">Valor Líquido</p>
+                    <p className="text-lg font-bold text-blue-700">R$ {(processStats.valorTotalInformado - processStats.valorTotalGlosa - processStats.valorTotalTributos).toFixed(2)}</p>
+                  </div>
                 </div>
+                
+                {processStats.arquivosComErro > 0 && (
+                  <div className="mt-4 p-3 bg-red-50 rounded-lg border border-red-200 text-center">
+                    <p className="text-sm text-red-700">
+                      ⚠️ {processStats.arquivosComErro} arquivo(s) com erro. Verifique os logs.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           )}
