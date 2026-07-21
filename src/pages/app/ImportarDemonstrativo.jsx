@@ -103,7 +103,7 @@ const formatarData = (dataString) => {
 };
 
 // =============================================
-// FUNÇÃO PARA PARSEAR XML (PREVIEW COMPLETO)
+// FUNÇÃO PARA PARSEAR XML (PREVIEW COMPLETO) - CORRIGIDA
 // =============================================
 const parseXMLCompleto = (xmlText) => {
   const parser = new DOMParser();
@@ -156,36 +156,52 @@ const parseXMLCompleto = (xmlText) => {
       const cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ');
       const dataEmissao = getElementText(cabecalho, 'dataEmissao');
 
+      // 🔥 PEGAR TOTAIS DO DEMONSTRATIVO
       const totaisBrutos = demo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo');
       const totaisLiquidos = demo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo');
-      const debitosDemo = extractDebitosCreditos(demo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demo);
       
+      // 🔥 EXTRAIR VALORES DOS TOTAIS
+      const valorInformadoBruto = parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'));
+      const valorLiberadoBruto = parseMoney(getElementText(totaisBrutos, 'valorLiberadoBruto'));
+      const valorGlosaBruto = parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'));
+      const valorLiberadoLiquido = parseMoney(getElementText(totaisLiquidos, 'valorLiberadoDemonstrativo'));
+      const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo'));
+      
+      // 🔥 EXTRAIR DÉBITOS/CRÉDITOS
+      const debitosDemo = extractDebitosCreditos(demo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demo);
+      dados.debitosCreditos.push(...debitosDemo);
+      
+      // 🔥 CALCULAR TRIBUTOS
       const tributos = calcularTributos({
-        valorLiberadoBruto: parseMoney(getElementText(totaisBrutos, 'valorLiberadoBruto')),
-        valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidos, 'valorLiberadoDemonstrativo')),
-        totalDebitos: parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo')),
+        valorLiberadoBruto: valorLiberadoBruto,
+        valorLiberadoLiquido: valorLiberadoLiquido,
+        totalDebitos: totalDebitosDemonstrativo,
         debitosCreditos: debitosDemo
       });
 
-      totalInformado += parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'));
-      totalGlosa += parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'));
+      // 🔥 SOMAR TOTAIS
+      totalInformado += valorInformadoBruto;
+      totalGlosa += valorGlosaBruto;
       totalTributos += tributos.valor_total_tributos;
 
+      // 🔥 CRIAR OBJETO DO DEMONSTRATIVO
       const dadosDemonstrativo = {
         registroANS,
         numeroDemonstrativo,
         nomeOperadora,
         cnpjOperadora,
         dataEmissao,
-        valorInformado: parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto')),
-        valorGlosa: parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto')),
+        valorInformado: valorInformadoBruto,
+        valorLiberado: valorLiberadoBruto,
+        valorGlosa: valorGlosaBruto,
         valorTributos: tributos.valor_total_tributos,
-        totalDebitos: parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo')),
-        valorLiquido: parseMoney(getElementText(totaisLiquidos, 'valorLiberadoDemonstrativo')),
+        totalDebitos: totalDebitosDemonstrativo,
+        valorLiquido: valorLiberadoLiquido,
         debitosCreditos: debitosDemo,
         lotes: []
       };
 
+      // 🔥 PROCESSAR PAGAMENTOS POR DATA
       const pagamentosPorData = getElementsByLocalName(demo, 'pagamentosPorData');
       for (const pagamentoPorData of pagamentosPorData) {
         const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
@@ -199,6 +215,8 @@ const parseXMLCompleto = (xmlText) => {
           const numeroProtocolo = getElementText(protocolo, 'numeroProtocolo');
           const numeroLote = getElementText(protocolo, 'numeroLote');
           const dataProtocolo = getElementText(protocolo, 'dataProtocolo');
+          
+          // 🔥 VALORES DO LOTE
           const valorInformadoLote = parseMoney(getElementText(protocolo, 'valorInformado'));
           const valorLiberadoLote = parseMoney(getElementText(protocolo, 'valorLiberado'));
           const valorGlosaLote = parseMoney(getElementText(protocolo, 'valorGlosa'));
@@ -250,11 +268,13 @@ const parseXMLCompleto = (xmlText) => {
           registroANS: dadosDemonstrativo.registroANS,
           nomeOperadora: dadosDemonstrativo.nomeOperadora,
           cnpjOperadora: dadosDemonstrativo.cnpjOperadora,
-          dataEmissao: dadosDemonstrativo.dataEmissao
+          dataEmissao: dadosDemonstrativo.dataEmissao,
+          numeroDemonstrativo: dadosDemonstrativo.numeroDemonstrativo
         };
       }
     }
 
+    // 🔥 ATUALIZAR TOTAIS GERAIS
     dados.totalLotes = totalLotes;
     dados.totalGuias = totalGuias;
     dados.valorTotal = totalInformado;
@@ -264,6 +284,14 @@ const parseXMLCompleto = (xmlText) => {
     const primeiroProtocolo = getElementsByLocalName(xmlDoc, 'relacaoProtocolos')[0];
     dados.numeroProtocolo = getElementText(primeiroProtocolo, 'numeroProtocolo');
     dados.numeroLote = getElementText(primeiroProtocolo, 'numeroLote');
+    
+    // 🔥 LOG PARA DEBUG
+    console.log('📊 Preview - Totais calculados:');
+    console.log(`   Total Informado: R$ ${dados.valorTotal}`);
+    console.log(`   Total Glosa: R$ ${dados.valorTotalGlosa}`);
+    console.log(`   Total Tributos: R$ ${dados.valorTotalTributos}`);
+    console.log(`   Total Lotes: ${dados.totalLotes}`);
+    console.log(`   Total Guias: ${dados.totalGuias}`);
   }
   
   return dados;
@@ -937,17 +965,19 @@ export default function ImportarDemonstrativo() {
         valor_tributos: valorTotalTributos,
         debitos_creditos: debitosCreditos
       };
-
-      // 🔥 NÃO ALTERA valor_cobrado (mantém o valor original enviado)
+    
+      // 🔥 NÃO ALTERA valor_cobrado - mantém o valor original
       // valor_pago = valor_cobrado - valor_glosa - valor_tributos
-      const valorPago = (conciliacao.valor_cobrado || 0) - valorTotalGlosa - valorTotalTributos;
-
+      const valorCobradoOriginal = conciliacao.valor_cobrado || 0;
+      const valorPagoCalculado = Math.max(0, valorCobradoOriginal - valorTotalGlosa - valorTotalTributos);
+    
       await supabase
         .from('conciliacoes')
         .update({
-          valor_pago: Math.max(0, valorPago), // ✅ Atualiza valor pago (líquido)
-          valor_glosa: valorTotalGlosa,       // ✅ Atualiza glosa
-          valor_tributos: valorTotalTributos, // ✅ Atualiza tributos
+          // 🔥 NÃO ALTERA valor_cobrado - mantém o original
+          valor_pago: valorPagoCalculado,        // ✅ Atualiza valor pago (líquido)
+          valor_glosa: valorTotalGlosa,          // ✅ Atualiza glosa
+          valor_tributos: valorTotalTributos,    // ✅ Atualiza tributos
           status: totalGuias > 0 ? 'processada' : conciliacao.status,
           metadata,
           updated_at: new Date().toISOString()
