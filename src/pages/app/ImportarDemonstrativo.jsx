@@ -1,6 +1,6 @@
 // src/pages/app/ImportarDemonstrativo.jsx
 import { useState } from 'react';
-import { supabase } from '../../lib/supabaseClient';
+import { supabase } from '../../lib/supabase/client';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenant } from '../../contexts/TenantContext';
 import { toast } from 'react-hot-toast';
