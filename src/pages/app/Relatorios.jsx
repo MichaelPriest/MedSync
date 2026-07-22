@@ -943,7 +943,7 @@ const RelatorioDashboardExecutivo = ({ data, periodo }) => {
   )
 }
 
-// 9. Pagamentos (com data_recebimento e pagamento_real)
+// 9. Pagamentos (com data_pagamento_realizada)
 const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   const [agruparConvenio, setAgruparConvenio] = useState(false)
   const [filtroStatus, setFiltroStatus] = useState('todos')
@@ -1021,7 +1021,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   )
 }
 
-// 10. Guias em Aberto (com NF e pagamento_real)
+// 10. Guias em Aberto (com NF e data_pagamento_realizada)
 const RelatorioGuiasEmAberto = ({ data, periodo }) => {
   const [filtroStatus, setFiltroStatus] = useState('todos')
   
@@ -1083,7 +1083,7 @@ const RelatorioGuiasEmAberto = ({ data, periodo }) => {
   )
 }
 
-// 11. Guias Pagas (com NF e pagamento_real)
+// 11. Guias Pagas (com NF e data_pagamento_realizada)
 const RelatorioGuiasPagas = ({ data, periodo }) => {
   const [filtroMes, setFiltroMes] = useState('todos')
   
@@ -1343,8 +1343,8 @@ export default function Relatorios() {
       }
 
       // Filtro por data de recebimento
-      if (dataRecebimentoInicio) query = query.gte('data_recebimento', dataRecebimentoInicio)
-      if (dataRecebimentoFim) query = query.lte('data_recebimento', dataRecebimentoFim)
+      if (dataRecebimentoInicio) query = query.gte('data_pagamento_realizada', dataRecebimentoInicio)
+      if (dataRecebimentoFim) query = query.lte('data_pagamento_realizada', dataRecebimentoFim)
 
       // Filtro por nota fiscal
       if (notaFiscalFiltro && notaFiscalFiltro.trim()) {
@@ -1473,8 +1473,8 @@ export default function Relatorios() {
       }
 
       // Filtro por data de recebimento
-      if (dataRecebimentoInicio) queryConc = queryConc.gte('data_recebimento', dataRecebimentoInicio)
-      if (dataRecebimentoFim) queryConc = queryConc.lte('data_recebimento', dataRecebimentoFim)
+      if (dataRecebimentoInicio) queryConc = queryConc.gte('data_pagamento_realizada', dataRecebimentoInicio)
+      if (dataRecebimentoFim) queryConc = queryConc.lte('data_pagamento_realizada', dataRecebimentoFim)
 
       // Filtro por nota fiscal
       if (notaFiscalFiltro && notaFiscalFiltro.trim()) {
@@ -1635,11 +1635,8 @@ export default function Relatorios() {
         const pagamentos = (conciliacoes || []).map(c => {
           const guiasLote = guiasPorConciliacao[c.id] || []
           
-          // Busca pagamento_real em múltiplos lugares
-          const pagamentoReal = c.data_recebimento || 
-                               c.data_pagamento_real || 
-                               c.data_pagamento_efetivo || 
-                               c.data_recebimento_efetivo ||
+          // Busca a data real de pagamento registrada na conciliação
+          const pagamentoReal = c.data_pagamento_realizada ||
                                (guiasLote.length ? guiasLote.map(g => g.data_pagamento).filter(Boolean)[0] : null)
           
           const valor = Number(c.valor_cobrado || 0)
@@ -1688,9 +1685,7 @@ export default function Relatorios() {
           const valorRecursado = Number(g.valor_recurso_deferido || 0)
           
           const pagamentoReal = g.data_pagamento || 
-                               c.data_recebimento || 
-                               c.data_pagamento_real || 
-                               c.data_pagamento_efetivo
+                               c.data_pagamento_realizada
           
           return {
             unidade: c.unidades?.nome || 'N/A',

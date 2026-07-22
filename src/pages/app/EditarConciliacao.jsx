@@ -207,6 +207,7 @@ export default function EditarConciliacao() {
     data_processamento: '',
     data_pagamento: '',
     data_previsao_pagamento: '',
+    data_pagamento_realizada: '',
     
     // Valores
     valor_cobrado: '',
@@ -354,8 +355,9 @@ export default function EditarConciliacao() {
         // Datas
         data_competencia: data.data_competencia || '',
         data_processamento: data.data_processamento || '',
-        data_pagamento: data.data_pagamento || '',
+        data_pagamento: data.data_pagamento_realizada || '',
         data_previsao_pagamento: data.data_pagamento || '',
+        data_pagamento_realizada: data.data_pagamento_realizada || '',
         
         // Valores
         valor_cobrado: data.valor_cobrado?.toString() || '',
@@ -490,7 +492,8 @@ export default function EditarConciliacao() {
         numero_lote: preNotaCompleta,
         data_competencia: formData.data_competencia,
         data_processamento: formData.data_processamento,
-        data_pagamento: formData.data_pagamento || formData.data_previsao_pagamento || null,
+        data_pagamento: formData.data_previsao_pagamento || null,
+        data_pagamento_realizada: formData.data_pagamento_realizada || formData.data_pagamento || null,
         valor_cobrado: parseValorMonetario(formData.valor_cobrado),
         valor_pago: parseValorMonetario(formData.valor_pago),
         valor_glosa: parseValorMonetario(formData.valor_glosa),
@@ -833,8 +836,8 @@ export default function EditarConciliacao() {
                       <CheckCircle className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                       <input
                         type="date"
-                        value={formData.data_pagamento}
-                        onChange={(e) => handleInputChange('data_pagamento', e.target.value)}
+                        value={formData.data_pagamento_realizada}
+                        onChange={(e) => handleInputChange('data_pagamento_realizada', e.target.value)}
                         className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
                       />
                     </div>
