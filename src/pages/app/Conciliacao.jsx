@@ -75,23 +75,47 @@ const DEFAULT_VISIBLE_COLUMNS = {
 
 const DEFAULT_COLUMN_WIDTHS = {
   id: 80, pre_nota: 120, convenio: 150, valor: 120,
-  data_processamento: 100, data_pagamento: 100, data_pagamento_realizada: 120,
-  data_competencia: 100, status: 100, unidade: 150, acoes: 120
+  data_processamento: 110, data_pagamento: 110, data_pagamento_realizada: 130,
+  data_competencia: 110, status: 120, unidade: 150, acoes: 180
 }
 
 const COLUMNS = [
-  { key: 'id', label: 'ID', width: 80 },
-  { key: 'pre_nota', label: 'Pré-Nota', width: 120 },
-  { key: 'convenio', label: 'Convênio', width: 150 },
-  { key: 'valor', label: 'Valor', width: 120 },
-  { key: 'data_processamento', label: 'Apresentação', width: 100 },
-  { key: 'data_pagamento', label: 'Previsão', width: 100 },
-  { key: 'data_pagamento_realizada', label: 'Data Pagamento', width: 120 },
-  { key: 'data_competencia', label: 'Competência', width: 100 },
-  { key: 'status', label: 'Status', width: 100 },
-  { key: 'unidade', label: 'Unidade', width: 150 },
-  { key: 'acoes', label: 'Ações', width: 120 }
+  { key: 'id', label: 'ID', width: 80, align: 'center' },
+  { key: 'pre_nota', label: 'Pré-Nota', width: 120, align: 'left' },
+  { key: 'convenio', label: 'Convênio', width: 150, align: 'left' },
+  { key: 'valor', label: 'Valor', width: 120, align: 'right' },
+  { key: 'data_processamento', label: 'Apresentação', width: 110, align: 'center' },
+  { key: 'data_pagamento', label: 'Previsão', width: 110, align: 'center' },
+  { key: 'data_pagamento_realizada', label: 'Data Pagamento', width: 130, align: 'center' },
+  { key: 'data_competencia', label: 'Competência', width: 110, align: 'center' },
+  { key: 'status', label: 'Status', width: 120, align: 'center' },
+  { key: 'unidade', label: 'Unidade', width: 150, align: 'left' },
+  { key: 'acoes', label: 'Ações', width: 200, align: 'center' }
 ]
+
+// =============================================
+// COMPONENTE: Tooltip (posicionado à esquerda)
+// =============================================
+const Tooltip = ({ children, content }) => {
+  const [show, setShow] = useState(false)
+  return (
+    <div className="relative inline-block">
+      <span 
+        onMouseEnter={() => setShow(true)} 
+        onMouseLeave={() => setShow(false)} 
+        className="cursor-help"
+      >
+        {children}
+      </span>
+      {show && (
+        <div className="absolute z-50 px-3 py-2 text-xs text-white bg-gray-900 rounded-lg shadow-lg -top-2 right-full mr-2 whitespace-nowrap max-w-xs">
+          {content}
+          <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -right-1 top-3"></div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 // =============================================
 // COMPONENTE: StatusBadge
@@ -163,12 +187,12 @@ const QuickView = ({ conciliacao, onClose }) => {
           <span className="text-xs text-gray-500">Status</span>
           <StatusBadge status={conciliacao.status} />
         </div>
-        {conciliacao.data_pagamento_realizada && (
-          <div className="flex justify-between">
-            <span className="text-xs text-gray-500">Data Pagamento</span>
-            <span className="text-xs font-medium text-emerald-600">{formatarDataLocal(conciliacao.data_pagamento_realizada)}</span>
-          </div>
-        )}
+        <div className="flex justify-between">
+          <span className="text-xs text-gray-500">Data Pagamento</span>
+          <span className={`text-xs font-medium ${conciliacao.data_pagamento_realizada ? 'text-emerald-600' : 'text-amber-600'}`}>
+            {conciliacao.data_pagamento_realizada ? formatarDataLocal(conciliacao.data_pagamento_realizada) : 'Não registrado'}
+          </span>
+        </div>
         <div className="flex justify-between">
           <span className="text-xs text-gray-500">Nota Fiscal</span>
           <span className={`text-xs font-medium ${temNotaFiscal(conciliacao) ? 'text-emerald-600' : 'text-amber-600'}`}>
@@ -203,7 +227,6 @@ const QuickView = ({ conciliacao, onClose }) => {
         <button 
           onClick={() => {
             onClose()
-            // Navegar para detalhes
             window.location.href = `/conciliacao/detalhes/${conciliacao.id}`
           }} 
           className="px-3 py-1.5 text-xs bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-lg hover:from-sky-600 hover:to-indigo-600 transition"
@@ -312,25 +335,30 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
 
   const isAdmin = profile?.role === 'admin_grupo' || profile?.role === 'financeiro'
   
-  // Função para determinar a classe do botão baseado no estado
-  const getButtonClass = (ativo, corAtivo, corDesabilitado = 'text-gray-300') => {
-    if (ativo) return corAtivo
-    return `${corDesabilitado} cursor-not-allowed`
+  // Função para determinar a classe do botão - SEMPRE COLORIDO, sem cinza
+  const getButtonClass = (condition, colorClass) => {
+    return `${colorClass} ${condition ? '' : 'opacity-50'}`
   }
 
   if (loading) return <div className="w-5 h-5 border-2 border-sky-500 border-t-transparent rounded-full animate-spin"></div>
 
   const buttonBase = "p-1.5 rounded-lg transition-all duration-200 hover:scale-110"
 
-  // Verifica se o botão deve estar desabilitado
-  const isRecebimentoDisabled = recebido || isConciliada
-  const isGlosaDisabled = !recebido || isConciliada
-  const isRecursoDisabled = !hasGlosa || isConciliada
-  const isRecebimentoRecursoDisabled = !hasRecurso || isConciliada
-  const isNotaFiscalDisabled = nota_fiscal || isConciliada
-  const isProtocoloDisabled = temProtocolo(conciliacao) || isConciliada
-  const isXmlDisabled = arquivo_xml_url || isConciliada
-  const isFinalizarDisabled = !podeFinalizar || isConciliada
+  // Verifica se a ação já foi realizada
+  const isRecebimentoRealizado = recebido || isConciliada
+  const isGlosaRealizada = !recebido || isConciliada
+  const isRecursoRealizado = !hasGlosa || isConciliada
+  const isRecebimentoRecursoRealizado = !hasRecurso || isConciliada
+  const isNotaFiscalRealizada = nota_fiscal || isConciliada
+  const isProtocoloRealizado = temProtocolo(conciliacao) || isConciliada
+  const isXmlRealizado = arquivo_xml_url || isConciliada
+  const isFinalizarRealizado = !podeFinalizar || isConciliada
+
+  // Função para perguntar antes de ir para a função
+  const confirmarAcao = (acao, mensagem, callback) => {
+    if (!confirm(`⚠️ ${mensagem}\n\nDeseja continuar?`)) return
+    callback()
+  }
 
   return (
     <div className="flex items-center gap-1 relative flex-wrap">
@@ -363,162 +391,247 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
         )}
       </div>
 
-      {/* Botão Recebimento - sempre visível, cinza se já recebido ou finalizado */}
-      <Tooltip content={isRecebimentoDisabled ? 'Recebimento já registrado' : 'Registrar recebimento'}>
+      {/* Botão Recebimento */}
+      <Tooltip content={isRecebimentoRealizado ? 'Recebimento já registrado' : 'Registrar recebimento'}>
         <button 
           onClick={() => {
-            if (isRecebimentoDisabled) {
-              notify.info('Recebimento já registrado')
+            if (isRecebimentoRealizado) {
+              confirmarAcao(
+                'Recebimento',
+                'O recebimento já foi registrado para esta conciliação. Deseja visualizar o recebimento?',
+                () => navigate(`/conciliacao/recebimento/${id}`)
+              )
               return
             }
             navigate(`/conciliacao/recebimento/${id}`)
           }} 
-          className={`${buttonBase} ${getButtonClass(!isRecebimentoDisabled, 'text-emerald-600 hover:bg-emerald-50', 'text-gray-300')}`}
+          className={`${buttonBase} ${getButtonClass(!isRecebimentoRealizado, 'text-emerald-600 hover:bg-emerald-50')}`}
         >
           <DollarSign className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {/* Botão Glosas - sempre visível, cinza se não recebido ou finalizado */}
-      <Tooltip content={isGlosaDisabled ? (isConciliada ? 'Conciliação finalizada' : 'Registre o recebimento primeiro') : 'Glosas'}>
+      {/* Botão Glosas */}
+      <Tooltip content={isGlosaRealizada ? (isConciliada ? 'Conciliação finalizada' : 'Registre o recebimento primeiro') : 'Glosas'}>
         <button 
           onClick={() => {
-            if (!recebido) {
-              notify.error('Registre o recebimento antes')
-              return
-            }
-            if (isConciliada) {
-              notify.error('Não é possível alterar uma conciliação finalizada')
+            if (isGlosaRealizada) {
+              if (isConciliada) {
+                confirmarAcao(
+                  'Glosas',
+                  'Esta conciliação já está finalizada. Deseja visualizar as glosas?',
+                  () => navigate(`/conciliacao/glosas/${id}`)
+                )
+                return
+              }
+              if (!recebido) {
+                confirmarAcao(
+                  'Glosas',
+                  'Você precisa registrar o recebimento antes de acessar as glosas. Deseja ir para o registro de recebimento?',
+                  () => navigate(`/conciliacao/recebimento/${id}`)
+                )
+                return
+              }
               return
             }
             navigate(`/conciliacao/glosas/${id}`)
           }} 
-          className={`${buttonBase} ${getButtonClass(!isGlosaDisabled, 'text-amber-600 hover:bg-amber-50', 'text-gray-300')}`}
+          className={`${buttonBase} ${getButtonClass(!isGlosaRealizada, 'text-amber-600 hover:bg-amber-50')}`}
         >
           <FileText className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {/* Botão Recursos - sempre visível, cinza se não tem glosa ou finalizado */}
-      <Tooltip content={isRecursoDisabled ? (isConciliada ? 'Conciliação finalizada' : 'Registre uma glosa antes') : 'Recursos'}>
+      {/* Botão Recursos */}
+      <Tooltip content={isRecursoRealizado ? (isConciliada ? 'Conciliação finalizada' : 'Registre uma glosa antes') : 'Recursos'}>
         <button 
           onClick={() => {
-            if (!hasGlosa) {
-              notify.error('Registre uma glosa antes')
-              return
-            }
-            if (isConciliada) {
-              notify.error('Não é possível alterar uma conciliação finalizada')
+            if (isRecursoRealizado) {
+              if (isConciliada) {
+                confirmarAcao(
+                  'Recursos',
+                  'Esta conciliação já está finalizada. Deseja visualizar os recursos?',
+                  () => navigate(`/conciliacao/recursos/${id}`)
+                )
+                return
+              }
+              if (!hasGlosa) {
+                confirmarAcao(
+                  'Recursos',
+                  'Você precisa registrar uma glosa antes de acessar os recursos. Deseja ir para o registro de glosas?',
+                  () => navigate(`/conciliacao/glosas/${id}`)
+                )
+                return
+              }
               return
             }
             navigate(`/conciliacao/recursos/${id}`)
           }} 
-          className={`${buttonBase} ${getButtonClass(!isRecursoDisabled, 'text-orange-600 hover:bg-orange-50', 'text-gray-300')}`}
+          className={`${buttonBase} ${getButtonClass(!isRecursoRealizado, 'text-orange-600 hover:bg-orange-50')}`}
         >
           <RecursosIcon className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {/* Botão Recebimento Recurso - sempre visível, cinza se não tem recurso ou finalizado */}
-      <Tooltip content={isRecebimentoRecursoDisabled ? (isConciliada ? 'Conciliação finalizada' : 'Nenhum recurso registrado') : 'Pagamento do recurso'}>
+      {/* Botão Recebimento Recurso */}
+      <Tooltip content={isRecebimentoRecursoRealizado ? (isConciliada ? 'Conciliação finalizada' : 'Nenhum recurso registrado') : 'Pagamento do recurso'}>
         <button 
           onClick={() => {
-            if (!hasRecurso) {
-              notify.error('Nenhum recurso registrado')
-              return
-            }
-            if (isConciliada) {
-              notify.error('Não é possível alterar uma conciliação finalizada')
+            if (isRecebimentoRecursoRealizado) {
+              if (isConciliada) {
+                confirmarAcao(
+                  'Recebimento Recurso',
+                  'Esta conciliação já está finalizada. Deseja visualizar o recebimento do recurso?',
+                  () => navigate(`/conciliacao/recebimento-recurso/${id}`)
+                )
+                return
+              }
+              if (!hasRecurso) {
+                confirmarAcao(
+                  'Recebimento Recurso',
+                  'Nenhum recurso registrado para esta conciliação. Deseja ir para o registro de recursos?',
+                  () => navigate(`/conciliacao/recursos/${id}`)
+                )
+                return
+              }
               return
             }
             navigate(`/conciliacao/recebimento-recurso/${id}`)
           }} 
-          className={`${buttonBase} ${getButtonClass(!isRecebimentoRecursoDisabled, 'text-emerald-600 hover:bg-emerald-50', 'text-gray-300')}`}
+          className={`${buttonBase} ${getButtonClass(!isRecebimentoRecursoRealizado, 'text-emerald-600 hover:bg-emerald-50')}`}
         >
           <CheckCircle className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {/* Botão Nota Fiscal - sempre visível, cinza se já tem nota ou finalizado */}
-      <Tooltip content={isNotaFiscalDisabled ? (isConciliada ? 'Conciliação finalizada' : 'Nota fiscal já adicionada') : 'Adicionar nota fiscal'}>
+      {/* Botão Nota Fiscal */}
+      <Tooltip content={isNotaFiscalRealizada ? (isConciliada ? 'Conciliação finalizada' : 'Nota fiscal já adicionada') : 'Adicionar nota fiscal'}>
         <button 
           onClick={() => {
-            if (isConciliada) {
-              notify.error('Não é possível alterar uma conciliação finalizada')
-              return
-            }
-            if (nota_fiscal) {
-              notify.info('Nota fiscal já adicionada')
+            if (isNotaFiscalRealizada) {
+              if (isConciliada) {
+                confirmarAcao(
+                  'Nota Fiscal',
+                  'Esta conciliação já está finalizada. Deseja visualizar a nota fiscal?',
+                  () => navigate(`/conciliacao/upload-nota-fiscal/${id}`)
+                )
+                return
+              }
+              if (nota_fiscal) {
+                confirmarAcao(
+                  'Nota Fiscal',
+                  'Nota fiscal já adicionada. Deseja visualizar ou substituir?',
+                  () => navigate(`/conciliacao/upload-nota-fiscal/${id}`)
+                )
+                return
+              }
               return
             }
             navigate(`/conciliacao/upload-nota-fiscal/${id}`)
           }} 
-          className={`${buttonBase} ${getButtonClass(!isNotaFiscalDisabled, 'text-sky-600 hover:bg-sky-50', 'text-gray-300')}`}
+          className={`${buttonBase} ${getButtonClass(!isNotaFiscalRealizada, 'text-sky-600 hover:bg-sky-50')}`}
         >
           <Receipt className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {/* Botão Protocolo - sempre visível, cinza se já tem protocolo ou finalizado */}
-      <Tooltip content={isProtocoloDisabled ? (isConciliada ? 'Conciliação finalizada' : 'Protocolo já adicionado') : 'Adicionar protocolo'}>
+      {/* Botão Protocolo */}
+      <Tooltip content={isProtocoloRealizado ? (isConciliada ? 'Conciliação finalizada' : 'Protocolo já adicionado') : 'Adicionar protocolo'}>
         <button 
           onClick={() => {
-            if (isConciliada) {
-              notify.error('Não é possível alterar uma conciliação finalizada')
-              return
-            }
-            if (temProtocolo(conciliacao)) {
-              notify.info('Protocolo já adicionado')
+            if (isProtocoloRealizado) {
+              if (isConciliada) {
+                confirmarAcao(
+                  'Protocolo',
+                  'Esta conciliação já está finalizada. Deseja visualizar o protocolo?',
+                  () => navigate(`/conciliacao/upload-protocolo/${id}`)
+                )
+                return
+              }
+              if (temProtocolo(conciliacao)) {
+                confirmarAcao(
+                  'Protocolo',
+                  'Protocolo já adicionado. Deseja visualizar ou substituir?',
+                  () => navigate(`/conciliacao/upload-protocolo/${id}`)
+                )
+                return
+              }
               return
             }
             navigate(`/conciliacao/upload-protocolo/${id}`)
           }} 
-          className={`${buttonBase} ${getButtonClass(!isProtocoloDisabled, 'text-purple-600 hover:bg-purple-50', 'text-gray-300')}`}
+          className={`${buttonBase} ${getButtonClass(!isProtocoloRealizado, 'text-purple-600 hover:bg-purple-50')}`}
         >
           <Hash className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {/* Botão XML - sempre visível, cinza se já tem xml ou finalizado */}
-      <Tooltip content={isXmlDisabled ? (isConciliada ? 'Conciliação finalizada' : 'XML já enviado') : 'Upload XML'}>
+      {/* Botão XML */}
+      <Tooltip content={isXmlRealizado ? (isConciliada ? 'Conciliação finalizada' : 'XML já enviado') : 'Upload XML'}>
         <button 
           onClick={() => {
-            if (isConciliada) {
-              notify.error('Não é possível alterar uma conciliação finalizada')
-              return
-            }
-            if (arquivo_xml_url) {
-              notify.info('XML já enviado')
+            if (isXmlRealizado) {
+              if (isConciliada) {
+                confirmarAcao(
+                  'XML',
+                  'Esta conciliação já está finalizada. Deseja visualizar o XML?',
+                  () => navigate(`/conciliacao/upload-xml/${id}`)
+                )
+                return
+              }
+              if (arquivo_xml_url) {
+                confirmarAcao(
+                  'XML',
+                  'XML já enviado. Deseja visualizar ou substituir?',
+                  () => navigate(`/conciliacao/upload-xml/${id}`)
+                )
+                return
+              }
               return
             }
             navigate(`/conciliacao/upload-xml/${id}`)
           }} 
-          className={`${buttonBase} ${getButtonClass(!isXmlDisabled, 'text-indigo-600 hover:bg-indigo-50', 'text-gray-300')}`}
+          className={`${buttonBase} ${getButtonClass(!isXmlRealizado, 'text-indigo-600 hover:bg-indigo-50')}`}
         >
           <FileCode className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {/* Botão Finalizar - sempre visível para admin, cinza se não puder finalizar */}
+      {/* Botão Finalizar - sempre visível para admin */}
       {isAdmin && (
-        <Tooltip content={isFinalizarDisabled ? (isConciliada ? 'Já finalizada' : !recebido ? 'Registre o recebimento' : 'Pendências') : 'Finalizar'}>
+        <Tooltip content={isFinalizarRealizado ? (isConciliada ? 'Já finalizada' : !recebido ? 'Registre o recebimento' : 'Pendências') : 'Finalizar'}>
           <button 
             onClick={() => {
-              if (isConciliada) {
-                notify.info('Conciliação já finalizada')
-                return
-              }
-              if (!recebido) {
-                notify.error('Registre o recebimento primeiro')
-                return
-              }
-              if (!podeFinalizar) {
-                notify.error('Existem glosas ou recursos pendentes')
+              if (isFinalizarRealizado) {
+                if (isConciliada) {
+                  confirmarAcao(
+                    'Finalizar',
+                    'Esta conciliação já está finalizada. Deseja visualizar os detalhes?',
+                    () => navigate(`/conciliacao/detalhes/${id}`)
+                  )
+                  return
+                }
+                if (!recebido) {
+                  confirmarAcao(
+                    'Finalizar',
+                    'Você precisa registrar o recebimento antes de finalizar. Deseja ir para o registro de recebimento?',
+                    () => navigate(`/conciliacao/recebimento/${id}`)
+                  )
+                  return
+                }
+                if (!podeFinalizar) {
+                  confirmarAcao(
+                    'Finalizar',
+                    'Existem glosas ou recursos pendentes. Deseja visualizar as pendências?',
+                    () => navigate(`/conciliacao/glosas/${id}`)
+                  )
+                  return
+                }
                 return
               }
               handleFinalizar()
             }} 
-            className={`${buttonBase} ${getButtonClass(!isFinalizarDisabled, 'text-emerald-600 hover:bg-emerald-50', 'text-gray-300')}`}
+            className={`${buttonBase} ${getButtonClass(!isFinalizarRealizado, 'text-emerald-600 hover:bg-emerald-50')}`}
           >
             <CheckCircle className="w-4 h-4" />
           </button>
@@ -545,19 +658,23 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
         </button>
       </Tooltip>
       
-      {/* Botões Admin - sempre visíveis, cinza se finalizado */}
+      {/* Botões Admin */}
       {isAdmin && (
         <>
           <Tooltip content={isConciliada ? 'Conciliação finalizada' : 'Editar'}>
             <button 
               onClick={() => {
                 if (isConciliada) {
-                  notify.error('Não é possível editar uma conciliação finalizada')
+                  confirmarAcao(
+                    'Editar',
+                    'Esta conciliação já está finalizada. Deseja visualizar os detalhes?',
+                    () => navigate(`/conciliacao/detalhes/${id}`)
+                  )
                   return
                 }
                 navigate(`/conciliacao/editar/${id}`)
               }} 
-              className={`${buttonBase} ${getButtonClass(!isConciliada, 'text-amber-600 hover:bg-amber-50', 'text-gray-300')}`}
+              className={`${buttonBase} ${getButtonClass(!isConciliada, 'text-amber-600 hover:bg-amber-50')}`}
             >
               <Edit className="w-4 h-4" />
             </button>
@@ -571,36 +688,12 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
                 }
                 handleDelete()
               }} 
-              className={`${buttonBase} ${getButtonClass(!isConciliada, 'text-rose-600 hover:bg-rose-50', 'text-gray-300')}`}
+              className={`${buttonBase} ${getButtonClass(!isConciliada, 'text-rose-600 hover:bg-rose-50')}`}
             >
               <Trash2 className="w-4 h-4" />
             </button>
           </Tooltip>
         </>
-      )}
-    </div>
-  )
-}
-
-// =============================================
-// COMPONENTE: Tooltip
-// =============================================
-const Tooltip = ({ children, content }) => {
-  const [show, setShow] = useState(false)
-  return (
-    <div className="relative inline-block">
-      <span 
-        onMouseEnter={() => setShow(true)} 
-        onMouseLeave={() => setShow(false)} 
-        className="cursor-help"
-      >
-        {children}
-      </span>
-      {show && (
-        <div className="absolute z-50 px-3 py-2 text-xs text-white bg-gray-900 rounded-lg shadow-lg -top-2 left-full ml-2 whitespace-nowrap max-w-xs">
-          {content}
-          <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -left-1 top-3"></div>
-        </div>
       )}
     </div>
   )
@@ -688,25 +781,38 @@ const StatCard = ({ title, value, icon: Icon, color, onClick, active, subtitle }
 const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortField, sortDirection, onSort, onResizeColumn, onViewDetails, onRefresh, profile, selectedRows, onSelectRow, onSelectAll, selectAll, pagination, onPageChange, onItemsPerPageChange }) => {
   const renderSortIcon = (field) => {
     if (sortField !== field) return null
-    return sortDirection === 'asc' ? <ChevronDown className="w-3 h-3 ml-1" /> : <ChevronUp className="w-3 h-3 ml-1" />
+    return sortDirection === 'asc' ? <ChevronUp className="w-3 h-3 ml-1" /> : <ChevronDown className="w-3 h-3 ml-1" />
   }
 
   const startIndex = (pagination.current - 1) * pagination.itemsPerPage
   const paginatedData = conciliacoes.slice(startIndex, startIndex + pagination.itemsPerPage)
   const totalPages = Math.ceil(conciliacoes.length / pagination.itemsPerPage)
 
+  const getAlignClass = (align) => {
+    switch(align) {
+      case 'right': return 'text-right'
+      case 'center': return 'text-center'
+      default: return 'text-left'
+    }
+  }
+
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
       <div className="overflow-x-auto" style={{ maxHeight: 'calc(100vh - 280px)' }}>
         <table className="w-full">
-          <thead className="bg-gray-50 border-b border-gray-100">
+          <thead className="bg-gray-50 border-b border-gray-100 sticky top-0 z-10">
             <tr>
-              <th className="w-8 py-3 px-3">
+              <th className="w-8 py-3 px-3 text-center">
                 <input type="checkbox" checked={selectAll && paginatedData.length > 0} onChange={onSelectAll} className="w-4 h-4 rounded border-gray-300 text-sky-600 focus:ring-sky-500" />
               </th>
               {columns.filter(col => visibleColumns[col.key]).map(col => (
-                <th key={col.key} className="text-left py-3 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider cursor-pointer hover:text-gray-700 group relative" style={{ width: columnWidths[col.key] }} onClick={() => col.key !== 'acoes' && onSort(col.key)}>
-                  <div className="flex items-center gap-1">
+                <th 
+                  key={col.key} 
+                  className={`py-3 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider cursor-pointer hover:text-gray-700 group relative ${getAlignClass(col.align)}`} 
+                  style={{ width: columnWidths[col.key] || col.width }} 
+                  onClick={() => col.key !== 'acoes' && onSort(col.key)}
+                >
+                  <div className={`flex items-center gap-1 ${col.align === 'right' ? 'justify-end' : col.align === 'center' ? 'justify-center' : 'justify-start'}`}>
                     {col.label}
                     {col.key !== 'acoes' && renderSortIcon(col.key)}
                     {col.key !== 'acoes' && (
@@ -714,7 +820,7 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
                         onMouseDown={(e) => {
                           e.preventDefault()
                           const startX = e.clientX
-                          const startWidth = columnWidths[col.key]
+                          const startWidth = columnWidths[col.key] || col.width
                           const onMouseMove = (moveEvent) => onResizeColumn(col.key, startWidth + (moveEvent.clientX - startX))
                           const onMouseUp = () => { document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp) }
                           document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp)
@@ -739,24 +845,24 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
             ) : (
               paginatedData.map((conc) => (
                 <tr key={conc.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="py-3 px-3">
+                  <td className="py-3 px-3 text-center">
                     <input type="checkbox" checked={selectedRows.has(conc.id)} onChange={() => onSelectRow(conc.id)} className="w-4 h-4 rounded border-gray-300 text-sky-600 focus:ring-sky-500" />
                   </td>
-                  {visibleColumns.id && <td className="py-3 px-3 text-xs font-mono text-gray-500">{conc.id?.substring(0, 8)}...</td>}
-                  {visibleColumns.pre_nota && <td className="py-3 px-3 text-sm font-medium text-gray-900">{conc.numero_lote || '-'}</td>}
-                  {visibleColumns.convenio && <td className="py-3 px-3 text-sm text-gray-600">{conc.convenios?.nome || '-'}</td>}
-                  {visibleColumns.valor && <td className="py-3 px-3 text-sm text-right font-semibold text-gray-900">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR')}</td>}
-                  {visibleColumns.data_processamento && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_processamento)}</td>}
-                  {visibleColumns.data_pagamento && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_pagamento)}</td>}
+                  {visibleColumns.id && <td className="py-3 px-3 text-xs font-mono text-gray-500 text-center">{conc.id?.substring(0, 8)}...</td>}
+                  {visibleColumns.pre_nota && <td className="py-3 px-3 text-sm font-medium text-gray-900 text-left">{conc.numero_lote || '-'}</td>}
+                  {visibleColumns.convenio && <td className="py-3 px-3 text-sm text-gray-600 text-left">{conc.convenios?.nome || '-'}</td>}
+                  {visibleColumns.valor && <td className="py-3 px-3 text-sm text-right font-semibold text-gray-900">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>}
+                  {visibleColumns.data_processamento && <td className="py-3 px-3 text-sm text-gray-500 text-center">{formatarDataLocal(conc.data_processamento)}</td>}
+                  {visibleColumns.data_pagamento && <td className="py-3 px-3 text-sm text-gray-500 text-center">{formatarDataLocal(conc.data_pagamento)}</td>}
                   {visibleColumns.data_pagamento_realizada && (
-                    <td className="py-3 px-3">
+                    <td className="py-3 px-3 text-center">
                       <PagamentoRealizadoBadge dataPagamentoRealizada={conc.data_pagamento_realizada} />
                     </td>
                   )}
-                  {visibleColumns.data_competencia && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_competencia)}</td>}
+                  {visibleColumns.data_competencia && <td className="py-3 px-3 text-sm text-gray-500 text-center">{formatarDataLocal(conc.data_competencia)}</td>}
                   {visibleColumns.status && (
-                    <td className="py-3 px-3">
-                      <div className="flex items-center gap-1 flex-wrap">
+                    <td className="py-3 px-3 text-center">
+                      <div className="flex items-center justify-center gap-1 flex-wrap">
                         <StatusBadge status={conc.status} />
                         {!temNotaFiscal(conc) && (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full text-[10px] font-medium">
@@ -771,7 +877,7 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
                       </div>
                     </td>
                   )}
-                  {visibleColumns.unidade && <td className="py-3 px-3 text-sm text-gray-600">{conc.unidades?.nome || '-'}</td>}
+                  {visibleColumns.unidade && <td className="py-3 px-3 text-sm text-gray-600 text-left">{conc.unidades?.nome || '-'}</td>}
                   {visibleColumns.acoes && <td className="py-3 px-3"><ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} onViewDetails={onViewDetails} /></td>}
                 </tr>
               ))
@@ -1637,7 +1743,7 @@ export default function Conciliacao() {
   const [selectedRows, setSelectedRows] = useState(new Set())
   const [selectAll, setSelectAll] = useState(false)
   const [viewMode, setViewMode] = useState(() => localStorage.getItem(STORAGE_KEYS.VIEW_MODE) || 'table')
-  const [sortField, setSortField] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_FIELD) || 'created_at')
+  const [sortField, setSortField] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_FIELD) || 'data_processamento')
   const [sortDirection, setSortDirection] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_DIRECTION) || 'desc')
   const [visibleColumns, setVisibleColumns] = useState(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.VISIBLE_COLUMNS)
@@ -1699,13 +1805,10 @@ export default function Conciliacao() {
       const tenantId = tenantAtual?.id
       if (!tenantId) { setConciliacoes([]); setLoading(false); return }
       
-      // CORREÇÃO: Não usar 'apresentacao', usar 'data_processamento'
-      const campoOrdenacao = sortField === 'apresentacao' ? 'data_processamento' : sortField
-      
       let query = supabase.from('conciliacoes')
         .select('*')
         .eq('tenant_id', tenantId)
-        .order(campoOrdenacao, { ascending: sortDirection === 'asc' })
+        .order(sortField, { ascending: sortDirection === 'asc' })
       
       if (unidadeAtual?.id) query = query.eq('unidade_id', unidadeAtual.id)
       
