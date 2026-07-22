@@ -115,7 +115,8 @@ export default function Recebimento() {
   const [editando, setEditando] = useState(false)
   const [conciliacao, setConciliacao] = useState(null)
   const [anexos, setAnexos] = useState([])
-  const [formData, setFormData] = useState({ valor_pago: '', valor_tributos: '', data_pagamento_realizada: new Date().toISOString().split('T')[0], observacoes: '' })
+  const dataHoje = new Date().toISOString().split('T')[0]
+  const [formData, setFormData] = useState({ valor_pago: '', valor_tributos: '', data_pagamento_realizada: dataHoje, observacoes: '' })
 
   useEffect(() => { carregarDados() }, [id])
 
@@ -127,7 +128,7 @@ export default function Recebimento() {
       setFormData({
         valor_pago: (conc.valor_pago ?? conc.valor_cobrado ?? '').toString(),
         valor_tributos: (conc.valor_tributos ?? '').toString(),
-        data_pagamento_realizada: conc.data_pagamento_realizada || new Date().toISOString().split('T')[0],
+        data_pagamento_realizada: conc.data_pagamento_realizada || dataHoje,
         observacoes: conc.observacoes || ''
       })
       const { data: anex } = await supabase.from('anexos').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
@@ -135,7 +136,7 @@ export default function Recebimento() {
     } catch (error) { console.error('Erro:', error) } finally { setLoading(false) }
   }
 
-  const registroJaExiste = Number(conciliacao?.valor_pago || 0) > 0 || Number(conciliacao?.valor_tributos || 0) > 0
+  const registroJaExiste = Boolean(conciliacao?.data_pagamento_realizada) || Number(conciliacao?.valor_pago || 0) > 0 || Number(conciliacao?.valor_tributos || 0) > 0
   const somenteVisualizacao = registroJaExiste && !editando
 
   const handleSubmit = async (e) => {
