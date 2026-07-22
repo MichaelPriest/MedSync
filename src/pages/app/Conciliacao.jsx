@@ -18,7 +18,7 @@ import {
   Info, Bell, Columns, Layout, Archive, Loader,
   Lightbulb, Sparkles, Shield, Zap, Save, FilterX,
   Keyboard, Users, GitBranch, Thermometer, History,
-  Bookmark, Sliders, Building2, GitMerge, CalendarCheck
+  Bookmark, Sliders, Building2, GitMerge
 } from 'lucide-react'
 
 // =============================================
@@ -87,11 +87,6 @@ const regrasConciliacao = {
 
   isBloqueada: (conciliacao) => {
     return conciliacao.status === 'conciliada'
-  },
-
-  // Nova regra: verifica se o pagamento foi realizado
-  isPagamentoRealizado: (conciliacao) => {
-    return conciliacao.data_pagamento_realizada !== null && conciliacao.data_pagamento_realizada !== undefined
   }
 }
 
@@ -126,7 +121,7 @@ const COLUMNS = [
   { key: 'valor', label: 'Valor', width: 120 },
   { key: 'data_processamento', label: 'Apresentação', width: 100 },
   { key: 'data_pagamento', label: 'Previsão', width: 100 },
-  { key: 'data_pagamento_realizada', label: 'Pagamento Realizado', width: 120 },
+  { key: 'data_pagamento_realizada', label: 'Pagamento', width: 120 },
   { key: 'data_competencia', label: 'Competência', width: 100 },
   { key: 'status', label: 'Status', width: 100 },
   { key: 'unidade', label: 'Unidade', width: 150 },
@@ -152,26 +147,6 @@ const StatusBadge = ({ status }) => {
 }
 
 // =============================================
-// COMPONENTE: PagamentoRealizadoBadge
-// =============================================
-const PagamentoRealizadoBadge = ({ dataPagamentoRealizada }) => {
-  if (!dataPagamentoRealizada) {
-    return (
-      <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-gray-200 bg-gray-100 text-gray-500">
-        <Clock className="w-3 h-3 inline mr-1" />
-        Aguardando
-      </span>
-    )
-  }
-  return (
-    <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-200 bg-emerald-100 text-emerald-700">
-      <CheckCircle className="w-3 h-3 inline mr-1" />
-      {formatarDataLocal(dataPagamentoRealizada)}
-    </span>
-  )
-}
-
-// =============================================
 // COMPONENTE: ActionButtons
 // =============================================
 const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
@@ -183,27 +158,14 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   const [showQuickView, setShowQuickView] = useState(false)
   const navigate = useNavigate()
 
-  const { 
-    id, 
-    valor_pago = 0, 
-    valor_glosa = 0, 
-    protocolo, 
-    arquivo_xml_url, 
-    metadata = {}, 
-    status,
-    data_pagamento_realizada
-  } = conciliacao
-  
+  const { id, valor_pago = 0, valor_glosa = 0, protocolo, arquivo_xml_url, metadata = {}, status } = conciliacao
   const nota_fiscal = temNotaFiscal(conciliacao)
   const recebido = valor_pago > 0
   const isConciliada = status === 'conciliada'
-  const pagamentoRealizado = regrasConciliacao.isPagamentoRealizado(conciliacao)
   
-  // Aplicar regras de negócio
   const mostrarGlosas = regrasConciliacao.deveMostrarGlosas(conciliacao)
   const mostrarRecursos = regrasConciliacao.deveMostrarRecursos(conciliacao, hasGlosa)
   const mostrarRecebimentoRecurso = regrasConciliacao.deveMostrarRecebimentoRecurso(conciliacao, hasRecurso)
-  const bloqueado = regrasConciliacao.isBloqueada(conciliacao)
 
   useEffect(() => {
     if (id) {
@@ -247,9 +209,11 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
     }
     if (!confirm('Confirmar finalização?')) return
     try { 
+      // Ao finalizar, registra a data do pagamento como hoje
+      const dataHoje = new Date().toISOString().split('T')[0]
       await supabase.from('conciliacoes').update({ 
         status: 'conciliada',
-        data_pagamento_realizada: new Date().toISOString().split('T')[0]
+        data_pagamento_realizada: dataHoje
       }).eq('id', id); 
       notify.success('Conciliação finalizada!'); 
       onRefresh() 
@@ -272,35 +236,6 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
     }
   }
 
-  // Nova função: Registrar pagamento realizado
-  const handleRegistrarPagamentoRealizado = async () => {
-    if (isConciliada) {
-      notify.error('Não é possível alterar uma conciliação finalizada')
-      return
-    }
-    if (!recebido) {
-      notify.error('Registre o recebimento primeiro')
-      return
-    }
-    if (pagamentoRealizado) {
-      notify.info('Pagamento já registrado em ' + formatarDataLocal(data_pagamento_realizada))
-      return
-    }
-    
-    const dataHoje = new Date().toISOString().split('T')[0]
-    if (!confirm(`Confirmar pagamento realizado em ${formatarDataLocal(dataHoje)}?`)) return
-    
-    try {
-      await supabase.from('conciliacoes').update({ 
-        data_pagamento_realizada: dataHoje 
-      }).eq('id', id)
-      notify.success('Pagamento realizado registrado com sucesso!')
-      onRefresh()
-    } catch (error) {
-      notify.error('Erro ao registrar pagamento')
-    }
-  }
-
   const isAdmin = profile?.role === 'admin_grupo' || profile?.role === 'financeiro'
   const getButtonClass = (ativo, corAtivo, corRegistrado, corDesabilitado = 'text-gray-300', registrado = false) => {
     if (registrado) return `${corRegistrado} opacity-40 saturate-50`
@@ -314,33 +249,18 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
 
   return (
     <div className="flex items-center gap-1 relative flex-wrap">
-      {/* Botão Visualizar - sempre visível */}
       <Tooltip content="Visualizar detalhes">
         <button onClick={() => navigate(`/conciliacao/detalhes/${id}`)} className={`${buttonBase} text-sky-600 hover:bg-sky-50`}>
           <Eye className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {/* Botão Visualização Rápida - sempre visível */}
       <Tooltip content="Visualização rápida">
         <button onMouseEnter={() => setShowQuickView(true)} onMouseLeave={() => setShowQuickView(false)} className={`${buttonBase} text-gray-500 hover:bg-gray-100`}>
           <Info className="w-4 h-4" />
         </button>
       </Tooltip>
 
-      {/* NOVO: Botão Registrar Pagamento Realizado */}
-      {!isConciliada && recebido && (
-        <Tooltip content={pagamentoRealizado ? `Pagamento já realizado em ${formatarDataLocal(data_pagamento_realizada)}` : 'Registrar pagamento realizado'}>
-          <button 
-            onClick={handleRegistrarPagamentoRealizado} 
-            className={`${buttonBase} ${getButtonClass(!pagamentoRealizado, 'text-emerald-600 hover:bg-emerald-50', 'text-emerald-600 bg-emerald-50', 'text-gray-300', pagamentoRealizado)}`}
-          >
-            <CalendarCheck className="w-4 h-4" />
-          </button>
-        </Tooltip>
-      )}
-
-      {/* Botão Recebimento - mostra se não está finalizada */}
       {!isConciliada && (
         <Tooltip content={recebido ? 'Recebimento já registrado' : 'Registrar recebimento'}>
           <button 
@@ -352,7 +272,6 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
         </Tooltip>
       )}
       
-      {/* BOTÃO GLOSAS - só aparece se recebido E não finalizada */}
       {mostrarGlosas && (
         <Tooltip content="Glosas">
           <button 
@@ -364,7 +283,6 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
         </Tooltip>
       )}
       
-      {/* BOTÃO RECURSOS - só aparece se tem glosa E não finalizada */}
       {mostrarRecursos && (
         <Tooltip content="Recursos">
           <button 
@@ -376,7 +294,6 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
         </Tooltip>
       )}
       
-      {/* BOTÃO RECEBIMENTO RECURSO - só aparece se tem recurso E não finalizada */}
       {mostrarRecebimentoRecurso && (
         <Tooltip content="Pagamento do recurso">
           <button 
@@ -388,7 +305,6 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
         </Tooltip>
       )}
       
-      {/* Botão Nota Fiscal - sempre visível, mas desabilitado se finalizada */}
       <Tooltip content={nota_fiscal ? 'Nota fiscal já adicionada' : 'Adicionar nota fiscal'}>
         <button 
           onClick={() => {
@@ -404,7 +320,6 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
         </button>
       </Tooltip>
       
-      {/* Botão Protocolo - sempre visível, mas desabilitado se finalizada */}
       <Tooltip content={temProtocolo(conciliacao) ? 'Protocolo já adicionado' : 'Adicionar protocolo'}>
         <button 
           onClick={() => {
@@ -420,7 +335,6 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
         </button>
       </Tooltip>
       
-      {/* Botão XML - sempre visível, mas desabilitado se finalizada */}
       <Tooltip content={arquivo_xml_url ? 'XML já enviado' : 'Upload XML'}>
         <button 
           onClick={() => {
@@ -436,7 +350,6 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
         </button>
       </Tooltip>
       
-      {/* Botão Finalizar - só para admin e se puder finalizar */}
       {isAdmin && !isConciliada && (
         <Tooltip content={!recebido ? 'Registre o recebimento' : !podeFinalizar ? 'Pendências' : 'Finalizar'}>
           <button 
@@ -449,21 +362,18 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
         </Tooltip>
       )}
       
-      {/* Botão Listar - sempre visível */}
       <Tooltip content="Listar conciliações associadas">
         <button onClick={() => navigate(`/conciliacao/listar/${id}`)} className={`${buttonBase} text-sky-600 hover:bg-sky-50`}>
           <List className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {/* Botão Resumo - sempre visível */}
       <Tooltip content="Ver resumo estatístico">
         <button onClick={() => navigate(`/conciliacao/resumo/${id}`)} className={`${buttonBase} text-sky-600 hover:bg-sky-50`}>
           <PieChart className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {/* Botões Admin - só para admin e não finalizada */}
       {isAdmin && !isConciliada && (
         <>
           <Tooltip content="Editar">
@@ -646,7 +556,17 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
                   {visibleColumns.data_pagamento && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_pagamento)}</td>}
                   {visibleColumns.data_pagamento_realizada && (
                     <td className="py-3 px-3">
-                      <PagamentoRealizadoBadge dataPagamentoRealizada={conc.data_pagamento_realizada} />
+                      {conc.data_pagamento_realizada ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-200 bg-emerald-100 text-emerald-700 whitespace-nowrap">
+                          <CheckCircle className="w-3 h-3" />
+                          {formatarDataLocal(conc.data_pagamento_realizada)}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-gray-200 bg-gray-100 text-gray-500 whitespace-nowrap">
+                          <Clock className="w-3 h-3" />
+                          Aguardando
+                        </span>
+                      )}
                     </td>
                   )}
                   {visibleColumns.data_competencia && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_competencia)}</td>}
@@ -734,10 +654,9 @@ const KanbanView = ({ conciliacoes, onViewDetails, onRefresh, profile }) => {
                   <p className="text-xs text-gray-500 mt-1">{conc.convenios?.nome}</p>
                   <p className="text-sm font-bold mt-2 text-gray-900">R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}</p>
                   
-                  {/* Mostrar data de pagamento realizado se existir */}
                   {conc.data_pagamento_realizada && (
                     <p className="text-xs text-emerald-600 mt-1 flex items-center gap-1">
-                      <CalendarCheck className="w-3 h-3" />
+                      <CheckCircle className="w-3 h-3" />
                       Pago em: {formatarDataLocal(conc.data_pagamento_realizada)}
                     </p>
                   )}
@@ -783,7 +702,11 @@ const CalendarView = ({ conciliacoes, onViewDetails }) => {
   
   const getConciliacoesByDate = (date) => {
     const dateStr = date.toISOString().split('T')[0]
-    return conciliacoes.filter(c => c.data_processamento === dateStr || c.data_pagamento === dateStr || c.data_pagamento_realizada === dateStr)
+    return conciliacoes.filter(c => 
+      c.data_processamento === dateStr || 
+      c.data_pagamento === dateStr || 
+      c.data_pagamento_realizada === dateStr
+    )
   }
   
   const { daysInMonth, startingDayOfWeek } = getDaysInMonth(currentDate)
@@ -796,10 +719,6 @@ const CalendarView = ({ conciliacoes, onViewDetails }) => {
       cancelada: 'bg-rose-500'
     }
     return colors[status] || 'bg-gray-500'
-  }
-  
-  const getPagamentoRealizadoColor = (dataPagamentoRealizada) => {
-    return dataPagamentoRealizada ? 'border-emerald-500 border-2' : ''
   }
   
   return (
@@ -996,7 +915,7 @@ const GanttView = ({ conciliacoes, onViewDetails }) => {
                   )}
                   {pagamentoRealizado && (
                     <p className="text-xs mt-1 text-emerald-600 font-medium flex items-center gap-1">
-                      <CalendarCheck className="w-3 h-3" />
+                      <CheckCircle className="w-3 h-3" />
                       Pago em: {formatarDataLocal(conc.data_pagamento_realizada)}
                     </p>
                   )}
@@ -1550,7 +1469,6 @@ export default function Conciliacao() {
   const [itemsPerPage, setItemsPerPage] = useState(25)
   const [currentPage, setCurrentPage] = useState(1)
   
-  // Novos estados
   const [mostrarFiltrosAvancados, setMostrarFiltrosAvancados] = useState(false)
   const [filters, setFilters] = useState({})
   const [filtrosSalvos, setFiltrosSalvos] = useState(() => {
@@ -1562,7 +1480,6 @@ export default function Conciliacao() {
   const [logAuditoriaAberto, setLogAuditoriaAberto] = useState(false)
   const [conciliacaoLogId, setConciliacaoLogId] = useState(null)
   
-  // Atalhos de teclado
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'n') { e.preventDefault(); navigate('/conciliacao/nova') }
@@ -1576,7 +1493,6 @@ export default function Conciliacao() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [filteredConciliacoes])
   
-  // Tour inicial
   useEffect(() => {
     const tourVisto = localStorage.getItem('tour_visto')
     if (!tourVisto) setTimeout(() => setTourAberto(true), 1000)
@@ -1596,14 +1512,13 @@ export default function Conciliacao() {
   
   const handlePrevTour = () => { if (tourStep > 0) setTourStep(tourStep - 1) }
   
-  // Função principal de carregamento
   const carregarConciliacoes = async () => {
     setLoading(true)
     try {
       const tenantId = tenantAtual?.id
       if (!tenantId) { setConciliacoes([]); setLoading(false); return }
       
-      // CORREÇÃO: Usar data_processamento em vez de apresentacao
+      // CORREÇÃO: Não usar 'apresentacao', usar 'data_processamento'
       const campoOrdenacao = sortField === 'apresentacao' ? 'data_processamento' : sortField
       
       let query = supabase.from('conciliacoes')
@@ -1655,7 +1570,6 @@ export default function Conciliacao() {
     }
   }
   
-  // Filtros
   const filtrarConciliacoes = () => {
     let filtered = [...conciliacoes]
     if (searchTerm) filtered = filtered.filter(c => 
@@ -1692,7 +1606,6 @@ export default function Conciliacao() {
       filtered = filtered.filter(c => new Date(c.created_at) >= umMes) 
     }
     
-    // Filtros avançados
     if (filters.valorMin) filtered = filtered.filter(c => (c.valor_cobrado || 0) >= parseFloat(filters.valorMin))
     if (filters.valorMax) filtered = filtered.filter(c => (c.valor_cobrado || 0) <= parseFloat(filters.valorMax))
     if (filters.glosaAcima) filtered = filtered.filter(c => (c.valor_glosa || 0) >= parseFloat(filters.glosaAcima))
@@ -1731,7 +1644,7 @@ export default function Conciliacao() {
   const handleExport = () => {
     if (filteredConciliacoes.length === 0) { notify.error('Nenhuma conciliação para exportar'); return }
     try {
-      const headers = ['ID', 'Pré-Nota', 'Convênio', 'Valor', 'Apresentação', 'Previsão', 'Pagamento Realizado', 'Competência', 'Status', 'Unidade', 'Nota Fiscal', 'Protocolo']
+      const headers = ['ID', 'Pré-Nota', 'Convênio', 'Valor', 'Apresentação', 'Previsão', 'Data Pagamento', 'Competência', 'Status', 'Unidade', 'Nota Fiscal', 'Protocolo']
       const rows = filteredConciliacoes.map(c => [
         c.id?.substring(0, 8), c.numero_lote || '', c.convenios?.nome || '',
         (c.valor_cobrado || 0).toFixed(2), formatarDataLocal(c.data_processamento), formatarDataLocal(c.data_pagamento),
@@ -1864,7 +1777,6 @@ Valor pago: R$ ${totalPago.toLocaleString('pt-BR')}
   
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      {/* Header */}
       <div className="bg-white border-b border-gray-100 px-6 py-4 sticky top-0 z-10 shadow-sm">
         <div className="flex items-center justify-between">
           <div>
@@ -1886,20 +1798,18 @@ Valor pago: R$ ${totalPago.toLocaleString('pt-BR')}
       </div>
       
       <div className="p-6">
-        {/* Stats Cards */}
         <div className="stats-cards grid grid-cols-2 lg:grid-cols-9 gap-3 mb-6">
           <StatCard title="Total" value={stats.total} icon={FileText} color="blue" active={activeFilter === 'total'} onClick={() => filtrarPorStatus('total', 'todas')} />
           <StatCard title="Pendentes" value={stats.pendentes} icon={Clock} color="yellow" active={activeFilter === 'pendentes'} onClick={() => filtrarPorStatus('pendentes', 'pendentes')} />
           <StatCard title="Processadas" value={stats.processadas} icon={RefreshCw} color="blue" active={activeFilter === 'processadas'} onClick={() => filtrarPorStatus('processadas', 'processadas')} />
           <StatCard title="Finalizadas" value={stats.conciliadas} icon={CheckCircle} color="green" active={activeFilter === 'conciliadas'} onClick={() => filtrarPorStatus('conciliadas', 'conciliadas')} />
           <StatCard title="Canceladas" value={stats.canceladas} icon={X} color="red" active={activeFilter === 'canceladas'} onClick={() => filtrarPorStatus('canceladas', 'canceladas')} />
-          <StatCard title="Pagas" value={stats.pagas} icon={CalendarCheck} color="teal" active={activeFilter === 'pagas'} onClick={() => filtrarPorStatus('pagas', 'pagas')} />
+          <StatCard title="Pagas" value={stats.pagas} icon={Calendar} color="teal" active={activeFilter === 'pagas'} onClick={() => filtrarPorStatus('pagas', 'pagas')} />
           <StatCard title="Com Glosa" value={stats.comGlosa} icon={AlertCircle} color="orange" active={activeFilter === 'com_glosa'} onClick={() => filtrarPorStatus('com_glosa', 'com_glosa')} />
           <StatCard title="Com Recurso" value={stats.comRecurso} icon={FileWarning} color="purple" active={activeFilter === 'com_recurso'} onClick={() => filtrarPorStatus('com_recurso', 'com_recurso')} />
           <StatCard title="% Conciliação" value={`${stats.total > 0 ? ((stats.conciliadas / stats.total) * 100).toFixed(0) : 0}%`} icon={TrendingUp} color="teal" active={false} onClick={() => {}} />
         </div>
         
-        {/* Barra de Busca e Filtros */}
         <div className="search-bar bg-white rounded-xl border border-gray-100 p-4 mb-4 shadow-sm">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[250px]">
@@ -1945,10 +1855,8 @@ Valor pago: R$ ${totalPago.toLocaleString('pt-BR')}
           </div>
         </div>
         
-        {/* Filtros Avançados */}
         <FiltrosAvancados filters={filters} onFilterChange={handleFilterChange} onClearFilters={handleClearFilters} isOpen={mostrarFiltrosAvancados} />
         
-        {/* Botões de visualização */}
         <div className="view-mode-buttons flex gap-2 mb-4">
           {['table', 'kanban', 'calendar', 'gantt', 'convenio', 'timeline', 'heatmap'].map(mode => (
             <button key={mode} onClick={() => setViewMode(mode)} className={`p-2 px-4 rounded-xl text-sm transition ${viewMode === mode ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
@@ -1964,7 +1872,6 @@ Valor pago: R$ ${totalPago.toLocaleString('pt-BR')}
           ))}
         </div>
         
-        {/* Conteúdo da visualização */}
         {viewMode === 'table' && <TableView conciliacoes={filteredConciliacoes} columns={COLUMNS} visibleColumns={visibleColumns} columnWidths={columnWidths} sortField={sortField} sortDirection={sortDirection} onSort={handleSort} onResizeColumn={handleResizeColumn} onViewDetails={handleViewConciliacao} onRefresh={carregarConciliacoes} profile={profile} selectedRows={selectedRows} onSelectRow={handleSelectRow} onSelectAll={handleSelectAll} selectAll={selectAll} pagination={pagination} onPageChange={setCurrentPage} onItemsPerPageChange={setItemsPerPage} />}
         {viewMode === 'kanban' && <KanbanView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} onRefresh={carregarConciliacoes} profile={profile} />}
         {viewMode === 'calendar' && <CalendarView conciliacoes={filteredConciliacoes} onViewDetails={handleViewConciliacao} />}
@@ -1974,10 +1881,8 @@ Valor pago: R$ ${totalPago.toLocaleString('pt-BR')}
         {viewMode === 'heatmap' && <MapaCalor conciliacoes={filteredConciliacoes} />}
       </div>
       
-      {/* Mass Actions Bar */}
       {selectedRows.size > 0 && <MassActionsBar selectedCount={selectedRows.size} onExport={handleMassExport} onDelete={handleMassDelete} onArchive={handleMassArchive} onClear={() => setSelectedRows(new Set())} onMarkAsProcessed={handleMarkAsProcessed} onSendReminder={handleSendReminder} onBatchUpdate={handleBatchUpdate} onGenerateReport={handleGenerateReport} />}
       
-      {/* Modal de Detalhes */}
       {modalOpen && conciliacaoSelecionada && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
           <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4">
@@ -2011,13 +1916,17 @@ Valor pago: R$ ${totalPago.toLocaleString('pt-BR')}
               </div>
               <div className="grid grid-cols-2 gap-4 mb-5">
                 <div className="bg-gray-50 p-4 rounded-xl">
-                  <p className="text-xs text-gray-500 mb-1">Pagamento Realizado</p>
+                  <p className="text-xs text-gray-500 mb-1">Data Pagamento</p>
                   <p className="font-semibold text-gray-900">
                     {conciliacaoSelecionada.data_pagamento_realizada 
                       ? formatarDataLocal(conciliacaoSelecionada.data_pagamento_realizada)
                       : <span className="text-amber-600">Não registrado</span>
                     }
                   </p>
+                </div>
+                <div className="bg-gray-50 p-4 rounded-xl">
+                  <p className="text-xs text-gray-500 mb-1">Previsão de Pagamento</p>
+                  <p className="font-semibold text-gray-900">{formatarDataLocal(conciliacaoSelecionada.data_pagamento)}</p>
                 </div>
               </div>
               <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl p-5 mb-5">
@@ -2041,10 +1950,8 @@ Valor pago: R$ ${totalPago.toLocaleString('pt-BR')}
         </div>
       )}
       
-      {/* Tour Guide */}
       <TourGuide isOpen={tourAberto} onClose={() => { setTourAberto(false); localStorage.setItem('tour_visto', 'true') }} steps={tourSteps} currentStep={tourStep} onNext={handleNextTour} onPrev={handlePrevTour} />
       
-      {/* Log de Auditoria */}
       <LogAuditoria isOpen={logAuditoriaAberto} onClose={() => { setLogAuditoriaAberto(false); setConciliacaoLogId(null) }} conciliacaoId={conciliacaoLogId} />
     </div>
   )
