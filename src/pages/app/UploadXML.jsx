@@ -594,7 +594,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
     const totaisBrutos = demonstrativo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo, totaisBrutosDemonstrativo')
     const totaisLiquidos = demonstrativo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo, totaisLiquidosDemonstrativo')
     const valorLiberadoBruto = parseMoney(getElementText(totaisBrutos, 'valorLiberadoBruto'))
-    const valorGlosaBruto = parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'))
     const valorInformadoBruto = parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'))
     const valorLiberadoLiquido = parseMoney(getElementText(totaisLiquidos, 'valorLiberadoDemonstrativo'))
     const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo'))
@@ -608,7 +607,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
     })
 
     totalInformado += valorInformadoBruto
-    totalGlosa += valorGlosaBruto
     totalTributos += tributosDemo.valor_total_tributos
 
     const pagamentosPorData = getElementsByLocalName(demonstrativo, 'pagamentosPorData')
@@ -636,12 +634,14 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
       const protocolosComValores = protocolos.map((protocolo) => {
         const numeroProtocolo = getElementText(protocolo, 'numeroProtocolo')
         const valorBaseRateio = parseMoney(getElementText(protocolo, 'valorLiberado')) || parseMoney(getElementText(protocolo, 'valorProcessado'))
-        return { protocolo, numeroProtocolo, valorBaseRateio }
+        const valorGlosaProtocolo = parseMoney(getElementText(protocolo, 'valorGlosa'))
+        totalGlosa += valorGlosaProtocolo
+        return { protocolo, numeroProtocolo, valorBaseRateio, valorGlosaProtocolo }
       })
       const totalBaseRateio = protocolosComValores.reduce((sum, item) => sum + item.valorBaseRateio, 0)
 
       for (const protocoloInfo of protocolosComValores) {
-        const { protocolo, numeroProtocolo, valorBaseRateio } = protocoloInfo
+        const { protocolo, numeroProtocolo, valorBaseRateio, valorGlosaProtocolo } = protocoloInfo
         const loteSistema = lotesPorProtocolo[numeroProtocolo]
         const numeroLoteXml = getElementText(protocolo, 'numeroLote')
         const numeroLote = loteSistema?.numero_lote || numeroLoteXml
@@ -704,7 +704,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
             valor_informado_geral: valorInformadoBruto,
             valor_processado_geral: parseMoney(getElementText(totaisBrutos, 'valorProcessadoBruto')),
             valor_liberado_geral: valorLiberadoBruto,
-            valor_glosa_geral: valorGlosaBruto,
+            valor_glosa_geral: valorGlosaProtocolo,
             status_conciliacao: valorGlosaGuia > 0 ? 'com_glosa' : 'conciliada',
             status_utilizacao: 'disponivel',
             status_recurso: 'pendente',
@@ -729,7 +729,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
         }
         resumo.totalGuias += guias.length
         resumo.valorTotalInformado += parseMoney(getElementText(protocolo, 'valorInformado'))
-        resumo.valorTotalGlosa += parseMoney(getElementText(protocolo, 'valorGlosa'))
+        resumo.valorTotalGlosa += valorGlosaProtocolo
         resumo.valorTotalTributos = Number((resumo.valorTotalTributos + tributosProtocolo).toFixed(2))
         resumo.dataPagamentoRealizada = resumo.dataPagamentoRealizada || dataPagamento || null
         resumo.debitosCreditos = debitosPorData
@@ -908,8 +908,6 @@ const parseXML = (xmlText) => {
       })
       totalTributos += tributos.valor_total_tributos
       totalInformado += parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'))
-      totalGlosa += parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'))
-
       const guiasDoDemo = getElementsByLocalName(demo, 'guiasDoLote').map((guiaEl) => ({
         numeroGuia: getElementText(guiaEl, 'numeroGuiaPrestador').trim(),
         valorTotal: parseMoney(getElementText(guiaEl, 'valorProcessadoGuia')),
@@ -917,6 +915,8 @@ const parseXML = (xmlText) => {
         senha: getElementText(guiaEl, 'senha')
       }))
       totalGuias += guiasDoDemo.length
+      const valorGlosaGuiasDemo = guiasDoDemo.reduce((sum, guia) => sum + guia.valorGlosa, 0)
+      totalGlosa += guiasDoDemo.length > 0 ? valorGlosaGuiasDemo : parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'))
 
       dados.demonstrativos.push({
         registroANS: getElementText(cabecalho, 'registroANS'),
@@ -924,7 +924,7 @@ const parseXML = (xmlText) => {
         numeroDemonstrativo: getElementText(cabecalho, 'numeroDemonstrativo'),
         dataEmissao: getElementText(cabecalho, 'dataEmissao'),
         valorInformado: parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto')),
-        valorGlosa: parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto')),
+        valorGlosa: guiasDoDemo.length > 0 ? valorGlosaGuiasDemo : parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto')),
         valorTributos: tributos.valor_total_tributos,
         totalGuias: guiasDoDemo.length,
         guias: guiasDoDemo
