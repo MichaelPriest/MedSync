@@ -56,41 +56,6 @@ const temProtocolo = (conciliacao) => {
 }
 
 // =============================================
-// REGRAS DE NEGÓCIO
-// =============================================
-const regrasConciliacao = {
-  deveMostrarGlosas: (conciliacao) => {
-    const { valor_pago = 0, status } = conciliacao
-    const recebido = valor_pago > 0
-    const isConciliada = status === 'conciliada'
-    return recebido && !isConciliada
-  },
-
-  deveMostrarRecursos: (conciliacao, hasGlosa) => {
-    const { status } = conciliacao
-    const isConciliada = status === 'conciliada'
-    return hasGlosa && !isConciliada
-  },
-
-  deveMostrarRecebimentoRecurso: (conciliacao, hasRecurso) => {
-    const { status } = conciliacao
-    const isConciliada = status === 'conciliada'
-    return hasRecurso && !isConciliada
-  },
-
-  podeFinalizar: (conciliacao, temGlosasPendentes, temRecursosPendentes) => {
-    const { valor_pago = 0, status } = conciliacao
-    const recebido = valor_pago > 0
-    const isConciliada = status === 'conciliada'
-    return recebido && !isConciliada && !temGlosasPendentes && !temRecursosPendentes
-  },
-
-  isBloqueada: (conciliacao) => {
-    return conciliacao.status === 'conciliada'
-  }
-}
-
-// =============================================
 // CONSTANTES
 // =============================================
 const STORAGE_KEYS = {
@@ -121,7 +86,7 @@ const COLUMNS = [
   { key: 'valor', label: 'Valor', width: 120 },
   { key: 'data_processamento', label: 'Apresentação', width: 100 },
   { key: 'data_pagamento', label: 'Previsão', width: 100 },
-  { key: 'data_pagamento_realizada', label: 'Pagamento', width: 120 },
+  { key: 'data_pagamento_realizada', label: 'Data Pagamento', width: 120 },
   { key: 'data_competencia', label: 'Competência', width: 100 },
   { key: 'status', label: 'Status', width: 100 },
   { key: 'unidade', label: 'Unidade', width: 150 },
@@ -147,6 +112,110 @@ const StatusBadge = ({ status }) => {
 }
 
 // =============================================
+// COMPONENTE: PagamentoRealizadoBadge
+// =============================================
+const PagamentoRealizadoBadge = ({ dataPagamentoRealizada }) => {
+  if (!dataPagamentoRealizada) {
+    return (
+      <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-gray-200 bg-gray-100 text-gray-500">
+        <Clock className="w-3 h-3 inline mr-1" />
+        Aguardando
+      </span>
+    )
+  }
+  return (
+    <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-200 bg-emerald-100 text-emerald-700 whitespace-nowrap">
+      <CheckCircle className="w-3 h-3 inline mr-1" />
+      {formatarDataLocal(dataPagamentoRealizada)}
+    </span>
+  )
+}
+
+// =============================================
+// COMPONENTE: QuickView (Visualização Rápida)
+// =============================================
+const QuickView = ({ conciliacao, onClose }) => {
+  if (!conciliacao) return null
+
+  return (
+    <div className="absolute z-50 w-80 bg-white rounded-xl shadow-2xl border border-gray-200 p-4 animate-fadeIn" style={{ top: '100%', left: '50%', transform: 'translateX(-50%)', marginTop: '8px' }}>
+      <div className="flex items-center justify-between mb-3">
+        <h4 className="font-semibold text-sm text-gray-900">Visualização Rápida</h4>
+        <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg transition">
+          <X className="w-4 h-4 text-gray-500" />
+        </button>
+      </div>
+      
+      <div className="space-y-2">
+        <div className="flex justify-between">
+          <span className="text-xs text-gray-500">Pré-Nota</span>
+          <span className="text-xs font-medium text-gray-900">{conciliacao.numero_lote || '-'}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-xs text-gray-500">Convênio</span>
+          <span className="text-xs font-medium text-gray-900">{conciliacao.convenios?.nome || '-'}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-xs text-gray-500">Valor</span>
+          <span className="text-xs font-bold text-gray-900">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-xs text-gray-500">Status</span>
+          <StatusBadge status={conciliacao.status} />
+        </div>
+        {conciliacao.data_pagamento_realizada && (
+          <div className="flex justify-between">
+            <span className="text-xs text-gray-500">Data Pagamento</span>
+            <span className="text-xs font-medium text-emerald-600">{formatarDataLocal(conciliacao.data_pagamento_realizada)}</span>
+          </div>
+        )}
+        <div className="flex justify-between">
+          <span className="text-xs text-gray-500">Nota Fiscal</span>
+          <span className={`text-xs font-medium ${temNotaFiscal(conciliacao) ? 'text-emerald-600' : 'text-amber-600'}`}>
+            {temNotaFiscal(conciliacao) ? '✅ Anexada' : '❌ Pendente'}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-xs text-gray-500">Protocolo</span>
+          <span className={`text-xs font-medium ${temProtocolo(conciliacao) ? 'text-emerald-600' : 'text-amber-600'}`}>
+            {temProtocolo(conciliacao) ? '✅ Anexado' : '❌ Pendente'}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-xs text-gray-500">Valor Pago</span>
+          <span className="text-xs font-bold text-emerald-600">R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}</span>
+        </div>
+        {conciliacao.valor_glosa > 0 && (
+          <div className="flex justify-between">
+            <span className="text-xs text-gray-500">Valor Glosa</span>
+            <span className="text-xs font-bold text-rose-600">R$ {(conciliacao.valor_glosa || 0).toLocaleString('pt-BR')}</span>
+          </div>
+        )}
+        {conciliacao.valor_recurso > 0 && (
+          <div className="flex justify-between">
+            <span className="text-xs text-gray-500">Valor Recurso</span>
+            <span className="text-xs font-bold text-purple-600">R$ {(conciliacao.valor_recurso || 0).toLocaleString('pt-BR')}</span>
+          </div>
+        )}
+      </div>
+      
+      <div className="mt-3 pt-3 border-t border-gray-100 flex justify-end">
+        <button 
+          onClick={() => {
+            onClose()
+            // Navegar para detalhes
+            window.location.href = `/conciliacao/detalhes/${conciliacao.id}`
+          }} 
+          className="px-3 py-1.5 text-xs bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-lg hover:from-sky-600 hover:to-indigo-600 transition"
+        >
+          Ver detalhes
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE: ActionButtons
 // =============================================
 const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
@@ -158,14 +227,21 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   const [showQuickView, setShowQuickView] = useState(false)
   const navigate = useNavigate()
 
-  const { id, valor_pago = 0, valor_glosa = 0, protocolo, arquivo_xml_url, metadata = {}, status } = conciliacao
+  const { 
+    id, 
+    valor_pago = 0, 
+    valor_glosa = 0, 
+    protocolo, 
+    arquivo_xml_url, 
+    metadata = {}, 
+    status,
+    data_pagamento_realizada
+  } = conciliacao
+  
   const nota_fiscal = temNotaFiscal(conciliacao)
   const recebido = valor_pago > 0
   const isConciliada = status === 'conciliada'
-  
-  const mostrarGlosas = regrasConciliacao.deveMostrarGlosas(conciliacao)
-  const mostrarRecursos = regrasConciliacao.deveMostrarRecursos(conciliacao, hasGlosa)
-  const mostrarRecebimentoRecurso = regrasConciliacao.deveMostrarRecebimentoRecurso(conciliacao, hasRecurso)
+  const pagamentoRealizado = data_pagamento_realizada !== null && data_pagamento_realizada !== undefined
 
   useEffect(() => {
     if (id) {
@@ -197,8 +273,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
       const { data: glosasPendentes } = await supabase.from('glosas').select('id').eq('conciliacao_id', id).in('status', ['pendente', 'em_recurso'])
       const { data: recursosData } = await supabase.from('recursos').select('id, status').eq('conciliacao_id', id)
       const recursosPendentes = recursosData?.filter(r => ['aberto', 'em_analise', 'parcialmente_deferido'].includes(r.status)) || []
-      const pode = regrasConciliacao.podeFinalizar(conciliacao, glosasPendentes?.length > 0, recursosPendentes.length > 0)
-      setPodeFinalizar(pode)
+      setPodeFinalizar(!(glosasPendentes?.length > 0) && !(recursosPendentes.length > 0))
     } catch (error) { setPodeFinalizar(false) }
   }
 
@@ -209,13 +284,12 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
     }
     if (!confirm('Confirmar finalização?')) return
     try { 
-      // Ao finalizar, registra a data do pagamento como hoje
       const dataHoje = new Date().toISOString().split('T')[0]
       await supabase.from('conciliacoes').update({ 
         status: 'conciliada',
         data_pagamento_realizada: dataHoje
-      }).eq('id', id); 
-      notify.success('Conciliação finalizada!'); 
+      }).eq('id', id)
+      notify.success('Conciliação finalizada!') 
       onRefresh() 
     } catch (error) { 
       notify.error('Erro ao finalizar') 
@@ -229,7 +303,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
     }
     if (!confirm('Excluir conciliação?')) return
     try { 
-      await supabase.from('conciliacoes').delete().eq('id', id); 
+      await supabase.from('conciliacoes').delete().eq('id', id)
       onRefresh() 
     } catch (error) { 
       notify.error('Erro ao excluir') 
@@ -237,152 +311,268 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   }
 
   const isAdmin = profile?.role === 'admin_grupo' || profile?.role === 'financeiro'
-  const getButtonClass = (ativo, corAtivo, corRegistrado, corDesabilitado = 'text-gray-300', registrado = false) => {
-    if (registrado) return `${corRegistrado} opacity-40 saturate-50`
+  
+  // Função para determinar a classe do botão baseado no estado
+  const getButtonClass = (ativo, corAtivo, corDesabilitado = 'text-gray-300') => {
     if (ativo) return corAtivo
-    return `${corDesabilitado} opacity-50 cursor-not-allowed`
+    return `${corDesabilitado} cursor-not-allowed`
   }
 
   if (loading) return <div className="w-5 h-5 border-2 border-sky-500 border-t-transparent rounded-full animate-spin"></div>
 
   const buttonBase = "p-1.5 rounded-lg transition-all duration-200 hover:scale-110"
 
+  // Verifica se o botão deve estar desabilitado
+  const isRecebimentoDisabled = recebido || isConciliada
+  const isGlosaDisabled = !recebido || isConciliada
+  const isRecursoDisabled = !hasGlosa || isConciliada
+  const isRecebimentoRecursoDisabled = !hasRecurso || isConciliada
+  const isNotaFiscalDisabled = nota_fiscal || isConciliada
+  const isProtocoloDisabled = temProtocolo(conciliacao) || isConciliada
+  const isXmlDisabled = arquivo_xml_url || isConciliada
+  const isFinalizarDisabled = !podeFinalizar || isConciliada
+
   return (
     <div className="flex items-center gap-1 relative flex-wrap">
+      {/* Botão Visualizar - sempre ativo */}
       <Tooltip content="Visualizar detalhes">
-        <button onClick={() => navigate(`/conciliacao/detalhes/${id}`)} className={`${buttonBase} text-sky-600 hover:bg-sky-50`}>
+        <button 
+          onClick={() => navigate(`/conciliacao/detalhes/${id}`)} 
+          className={`${buttonBase} text-sky-600 hover:bg-sky-50`}
+        >
           <Eye className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      <Tooltip content="Visualização rápida">
-        <button onMouseEnter={() => setShowQuickView(true)} onMouseLeave={() => setShowQuickView(false)} className={`${buttonBase} text-gray-500 hover:bg-gray-100`}>
-          <Info className="w-4 h-4" />
+      {/* Botão Visualização Rápida - sempre ativo */}
+      <div className="relative">
+        <Tooltip content="Visualização rápida">
+          <button 
+            onMouseEnter={() => setShowQuickView(true)} 
+            onMouseLeave={() => setShowQuickView(false)}
+            className={`${buttonBase} text-gray-500 hover:bg-gray-100`}
+          >
+            <Info className="w-4 h-4" />
+          </button>
+        </Tooltip>
+        {showQuickView && (
+          <QuickView 
+            conciliacao={conciliacao} 
+            onClose={() => setShowQuickView(false)} 
+          />
+        )}
+      </div>
+
+      {/* Botão Recebimento - sempre visível, cinza se já recebido ou finalizado */}
+      <Tooltip content={isRecebimentoDisabled ? 'Recebimento já registrado' : 'Registrar recebimento'}>
+        <button 
+          onClick={() => {
+            if (isRecebimentoDisabled) {
+              notify.info('Recebimento já registrado')
+              return
+            }
+            navigate(`/conciliacao/recebimento/${id}`)
+          }} 
+          className={`${buttonBase} ${getButtonClass(!isRecebimentoDisabled, 'text-emerald-600 hover:bg-emerald-50', 'text-gray-300')}`}
+        >
+          <DollarSign className="w-4 h-4" />
         </button>
       </Tooltip>
-
-      {!isConciliada && (
-        <Tooltip content={recebido ? 'Recebimento já registrado' : 'Registrar recebimento'}>
-          <button 
-            onClick={() => navigate(`/conciliacao/recebimento/${id}`)} 
-            className={`${buttonBase} ${getButtonClass(!recebido, 'text-emerald-600 hover:bg-emerald-50', 'text-emerald-600 bg-emerald-50', 'text-gray-300', recebido)}`}
-          >
-            <DollarSign className="w-4 h-4" />
-          </button>
-        </Tooltip>
-      )}
       
-      {mostrarGlosas && (
-        <Tooltip content="Glosas">
-          <button 
-            onClick={() => navigate(`/conciliacao/glosas/${id}`)} 
-            className={`${buttonBase} ${getButtonClass(!hasGlosa, 'text-amber-600 hover:bg-amber-50', 'text-emerald-600 bg-emerald-50', 'text-gray-300', hasGlosa)}`}
-          >
-            <FileText className="w-4 h-4" />
-          </button>
-        </Tooltip>
-      )}
+      {/* Botão Glosas - sempre visível, cinza se não recebido ou finalizado */}
+      <Tooltip content={isGlosaDisabled ? (isConciliada ? 'Conciliação finalizada' : 'Registre o recebimento primeiro') : 'Glosas'}>
+        <button 
+          onClick={() => {
+            if (!recebido) {
+              notify.error('Registre o recebimento antes')
+              return
+            }
+            if (isConciliada) {
+              notify.error('Não é possível alterar uma conciliação finalizada')
+              return
+            }
+            navigate(`/conciliacao/glosas/${id}`)
+          }} 
+          className={`${buttonBase} ${getButtonClass(!isGlosaDisabled, 'text-amber-600 hover:bg-amber-50', 'text-gray-300')}`}
+        >
+          <FileText className="w-4 h-4" />
+        </button>
+      </Tooltip>
       
-      {mostrarRecursos && (
-        <Tooltip content="Recursos">
-          <button 
-            onClick={() => navigate(`/conciliacao/recursos/${id}`)} 
-            className={`${buttonBase} ${getButtonClass(!hasRecurso, 'text-orange-600 hover:bg-orange-50', 'text-emerald-600 bg-emerald-50', 'text-gray-300', hasRecurso)}`}
-          >
-            <RecursosIcon className="w-4 h-4" />
-          </button>
-        </Tooltip>
-      )}
+      {/* Botão Recursos - sempre visível, cinza se não tem glosa ou finalizado */}
+      <Tooltip content={isRecursoDisabled ? (isConciliada ? 'Conciliação finalizada' : 'Registre uma glosa antes') : 'Recursos'}>
+        <button 
+          onClick={() => {
+            if (!hasGlosa) {
+              notify.error('Registre uma glosa antes')
+              return
+            }
+            if (isConciliada) {
+              notify.error('Não é possível alterar uma conciliação finalizada')
+              return
+            }
+            navigate(`/conciliacao/recursos/${id}`)
+          }} 
+          className={`${buttonBase} ${getButtonClass(!isRecursoDisabled, 'text-orange-600 hover:bg-orange-50', 'text-gray-300')}`}
+        >
+          <RecursosIcon className="w-4 h-4" />
+        </button>
+      </Tooltip>
       
-      {mostrarRecebimentoRecurso && (
-        <Tooltip content="Pagamento do recurso">
-          <button 
-            onClick={() => navigate(`/conciliacao/recebimento-recurso/${id}`)} 
-            className={`${buttonBase} ${getButtonClass(!recursoRecebido, 'text-emerald-600 hover:bg-emerald-50', 'text-emerald-600 bg-emerald-50', 'text-gray-300', recursoRecebido)}`}
-          >
-            <CheckCircle className="w-4 h-4" />
-          </button>
-        </Tooltip>
-      )}
+      {/* Botão Recebimento Recurso - sempre visível, cinza se não tem recurso ou finalizado */}
+      <Tooltip content={isRecebimentoRecursoDisabled ? (isConciliada ? 'Conciliação finalizada' : 'Nenhum recurso registrado') : 'Pagamento do recurso'}>
+        <button 
+          onClick={() => {
+            if (!hasRecurso) {
+              notify.error('Nenhum recurso registrado')
+              return
+            }
+            if (isConciliada) {
+              notify.error('Não é possível alterar uma conciliação finalizada')
+              return
+            }
+            navigate(`/conciliacao/recebimento-recurso/${id}`)
+          }} 
+          className={`${buttonBase} ${getButtonClass(!isRecebimentoRecursoDisabled, 'text-emerald-600 hover:bg-emerald-50', 'text-gray-300')}`}
+        >
+          <CheckCircle className="w-4 h-4" />
+        </button>
+      </Tooltip>
       
-      <Tooltip content={nota_fiscal ? 'Nota fiscal já adicionada' : 'Adicionar nota fiscal'}>
+      {/* Botão Nota Fiscal - sempre visível, cinza se já tem nota ou finalizado */}
+      <Tooltip content={isNotaFiscalDisabled ? (isConciliada ? 'Conciliação finalizada' : 'Nota fiscal já adicionada') : 'Adicionar nota fiscal'}>
         <button 
           onClick={() => {
             if (isConciliada) {
-              notify.error('Não é possível alterar uma conciliação finalizada');
-              return;
+              notify.error('Não é possível alterar uma conciliação finalizada')
+              return
+            }
+            if (nota_fiscal) {
+              notify.info('Nota fiscal já adicionada')
+              return
             }
             navigate(`/conciliacao/upload-nota-fiscal/${id}`)
           }} 
-          className={`${buttonBase} ${getButtonClass(!nota_fiscal && !isConciliada, 'text-sky-600 hover:bg-sky-50', 'text-sky-600 bg-sky-50', 'text-gray-300', nota_fiscal || isConciliada)}`}
+          className={`${buttonBase} ${getButtonClass(!isNotaFiscalDisabled, 'text-sky-600 hover:bg-sky-50', 'text-gray-300')}`}
         >
           <Receipt className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      <Tooltip content={temProtocolo(conciliacao) ? 'Protocolo já adicionado' : 'Adicionar protocolo'}>
+      {/* Botão Protocolo - sempre visível, cinza se já tem protocolo ou finalizado */}
+      <Tooltip content={isProtocoloDisabled ? (isConciliada ? 'Conciliação finalizada' : 'Protocolo já adicionado') : 'Adicionar protocolo'}>
         <button 
           onClick={() => {
             if (isConciliada) {
-              notify.error('Não é possível alterar uma conciliação finalizada');
-              return;
+              notify.error('Não é possível alterar uma conciliação finalizada')
+              return
+            }
+            if (temProtocolo(conciliacao)) {
+              notify.info('Protocolo já adicionado')
+              return
             }
             navigate(`/conciliacao/upload-protocolo/${id}`)
           }} 
-          className={`${buttonBase} ${getButtonClass(!temProtocolo(conciliacao) && !isConciliada, 'text-purple-600 hover:bg-purple-50', 'text-purple-600 bg-purple-50', 'text-gray-300', temProtocolo(conciliacao) || isConciliada)}`}
+          className={`${buttonBase} ${getButtonClass(!isProtocoloDisabled, 'text-purple-600 hover:bg-purple-50', 'text-gray-300')}`}
         >
           <Hash className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      <Tooltip content={arquivo_xml_url ? 'XML já enviado' : 'Upload XML'}>
+      {/* Botão XML - sempre visível, cinza se já tem xml ou finalizado */}
+      <Tooltip content={isXmlDisabled ? (isConciliada ? 'Conciliação finalizada' : 'XML já enviado') : 'Upload XML'}>
         <button 
           onClick={() => {
             if (isConciliada) {
-              notify.error('Não é possível alterar uma conciliação finalizada');
-              return;
+              notify.error('Não é possível alterar uma conciliação finalizada')
+              return
+            }
+            if (arquivo_xml_url) {
+              notify.info('XML já enviado')
+              return
             }
             navigate(`/conciliacao/upload-xml/${id}`)
           }} 
-          className={`${buttonBase} ${getButtonClass(!arquivo_xml_url && !isConciliada, 'text-indigo-600 hover:bg-indigo-50', 'text-indigo-600 bg-indigo-50', 'text-gray-300', Boolean(arquivo_xml_url) || isConciliada)}`}
+          className={`${buttonBase} ${getButtonClass(!isXmlDisabled, 'text-indigo-600 hover:bg-indigo-50', 'text-gray-300')}`}
         >
           <FileCode className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {isAdmin && !isConciliada && (
-        <Tooltip content={!recebido ? 'Registre o recebimento' : !podeFinalizar ? 'Pendências' : 'Finalizar'}>
+      {/* Botão Finalizar - sempre visível para admin, cinza se não puder finalizar */}
+      {isAdmin && (
+        <Tooltip content={isFinalizarDisabled ? (isConciliada ? 'Já finalizada' : !recebido ? 'Registre o recebimento' : 'Pendências') : 'Finalizar'}>
           <button 
-            onClick={() => podeFinalizar && handleFinalizar()} 
-            disabled={!podeFinalizar} 
-            className={`${buttonBase} ${getButtonClass(podeFinalizar, 'text-emerald-600 hover:bg-emerald-50', 'text-gray-300', 'text-gray-300')}`}
+            onClick={() => {
+              if (isConciliada) {
+                notify.info('Conciliação já finalizada')
+                return
+              }
+              if (!recebido) {
+                notify.error('Registre o recebimento primeiro')
+                return
+              }
+              if (!podeFinalizar) {
+                notify.error('Existem glosas ou recursos pendentes')
+                return
+              }
+              handleFinalizar()
+            }} 
+            className={`${buttonBase} ${getButtonClass(!isFinalizarDisabled, 'text-emerald-600 hover:bg-emerald-50', 'text-gray-300')}`}
           >
             <CheckCircle className="w-4 h-4" />
           </button>
         </Tooltip>
       )}
       
+      {/* Botão Listar - sempre ativo */}
       <Tooltip content="Listar conciliações associadas">
-        <button onClick={() => navigate(`/conciliacao/listar/${id}`)} className={`${buttonBase} text-sky-600 hover:bg-sky-50`}>
+        <button 
+          onClick={() => navigate(`/conciliacao/listar/${id}`)} 
+          className={`${buttonBase} text-sky-600 hover:bg-sky-50`}
+        >
           <List className="w-4 h-4" />
         </button>
       </Tooltip>
       
+      {/* Botão Resumo - sempre ativo */}
       <Tooltip content="Ver resumo estatístico">
-        <button onClick={() => navigate(`/conciliacao/resumo/${id}`)} className={`${buttonBase} text-sky-600 hover:bg-sky-50`}>
+        <button 
+          onClick={() => navigate(`/conciliacao/resumo/${id}`)} 
+          className={`${buttonBase} text-sky-600 hover:bg-sky-50`}
+        >
           <PieChart className="w-4 h-4" />
         </button>
       </Tooltip>
       
-      {isAdmin && !isConciliada && (
+      {/* Botões Admin - sempre visíveis, cinza se finalizado */}
+      {isAdmin && (
         <>
-          <Tooltip content="Editar">
-            <button onClick={() => navigate(`/conciliacao/editar/${id}`)} className={`${buttonBase} text-amber-600 hover:bg-amber-50`}>
+          <Tooltip content={isConciliada ? 'Conciliação finalizada' : 'Editar'}>
+            <button 
+              onClick={() => {
+                if (isConciliada) {
+                  notify.error('Não é possível editar uma conciliação finalizada')
+                  return
+                }
+                navigate(`/conciliacao/editar/${id}`)
+              }} 
+              className={`${buttonBase} ${getButtonClass(!isConciliada, 'text-amber-600 hover:bg-amber-50', 'text-gray-300')}`}
+            >
               <Edit className="w-4 h-4" />
             </button>
           </Tooltip>
-          <Tooltip content="Excluir">
-            <button onClick={handleDelete} className={`${buttonBase} text-rose-600 hover:bg-rose-50`}>
+          <Tooltip content={isConciliada ? 'Conciliação finalizada' : 'Excluir'}>
+            <button 
+              onClick={() => {
+                if (isConciliada) {
+                  notify.error('Não é possível excluir uma conciliação finalizada')
+                  return
+                }
+                handleDelete()
+              }} 
+              className={`${buttonBase} ${getButtonClass(!isConciliada, 'text-rose-600 hover:bg-rose-50', 'text-gray-300')}`}
+            >
               <Trash2 className="w-4 h-4" />
             </button>
           </Tooltip>
@@ -399,11 +589,15 @@ const Tooltip = ({ children, content }) => {
   const [show, setShow] = useState(false)
   return (
     <div className="relative inline-block">
-      <span onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)} className="cursor-help">
+      <span 
+        onMouseEnter={() => setShow(true)} 
+        onMouseLeave={() => setShow(false)} 
+        className="cursor-help"
+      >
         {children}
       </span>
       {show && (
-        <div className="absolute z-50 px-3 py-2 text-xs text-white bg-gray-900 rounded-lg shadow-lg -top-2 left-full ml-2 whitespace-nowrap">
+        <div className="absolute z-50 px-3 py-2 text-xs text-white bg-gray-900 rounded-lg shadow-lg -top-2 left-full ml-2 whitespace-nowrap max-w-xs">
           {content}
           <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -left-1 top-3"></div>
         </div>
@@ -556,17 +750,7 @@ const TableView = ({ conciliacoes, columns, visibleColumns, columnWidths, sortFi
                   {visibleColumns.data_pagamento && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_pagamento)}</td>}
                   {visibleColumns.data_pagamento_realizada && (
                     <td className="py-3 px-3">
-                      {conc.data_pagamento_realizada ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-200 bg-emerald-100 text-emerald-700 whitespace-nowrap">
-                          <CheckCircle className="w-3 h-3" />
-                          {formatarDataLocal(conc.data_pagamento_realizada)}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-gray-200 bg-gray-100 text-gray-500 whitespace-nowrap">
-                          <Clock className="w-3 h-3" />
-                          Aguardando
-                        </span>
-                      )}
+                      <PagamentoRealizadoBadge dataPagamentoRealizada={conc.data_pagamento_realizada} />
                     </td>
                   )}
                   {visibleColumns.data_competencia && <td className="py-3 px-3 text-sm text-gray-500">{formatarDataLocal(conc.data_competencia)}</td>}
@@ -646,38 +830,35 @@ const KanbanView = ({ conciliacoes, onViewDetails, onRefresh, profile }) => {
             </div>
           </div>
           <div className="p-3 space-y-2 max-h-[70vh] overflow-y-auto">
-            {items.map(conc => {
-              const bloqueado = regrasConciliacao.isBloqueada(conc)
-              return (
-                <div key={conc.id} className={`bg-white rounded-xl p-3 shadow-sm border ${bloqueado ? 'border-emerald-200 bg-emerald-50/30' : 'border-gray-100'} hover:shadow-md transition-all cursor-pointer`} onClick={() => onViewDetails(conc)}>
-                  <p className="font-semibold text-sm text-gray-900">{conc.numero_lote || 'Sem número'}</p>
-                  <p className="text-xs text-gray-500 mt-1">{conc.convenios?.nome}</p>
-                  <p className="text-sm font-bold mt-2 text-gray-900">R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}</p>
-                  
-                  {conc.data_pagamento_realizada && (
-                    <p className="text-xs text-emerald-600 mt-1 flex items-center gap-1">
-                      <CheckCircle className="w-3 h-3" />
-                      Pago em: {formatarDataLocal(conc.data_pagamento_realizada)}
-                    </p>
+            {items.map(conc => (
+              <div key={conc.id} className={`bg-white rounded-xl p-3 shadow-sm border ${conc.status === 'conciliada' ? 'border-emerald-200 bg-emerald-50/30' : 'border-gray-100'} hover:shadow-md transition-all cursor-pointer`} onClick={() => onViewDetails(conc)}>
+                <p className="font-semibold text-sm text-gray-900">{conc.numero_lote || 'Sem número'}</p>
+                <p className="text-xs text-gray-500 mt-1">{conc.convenios?.nome}</p>
+                <p className="text-sm font-bold mt-2 text-gray-900">R$ {conc.valor_cobrado?.toLocaleString('pt-BR')}</p>
+                
+                {conc.data_pagamento_realizada && (
+                  <p className="text-xs text-emerald-600 mt-1 flex items-center gap-1">
+                    <CheckCircle className="w-3 h-3" />
+                    Pago em: {formatarDataLocal(conc.data_pagamento_realizada)}
+                  </p>
+                )}
+                
+                <div className="flex gap-1 mt-2 flex-wrap">
+                  {!temNotaFiscal(conc) && (
+                    <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">Sem NF</span>
                   )}
-                  
-                  <div className="flex gap-1 mt-2 flex-wrap">
-                    {!temNotaFiscal(conc) && (
-                      <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">Sem NF</span>
-                    )}
-                    {!temProtocolo(conc) && (
-                      <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">Sem Protocolo</span>
-                    )}
-                    {conc.data_pagamento_realizada && (
-                      <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">Pago</span>
-                    )}
-                  </div>
-                  <div className="mt-3 pt-2 border-t border-gray-100">
-                    <ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} onViewDetails={onViewDetails} />
-                  </div>
+                  {!temProtocolo(conc) && (
+                    <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">Sem Protocolo</span>
+                  )}
+                  {conc.data_pagamento_realizada && (
+                    <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">Pago</span>
+                  )}
                 </div>
-              )
-            })}
+                <div className="mt-3 pt-2 border-t border-gray-100">
+                  <ActionButtons conciliacao={conc} onRefresh={onRefresh} profile={profile} onViewDetails={onViewDetails} />
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       ))}
