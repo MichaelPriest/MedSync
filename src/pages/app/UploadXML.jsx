@@ -724,12 +724,14 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
           valorTotalInformado: 0,
           valorTotalGlosa: 0,
           valorTotalTributos: 0,
+          dataPagamentoRealizada: null,
           debitosCreditos: []
         }
         resumo.totalGuias += guias.length
         resumo.valorTotalInformado += parseMoney(getElementText(protocolo, 'valorInformado'))
         resumo.valorTotalGlosa += parseMoney(getElementText(protocolo, 'valorGlosa'))
         resumo.valorTotalTributos = Number((resumo.valorTotalTributos + tributosProtocolo).toFixed(2))
+        resumo.dataPagamentoRealizada = resumo.dataPagamentoRealizada || dataPagamento || null
         resumo.debitosCreditos = debitosPorData
         conciliacoesProcessadas[loteSistema.id] = resumo
       }
@@ -1159,6 +1161,7 @@ export default function UploadXML() {
               valor_cobrado: item.valorTotalInformado || conciliacaoLote.valor_cobrado,
               valor_glosa: item.valorTotalGlosa || conciliacaoLote.valor_glosa,
               valor_tributos: item.valorTotalTributos || conciliacaoLote.valor_tributos || 0,
+              data_pagamento_realizada: item.dataPagamentoRealizada || conciliacaoLote.data_pagamento_realizada || null,
               protocolo: item.numeroProtocolo || conciliacaoLote.protocolo,
               status: item.totalGuias > 0 ? 'processada' : conciliacaoLote.status,
               updated_at: new Date().toISOString()

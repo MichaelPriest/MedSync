@@ -5,14 +5,11 @@ import { supabase } from '../../lib/supabase/client';
 import { toast } from 'react-hot-toast';
 import {
   Upload, FileCode, X, CheckCircle, ArrowLeft,
-  Loader, FileUp, AlertCircle, Building2, CreditCard,
-  Eye, FileText, Hash, Calendar, Clock,
-  Database, Save, List, Receipt, DollarSign,
-  BarChart3, Activity, Check, RefreshCw, Info,
-  Sparkles, Shield, Zap, Layers, TrendingUp, TrendingDown,
-  Scale, Wallet, Plus, FolderOpen, FolderSync,
-  Trash2, File, FileCheck, FileWarning, ChevronDown,
-  ChevronRight, Eye as EyeIcon, EyeOff
+  Loader, AlertCircle, Eye, FileText, Hash,
+  Save, List, BarChart3, Check, Sparkles,
+  Layers, FolderOpen, FolderSync, Trash2, File,
+  FileCheck, FileWarning, ChevronDown, ChevronRight,
+  Eye as EyeIcon, EyeOff
 } from 'lucide-react';
 
 // =============================================
@@ -1057,12 +1054,14 @@ export default function ImportarDemonstrativo() {
             valorTotalInformado: 0,
             valorTotalGlosa: 0,
             valorTotalTributos: 0,
+            dataPagamentoRealizada: null,
             debitosCreditos: debitosPorData
           };
           resumo.totalGuias += guias.length;
           resumo.valorTotalInformado += parseMoney(getElementText(protocolo, 'valorInformado'));
           resumo.valorTotalGlosa += parseMoney(getElementText(protocolo, 'valorGlosa'));
           resumo.valorTotalTributos = Number((resumo.valorTotalTributos + tributosProtocolo).toFixed(2));
+          resumo.dataPagamentoRealizada = resumo.dataPagamentoRealizada || dataPagamento || null;
           conciliacoesProcessadas[conciliacao.id] = resumo;
         }
       }
@@ -1070,7 +1069,7 @@ export default function ImportarDemonstrativo() {
 
     // ATUALIZAR CONCILIAÇÕES - NÃO ALTERA valor_cobrado
     for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
-      const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, debitosCreditos } = resumo;
+      const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, debitosCreditos } = resumo;
       
       const metadata = conciliacao.metadata || {};
       metadata.demonstrativo_pagamento = {
@@ -1092,6 +1091,7 @@ export default function ImportarDemonstrativo() {
           valor_pago: valorPagoCalculado,
           valor_glosa: valorTotalGlosa,
           valor_tributos: valorTotalTributos,
+          data_pagamento_realizada: dataPagamentoRealizada || conciliacao.data_pagamento_realizada || null,
           status: totalGuias > 0 ? 'processada' : conciliacao.status,
           metadata,
           updated_at: new Date().toISOString()
