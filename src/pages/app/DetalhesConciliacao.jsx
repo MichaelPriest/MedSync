@@ -1,3 +1,4 @@
+// src/pages/app/DetalhesConciliacao.jsx
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -25,23 +26,19 @@ import {
 const formatarData = (dataString) => {
   if (!dataString) return 'N/A'
   
-  // Se já estiver no formato YYYY-MM-DD, converte diretamente sem fuso horário
   if (typeof dataString === 'string') {
-    // Remove qualquer parte de hora que possa existir
     const dataLimpa = dataString.split('T')[0]
     const partes = dataLimpa.split('-')
     if (partes.length === 3) {
       const ano = partes[0]
       const mes = partes[1]
       const dia = partes[2]
-      // Verificar se é uma data válida
       if (ano && mes && dia && ano.length === 4 && mes.length === 2 && dia.length === 2) {
         return `${dia}/${mes}/${ano}`
       }
     }
   }
   
-  // Tentar converter de outras formas como fallback
   try {
     const data = new Date(dataString)
     if (isNaN(data.getTime())) return 'N/A'
@@ -81,9 +78,11 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
           valor_cobrado,
           valor_pago,
           valor_glosa,
+          valor_tributos,
           data_competencia,
           data_processamento,
           data_pagamento,
+          data_pagamento_realizada,
           status,
           metadata,
           unidades (id, nome),
@@ -167,7 +166,12 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
                   )}
                   {preNota.data_pagamento && (
                     <span className="text-xs text-gray-400">
-                      Pagamento: {formatarData(preNota.data_pagamento)}
+                      Previsão: {formatarData(preNota.data_pagamento)}
+                    </span>
+                  )}
+                  {preNota.data_pagamento_realizada && (
+                    <span className="text-xs text-emerald-600">
+                      Pago em: {preNota.data_pagamento_realizada.split(',').map(d => formatarData(d.trim())).join(', ')}
                     </span>
                   )}
                 </div>
@@ -176,6 +180,9 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
                 <p className="font-semibold text-gray-900 text-sm">
                   R$ {(preNota.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </p>
+                {(preNota.valor_tributos || 0) > 0 && (
+                  <p className="text-xs text-amber-500">Tributos: R$ {preNota.valor_tributos.toFixed(2)}</p>
+                )}
                 <span className={`text-xs px-2 py-0.5 rounded-full ${
                   preNota.status === 'conciliada' ? 'bg-emerald-100 text-emerald-700' :
                   preNota.status === 'pendente' ? 'bg-amber-100 text-amber-700' :
@@ -272,16 +279,18 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
 }
 
 // =============================================
-// COMPONENTE: InfoCard
+// COMPONENTE: InfoCard (com tooltip)
 // =============================================
-const InfoCard = ({ title, value, icon: Icon, color, subtitle }) => {
+const InfoCard = ({ title, value, icon: Icon, color, subtitle, tooltip }) => {
   const gradients = {
     blue: 'from-sky-100 to-indigo-100',
     green: 'from-emerald-100 to-teal-100',
     red: 'from-rose-100 to-red-100',
     yellow: 'from-amber-100 to-orange-100',
     purple: 'from-purple-100 to-indigo-100',
-    orange: 'from-orange-100 to-amber-100'
+    orange: 'from-orange-100 to-amber-100',
+    amber: 'from-amber-100 to-yellow-100',
+    teal: 'from-teal-100 to-emerald-100'
   }
   
   const iconColors = {
@@ -290,17 +299,28 @@ const InfoCard = ({ title, value, icon: Icon, color, subtitle }) => {
     red: 'text-rose-600',
     yellow: 'text-amber-600',
     purple: 'text-purple-600',
-    orange: 'text-orange-600'
+    orange: 'text-orange-600',
+    amber: 'text-amber-600',
+    teal: 'text-teal-600'
   }
   
   const gradient = gradients[color] || gradients.blue
   const iconColor = iconColors[color] || iconColors.blue
   
   return (
-    <div className={`bg-gradient-to-r ${gradient} border rounded-xl p-3 transition-all hover:shadow-md`}>
+    <div className={`bg-gradient-to-r ${gradient} border rounded-xl p-3 transition-all hover:shadow-md relative group`}>
       <div className="flex items-center gap-2 mb-1">
         <Icon className={`w-4 h-4 ${iconColor}`} />
         <span className="text-xs font-medium text-gray-600">{title}</span>
+        {tooltip && (
+          <div className="relative">
+            <span className="text-xs text-gray-400 cursor-help">ⓘ</span>
+            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-gray-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition pointer-events-none whitespace-nowrap z-10">
+              {tooltip}
+              <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-gray-900"></div>
+            </div>
+          </div>
+        )}
       </div>
       <p className="text-lg font-bold text-gray-900">{value}</p>
       {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
@@ -317,7 +337,8 @@ const ProgressBar = ({ value, max, color, label }) => {
     green: 'bg-emerald-500',
     red: 'bg-rose-500',
     purple: 'bg-purple-500',
-    blue: 'bg-sky-500'
+    blue: 'bg-sky-500',
+    amber: 'bg-amber-500'
   }
   
   return (
@@ -785,6 +806,9 @@ export default function DetalhesConciliacao() {
     notify.success('ID copiado!')
   }
 
+  // =============================================
+  // EXPORTAÇÕES
+  // =============================================
   const exportToCSV = () => {
     try {
       const dadosConciliacao = [{
@@ -795,13 +819,15 @@ export default function DetalhesConciliacao() {
         'Valor Cobrado': conciliacao.valor_cobrado || 0,
         'Valor Pago': conciliacao.valor_pago || 0,
         'Valor Glosa': totalGlosas,
+        'Valor Tributos': conciliacao.valor_tributos || 0,
         'Valor Recurso Solicitado': totalRecursos,
         'Valor Recurso Deferido': totalRecursosDeferidos,
         'Valor Recurso Indeferido': totalRecursosIndeferidos,
         'Status': conciliacao.status,
         'Data Competência': conciliacao.data_competencia,
         'Data Apresentação': conciliacao.data_processamento,
-        'Data Pagamento': conciliacao.data_pagamento,
+        'Data Previsão': conciliacao.data_pagamento,
+        'Data Pagamento Real': conciliacao.data_pagamento_realizada,
         'Data Criação': conciliacao.created_at
       }]
       
@@ -821,772 +847,32 @@ export default function DetalhesConciliacao() {
       notify.error('Erro ao exportar CSV')
     }
   }
-  
-const exportToExcel = async () => {
-  try {
-    // ========== ABA 1: RESUMO EXECUTIVO (CORRIGIDO) ==========
-    const resumoExecutivo = [
-      { 'RELATÓRIO DE CONCILIAÇÃO': '', '': '', '': '' },
-      { 'INFORMAÇÕES GERAIS': '', '': '', '': '' },
-      { 
-        'Número do Lote': conciliacao.numero_lote || 'N/A', 
-        'Unidade': conciliacao.unidades?.nome || 'N/A', 
-        'Convênio': conciliacao.convenios?.nome || 'N/A' 
-      },
-      { 
-        'Status': conciliacao.status || 'N/A', 
-        'Data de Geração': new Date().toLocaleDateString('pt-BR'), 
-        'Horário': new Date().toLocaleTimeString('pt-BR') 
-      },
-      { 'linha_vazia_1': '', 'linha_vazia_2': '', 'linha_vazia_3': '' },
-      { 'DATAS IMPORTANTES': '', '': '', '': '' },
-      { 
-        'Data Competência': conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A',
-        'Data Apresentação': conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A',
-        'Data Pagamento': conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'
-      },
-      { 'linha_vazia_4': '', 'linha_vazia_5': '', 'linha_vazia_6': '' },
-      { 'RESUMO FINANCEIRO': '', '': '', '': '' },
-      { 'Descrição': 'Valor (R$)', 'Percentual': '', '': '' },
-      { 
-        'Valor Cobrado': (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        '100%': '',
-        '': '' 
-      },
-      { 
-        'Valor Pago': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        'Percentual Pago': `${conciliacao.valor_cobrado > 0 ? ((conciliacao.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`,
-        '': '' 
-      },
-      { 
-        'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        'Percentual Glosa': `${taxaGlosa.toFixed(1)}%`,
-        '': '' 
-      },
-      { 
-        'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        'Percentual Saldo': `${conciliacao.valor_cobrado > 0 ? ((saldoReceber / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`,
-        '': '' 
-      },
-      { 'linha_vazia_7': '', 'linha_vazia_8': '', 'linha_vazia_9': '' },
-      { 'RECURSOS': '', '': '', '': '' },
-      { 
-        'Total Solicitado': totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        'Total Deferido': totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        'Taxa de Aprovação': `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`
-      },
-      { 'linha_vazia_10': '', 'linha_vazia_11': '', 'linha_vazia_12': '' },
-      { 'MÉTRICAS ADICIONAIS': '', '': '', '': '' },
-      { 
-        'Total de Guias': guias.length,
-        'Guias com Glosa': guiasComGlosa,
-        'Guias Pagas': guiasPagas
-      },
-      { 
-        'Total de Glosas': glosas.length,
-        'Glosas Pendentes': glosas.filter(g => g.status === 'pendente').length,
-        'Glosas em Recurso': glosas.filter(g => g.status === 'em_recurso').length
-      },
-      { 
-        'Total de Recursos': recursos.length,
-        'Recursos Abertos': recursos.filter(r => r.status === 'aberto').length,
-        'Recursos Finalizados': recursos.filter(r => r.status !== 'aberto' && r.status !== 'em_analise').length
-      }
-    ]
-    
-    const wsResumo = XLSX.utils.json_to_sheet(resumoExecutivo, { skipHeader: true })
-    wsResumo['!cols'] = [{ wch: 25 }, { wch: 20 }, { wch: 20 }]
-  
-      // ========== ABA 2: DETALHES DA CONCILIAÇÃO ==========
-      const dadosConciliacao = [{
-        'ID': conciliacao.id,
-        'Número Lote': conciliacao.numero_lote,
-        'Unidade': conciliacao.unidades?.nome,
-        'CNPJ Unidade': conciliacao.unidades?.cnpj,
-        'Convênio': conciliacao.convenios?.nome,
-        'CNPJ Convênio': conciliacao.convenios?.cnpj,
-        'Código ANS': conciliacao.convenios?.codigo_ans,
-        'Protocolo': conciliacao.protocolo || 'N/A',
-        'Status': conciliacao.status,
-        'Data Competência': conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A',
-        'Data Apresentação': conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A',
-        'Data Pagamento': conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A',
-        'Data Criação': formatarData(conciliacao.created_at),
-        'Valor Cobrado': conciliacao.valor_cobrado || 0,
-        'Valor Pago': conciliacao.valor_pago || 0,
-        'Valor Glosa': totalGlosas,
-        'Saldo a Receber': saldoReceber,
-        'Taxa de Glosa': `${taxaGlosa.toFixed(1)}%`,
-        'Observações': conciliacao.observacoes || ''
-      }]
-      
-      const wsConciliacao = XLSX.utils.json_to_sheet(dadosConciliacao)
-      wsConciliacao['!cols'] = [
-        { wch: 38 }, { wch: 15 }, { wch: 20 }, { wch: 20 },
-        { wch: 20 }, { wch: 20 }, { wch: 12 }, { wch: 15 },
-        { wch: 12 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
-        { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
-        { wch: 15 }, { wch: 12 }, { wch: 40 }
-      ]
-  
-      // ========== ABA 3: GLOSAS ==========
-      const dadosGlosas = glosas.map(g => ({
-        'ID': g.id,
-        'Código Glosa': g.codigo_glosa,
-        'Descrição': g.descricao,
-        'Motivo': g.motivo,
-        'Valor': g.valor || 0,
-        'Status': g.status === 'pendente' ? 'Pendente' : g.status === 'em_recurso' ? 'Em Recurso' : 'Resolvida',
-        'Possui Recurso': g.possui_recurso ? 'Sim' : 'Não',
-        'Data Identificação': g.data_identificacao ? formatarData(g.data_identificacao) : 'N/A'
-      }))
-      
-      const wsGlosas = XLSX.utils.json_to_sheet(dadosGlosas)
-      wsGlosas['!cols'] = [
-        { wch: 38 }, { wch: 12 }, { wch: 40 }, { wch: 40 },
-        { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }
-      ]
-  
-      // ========== ABA 4: RECURSOS ==========
-      const dadosRecursos = recursos.map(r => ({
-        'ID': r.id,
-        'Glosa Associada': r.glosas?.descricao || 'N/A',
-        'Protocolo': r.numero_protocolo || 'N/A',
-        'Valor Solicitado': r.valor_solicitado || 0,
-        'Valor Deferido': r.valor_deferido || 0,
-        'Valor Indeferido': (r.valor_solicitado || 0) - (r.valor_deferido || 0),
-        'Status': r.status === 'aberto' ? 'Aberto' : r.status === 'em_analise' ? 'Em Análise' : 'Finalizado',
-        'Data Abertura': r.data_abertura ? formatarData(r.data_abertura) : 'N/A',
-        'Data Resposta': r.data_resposta ? formatarData(r.data_resposta) : 'N/A',
-        'Justificativa': r.justificativa || ''
-      }))
-      
-      const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
-      wsRecursos['!cols'] = [
-        { wch: 38 }, { wch: 40 }, { wch: 20 }, { wch: 18 },
-        { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 },
-        { wch: 15 }, { wch: 50 }
-      ]
-  
-      // ========== ABA 5: GUIAS TISS ==========
-      const dadosGuias = guias.map(g => ({
-        'ID': g.id,
-        'Guia Prestador': g.numero_guia_prestador || 'N/A',
-        'Guia Operadora': g.numero_guia_operadora || 'N/A',
-        'Senha': g.senha || 'N/A',
-        'Número Carteira': g.numero_carteira || 'N/A',
-        'Valor Informado': g.valor_informado_guia || 0,
-        'Valor Processado': g.valor_processado_guia || 0,
-        'Valor Liberado': g.valor_liberado_guia || 0,
-        'Valor Pago': g.valor_pago_guia || 0,
-        'Valor Glosa': g.valor_glosa_guia || 0,
-        'Valor Glosa Original': g.valor_glosa_original || 0,
-        'Valor Recurso Deferido': g.valor_recurso_deferido || 0,
-        'Status Guia': g.status_conciliacao === 'conciliada' ? 'Conciliada' : 
-                      g.valor_glosa_guia > 0 ? 'Com Glosa' : 'Pendente',
-        'Status Recurso': g.status_recurso === 'deferido' ? 'Deferido' :
-                         g.status_recurso === 'parcialmente_deferido' ? 'Parcialmente Deferido' :
-                         g.status_recurso === 'indeferido' ? 'Indeferido' : 'Nenhum',
-        'Data Realização': g.data_realizacao ? formatarData(g.data_realizacao) : 'N/A',
-        'Data Autorização': g.data_autorizacao ? formatarData(g.data_autorizacao) : 'N/A',
-        'Data Decisão Recurso': g.data_decisao_recurso ? formatarData(g.data_decisao_recurso) : 'N/A'
-      }))
-      
-      const wsGuias = XLSX.utils.json_to_sheet(dadosGuias)
-      wsGuias['!cols'] = [
-        { wch: 38 }, { wch: 20 }, { wch: 20 }, { wch: 20 },
-        { wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 },
-        { wch: 18 }, { wch: 18 }, { wch: 20 }, { wch: 20 },
-        { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 15 },
-        { wch: 18 }
-      ]
-  
-      // ========== ABA 6: NOTA FISCAL ==========
-      const notaFiscal = conciliacao.metadata?.nota_fiscal
-      let dadosNotaFiscal = []
-      
-      if (notaFiscal) {
-        const notaFiscalNumero = typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero
-        dadosNotaFiscal = [{
-          'Número da Nota Fiscal': notaFiscalNumero || 'N/A',
-          'Código de Verificação': notaFiscal.codigo_verificacao || 'N/A',
-          'Data Emissão': notaFiscal.data_emissao ? formatarData(notaFiscal.data_emissao) : 'N/A',
-          'Hora Emissão': notaFiscal.hora_emissao || 'N/A',
-          'Valor Total': notaFiscal.valor_total || 0,
-          'CNPJ Emitente': notaFiscal.emitente?.cnpj || 'N/A',
-          'Nome Emitente': notaFiscal.emitente?.nome || 'N/A',
-          'Inscrição Municipal': notaFiscal.emitente?.inscricao_municipal || 'N/A',
-          'CNPJ Intermediário': notaFiscal.intermediario?.cnpj || 'N/A',
-          'Nome Intermediário': notaFiscal.intermediario?.nome || 'N/A',
-          'Protocolo': notaFiscal.protocolo || 'N/A',
-          'Lote': notaFiscal.lote || 'N/A',
-          'Vencimento': notaFiscal.vencimento ? formatarData(notaFiscal.vencimento) : 'N/A',
-          'Discriminação': notaFiscal.discriminacao || 'N/A',
-          'URL do Arquivo': notaFiscal.url_arquivo || 'N/A'
-        }]
-      } else {
-        dadosNotaFiscal = [{ 'Mensagem': 'Nenhuma nota fiscal associada a esta conciliação' }]
-      }
-      
-      const wsNotaFiscal = XLSX.utils.json_to_sheet(dadosNotaFiscal)
-      wsNotaFiscal['!cols'] = [
-        { wch: 25 }, { wch: 20 }, { wch: 15 }, { wch: 12 },
-        { wch: 15 }, { wch: 20 }, { wch: 30 }, { wch: 20 },
-        { wch: 20 }, { wch: 30 }, { wch: 20 }, { wch: 15 },
-        { wch: 15 }, { wch: 50 }, { wch: 50 }
-      ]
-  
-      // ========== ABA 7: PRÉ-NOTAS ASSOCIADAS ==========
-      let preNotas = []
-      let wsPreNotas
-      
-      if (notaFiscalNumero && conciliacao.convenio_id) {
-        try {
-          const { data: preNotasData } = await supabase
-            .from('conciliacoes')
-            .select(`
-              id,
-              numero_lote,
-              valor_cobrado,
-              data_competencia,
-              data_processamento,
-              data_pagamento,
-              status,
-              unidades (id, nome),
-              convenios (id, nome)
-            `)
-            .eq('tenant_id', conciliacao.tenant_id)
-            .eq('convenio_id', conciliacao.convenio_id)
-            .neq('id', id)
-          
-          const preNotasFiltradas = (preNotasData || []).filter(conc => {
-            const nf = conc.metadata?.nota_fiscal
-            if (!nf) return false
-            const numero = typeof nf === 'string' ? nf : nf.numero
-            return numero === notaFiscalNumero
-          })
-          
-          preNotas = preNotasFiltradas.map(p => ({
-            'ID': p.id,
-            'Número Lote': p.numero_lote || 'N/A',
-            'Unidade': p.unidades?.nome || 'N/A',
-            'Valor Cobrado': p.valor_cobrado || 0,
-            'Status': p.status || 'N/A',
-            'Data Competência': p.data_competencia ? formatarData(p.data_competencia) : 'N/A',
-            'Data Apresentação': p.data_processamento ? formatarData(p.data_processamento) : 'N/A',
-            'Data Pagamento': p.data_pagamento ? formatarData(p.data_pagamento) : 'N/A'
-          }))
-        } catch (e) {
-          console.error('Erro ao buscar pré-notas:', e)
-        }
-      }
-      
-      if (preNotas.length > 0) {
-        wsPreNotas = XLSX.utils.json_to_sheet(preNotas)
-        wsPreNotas['!cols'] = [
-          { wch: 38 }, { wch: 15 }, { wch: 25 }, { wch: 18 },
-          { wch: 15 }, { wch: 18 }, { wch: 18 }, { wch: 18 }
-        ]
-      } else {
-        wsPreNotas = XLSX.utils.json_to_sheet([{ 'Mensagem': 'Nenhuma pré-nota associada a esta nota fiscal' }])
-      }
-  
-      // ========== ABA 8: ANEXOS ==========
-      const dadosAnexos = anexos.map(a => ({
-        'ID': a.id,
-        'Nome do Arquivo': a.nome,
-        'Descrição': a.descricao || 'N/A',
-        'Categoria': a.categoria || 'geral',
-        'Tipo': a.tipo || 'N/A',
-        'Tamanho': a.tamanho ? `${(a.tamanho / 1024).toFixed(2)} KB` : 'N/A',
-        'Data Upload': formatarData(a.created_at),
-        'URL': a.url || 'N/A'
-      }))
-      
-      const wsAnexos = XLSX.utils.json_to_sheet(dadosAnexos)
-      wsAnexos['!cols'] = [
-        { wch: 38 }, { wch: 30 }, { wch: 30 }, { wch: 15 },
-        { wch: 20 }, { wch: 12 }, { wch: 15 }, { wch: 60 }
-      ]
-  
-      // ========== CRIAR WORKBOOK ==========
-      const workbook = XLSX.utils.book_new()
-      
-      XLSX.utils.book_append_sheet(workbook, wsResumo, 'Resumo Executivo')
-      XLSX.utils.book_append_sheet(workbook, wsConciliacao, 'Detalhes Conciliação')
-      XLSX.utils.book_append_sheet(workbook, wsGlosas, 'Glosas')
-      XLSX.utils.book_append_sheet(workbook, wsRecursos, 'Recursos')
-      XLSX.utils.book_append_sheet(workbook, wsGuias, 'Guias TISS')
-      XLSX.utils.book_append_sheet(workbook, wsNotaFiscal, 'Nota Fiscal')
-      XLSX.utils.book_append_sheet(workbook, wsPreNotas, 'Pré-Notas Associadas')
-      XLSX.utils.book_append_sheet(workbook, wsAnexos, 'Anexos')
-      
-      XLSX.writeFile(workbook, `relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
-      notify.success('Excel exportado com sucesso!')
-      
-    } catch (error) {
-      console.error('Erro ao exportar Excel:', error)
-      notify.error('Erro ao exportar Excel')
-    }
-  }
 
-  const exportToPDF = () => {
-    try {
-      const doc = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4'
-      })
-      
-      const pageWidth = doc.internal.pageSize.getWidth()
-      const marginLeft = 15
-      const marginRight = 15
-      const contentWidth = pageWidth - marginLeft - marginRight
-      const dataAtual = new Date().toLocaleDateString('pt-BR')
-      const horaAtual = new Date().toLocaleTimeString('pt-BR')
-      
-      // ========== FUNÇÃO PARA ADICIONAR CABEÇALHO ==========
-      const adicionarCabecalho = () => {
-        doc.setFillColor(14, 165, 233)
-        doc.rect(0, 0, pageWidth, 40, 'F')
-        doc.setFillColor(99, 102, 241)
-        doc.rect(0, 0, pageWidth, 8, 'F')
-        
-        doc.setTextColor(255, 255, 255)
-        doc.setFontSize(22)
-        doc.setFont('helvetica', 'bold')
-        doc.text('Relatório de Conciliação', marginLeft, 22)
-        
-        doc.setFontSize(10)
-        doc.setFont('helvetica', 'normal')
-        doc.text(`Gerado em: ${dataAtual} às ${horaAtual}`, marginLeft, 32)
-        
-        doc.setDrawColor(229, 231, 235)
-        doc.setLineWidth(0.5)
-        doc.line(marginLeft, 45, pageWidth - marginRight, 45)
-        return 55
-      }
-      
-      let yPos = adicionarCabecalho()
-      
-      // ========== INFORMAÇÕES DA CONCILIAÇÃO ==========
-      doc.setFillColor(249, 250, 251)
-      doc.rect(marginLeft, yPos - 5, contentWidth, 35, 'F')
-      
-      doc.setTextColor(17, 24, 39)
-      doc.setFontSize(14)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`Conciliação: ${conciliacao.numero_lote || 'N/A'}`, marginLeft, yPos)
-      
-      yPos += 8
-      doc.setFontSize(9)
-      doc.setFont('helvetica', 'normal')
-      doc.text(`Unidade: ${conciliacao.unidades?.nome || 'N/A'}`, marginLeft, yPos)
-      doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, pageWidth - marginRight - 70, yPos)
-      
-      yPos += 6
-      doc.text(`Protocolo: ${conciliacao.protocolo || 'N/A'}`, marginLeft, yPos)
-      
-      yPos += 6
-      doc.text(`Status: ${conciliacao.status || 'N/A'}`, marginLeft, yPos)
-      
-      // Badge de status
-      let statusColor = [16, 185, 129]
-      if (conciliacao.status === 'pendente') statusColor = [245, 158, 11]
-      else if (conciliacao.status === 'com_glosa') statusColor = [239, 68, 68]
-      else if (conciliacao.status === 'processada') statusColor = [14, 165, 233]
-      
-      doc.setFillColor(statusColor[0], statusColor[1], statusColor[2])
-      doc.roundedRect(pageWidth - marginRight - 40, yPos - 4, 40, 6, 3, 3, 'F')
-      doc.setTextColor(255, 255, 255)
-      doc.setFontSize(7)
-      let statusText = conciliacao.status === 'conciliada' ? 'CONCILIADA' : 
-                       conciliacao.status === 'pendente' ? 'PENDENTE' :
-                       conciliacao.status === 'com_glosa' ? 'COM GLOSA' : 
-                       conciliacao.status?.toUpperCase() || 'N/A'
-      doc.text(statusText, pageWidth - marginRight - 20, yPos)
-      
-      yPos += 12
-      
-      // ========== DATAS IMPORTANTES ==========
-      doc.setFillColor(241, 245, 249)
-      doc.rect(marginLeft, yPos - 3, contentWidth, 20, 'F')
-      doc.setTextColor(71, 85, 105)
-      doc.setFontSize(8)
-      doc.setFont('helvetica', 'bold')
-      doc.text('DATAS IMPORTANTES', marginLeft, yPos + 2)
-      doc.setTextColor(51, 65, 85)
-      doc.setFont('helvetica', 'normal')
-      
-      doc.text(`Competência: ${conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A'}`, marginLeft + 10, yPos + 8)
-      doc.text(`Apresentação: ${conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A'}`, marginLeft + 80, yPos + 8)
-      doc.text(`Previsão Pagamento: ${conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'}`, marginLeft + 150, yPos + 8)
-      
-      yPos += 22
-      
-      // ========== RESUMO FINANCEIRO (CARDS) ==========
-      doc.setFillColor(14, 165, 233, 0.1)
-      doc.rect(marginLeft, yPos - 3, contentWidth, 45, 'F')
-      
-      doc.setTextColor(17, 24, 39)
-      doc.setFontSize(11)
-      doc.setFont('helvetica', 'bold')
-      doc.text('Resumo Financeiro', marginLeft, yPos + 3)
-      
-      const cardWidth = (contentWidth / 4) - 5
-      
-      // Card 1 - Valor Cobrado
-      doc.setFillColor(239, 246, 255)
-      doc.roundedRect(marginLeft, yPos + 8, cardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(14, 165, 233)
-      doc.setFontSize(8)
-      doc.text('Valor Cobrado', marginLeft + 5, yPos + 15)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(11)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
-      
-      // Card 2 - Valor Pago
-      doc.setFillColor(236, 253, 245)
-      doc.roundedRect(marginLeft + cardWidth + 5, yPos + 8, cardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(16, 185, 129)
-      doc.setFontSize(8)
-      doc.text('Valor Pago', marginLeft + 5 + cardWidth + 5, yPos + 15)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(11)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + cardWidth + 5, yPos + 26)
-      
-      // Card 3 - Valor Glosa
-      doc.setFillColor(254, 242, 242)
-      doc.roundedRect(marginLeft + (cardWidth + 5) * 2, yPos + 8, cardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(239, 68, 68)
-      doc.setFontSize(8)
-      doc.text('Valor Glosa', marginLeft + 5 + (cardWidth + 5) * 2, yPos + 15)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(11)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 2, yPos + 26)
-      
-      // Card 4 - Saldo a Receber
-      doc.setFillColor(255, 237, 213)
-      doc.roundedRect(marginLeft + (cardWidth + 5) * 3, yPos + 8, cardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(249, 115, 22)
-      doc.setFontSize(8)
-      doc.text('Saldo a Receber', marginLeft + 5 + (cardWidth + 5) * 3, yPos + 15)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(11)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 3, yPos + 26)
-      
-      yPos += 45
-      
-      // ========== RECURSOS ==========
-      if (totalRecursos > 0 || totalRecursosDeferidos > 0) {
-        doc.setFillColor(245, 243, 255)
-        doc.rect(marginLeft, yPos - 3, contentWidth, 30, 'F')
-        doc.setTextColor(17, 24, 39)
-        doc.setFontSize(10)
-        doc.setFont('helvetica', 'bold')
-        doc.text('Recursos', marginLeft, yPos + 3)
-        
-        doc.setFontSize(8)
-        doc.setFont('helvetica', 'normal')
-        doc.text(`Total Solicitado: R$ ${totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 10, yPos + 12)
-        doc.text(`Total Deferido: R$ ${totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 90, yPos + 12)
-        doc.text(`Taxa de Aprovação: ${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`, marginLeft + 170, yPos + 12)
-        
-        yPos += 32
-      }
-      
-      // ========== MÉTRICAS DE GUIAS ==========
-      if (guias.length > 0) {
-        if (yPos > 250) {
-          doc.addPage()
-          yPos = adicionarCabecalho()
-        }
-        
-        doc.setFillColor(241, 245, 249)
-        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
-        doc.setTextColor(17, 24, 39)
-        doc.setFontSize(11)
-        doc.setFont('helvetica', 'bold')
-        doc.text('Métricas de Guias', marginLeft, yPos + 3)
-        
-        yPos += 10
-        
-        // Cards de métricas de guias
-        const cardWidthGuias = (contentWidth / 3) - 5
-        
-        // Total de Guias
-        doc.setFillColor(239, 246, 255)
-        doc.roundedRect(marginLeft, yPos, cardWidthGuias, 20, 3, 3, 'F')
-        doc.setTextColor(14, 165, 233)
-        doc.setFontSize(7)
-        doc.text('Total de Guias', marginLeft + 5, yPos + 8)
-        doc.setTextColor(0, 0, 0)
-        doc.setFontSize(12)
-        doc.setFont('helvetica', 'bold')
-        doc.text(`${guias.length}`, marginLeft + 5, yPos + 16)
-        
-        // Guias com Glosa
-        doc.setFillColor(254, 242, 242)
-        doc.roundedRect(marginLeft + cardWidthGuias + 5, yPos, cardWidthGuias, 20, 3, 3, 'F')
-        doc.setTextColor(239, 68, 68)
-        doc.setFontSize(7)
-        doc.text('Guias com Glosa', marginLeft + 5 + cardWidthGuias + 5, yPos + 8)
-        doc.setTextColor(0, 0, 0)
-        doc.setFontSize(12)
-        doc.setFont('helvetica', 'bold')
-        doc.text(`${guiasComGlosa}`, marginLeft + 5 + cardWidthGuias + 5, yPos + 16)
-        
-        // Guias Pagas
-        doc.setFillColor(236, 253, 245)
-        doc.roundedRect(marginLeft + (cardWidthGuias + 5) * 2, yPos, cardWidthGuias, 20, 3, 3, 'F')
-        doc.setTextColor(16, 185, 129)
-        doc.setFontSize(7)
-        doc.text('Guias Pagas', marginLeft + 5 + (cardWidthGuias + 5) * 2, yPos + 8)
-        doc.setTextColor(0, 0, 0)
-        doc.setFontSize(12)
-        doc.setFont('helvetica', 'bold')
-        doc.text(`${guiasPagas}`, marginLeft + 5 + (cardWidthGuias + 5) * 2, yPos + 16)
-        
-        yPos += 25
-      }
-      
-      // ========== NOTA FISCAL ==========
-      const notaFiscal = conciliacao.metadata?.nota_fiscal
-      if (notaFiscal) {
-        if (yPos > 250) {
-          doc.addPage()
-          yPos = adicionarCabecalho()
-        }
-        
-        doc.setFillColor(241, 245, 249)
-        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
-        doc.setTextColor(17, 24, 39)
-        doc.setFontSize(11)
-        doc.setFont('helvetica', 'bold')
-        doc.text('Nota Fiscal', marginLeft, yPos + 3)
-        
-        yPos += 10
-        
-        const notaFiscalNumero = typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero
-        const linha1Y = yPos
-        
-        doc.setFontSize(8)
-        doc.setFont('helvetica', 'normal')
-        doc.text(`Número: ${notaFiscalNumero || 'N/A'}`, marginLeft + 5, linha1Y)
-        doc.text(`Valor Total: R$ ${(notaFiscal.valor_total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 80, linha1Y)
-        doc.text(`Data Emissão: ${notaFiscal.data_emissao ? formatarData(notaFiscal.data_emissao) : 'N/A'}`, marginLeft + 150, linha1Y)
-        
-        if (notaFiscal.codigo_verificacao) {
-          yPos += 5
-          doc.text(`Código Verificação: ${notaFiscal.codigo_verificacao}`, marginLeft + 5, yPos)
-        }
-        
-        if (notaFiscal.emitente?.nome) {
-          yPos += 5
-          doc.text(`Emitente: ${notaFiscal.emitente.nome}`, marginLeft + 5, yPos)
-          doc.text(`CNPJ: ${notaFiscal.emitente.cnpj || 'N/A'}`, marginLeft + 120, yPos)
-        }
-        
-        if (notaFiscal.intermediario?.nome) {
-          yPos += 5
-          doc.text(`Intermediário: ${notaFiscal.intermediario.nome}`, marginLeft + 5, yPos)
-          doc.text(`CNPJ: ${notaFiscal.intermediario.cnpj || 'N/A'}`, marginLeft + 120, yPos)
-        }
-        
-        yPos += 15
-      }
-      
-      // ========== TABELA DE GLOSAS ==========
-      if (glosas.length > 0) {
-        if (yPos > 250) {
-          doc.addPage()
-          yPos = adicionarCabecalho()
-        }
-        
-        doc.setFillColor(241, 245, 249)
-        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
-        doc.setTextColor(17, 24, 39)
-        doc.setFontSize(11)
-        doc.setFont('helvetica', 'bold')
-        doc.text(`Glosas (${glosas.length})`, marginLeft, yPos + 3)
-        
-        yPos += 10
-        
-        autoTable(doc, {
-          startY: yPos,
-          head: [['Código', 'Descrição', 'Valor', 'Status']],
-          body: glosas.map(g => [
-            g.codigo_glosa || '-',
-            g.descricao?.substring(0, 50) || '-',
-            `R$ ${(g.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-            g.status === 'pendente' ? 'Pendente' : g.status === 'em_recurso' ? 'Em Recurso' : 'Resolvida'
-          ]),
-          theme: 'striped',
-          headStyles: { 
-            fillColor: [14, 165, 233], 
-            textColor: 255,
-            fontStyle: 'bold',
-            fontSize: 9
-          },
-          bodyStyles: { fontSize: 8 },
-          columnStyles: {
-            0: { cellWidth: 30 },
-            1: { cellWidth: 80 },
-            2: { cellWidth: 35, halign: 'right' },
-            3: { cellWidth: 30, halign: 'center' }
-          },
-          margin: { left: marginLeft, right: marginRight }
-        })
-        
-        yPos = doc.lastAutoTable.finalY + 10
-      }
-      
-      // ========== TABELA DE RECURSOS ==========
-      if (recursos.length > 0) {
-        if (yPos > 250) {
-          doc.addPage()
-          yPos = adicionarCabecalho()
-        }
-        
-        doc.setFillColor(241, 245, 249)
-        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
-        doc.setTextColor(17, 24, 39)
-        doc.setFontSize(11)
-        doc.setFont('helvetica', 'bold')
-        doc.text(`Recursos (${recursos.length})`, marginLeft, yPos + 3)
-        
-        yPos += 10
-        
-        autoTable(doc, {
-          startY: yPos,
-          head: [['Protocolo', 'Justificativa', 'Solicitado', 'Deferido', 'Status']],
-          body: recursos.map(r => [
-            r.numero_protocolo || '-',
-            r.justificativa?.substring(0, 40) || '-',
-            `R$ ${(r.valor_solicitado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-            `R$ ${(r.valor_deferido || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-            r.status === 'aberto' ? 'Aberto' : r.status === 'em_analise' ? 'Em Análise' : 'Finalizado'
-          ]),
-          theme: 'striped',
-          headStyles: { 
-            fillColor: [139, 92, 246], 
-            textColor: 255,
-            fontStyle: 'bold',
-            fontSize: 9
-          },
-          bodyStyles: { fontSize: 8 },
-          columnStyles: {
-            0: { cellWidth: 35 },
-            1: { cellWidth: 70 },
-            2: { cellWidth: 30, halign: 'right' },
-            3: { cellWidth: 30, halign: 'right' },
-            4: { cellWidth: 25, halign: 'center' }
-          },
-          margin: { left: marginLeft, right: marginRight }
-        })
-        
-        yPos = doc.lastAutoTable.finalY + 10
-      }
-      
-      // ========== TABELA DE GUIAS ==========
-      if (guias.length > 0) {
-        if (yPos > 220) {
-          doc.addPage()
-          yPos = adicionarCabecalho()
-        }
-        
-        doc.setFillColor(241, 245, 249)
-        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
-        doc.setTextColor(17, 24, 39)
-        doc.setFontSize(11)
-        doc.setFont('helvetica', 'bold')
-        doc.text(`Guias TISS (${guias.length})`, marginLeft, yPos + 3)
-        
-        yPos += 10
-        
-        const guiasLimitadas = guias.slice(0, 15)
-        
-        autoTable(doc, {
-          startY: yPos,
-          head: [['Guia', 'Senha', 'Valor Informado', 'Valor Pago', 'Valor Glosa', 'Status']],
-          body: guiasLimitadas.map(g => [
-            g.numero_guia_prestador || g.numero_guia_operadora || '-',
-            g.senha || '-',
-            `R$ ${(g.valor_informado_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-            `R$ ${(g.valor_pago_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-            `R$ ${(g.valor_glosa_guia || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-            g.status_conciliacao === 'conciliada' ? 'Conciliada' : 
-            g.valor_glosa_guia > 0 ? 'Com Glosa' : 'Pendente'
-          ]),
-          theme: 'striped',
-          headStyles: { 
-            fillColor: [16, 185, 129], 
-            textColor: 255,
-            fontStyle: 'bold',
-            fontSize: 8
-          },
-          bodyStyles: { fontSize: 7 },
-          columnStyles: {
-            0: { cellWidth: 35 },
-            1: { cellWidth: 30 },
-            2: { cellWidth: 35, halign: 'right' },
-            3: { cellWidth: 35, halign: 'right' },
-            4: { cellWidth: 35, halign: 'right' },
-            5: { cellWidth: 25, halign: 'center' }
-          },
-          margin: { left: marginLeft, right: marginRight }
-        })
-        
-        if (guias.length > 15) {
-          yPos = doc.lastAutoTable.finalY + 5
-          doc.setFontSize(8)
-          doc.setTextColor(107, 114, 128)
-          doc.text(`* Exibindo as primeiras 15 guias de um total de ${guias.length}`, marginLeft, yPos)
-        }
-      }
-      
-      // ========== RODAPÉ ==========
-      const pageCount = doc.internal.getNumberOfPages()
-      for (let i = 1; i <= pageCount; i++) {
-        doc.setPage(i)
-        doc.setFontSize(8)
-        doc.setTextColor(156, 163, 175)
-        doc.text(
-          `Sistema de Conciliação - Documento gerado em ${dataAtual} - Página ${i} de ${pageCount}`,
-          pageWidth / 2,
-          doc.internal.pageSize.getHeight() - 10,
-          { align: 'center' }
-        )
-      }
-      
-      doc.save(`relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.pdf`)
-      notify.success('PDF exportado com sucesso!')
-      
-    } catch (error) {
-      console.error('Erro ao exportar PDF:', error)
-      notify.error('Erro ao exportar PDF')
-    }
-  }
-
+  // =============================================
+  // MÉTRICAS
+  // =============================================
   const totalGlosas = glosas?.reduce((sum, g) => sum + (g.valor || 0), 0) || 0
   const totalRecursos = recursos?.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
   const totalRecursosDeferidos = recursos?.reduce((sum, r) => sum + (r.valor_deferido || 0), 0) || 0
   const totalRecursosIndeferidos = recursos
     ?.filter(r => r.status === 'indeferido')
     .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
-  
+
+  const totalTributos = conciliacao?.valor_tributos || 0
+  const taxaTributos = conciliacao?.valor_cobrado > 0 ? (totalTributos / conciliacao.valor_cobrado) * 100 : 0
+
   const guiasComGlosa = guias?.filter(g => g.valor_glosa_guia > 0 && g.status_recurso !== 'deferido' && g.status_recurso !== 'parcialmente_deferido').length || 0
   const guiasComRecursoDeferido = guias?.filter(g => g.status_recurso === 'deferido').length || 0
   const guiasPagas = guias?.filter(g => (g.valor_pago_guia || 0) > 0).length || 0
+  const guiasComTributos = guias?.filter(g => (g.valor_tributos || 0) > 0).length || 0
+
   const saldoReceber = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
   const taxaGlosa = conciliacao?.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
 
   const notaFiscal = conciliacao?.metadata?.nota_fiscal
   const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
+
+  const historicoPagamentos = conciliacao?.historico_pagamentos || []
 
   if (loading) return (
     <div className="flex items-center justify-center h-screen bg-gradient-to-br from-gray-50 to-gray-100">
@@ -1677,22 +963,78 @@ const exportToExcel = async () => {
         </div>
       </div>
 
-      {/* Cards de Resumo Rápido */}
+      {/* Cards de Resumo Rápido - ATUALIZADO */}
       <div className="px-6 py-4 bg-white border-b border-gray-100">
-        <div className="grid grid-cols-2 lg:grid-cols-9 gap-3">
-          <InfoCard title="Cobrado" value={`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}`} icon={DollarSign} color="blue" />
-          <InfoCard title="Pago" value={`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}`} icon={CheckCircle} color="green" />
-          <InfoCard title="Glosa" value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`} icon={AlertCircle} color="red" subtitle={`${taxaGlosa.toFixed(1)}%`} />
-          <InfoCard title="Recurso Solic." value={`R$ ${totalRecursos.toLocaleString('pt-BR')}`} icon={Scale} color="purple" />
-          <InfoCard title="Recurso Defer." value={`R$ ${totalRecursosDeferidos.toLocaleString('pt-BR')}`} icon={CheckCircle} color="green" />
-          <InfoCard title="Recurso Indefer." value={`R$ ${totalRecursosIndeferidos.toLocaleString('pt-BR')}`} icon={XCircle} color="red" />
-          <InfoCard title="Saldo" value={`R$ ${saldoReceber.toLocaleString('pt-BR')}`} icon={Wallet} color="orange" />
-          <InfoCard title="Guias" value={guias.length.toString()} icon={FileCode} color="blue" subtitle={`${guiasComGlosa} glosa`} />
-          <InfoCard title="Pagas" value={guiasPagas.toString()} icon={CheckCircle} color="green" subtitle={`${guiasComRecursoDeferido} deferido`} />
+        <div className="grid grid-cols-2 lg:grid-cols-10 gap-3">
+          <InfoCard 
+            title="Cobrado" 
+            value={`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR')}`} 
+            icon={DollarSign} 
+            color="blue" 
+          />
+          <InfoCard 
+            title="Pago" 
+            value={`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR')}`} 
+            icon={CheckCircle} 
+            color="green" 
+          />
+          <InfoCard 
+            title="Glosa" 
+            value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`} 
+            icon={AlertCircle} 
+            color="red" 
+            subtitle={`${taxaGlosa.toFixed(1)}%`} 
+          />
+          <InfoCard 
+            title="Tributos" 
+            value={`R$ ${(conciliacao.valor_tributos || 0).toLocaleString('pt-BR')}`} 
+            icon={Receipt} 
+            color="amber" 
+            subtitle={`${taxaTributos.toFixed(1)}%`}
+            tooltip="Valor total de tributos/retentações aplicadas sobre o valor cobrado" 
+          />
+          <InfoCard 
+            title="Recurso Solic." 
+            value={`R$ ${totalRecursos.toLocaleString('pt-BR')}`} 
+            icon={Scale} 
+            color="purple" 
+          />
+          <InfoCard 
+            title="Recurso Defer." 
+            value={`R$ ${totalRecursosDeferidos.toLocaleString('pt-BR')}`} 
+            icon={CheckCircle} 
+            color="green" 
+          />
+          <InfoCard 
+            title="Recurso Indefer." 
+            value={`R$ ${totalRecursosIndeferidos.toLocaleString('pt-BR')}`} 
+            icon={XCircle} 
+            color="red" 
+          />
+          <InfoCard 
+            title="Saldo" 
+            value={`R$ ${saldoReceber.toLocaleString('pt-BR')}`} 
+            icon={Wallet} 
+            color="orange" 
+          />
+          <InfoCard 
+            title="Guias" 
+            value={guias.length.toString()} 
+            icon={FileCode} 
+            color="blue" 
+            subtitle={`${guiasComGlosa} glosa`} 
+          />
+          <InfoCard 
+            title="Pagas" 
+            value={guiasPagas.toString()} 
+            icon={CheckCircle} 
+            color="green" 
+            subtitle={`${guiasComRecursoDeferido} deferido`} 
+          />
         </div>
       </div>
 
-      {/* Tabs Modernas */}
+            {/* Tabs Modernas */}
       <div className="px-6 pt-4 bg-white border-b border-gray-100">
         <nav className="flex gap-1 overflow-x-auto">
           {tabs.map((tab) => { 
@@ -1718,7 +1060,7 @@ const exportToExcel = async () => {
       {/* Conteúdo das Tabs */}
       <div className="p-6">
         <div className="space-y-5">
-          {/* Tab Geral */}
+          {/* Tab Geral - ATUALIZADA */}
           {activeTab === 'geral' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2 space-y-5">
@@ -1735,14 +1077,50 @@ const exportToExcel = async () => {
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Protocolo</p><p className="font-medium text-gray-900 mt-1">{conciliacao.protocolo || 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Competência</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Apresentação</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Pagamento</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Previsão Pagamento</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Criado em</p><p className="font-medium text-gray-900 mt-1">{formatarData(conciliacao.created_at)}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Atualizado</p><p className="font-medium text-gray-900 mt-1">{formatarData(conciliacao.updated_at)}</p></div>
                     </div>
+                    
+                    {/* Pagamento Realizado - NOVO */}
+                    {conciliacao.data_pagamento_realizada && (
+                      <div className="mt-4 pt-4 border-t border-gray-100">
+                        <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Pagamento Realizado</p>
+                        <div className="bg-emerald-50 p-4 rounded-xl">
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <p className="text-xs text-gray-500">Data(s) do Pagamento</p>
+                              <p className="font-medium text-gray-900 mt-1">
+                                {conciliacao.data_pagamento_realizada.split(',').map((d, i) => (
+                                  <span key={i} className="inline-block bg-white px-2 py-0.5 rounded mr-1 text-sm">
+                                    {formatarData(d.trim())}
+                                  </span>
+                                ))}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-gray-500">Valor Pago</p>
+                              <p className="font-bold text-emerald-600 mt-1">
+                                R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </p>
+                            </div>
+                          </div>
+                          {(conciliacao.valor_tributos || 0) > 0 && (
+                            <div className="mt-2 pt-2 border-t border-emerald-200 flex justify-between">
+                              <span className="text-xs text-gray-500">Tributos/Retenções</span>
+                              <span className="text-xs font-medium text-amber-600">
+                                R$ {(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    
                     {conciliacao.observacoes && (
                       <div className="mt-5 pt-4 border-t border-gray-100">
                         <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Observações</p>
-                        <p className="text-sm text-gray-700 bg-gray-50 p-4 rounded-xl">{conciliacao.observacoes}</p>
+                        <p className="text-sm text-gray-700 bg-gray-50 p-4 rounded-xl whitespace-pre-wrap max-h-60 overflow-y-auto">{conciliacao.observacoes}</p>
                       </div>
                     )}
                   </div>
@@ -1833,7 +1211,6 @@ const exportToExcel = async () => {
                           </a>
                         )}
                         
-                        {/* Pré-Notas Associadas */}
                         <PreNotasAssociadas 
                           conciliacaoId={id}
                           convenioId={conciliacao.convenio_id}
@@ -1856,7 +1233,7 @@ const exportToExcel = async () => {
             </div>
           )}
 
-          {/* Tab Valores */}
+          {/* Tab Valores - ATUALIZADA */}
           {activeTab === 'valores' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2 space-y-5">
@@ -1875,12 +1252,14 @@ const exportToExcel = async () => {
                         <div><p className="text-xs text-gray-500">Tributos/Retenções</p><p className="text-xl font-bold text-amber-600">R$ {(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
                         <div><p className="text-xs text-gray-500">Valor Glosa</p><p className="text-xl font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
                         <div><p className="text-xs text-gray-500">Valor Recurso</p><p className="text-xl font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
+                        <div><p className="text-xs text-gray-500">Saldo a Receber</p><p className="text-xl font-bold text-orange-600">R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
                       </div>
                     </div>
                     
                     <div className="space-y-4">
                       <ProgressBar value={conciliacao.valor_pago || 0} max={conciliacao.valor_cobrado || 1} color="green" label="Percentual Pago" />
                       <ProgressBar value={totalGlosas} max={conciliacao.valor_cobrado || 1} color="red" label="Percentual Glosado" />
+                      <ProgressBar value={conciliacao.valor_tributos || 0} max={conciliacao.valor_cobrado || 1} color="amber" label="Percentual Tributos" />
                       <ProgressBar value={totalRecursos} max={totalGlosas || 1} color="purple" label="Percentual em Recurso" />
                       <ProgressBar value={totalRecursosDeferidos} max={totalRecursos || 1} color="blue" label="Percentual Deferido" />
                     </div>
@@ -1895,6 +1274,47 @@ const exportToExcel = async () => {
                         <p className="text-xl font-bold text-sky-600">R$ {((conciliacao.valor_cobrado || 0) - totalGlosas + totalRecursosDeferidos).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                       </div>
                     </div>
+
+                    {/* Histórico de Pagamentos - NOVO */}
+                    {historicoPagamentos.length > 0 && (
+                      <div className="mt-6 pt-5 border-t border-gray-100">
+                        <h3 className="font-medium text-gray-900 mb-3 flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-gray-500" />
+                          Histórico de Pagamentos
+                        </h3>
+                        <div className="space-y-2 max-h-64 overflow-y-auto">
+                          {historicoPagamentos.map((item, idx) => (
+                            <div key={idx} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100">
+                              <div>
+                                <p className="text-sm font-medium text-gray-900">
+                                  {item.data_pagamento ? formatarData(item.data_pagamento) : 'N/A'}
+                                </p>
+                                <p className="text-xs text-gray-500">
+                                  {item.total_guias_pagas || item.total_guias || 0} guias pagas
+                                </p>
+                                {item.arquivo && (
+                                  <p className="text-xs text-gray-400">Arquivo: {item.arquivo}</p>
+                                )}
+                              </div>
+                              <div className="text-right">
+                                <p className="font-bold text-emerald-600 text-sm">
+                                  R$ {(item.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </p>
+                                {(item.valor_glosa || 0) > 0 && (
+                                  <p className="text-xs text-rose-500">Glosa: R$ {item.valor_glosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                                )}
+                                {(item.valor_tributos || 0) > 0 && (
+                                  <p className="text-xs text-amber-500">Tributos: R$ {item.valor_tributos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                                )}
+                                {item.status && (
+                                  <StatusBadge status={item.status} className="text-xs mt-1" />
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2028,7 +1448,7 @@ const exportToExcel = async () => {
             </div>
           )}
 
-          {/* Tab Guias */}
+          {/* Tab Guias - ATUALIZADA */}
           {activeTab === 'guias' && (
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
               <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white flex items-center justify-between">
@@ -2049,16 +1469,14 @@ const exportToExcel = async () => {
                       <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Valor Info.</th>
                       <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Valor Pago</th>
                       <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Valor Glosa</th>
-                      <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Glosa Original</th>
-                      <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Recurso Deferido</th>
-                      <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status Recurso</th>
-                      <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status Guia</th>
+                      <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Tributos</th>
+                      <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {guias.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="text-center py-12 text-gray-500">
+                        <td colSpan={7} className="text-center py-12 text-gray-500">
                           <FileCode className="w-12 h-12 text-gray-300 mx-auto mb-2" />
                           Nenhuma guia importada
                         </td>
@@ -2080,15 +1498,9 @@ const exportToExcel = async () => {
                             </span>
                           </td>
                           <td className="py-3 px-4 text-sm text-right">
-                            {guia.valor_glosa_original > 0 ? (
-                              <span className="text-gray-400 line-through">R$ {guia.valor_glosa_original.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                            ) : '-'}
-                          </td>
-                          <td className="py-3 px-4 text-sm text-right">
-                            <span className="text-emerald-600">R$ {guia.valor_recurso_deferido?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}</span>
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            <StatusBadge status={guia.status_recurso} />
+                            <span className={guia.valor_tributos > 0 ? 'text-amber-600 font-medium' : 'text-gray-900'}>
+                              R$ {(guia.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </span>
                           </td>
                           <td className="py-3 px-4 text-center">
                             <StatusBadge status={guia.status_conciliacao} />
@@ -2128,4 +1540,4 @@ const exportToExcel = async () => {
       `}</style>
     </div>
   )
-}
+}          
