@@ -67,18 +67,35 @@ const extractDebitosCreditos = (parent) =>
     valor: parseMoney(getElementText(item, 'valorDbCr'))
   }));
 
+// =============================================
+// FUNÇÃO CALCULAR TRIBUTOS - CORRIGIDA
+// =============================================
 const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebitos, debitosCreditos }) => {
+  // 🔥 SOMA TODOS OS DÉBITOS/CRÉDITOS
   const debitosCreditosTotal = debitosCreditos.reduce((sum, item) => sum + (item.valor || 0), 0);
+  
+  // 🔥 CALCULAR TRIBUTOS: TOTAL DE DÉBITOS - DÉBITOS/CRÉDITOS DISCRIMINADOS
   const valorTributos = Math.max(0, parseMoney(totalDebitos) - debitosCreditosTotal);
-  const valorRetido = valorTributos || Math.max(0, parseMoney(valorLiberadoBruto) - parseMoney(valorLiberadoLiquido) - debitosCreditosTotal);
+  
+  // 🔥 SE NÃO CONSEGUIU CALCULAR PELOS DÉBITOS, USAR DIFERENÇA ENTRE BRUTO E LÍQUIDO
+  const valorRetido = valorTributos > 0 
+    ? valorTributos 
+    : Math.max(0, parseMoney(valorLiberadoBruto) - parseMoney(valorLiberadoLiquido) - debitosCreditosTotal);
+
+  console.log(`   📊 Cálculo de Tributos:`);
+  console.log(`      Total Débitos: R$ ${parseMoney(totalDebitos).toFixed(2)}`);
+  console.log(`      Débitos/Créditos discriminados: R$ ${debitosCreditosTotal.toFixed(2)}`);
+  console.log(`      Valor Liberado Bruto: R$ ${parseMoney(valorLiberadoBruto).toFixed(2)}`);
+  console.log(`      Valor Liberado Líquido: R$ ${parseMoney(valorLiberadoLiquido).toFixed(2)}`);
+  console.log(`      Tributos calculados: R$ ${Number(valorRetido.toFixed(2))}`);
 
   return {
     valor_total_tributos: Number(valorRetido.toFixed(2)),
     total_debitos: parseMoney(totalDebitos),
     total_debitos_creditos: Number(debitosCreditosTotal.toFixed(2)),
     observacao: valorRetido > 0
-      ? 'Tributos/retencoes calculados pela diferenca entre total de debitos e debitos/creditos discriminados no demonstrativo.'
-      : ''
+      ? `Tributos/retencoes: R$ ${valorRetido.toFixed(2)}`
+      : 'Nenhum tributo/retencao identificado.'
   };
 };
 
@@ -717,14 +734,25 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
       const totaisBrutosPorData = pagamentoPorData.querySelector('*|totaisBrutosPorData, ans\\:totaisBrutosPorData');
       const debitosPorData = extractDebitosCreditos(pagamentoPorData.querySelector('*|debitosCreditosPorData, ans\\:debitosCreditosPorData') || pagamentoPorData);
       
+      // 🔥 CALCULAR TRIBUTOS POR DATA DE PAGAMENTO
       const tributosPorData = calcularTributos({
-        valorLiberadoBruto: parseMoney(getElementText(totaisBrutosPorData, 'totaLiberadoPorData') || getElementText(totaisBrutosPorData, 'totalLiberadoPorData')),
+        valorLiberadoBruto: parseMoney(getElementText(totaisBrutosPorData, 'totalLiberadoPorData')),
         valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidosPorData, 'liquidoPorData')),
         totalDebitos: parseMoney(getElementText(totaisLiquidosPorData, 'totalDebitosPorData')),
         debitosCreditos: debitosPorData
       });
-
+      
       console.log(`   📊 Tributos por Data de Pagamento: R$ ${tributosPorData.valor_total_tributos.toFixed(2)}`);
+      
+      // 🔥 VERIFICAR SE OS TRIBUTOS FORAM CALCULADOS CORRETAMENTE
+      if (tributosPorData.valor_total_tributos === 0 && debitosPorData.length > 0) {
+        // 🔥 SE NÃO CALCULOU, TENTAR SOMAR OS DÉBITOS DIRETAMENTE
+        const somaDebitos = debitosPorData.reduce((sum, item) => sum + (item.valor || 0), 0);
+        if (somaDebitos > 0) {
+          tributosPorData.valor_total_tributos = Number(somaDebitos.toFixed(2));
+          console.log(`   ⚠️ Tributos calculados diretamente dos débitos: R$ ${somaDebitos.toFixed(2)}`);
+        }
+      }
 
       const protocolos = getElementsByLocalName(pagamentoPorData, 'relacaoProtocolos');
       
@@ -862,7 +890,17 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
 
           // 🔥 CALCULAR TRIBUTOS DA GUIA (rateio proporcional)
           const fatorRateioGuia = totalBaseRateioGuia > 0 ? valorBaseRateioGuia / totalBaseRateioGuia : 1 / guias.length;
-          const tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2));
+          
+          // 🔥 GARANTIR QUE O TRIBUTO É CALCULADO CORRETAMENTE
+          let tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2));
+          
+          // 🔥 SE O TRIBUTO DA GUIA É 0 MAS O TOTAL É > 0, DISTRIBUIR IGUALMENTE
+          if (tributosGuia === 0 && tributosProtocolo > 0) {
+            tributosGuia = Number((tributosProtocolo / guias.length).toFixed(2));
+            console.log(`      ⚠️ Tributo rateado igualmente: R$ ${tributosGuia.toFixed(2)}`);
+          }
+          
+          console.log(`      Tributo da guia: R$ ${tributosGuia.toFixed(2)}`);
 
           // 🔥 STATUS BASEADO APENAS NA GLOSA QUE VEIO DO XML
           let statusConciliacao = 'pendente';
