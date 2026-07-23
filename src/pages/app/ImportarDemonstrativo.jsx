@@ -10,7 +10,6 @@ import {
   Layers, FolderOpen, FolderSync, Trash2, File,
   FileCheck, FileWarning, ChevronDown, ChevronRight,
   Eye as EyeIcon, EyeOff,
-  // 🔥 ADICIONAR ESTES ÍCONES FALTANTES
   Building2, CreditCard, Receipt, DollarSign, Calendar
 } from 'lucide-react';
 
@@ -382,38 +381,33 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
     const now = new Date().toISOString();
     const observacoesAlteracoes = [];
     
+    const valorTributos = Number(guiaData.valor_tributos) || 0;
+    console.log(`   💰 Tributo a ser salvo: R$ ${valorTributos.toFixed(2)}`);
+    
     if (existingGuia) {
       let updateData = {
         updated_at: now
       };
       
-      // 🔥 ATUALIZAR CAMPOS DE VALOR E REGISTRAR ALTERAÇÕES
-      if (guiaData.valor_liberado_guia !== undefined && guiaData.valor_liberado_guia !== existingGuia.valor_liberado_guia) {
-        const valorAntigo = existingGuia.valor_liberado_guia || 0;
-        updateData.valor_liberado_guia = guiaData.valor_liberado_guia;
-        observacoesAlteracoes.push(`valor_liberado: R$ ${valorAntigo.toFixed(2)} → R$ ${guiaData.valor_liberado_guia.toFixed(2)}`);
+      // 🔥 ATUALIZAR CAMPOS DE VALOR
+      if (guiaData.valor_liberado_guia !== undefined) {
+        updateData.valor_liberado_guia = Number(guiaData.valor_liberado_guia) || 0;
       }
       
-      if (guiaData.valor_pago_guia !== undefined && guiaData.valor_pago_guia !== existingGuia.valor_pago_guia) {
-        const valorAntigo = existingGuia.valor_pago_guia || 0;
-        updateData.valor_pago_guia = guiaData.valor_pago_guia;
-        observacoesAlteracoes.push(`valor_pago: R$ ${valorAntigo.toFixed(2)} → R$ ${guiaData.valor_pago_guia.toFixed(2)}`);
+      if (guiaData.valor_pago_guia !== undefined) {
+        updateData.valor_pago_guia = Number(guiaData.valor_pago_guia) || 0;
       }
       
-      if (guiaData.valor_glosa_guia !== undefined && guiaData.valor_glosa_guia !== existingGuia.valor_glosa_guia) {
-        const valorAntigo = existingGuia.valor_glosa_guia || 0;
-        updateData.valor_glosa_guia = guiaData.valor_glosa_guia;
-        observacoesAlteracoes.push(`valor_glosa: R$ ${valorAntigo.toFixed(2)} → R$ ${guiaData.valor_glosa_guia.toFixed(2)}`);
+      if (guiaData.valor_glosa_guia !== undefined) {
+        updateData.valor_glosa_guia = Number(guiaData.valor_glosa_guia) || 0;
       }
       
-      if (guiaData.valor_tributos !== undefined && guiaData.valor_tributos !== existingGuia.valor_tributos) {
-        const valorAntigo = existingGuia.valor_tributos || 0;
-        updateData.valor_tributos = guiaData.valor_tributos;
-        observacoesAlteracoes.push(`valor_tributos: R$ ${valorAntigo.toFixed(2)} → R$ ${guiaData.valor_tributos.toFixed(2)}`);
-      }
+      // 🔥 GARANTIR QUE O TRIBUTO SEJA SALVO
+      updateData.valor_tributos = valorTributos;
+      console.log(`   💰 Tributo atualizado para R$ ${valorTributos.toFixed(2)}`);
 
-      // 🔥 NUNCA ALTERAR data_pagamento (PREVISÃO INICIAL)
-      // Mantém o valor original que já está no banco
+      // 🔥🔥🔥 NUNCA ALTERAR data_pagamento (PREVISÃO INICIAL)
+      // NÃO incluir data_pagamento no updateData
 
       // 🔥 ATUALIZAR data_pagamento_realizada (ACUMULA)
       if (dataPagamentoReal) {
@@ -442,10 +436,10 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       const historicoExistente = existingGuia.historico_pagamentos || [];
       const novoHistorico = {
         data_pagamento: dataPagamentoReal,
-        valor_liberado: guiaData.valor_liberado_guia || existingGuia.valor_liberado_guia || 0,
-        valor_glosa: guiaData.valor_glosa_guia || existingGuia.valor_glosa_guia || 0,
-        valor_pago: guiaData.valor_pago_guia || existingGuia.valor_pago_guia || 0,
-        valor_tributos: guiaData.valor_tributos || existingGuia.valor_tributos || 0,
+        valor_liberado: Number(guiaData.valor_liberado_guia) || existingGuia.valor_liberado_guia || 0,
+        valor_glosa: Number(guiaData.valor_glosa_guia) || existingGuia.valor_glosa_guia || 0,
+        valor_pago: Number(guiaData.valor_pago_guia) || existingGuia.valor_pago_guia || 0,
+        valor_tributos: valorTributos,
         numero_demonstrativo: guiaData.numero_demonstrativo || null,
         numero_protocolo: guiaData.numero_protocolo || null,
         data_processamento: now,
@@ -455,13 +449,17 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       historicoExistente.push(novoHistorico);
       updateData.historico_pagamentos = historicoExistente;
 
-      // 🔥 ACUMULAR OBSERVAÇÕES COM TODAS AS ALTERAÇÕES
-      if (observacoesAlteracoes.length > 0 || observacaoAdicional) {
+      // 🔥 ACUMULAR OBSERVAÇÕES
+      if (observacaoAdicional || observacoesAlteracoes.length > 0) {
         const observacoesExistentes = existingGuia.observacoes || '';
         let novaObservacao = `[${now}] DEMONSTRATIVO ${guiaData.numero_demonstrativo || 'N/A'}`;
         
         if (observacaoAdicional) {
           novaObservacao += ` - ${observacaoAdicional}`;
+        }
+        
+        if (valorTributos > 0) {
+          novaObservacao += `\n   Tributo: R$ ${valorTributos.toFixed(2)}`;
         }
         
         if (observacoesAlteracoes.length > 0) {
@@ -478,9 +476,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       const valorLiberado = updateData.valor_liberado_guia || existingGuia.valor_liberado_guia || 0;
       const valorGlosa = updateData.valor_glosa_guia || existingGuia.valor_glosa_guia || 0;
       
-      let statusAntigo = existingGuia.status_conciliacao || 'pendente';
       let statusNovo = 'pendente';
-      
       if (valorGlosa > 0 && valorLiberado < valorInformado) {
         statusNovo = 'com_glosa';
       } else if (valorLiberado > 0 && valorLiberado < valorInformado) {
@@ -489,9 +485,9 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         statusNovo = 'conciliada';
       }
       
-      if (statusNovo !== statusAntigo) {
+      if (statusNovo !== existingGuia.status_conciliacao) {
         updateData.status_conciliacao = statusNovo;
-        observacoesAlteracoes.push(`status: ${statusAntigo} → ${statusNovo}`);
+        observacoesAlteracoes.push(`status: ${existingGuia.status_conciliacao} → ${statusNovo}`);
       }
 
       // 🔥 ATUALIZAR METADATA
@@ -506,10 +502,10 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         data: now,
         etapa: etapa,
         data_pagamento: dataPagamentoReal,
-        valor_liberado: updateData.valor_liberado_guia || existingGuia.valor_liberado_guia || 0,
-        valor_glosa: updateData.valor_glosa_guia || existingGuia.valor_glosa_guia || 0,
-        valor_pago: updateData.valor_pago_guia || existingGuia.valor_pago_guia || 0,
-        valor_tributos: updateData.valor_tributos || existingGuia.valor_tributos || 0,
+        valor_liberado: Number(updateData.valor_liberado_guia) || existingGuia.valor_liberado_guia || 0,
+        valor_glosa: Number(updateData.valor_glosa_guia) || existingGuia.valor_glosa_guia || 0,
+        valor_pago: Number(updateData.valor_pago_guia) || existingGuia.valor_pago_guia || 0,
+        valor_tributos: valorTributos,
         numero_demonstrativo: guiaData.numero_demonstrativo || null,
         numero_protocolo: guiaData.numero_protocolo || null
       });
@@ -518,17 +514,17 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         data: now,
         etapa: etapa,
         data_pagamento: dataPagamentoReal,
-        valor_liberado: updateData.valor_liberado_guia || existingGuia.valor_liberado_guia || 0,
-        valor_glosa: updateData.valor_glosa_guia || existingGuia.valor_glosa_guia || 0,
-        valor_pago: updateData.valor_pago_guia || existingGuia.valor_pago_guia || 0,
-        valor_tributos: updateData.valor_tributos || existingGuia.valor_tributos || 0
+        valor_liberado: Number(updateData.valor_liberado_guia) || existingGuia.valor_liberado_guia || 0,
+        valor_glosa: Number(updateData.valor_glosa_guia) || existingGuia.valor_glosa_guia || 0,
+        valor_pago: Number(updateData.valor_pago_guia) || existingGuia.valor_pago_guia || 0,
+        valor_tributos: valorTributos
       };
       
       updateData.metadata = metadataAtualizada;
 
       console.log(`   📝 Atualizando guia: ${guiaData.numero_guia_prestador}`);
       console.log(`      data_pagamento (PREVISÃO): ${existingGuia.data_pagamento} (🔒 NÃO ALTERADA)`);
-      console.log(`      data_pagamento_realizada: ${updateData.data_pagamento_realizada}`);
+      console.log(`      data_pagamento_realizada: ${updateData.data_pagamento_realizada || 'N/A'}`);
 
       const { data, error } = await supabase
         .from('guias_tiss')
@@ -551,10 +547,10 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       if (dataPagamentoReal) {
         historicoInicial.push({
           data_pagamento: dataPagamentoReal,
-          valor_liberado: guiaData.valor_liberado_guia || 0,
-          valor_glosa: guiaData.valor_glosa_guia || 0,
-          valor_pago: guiaData.valor_pago_guia || 0,
-          valor_tributos: guiaData.valor_tributos || 0,
+          valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
+          valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
+          valor_pago: Number(guiaData.valor_pago_guia) || 0,
+          valor_tributos: valorTributos,
           numero_demonstrativo: guiaData.numero_demonstrativo || null,
           numero_protocolo: guiaData.numero_protocolo || null,
           data_processamento: now,
@@ -562,13 +558,14 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         });
         
         observacaoInicial += `\n   Data pagamento: ${dataPagamentoReal}`;
-        observacaoInicial += `\n   Valor liberado: R$ ${(guiaData.valor_liberado_guia || 0).toFixed(2)}`;
-        observacaoInicial += `\n   Valor glosa: R$ ${(guiaData.valor_glosa_guia || 0).toFixed(2)}`;
-        observacaoInicial += `\n   Valor tributos: R$ ${(guiaData.valor_tributos || 0).toFixed(2)}`;
+        observacaoInicial += `\n   Valor liberado: R$ ${(Number(guiaData.valor_liberado_guia) || 0).toFixed(2)}`;
+        observacaoInicial += `\n   Valor glosa: R$ ${(Number(guiaData.valor_glosa_guia) || 0).toFixed(2)}`;
+        observacaoInicial += `\n   Valor tributos: R$ ${valorTributos.toFixed(2)}`;
       }
 
       const guiaParaInserir = {
         ...guiaData,
+        valor_tributos: valorTributos,
         data_pagamento_realizada: dataPagamentoReal || null,
         historico_pagamentos: historicoInicial,
         created_at: now,
@@ -580,10 +577,10 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
               data: now,
               etapa: etapa,
               data_pagamento: dataPagamentoReal,
-              valor_liberado: guiaData.valor_liberado_guia || 0,
-              valor_glosa: guiaData.valor_glosa_guia || 0,
-              valor_pago: guiaData.valor_pago_guia || 0,
-              valor_tributos: guiaData.valor_tributos || 0,
+              valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
+              valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
+              valor_pago: Number(guiaData.valor_pago_guia) || 0,
+              valor_tributos: valorTributos,
               numero_demonstrativo: guiaData.numero_demonstrativo || null,
               numero_protocolo: guiaData.numero_protocolo || null
             }
@@ -592,17 +589,21 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
             data: now,
             etapa: etapa,
             data_pagamento: dataPagamentoReal,
-            valor_liberado: guiaData.valor_liberado_guia || 0,
-            valor_glosa: guiaData.valor_glosa_guia || 0,
-            valor_pago: guiaData.valor_pago_guia || 0,
-            valor_tributos: guiaData.valor_tributos || 0
+            valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
+            valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
+            valor_pago: Number(guiaData.valor_pago_guia) || 0,
+            valor_tributos: valorTributos
           }
         }
       };
 
+      // 🔥 GARANTIR QUE data_pagamento NÃO É SOBRESCRITO
       if (guiaData.data_pagamento) {
         guiaParaInserir.data_pagamento = guiaData.data_pagamento;
       }
+
+      console.log(`   📝 Inserindo guia: ${guiaData.numero_guia_prestador}`);
+      console.log(`      data_pagamento: ${guiaParaInserir.data_pagamento || 'N/A'}`);
 
       const { data, error } = await supabase
         .from('guias_tiss')
@@ -877,6 +878,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
 
           const observacaoGuia = `Pagamento ${tipoPagamento || 'parcial'}: R$ ${valorLiberadoFinal.toFixed(2)} (Glosa: R$ ${valorGlosaFinal.toFixed(2)}, Tributos: R$ ${tributosGuia.toFixed(2)}) - Demonstrativo: ${numeroDemonstrativo}`;
 
+          // 🔥 MONTAR DADOS DA GUIA - SEM data_pagamento
           const guiaData = {
             tenant_id: tenantId,
             conciliacao_id: conciliacao.id,
@@ -899,6 +901,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
             valor_liberado_guia: valorLiberadoFinal,
             valor_glosa_guia: valorGlosaFinal,
             valor_pago_guia: valorLiberadoFinal,
+            // 🔥🔥🔥 NÃO INCLUIR data_pagamento AQUI!!!
             valor_tributos: tributosGuia,
             status_conciliacao: statusConciliacao,
             status_utilizacao: 'utilizado',
@@ -986,6 +989,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
     }
   }
 
+  // 🔥 ATUALIZAR CONCILIAÇÕES - NUNCA ALTERA valor_cobrado e qtd_contas
   for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
     const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, debitosCreditos, observacoes } = resumo;
     
@@ -1061,6 +1065,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
     await supabase
       .from('conciliacoes')
       .update({
+        // 🔥 NUNCA ALTERA valor_cobrado - não está aqui
         valor_pago: valorPagoCalculado,
         valor_glosa: valorTotalGlosa,
         valor_tributos: valorTotalTributos,
