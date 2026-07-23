@@ -78,6 +78,7 @@ export default function AppSidebar() {
   const menuItems = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, color: 'text-sky-600' },
     { href: '/conciliacao', label: 'Conciliações', icon: FileText, color: 'text-indigo-600' },
+    { href: '/conciliacao/importar-demonstrativo', label: 'Importar Demonstrativo', icon: FileSpreadsheet, color: 'text-cyan-600' },
     { href: '/unidades', label: 'Unidades', icon: Building2, color: 'text-emerald-600' },
     { href: '/convenios', label: 'Convênios', icon: CreditCard, color: 'text-purple-600' },
     { href: '/relatorios', label: 'Relatórios', icon: BarChart3, color: 'text-amber-600' },

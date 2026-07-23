@@ -19,7 +19,7 @@ interface RequestPayload {
 
 const numero = (valor: unknown) => Number(valor || 0);
 const valorAberto = (valor: number, pago: number, glosa = 0, recurso = 0) => Math.max(0, valor - pago - glosa - recurso);
-const dataPagamentoGuia = (guia: any, conciliacao: any) => guia.data_pagamento || conciliacao.data_pagamento_real || conciliacao.data_recebimento || conciliacao.data_pagamento_efetivo || conciliacao.data_pagamento || null;
+const dataPagamentoGuia = (guia: any, conciliacao: any) => guia.data_pagamento || conciliacao.data_pagamento_realizada || null;
 const notaFiscal = (conciliacao: any) => conciliacao?.metadata?.nota_fiscal?.numero || conciliacao?.metadata?.nota_fiscal || conciliacao?.nota_fiscal || null;
 
 Deno.serve(async (req: Request) => {

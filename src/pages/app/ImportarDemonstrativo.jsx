@@ -5,14 +5,11 @@ import { supabase } from '../../lib/supabase/client';
 import { toast } from 'react-hot-toast';
 import {
   Upload, FileCode, X, CheckCircle, ArrowLeft,
-  Loader, FileUp, AlertCircle, Building2, CreditCard,
-  Eye, FileText, Hash, Calendar, Clock,
-  Database, Save, List, Receipt, DollarSign,
-  BarChart3, Activity, Check, RefreshCw, Info,
-  Sparkles, Shield, Zap, Layers, TrendingUp, TrendingDown,
-  Scale, Wallet, Plus, FolderOpen, FolderSync,
-  Trash2, File, FileCheck, FileWarning, ChevronDown,
-  ChevronRight, Eye as EyeIcon, EyeOff
+  Loader, AlertCircle, Eye, FileText, Hash,
+  Save, List, BarChart3, Check, Sparkles,
+  Layers, FolderOpen, FolderSync, Trash2, File,
+  FileCheck, FileWarning, ChevronDown, ChevronRight,
+  Eye as EyeIcon, EyeOff
 } from 'lucide-react';
 
 // =============================================
@@ -177,6 +174,7 @@ const parseXMLCompleto = (xmlText) => {
 
       const pagamentosPorData = getElementsByLocalName(demo, 'pagamentosPorData');
       let lotesDoDemonstrativo = [];
+      let valorGlosaProtocolosDemonstrativo = 0;
       
       for (const pagamentoPorData of pagamentosPorData) {
         const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
@@ -197,6 +195,7 @@ const parseXMLCompleto = (xmlText) => {
           
           totalInformado += valorInformadoLote;
           totalGlosa += valorGlosaLote;
+          valorGlosaProtocolosDemonstrativo += valorGlosaLote;
           
           const guiasDoLote = getElementsByLocalName(protocolo, 'guiasDoLote');
           const guiasLote = guiasDoLote.map((guiaEl) => ({
@@ -243,12 +242,15 @@ const parseXMLCompleto = (xmlText) => {
         valorInformadoBruto = totalInformado;
       }
       
-      if (valorGlosaBruto === 0 && totalGlosa > 0) {
+      if (lotesDoDemonstrativo.length > 0) {
+        // Em alguns XMLs TISS o valorGlosaBruto vem preenchido com o valor liberado bruto.
+        // Para demonstrativo de pagamento, o valor correto da glosa deve vir dos protocolos/guias.
+        valorGlosaBruto = valorGlosaProtocolosDemonstrativo;
+      } else if (valorGlosaBruto === 0 && totalGlosa > 0) {
         valorGlosaBruto = totalGlosa;
       }
 
       totalInformado = valorInformadoBruto || totalInformado;
-      totalGlosa = valorGlosaBruto || totalGlosa;
       totalTributos += tributos.valor_total_tributos;
 
       const dadosDemonstrativo = {
@@ -816,7 +818,6 @@ export default function ImportarDemonstrativo() {
       const totaisLiquidos = demonstrativo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo');
       
       const valorLiberadoBruto = parseMoney(getElementText(totaisBrutos, 'valorLiberadoBruto'));
-      const valorGlosaBruto = parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'));
       const valorInformadoBruto = parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'));
       const valorLiberadoLiquido = parseMoney(getElementText(totaisLiquidos, 'valorLiberadoDemonstrativo'));
       const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo'));
@@ -832,7 +833,6 @@ export default function ImportarDemonstrativo() {
       });
 
       totalInformado += valorInformadoBruto;
-      totalGlosa += valorGlosaBruto;
       totalTributos += tributosDemo.valor_total_tributos;
 
       const pagamentosPorData = getElementsByLocalName(demonstrativo, 'pagamentosPorData');
@@ -862,12 +862,14 @@ export default function ImportarDemonstrativo() {
         const protocolosComValores = protocolos.map((protocolo) => {
           const numeroProtocolo = getElementText(protocolo, 'numeroProtocolo');
           const valorBaseRateio = parseMoney(getElementText(protocolo, 'valorLiberado')) || parseMoney(getElementText(protocolo, 'valorProcessado'));
-          return { protocolo, numeroProtocolo, valorBaseRateio };
+          const valorGlosaProtocolo = parseMoney(getElementText(protocolo, 'valorGlosa'));
+          totalGlosa += valorGlosaProtocolo;
+          return { protocolo, numeroProtocolo, valorBaseRateio, valorGlosaProtocolo };
         });
         const totalBaseRateio = protocolosComValores.reduce((sum, item) => sum + item.valorBaseRateio, 0);
 
         for (const protocoloInfo of protocolosComValores) {
-          const { protocolo, numeroProtocolo, valorBaseRateio } = protocoloInfo;
+          const { protocolo, numeroProtocolo, valorBaseRateio, valorGlosaProtocolo } = protocoloInfo;
           
           const conciliacao = conciliacoesPorProtocolo[numeroProtocolo];
           const numeroLoteXml = getElementText(protocolo, 'numeroLote');
@@ -1006,7 +1008,7 @@ export default function ImportarDemonstrativo() {
               valor_informado_geral: valorInformadoBruto,
               valor_processado_geral: parseMoney(getElementText(totaisBrutos, 'valorProcessadoBruto')),
               valor_liberado_geral: valorLiberadoBruto,
-              valor_glosa_geral: valorGlosaBruto,
+              valor_glosa_geral: valorGlosaProtocolo,
               status_conciliacao: statusConciliacao,
               status_utilizacao: 'utilizado',
               data_utilizacao: dataPagamento,
@@ -1057,12 +1059,14 @@ export default function ImportarDemonstrativo() {
             valorTotalInformado: 0,
             valorTotalGlosa: 0,
             valorTotalTributos: 0,
+            dataPagamentoRealizada: null,
             debitosCreditos: debitosPorData
           };
           resumo.totalGuias += guias.length;
           resumo.valorTotalInformado += parseMoney(getElementText(protocolo, 'valorInformado'));
-          resumo.valorTotalGlosa += parseMoney(getElementText(protocolo, 'valorGlosa'));
+          resumo.valorTotalGlosa += valorGlosaProtocolo;
           resumo.valorTotalTributos = Number((resumo.valorTotalTributos + tributosProtocolo).toFixed(2));
+          resumo.dataPagamentoRealizada = resumo.dataPagamentoRealizada || dataPagamento || null;
           conciliacoesProcessadas[conciliacao.id] = resumo;
         }
       }
@@ -1070,7 +1074,7 @@ export default function ImportarDemonstrativo() {
 
     // ATUALIZAR CONCILIAÇÕES - NÃO ALTERA valor_cobrado
     for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
-      const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, debitosCreditos } = resumo;
+      const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, debitosCreditos } = resumo;
       
       const metadata = conciliacao.metadata || {};
       metadata.demonstrativo_pagamento = {
@@ -1092,6 +1096,7 @@ export default function ImportarDemonstrativo() {
           valor_pago: valorPagoCalculado,
           valor_glosa: valorTotalGlosa,
           valor_tributos: valorTotalTributos,
+          data_pagamento_realizada: dataPagamentoRealizada || conciliacao.data_pagamento_realizada || null,
           status: totalGuias > 0 ? 'processada' : conciliacao.status,
           metadata,
           updated_at: new Date().toISOString()

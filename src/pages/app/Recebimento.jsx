@@ -115,7 +115,8 @@ export default function Recebimento() {
   const [editando, setEditando] = useState(false)
   const [conciliacao, setConciliacao] = useState(null)
   const [anexos, setAnexos] = useState([])
-  const [formData, setFormData] = useState({ valor_pago: '', valor_tributos: '', data_pagamento: new Date().toISOString().split('T')[0], observacoes: '' })
+  const dataHoje = new Date().toISOString().split('T')[0]
+  const [formData, setFormData] = useState({ valor_pago: '', valor_tributos: '', data_pagamento_realizada: dataHoje, observacoes: '' })
 
   useEffect(() => { carregarDados() }, [id])
 
@@ -127,7 +128,7 @@ export default function Recebimento() {
       setFormData({
         valor_pago: (conc.valor_pago ?? conc.valor_cobrado ?? '').toString(),
         valor_tributos: (conc.valor_tributos ?? '').toString(),
-        data_pagamento: conc.data_pagamento || new Date().toISOString().split('T')[0],
+        data_pagamento_realizada: conc.data_pagamento_realizada || dataHoje,
         observacoes: conc.observacoes || ''
       })
       const { data: anex } = await supabase.from('anexos').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
@@ -135,7 +136,7 @@ export default function Recebimento() {
     } catch (error) { console.error('Erro:', error) } finally { setLoading(false) }
   }
 
-  const registroJaExiste = Number(conciliacao?.valor_pago || 0) > 0 || Number(conciliacao?.valor_tributos || 0) > 0
+  const registroJaExiste = Boolean(conciliacao?.data_pagamento_realizada) || Number(conciliacao?.valor_pago || 0) > 0 || Number(conciliacao?.valor_tributos || 0) > 0
   const somenteVisualizacao = registroJaExiste && !editando
 
   const handleSubmit = async (e) => {
@@ -155,7 +156,7 @@ export default function Recebimento() {
       const { error } = await supabase.from('conciliacoes').update({
         valor_pago: valorPago,
         valor_tributos: valorTributos,
-        data_pagamento: formData.data_pagamento,
+        data_pagamento_realizada: formData.data_pagamento_realizada,
         status: valorPago >= (conciliacao.valor_cobrado || 0) ? 'conciliada' : 'processada',
         observacoes
       }).eq('id', id)
@@ -203,7 +204,7 @@ export default function Recebimento() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1"><Calendar className="w-3.5 h-3.5 inline mr-1" />Data Pagamento *</label>
-                  <input disabled={somenteVisualizacao} type="date" value={formData.data_pagamento} onChange={(e) => setFormData({...formData, data_pagamento: e.target.value})} className="w-full px-3 py-2 border rounded-lg disabled:bg-gray-100" required />
+                  <input disabled={somenteVisualizacao} type="date" value={formData.data_pagamento_realizada} onChange={(e) => setFormData({...formData, data_pagamento_realizada: e.target.value})} className="w-full px-3 py-2 border rounded-lg disabled:bg-gray-100" required />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1"><Hash className="w-3.5 h-3.5 inline mr-1" />Tributos/Retenções</label>
