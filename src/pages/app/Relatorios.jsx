@@ -587,13 +587,24 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       valorPago: acc.valorPago + (p.valorPago || 0),
       valorGlosado: acc.valorGlosado + (p.valorGlosado || 0),
       valorRecursado: acc.valorRecursado + (p.valorRecursado || 0),
-      valorAberto: acc.valorAberto + (p.valorAberto || 0)
-    }), { valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 })
+      valorAberto: acc.valorAberto + (p.valorAberto || 0),
+      qtdGuias: acc.qtdGuias + (p.qtdGuias || 0),
+      qtdLotes: acc.qtdLotes + 1
+    }), { 
+      valor: 0, 
+      valorPago: 0, 
+      valorGlosado: 0, 
+      valorRecursado: 0, 
+      valorAberto: 0,
+      qtdGuias: 0,
+      qtdLotes: 0
+    })
   }, [linhasFiltradas])
   
   return (
     <div>
       <ReportHeader title="Relatório de Pagamentos" subtitle="Todos os pagamentos por unidade, convênio, lote e data de recebimento" periodo={periodo} />
+      
       <div className="flex flex-wrap items-center gap-3 mb-5">
         <label className="inline-flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 rounded-xl text-sm text-blue-700 cursor-pointer">
           <input type="checkbox" checked={agruparConvenio} onChange={(e) => setAgruparConvenio(e.target.checked)} className="rounded border-blue-300" />
@@ -611,13 +622,17 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         </select>
         <span className="text-xs text-gray-500">{linhasFiltradas.length} linha(s) exibidas</span>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
+      
+      <div className="grid grid-cols-1 md:grid-cols-7 gap-4 mb-6">
         <KpiCard title="Valor previsto" value={formatarMoeda(totaisFiltrados.valor)} icon={DollarSign} color="blue" />
         <KpiCard title="Valor pago" value={formatarMoeda(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" />
         <KpiCard title="Em aberto" value={formatarMoeda(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" />
         <KpiCard title="Glosado" value={formatarMoeda(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" />
         <KpiCard title="Recursado" value={formatarMoeda(totaisFiltrados.valorRecursado)} icon={Activity} color="purple" />
+        <KpiCard title="Total Guias" value={totaisFiltrados.qtdGuias} icon={FileText} color="orange" />
+        <KpiCard title="Total Lotes" value={totaisFiltrados.qtdLotes} icon={Layers} color="indigo" />
       </div>
+      
       <TabelaDetalhada
         titulo={agruparConvenio ? 'Pagamentos agrupados por convênio e previsão' : 'Pagamentos por lote'}
         colunas={[
@@ -643,15 +658,42 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           valorPago: `R$ ${totaisFiltrados.valorPago.toLocaleString('pt-BR')}`,
           valorGlosado: `R$ ${totaisFiltrados.valorGlosado.toLocaleString('pt-BR')}`,
           valorRecursado: `R$ ${totaisFiltrados.valorRecursado.toLocaleString('pt-BR')}`,
-          valorAberto: `R$ ${totaisFiltrados.valorAberto.toLocaleString('pt-BR')}`
+          valorAberto: `R$ ${totaisFiltrados.valorAberto.toLocaleString('pt-BR')}`,
+          qtdGuias: totaisFiltrados.qtdGuias,
+          qtdLotes: totaisFiltrados.qtdLotes
         }}
       />
+      
+      <div className="mt-6 bg-gradient-to-r from-gray-50 to-gray-100 rounded-xl p-4 border border-gray-200">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+          <div>
+            <p className="text-xs text-gray-500">Total de Lotes</p>
+            <p className="text-lg font-bold text-gray-900">{totaisFiltrados.qtdLotes}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Total de Guias</p>
+            <p className="text-lg font-bold text-gray-900">{totaisFiltrados.qtdGuias}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Média de Guias por Lote</p>
+            <p className="text-lg font-bold text-gray-900">
+              {totaisFiltrados.qtdLotes > 0 ? (totaisFiltrados.qtdGuias / totaisFiltrados.qtdLotes).toFixed(1) : 0}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Ticket Médio por Guia</p>
+            <p className="text-lg font-bold text-gray-900">
+              {totaisFiltrados.qtdGuias > 0 ? formatarMoeda(totaisFiltrados.valor / totaisFiltrados.qtdGuias) : 'R$ 0,00'}
+            </p>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
 
 // =============================================
-// RELATÓRIO DE GUIAS EM ABERTO (OTIMIZADO)
+// RELATÓRIO DE GUIAS EM ABERTO
 // =============================================
 const RelatorioGuiasEmAberto = ({ data, periodo }) => {
   const [filtroStatus, setFiltroStatus] = useState('todos')
@@ -723,7 +765,7 @@ const RelatorioGuiasEmAberto = ({ data, periodo }) => {
 }
 
 // =============================================
-// RELATÓRIO DE GUIAS PAGAS (OTIMIZADO)
+// RELATÓRIO DE GUIAS PAGAS
 // =============================================
 const RelatorioGuiasPagas = ({ data, periodo }) => {
   const [filtroMes, setFiltroMes] = useState('todos')
@@ -1268,6 +1310,8 @@ export default function Relatorios() {
       data?.pagamentos?.forEach(item => { 
         csv += `${item.unidade},${item.convenio},${item.competencia},${item.qtdGuias},${item.valor},${item.lote},${item.protocoloLote || 'N/A'},${item.notaFiscal},${item.tributos},${item.previsaoPagamento},${item.pagamentoReal},${item.valorPago},${item.valorGlosado},${item.valorRecursado},${item.valorAberto}\n` 
       })
+      // Adicionar linha de totais
+      csv += `\nTOTAIS,,,${data?.totais?.qtdGuias || 0},${formatarMoeda(data?.totais?.valor || 0)},${data?.totais?.qtdLotes || 0} lotes,,,,,,,\n`
     } else if (tipo === 'guias_aberto' || tipo === 'guias_pagas') {
       const header = tipo === 'guias_aberto' 
         ? 'Unidade,Convênio,Lote,Protocolo Lote,Guia,Beneficiário,NF,Valor Guia,Pago,Aberto,Glosado,Recursado,Status\n'
@@ -1501,7 +1545,15 @@ export default function Relatorios() {
         return { 
           pagamentos: [], 
           agrupadoPorConvenio: [], 
-          totais: { valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 } 
+          totais: { 
+            valor: 0, 
+            valorPago: 0, 
+            valorGlosado: 0, 
+            valorRecursado: 0, 
+            valorAberto: 0,
+            qtdGuias: 0,
+            qtdLotes: 0
+          } 
         }
       }
 
@@ -1613,17 +1665,28 @@ export default function Relatorios() {
         return acc
       }, {})
       
-      // Calcular totais gerais
+      // Calcular totais gerais (incluindo quantidade de guias e lotes)
       const totais = pagamentos.reduce((a, p) => ({
         valor: a.valor + p.valor,
         valorPago: a.valorPago + p.valorPago,
         valorGlosado: a.valorGlosado + p.valorGlosado,
         valorRecursado: a.valorRecursado + p.valorRecursado,
-        valorAberto: a.valorAberto + p.valorAberto
-      }), { valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 })
+        valorAberto: a.valorAberto + p.valorAberto,
+        qtdGuias: a.qtdGuias + p.qtdGuias,
+        qtdLotes: a.qtdLotes + 1
+      }), { 
+        valor: 0, 
+        valorPago: 0, 
+        valorGlosado: 0, 
+        valorRecursado: 0, 
+        valorAberto: 0,
+        qtdGuias: 0,
+        qtdLotes: 0
+      })
       
       console.log(`✅ Relatório gerado: ${pagamentos.length} pagamentos, ${Object.keys(agrupadoMap).length} grupos`)
       console.log(`💰 Totais: R$ ${totais.valor.toFixed(2)} (Pago: R$ ${totais.valorPago.toFixed(2)}, Aberto: R$ ${totais.valorAberto.toFixed(2)})`)
+      console.log(`📊 Total de guias: ${totais.qtdGuias}, Total de lotes: ${totais.qtdLotes}`)
       
       return {
         pagamentos,
@@ -1635,7 +1698,15 @@ export default function Relatorios() {
       return { 
         pagamentos: [], 
         agrupadoPorConvenio: [], 
-        totais: { valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0 } 
+        totais: { 
+          valor: 0, 
+          valorPago: 0, 
+          valorGlosado: 0, 
+          valorRecursado: 0, 
+          valorAberto: 0,
+          qtdGuias: 0,
+          qtdLotes: 0
+        } 
       }
     }
   }
