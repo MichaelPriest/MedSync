@@ -2127,4 +2127,118 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
                   onClick={() => setModalOpen(false)} 
                   className="mt-4 px-4 py-2 bg-sky-500 text-white rounded-lg hover:bg-sky-600 transition"
                 >
-                  F
+                  Fechar
+                </button>
+              </div>
+            ) : (
+              <div className="p-6 overflow-y-auto max-h-[calc(85vh-70px)]">
+                <div className="grid grid-cols-2 gap-4 mb-5">
+                  <div className="bg-gray-50 p-4 rounded-xl">
+                    <p className="text-xs text-gray-500 mb-1">Unidade</p>
+                    <p className="font-semibold text-gray-900">{conciliacaoSelecionada.unidades?.nome || 'N/A'}</p>
+                  </div>
+                  <div className="bg-gray-50 p-4 rounded-xl">
+                    <p className="text-xs text-gray-500 mb-1">Convênio</p>
+                    <p className="font-semibold text-gray-900">{conciliacaoSelecionada.convenios?.nome || 'N/A'}</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4 mb-5">
+                  <div className="bg-gray-50 p-4 rounded-xl">
+                    <p className="text-xs text-gray-500 mb-1">Pré-Nota</p>
+                    <p className="font-semibold text-gray-900">{conciliacaoSelecionada.numero_lote || 'N/A'}</p>
+                  </div>
+                  <div className="bg-gray-50 p-4 rounded-xl">
+                    <p className="text-xs text-gray-500 mb-1">Protocolo</p>
+                    <p className="font-semibold text-gray-900">{conciliacaoSelecionada.protocolo || 'N/A'}</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4 mb-5">
+                  <div className="bg-gray-50 p-4 rounded-xl">
+                    <p className="text-xs text-gray-500 mb-1">Data Pagamento</p>
+                    <p className="font-semibold text-gray-900">
+                      {conciliacaoSelecionada.data_pagamento_realizada 
+                        ? formatarDatasPagamento(conciliacaoSelecionada.data_pagamento_realizada)
+                        : <span className="text-amber-600">Não registrado</span>
+                      }
+                    </p>
+                  </div>
+                  <div className="bg-gray-50 p-4 rounded-xl">
+                    <p className="text-xs text-gray-500 mb-1">Previsão de Pagamento</p>
+                    <p className="font-semibold text-gray-900">{formatarDataLocal(conciliacaoSelecionada.data_pagamento)}</p>
+                  </div>
+                </div>
+                <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl p-5 mb-5">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">Valor Cobrado</p>
+                      <p className="text-2xl font-bold text-sky-600">
+                        R$ {(conciliacaoSelecionada.valor_cobrado || 0).toLocaleString('pt-BR')}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">Valor Pago</p>
+                      <p className="text-2xl font-bold text-emerald-600">
+                        R$ {(conciliacaoSelecionada.valor_pago || 0).toLocaleString('pt-BR')}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">Tributos/Retenções</p>
+                      <p className="text-2xl font-bold text-amber-600">
+                        R$ {(conciliacaoSelecionada.valor_tributos || 0).toLocaleString('pt-BR')}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">Valor Glosa</p>
+                      <p className="text-2xl font-bold text-rose-600">
+                        R$ {(conciliacaoSelecionada.valor_glosa || 0).toLocaleString('pt-BR')}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">Valor Recurso</p>
+                      <p className="text-2xl font-bold text-purple-600">
+                        R$ {(conciliacaoSelecionada.valor_recurso || 0).toLocaleString('pt-BR')}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-gray-500">Status:</p>
+                  <StatusBadge status={conciliacaoSelecionada.status} />
+                  {!temNotaFiscal(conciliacaoSelecionada) && (
+                    <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Nota Fiscal Pendente</span>
+                  )}
+                  {!temProtocolo(conciliacaoSelecionada) && (
+                    <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">Protocolo Pendente</span>
+                  )}
+                  {conciliacaoSelecionada.valor_tributos > 0 && (
+                    <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <Receipt className="w-3 h-3" /> Tributos
+                    </span>
+                  )}
+                  {conciliacaoSelecionada.data_pagamento_realizada && (
+                    <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <CheckCircle className="w-3 h-3" /> Pagamento Realizado
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+            
+            <div className="p-5 border-t bg-gray-50 flex justify-end rounded-b-2xl">
+              <button 
+                onClick={() => setModalOpen(false)} 
+                className="px-5 py-2 border border-gray-200 rounded-xl hover:bg-white text-gray-700 transition font-medium"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      
+      <TourGuide isOpen={tourAberto} onClose={() => { setTourAberto(false); localStorage.setItem('tour_visto', 'true') }} steps={tourSteps} currentStep={tourStep} onNext={handleNextTour} onPrev={handlePrevTour} />
+      
+      <LogAuditoria isOpen={logAuditoriaAberto} onClose={() => { setLogAuditoriaAberto(false); setConciliacaoLogId(null) }} conciliacaoId={conciliacaoLogId} />
+    </div>
+  )
+}
