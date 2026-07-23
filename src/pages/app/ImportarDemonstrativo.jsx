@@ -9,7 +9,9 @@ import {
   Save, List, BarChart3, Check, Sparkles,
   Layers, FolderOpen, FolderSync, Trash2, File,
   FileCheck, FileWarning, ChevronDown, ChevronRight,
-  Eye as EyeIcon, EyeOff
+  Eye as EyeIcon, EyeOff, Table, Grid3x3,
+  Info, DollarSign, Calendar, Building2,
+  CreditCard, Banknote, Receipt, Coins
 } from 'lucide-react';
 
 // =============================================
@@ -128,13 +130,24 @@ const parseXMLCompleto = (xmlText) => {
     valorTotal: 0,
     valorTotalGlosa: 0,
     valorTotalTributos: 0,
+    valorTotalLiquido: 0,
     totalLotes: 0,
     totalGuias: 0,
     demonstrativos: [],
     lotes: [],
     guias: [],
     debitosCreditos: [],
-    cabecalho: {}
+    cabecalho: {},
+    dadosBancarios: {},
+    resumoGeral: {
+      totalLotes: 0,
+      totalGuias: 0,
+      valorInformado: 0,
+      valorLiberado: 0,
+      valorGlosa: 0,
+      valorTributos: 0,
+      valorLiquido: 0
+    }
   };
   
   if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO') {
@@ -144,6 +157,8 @@ const parseXMLCompleto = (xmlText) => {
     let totalTributos = 0;
     let totalLotes = 0;
     let totalGuias = 0;
+    let totalLiberado = 0;
+    let todosDebitosCreditos = [];
 
     for (const demo of demonstrativos) {
       const cabecalho = demo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo');
@@ -163,7 +178,7 @@ const parseXMLCompleto = (xmlText) => {
       const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo'));
       
       const debitosDemo = extractDebitosCreditos(demo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demo);
-      dados.debitosCreditos.push(...debitosDemo);
+      todosDebitosCreditos.push(...debitosDemo);
       
       const tributos = calcularTributos({
         valorLiberadoBruto: valorLiberadoBruto,
@@ -175,13 +190,34 @@ const parseXMLCompleto = (xmlText) => {
       const pagamentosPorData = getElementsByLocalName(demo, 'pagamentosPorData');
       let lotesDoDemonstrativo = [];
       let valorGlosaProtocolosDemonstrativo = 0;
+      let dadosBancarios = {};
       
       for (const pagamentoPorData of pagamentosPorData) {
         const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
         const dataPagamento = getElementText(dadosPagamento, 'dataPagamento');
         const formaPagamento = getElementText(dadosPagamento, 'formaPagamento');
         const banco = getElementText(dadosPagamento, 'banco');
+        const agencia = getElementText(dadosPagamento, 'agencia');
         const conta = getElementText(dadosPagamento, 'nrContaCheque');
+        
+        dadosBancarios = {
+          dataPagamento,
+          formaPagamento,
+          banco,
+          agencia,
+          conta
+        };
+
+        const totaisLiquidosPorData = pagamentoPorData.querySelector('*|totaisLiquidosPorData, ans\\:totaisLiquidosPorData');
+        const totaisBrutosPorData = pagamentoPorData.querySelector('*|totaisBrutosPorData, ans\\:totaisBrutosPorData');
+        const debitosPorData = extractDebitosCreditos(pagamentoPorData.querySelector('*|debitosCreditosPorData, ans\\:debitosCreditosPorData') || pagamentoPorData);
+        
+        const tributosPorData = calcularTributos({
+          valorLiberadoBruto: parseMoney(getElementText(totaisBrutosPorData, 'totaLiberadoPorData') || getElementText(totaisBrutosPorData, 'totalLiberadoPorData')),
+          valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidosPorData, 'liquidoPorData')),
+          totalDebitos: parseMoney(getElementText(totaisLiquidosPorData, 'totalDebitosPorData')),
+          debitosCreditos: debitosPorData
+        });
 
         const protocolos = getElementsByLocalName(pagamentoPorData, 'relacaoProtocolos');
         for (const protocolo of protocolos) {
@@ -195,6 +231,7 @@ const parseXMLCompleto = (xmlText) => {
           
           totalInformado += valorInformadoLote;
           totalGlosa += valorGlosaLote;
+          totalLiberado += valorLiberadoLote;
           valorGlosaProtocolosDemonstrativo += valorGlosaLote;
           
           const guiasDoLote = getElementsByLocalName(protocolo, 'guiasDoLote');
@@ -205,7 +242,10 @@ const parseXMLCompleto = (xmlText) => {
             valorInformado: parseMoney(getElementText(guiaEl, 'valorInformado')),
             valorProcessado: parseMoney(getElementText(guiaEl, 'valorProcessadoGuia')),
             valorLiberado: parseMoney(getElementText(guiaEl, 'valorLiberadoGuia')),
-            valorGlosa: parseMoney(getElementText(guiaEl, 'valorGlosaGuia'))
+            valorGlosa: parseMoney(getElementText(guiaEl, 'valorGlosaGuia')),
+            tipoPagamento: getElementText(guiaEl, 'tipoPagamento'),
+            situacaoGuia: getElementText(guiaEl, 'situacaoGuia'),
+            dataRealizacao: getElementText(guiaEl, 'dataRealizacao')
           }));
 
           const loteInfo = {
@@ -215,6 +255,7 @@ const parseXMLCompleto = (xmlText) => {
             dataPagamento,
             formaPagamento,
             banco,
+            agencia,
             conta,
             valorInformado: valorInformadoLote,
             valorLiberado: valorLiberadoLote,
@@ -232,7 +273,12 @@ const parseXMLCompleto = (xmlText) => {
             dados.guias.push({
               ...guia,
               numeroLote,
-              numeroProtocolo
+              numeroProtocolo,
+              dataPagamento,
+              formaPagamento,
+              banco,
+              agencia,
+              conta
             });
           }
         }
@@ -264,10 +310,12 @@ const parseXMLCompleto = (xmlText) => {
         totalDebitos: totalDebitosDemonstrativo,
         valorLiquido: valorLiberadoLiquido,
         debitosCreditos: debitosDemo,
+        dadosBancarios,
         lotes: lotesDoDemonstrativo
       };
 
       dados.demonstrativos.push(dadosDemonstrativo);
+      dados.dadosBancarios = dadosBancarios;
       
       if (dados.demonstrativos.length === 1) {
         dados.cabecalho = {
@@ -285,6 +333,17 @@ const parseXMLCompleto = (xmlText) => {
     dados.valorTotal = totalInformado;
     dados.valorTotalGlosa = totalGlosa;
     dados.valorTotalTributos = Number(totalTributos.toFixed(2));
+    dados.valorTotalLiquido = Number((totalInformado - totalGlosa - totalTributos).toFixed(2));
+    dados.debitosCreditos = todosDebitosCreditos;
+    dados.resumoGeral = {
+      totalLotes,
+      totalGuias,
+      valorInformado: totalInformado,
+      valorLiberado: totalLiberado,
+      valorGlosa: totalGlosa,
+      valorTributos: Number(totalTributos.toFixed(2)),
+      valorLiquido: Number((totalInformado - totalGlosa - totalTributos).toFixed(2))
+    };
     
     const primeiroProtocolo = getElementsByLocalName(xmlDoc, 'relacaoProtocolos')[0];
     dados.numeroProtocolo = getElementText(primeiroProtocolo, 'numeroProtocolo');
@@ -294,6 +353,7 @@ const parseXMLCompleto = (xmlText) => {
     console.log(`   Total Informado: R$ ${dados.valorTotal}`);
     console.log(`   Total Glosa: R$ ${dados.valorTotalGlosa}`);
     console.log(`   Total Tributos: R$ ${dados.valorTotalTributos}`);
+    console.log(`   Total Líquido: R$ ${dados.valorTotalLiquido}`);
     console.log(`   Total Lotes: ${dados.totalLotes}`);
     console.log(`   Total Guias: ${dados.totalGuias}`);
   }
@@ -302,21 +362,10 @@ const parseXMLCompleto = (xmlText) => {
 };
 
 // =============================================
-// FUNÇÕES DE BANCO DE DADOS - COM PRESERVAÇÃO POR ETAPA
+// FUNÇÃO SALVAR GUIA - NUNCA ALTERA data_pagamento
 // =============================================
-
-/**
- * 🔥 REGRAS DE PRESERVAÇÃO:
- * 1. NUNCA ALTERA valor_cobrado da conciliação
- * 2. NUNCA ALTERA data_pagamento (previsão inicial) da guia
- * 3. SEMPRE insere data_pagamento_realizada com a data do demonstrativo (ACUMULA)
- * 4. ACUMULA observações com dados das guias pagas
- * 5. ACUMULA histórico de demonstrativos no metadata
- * 6. Suporta múltiplos pagamentos para o mesmo lote
- */
 const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagamentoReal = null, observacaoAdicional = null) => {
   try {
-    // Buscar guia existente
     const { data: existingGuia, error: findError } = await supabase
       .from('guias_tiss')
       .select('*')
@@ -333,54 +382,67 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
     const now = new Date().toISOString();
     
     if (existingGuia) {
-      // 🔥 PRESERVAR VALORES EXISTENTES
       let updateData = {
         updated_at: now
       };
       
-      // 🔥 ATUALIZAR APENAS OS CAMPOS PERMITIDOS
-      // valor_liberado_guia - valor liberado pela operadora
+      // 🔥 ATUALIZAR CAMPOS DE VALOR
       if (guiaData.valor_liberado_guia !== undefined) {
         updateData.valor_liberado_guia = guiaData.valor_liberado_guia;
       }
-      
-      // valor_pago_guia - valor efetivamente pago
       if (guiaData.valor_pago_guia !== undefined) {
         updateData.valor_pago_guia = guiaData.valor_pago_guia;
       }
-      
-      // valor_glosa_guia - valor glosado
       if (guiaData.valor_glosa_guia !== undefined) {
         updateData.valor_glosa_guia = guiaData.valor_glosa_guia;
       }
-      
-      // valor_tributos - tributos/retensões
       if (guiaData.valor_tributos !== undefined) {
         updateData.valor_tributos = guiaData.valor_tributos;
       }
-      
-      // 🔥 NUNCA ALTERAR data_pagamento (previsão inicial)
+
+      // 🔥🔥🔥 NUNCA ALTERAR data_pagamento (PREVISÃO INICIAL)
       // Mantém o valor original que já está no banco
-      
-      // 🔥 INSERIR/ATUALIZAR data_pagamento_realizada (ACUMULA)
+
+      // 🔥 ATUALIZAR data_pagamento_realizada (ACUMULA)
       if (dataPagamentoReal) {
         const dataFormatada = typeof dataPagamentoReal === 'string' 
           ? dataPagamentoReal.split('T')[0] 
           : dataPagamentoReal;
         
-        const datasExistentes = existingGuia.data_pagamento_realizada 
-          ? existingGuia.data_pagamento_realizada.split(',').map(d => d.trim()).filter(d => d)
-          : [];
+        let datasExistentes = [];
+        if (existingGuia.data_pagamento_realizada) {
+          datasExistentes = existingGuia.data_pagamento_realizada
+            .split(',')
+            .map(d => d.trim())
+            .filter(d => d);
+        }
         
-        // Adicionar nova data se não existir
         if (!datasExistentes.includes(dataFormatada)) {
           datasExistentes.push(dataFormatada);
         }
         
+        datasExistentes.sort();
         updateData.data_pagamento_realizada = datasExistentes.join(', ');
         
         console.log(`   📅 Datas de pagamento: ${updateData.data_pagamento_realizada}`);
       }
+
+      // 🔥 ACUMULAR HISTÓRICO DE PAGAMENTOS
+      const historicoExistente = existingGuia.historico_pagamentos || [];
+      const novoHistorico = {
+        data_pagamento: dataPagamentoReal,
+        valor_liberado: guiaData.valor_liberado_guia || existingGuia.valor_liberado_guia || 0,
+        valor_glosa: guiaData.valor_glosa_guia || existingGuia.valor_glosa_guia || 0,
+        valor_pago: guiaData.valor_pago_guia || existingGuia.valor_pago_guia || 0,
+        valor_tributos: guiaData.valor_tributos || existingGuia.valor_tributos || 0,
+        numero_demonstrativo: guiaData.numero_demonstrativo || null,
+        numero_protocolo: guiaData.numero_protocolo || null,
+        data_processamento: now,
+        observacao: observacaoAdicional || null
+      };
+      
+      historicoExistente.push(novoHistorico);
+      updateData.historico_pagamentos = historicoExistente;
 
       // 🔥 ACUMULAR OBSERVAÇÕES
       if (observacaoAdicional) {
@@ -389,8 +451,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         updateData.observacoes = observacoesExistentes 
           ? `${observacoesExistentes}\n${novaObservacao}` 
           : novaObservacao;
-        
-        console.log(`   📝 Observação adicionada: ${observacaoAdicional}`);
       }
 
       // 🔥 ATUALIZAR STATUS
@@ -408,16 +468,14 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         updateData.status_conciliacao = 'pendente';
       }
 
-      // 🔥 ACUMULAR METADATA (histórico de demonstrativos)
+      // 🔥 ATUALIZAR METADATA
       const metadataExistente = existingGuia.metadata || {};
       const metadataAtualizada = { ...metadataExistente };
       
-      // Inicializar histórico se não existir
       if (!metadataAtualizada.historico_demonstrativos) {
         metadataAtualizada.historico_demonstrativos = [];
       }
       
-      // Adicionar novo registro no histórico
       metadataAtualizada.historico_demonstrativos.push({
         data: now,
         etapa: etapa,
@@ -425,24 +483,27 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         valor_liberado: updateData.valor_liberado_guia || existingGuia.valor_liberado_guia || 0,
         valor_glosa: updateData.valor_glosa_guia || existingGuia.valor_glosa_guia || 0,
         valor_pago: updateData.valor_pago_guia || existingGuia.valor_pago_guia || 0,
+        valor_tributos: updateData.valor_tributos || existingGuia.valor_tributos || 0,
         numero_demonstrativo: guiaData.numero_demonstrativo || null,
         numero_protocolo: guiaData.numero_protocolo || null
       });
       
-      // Último demonstrativo
       metadataAtualizada.ultimo_demonstrativo = {
         data: now,
         etapa: etapa,
         data_pagamento: dataPagamentoReal,
         valor_liberado: updateData.valor_liberado_guia || existingGuia.valor_liberado_guia || 0,
         valor_glosa: updateData.valor_glosa_guia || existingGuia.valor_glosa_guia || 0,
-        valor_pago: updateData.valor_pago_guia || existingGuia.valor_pago_guia || 0
+        valor_pago: updateData.valor_pago_guia || existingGuia.valor_pago_guia || 0,
+        valor_tributos: updateData.valor_tributos || existingGuia.valor_tributos || 0
       };
       
       updateData.metadata = metadataAtualizada;
 
-      console.log(`   📝 Atualizando guia (${etapa}): ${guiaData.numero_guia_prestador}`);
-      console.log(`      Campos atualizados:`, Object.keys(updateData));
+      console.log(`   📝 Atualizando guia: ${guiaData.numero_guia_prestador}`);
+      console.log(`      data_pagamento (PREVISÃO): ${existingGuia.data_pagamento} (NÃO ALTERADA)`);
+      console.log(`      data_pagamento_realizada: ${updateData.data_pagamento_realizada}`);
+      console.log(`      Histórico: ${historicoExistente.length + 1} registros`);
 
       const { data, error } = await supabase
         .from('guias_tiss')
@@ -459,9 +520,25 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       
     } else {
       // 🔥 INSERIR NOVA GUIA
+      const historicoInicial = [];
+      if (dataPagamentoReal) {
+        historicoInicial.push({
+          data_pagamento: dataPagamentoReal,
+          valor_liberado: guiaData.valor_liberado_guia || 0,
+          valor_glosa: guiaData.valor_glosa_guia || 0,
+          valor_pago: guiaData.valor_pago_guia || 0,
+          valor_tributos: guiaData.valor_tributos || 0,
+          numero_demonstrativo: guiaData.numero_demonstrativo || null,
+          numero_protocolo: guiaData.numero_protocolo || null,
+          data_processamento: now,
+          observacao: observacaoAdicional || null
+        });
+      }
+
       const guiaParaInserir = {
         ...guiaData,
         data_pagamento_realizada: dataPagamentoReal || null,
+        historico_pagamentos: historicoInicial,
         created_at: now,
         updated_at: now,
         observacoes: observacaoAdicional 
@@ -476,6 +553,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
               valor_liberado: guiaData.valor_liberado_guia || 0,
               valor_glosa: guiaData.valor_glosa_guia || 0,
               valor_pago: guiaData.valor_pago_guia || 0,
+              valor_tributos: guiaData.valor_tributos || 0,
               numero_demonstrativo: guiaData.numero_demonstrativo || null,
               numero_protocolo: guiaData.numero_protocolo || null
             }
@@ -486,10 +564,17 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
             data_pagamento: dataPagamentoReal,
             valor_liberado: guiaData.valor_liberado_guia || 0,
             valor_glosa: guiaData.valor_glosa_guia || 0,
-            valor_pago: guiaData.valor_pago_guia || 0
+            valor_pago: guiaData.valor_pago_guia || 0,
+            valor_tributos: guiaData.valor_tributos || 0
           }
         }
       };
+
+      // 🔥 GARANTIR QUE data_pagamento NÃO É SOBRESCRITO
+      // Se veio do XML, usar, senão manter null
+      if (guiaData.data_pagamento) {
+        guiaParaInserir.data_pagamento = guiaData.data_pagamento;
+      }
 
       const { data, error } = await supabase
         .from('guias_tiss')
@@ -512,10 +597,441 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
 };
 
 // =============================================
-// COMPONENTE: PreviewArquivo
+// PROCESSAR DEMONSTRATIVO_PAGAMENTO COMPLETO
+// =============================================
+const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
+  const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
+  const guiasSalvas = [];
+  const debitosCreditos = [];
+  const conciliacoesProcessadas = {};
+  let totalInformado = 0;
+  let totalGlosa = 0;
+  let totalTributos = 0;
+  let totalGuiasProcessadas = 0;
+  let totalLotesProcessados = 0;
+  let primeiroProtocolo = '';
+  let primeiroLote = '';
+
+  // Buscar conciliações existentes do tenant
+  const { data: todasConciliacoes, error: concError } = await supabase
+    .from('conciliacoes')
+    .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, valor_cobrado, valor_glosa, valor_tributos, status, metadata, data_pagamento_realizada, qtd_guias')
+    .eq('tenant_id', tenantId);
+
+  if (concError) throw new Error('Erro ao buscar conciliações: ' + concError.message);
+
+  // Mapear conciliações por protocolo
+  const conciliacoesPorProtocolo = {};
+  for (const conc of todasConciliacoes || []) {
+    if (conc.protocolo) {
+      conciliacoesPorProtocolo[conc.protocolo] = conc;
+    }
+  }
+
+  // Buscar convênios existentes do tenant
+  const { data: conveniosExistentes, error: convError } = await supabase
+    .from('convenios')
+    .select('id, nome, cnpj, codigo_ans')
+    .eq('tenant_id', tenantId);
+
+  if (convError) throw new Error('Erro ao buscar convênios: ' + convError.message);
+
+  // Mapear convênios por CNPJ
+  const conveniosPorCnpj = {};
+  for (const conv of conveniosExistentes || []) {
+    if (conv.cnpj) {
+      conveniosPorCnpj[conv.cnpj.replace(/[^0-9]/g, '')] = conv;
+    }
+  }
+
+  console.log(`📊 Processando ${demonstrativos.length} demonstrativo(s) de pagamento - ${fileName}`);
+  console.log(`📋 ${Object.keys(conciliacoesPorProtocolo).length} conciliações encontradas`);
+  console.log(`🏢 ${conveniosExistentes.length} convênios encontrados`);
+
+  for (const demonstrativo of demonstrativos) {
+    const cabecalho = demonstrativo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo');
+    const registroANS = getElementText(cabecalho, 'registroANS');
+    const numeroDemonstrativo = getElementText(cabecalho, 'numeroDemonstrativo');
+    const nomeOperadora = getElementText(cabecalho, 'nomeOperadora');
+    const cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ');
+    const dataEmissao = getElementText(cabecalho, 'dataEmissao');
+
+    const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');
+    const convenioExistente = conveniosPorCnpj[cnpjLimpo];
+
+    if (!convenioExistente) {
+      console.warn(`⚠️ Convênio não encontrado para CNPJ: ${cnpjOperadora} - Operadora: ${nomeOperadora}`);
+    }
+
+    const totaisBrutos = demonstrativo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo');
+    const totaisLiquidos = demonstrativo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo');
+    
+    const valorLiberadoBruto = parseMoney(getElementText(totaisBrutos, 'valorLiberadoBruto'));
+    const valorInformadoBruto = parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'));
+    const valorLiberadoLiquido = parseMoney(getElementText(totaisLiquidos, 'valorLiberadoDemonstrativo'));
+    const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo'));
+    
+    const debitosDemo = extractDebitosCreditos(demonstrativo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demonstrativo);
+    debitosCreditos.push(...debitosDemo);
+    
+    const tributosDemo = calcularTributos({
+      valorLiberadoBruto,
+      valorLiberadoLiquido,
+      totalDebitos: totalDebitosDemonstrativo,
+      debitosCreditos: debitosDemo
+    });
+
+    totalInformado += valorInformadoBruto;
+    totalTributos += tributosDemo.valor_total_tributos;
+
+    const pagamentosPorData = getElementsByLocalName(demonstrativo, 'pagamentosPorData');
+
+    for (const pagamentoPorData of pagamentosPorData) {
+      const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
+      const dataPagamento = getElementText(dadosPagamento, 'dataPagamento');
+      const dadosBancarios = {
+        forma_pagamento: getElementText(dadosPagamento, 'formaPagamento'),
+        banco: getElementText(dadosPagamento, 'banco'),
+        agencia: getElementText(dadosPagamento, 'agencia'),
+        conta: getElementText(dadosPagamento, 'nrContaCheque')
+      };
+
+      const totaisLiquidosPorData = pagamentoPorData.querySelector('*|totaisLiquidosPorData, ans\\:totaisLiquidosPorData');
+      const totaisBrutosPorData = pagamentoPorData.querySelector('*|totaisBrutosPorData, ans\\:totaisBrutosPorData');
+      const debitosPorData = extractDebitosCreditos(pagamentoPorData.querySelector('*|debitosCreditosPorData, ans\\:debitosCreditosPorData') || pagamentoPorData);
+      
+      const tributosPorData = calcularTributos({
+        valorLiberadoBruto: parseMoney(getElementText(totaisBrutosPorData, 'totaLiberadoPorData') || getElementText(totaisBrutosPorData, 'totalLiberadoPorData')),
+        valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidosPorData, 'liquidoPorData')),
+        totalDebitos: parseMoney(getElementText(totaisLiquidosPorData, 'totalDebitosPorData')),
+        debitosCreditos: debitosPorData
+      });
+
+      console.log(`   📊 Tributos por Data de Pagamento: R$ ${tributosPorData.valor_total_tributos.toFixed(2)}`);
+
+      const protocolos = getElementsByLocalName(pagamentoPorData, 'relacaoProtocolos');
+      
+      const protocolosComValores = protocolos.map((protocolo) => {
+        const numeroProtocolo = getElementText(protocolo, 'numeroProtocolo');
+        const valorLiberadoProtocolo = parseMoney(getElementText(protocolo, 'valorLiberado'));
+        const valorProcessadoProtocolo = parseMoney(getElementText(protocolo, 'valorProcessado'));
+        const valorGlosaProtocolo = parseMoney(getElementText(protocolo, 'valorGlosa'));
+        const valorBaseRateio = valorLiberadoProtocolo || valorProcessadoProtocolo || 0;
+        totalGlosa += valorGlosaProtocolo;
+        return { 
+          protocolo, 
+          numeroProtocolo, 
+          valorBaseRateio, 
+          valorLiberadoProtocolo,
+          valorProcessadoProtocolo,
+          valorGlosaProtocolo 
+        };
+      });
+      
+      const totalBaseRateioData = protocolosComValores.reduce((sum, item) => sum + item.valorBaseRateio, 0);
+      console.log(`   📊 Total Base Rateio Data: R$ ${totalBaseRateioData.toFixed(2)}`);
+
+      for (const protocoloInfo of protocolosComValores) {
+        const { protocolo, numeroProtocolo, valorBaseRateio, valorLiberadoProtocolo, valorProcessadoProtocolo, valorGlosaProtocolo } = protocoloInfo;
+        
+        const conciliacao = conciliacoesPorProtocolo[numeroProtocolo];
+        const numeroLoteXml = getElementText(protocolo, 'numeroLote');
+        const numeroLote = conciliacao?.numero_lote || numeroLoteXml;
+        
+        if (!conciliacao) {
+          console.warn(`⚠️ Lote ${numeroLote} (Protocolo: ${numeroProtocolo}) não encontrado`);
+          continue;
+        }
+
+        if (!primeiroProtocolo) primeiroProtocolo = numeroProtocolo;
+        if (!primeiroLote) primeiroLote = numeroLote;
+
+        const fatorRateioProtocolo = totalBaseRateioData > 0 ? valorBaseRateio / totalBaseRateioData : 1 / protocolosComValores.length;
+        const tributosProtocolo = Number((tributosPorData.valor_total_tributos * fatorRateioProtocolo).toFixed(2));
+        
+        console.log(`   📋 Lote ${numeroLote}:`);
+        console.log(`      Base Rateio: R$ ${valorBaseRateio.toFixed(2)}`);
+        console.log(`      Fator Rateio: ${(fatorRateioProtocolo * 100).toFixed(2)}%`);
+        console.log(`      Tributos: R$ ${tributosProtocolo.toFixed(2)}`);
+
+        let guias = [];
+        
+        const guiasDoLote = getElementsByLocalName(protocolo, 'guiasDoLote');
+        if (guiasDoLote.length > 0) {
+          guias = guiasDoLote;
+        } else {
+          const relacaoGuias = getElementsByLocalName(protocolo, 'relacaoGuias');
+          if (relacaoGuias.length > 0) {
+            guias = relacaoGuias;
+          } else {
+            const allElements = protocolo.getElementsByTagName('*');
+            for (let i = 0; i < allElements.length; i++) {
+              const el = allElements[i];
+              const localName = el.localName || el.tagName;
+              if (localName === 'numeroGuiaPrestador' || localName === 'ans:numeroGuiaPrestador') {
+                const pai = el.parentElement;
+                if (pai && !guias.includes(pai)) {
+                  guias.push(pai);
+                }
+              }
+            }
+          }
+        }
+
+        totalLotesProcessados++;
+
+        const guiasComValores = guias.map((guia) => {
+          const valorLiberadoGuia = parseMoney(getElementText(guia, 'valorLiberadoGuia'));
+          const valorProcessadoGuia = parseMoney(getElementText(guia, 'valorProcessadoGuia'));
+          const valorBaseRateioGuia = valorLiberadoGuia || valorProcessadoGuia || 0;
+          return { guia, valorBaseRateioGuia, valorLiberadoGuia, valorProcessadoGuia };
+        });
+        
+        const totalBaseRateioGuia = guiasComValores.reduce((sum, item) => sum + item.valorBaseRateioGuia, 0);
+        console.log(`      Total Base Rateio Guias: R$ ${totalBaseRateioGuia.toFixed(2)}`);
+
+        for (const guiaInfo of guiasComValores) {
+          const { guia, valorBaseRateioGuia, valorLiberadoGuia, valorProcessadoGuia } = guiaInfo;
+          
+          const valorInformadoGuia = parseMoney(getElementText(guia, 'valorInformado'));
+          const valorGlosaGuia = parseMoney(getElementText(guia, 'valorGlosaGuia'));
+          
+          const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador').trim();
+          const numeroGuiaOperadora = getElementText(guia, 'numeroGuiaOperadora').trim();
+          const senha = getElementText(guia, 'senha');
+          const tipoPagamento = getElementText(guia, 'tipoPagamento');
+          
+          if (!numeroGuiaPrestador) continue;
+
+          let valorInformadoFinal = valorInformadoGuia;
+          let valorProcessadoFinal = valorProcessadoGuia || valorLiberadoGuia;
+          let valorLiberadoFinal = valorLiberadoGuia || valorProcessadoGuia || valorInformadoGuia;
+          let valorGlosaFinal = valorGlosaGuia;
+
+          if (valorInformadoFinal === 0) {
+            valorInformadoFinal = valorProcessadoFinal || valorLiberadoFinal;
+          }
+
+          if (valorLiberadoFinal === 0 && valorGlosaFinal > 0 && valorInformadoFinal > 0) {
+            valorLiberadoFinal = valorInformadoFinal - valorGlosaFinal;
+          }
+
+          if (valorGlosaFinal === 0 && valorInformadoFinal > 0 && valorLiberadoFinal > 0) {
+            valorGlosaFinal = valorInformadoFinal - valorLiberadoFinal;
+          }
+
+          const fatorRateioGuia = totalBaseRateioGuia > 0 ? valorBaseRateioGuia / totalBaseRateioGuia : 1 / guias.length;
+          const tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2));
+
+          console.log(`      Guia: ${numeroGuiaPrestador}`);
+          console.log(`         Base Rateio: R$ ${valorBaseRateioGuia.toFixed(2)}`);
+          console.log(`         Fator Rateio: ${(fatorRateioGuia * 100).toFixed(2)}%`);
+          console.log(`         Tributos: R$ ${tributosGuia.toFixed(2)}`);
+
+          let statusConciliacao = 'pendente';
+          if (valorGlosaFinal > 0) {
+            statusConciliacao = 'com_glosa';
+          } else if (valorLiberadoFinal < valorInformadoFinal && valorInformadoFinal > 0) {
+            statusConciliacao = 'parcial';
+          } else if (valorLiberadoFinal >= valorInformadoFinal && valorInformadoFinal > 0) {
+            statusConciliacao = 'conciliada';
+          }
+
+          const observacaoGuia = `Pagamento ${tipoPagamento || 'parcial'}: R$ ${valorLiberadoFinal.toFixed(2)} (Glosa: R$ ${valorGlosaFinal.toFixed(2)}, Tributos: R$ ${tributosGuia.toFixed(2)}) - Demonstrativo: ${numeroDemonstrativo}`;
+
+          // 🔥 MONTAR DADOS DA GUIA - SEM data_pagamento
+          const guiaData = {
+            tenant_id: tenantId,
+            conciliacao_id: conciliacao.id,
+            unidade_id: conciliacao.unidade_id,
+            convenio_id: convenioExistente?.id || conciliacao.convenio_id,
+            numero_demonstrativo: numeroDemonstrativo,
+            registro_ans: registroANS,
+            nome_operadora: nomeOperadora,
+            cnpj_operadora: cnpjOperadora,
+            data_emissao: dataEmissao,
+            numero_protocolo: numeroProtocolo,
+            data_protocolo: getElementText(protocolo, 'dataProtocolo'),
+            numero_lote: numeroLote,
+            numero_guia_prestador: numeroGuiaPrestador,
+            numero_guia_operadora: numeroGuiaOperadora,
+            senha: senha,
+            situacao_guia: tipoPagamento,
+            valor_informado_guia: valorInformadoFinal,
+            valor_processado_guia: valorProcessadoFinal,
+            valor_liberado_guia: valorLiberadoFinal,
+            valor_glosa_guia: valorGlosaFinal,
+            valor_pago_guia: valorLiberadoFinal,
+            // 🔥🔥🔥 NÃO INCLUIR data_pagamento AQUI!!!
+            valor_tributos: tributosGuia,
+            status_conciliacao: statusConciliacao,
+            status_utilizacao: 'utilizado',
+            data_utilizacao: dataPagamento,
+            status_recurso: 'pendente',
+            demonstrativo_pagamento: {
+              dados_bancarios: dadosBancarios,
+              debitos_creditos: debitosPorData,
+              tributos: {
+                ...tributosPorData,
+                valor_total_tributos: tributosGuia,
+                valor_tributos_protocolo: tributosProtocolo,
+                criterio_rateio: 'proporcional_valor_liberado'
+              }
+            }
+          };
+
+          const guiaSalva = await salvarGuia(
+            guiaData, 
+            'DEMONSTRATIVO_PAGAMENTO', 
+            dataPagamento, 
+            observacaoGuia
+          );
+          
+          if (guiaSalva) {
+            guiasSalvas.push(guiaSalva);
+            totalGuiasProcessadas++;
+          }
+        }
+
+        // 🔥 ACUMULAR DADOS DA CONCILIAÇÃO
+        const resumo = conciliacoesProcessadas[conciliacao.id] || {
+          conciliacao,
+          numeroProtocolo,
+          numeroLote,
+          totalGuias: 0,
+          valorTotalInformado: 0,
+          valorTotalGlosa: 0,
+          valorTotalTributos: 0,
+          dataPagamentoRealizada: null,
+          debitosCreditos: debitosPorData
+        };
+        resumo.totalGuias += guias.length;
+        resumo.valorTotalInformado += parseMoney(getElementText(protocolo, 'valorInformado'));
+        resumo.valorTotalGlosa += valorGlosaProtocolo;
+        resumo.valorTotalTributos = Number((resumo.valorTotalTributos + tributosProtocolo).toFixed(2));
+        
+        if (dataPagamento) {
+          const datasExistentes = resumo.dataPagamentoRealizada 
+            ? resumo.dataPagamentoRealizada.split(',').map(d => d.trim()).filter(d => d)
+            : [];
+          if (!datasExistentes.includes(dataPagamento)) {
+            datasExistentes.push(dataPagamento);
+          }
+          resumo.dataPagamentoRealizada = datasExistentes.join(', ');
+        }
+        
+        conciliacoesProcessadas[conciliacao.id] = resumo;
+      }
+    }
+  }
+
+  // 🔥 ATUALIZAR CONCILIAÇÕES - NUNCA ALTERA valor_cobrado e qtd_guias
+  for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
+    const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, debitosCreditos } = resumo;
+    
+    const valorCobradoOriginal = conciliacao.valor_cobrado || 0;
+    const qtdGuiasOriginal = conciliacao.qtd_guias || 0;
+    
+    const valorPagoCalculado = Math.max(0, valorCobradoOriginal - valorTotalGlosa - valorTotalTributos);
+
+    const metadata = conciliacao.metadata || {};
+    if (!metadata.demonstrativos_pagamento) {
+      metadata.demonstrativos_pagamento = [];
+    }
+    
+    metadata.demonstrativos_pagamento.push({
+      arquivo: fileName,
+      data_processamento: new Date().toISOString(),
+      total_guias: totalGuias,
+      valor_informado: valorTotalInformado,
+      valor_glosa: valorTotalGlosa,
+      valor_tributos: valorTotalTributos,
+      debitos_creditos: debitosCreditos,
+      data_pagamento: dataPagamentoRealizada
+    });
+
+    let dataPagamentoRealizadaFinal = conciliacao.data_pagamento_realizada || '';
+    if (dataPagamentoRealizada) {
+      const datasExistentes = dataPagamentoRealizadaFinal 
+        ? dataPagamentoRealizadaFinal.split(',').map(d => d.trim()).filter(d => d)
+        : [];
+      const novasDatas = dataPagamentoRealizada.split(',').map(d => d.trim()).filter(d => d);
+      for (const data of novasDatas) {
+        if (!datasExistentes.includes(data)) {
+          datasExistentes.push(data);
+        }
+      }
+      dataPagamentoRealizadaFinal = datasExistentes.join(', ');
+    }
+
+    // 🔥 ACUMULAR HISTÓRICO DE PAGAMENTOS NA CONCILIAÇÃO
+    const historicoExistente = conciliacao.historico_pagamentos || [];
+    historicoExistente.push({
+      data_processamento: new Date().toISOString(),
+      data_pagamento: dataPagamentoRealizada,
+      valor_pago: valorPagoCalculado,
+      valor_glosa: valorTotalGlosa,
+      valor_tributos: valorTotalTributos,
+      total_guias: totalGuias,
+      arquivo: fileName
+    });
+
+    await supabase
+      .from('conciliacoes')
+      .update({
+        // 🔥 NUNCA ALTERA valor_cobrado e qtd_guias
+        valor_pago: valorPagoCalculado,
+        valor_glosa: valorTotalGlosa,
+        valor_tributos: valorTotalTributos,
+        data_pagamento_realizada: dataPagamentoRealizadaFinal || null,
+        historico_pagamentos: historicoExistente,
+        status: totalGuias > 0 ? 'processada' : conciliacao.status,
+        metadata,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', conciliacaoId);
+    
+    console.log(`   ✅ Conciliação ${conciliacao.numero_lote} atualizada:`);
+    console.log(`      qtd_guias: ${qtdGuiasOriginal} (NÃO ALTERADO)`);
+    console.log(`      valor_cobrado: R$ ${valorCobradoOriginal} (NÃO ALTERADO)`);
+    console.log(`      valor_pago: R$ ${valorPagoCalculado}`);
+    console.log(`      valor_glosa: R$ ${valorTotalGlosa}`);
+    console.log(`      valor_tributos: R$ ${valorTotalTributos}`);
+    console.log(`      data_pagamento_realizada: ${dataPagamentoRealizadaFinal}`);
+  }
+
+  console.log(`\n📊 RESUMO FINAL:`);
+  console.log(`   Demonstrativos: ${demonstrativos.length}`);
+  console.log(`   Lotes processados: ${totalLotesProcessados}`);
+  console.log(`   Guias salvas: ${guiasSalvas.length}`);
+  console.log(`   Total Informado: R$ ${totalInformado.toFixed(2)}`);
+  console.log(`   Total Glosa: R$ ${totalGlosa.toFixed(2)}`);
+  console.log(`   Total Tributos: R$ ${totalTributos.toFixed(2)}`);
+
+  return {
+    guias: guiasSalvas,
+    totalDemonstrativos: demonstrativos.length,
+    totalLotes: totalLotesProcessados,
+    totalGuias: guiasSalvas.length,
+    valorTotalInformado: totalInformado,
+    valorTotalGlosa: totalGlosa,
+    valorTotalTributos: totalTributos,
+    debitosCreditos,
+    conciliacoesProcessadas: Object.values(conciliacoesProcessadas),
+    numeroProtocolo: primeiroProtocolo,
+    numeroLote: primeiroLote
+  };
+};
+
+// =============================================
+// COMPONENTE: PreviewArquivo (Versão Completa com Tabelas)
 // =============================================
 const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
   if (!dados) return null;
+
+  const hasGuias = dados.guias && dados.guias.length > 0;
+  const hasLotes = dados.lotes && dados.lotes.length > 0;
+  const hasDebitos = dados.debitosCreditos && dados.debitosCreditos.length > 0;
 
   return (
     <div className="border border-gray-200 rounded-xl overflow-hidden bg-white">
@@ -551,88 +1067,271 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
 
       {expanded && (
         <div className="p-4 border-t border-gray-100 bg-gray-50">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-            <div className="bg-white p-3 rounded-lg border border-gray-200">
-              <p className="text-xs text-gray-500">Operadora</p>
-              <p className="font-medium text-sm text-gray-900 truncate">{dados.cabecalho?.nomeOperadora || 'N/A'}</p>
-            </div>
-            <div className="bg-white p-3 rounded-lg border border-gray-200">
-              <p className="text-xs text-gray-500">Registro ANS</p>
-              <p className="font-medium text-sm text-gray-900">{dados.cabecalho?.registroANS || 'N/A'}</p>
-            </div>
-            <div className="bg-white p-3 rounded-lg border border-gray-200">
-              <p className="text-xs text-gray-500">Data Emissão</p>
-              <p className="font-medium text-sm text-gray-900">{formatarData(dados.cabecalho?.dataEmissao)}</p>
-            </div>
-            <div className="bg-white p-3 rounded-lg border border-gray-200">
-              <p className="text-xs text-gray-500">Total de Lotes</p>
-              <p className="font-medium text-sm text-gray-900">{dados.totalLotes || 0}</p>
+          {/* ===== CABEÇALHO ===== */}
+          <div className="bg-white rounded-lg p-4 mb-4 border border-gray-200">
+            <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-sky-600" />
+              Dados do Demonstrativo
+            </h4>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div>
+                <p className="text-xs text-gray-500">Operadora</p>
+                <p className="font-medium text-sm text-gray-900 truncate">{dados.cabecalho?.nomeOperadora || 'N/A'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Registro ANS</p>
+                <p className="font-medium text-sm text-gray-900">{dados.cabecalho?.registroANS || 'N/A'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">CNPJ</p>
+                <p className="font-medium text-sm text-gray-900">{dados.cabecalho?.cnpjOperadora || 'N/A'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Data Emissão</p>
+                <p className="font-medium text-sm text-gray-900">{formatarData(dados.cabecalho?.dataEmissao)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Nº Demonstrativo</p>
+                <p className="font-medium text-sm text-gray-900">{dados.cabecalho?.numeroDemonstrativo || 'N/A'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Protocolo</p>
+                <p className="font-medium text-sm text-gray-900 font-mono">{dados.numeroProtocolo || 'N/A'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Lote</p>
+                <p className="font-medium text-sm text-gray-900 font-mono">{dados.numeroLote || 'N/A'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Total de Guias</p>
+                <p className="font-medium text-sm text-gray-900">{dados.totalGuias || 0}</p>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-            <div className="bg-emerald-50 p-3 rounded-lg border border-emerald-200">
-              <p className="text-xs text-emerald-600">Valor Informado</p>
-              <p className="font-bold text-emerald-700">R$ {dados.valorTotal?.toFixed(2) || '0,00'}</p>
+          {/* ===== DADOS BANCÁRIOS ===== */}
+          {dados.dadosBancarios && dados.dadosBancarios.banco && (
+            <div className="bg-white rounded-lg p-4 mb-4 border border-gray-200">
+              <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-emerald-600" />
+                Dados Bancários
+              </h4>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div>
+                  <p className="text-xs text-gray-500">Data Pagamento</p>
+                  <p className="font-medium text-sm text-gray-900">{formatarData(dados.dadosBancarios.dataPagamento)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Forma Pagamento</p>
+                  <p className="font-medium text-sm text-gray-900">{dados.dadosBancarios.formaPagamento || 'N/A'}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Banco</p>
+                  <p className="font-medium text-sm text-gray-900">{dados.dadosBancarios.banco || 'N/A'}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Agência</p>
+                  <p className="font-medium text-sm text-gray-900">{dados.dadosBancarios.agencia || 'N/A'}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Conta</p>
+                  <p className="font-medium text-sm text-gray-900">{dados.dadosBancarios.conta || 'N/A'}</p>
+                </div>
+              </div>
             </div>
-            <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
-              <p className="text-xs text-blue-600">Valor Liberado</p>
-              <p className="font-bold text-blue-700">R$ {(dados.valorTotal - dados.valorTotalGlosa)?.toFixed(2) || '0,00'}</p>
-            </div>
-            <div className="bg-red-50 p-3 rounded-lg border border-red-200">
-              <p className="text-xs text-red-600">Valor Glosa</p>
-              <p className="font-bold text-red-700">R$ {dados.valorTotalGlosa?.toFixed(2) || '0,00'}</p>
-            </div>
-            <div className="bg-amber-50 p-3 rounded-lg border border-amber-200">
-              <p className="text-xs text-amber-600">Tributos</p>
-              <p className="font-bold text-amber-700">R$ {dados.valorTotalTributos?.toFixed(2) || '0,00'}</p>
+          )}
+
+          {/* ===== RESUMO FINANCEIRO ===== */}
+          <div className="bg-white rounded-lg p-4 mb-4 border border-gray-200">
+            <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+              <DollarSign className="w-4 h-4 text-amber-600" />
+              Resumo Financeiro
+            </h4>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <div className="bg-emerald-50 p-3 rounded-lg border border-emerald-200">
+                <p className="text-xs text-emerald-600">Valor Informado</p>
+                <p className="font-bold text-emerald-700">R$ {dados.valorTotal?.toFixed(2) || '0,00'}</p>
+              </div>
+              <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
+                <p className="text-xs text-blue-600">Valor Liberado</p>
+                <p className="font-bold text-blue-700">R$ {((dados.valorTotal || 0) - (dados.valorTotalGlosa || 0)).toFixed(2)}</p>
+              </div>
+              <div className="bg-red-50 p-3 rounded-lg border border-red-200">
+                <p className="text-xs text-red-600">Valor Glosa</p>
+                <p className="font-bold text-red-700">R$ {dados.valorTotalGlosa?.toFixed(2) || '0,00'}</p>
+              </div>
+              <div className="bg-amber-50 p-3 rounded-lg border border-amber-200">
+                <p className="text-xs text-amber-600">Tributos/Retenções</p>
+                <p className="font-bold text-amber-700">R$ {dados.valorTotalTributos?.toFixed(2) || '0,00'}</p>
+              </div>
+              <div className="bg-purple-50 p-3 rounded-lg border border-purple-200">
+                <p className="text-xs text-purple-600">Valor Líquido</p>
+                <p className="font-bold text-purple-700">R$ {dados.valorTotalLiquido?.toFixed(2) || '0,00'}</p>
+              </div>
             </div>
           </div>
 
-          {dados.lotes && dados.lotes.length > 0 && (
-            <div>
-              <h4 className="font-medium text-gray-700 mb-2 flex items-center gap-2">
-                <Hash className="w-4 h-4 text-gray-400" />
+          {/* ===== TABELA DE LOTES ===== */}
+          {hasLotes && (
+            <div className="bg-white rounded-lg p-4 mb-4 border border-gray-200">
+              <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <Layers className="w-4 h-4 text-indigo-600" />
                 Lotes ({dados.lotes.length})
               </h4>
-              <div className="max-h-60 overflow-y-auto space-y-2">
-                {dados.lotes.map((lote, idx) => (
-                  <div key={idx} className="bg-white p-3 rounded-lg border border-gray-200 hover:border-sky-300 transition">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="font-medium text-gray-900 text-sm">Lote: {lote.numeroLote}</p>
-                        <p className="text-xs text-gray-500">Protocolo: {lote.numeroProtocolo}</p>
-                        {lote.dataPagamento && (
-                          <p className="text-xs text-gray-500">Data Pagamento: {formatarData(lote.dataPagamento)}</p>
-                        )}
-                      </div>
-                      <div className="text-right">
-                        <p className="text-sm font-semibold text-emerald-600">R$ {lote.valorLiberado?.toFixed(2)}</p>
-                        {lote.valorGlosa > 0 && (
-                          <p className="text-xs text-red-500">Glosa: R$ {lote.valorGlosa.toFixed(2)}</p>
-                        )}
-                        <p className="text-xs text-gray-400">{lote.totalGuias} guias</p>
-                      </div>
-                    </div>
-                    {lote.guias && lote.guias.length > 0 && (
-                      <div className="mt-2 pt-2 border-t border-gray-100">
-                        <p className="text-xs text-gray-400 mb-1">Guias:</p>
-                        <div className="flex flex-wrap gap-1">
-                          {lote.guias.slice(0, 5).map((guia, gIdx) => (
-                            <span key={gIdx} className="px-2 py-0.5 bg-gray-100 text-gray-600 text-xs rounded-full">
-                              {guia.numeroGuiaPrestador}
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="text-left py-2 px-3 font-semibold text-gray-600">Nº Lote</th>
+                      <th className="text-left py-2 px-3 font-semibold text-gray-600">Protocolo</th>
+                      <th className="text-right py-2 px-3 font-semibold text-gray-600">Valor Informado</th>
+                      <th className="text-right py-2 px-3 font-semibold text-gray-600">Valor Liberado</th>
+                      <th className="text-right py-2 px-3 font-semibold text-gray-600">Glosa</th>
+                      <th className="text-center py-2 px-3 font-semibold text-gray-600">Guias</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {dados.lotes.map((lote, idx) => (
+                      <tr key={idx} className="hover:bg-gray-50">
+                        <td className="py-2 px-3 font-mono text-blue-600">{lote.numeroLote}</td>
+                        <td className="py-2 px-3 font-mono text-xs text-gray-500">{lote.numeroProtocolo}</td>
+                        <td className="py-2 px-3 text-right font-medium text-emerald-600">R$ {lote.valorInformado?.toFixed(2)}</td>
+                        <td className="py-2 px-3 text-right font-medium text-blue-600">R$ {lote.valorLiberado?.toFixed(2)}</td>
+                        <td className="py-2 px-3 text-right font-medium text-red-600">R$ {lote.valorGlosa?.toFixed(2)}</td>
+                        <td className="py-2 px-3 text-center">{lote.totalGuias}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-gray-50 font-semibold">
+                    <tr>
+                      <td className="py-2 px-3" colSpan="2">TOTAIS</td>
+                      <td className="py-2 px-3 text-right text-emerald-700">R$ {dados.lotes.reduce((s, l) => s + l.valorInformado, 0).toFixed(2)}</td>
+                      <td className="py-2 px-3 text-right text-blue-700">R$ {dados.lotes.reduce((s, l) => s + l.valorLiberado, 0).toFixed(2)}</td>
+                      <td className="py-2 px-3 text-right text-red-700">R$ {dados.lotes.reduce((s, l) => s + l.valorGlosa, 0).toFixed(2)}</td>
+                      <td className="py-2 px-3 text-center">{dados.lotes.reduce((s, l) => s + l.totalGuias, 0)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* ===== TABELA DE GUIAS ===== */}
+          {hasGuias && (
+            <div className="bg-white rounded-lg p-4 mb-4 border border-gray-200">
+              <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <FileText className="w-4 h-4 text-sky-600" />
+                Guias ({dados.guias.length})
+              </h4>
+              <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50 sticky top-0">
+                    <tr>
+                      <th className="text-left py-2 px-3 font-semibold text-gray-600">Guia</th>
+                      <th className="text-left py-2 px-3 font-semibold text-gray-600">Lote</th>
+                      <th className="text-right py-2 px-3 font-semibold text-gray-600">Informado</th>
+                      <th className="text-right py-2 px-3 font-semibold text-gray-600">Liberado</th>
+                      <th className="text-right py-2 px-3 font-semibold text-gray-600">Glosa</th>
+                      <th className="text-right py-2 px-3 font-semibold text-gray-600">% Glosa</th>
+                      <th className="text-center py-2 px-3 font-semibold text-gray-600">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {dados.guias.map((guia, idx) => {
+                      const percentualGlosa = guia.valorInformado > 0 
+                        ? ((guia.valorGlosa || 0) / guia.valorInformado * 100) 
+                        : 0;
+                      return (
+                        <tr key={idx} className="hover:bg-gray-50">
+                          <td className="py-2 px-3 font-mono text-blue-600">{guia.numeroGuiaPrestador}</td>
+                          <td className="py-2 px-3 font-mono text-xs text-gray-500">{guia.numeroLote}</td>
+                          <td className="py-2 px-3 text-right font-medium">R$ {guia.valorInformado?.toFixed(2)}</td>
+                          <td className="py-2 px-3 text-right font-medium text-blue-600">R$ {guia.valorLiberado?.toFixed(2)}</td>
+                          <td className="py-2 px-3 text-right font-medium text-red-600">R$ {guia.valorGlosa?.toFixed(2)}</td>
+                          <td className="py-2 px-3 text-right">
+                            <span className={percentualGlosa > 10 ? 'text-red-600 font-bold' : 'text-gray-500'}>
+                              {percentualGlosa.toFixed(1)}%
                             </span>
-                          ))}
-                          {lote.guias.length > 5 && (
-                            <span className="px-2 py-0.5 bg-gray-200 text-gray-500 text-xs rounded-full">
-                              +{lote.guias.length - 5}
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            <span className={`px-2 py-1 rounded-full text-xs ${
+                              guia.valorGlosa > 0 ? 'bg-red-100 text-red-700' :
+                              guia.valorLiberado >= guia.valorInformado ? 'bg-emerald-100 text-emerald-700' :
+                              'bg-yellow-100 text-yellow-700'
+                            }`}>
+                              {guia.valorGlosa > 0 ? 'Com Glosa' :
+                               guia.valorLiberado >= guia.valorInformado ? 'Conciliada' :
+                               'Parcial'}
                             </span>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot className="bg-gray-50 font-semibold">
+                    <tr>
+                      <td className="py-2 px-3" colSpan="2">TOTAIS</td>
+                      <td className="py-2 px-3 text-right text-emerald-700">R$ {dados.guias.reduce((s, g) => s + g.valorInformado, 0).toFixed(2)}</td>
+                      <td className="py-2 px-3 text-right text-blue-700">R$ {dados.guias.reduce((s, g) => s + g.valorLiberado, 0).toFixed(2)}</td>
+                      <td className="py-2 px-3 text-right text-red-700">R$ {dados.guias.reduce((s, g) => s + g.valorGlosa, 0).toFixed(2)}</td>
+                      <td className="py-2 px-3 text-right" colSpan="2"></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* ===== DÉBITOS E CRÉDITOS ===== */}
+          {hasDebitos && (
+            <div className="bg-white rounded-lg p-4 border border-gray-200">
+              <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-amber-600" />
+                Débitos e Créditos
+              </h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="text-left py-2 px-3 font-semibold text-gray-600">Indicador</th>
+                      <th className="text-left py-2 px-3 font-semibold text-gray-600">Tipo</th>
+                      <th className="text-left py-2 px-3 font-semibold text-gray-600">Descrição</th>
+                      <th className="text-right py-2 px-3 font-semibold text-gray-600">Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {dados.debitosCreditos.map((item, idx) => (
+                      <tr key={idx} className="hover:bg-gray-50">
+                        <td className="py-2 px-3">
+                          <span className={`px-2 py-1 rounded-full text-xs ${
+                            item.indicador === 'D' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                          }`}>
+                            {item.indicador === 'D' ? 'Débito' : 'Crédito'}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3">{item.tipo_debito_credito || 'N/A'}</td>
+                        <td className="py-2 px-3 max-w-xs truncate">{item.descricao || 'N/A'}</td>
+                        <td className={`py-2 px-3 text-right font-medium ${
+                          item.indicador === 'D' ? 'text-red-600' : 'text-emerald-600'
+                        }`}>
+                          R$ {item.valor?.toFixed(2)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-gray-50 font-semibold">
+                    <tr>
+                      <td className="py-2 px-3" colSpan="3">TOTAL</td>
+                      <td className="py-2 px-3 text-right text-amber-700">
+                        R$ {dados.debitosCreditos.reduce((s, item) => {
+                          return item.indicador === 'D' 
+                            ? s - item.valor 
+                            : s + item.valor;
+                        }, 0).toFixed(2)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
             </div>
           )}
@@ -653,6 +1352,7 @@ const PreviewGeral = ({ arquivos, arquivosPreview, onToggleArquivo, expandedArqu
   const totalValor = Object.values(arquivosPreview).reduce((sum, d) => sum + (d?.valorTotal || 0), 0);
   const totalGlosa = Object.values(arquivosPreview).reduce((sum, d) => sum + (d?.valorTotalGlosa || 0), 0);
   const totalTributos = Object.values(arquivosPreview).reduce((sum, d) => sum + (d?.valorTotalTributos || 0), 0);
+  const totalLiquido = Object.values(arquivosPreview).reduce((sum, d) => sum + (d?.valorTotalLiquido || 0), 0);
 
   return (
     <div className="space-y-4">
@@ -664,7 +1364,7 @@ const PreviewGeral = ({ arquivos, arquivosPreview, onToggleArquivo, expandedArqu
             ({arquivos.length} arquivo(s))
           </span>
         </h3>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
           <div className="bg-white rounded-lg p-3 text-center shadow-sm">
             <p className="text-2xl font-bold text-sky-700">{arquivos.length}</p>
             <p className="text-xs text-gray-500">Arquivos</p>
@@ -684,6 +1384,10 @@ const PreviewGeral = ({ arquivos, arquivosPreview, onToggleArquivo, expandedArqu
           <div className="bg-white rounded-lg p-3 text-center shadow-sm">
             <p className="text-xl font-bold text-red-700">R$ {totalGlosa.toFixed(2)}</p>
             <p className="text-xs text-gray-500">Glosa Total</p>
+          </div>
+          <div className="bg-white rounded-lg p-3 text-center shadow-sm">
+            <p className="text-xl font-bold text-purple-700">R$ {totalLiquido.toFixed(2)}</p>
+            <p className="text-xs text-gray-500">Valor Líquido</p>
           </div>
         </div>
         {totalTributos > 0 && (
@@ -729,6 +1433,7 @@ export default function ImportarDemonstrativo() {
     valorTotalInformado: 0,
     valorTotalGlosa: 0,
     valorTotalTributos: 0,
+    valorTotalLiquido: 0,
     totalLotes: 0,
     arquivosProcessados: 0,
     arquivosComErro: 0
@@ -836,407 +1541,6 @@ export default function ImportarDemonstrativo() {
   };
 
   // =============================================
-  // PROCESSAR DEMONSTRATIVO_PAGAMENTO COMPLETO
-  // =============================================
-  const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
-    const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
-    const guiasSalvas = [];
-    const debitosCreditos = [];
-    const conciliacoesProcessadas = {};
-    let totalInformado = 0;
-    let totalGlosa = 0;
-    let totalTributos = 0;
-    let totalGuiasProcessadas = 0;
-    let totalLotesProcessados = 0;
-    let primeiroProtocolo = '';
-    let primeiroLote = '';
-
-    // Buscar conciliações existentes do tenant
-    const { data: todasConciliacoes, error: concError } = await supabase
-      .from('conciliacoes')
-      .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, valor_cobrado, valor_glosa, valor_tributos, status, metadata, data_pagamento_realizada')
-      .eq('tenant_id', tenantId);
-
-    if (concError) throw new Error('Erro ao buscar conciliações: ' + concError.message);
-
-    // Mapear conciliações por protocolo
-    const conciliacoesPorProtocolo = {};
-    for (const conc of todasConciliacoes || []) {
-      if (conc.protocolo) {
-        conciliacoesPorProtocolo[conc.protocolo] = conc;
-      }
-    }
-
-    // Buscar convênios existentes do tenant
-    const { data: conveniosExistentes, error: convError } = await supabase
-      .from('convenios')
-      .select('id, nome, cnpj, codigo_ans')
-      .eq('tenant_id', tenantId);
-
-    if (convError) throw new Error('Erro ao buscar convênios: ' + convError.message);
-
-    // Mapear convênios por CNPJ
-    const conveniosPorCnpj = {};
-    for (const conv of conveniosExistentes || []) {
-      if (conv.cnpj) {
-        conveniosPorCnpj[conv.cnpj.replace(/[^0-9]/g, '')] = conv;
-      }
-    }
-
-    console.log(`📊 Processando ${demonstrativos.length} demonstrativo(s) de pagamento - ${fileName}`);
-    console.log(`📋 ${Object.keys(conciliacoesPorProtocolo).length} conciliações encontradas`);
-    console.log(`🏢 ${conveniosExistentes.length} convênios encontrados`);
-
-    for (const demonstrativo of demonstrativos) {
-      const cabecalho = demonstrativo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo');
-      const registroANS = getElementText(cabecalho, 'registroANS');
-      const numeroDemonstrativo = getElementText(cabecalho, 'numeroDemonstrativo');
-      const nomeOperadora = getElementText(cabecalho, 'nomeOperadora');
-      const cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ');
-      const dataEmissao = getElementText(cabecalho, 'dataEmissao');
-
-      // Buscar convênio existente pelo CNPJ
-      const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');
-      const convenioExistente = conveniosPorCnpj[cnpjLimpo];
-
-      if (!convenioExistente) {
-        console.warn(`⚠️ Convênio não encontrado para CNPJ: ${cnpjOperadora} - Operadora: ${nomeOperadora}`);
-      }
-
-      const totaisBrutos = demonstrativo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo');
-      const totaisLiquidos = demonstrativo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo');
-      
-      const valorLiberadoBruto = parseMoney(getElementText(totaisBrutos, 'valorLiberadoBruto'));
-      const valorInformadoBruto = parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'));
-      const valorLiberadoLiquido = parseMoney(getElementText(totaisLiquidos, 'valorLiberadoDemonstrativo'));
-      const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidos, 'totalDebitosDemonstrativo'));
-      
-      const debitosDemo = extractDebitosCreditos(demonstrativo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demonstrativo);
-      debitosCreditos.push(...debitosDemo);
-      
-      const tributosDemo = calcularTributos({
-        valorLiberadoBruto,
-        valorLiberadoLiquido,
-        totalDebitos: totalDebitosDemonstrativo,
-        debitosCreditos: debitosDemo
-      });
-
-      totalInformado += valorInformadoBruto;
-      totalTributos += tributosDemo.valor_total_tributos;
-
-      const pagamentosPorData = getElementsByLocalName(demonstrativo, 'pagamentosPorData');
-
-      for (const pagamentoPorData of pagamentosPorData) {
-        const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
-        const dataPagamento = getElementText(dadosPagamento, 'dataPagamento');
-        const dadosBancarios = {
-          forma_pagamento: getElementText(dadosPagamento, 'formaPagamento'),
-          banco: getElementText(dadosPagamento, 'banco'),
-          agencia: getElementText(dadosPagamento, 'agencia'),
-          conta: getElementText(dadosPagamento, 'nrContaCheque')
-        };
-
-        const totaisLiquidosPorData = pagamentoPorData.querySelector('*|totaisLiquidosPorData, ans\\:totaisLiquidosPorData');
-        const totaisBrutosPorData = pagamentoPorData.querySelector('*|totaisBrutosPorData, ans\\:totaisBrutosPorData');
-        const debitosPorData = extractDebitosCreditos(pagamentoPorData.querySelector('*|debitosCreditosPorData, ans\\:debitosCreditosPorData') || pagamentoPorData);
-        
-        const tributosPorData = calcularTributos({
-          valorLiberadoBruto: parseMoney(getElementText(totaisBrutosPorData, 'totaLiberadoPorData') || getElementText(totaisBrutosPorData, 'totalLiberadoPorData')),
-          valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidosPorData, 'liquidoPorData')),
-          totalDebitos: parseMoney(getElementText(totaisLiquidosPorData, 'totalDebitosPorData')),
-          debitosCreditos: debitosPorData
-        });
-
-        const protocolos = getElementsByLocalName(pagamentoPorData, 'relacaoProtocolos');
-        const protocolosComValores = protocolos.map((protocolo) => {
-          const numeroProtocolo = getElementText(protocolo, 'numeroProtocolo');
-          const valorBaseRateio = parseMoney(getElementText(protocolo, 'valorLiberado')) || parseMoney(getElementText(protocolo, 'valorProcessado'));
-          const valorGlosaProtocolo = parseMoney(getElementText(protocolo, 'valorGlosa'));
-          totalGlosa += valorGlosaProtocolo;
-          return { protocolo, numeroProtocolo, valorBaseRateio, valorGlosaProtocolo };
-        });
-        const totalBaseRateio = protocolosComValores.reduce((sum, item) => sum + item.valorBaseRateio, 0);
-
-        for (const protocoloInfo of protocolosComValores) {
-          const { protocolo, numeroProtocolo, valorBaseRateio, valorGlosaProtocolo } = protocoloInfo;
-          
-          const conciliacao = conciliacoesPorProtocolo[numeroProtocolo];
-          const numeroLoteXml = getElementText(protocolo, 'numeroLote');
-          const numeroLote = conciliacao?.numero_lote || numeroLoteXml;
-          
-          if (!conciliacao) {
-            console.warn(`⚠️ Lote ${numeroLote} (Protocolo: ${numeroProtocolo}) não encontrado`);
-            continue;
-          }
-
-          if (!primeiroProtocolo) primeiroProtocolo = numeroProtocolo;
-          if (!primeiroLote) primeiroLote = numeroLote;
-
-          const fatorRateioProtocolo = totalBaseRateio > 0 ? valorBaseRateio / totalBaseRateio : 1 / protocolosComValores.length;
-          const tributosProtocolo = Number((tributosPorData.valor_total_tributos * fatorRateioProtocolo).toFixed(2));
-
-          let guias = [];
-          
-          const guiasDoLote = getElementsByLocalName(protocolo, 'guiasDoLote');
-          if (guiasDoLote.length > 0) {
-            guias = guiasDoLote;
-          } else {
-            const relacaoGuias = getElementsByLocalName(protocolo, 'relacaoGuias');
-            if (relacaoGuias.length > 0) {
-              guias = relacaoGuias;
-            } else {
-              const allElements = protocolo.getElementsByTagName('*');
-              for (let i = 0; i < allElements.length; i++) {
-                const el = allElements[i];
-                const localName = el.localName || el.tagName;
-                if (localName === 'numeroGuiaPrestador' || localName === 'ans:numeroGuiaPrestador') {
-                  const pai = el.parentElement;
-                  if (pai && !guias.includes(pai)) {
-                    guias.push(pai);
-                  }
-                }
-              }
-            }
-          }
-
-          totalLotesProcessados++;
-
-          for (const guia of guias) {
-            // 🔥 LER VALORES DIRETAMENTE DO XML
-            const valorInformadoGuia = parseMoney(getElementText(guia, 'valorInformado'));
-            const valorProcessadoGuia = parseMoney(getElementText(guia, 'valorProcessadoGuia'));
-            const valorLiberadoGuia = parseMoney(getElementText(guia, 'valorLiberadoGuia'));
-            const valorGlosaGuia = parseMoney(getElementText(guia, 'valorGlosaGuia'));
-            
-            const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador').trim();
-            const numeroGuiaOperadora = getElementText(guia, 'numeroGuiaOperadora').trim();
-            const senha = getElementText(guia, 'senha');
-            const tipoPagamento = getElementText(guia, 'tipoPagamento');
-            
-            if (!numeroGuiaPrestador) continue;
-
-            // 🔥 VALORES: USAR O QUE VEIO DO XML
-            let valorInformadoFinal = valorInformadoGuia;
-            let valorProcessadoFinal = valorProcessadoGuia;
-            let valorLiberadoFinal = valorLiberadoGuia;
-            let valorGlosaFinal = valorGlosaGuia;
-
-            // Só calcular se NÃO veio no XML
-            if (valorInformadoFinal === 0) {
-              valorInformadoFinal = valorProcessadoGuia || valorLiberadoGuia;
-            }
-
-            if (valorProcessadoFinal === 0) {
-              valorProcessadoFinal = valorLiberadoGuia || valorInformadoFinal;
-            }
-
-            if (valorLiberadoFinal === 0 && valorGlosaFinal > 0 && valorInformadoFinal > 0) {
-              valorLiberadoFinal = valorInformadoFinal - valorGlosaFinal;
-            }
-
-            if (valorGlosaFinal === 0 && valorInformadoFinal > 0 && valorLiberadoFinal > 0) {
-              valorGlosaFinal = valorInformadoFinal - valorLiberadoFinal;
-            }
-
-            // 🔥 STATUS BASEADO NOS VALORES
-            let statusConciliacao = 'pendente';
-            if (valorGlosaFinal > 0) {
-              statusConciliacao = 'com_glosa';
-            } else if (valorLiberadoFinal < valorInformadoFinal && valorInformadoFinal > 0) {
-              statusConciliacao = 'parcial';
-            } else if (valorLiberadoFinal >= valorInformadoFinal && valorInformadoFinal > 0) {
-              statusConciliacao = 'conciliada';
-            }
-
-            console.log(`   Guia: ${numeroGuiaPrestador}`);
-            console.log(`      Informado: R$ ${valorInformadoFinal} (veio do XML: ${valorInformadoGuia > 0 ? 'SIM' : 'NÃO'})`);
-            console.log(`      Processado: R$ ${valorProcessadoFinal}`);
-            console.log(`      Liberado: R$ ${valorLiberadoFinal}`);
-            console.log(`      Glosa: R$ ${valorGlosaFinal}`);
-
-            // 🔥 CALCULAR TRIBUTOS DA GUIA
-            const totalGuiasProtocolo = guias.reduce((sum, g) => sum + (parseMoney(getElementText(g, 'valorLiberadoGuia')) || parseMoney(getElementText(g, 'valorProcessadoGuia'))), 0);
-            const fatorRateioGuia = totalGuiasProtocolo > 0 ? (valorLiberadoFinal || valorProcessadoFinal) / totalGuiasProtocolo : 1 / guias.length;
-            const tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2));
-
-            // 🔥 GERAR OBSERVAÇÃO DA GUIA
-            const observacaoGuia = `Pagamento ${tipoPagamento || 'parcial'}: R$ ${valorLiberadoFinal.toFixed(2)} (Glosa: R$ ${valorGlosaFinal.toFixed(2)}, Tributos: R$ ${tributosGuia.toFixed(2)}) - Demonstrativo: ${numeroDemonstrativo}`;
-
-            // 🔥 MONTAR DADOS DA GUIA
-            const guiaData = {
-              tenant_id: tenantId,
-              conciliacao_id: conciliacao.id,
-              unidade_id: conciliacao.unidade_id,
-              convenio_id: convenioExistente?.id || conciliacao.convenio_id,
-              numero_demonstrativo: numeroDemonstrativo,
-              registro_ans: registroANS,
-              nome_operadora: nomeOperadora,
-              cnpj_operadora: cnpjOperadora,
-              data_emissao: dataEmissao,
-              numero_protocolo: numeroProtocolo,
-              data_protocolo: getElementText(protocolo, 'dataProtocolo'),
-              numero_lote: numeroLote,
-              numero_guia_prestador: numeroGuiaPrestador,
-              numero_guia_operadora: numeroGuiaOperadora,
-              senha: senha,
-              situacao_guia: tipoPagamento,
-              valor_informado_guia: valorInformadoFinal,
-              valor_processado_guia: valorProcessadoFinal,
-              valor_liberado_guia: valorLiberadoFinal,
-              valor_glosa_guia: valorGlosaFinal,
-              valor_pago_guia: valorLiberadoFinal,
-              // NÃO ALTERA data_pagamento (previsão inicial)
-              valor_tributos: tributosGuia,
-              status_conciliacao: statusConciliacao,
-              status_utilizacao: 'utilizado',
-              data_utilizacao: dataPagamento,
-              status_recurso: 'pendente',
-              demonstrativo_pagamento: {
-                dados_bancarios: dadosBancarios,
-                debitos_creditos: debitosPorData,
-                tributos: {
-                  ...tributosPorData,
-                  valor_total_tributos: tributosGuia,
-                  valor_tributos_protocolo: tributosProtocolo,
-                  criterio_rateio: 'proporcional_valor_liberado'
-                }
-              }
-            };
-
-            // 🔥 SALVAR GUIA COM PRESERVAÇÃO
-            const guiaSalva = await salvarGuia(
-              guiaData, 
-              'DEMONSTRATIVO_PAGAMENTO', 
-              dataPagamento, 
-              observacaoGuia
-            );
-            
-            if (guiaSalva) {
-              guiasSalvas.push(guiaSalva);
-              totalGuiasProcessadas++;
-            }
-          }
-
-          // 🔥 ACUMULAR DADOS DA CONCILIAÇÃO
-          const resumo = conciliacoesProcessadas[conciliacao.id] || {
-            conciliacao,
-            numeroProtocolo,
-            numeroLote,
-            totalGuias: 0,
-            valorTotalInformado: 0,
-            valorTotalGlosa: 0,
-            valorTotalTributos: 0,
-            dataPagamentoRealizada: null,
-            debitosCreditos: debitosPorData
-          };
-          resumo.totalGuias += guias.length;
-          resumo.valorTotalInformado += parseMoney(getElementText(protocolo, 'valorInformado'));
-          resumo.valorTotalGlosa += valorGlosaProtocolo;
-          resumo.valorTotalTributos = Number((resumo.valorTotalTributos + tributosProtocolo).toFixed(2));
-          
-          // ACUMULAR datas de pagamento
-          if (dataPagamento) {
-            const datasExistentes = resumo.dataPagamentoRealizada 
-              ? resumo.dataPagamentoRealizada.split(',').map(d => d.trim()).filter(d => d)
-              : [];
-            if (!datasExistentes.includes(dataPagamento)) {
-              datasExistentes.push(dataPagamento);
-            }
-            resumo.dataPagamentoRealizada = datasExistentes.join(', ');
-          }
-          
-          conciliacoesProcessadas[conciliacao.id] = resumo;
-        }
-      }
-    }
-
-    // 🔥 ATUALIZAR CONCILIAÇÕES - NUNCA ALTERA valor_cobrado
-    for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
-      const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, debitosCreditos } = resumo;
-      
-      // 🔥 NUNCA ALTERAR valor_cobrado - preservar o valor original
-      const valorCobradoOriginal = conciliacao.valor_cobrado || 0;
-      
-      // Calcular valor pago: valor_cobrado - glosa - tributos
-      const valorPagoCalculado = Math.max(0, valorCobradoOriginal - valorTotalGlosa - valorTotalTributos);
-
-      // Atualizar metadata
-      const metadata = conciliacao.metadata || {};
-      if (!metadata.demonstrativos_pagamento) {
-        metadata.demonstrativos_pagamento = [];
-      }
-      
-      metadata.demonstrativos_pagamento.push({
-        arquivo: fileName,
-        data_processamento: new Date().toISOString(),
-        total_guias: totalGuias,
-        valor_informado: valorTotalInformado,
-        valor_glosa: valorTotalGlosa,
-        valor_tributos: valorTotalTributos,
-        debitos_creditos: debitosCreditos,
-        data_pagamento: dataPagamentoRealizada
-      });
-
-      // ACUMULAR datas de pagamento na conciliação
-      let dataPagamentoRealizadaFinal = conciliacao.data_pagamento_realizada || '';
-      if (dataPagamentoRealizada) {
-        const datasExistentes = dataPagamentoRealizadaFinal 
-          ? dataPagamentoRealizadaFinal.split(',').map(d => d.trim()).filter(d => d)
-          : [];
-        const novasDatas = dataPagamentoRealizada.split(',').map(d => d.trim()).filter(d => d);
-        for (const data of novasDatas) {
-          if (!datasExistentes.includes(data)) {
-            datasExistentes.push(data);
-          }
-        }
-        dataPagamentoRealizadaFinal = datasExistentes.join(', ');
-      }
-
-      await supabase
-        .from('conciliacoes')
-        .update({
-          // 🔥 NUNCA ALTERA valor_cobrado
-          valor_pago: valorPagoCalculado,
-          valor_glosa: valorTotalGlosa,
-          valor_tributos: valorTotalTributos,
-          data_pagamento_realizada: dataPagamentoRealizadaFinal || null,
-          status: totalGuias > 0 ? 'processada' : conciliacao.status,
-          metadata,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', conciliacaoId);
-      
-      console.log(`   ✅ Conciliação ${conciliacao.numero_lote} atualizada:`);
-      console.log(`      valor_cobrado: R$ ${valorCobradoOriginal} (NÃO ALTERADO)`);
-      console.log(`      valor_pago: R$ ${valorPagoCalculado}`);
-      console.log(`      valor_glosa: R$ ${valorTotalGlosa}`);
-      console.log(`      data_pagamento_realizada: ${dataPagamentoRealizadaFinal}`);
-    }
-
-    console.log(`\n📊 RESUMO FINAL:`);
-    console.log(`   Demonstrativos: ${demonstrativos.length}`);
-    console.log(`   Lotes processados: ${totalLotesProcessados}`);
-    console.log(`   Guias salvas: ${guiasSalvas.length}`);
-    console.log(`   Total Informado: R$ ${totalInformado.toFixed(2)}`);
-    console.log(`   Total Glosa: R$ ${totalGlosa.toFixed(2)}`);
-    console.log(`   Total Tributos: R$ ${totalTributos.toFixed(2)}`);
-
-    return {
-      guias: guiasSalvas,
-      totalDemonstrativos: demonstrativos.length,
-      totalLotes: totalLotesProcessados,
-      totalGuias: guiasSalvas.length,
-      valorTotalInformado: totalInformado,
-      valorTotalGlosa: totalGlosa,
-      valorTotalTributos: totalTributos,
-      debitosCreditos,
-      conciliacoesProcessadas: Object.values(conciliacoesProcessadas),
-      numeroProtocolo: primeiroProtocolo,
-      numeroLote: primeiroLote
-    };
-  };
-
-  // =============================================
   // PROCESSAR MÚLTIPLOS ARQUIVOS
   // =============================================
   const processarMultiplosArquivos = async () => {
@@ -1293,6 +1597,7 @@ export default function ImportarDemonstrativo() {
       let totalInformado = 0;
       let totalGlosa = 0;
       let totalTributos = 0;
+      let totalLiquido = 0;
       let arquivosProcessados = 0;
       let arquivosComErro = 0;
 
@@ -1336,6 +1641,7 @@ export default function ImportarDemonstrativo() {
           totalInformado += resultado.valorTotalInformado;
           totalGlosa += resultado.valorTotalGlosa;
           totalTributos += resultado.valorTotalTributos;
+          totalLiquido += resultado.valorTotalInformado - resultado.valorTotalGlosa - resultado.valorTotalTributos;
           arquivosProcessados++;
           
           setArquivoStatus(prev => ({ ...prev, [arquivo.name]: 'sucesso' }));
@@ -1382,6 +1688,7 @@ export default function ImportarDemonstrativo() {
         valorTotalInformado: totalInformado,
         valorTotalGlosa: totalGlosa,
         valorTotalTributos: totalTributos,
+        valorTotalLiquido: totalLiquido,
         totalLotes,
         arquivosProcessados,
         arquivosComErro
@@ -1662,7 +1969,7 @@ export default function ImportarDemonstrativo() {
                       </li>
                       <li className="flex items-center gap-2">
                         <Check className="w-4 h-4 text-emerald-500" />
-                        <span className="font-semibold text-amber-600">Preservação garantida:</span> valor_cobrado e data_pagamento não são alterados
+                        <span className="font-semibold text-amber-600">Preservação garantida:</span> valor_cobrado, qtd_guias e data_pagamento não são alterados
                       </li>
                     </ul>
                   </div>
@@ -1708,7 +2015,7 @@ export default function ImportarDemonstrativo() {
                 </h3>
               </div>
               <div className="p-6">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                   <div className="bg-sky-50 rounded-xl p-4 text-center border border-sky-100">
                     <FolderSync className="w-6 h-6 text-sky-600 mx-auto mb-2" />
                     <p className="text-2xl font-bold text-sky-700">{processStats.arquivosProcessados}</p>
@@ -1729,12 +2036,21 @@ export default function ImportarDemonstrativo() {
                     <p className="text-2xl font-bold text-emerald-700">{processStats.totalGuias}</p>
                     <p className="text-xs text-gray-600">Guias Processadas</p>
                   </div>
+                  <div className="bg-amber-50 rounded-xl p-4 text-center border border-amber-100">
+                    <DollarSign className="w-6 h-6 text-amber-600 mx-auto mb-2" />
+                    <p className="text-2xl font-bold text-amber-700">R$ {processStats.valorTotalLiquido.toFixed(2)}</p>
+                    <p className="text-xs text-gray-600">Valor Líquido</p>
+                  </div>
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-4">
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mt-4">
                   <div className="bg-emerald-50 rounded-xl p-3 text-center border border-emerald-100">
                     <p className="text-xs text-gray-500">Valor Informado</p>
                     <p className="text-lg font-bold text-emerald-700">R$ {processStats.valorTotalInformado.toFixed(2)}</p>
+                  </div>
+                  <div className="bg-blue-50 rounded-xl p-3 text-center border border-blue-100">
+                    <p className="text-xs text-gray-500">Valor Liberado</p>
+                    <p className="text-lg font-bold text-blue-700">R$ {(processStats.valorTotalInformado - processStats.valorTotalGlosa).toFixed(2)}</p>
                   </div>
                   <div className="bg-red-50 rounded-xl p-3 text-center border border-red-100">
                     <p className="text-xs text-gray-500">Valor Glosa</p>
@@ -1744,9 +2060,9 @@ export default function ImportarDemonstrativo() {
                     <p className="text-xs text-gray-500">Tributos/Retenções</p>
                     <p className="text-lg font-bold text-amber-700">R$ {processStats.valorTotalTributos.toFixed(2)}</p>
                   </div>
-                  <div className="bg-blue-50 rounded-xl p-3 text-center border border-blue-100">
+                  <div className="bg-purple-50 rounded-xl p-3 text-center border border-purple-100">
                     <p className="text-xs text-gray-500">Valor Líquido</p>
-                    <p className="text-lg font-bold text-blue-700">R$ {(processStats.valorTotalInformado - processStats.valorTotalGlosa - processStats.valorTotalTributos).toFixed(2)}</p>
+                    <p className="text-lg font-bold text-purple-700">R$ {processStats.valorTotalLiquido.toFixed(2)}</p>
                   </div>
                 </div>
                 
