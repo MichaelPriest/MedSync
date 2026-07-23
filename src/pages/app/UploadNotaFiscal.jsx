@@ -9,7 +9,8 @@ import {
   Building2, CreditCard, Hash, ArrowLeft, Receipt, Clock,
   Sparkles, Fingerprint, ClipboardList, List, CheckSquare,
   Square, Layers, ChevronRight, Edit, Filter, Search,
-  ChevronDown, ChevronUp, Trash2, RefreshCw, AlertTriangle
+  ChevronDown, ChevronUp, Trash2, RefreshCw, AlertTriangle,
+  ExternalLink, Wallet, Info
 } from 'lucide-react'
 
 // Configurar worker do PDF.js
@@ -88,7 +89,7 @@ function FiltrosConciliacoes({ filtros, onChange, onClear, total, unidadesDispon
             />
           </div>
 
-          {/* Filtro por Unidade (Dropdown com as unidades da lista) */}
+          {/* Filtro por Unidade */}
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
               <Building2 className="w-3 h-3 inline mr-1" />
@@ -189,14 +190,14 @@ export default function UploadNotaFiscal() {
     }
   }, [conciliacao, carregouConciliacoes])
 
-  // Aplicar filtros quando disponíveis ou filtros mudarem
+  // Aplicar filtros
   useEffect(() => {
     if (conciliacoesDisponiveis.length > 0) {
       aplicarFiltros()
     }
   }, [conciliacoesDisponiveis, filtros])
 
-  // Extrair unidades únicas das conciliações disponíveis
+  // Extrair unidades únicas
   useEffect(() => {
     if (conciliacoesDisponiveis.length > 0) {
       const unidadesMap = new Map()
@@ -291,9 +292,9 @@ export default function UploadNotaFiscal() {
       
       if (error) throw error
       
-      console.log(`Total de conciliações do mesmo convênio: ${data?.length || 0}`)
+      console.log(`Total de conciliações: ${data?.length || 0}`)
       
-      // Filtrar conciliações que NÃO têm nota fiscal associada
+      // Filtrar conciliações sem nota fiscal
       const semNota = (data || []).filter(conc => {
         const notaFiscal = conc.metadata?.nota_fiscal
         if (!notaFiscal) return true
@@ -308,7 +309,7 @@ export default function UploadNotaFiscal() {
         return !(temNumero || temUrl)
       })
       
-      console.log(`Conciliações sem nota fiscal: ${semNota.length}`)
+      console.log(`Conciliações sem nota: ${semNota.length}`)
       setConciliacoesDisponiveis(semNota)
       setConciliacoesFiltradas(semNota)
       setCarregouConciliacoes(true)
@@ -321,7 +322,7 @@ export default function UploadNotaFiscal() {
   }
 
   // =============================================
-  // FUNÇÕES DE FILTRO SIMPLIFICADAS
+  // FUNÇÕES DE FILTRO
   // =============================================
   const handleFiltroChange = (key, value) => {
     setFiltros(prev => ({
@@ -345,7 +346,6 @@ export default function UploadNotaFiscal() {
     let filtradas = [...conciliacoesDisponiveis]
     let ativos = 0
 
-    // Filtro por competência (mês/ano)
     if (filtros.competencia) {
       const [ano, mes] = filtros.competencia.split('-')
       filtradas = filtradas.filter(conc => {
@@ -357,7 +357,6 @@ export default function UploadNotaFiscal() {
       ativos++
     }
 
-    // Filtro por número do lote (busca parcial)
     if (filtros.lote && filtros.lote.trim() !== '') {
       const termo = filtros.lote.toLowerCase().trim()
       filtradas = filtradas.filter(conc => {
@@ -367,7 +366,6 @@ export default function UploadNotaFiscal() {
       ativos++
     }
 
-    // Filtro por unidade (dropdown)
     if (filtros.unidadeId) {
       filtradas = filtradas.filter(conc => 
         conc.unidades?.id === filtros.unidadeId
@@ -378,7 +376,6 @@ export default function UploadNotaFiscal() {
     setConciliacoesFiltradas(filtradas)
     setTotalFiltrosAtivos(ativos)
     
-    // Resetar seleção em massa quando aplicar filtros
     if (selecionarTodos) {
       setSelecionarTodos(false)
     }
@@ -389,7 +386,6 @@ export default function UploadNotaFiscal() {
     setSelecionarTodos(novoEstado)
     
     if (novoEstado) {
-      // Selecionar todos os itens filtrados que ainda não estão selecionados
       const idsFiltrados = new Set(conciliacoesFiltradas.map(c => c.id))
       const idsSelecionados = new Set(conciliacoesSelecionadas.map(c => c.id))
       
@@ -400,7 +396,6 @@ export default function UploadNotaFiscal() {
       const total = todasSelecionadas.reduce((sum, c) => sum + (c.valor_cobrado || 0), 0)
       setTotalValorSelecionado(total)
     } else {
-      // Desmarcar apenas os itens que estão nos filtrados
       const idsFiltrados = new Set(conciliacoesFiltradas.map(c => c.id))
       const restantes = conciliacoesSelecionadas.filter(c => !idsFiltrados.has(c.id))
       
@@ -461,27 +456,21 @@ export default function UploadNotaFiscal() {
   // OCR OTIMIZADO PARA NFS-e
   // =============================================
   
-  // Função de pré-processamento otimizada para NFS-e
   const preprocessarImagem = (canvas) => {
     const ctx = canvas.getContext('2d')
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
     const data = imageData.data
     
-    // Aumentar contraste e nitidez para melhorar OCR
     for (let i = 0; i < data.length; i += 4) {
-      // Converter para escala de cinza
       const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
-      
-      // Aplicar equalização de histograma simplificada
       let enhanced = gray
       if (gray < 100) {
-        enhanced = gray * 0.6 // Escurecer áreas escuras
+        enhanced = gray * 0.6
       } else if (gray > 180) {
-        enhanced = Math.min(255, gray * 1.1) // Clarear áreas claras
+        enhanced = Math.min(255, gray * 1.1)
       } else {
-        enhanced = gray * 1.05 // Aumentar contraste médio
+        enhanced = gray * 1.05
       }
-      
       data[i] = enhanced
       data[i + 1] = enhanced
       data[i + 2] = enhanced
@@ -492,7 +481,7 @@ export default function UploadNotaFiscal() {
   }
 
   // =============================================
-  // EXTRAIR DADOS DA NFS-e (OTIMIZADO PARA ESTE FORMATO)
+  // EXTRAIR DADOS DA NFS-e
   // =============================================
   const extrairDadosNFS_e = (texto) => {
     console.log('📄 Processando texto OCR...')
@@ -506,15 +495,12 @@ export default function UploadNotaFiscal() {
     const dados = {}
     const erros = []
     
-    // =============================================
     // NÚMERO DA NOTA FISCAL
-    // =============================================
     const nfMatch = texto.match(/N[uú]mero da Nota\s*([\d]+)/i)
     if (nfMatch) {
       dados.nota_fiscal = nfMatch[1].replace(/^0+/, '')
     }
     
-    // Fallback
     if (!dados.nota_fiscal) {
       const nfPatterns = [
         /NFS-e[^\d]*(\d{6,15})/i,
@@ -536,15 +522,12 @@ export default function UploadNotaFiscal() {
       erros.push('Número da nota não encontrado')
     }
 
-    // =============================================
     // CÓDIGO DE VERIFICAÇÃO
-    // =============================================
     const cvMatch = texto.match(/C[oó]digo de Verifica[cç][aã]o\s*([A-Z0-9]{4}[-]?[A-Z0-9]{4})/i)
     if (cvMatch) {
       dados.codigo_verificacao = cvMatch[1].toUpperCase()
     }
     
-    // Fallback
     if (!dados.codigo_verificacao) {
       const cvPatterns = [
         /C[oó]digo Verifica[cç][aã]o[:\s]*([A-Z0-9]{4}[-]?[A-Z0-9]{4})/i,
@@ -564,9 +547,7 @@ export default function UploadNotaFiscal() {
       }
     }
 
-    // =============================================
     // DATA E HORA DE EMISSÃO
-    // =============================================
     const dataHoraMatch = texto.match(/Data e Hora de Emiss[aã]o\s*(\d{2}\/\d{2}\/\d{4})\s*(\d{2}:\d{2}:\d{2})/i)
     if (dataHoraMatch) {
       const partes = dataHoraMatch[1].split('/')
@@ -574,7 +555,6 @@ export default function UploadNotaFiscal() {
       dados.hora_emissao = dataHoraMatch[2]
     }
     
-    // Fallback
     if (!dados.data_emissao) {
       const dataMatch = texto.match(/(\d{2}\/\d{2}\/\d{4})/)
       if (dataMatch) {
@@ -583,9 +563,7 @@ export default function UploadNotaFiscal() {
       }
     }
 
-    // =============================================
     // VALOR TOTAL
-    // =============================================
     const valorPatterns = [
       /VALOR TOTAL DO SERVI[ÇC]O\s*=\s*R?\$\s*([\d.,]+)/i,
       /VALOR TOTAL COBRADO\s*=\s*R?\$\s*([\d.,]+)/i,
@@ -609,55 +587,44 @@ export default function UploadNotaFiscal() {
       erros.push('Valor total não encontrado ou inválido')
     }
 
-    // =============================================
-    // CNPJ DO EMITENTE (PRESTADOR)
-    // =============================================
+    // CNPJ DO EMITENTE
     const emitenteSection = texto.match(/PRESTADOR DE SERVI[ÇC]OS([\s\S]*?)(?=TOMADOR DE SERVI[ÇC]OS|INTERMEDI[ÁA]RIO|$)/i)
     if (emitenteSection) {
       const sectionText = emitenteSection[1]
       
-      // CNPJ
       const cnpjMatch = sectionText.match(/CPF\/CNPJ[:\s]*([\d./-]+)/i)
       if (cnpjMatch) {
         dados.cnpj_emitente = cnpjMatch[1].trim()
       }
       
-      // Nome
       const nomeMatch = sectionText.match(/Nome\/Raz[aã]o Social[:\s]*([^\n]{5,100})/i)
       if (nomeMatch) {
         dados.nome_emitente = nomeMatch[1].trim()
       }
       
-      // Inscrição Municipal
       const inscMatch = sectionText.match(/Inscri[cç][aã]o Municipal[:\s]*([\d.-]+)/i)
       if (inscMatch) {
         dados.inscricao_municipal_emitente = inscMatch[1].trim()
       }
     }
 
-    // =============================================
-    // CNPJ DO TOMADOR (INTERMEDIÁRIO)
-    // =============================================
+    // CNPJ DO TOMADOR
     const tomadorSection = texto.match(/TOMADOR DE SERVI[ÇC]OS([\s\S]*?)(?=INTERMEDI[ÁA]RIO|DISCRIMINA[ÇC][ÃA]O|$)/i)
     if (tomadorSection) {
       const sectionText = tomadorSection[1]
       
-      // CNPJ
       const cnpjMatch = sectionText.match(/CPF\/CNPJ[:\s]*([\d./-]+)/i)
       if (cnpjMatch) {
         dados.cnpj_intermediario = cnpjMatch[1].trim()
       }
       
-      // Nome
       const nomeMatch = sectionText.match(/Nome\/Raz[aã]o Social[:\s]*([^\n]{5,100})/i)
       if (nomeMatch) {
         dados.nome_intermediario = nomeMatch[1].trim()
       }
     }
 
-    // =============================================
-    // TRIBUTOS (ISS, INSS, PIS, COFINS, CSLL, IRRF)
-    // =============================================
+    // TRIBUTOS
     const tributosMap = {
       iss_valor: /Valor do ISS\s*\(R\$\)\s*([\d.,]+)/i,
       inss_valor: /Contribui[cç][aã]o Previdenci[áa]ria\s*-\s*Retida\s*\(R\$\)\s*([\d.,]+)/i,
@@ -673,20 +640,21 @@ export default function UploadNotaFiscal() {
         const valor = match[1].replace(/\./g, '').replace(',', '.')
         if (!isNaN(parseFloat(valor)) && parseFloat(valor) > 0) {
           dados[key] = parseFloat(valor).toFixed(2)
+        } else {
+          dados[key] = '0.00'
         }
+      } else {
+        dados[key] = '0.00'
       }
     }
 
-    // =============================================
     // VENCIMENTO
-    // =============================================
     const vencMatch = texto.match(/Vencimento\s*(\d{2}\/\d{2}\/\d{4})/i)
     if (vencMatch) {
       const partes = vencMatch[1].split('/')
       dados.vencimento = `${partes[2]}-${partes[1]}-${partes[0]}`
     }
     
-    // Fallback: Data de vencimento do ISS
     if (!dados.vencimento) {
       const issVencMatch = texto.match(/Data de vencimento do ISS[^\d]*(\d{2}\/\d{2}\/\d{4})/i)
       if (issVencMatch) {
@@ -695,23 +663,18 @@ export default function UploadNotaFiscal() {
       }
     }
 
-    // =============================================
     // LOTE
-    // =============================================
     const loteMatch = texto.match(/LOTE\s*(?:DE\s+PROCESSAMENTO)?[:\s]*(\d+)/i)
     if (loteMatch) {
       dados.lote = loteMatch[1]
     }
 
-    // =============================================
-    // PROTOCOLO / IDENTIFICADOR
-    // =============================================
+    // PROTOCOLO
     const protocoloMatch = texto.match(/Identificador Nacional[:\s]*(\d+)/i)
     if (protocoloMatch) {
       dados.protocolo = protocoloMatch[1]
     }
     
-    // Fallback
     if (!dados.protocolo) {
       const protPatterns = [
         /PROTOCOLO[:\s]*(\d{10,15})/i,
@@ -726,13 +689,10 @@ export default function UploadNotaFiscal() {
       }
     }
 
-    // =============================================
-    // DISCRIMINAÇÃO DOS SERVIÇOS
-    // =============================================
+    // DISCRIMINAÇÃO
     const discrimSection = texto.match(/DISCRIMINA[ÇC][ÃA]O DE SERVI[ÇC]OS([\s\S]*?)(?=VALOR TOTAL|Contribui[cç][aã]o Previdenci[áa]ria|OUTRAS INFORMAÇ[ÕO]ES|$)/i)
     if (discrimSection) {
       let descricao = discrimSection[1].trim()
-      // Limpar ruídos
       descricao = descricao.replace(/^(?:-|\*|•|\d+\.)\s*/gm, '')
       descricao = descricao.replace(/\s+/g, ' ').trim()
       if (descricao.length > 10) {
@@ -740,7 +700,6 @@ export default function UploadNotaFiscal() {
       }
     }
     
-    // Fallback
     if (!dados.discriminacao) {
       const descPatterns = [
         /Descri[cç][aã]o dos Servi[çc]os[:\s]*([^\n]{5,200})/i,
@@ -755,17 +714,13 @@ export default function UploadNotaFiscal() {
       }
     }
 
-    // =============================================
-    // COMPETÊNCIA (mês de referência)
-    // =============================================
+    // COMPETÊNCIA
     const mesRefMatch = texto.match(/atendimentos realizados no m[êe]s de ([^\s]+ \d{4})/i)
     if (mesRefMatch) {
       dados.competencia = mesRefMatch[1]
     }
 
-    // =============================================
-    // VALIDAÇÃO DOS DADOS
-    // =============================================
+    // VALIDAÇÃO
     if (dados.iss_valor && dados.valor_total && parseFloat(dados.iss_valor) > 0) {
       const issPercentual = (parseFloat(dados.iss_valor) / parseFloat(dados.valor_total)) * 100
       if (issPercentual > 10) {
@@ -773,9 +728,17 @@ export default function UploadNotaFiscal() {
       }
     }
 
+    if (dados.cnpj_emitente && !dados.cnpj_emitente.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/)) {
+      erros.push('CNPJ Emitente com formato inválido')
+    }
+
+    if (dados.cnpj_intermediario && !dados.cnpj_intermediario.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/)) {
+      erros.push('CNPJ Intermediário com formato inválido')
+    }
+
     setErrosValidacao(erros)
     
-    console.log('✅ Dados extraídos da NFS-e:', dados)
+    console.log('✅ Dados extraídos:', dados)
     if (erros.length > 0) {
       console.warn('⚠️ Erros de validação:', erros)
     }
@@ -784,7 +747,7 @@ export default function UploadNotaFiscal() {
   }
 
   // =============================================
-  // PROCESSAR PDF COM PDF.JS + TESSERACT
+  // PROCESSAR PDF
   // =============================================
   const processarPDF = async (file) => {
     return new Promise((resolve) => {
@@ -799,7 +762,7 @@ export default function UploadNotaFiscal() {
           const paginasParaProcessar = Math.min(pdf.numPages, 3)
           
           for (let i = 1; i <= paginasParaProcessar; i++) {
-            console.log(`📄 Processando página ${i}/${paginasParaProcessar}`)
+            console.log(`📄 Página ${i}/${paginasParaProcessar}`)
             const page = await pdf.getPage(i)
             const viewport = page.getViewport({ scale: 3.0 })
             const canvas = document.createElement('canvas')
@@ -809,7 +772,6 @@ export default function UploadNotaFiscal() {
             
             await page.render({ canvasContext: context, viewport: viewport }).promise
             
-            // Aplicar pré-processamento para melhorar OCR
             const canvasProcessado = preprocessarImagem(canvas)
             const base64 = canvasProcessado.toDataURL('image/png').split(',')[1]
             const imagemBlob = await fetch(`data:image/png;base64,${base64}`).then(res => res.blob())
@@ -850,14 +812,14 @@ export default function UploadNotaFiscal() {
   }
 
   // =============================================
-  // PROCESSAR IMAGEM COM TESSERACT.JS
+  // PROCESSAR IMAGEM
   // =============================================
   const processarImagem = async (file) => {
     return new Promise((resolve) => {
       const reader = new FileReader()
       reader.onload = async () => {
         try {
-          console.log('🖼️ Processando imagem com Tesseract.js...')
+          console.log('🖼️ Processando imagem...')
           
           const img = new Image()
           img.src = reader.result
@@ -910,10 +872,10 @@ export default function UploadNotaFiscal() {
   }
 
   // =============================================
-  // FALLBACK QUANDO OCR FALHA
+  // FALLBACK
   // =============================================
   const extrairDadosFallback = (file) => {
-    console.log('⚠️ Usando fallback para extração')
+    console.log('⚠️ Usando fallback')
     const nomeSemExtensao = file.name.replace(/\.(pdf|jpg|jpeg|png)$/i, '')
     const dados = {
       nota_fiscal: '',
@@ -966,12 +928,12 @@ export default function UploadNotaFiscal() {
           inscricao_municipal_emitente: dadosExtraidos.inscricao_municipal_emitente || prev.inscricao_municipal_emitente,
           cnpj_intermediario: dadosExtraidos.cnpj_intermediario || prev.cnpj_intermediario,
           nome_intermediario: dadosExtraidos.nome_intermediario || prev.nome_intermediario,
-          iss_valor: dadosExtraidos.iss_valor || prev.iss_valor,
-          inss_valor: dadosExtraidos.inss_valor || prev.inss_valor,
-          irrf_valor: dadosExtraidos.irrf_valor || prev.irrf_valor,
-          csll_valor: dadosExtraidos.csll_valor || prev.csll_valor,
-          cofins_valor: dadosExtraidos.cofins_valor || prev.cofins_valor,
-          pis_valor: dadosExtraidos.pis_valor || prev.pis_valor,
+          iss_valor: dadosExtraidos.iss_valor || '0.00',
+          inss_valor: dadosExtraidos.inss_valor || '0.00',
+          irrf_valor: dadosExtraidos.irrf_valor || '0.00',
+          csll_valor: dadosExtraidos.csll_valor || '0.00',
+          cofins_valor: dadosExtraidos.cofins_valor || '0.00',
+          pis_valor: dadosExtraidos.pis_valor || '0.00',
           protocolo: dadosExtraidos.protocolo || prev.protocolo,
           lote: dadosExtraidos.lote || prev.lote,
           vencimento: dadosExtraidos.vencimento || prev.vencimento,
@@ -1002,7 +964,26 @@ export default function UploadNotaFiscal() {
   const aplicarCamposSelecionados = (selecao) => {
     setFormData(prev => ({
       ...prev,
-      ...selecao
+      nota_fiscal: selecao.nota_fiscal || prev.nota_fiscal,
+      codigo_verificacao: selecao.codigo_verificacao || prev.codigo_verificacao,
+      data_emissao: selecao.data_emissao || prev.data_emissao,
+      hora_emissao: selecao.hora_emissao || prev.hora_emissao,
+      valor_total: selecao.valor_total || prev.valor_total,
+      cnpj_emitente: selecao.cnpj_emitente || prev.cnpj_emitente,
+      nome_emitente: selecao.nome_emitente || prev.nome_emitente,
+      inscricao_municipal_emitente: selecao.inscricao_municipal_emitente || prev.inscricao_municipal_emitente,
+      cnpj_intermediario: selecao.cnpj_intermediario || prev.cnpj_intermediario,
+      nome_intermediario: selecao.nome_intermediario || prev.nome_intermediario,
+      iss_valor: selecao.iss_valor || '0.00',
+      inss_valor: selecao.inss_valor || '0.00',
+      irrf_valor: selecao.irrf_valor || '0.00',
+      csll_valor: selecao.csll_valor || '0.00',
+      cofins_valor: selecao.cofins_valor || '0.00',
+      pis_valor: selecao.pis_valor || '0.00',
+      protocolo: selecao.protocolo || prev.protocolo,
+      lote: selecao.lote || prev.lote,
+      vencimento: selecao.vencimento || prev.vencimento,
+      discriminacao: selecao.discriminacao || prev.discriminacao
     }))
     setModoSelecao(false)
     setShowPreview(true)
@@ -1026,7 +1007,7 @@ export default function UploadNotaFiscal() {
       let anexoId = null
       
       if (formData.arquivo) {
-        console.log('📤 Enviando arquivo para storage...')
+        console.log('📤 Enviando arquivo...')
         
         const fileExt = formData.arquivo.name.split('.').pop()
         const fileName = `${conciliacao.tenant_id}/notas_fiscais/${Date.now()}_${formData.nota_fiscal}.${fileExt}`
@@ -1137,7 +1118,7 @@ export default function UploadNotaFiscal() {
         }
       }
       
-      alert(`Nota fiscal ${formData.nota_fiscal} salva com sucesso!\n${conciliacoesAtualizadas} conciliação(ões) atualizada(s).`)
+      alert(`Nota fiscal ${formData.nota_fiscal} salva!\n${conciliacoesAtualizadas} conciliação(ões) atualizada(s).`)
       navigate('/conciliacao')
       
     } catch (error) {
@@ -1173,7 +1154,7 @@ export default function UploadNotaFiscal() {
       </div>
 
       <div className="p-4 max-w-3xl mx-auto">
-        {/* Upload com OCR */}
+        {/* Upload OCR */}
         <div className="bg-white rounded-lg border p-4 mb-4">
           <h3 className="font-medium text-sm mb-3 flex items-center gap-2">
             <Scan className="w-4 h-4 text-blue-600" />
@@ -1277,7 +1258,7 @@ export default function UploadNotaFiscal() {
             {conciliacoesSelecionadas.length === 0 ? (
               <div className="text-center py-4">
                 <p className="text-sm text-gray-500 mb-2">Nenhuma conciliação selecionada</p>
-                <p className="text-xs text-gray-400 mb-2">Mostrando apenas conciliações do convênio: <strong>{conciliacao?.convenios?.nome}</strong></p>
+                <p className="text-xs text-gray-400 mb-2">Convênio: <strong>{conciliacao?.convenios?.nome}</strong></p>
                 <button
                   type="button"
                   onClick={abrirSelecaoConciliacoes}
@@ -1563,7 +1544,7 @@ export default function UploadNotaFiscal() {
         </form>
       </div>
 
-      {/* Modal de Seleção de Conciliações com Filtros Simplificados */}
+      {/* Modal de Seleção de Conciliações */}
       {modoSelecaoConciliacoes && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] mx-4 flex flex-col">
@@ -1581,7 +1562,6 @@ export default function UploadNotaFiscal() {
             </div>
             
             <div className="flex-1 overflow-y-auto p-5">
-              {/* Filtros Simplificados */}
               <FiltrosConciliacoes 
                 filtros={filtros}
                 onChange={handleFiltroChange}
@@ -1609,7 +1589,6 @@ export default function UploadNotaFiscal() {
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {/* Cabeçalho com seleção em massa */}
                   <div className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
                     <div className="flex items-center gap-2">
                       <button
@@ -1823,43 +1802,42 @@ export default function UploadNotaFiscal() {
                 )}
               </div>
               
-              {/* Tributos */}
               {(extractedFields.iss_valor || extractedFields.inss_valor || extractedFields.irrf_valor || 
                 extractedFields.csll_valor || extractedFields.cofins_valor || extractedFields.pis_valor) && (
                 <div className="bg-gray-50 rounded-lg p-3">
                   <label className="block text-xs font-medium text-gray-600 mb-2">Tributos</label>
                   <div className="grid grid-cols-3 gap-2">
-                    {extractedFields.iss_valor && (
+                    {extractedFields.iss_valor && parseFloat(extractedFields.iss_valor) > 0 && (
                       <div className="bg-white rounded p-2 text-center border border-gray-200">
                         <p className="text-xs text-gray-500">ISS</p>
                         <p className="font-semibold text-sm">R$ {parseFloat(extractedFields.iss_valor).toFixed(2)}</p>
                       </div>
                     )}
-                    {extractedFields.inss_valor && (
+                    {extractedFields.inss_valor && parseFloat(extractedFields.inss_valor) > 0 && (
                       <div className="bg-white rounded p-2 text-center border border-gray-200">
                         <p className="text-xs text-gray-500">INSS</p>
                         <p className="font-semibold text-sm">R$ {parseFloat(extractedFields.inss_valor).toFixed(2)}</p>
                       </div>
                     )}
-                    {extractedFields.irrf_valor && (
+                    {extractedFields.irrf_valor && parseFloat(extractedFields.irrf_valor) > 0 && (
                       <div className="bg-white rounded p-2 text-center border border-gray-200">
                         <p className="text-xs text-gray-500">IRRF</p>
                         <p className="font-semibold text-sm">R$ {parseFloat(extractedFields.irrf_valor).toFixed(2)}</p>
                       </div>
                     )}
-                    {extractedFields.csll_valor && (
+                    {extractedFields.csll_valor && parseFloat(extractedFields.csll_valor) > 0 && (
                       <div className="bg-white rounded p-2 text-center border border-gray-200">
                         <p className="text-xs text-gray-500">CSLL</p>
                         <p className="font-semibold text-sm">R$ {parseFloat(extractedFields.csll_valor).toFixed(2)}</p>
                       </div>
                     )}
-                    {extractedFields.cofins_valor && (
+                    {extractedFields.cofins_valor && parseFloat(extractedFields.cofins_valor) > 0 && (
                       <div className="bg-white rounded p-2 text-center border border-gray-200">
                         <p className="text-xs text-gray-500">COFINS</p>
                         <p className="font-semibold text-sm">R$ {parseFloat(extractedFields.cofins_valor).toFixed(2)}</p>
                       </div>
                     )}
-                    {extractedFields.pis_valor && (
+                    {extractedFields.pis_valor && parseFloat(extractedFields.pis_valor) > 0 && (
                       <div className="bg-white rounded p-2 text-center border border-gray-200">
                         <p className="text-xs text-gray-500">PIS</p>
                         <p className="font-semibold text-sm">R$ {parseFloat(extractedFields.pis_valor).toFixed(2)}</p>
@@ -1910,7 +1888,7 @@ export default function UploadNotaFiscal() {
         </div>
       )}
 
-      {/* Modal Preview Simplificado */}
+      {/* Modal Preview */}
       {showPreview && previewData && !modoSelecao && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
