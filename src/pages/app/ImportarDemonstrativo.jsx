@@ -9,7 +9,9 @@ import {
   Save, List, BarChart3, Check, Sparkles,
   Layers, FolderOpen, FolderSync, Trash2, File,
   FileCheck, FileWarning, ChevronDown, ChevronRight,
-  Eye as EyeIcon, EyeOff
+  Eye as EyeIcon, EyeOff,
+  // 🔥 ADICIONAR ESTES ÍCONES FALTANTES
+  Building2, CreditCard, Receipt, DollarSign, Calendar
 } from 'lucide-react';
 
 // =============================================
