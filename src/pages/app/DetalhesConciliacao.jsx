@@ -181,7 +181,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
                   R$ {(preNota.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </p>
                 {(preNota.valor_tributos || 0) > 0 && (
-                  <p className="text-xs text-amber-500">Tributos: R$ {preNota.valor_tributos.toFixed(2)}</p>
+                  <p className="text-xs text-red-500">Tributos: - R$ {preNota.valor_tributos.toFixed(2)}</p>
                 )}
                 <span className={`text-xs px-2 py-0.5 rounded-full ${
                   preNota.status === 'conciliada' ? 'bg-emerald-100 text-emerald-700' :
@@ -823,6 +823,7 @@ export default function DetalhesConciliacao() {
         'Valor Recurso Solicitado': totalRecursos,
         'Valor Recurso Deferido': totalRecursosDeferidos,
         'Valor Recurso Indeferido': totalRecursosIndeferidos,
+        'Saldo a Receber': saldoReceber,
         'Status': conciliacao.status,
         'Data Competência': conciliacao.data_competencia,
         'Data Apresentação': conciliacao.data_processamento,
@@ -849,7 +850,7 @@ export default function DetalhesConciliacao() {
   }
 
   // =============================================
-  // MÉTRICAS
+  // MÉTRICAS - CORRIGIDAS
   // =============================================
   const totalGlosas = glosas?.reduce((sum, g) => sum + (g.valor || 0), 0) || 0
   const totalRecursos = recursos?.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
@@ -859,14 +860,27 @@ export default function DetalhesConciliacao() {
     .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
 
   const totalTributos = conciliacao?.valor_tributos || 0
-  const taxaTributos = conciliacao?.valor_cobrado > 0 ? (totalTributos / conciliacao.valor_cobrado) * 100 : 0
+  const taxaTributos = conciliacao?.valor_cobrado > 0 
+    ? (totalTributos / conciliacao.valor_cobrado) * 100 
+    : 0
 
   const guiasComGlosa = guias?.filter(g => g.valor_glosa_guia > 0 && g.status_recurso !== 'deferido' && g.status_recurso !== 'parcialmente_deferido').length || 0
   const guiasComRecursoDeferido = guias?.filter(g => g.status_recurso === 'deferido').length || 0
   const guiasPagas = guias?.filter(g => (g.valor_pago_guia || 0) > 0).length || 0
-  const guiasComTributos = guias?.filter(g => (g.valor_tributos || 0) > 0).length || 0
 
-  const saldoReceber = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
+  // 🔥 CORRIGIDO: Saldo a receber = Cobrado - Pago - Glosa - Tributos
+  const saldoReceber = (conciliacao?.valor_cobrado || 0) 
+    - (conciliacao?.valor_pago || 0) 
+    - totalGlosas
+    - (conciliacao?.valor_tributos || 0)
+
+  // 🔥 CORRIGIDO: Valor líquido recebido = Cobrado - Glosa - Tributos - Recurso Indeferido
+  const valorLiquidoRecebido = (conciliacao?.valor_cobrado || 0) 
+    - totalGlosas
+    - (conciliacao?.valor_tributos || 0)
+    - totalRecursosIndeferidos
+
+  const totalDescontos = totalGlosas + (conciliacao?.valor_tributos || 0)
   const taxaGlosa = conciliacao?.valor_cobrado > 0 ? (totalGlosas / conciliacao.valor_cobrado) * 100 : 0
 
   const notaFiscal = conciliacao?.metadata?.nota_fiscal
@@ -963,7 +977,7 @@ export default function DetalhesConciliacao() {
         </div>
       </div>
 
-      {/* Cards de Resumo Rápido - ATUALIZADO */}
+      {/* Cards de Resumo Rápido - CORRIGIDO */}
       <div className="px-6 py-4 bg-white border-b border-gray-100">
         <div className="grid grid-cols-2 lg:grid-cols-10 gap-3">
           <InfoCard 
@@ -986,12 +1000,12 @@ export default function DetalhesConciliacao() {
             subtitle={`${taxaGlosa.toFixed(1)}%`} 
           />
           <InfoCard 
-            title="Tributos" 
+            title="Tributos Retidos" 
             value={`R$ ${(conciliacao.valor_tributos || 0).toLocaleString('pt-BR')}`} 
             icon={Receipt} 
-            color="amber" 
+            color="red" 
             subtitle={`${taxaTributos.toFixed(1)}%`}
-            tooltip="Valor total de tributos/retentações aplicadas sobre o valor cobrado" 
+            tooltip="Valor total de tributos/retentações descontados do pagamento" 
           />
           <InfoCard 
             title="Recurso Solic." 
@@ -1012,10 +1026,11 @@ export default function DetalhesConciliacao() {
             color="red" 
           />
           <InfoCard 
-            title="Saldo" 
+            title="Saldo a Receber" 
             value={`R$ ${saldoReceber.toLocaleString('pt-BR')}`} 
             icon={Wallet} 
             color="orange" 
+            tooltip="Valor que ainda será recebido (Cobrado - Pago - Glosa - Tributos)" 
           />
           <InfoCard 
             title="Guias" 
@@ -1034,7 +1049,7 @@ export default function DetalhesConciliacao() {
         </div>
       </div>
 
-            {/* Tabs Modernas */}
+      {/* Tabs Modernas */}
       <div className="px-6 pt-4 bg-white border-b border-gray-100">
         <nav className="flex gap-1 overflow-x-auto">
           {tabs.map((tab) => { 
@@ -1107,9 +1122,9 @@ export default function DetalhesConciliacao() {
                           </div>
                           {(conciliacao.valor_tributos || 0) > 0 && (
                             <div className="mt-2 pt-2 border-t border-emerald-200 flex justify-between">
-                              <span className="text-xs text-gray-500">Tributos/Retenções</span>
-                              <span className="text-xs font-medium text-amber-600">
-                                R$ {(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              <span className="text-xs text-gray-500">Tributos Retidos</span>
+                              <span className="text-xs font-medium text-red-600">
+                                - R$ {(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </span>
                             </div>
                           )}
@@ -1233,7 +1248,7 @@ export default function DetalhesConciliacao() {
             </div>
           )}
 
-          {/* Tab Valores - ATUALIZADA */}
+          {/* Tab Valores - CORRIGIDA */}
           {activeTab === 'valores' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2 space-y-5">
@@ -1247,35 +1262,84 @@ export default function DetalhesConciliacao() {
                   <div className="p-5">
                     <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl p-5 mb-5">
                       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div><p className="text-xs text-gray-500">Valor Cobrado</p><p className="text-xl font-bold text-gray-900">R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
-                        <div><p className="text-xs text-gray-500">Valor Pago</p><p className="text-xl font-bold text-emerald-600">R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
-                        <div><p className="text-xs text-gray-500">Tributos/Retenções</p><p className="text-xl font-bold text-amber-600">R$ {(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
-                        <div><p className="text-xs text-gray-500">Valor Glosa</p><p className="text-xl font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
-                        <div><p className="text-xs text-gray-500">Valor Recurso</p><p className="text-xl font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
-                        <div><p className="text-xs text-gray-500">Saldo a Receber</p><p className="text-xl font-bold text-orange-600">R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
+                        <div>
+                          <p className="text-xs text-gray-500">Valor Cobrado</p>
+                          <p className="text-xl font-bold text-gray-900">
+                            R$ {(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-500">Valor Pago</p>
+                          <p className="text-xl font-bold text-emerald-600">
+                            R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-500">Glosa</p>
+                          <p className="text-xl font-bold text-rose-600">
+                            R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-500">Tributos Retidos</p>
+                          <p className="text-xl font-bold text-red-600">
+                            R$ {(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-500">Valor Recurso</p>
+                          <p className="text-xl font-bold text-purple-600">
+                            R$ {totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-500">Saldo a Receber</p>
+                          <p className="text-xl font-bold text-orange-600">
+                            R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
                       </div>
                     </div>
                     
                     <div className="space-y-4">
                       <ProgressBar value={conciliacao.valor_pago || 0} max={conciliacao.valor_cobrado || 1} color="green" label="Percentual Pago" />
                       <ProgressBar value={totalGlosas} max={conciliacao.valor_cobrado || 1} color="red" label="Percentual Glosado" />
-                      <ProgressBar value={conciliacao.valor_tributos || 0} max={conciliacao.valor_cobrado || 1} color="amber" label="Percentual Tributos" />
+                      <ProgressBar value={conciliacao.valor_tributos || 0} max={conciliacao.valor_cobrado || 1} color="red" label="Percentual Tributos Retidos" />
                       <ProgressBar value={totalRecursos} max={totalGlosas || 1} color="purple" label="Percentual em Recurso" />
                       <ProgressBar value={totalRecursosDeferidos} max={totalRecursos || 1} color="blue" label="Percentual Deferido" />
                     </div>
 
                     <div className="grid grid-cols-2 gap-4 mt-6 pt-5 border-t border-gray-100">
+                      <div className="bg-red-50 p-4 rounded-xl">
+                        <p className="text-xs text-gray-500">Total de Descontos</p>
+                        <p className="text-xl font-bold text-red-600">
+                          R$ {totalDescontos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </p>
+                        <p className="text-xs text-gray-400 mt-1">Glosa + Tributos retidos</p>
+                      </div>
                       <div className="bg-emerald-50 p-4 rounded-xl">
                         <p className="text-xs text-gray-500">Saldo a Receber</p>
-                        <p className="text-xl font-bold text-emerald-600">R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                      </div>
-                      <div className="bg-sky-50 p-4 rounded-xl">
-                        <p className="text-xs text-gray-500">Valor Líquido</p>
-                        <p className="text-xl font-bold text-sky-600">R$ {((conciliacao.valor_cobrado || 0) - totalGlosas + totalRecursosDeferidos).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                        <p className="text-xl font-bold text-emerald-600">
+                          R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </p>
+                        <p className="text-xs text-gray-400 mt-1">Cobrado - Pago - Descontos</p>
                       </div>
                     </div>
 
-                    {/* Histórico de Pagamentos - NOVO */}
+                    {/* Valor Líquido Recebido */}
+                    <div className="mt-4 bg-gradient-to-r from-emerald-50 to-green-50 rounded-xl p-4 border border-emerald-200">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-xs text-gray-500">Valor Líquido Recebido</p>
+                          <p className="text-xs text-gray-400">(Cobrado - Glosa - Tributos - Recurso Indeferido)</p>
+                        </div>
+                        <p className="text-2xl font-bold text-emerald-700">
+                          R$ {valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Histórico de Pagamentos */}
                     {historicoPagamentos.length > 0 && (
                       <div className="mt-6 pt-5 border-t border-gray-100">
                         <h3 className="font-medium text-gray-900 mb-3 flex items-center gap-2">
@@ -1301,10 +1365,10 @@ export default function DetalhesConciliacao() {
                                   R$ {(item.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                                 </p>
                                 {(item.valor_glosa || 0) > 0 && (
-                                  <p className="text-xs text-rose-500">Glosa: R$ {item.valor_glosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                                  <p className="text-xs text-rose-500">Glosa: - R$ {item.valor_glosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                                 )}
                                 {(item.valor_tributos || 0) > 0 && (
-                                  <p className="text-xs text-amber-500">Tributos: R$ {item.valor_tributos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                                  <p className="text-xs text-red-500">Tributos: - R$ {item.valor_tributos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                                 )}
                                 {item.status && (
                                   <StatusBadge status={item.status} className="text-xs mt-1" />
@@ -1498,7 +1562,7 @@ export default function DetalhesConciliacao() {
                             </span>
                           </td>
                           <td className="py-3 px-4 text-sm text-right">
-                            <span className={guia.valor_tributos > 0 ? 'text-amber-600 font-medium' : 'text-gray-900'}>
+                            <span className={guia.valor_tributos > 0 ? 'text-red-600 font-medium' : 'text-gray-900'}>
                               R$ {(guia.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </span>
                           </td>
@@ -1540,4 +1604,4 @@ export default function DetalhesConciliacao() {
       `}</style>
     </div>
   )
-}          
+}
