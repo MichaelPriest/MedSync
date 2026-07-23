@@ -616,7 +616,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
 };
 
 // =============================================
-// PROCESSAR DEMONSTRATIVO_PAGAMENTO COMPLETO
+// PROCESSAR DEMONSTRATIVO_PAGAMENTO - CORRIGIDO
 // =============================================
 const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
@@ -814,8 +814,11 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
         for (const guiaInfo of guiasComValores) {
           const { guia, valorBaseRateioGuia, valorLiberadoGuia, valorProcessadoGuia } = guiaInfo;
           
+          // 🔥 LER VALORES DIRETAMENTE DO XML
           const valorInformadoGuia = parseMoney(getElementText(guia, 'valorInformado'));
-          const valorGlosaGuia = parseMoney(getElementText(guia, 'valorGlosaGuia'));
+          const valorProcessadoGuiaXml = parseMoney(getElementText(guia, 'valorProcessadoGuia'));
+          const valorLiberadoGuiaXml = parseMoney(getElementText(guia, 'valorLiberadoGuia'));
+          const valorGlosaGuiaXml = parseMoney(getElementText(guia, 'valorGlosaGuia'));
           
           const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador').trim();
           const numeroGuiaOperadora = getElementText(guia, 'numeroGuiaOperadora').trim();
@@ -824,39 +827,44 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
           
           if (!numeroGuiaPrestador) continue;
 
+          // 🔥 VALORES: USAR O QUE VEIO DO XML
           let valorInformadoFinal = valorInformadoGuia;
-          let valorProcessadoFinal = valorProcessadoGuia || valorLiberadoGuia;
-          let valorLiberadoFinal = valorLiberadoGuia || valorProcessadoGuia || valorInformadoGuia;
-          let valorGlosaFinal = valorGlosaGuia;
+          let valorProcessadoFinal = valorProcessadoGuiaXml || valorLiberadoGuiaXml || valorInformadoGuia;
+          let valorLiberadoFinal = valorLiberadoGuiaXml || valorProcessadoGuiaXml || valorInformadoGuia;
+          
+          // 🔥🔥🔥 A GLOSA É EXATAMENTE O QUE VEIO NO CAMPO valorGlosaGuia
+          // NUNCA CALCULAR GLOSA A PARTIR DE DIFERENÇAS
+          let valorGlosaFinal = valorGlosaGuiaXml; // Pode ser 0, 0.01, 100, etc.
 
+          // 🔥 SE NÃO VEIO VALOR INFORMADO, USAR O PROCESSADO
           if (valorInformadoFinal === 0) {
             valorInformadoFinal = valorProcessadoFinal || valorLiberadoFinal;
           }
 
-          if (valorLiberadoFinal === 0 && valorGlosaFinal > 0 && valorInformadoFinal > 0) {
-            valorLiberadoFinal = valorInformadoFinal - valorGlosaFinal;
+          // 🔥 SE NÃO VEIO VALOR LIBERADO, USAR O PROCESSADO
+          if (valorLiberadoFinal === 0) {
+            valorLiberadoFinal = valorProcessadoFinal || valorInformadoFinal;
           }
 
-          if (valorGlosaFinal === 0 && valorInformadoFinal > 0 && valorLiberadoFinal > 0) {
-            valorGlosaFinal = valorInformadoFinal - valorLiberadoFinal;
+          // 🔥 SE NÃO VEIO VALOR PROCESSADO, USAR O LIBERADO
+          if (valorProcessadoFinal === 0) {
+            valorProcessadoFinal = valorLiberadoFinal || valorInformadoFinal;
           }
 
+          // 🔥 SE NÃO VEIO GLOSA, É 0 (ZERO) - NUNCA CALCULAR
+          // valorGlosaFinal já está com o valor do XML ou 0
+
+          console.log(`      Guia: ${numeroGuiaPrestador}`);
+          console.log(`         Informado: R$ ${valorInformadoFinal.toFixed(2)} (veio do XML: ${valorInformadoGuia > 0 ? 'SIM' : 'NÃO'})`);
+          console.log(`         Processado: R$ ${valorProcessadoFinal.toFixed(2)} (veio do XML: ${valorProcessadoGuiaXml > 0 ? 'SIM' : 'NÃO'})`);
+          console.log(`         Liberado: R$ ${valorLiberadoFinal.toFixed(2)} (veio do XML: ${valorLiberadoGuiaXml > 0 ? 'SIM' : 'NÃO'})`);
+          console.log(`         Glosa: R$ ${valorGlosaFinal.toFixed(2)} (veio do XML: ${valorGlosaGuiaXml > 0 ? 'SIM' : 'NÃO'}) ✅ NÃO CALCULADA`);
+
+          // 🔥 CALCULAR TRIBUTOS DA GUIA (rateio proporcional)
           const fatorRateioGuia = totalBaseRateioGuia > 0 ? valorBaseRateioGuia / totalBaseRateioGuia : 1 / guias.length;
           const tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2));
 
-          console.log(`      Guia: ${numeroGuiaPrestador}`);
-          console.log(`         Base Rateio: R$ ${valorBaseRateioGuia.toFixed(2)}`);
-          console.log(`         Fator Rateio: ${(fatorRateioGuia * 100).toFixed(2)}%`);
-          console.log(`         Tributos: R$ ${tributosGuia.toFixed(2)}`);
-
-          detalhesTributosGuias.push({
-            guia: numeroGuiaPrestador,
-            valorLiberado: valorLiberadoFinal,
-            valorGlosa: valorGlosaFinal,
-            tributos: tributosGuia,
-            fatorRateio: (fatorRateioGuia * 100).toFixed(2)
-          });
-
+          // 🔥 STATUS BASEADO APENAS NA GLOSA QUE VEIO DO XML
           let statusConciliacao = 'pendente';
           if (valorGlosaFinal > 0) {
             statusConciliacao = 'com_glosa';
@@ -866,8 +874,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
             statusConciliacao = 'conciliada';
           }
 
-          const observacaoGuia = `Pagamento ${tipoPagamento || 'parcial'}: R$ ${valorLiberadoFinal.toFixed(2)} (Glosa: R$ ${valorGlosaFinal.toFixed(2)}, Tributos: R$ ${tributosGuia.toFixed(2)}) - Demonstrativo: ${numeroDemonstrativo}`;
-
+          // 🔥 MONTAR DADOS DA GUIA
           const guiaData = {
             tenant_id: tenantId,
             conciliacao_id: conciliacao.id,
@@ -888,7 +895,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
             valor_informado_guia: valorInformadoFinal,
             valor_processado_guia: valorProcessadoFinal,
             valor_liberado_guia: valorLiberadoFinal,
-            valor_glosa_guia: valorGlosaFinal,
+            valor_glosa_guia: valorGlosaFinal, // 🔥 VALOR EXATO DO XML
             valor_pago_guia: valorLiberadoFinal,
             valor_tributos: tributosGuia,
             status_conciliacao: statusConciliacao,
@@ -911,7 +918,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
             guiaData, 
             'DEMONSTRATIVO_PAGAMENTO', 
             dataPagamento, 
-            observacaoGuia
+            `Pagamento: R$ ${valorLiberadoFinal.toFixed(2)} (Glosa: R$ ${valorGlosaFinal.toFixed(2)}, Tributos: R$ ${tributosGuia.toFixed(2)})`
           );
           
           if (guiaSalva) {
@@ -920,7 +927,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
           }
         }
 
-        const observacaoLote = `[${new Date().toISOString()}] Demonstrativo ${numeroDemonstrativo} - Pagamento: R$ ${valorLiberadoProtocolo.toFixed(2)} | Glosa: R$ ${valorGlosaProtocolo.toFixed(2)} | Tributos: R$ ${tributosProtocolo.toFixed(2)} | Fator Rateio: ${(fatorRateioProtocolo * 100).toFixed(2)}% | Guias: ${guias.length} | Detalhes: ${detalhesTributosGuias.map(g => `${g.guia}(Trib: R$ ${g.tributos.toFixed(2)})`).join(', ')}`;
+        const observacaoLote = `[${new Date().toISOString()}] Demonstrativo ${numeroDemonstrativo} - Pagamento: R$ ${valorLiberadoProtocolo.toFixed(2)} | Glosa: R$ ${valorGlosaProtocolo.toFixed(2)} | Tributos: R$ ${tributosProtocolo.toFixed(2)} | Fator Rateio: ${(fatorRateioProtocolo * 100).toFixed(2)}% | Guias: ${guias.length}`;
 
         detalhesLotes.push({
           numeroLote,
@@ -930,7 +937,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
           tributos: tributosProtocolo,
           fatorRateio: (fatorRateioProtocolo * 100).toFixed(2),
           totalGuias: guias.length,
-          guias: detalhesTributosGuias,
           observacao: observacaoLote
         });
 
@@ -996,7 +1002,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
     if (guiasError) {
       console.error(`Erro ao buscar guias do lote ${conciliacao.numero_lote}:`, guiasError);
     } else if (todasGuiasLote && todasGuiasLote.length > 0) {
-      // Verificar cada guia
       const guiasNaoPagas = todasGuiasLote.filter(g => {
         const valorPago = Number(g.valor_pago_guia) || 0;
         const valorLiberado = Number(g.valor_liberado_guia) || 0;
@@ -1014,20 +1019,15 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
         return valorPago > 0 && valorPago < valorInformado;
       });
 
-      // 🔥 LÓGICA DE STATUS
       if (guiasNaoPagas.length === 0) {
-        // Todas as guias têm algum pagamento
         if (guiasComGlosa.length === 0 && guiasParciais.length === 0) {
-          // Nenhuma glosa e nenhuma parcial -> todas conciliadas
           statusFinal = 'conciliada';
         } else if (guiasComGlosa.length > 0 && guiasParciais.length === 0 && guiasNaoPagas.length === 0) {
-          // Tem glosa mas todas as guias foram pagas (com glosa)
           statusFinal = 'conciliada_com_glosa';
         } else {
           statusFinal = 'processada';
         }
       } else if (guiasNaoPagas.length > 0) {
-        // Ainda há guias não pagas
         if (guiasComGlosa.length > 0) {
           statusFinal = 'com_glosa';
         } else if (guiasParciais.length > 0) {
