@@ -52,6 +52,20 @@ const formatarData = (dataString) => {
 }
 
 // =============================================
+// FUNÇÃO: formatar múltiplas datas de pagamento
+// =============================================
+const formatarDatasPagamento = (dataString) => {
+  if (!dataString) return 'Não registrado'
+  
+  if (typeof dataString === 'string' && dataString.includes(',')) {
+    const datas = dataString.split(',').map(d => d.trim()).filter(d => d)
+    return datas.map(d => formatarData(d)).join(' | ')
+  }
+  
+  return formatarData(dataString)
+}
+
+// =============================================
 // COMPONENTE: PreNotasAssociadas
 // =============================================
 const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNumero, onNavigate }) => {
@@ -171,7 +185,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
                   )}
                   {preNota.data_pagamento_realizada && (
                     <span className="text-xs text-emerald-600">
-                      Pago em: {preNota.data_pagamento_realizada.split(',').map(d => formatarData(d.trim())).join(', ')}
+                      Pago em: {formatarDatasPagamento(preNota.data_pagamento_realizada)}
                     </span>
                   )}
                 </div>
@@ -184,11 +198,16 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
                   <p className="text-xs text-red-500">Tributos: - R$ {preNota.valor_tributos.toFixed(2)}</p>
                 )}
                 <span className={`text-xs px-2 py-0.5 rounded-full ${
-                  preNota.status === 'conciliada' ? 'bg-emerald-100 text-emerald-700' :
+                  preNota.status === 'conciliada' || preNota.status === 'conciliada_com_glosa' ? 'bg-emerald-100 text-emerald-700' :
                   preNota.status === 'pendente' ? 'bg-amber-100 text-amber-700' :
+                  preNota.status === 'com_glosa' ? 'bg-rose-100 text-rose-700' :
+                  preNota.status === 'parcial' ? 'bg-orange-100 text-orange-700' :
                   'bg-gray-100 text-gray-700'
                 }`}>
                   {preNota.status === 'conciliada' ? 'Conciliada' : 
+                   preNota.status === 'conciliada_com_glosa' ? 'Conciliada c/ Glosa' :
+                   preNota.status === 'com_glosa' ? 'Com Glosa' :
+                   preNota.status === 'parcial' ? 'Parcial' :
                    preNota.status === 'pendente' ? 'Pendente' : preNota.status}
                 </span>
               </div>
@@ -205,75 +224,96 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
 }
 
 // =============================================
-// COMPONENTE: StatusBadge
+// COMPONENTE: StatusBadge (CORRIGIDO)
 // =============================================
 const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
   let finalStatus = status
   let displayStatus = status
   
-  if (statusRecurso === 'indeferido') {
-    finalStatus = 'com_glosa'
-    displayStatus = 'Com Glosa'
+  const statusMap = {
+    'conciliada': { label: '✅ Conciliada', style: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+    'conciliada_com_glosa': { label: '✅ Conciliada c/ Glosa', style: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+    'pendente': { label: '⏳ Pendente', style: 'bg-amber-100 text-amber-700 border-amber-200' },
+    'processada': { label: '🔄 Processada', style: 'bg-sky-100 text-sky-700 border-sky-200' },
+    'cancelada': { label: '❌ Cancelada', style: 'bg-rose-100 text-rose-700 border-rose-200' },
+    'com_glosa': { label: '⚠️ Com Glosa', style: 'bg-rose-100 text-rose-700 border-rose-200' },
+    'parcial': { label: '🟠 Parcial', style: 'bg-orange-100 text-orange-700 border-orange-200' },
+    'em_recurso': { label: '🔄 Em Recurso', style: 'bg-purple-100 text-purple-700 border-purple-200' },
+    'deferido': { label: '✅ Deferido', style: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+    'indeferido': { label: '❌ Indeferido', style: 'bg-rose-100 text-rose-700 border-rose-200' },
+    'enviado': { label: '📤 Enviado', style: 'bg-sky-100 text-sky-700 border-sky-200' },
+    'processando': { label: '🔄 Processando', style: 'bg-amber-100 text-amber-700 border-amber-200' }
   }
-  else if (valorPago && valorPago > 0) {
-    if (valorPago >= (valorInformado || 0)) {
+  
+  if (statusRecurso === 'deferido') {
+    finalStatus = 'deferido'
+    displayStatus = 'deferido'
+  } else if (statusRecurso === 'indeferido') {
+    finalStatus = 'indeferido'
+    displayStatus = 'indeferido'
+  } else if (statusRecurso === 'em_analise' || statusRecurso === 'aberto') {
+    finalStatus = 'em_recurso'
+    displayStatus = 'em_recurso'
+  } else if (status === 'conciliada_com_glosa') {
+    finalStatus = 'conciliada_com_glosa'
+    displayStatus = 'conciliada_com_glosa'
+  } else if (status === 'com_glosa') {
+    finalStatus = 'com_glosa'
+    displayStatus = 'com_glosa'
+  } else if (status === 'parcial') {
+    finalStatus = 'parcial'
+    displayStatus = 'parcial'
+  }
+  
+  if (valorPago !== undefined && valorPago > 0) {
+    const pago = Number(valorPago) || 0
+    const informado = Number(valorInformado) || 0
+    if (pago >= informado && !statusRecurso && status !== 'conciliada_com_glosa') {
       finalStatus = 'conciliada'
-      displayStatus = 'Conciliada'
-    } else if (valorPago > 0 && valorPago < (valorInformado || 0)) {
+      displayStatus = 'conciliada'
+    } else if (pago > 0 && pago < informado && !statusRecurso) {
       finalStatus = 'parcial'
-      displayStatus = 'Parcial'
+      displayStatus = 'parcial'
     }
   }
-  else if (statusRecurso === 'deferido') {
-    finalStatus = 'conciliada'
-    displayStatus = 'Conciliada'
-  }
-  else if (statusRecurso === 'parcialmente_deferido') {
-    finalStatus = 'parcial'
-    displayStatus = 'Parcial'
-  }
-  else if (status === 'com_glosa') {
-    finalStatus = 'com_glosa'
-    displayStatus = 'Com Glosa'
-  }
   
-  const config = {
-    conciliada: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    pendente: 'bg-amber-100 text-amber-700 border-amber-200',
-    processada: 'bg-sky-100 text-sky-700 border-sky-200',
-    cancelada: 'bg-gray-100 text-gray-700 border-gray-200',
-    enviado: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    processando: 'bg-amber-100 text-amber-700 border-amber-200',
-    erro: 'bg-rose-100 text-rose-700 border-rose-200',
-    com_glosa: 'bg-rose-100 text-rose-700 border-rose-200',
-    em_recurso: 'bg-sky-100 text-sky-700 border-sky-200',
-    deferido: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    parcialmente_deferido: 'bg-amber-100 text-amber-700 border-amber-200',
-    indeferido: 'bg-rose-100 text-rose-700 border-rose-200',
-    parcial: 'bg-orange-100 text-orange-700 border-orange-200'
-  }
-  
-  const labels = {
-    conciliada: 'Conciliada', 
-    pendente: 'Pendente', 
-    processada: 'Processada', 
-    cancelada: 'Cancelada',
-    enviado: 'Enviado', 
-    processando: 'Processando', 
-    erro: 'Erro',
-    com_glosa: 'Com Glosa',
-    em_recurso: 'Em Recurso',
-    deferido: 'Deferido',
-    parcialmente_deferido: 'Parcialmente Deferido',
-    indeferido: 'Indeferido',
-    parcial: 'Parcial'
-  }
-  
-  const style = config[finalStatus] || 'bg-gray-100 text-gray-700 border-gray-200'
+  const statusInfo = statusMap[finalStatus] || { label: finalStatus || 'Desconhecido', style: 'bg-gray-100 text-gray-700 border-gray-200' }
   
   return (
-    <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${style}`}>
-      {labels[displayStatus] || displayStatus}
+    <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${statusInfo.style}`}>
+      {statusInfo.label}
+    </span>
+  )
+}
+
+// =============================================
+// COMPONENTE: PagamentoRealizadoBadge (MOSTRA TODAS AS DATAS)
+// =============================================
+const PagamentoRealizadoBadge = ({ dataPagamentoRealizada }) => {
+  if (!dataPagamentoRealizada) {
+    return (
+      <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-gray-200 bg-gray-100 text-gray-500">
+        <Clock className="w-3 h-3 inline mr-1" />
+        Aguardando
+      </span>
+    )
+  }
+  
+  const datas = dataPagamentoRealizada.split(',').map(d => d.trim()).filter(d => d)
+  
+  if (datas.length === 1) {
+    return (
+      <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-200 bg-emerald-100 text-emerald-700 whitespace-nowrap">
+        <CheckCircle className="w-3 h-3 inline mr-1" />
+        {formatarData(datas[0])}
+      </span>
+    )
+  }
+  
+  return (
+    <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-200 bg-emerald-100 text-emerald-700 whitespace-nowrap" title={datas.map(d => formatarData(d)).join(' | ')}>
+      <CheckCircle className="w-3 h-3 inline mr-1" />
+      {datas.map(d => formatarData(d)).join(' | ')}
     </span>
   )
 }
@@ -807,7 +847,7 @@ export default function DetalhesConciliacao() {
   }
 
   // =============================================
-  // EXPORTAÇÕES
+  // EXPORTAÇÃO PARA CSV
   // =============================================
   const exportToCSV = () => {
     try {
@@ -850,9 +890,318 @@ export default function DetalhesConciliacao() {
   }
 
   // =============================================
-  // MÉTRICAS - CORRIGIDAS
+  // EXPORTAÇÃO PARA EXCEL - COMPLETA
   // =============================================
-  const totalGlosas = glosas?.reduce((sum, g) => sum + (g.valor || 0), 0) || 0
+  const exportToExcel = async () => {
+    try {
+      const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
+      
+      // ========== ABA 1: RESUMO EXECUTIVO ==========
+      const resumoExecutivo = [
+        { 'RELATÓRIO DE CONCILIAÇÃO': '', '': '', '': '' },
+        { 'INFORMAÇÕES GERAIS': '', '': '', '': '' },
+        { 
+          'Número do Lote': conciliacao.numero_lote || 'N/A', 
+          'Unidade': conciliacao.unidades?.nome || 'N/A', 
+          'Convênio': conciliacao.convenios?.nome || 'N/A' 
+        },
+        { 
+          'Status': conciliacao.status || 'N/A', 
+          'Data de Geração': new Date().toLocaleDateString('pt-BR'), 
+          'Horário': new Date().toLocaleTimeString('pt-BR') 
+        },
+        { '': '', '': '', '': '' },
+        { 'RESUMO FINANCEIRO': '', '': '', '': '' },
+        { 'Descrição': 'Valor (R$)', 'Percentual': '', '': '' },
+        { 
+          'Valor Cobrado': (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          '100%': '',
+          '': '' 
+        },
+        { 
+          'Valor Pago': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          'Percentual Pago': `${conciliacao.valor_cobrado > 0 ? ((conciliacao.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`,
+          '': '' 
+        },
+        { 
+          'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          'Percentual Glosa': `${taxaGlosa.toFixed(1)}%`,
+          '': '' 
+        },
+        { 
+          'Valor Tributos': (conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          'Percentual Tributos': `${taxaTributos.toFixed(1)}%`,
+          '': '' 
+        },
+        { 
+          'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          'Percentual Saldo': `${conciliacao.valor_cobrado > 0 ? ((saldoReceber / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%`,
+          '': '' 
+        },
+        { '': '', '': '', '': '' },
+        { 'RECURSOS': '', '': '', '': '' },
+        { 
+          'Total Solicitado': totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          'Total Deferido': totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+          'Taxa de Aprovação': `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`
+        },
+        { '': '', '': '', '': '' },
+        { 'MÉTRICAS ADICIONAIS': '', '': '', '': '' },
+        { 
+          'Total de Guias': guias.length,
+          'Guias com Glosa': guiasComGlosa,
+          'Guias Pagas': guiasPagas
+        }
+      ]
+      
+      const wsResumo = XLSX.utils.json_to_sheet(resumoExecutivo, { skipHeader: true })
+      wsResumo['!cols'] = [{ wch: 25 }, { wch: 20 }, { wch: 20 }]
+      
+      // ========== ABA 2: DETALHES DA CONCILIAÇÃO ==========
+      const dadosConciliacao = [{
+        'ID': conciliacao.id,
+        'Número Lote': conciliacao.numero_lote,
+        'Unidade': conciliacao.unidades?.nome,
+        'Convênio': conciliacao.convenios?.nome,
+        'Valor Cobrado': conciliacao.valor_cobrado || 0,
+        'Valor Pago': conciliacao.valor_pago || 0,
+        'Valor Glosa': totalGlosas,
+        'Valor Tributos': conciliacao.valor_tributos || 0,
+        'Valor Recurso': conciliacao.valor_recurso || 0,
+        'Status': conciliacao.status,
+        'Data Pagamento Real': conciliacao.data_pagamento_realizada || 'N/A',
+        'Data Previsão': conciliacao.data_pagamento || 'N/A',
+        'Data Competência': conciliacao.data_competencia || 'N/A'
+      }]
+      
+      const wsConciliacao = XLSX.utils.json_to_sheet(dadosConciliacao)
+      wsConciliacao['!cols'] = [
+        { wch: 38 }, { wch: 15 }, { wch: 25 }, { wch: 25 },
+        { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 },
+        { wch: 18 }, { wch: 15 }, { wch: 18 }, { wch: 18 },
+        { wch: 18 }
+      ]
+      
+      // ========== ABA 3: GLOSAS ==========
+      const dadosGlosas = glosas.map(g => ({
+        'Código': g.codigo_glosa || 'N/A',
+        'Descrição': g.descricao || 'N/A',
+        'Motivo': g.motivo || 'N/A',
+        'Valor': g.valor || 0,
+        'Status': g.status || 'N/A'
+      }))
+      const wsGlosas = XLSX.utils.json_to_sheet(dadosGlosas)
+      wsGlosas['!cols'] = [{ wch: 15 }, { wch: 40 }, { wch: 40 }, { wch: 15 }, { wch: 15 }]
+      
+      // ========== ABA 4: RECURSOS ==========
+      const dadosRecursos = recursos.map(r => ({
+        'Protocolo': r.numero_protocolo || 'N/A',
+        'Valor Solicitado': r.valor_solicitado || 0,
+        'Valor Deferido': r.valor_deferido || 0,
+        'Status': r.status || 'N/A'
+      }))
+      const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
+      wsRecursos['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
+      
+      // ========== ABA 5: GUIAS TISS ==========
+      const dadosGuias = guias.map(g => ({
+        'Guia Prestador': g.numero_guia_prestador || 'N/A',
+        'Valor Informado': g.valor_informado_guia || 0,
+        'Valor Pago': g.valor_pago_guia || 0,
+        'Valor Glosa': g.valor_glosa_guia || 0,
+        'Valor Tributos': g.valor_tributos || 0,
+        'Status': g.status_conciliacao || 'N/A'
+      }))
+      const wsGuias = XLSX.utils.json_to_sheet(dadosGuias)
+      wsGuias['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
+      
+      // ========== ABA 6: NOTA FISCAL ==========
+      let dadosNotaFiscal = []
+      if (notaFiscal) {
+        dadosNotaFiscal = [{
+          'Número': notaFiscalNumero || 'N/A',
+          'Valor Total': notaFiscal.valor_total || 0,
+          'Data Emissão': notaFiscal.data_emissao || 'N/A',
+          'Código Verificação': notaFiscal.codigo_verificacao || 'N/A',
+          'URL': notaFiscal.url_arquivo || 'N/A'
+        }]
+      }
+      const wsNotaFiscal = XLSX.utils.json_to_sheet(dadosNotaFiscal)
+      wsNotaFiscal['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 15 }, { wch: 20 }, { wch: 50 }]
+      
+      // ========== ABA 7: ANEXOS ==========
+      const dadosAnexos = anexos.map(a => ({
+        'Nome': a.nome || 'N/A',
+        'Descrição': a.descricao || 'N/A',
+        'Categoria': a.categoria || 'geral',
+        'Data Upload': formatarData(a.created_at)
+      }))
+      const wsAnexos = XLSX.utils.json_to_sheet(dadosAnexos)
+      wsAnexos['!cols'] = [{ wch: 30 }, { wch: 30 }, { wch: 15 }, { wch: 15 }]
+      
+      // ========== CRIAR WORKBOOK ==========
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, wsResumo, 'Resumo Executivo')
+      XLSX.utils.book_append_sheet(workbook, wsConciliacao, 'Detalhes Conciliação')
+      XLSX.utils.book_append_sheet(workbook, wsGlosas, 'Glosas')
+      XLSX.utils.book_append_sheet(workbook, wsRecursos, 'Recursos')
+      XLSX.utils.book_append_sheet(workbook, wsGuias, 'Guias TISS')
+      XLSX.utils.book_append_sheet(workbook, wsNotaFiscal, 'Nota Fiscal')
+      XLSX.utils.book_append_sheet(workbook, wsAnexos, 'Anexos')
+      
+      XLSX.writeFile(workbook, `relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
+      notify.success('Excel exportado com sucesso!')
+      
+    } catch (error) {
+      console.error('Erro ao exportar Excel:', error)
+      notify.error('Erro ao exportar Excel')
+    }
+  }
+
+  // =============================================
+  // EXPORTAÇÃO PARA PDF - COMPLETA
+  // =============================================
+  const exportToPDF = () => {
+    try {
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+      })
+      
+      const pageWidth = doc.internal.pageSize.getWidth()
+      const marginLeft = 15
+      const marginRight = 15
+      const contentWidth = pageWidth - marginLeft - marginRight
+      const dataAtual = new Date().toLocaleDateString('pt-BR')
+      const horaAtual = new Date().toLocaleTimeString('pt-BR')
+      
+      // Cabeçalho
+      doc.setFillColor(14, 165, 233)
+      doc.rect(0, 0, pageWidth, 40, 'F')
+      doc.setFillColor(99, 102, 241)
+      doc.rect(0, 0, pageWidth, 8, 'F')
+      
+      doc.setTextColor(255, 255, 255)
+      doc.setFontSize(22)
+      doc.setFont('helvetica', 'bold')
+      doc.text('Relatório de Conciliação', marginLeft, 22)
+      
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'normal')
+      doc.text(`Gerado em: ${dataAtual} às ${horaAtual}`, marginLeft, 32)
+      
+      let yPos = 55
+      
+      // Informações da Conciliação
+      doc.setFillColor(249, 250, 251)
+      doc.rect(marginLeft, yPos - 5, contentWidth, 35, 'F')
+      
+      doc.setTextColor(17, 24, 39)
+      doc.setFontSize(14)
+      doc.setFont('helvetica', 'bold')
+      doc.text(`Conciliação: ${conciliacao.numero_lote || 'N/A'}`, marginLeft, yPos)
+      
+      yPos += 8
+      doc.setFontSize(9)
+      doc.setFont('helvetica', 'normal')
+      doc.text(`Unidade: ${conciliacao.unidades?.nome || 'N/A'}`, marginLeft, yPos)
+      doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, pageWidth - marginRight - 70, yPos)
+      
+      yPos += 6
+      doc.text(`Protocolo: ${conciliacao.protocolo || 'N/A'}`, marginLeft, yPos)
+      
+      yPos += 6
+      doc.text(`Status: ${conciliacao.status || 'N/A'}`, marginLeft, yPos)
+      yPos += 15
+      
+      // Resumo Financeiro
+      doc.setFillColor(14, 165, 233, 0.1)
+      doc.rect(marginLeft, yPos - 3, contentWidth, 45, 'F')
+      
+      doc.setTextColor(17, 24, 39)
+      doc.setFontSize(11)
+      doc.setFont('helvetica', 'bold')
+      doc.text('Resumo Financeiro', marginLeft, yPos + 3)
+      
+      const cardWidth = (contentWidth / 4) - 5
+      
+      // Valor Cobrado
+      doc.setFillColor(239, 246, 255)
+      doc.roundedRect(marginLeft, yPos + 8, cardWidth, 25, 3, 3, 'F')
+      doc.setTextColor(14, 165, 233)
+      doc.setFontSize(8)
+      doc.text('Valor Cobrado', marginLeft + 5, yPos + 15)
+      doc.setTextColor(0, 0, 0)
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'bold')
+      doc.text(`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
+      
+      // Valor Pago
+      doc.setFillColor(236, 253, 245)
+      doc.roundedRect(marginLeft + cardWidth + 5, yPos + 8, cardWidth, 25, 3, 3, 'F')
+      doc.setTextColor(16, 185, 129)
+      doc.setFontSize(8)
+      doc.text('Valor Pago', marginLeft + 5 + cardWidth + 5, yPos + 15)
+      doc.setTextColor(0, 0, 0)
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'bold')
+      doc.text(`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + cardWidth + 5, yPos + 26)
+      
+      // Valor Glosa
+      doc.setFillColor(254, 242, 242)
+      doc.roundedRect(marginLeft + (cardWidth + 5) * 2, yPos + 8, cardWidth, 25, 3, 3, 'F')
+      doc.setTextColor(239, 68, 68)
+      doc.setFontSize(8)
+      doc.text('Valor Glosa', marginLeft + 5 + (cardWidth + 5) * 2, yPos + 15)
+      doc.setTextColor(0, 0, 0)
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'bold')
+      doc.text(`R$ ${totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 2, yPos + 26)
+      
+      // Valor Tributos
+      doc.setFillColor(254, 243, 199)
+      doc.roundedRect(marginLeft + (cardWidth + 5) * 3, yPos + 8, cardWidth, 25, 3, 3, 'F')
+      doc.setTextColor(245, 158, 11)
+      doc.setFontSize(8)
+      doc.text('Valor Tributos', marginLeft + 5 + (cardWidth + 5) * 3, yPos + 15)
+      doc.setTextColor(0, 0, 0)
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'bold')
+      doc.text(`R$ ${(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 3, yPos + 26)
+      
+      yPos += 45
+      
+      // Pagamento Realizado
+      if (conciliacao.data_pagamento_realizada) {
+        doc.setFillColor(236, 253, 245)
+        doc.rect(marginLeft, yPos - 3, contentWidth, 10, 'F')
+        doc.setTextColor(16, 185, 129)
+        doc.setFontSize(8)
+        doc.setFont('helvetica', 'bold')
+        doc.text('Pagamento Realizado', marginLeft, yPos + 3)
+        
+        yPos += 8
+        doc.setFontSize(8)
+        doc.setFont('helvetica', 'normal')
+        doc.setTextColor(0, 0, 0)
+        doc.text(`Data(s): ${formatarDatasPagamento(conciliacao.data_pagamento_realizada)}`, marginLeft + 5, yPos)
+        yPos += 8
+      }
+      
+      doc.save(`relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.pdf`)
+      notify.success('PDF exportado com sucesso!')
+      
+    } catch (error) {
+      console.error('Erro ao exportar PDF:', error)
+      notify.error('Erro ao exportar PDF')
+    }
+  }
+
+  // =============================================
+  // MÉTRICAS
+  // =============================================
+  const totalGlosas = conciliacao?.valor_glosa || 0
   const totalRecursos = recursos?.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
   const totalRecursosDeferidos = recursos?.reduce((sum, r) => sum + (r.valor_deferido || 0), 0) || 0
   const totalRecursosIndeferidos = recursos
@@ -868,13 +1217,11 @@ export default function DetalhesConciliacao() {
   const guiasComRecursoDeferido = guias?.filter(g => g.status_recurso === 'deferido').length || 0
   const guiasPagas = guias?.filter(g => (g.valor_pago_guia || 0) > 0).length || 0
 
-  // 🔥 CORRIGIDO: Saldo a receber = Cobrado - Pago - Glosa - Tributos
   const saldoReceber = (conciliacao?.valor_cobrado || 0) 
     - (conciliacao?.valor_pago || 0) 
     - totalGlosas
     - (conciliacao?.valor_tributos || 0)
 
-  // 🔥 CORRIGIDO: Valor líquido recebido = Cobrado - Glosa - Tributos - Recurso Indeferido
   const valorLiquidoRecebido = (conciliacao?.valor_cobrado || 0) 
     - totalGlosas
     - (conciliacao?.valor_tributos || 0)
@@ -977,7 +1324,7 @@ export default function DetalhesConciliacao() {
         </div>
       </div>
 
-      {/* Cards de Resumo Rápido - CORRIGIDO */}
+      {/* Cards de Resumo Rápido */}
       <div className="px-6 py-4 bg-white border-b border-gray-100">
         <div className="grid grid-cols-2 lg:grid-cols-10 gap-3">
           <InfoCard 
@@ -1072,10 +1419,10 @@ export default function DetalhesConciliacao() {
         </nav>
       </div>
 
-      {/* Conteúdo das Tabs */}
+      {/* Conteúdo das Tabs - ATUALIZADO */}
       <div className="p-6">
         <div className="space-y-5">
-          {/* Tab Geral - ATUALIZADA */}
+          {/* Tab Geral */}
           {activeTab === 'geral' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2 space-y-5">
@@ -1097,7 +1444,7 @@ export default function DetalhesConciliacao() {
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Atualizado</p><p className="font-medium text-gray-900 mt-1">{formatarData(conciliacao.updated_at)}</p></div>
                     </div>
                     
-                    {/* Pagamento Realizado - NOVO */}
+                    {/* Pagamento Realizado - MOSTRA TODAS AS DATAS */}
                     {conciliacao.data_pagamento_realizada && (
                       <div className="mt-4 pt-4 border-t border-gray-100">
                         <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Pagamento Realizado</p>
@@ -1248,7 +1595,7 @@ export default function DetalhesConciliacao() {
             </div>
           )}
 
-          {/* Tab Valores - CORRIGIDA */}
+          {/* Tab Valores */}
           {activeTab === 'valores' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2 space-y-5">
@@ -1512,7 +1859,7 @@ export default function DetalhesConciliacao() {
             </div>
           )}
 
-          {/* Tab Guias - ATUALIZADA */}
+          {/* Tab Guias */}
           {activeTab === 'guias' && (
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
               <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white flex items-center justify-between">
