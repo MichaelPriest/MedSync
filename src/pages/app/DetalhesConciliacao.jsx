@@ -891,408 +891,408 @@ export default function DetalhesConciliacao() {
     }
   }
 
-  // =============================================
-  // EXPORTAÇÃO PARA EXCEL - COMPLETA
-  // =============================================
-  const exportToExcel = async () => {
-    try {
-      const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
-      
-      const resumoExecutivo = [
-        { 'RELATÓRIO DE CONCILIAÇÃO': '', '': '', '': '' },
-        { 'INFORMAÇÕES GERAIS': '', '': '', '': '' },
-        { 
-          'Número do Lote': conciliacao.numero_lote || 'N/A', 
-          'Unidade': conciliacao.unidades?.nome || 'N/A', 
-          'Convênio': conciliacao.convenios?.nome || 'N/A' 
-        },
-        { 
-          'Status': conciliacao.status || 'N/A', 
-          'Data de Geração': new Date().toLocaleDateString('pt-BR'), 
-          'Horário': new Date().toLocaleTimeString('pt-BR') 
-        },
-        { '': '', '': '', '': '' },
-        { 'RESUMO FINANCEIRO': '', '': '', '': '' },
-        { 'Descrição': 'Valor (R$)', 'Percentual': '', '': '' },
-        { 
-          'Valor Cobrado': (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          '100%': '',
-          '': '' 
-        },
-        { 
-          'Base para Pagamento': (valorBasePago).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          'Percentual': `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`,
-          '': '' 
-        },
-        {
-          'Valor Pago (bruto)': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          [`${valorCobrado > 0 ? ((conciliacao.valor_pago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`]: '',
-          '': '' 
-        },
-        { 
-          'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          [`${taxaGlosa.toFixed(1)}% do cobrado`]: '',
-          '': '' 
-        },
-        { 
-          'Valor Tributos': (conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          [`${taxaTributos.toFixed(1)}% da base`]: '',  // ✅ CORRIGIDO
-          '': '' 
-        },
-        { 
-          'Valor Recurso Solicitado': totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          '',
-          '': '' 
-        },
-        { 
-          'Valor Recurso Deferido': totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`,
-          '': '' 
-        },
-        { 
-          'Valor Recurso Indeferido': totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${totalRecursos > 0 ? ((totalRecursosIndeferidos / totalRecursos) * 100).toFixed(1) : 0}%`,
-          '': '' 
-        },
-        { 
-          'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${valorBaseAjustado > 0 ? ((saldoReceber / valorBaseAjustado) * 100).toFixed(1) : 0}%`,
-          '': '' 
-        },
-        { 
-          'Valor Líquido Recebido': valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${valorCobrado > 0 ? ((valorLiquidoRecebido / valorCobrado) * 100).toFixed(1) : 0}%`,
-          '': '' 
-        }
-      ]
-      
-      const wsResumo = XLSX.utils.json_to_sheet(resumoExecutivo, { skipHeader: true })
-      wsResumo['!cols'] = [{ wch: 25 }, { wch: 20 }, { wch: 20 }]
-      
-      const dadosConciliacao = [{
-        'ID': conciliacao.id,
-        'Número Lote': conciliacao.numero_lote,
-        'Unidade': conciliacao.unidades?.nome,
-        'Convênio': conciliacao.convenios?.nome,
-        'Valor Cobrado': conciliacao.valor_cobrado || 0,
-        'Base para Pagamento': valorBasePago,
-        'Valor Pago (bruto)': conciliacao.valor_pago || 0,
-        'Valor Glosa': totalGlosas,
-        'Valor Tributos': conciliacao.valor_tributos || 0,
-        'Valor Recurso Solicitado': totalRecursos,
-        'Valor Recurso Deferido': totalRecursosDeferidos,
-        'Valor Recurso Indeferido': totalRecursosIndeferidos,
-        'Saldo a Receber': saldoReceber,
-        'Valor Líquido Recebido': valorLiquidoRecebido,
-        'Status': conciliacao.status,
-        'Data Pagamento Real': conciliacao.data_pagamento_realizada || 'N/A',
-        'Data Previsão': conciliacao.data_pagamento || 'N/A',
-        'Data Competência': conciliacao.data_competencia || 'N/A'
-      }]
-      
-      const wsConciliacao = XLSX.utils.json_to_sheet(dadosConciliacao)
-      wsConciliacao['!cols'] = [
-        { wch: 38 }, { wch: 15 }, { wch: 25 }, { wch: 25 },
-        { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 },
-        { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 },
-        { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 18 },
-        { wch: 18 }, { wch: 18 }
-      ]
-      
-      // ABA 3: GLOSAS
-      const dadosGlosas = glosas.map(g => ({
-        'Código': g.codigo_glosa || 'N/A',
-        'Descrição': g.descricao || 'N/A',
-        'Motivo': g.motivo || 'N/A',
-        'Valor': g.valor || 0,
-        'Status': g.status || 'N/A'
-      }))
-      const wsGlosas = XLSX.utils.json_to_sheet(dadosGlosas)
-      wsGlosas['!cols'] = [{ wch: 15 }, { wch: 40 }, { wch: 40 }, { wch: 15 }, { wch: 15 }]
-      
-      // ABA 4: RECURSOS
-      const dadosRecursos = recursos.map(r => ({
-        'Protocolo': r.numero_protocolo || 'N/A',
-        'Valor Solicitado': r.valor_solicitado || 0,
-        'Valor Deferido': r.valor_deferido || 0,
-        'Status': r.status || 'N/A'
-      }))
-      const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
-      wsRecursos['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
-      
-      // ABA 5: GUIAS TISS
-      const dadosGuias = guias.map(g => ({
-        'Guia Prestador': g.numero_guia_prestador || 'N/A',
-        'Valor Informado': g.valor_informado_guia || 0,
-        'Valor Pago': g.valor_pago_guia || 0,
-        'Valor Glosa': g.valor_glosa_guia || 0,
-        'Valor Tributos': g.valor_tributos || 0,
-        'Status': g.status_conciliacao || 'N/A'
-      }))
-      const wsGuias = XLSX.utils.json_to_sheet(dadosGuias)
-      wsGuias['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
-      
-      // ABA 6: NOTA FISCAL
-      let dadosNotaFiscal = []
-      if (notaFiscal) {
-        dadosNotaFiscal = [{
-          'Número': notaFiscalNumero || 'N/A',
-          'Valor Total': notaFiscal.valor_total || 0,
-          'Data Emissão': notaFiscal.data_emissao || 'N/A',
-          'Código Verificação': notaFiscal.codigo_verificacao || 'N/A',
-          'URL': notaFiscal.url_arquivo || 'N/A'
-        }]
+// =============================================
+// EXPORTAÇÃO PARA EXCEL - COMPLETA
+// =============================================
+const exportToExcel = async () => {
+  try {
+    const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
+    
+    const resumoExecutivo = [
+      { 'RELATÓRIO DE CONCILIAÇÃO': '', '': '', '': '' },
+      { 'INFORMAÇÕES GERAIS': '', '': '', '': '' },
+      { 
+        'Número do Lote': conciliacao.numero_lote || 'N/A', 
+        'Unidade': conciliacao.unidades?.nome || 'N/A', 
+        'Convênio': conciliacao.convenios?.nome || 'N/A' 
+      },
+      { 
+        'Status': conciliacao.status || 'N/A', 
+        'Data de Geração': new Date().toLocaleDateString('pt-BR'), 
+        'Horário': new Date().toLocaleTimeString('pt-BR') 
+      },
+      { '': '', '': '', '': '' },
+      { 'RESUMO FINANCEIRO': '', '': '', '': '' },
+      { 'Descrição': 'Valor (R$)', 'Percentual': '', '': '' },
+      { 
+        'Valor Cobrado': (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        '100%': '',
+        '': '' 
+      },
+      { 
+        'Base para Pagamento': (valorBasePago).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        'Percentual': `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`,
+        '': '' 
+      },
+      {
+        'Valor Pago (bruto)': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        [`${valorCobrado > 0 ? ((conciliacao.valor_pago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`]: '',
+        '': '' 
+      },
+      { 
+        'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        [`${taxaGlosa.toFixed(1)}% do cobrado`]: '',
+        '': '' 
+      },
+      { 
+        'Valor Tributos': (conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        [`${taxaTributos.toFixed(1)}% da base`]: '',
+        '': '' 
+      },
+      { 
+        'Valor Recurso Solicitado': totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        '': '',
+        '': '' 
+      },
+      { 
+        'Valor Recurso Deferido': totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        [`${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`]: '',
+        '': '' 
+      },
+      { 
+        'Valor Recurso Indeferido': totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        [`${totalRecursos > 0 ? ((totalRecursosIndeferidos / totalRecursos) * 100).toFixed(1) : 0}%`]: '',
+        '': '' 
+      },
+      { 
+        'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        [`${valorBaseAjustado > 0 ? ((saldoReceber / valorBaseAjustado) * 100).toFixed(1) : 0}%`]: '',
+        '': '' 
+      },
+      { 
+        'Valor Líquido Recebido': valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+        [`${valorCobrado > 0 ? ((valorLiquidoRecebido / valorCobrado) * 100).toFixed(1) : 0}%`]: '',
+        '': '' 
       }
-      const wsNotaFiscal = XLSX.utils.json_to_sheet(dadosNotaFiscal)
-      wsNotaFiscal['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 15 }, { wch: 20 }, { wch: 50 }]
-      
-      // ABA 7: ANEXOS
-      const dadosAnexos = anexos.map(a => ({
-        'Nome': a.nome || 'N/A',
-        'Descrição': a.descricao || 'N/A',
-        'Categoria': a.categoria || 'geral',
-        'Data Upload': formatarData(a.created_at)
-      }))
-      const wsAnexos = XLSX.utils.json_to_sheet(dadosAnexos)
-      wsAnexos['!cols'] = [{ wch: 30 }, { wch: 30 }, { wch: 15 }, { wch: 15 }]
-      
-      const workbook = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(workbook, wsResumo, 'Resumo Executivo')
-      XLSX.utils.book_append_sheet(workbook, wsConciliacao, 'Detalhes Conciliação')
-      XLSX.utils.book_append_sheet(workbook, wsGlosas, 'Glosas')
-      XLSX.utils.book_append_sheet(workbook, wsRecursos, 'Recursos')
-      XLSX.utils.book_append_sheet(workbook, wsGuias, 'Guias TISS')
-      XLSX.utils.book_append_sheet(workbook, wsNotaFiscal, 'Nota Fiscal')
-      XLSX.utils.book_append_sheet(workbook, wsAnexos, 'Anexos')
-      
-      XLSX.writeFile(workbook, `relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
-      notify.success('Excel exportado com sucesso!')
-      
-    } catch (error) {
-      console.error('Erro ao exportar Excel:', error)
-      notify.error('Erro ao exportar Excel')
+    ]
+    
+    const wsResumo = XLSX.utils.json_to_sheet(resumoExecutivo, { skipHeader: true })
+    wsResumo['!cols'] = [{ wch: 25 }, { wch: 20 }, { wch: 20 }]
+    
+    const dadosConciliacao = [{
+      'ID': conciliacao.id,
+      'Número Lote': conciliacao.numero_lote,
+      'Unidade': conciliacao.unidades?.nome,
+      'Convênio': conciliacao.convenios?.nome,
+      'Valor Cobrado': conciliacao.valor_cobrado || 0,
+      'Base para Pagamento': valorBasePago,
+      'Valor Pago (bruto)': conciliacao.valor_pago || 0,
+      'Valor Glosa': totalGlosas,
+      'Valor Tributos': conciliacao.valor_tributos || 0,
+      'Valor Recurso Solicitado': totalRecursos,
+      'Valor Recurso Deferido': totalRecursosDeferidos,
+      'Valor Recurso Indeferido': totalRecursosIndeferidos,
+      'Saldo a Receber': saldoReceber,
+      'Valor Líquido Recebido': valorLiquidoRecebido,
+      'Status': conciliacao.status,
+      'Data Pagamento Real': conciliacao.data_pagamento_realizada || 'N/A',
+      'Data Previsão': conciliacao.data_pagamento || 'N/A',
+      'Data Competência': conciliacao.data_competencia || 'N/A'
+    }]
+    
+    const wsConciliacao = XLSX.utils.json_to_sheet(dadosConciliacao)
+    wsConciliacao['!cols'] = [
+      { wch: 38 }, { wch: 15 }, { wch: 25 }, { wch: 25 },
+      { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 },
+      { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 },
+      { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 18 },
+      { wch: 18 }, { wch: 18 }
+    ]
+    
+    // ABA 3: GLOSAS
+    const dadosGlosas = glosas.map(g => ({
+      'Código': g.codigo_glosa || 'N/A',
+      'Descrição': g.descricao || 'N/A',
+      'Motivo': g.motivo || 'N/A',
+      'Valor': g.valor || 0,
+      'Status': g.status || 'N/A'
+    }))
+    const wsGlosas = XLSX.utils.json_to_sheet(dadosGlosas)
+    wsGlosas['!cols'] = [{ wch: 15 }, { wch: 40 }, { wch: 40 }, { wch: 15 }, { wch: 15 }]
+    
+    // ABA 4: RECURSOS
+    const dadosRecursos = recursos.map(r => ({
+      'Protocolo': r.numero_protocolo || 'N/A',
+      'Valor Solicitado': r.valor_solicitado || 0,
+      'Valor Deferido': r.valor_deferido || 0,
+      'Status': r.status || 'N/A'
+    }))
+    const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
+    wsRecursos['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
+    
+    // ABA 5: GUIAS TISS
+    const dadosGuias = guias.map(g => ({
+      'Guia Prestador': g.numero_guia_prestador || 'N/A',
+      'Valor Informado': g.valor_informado_guia || 0,
+      'Valor Pago': g.valor_pago_guia || 0,
+      'Valor Glosa': g.valor_glosa_guia || 0,
+      'Valor Tributos': g.valor_tributos || 0,
+      'Status': g.status_conciliacao || 'N/A'
+    }))
+    const wsGuias = XLSX.utils.json_to_sheet(dadosGuias)
+    wsGuias['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
+    
+    // ABA 6: NOTA FISCAL
+    let dadosNotaFiscal = []
+    if (notaFiscal) {
+      dadosNotaFiscal = [{
+        'Número': notaFiscalNumero || 'N/A',
+        'Valor Total': notaFiscal.valor_total || 0,
+        'Data Emissão': notaFiscal.data_emissao || 'N/A',
+        'Código Verificação': notaFiscal.codigo_verificacao || 'N/A',
+        'URL': notaFiscal.url_arquivo || 'N/A'
+      }]
     }
+    const wsNotaFiscal = XLSX.utils.json_to_sheet(dadosNotaFiscal)
+    wsNotaFiscal['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 15 }, { wch: 20 }, { wch: 50 }]
+    
+    // ABA 7: ANEXOS
+    const dadosAnexos = anexos.map(a => ({
+      'Nome': a.nome || 'N/A',
+      'Descrição': a.descricao || 'N/A',
+      'Categoria': a.categoria || 'geral',
+      'Data Upload': formatarData(a.created_at)
+    }))
+    const wsAnexos = XLSX.utils.json_to_sheet(dadosAnexos)
+    wsAnexos['!cols'] = [{ wch: 30 }, { wch: 30 }, { wch: 15 }, { wch: 15 }]
+    
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, wsResumo, 'Resumo Executivo')
+    XLSX.utils.book_append_sheet(workbook, wsConciliacao, 'Detalhes Conciliação')
+    XLSX.utils.book_append_sheet(workbook, wsGlosas, 'Glosas')
+    XLSX.utils.book_append_sheet(workbook, wsRecursos, 'Recursos')
+    XLSX.utils.book_append_sheet(workbook, wsGuias, 'Guias TISS')
+    XLSX.utils.book_append_sheet(workbook, wsNotaFiscal, 'Nota Fiscal')
+    XLSX.utils.book_append_sheet(workbook, wsAnexos, 'Anexos')
+    
+    XLSX.writeFile(workbook, `relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
+    notify.success('Excel exportado com sucesso!')
+    
+  } catch (error) {
+    console.error('Erro ao exportar Excel:', error)
+    notify.error('Erro ao exportar Excel')
   }
+}
 
-  // =============================================
-  // EXPORTAÇÃO PARA PDF - COMPLETA
-  // =============================================
-  const exportToPDF = () => {
-    try {
-      const doc = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4'
-      })
-      
-      const pageWidth = doc.internal.pageSize.getWidth()
-      const marginLeft = 15
-      const marginRight = 15
-      const contentWidth = pageWidth - marginLeft - marginRight
-      const dataAtual = new Date().toLocaleDateString('pt-BR')
-      const horaAtual = new Date().toLocaleTimeString('pt-BR')
-      
-      doc.setFillColor(14, 165, 233)
-      doc.rect(0, 0, pageWidth, 40, 'F')
-      doc.setFillColor(99, 102, 241)
-      doc.rect(0, 0, pageWidth, 8, 'F')
-      
-      doc.setTextColor(255, 255, 255)
-      doc.setFontSize(22)
+// =============================================
+// EXPORTAÇÃO PARA PDF - COMPLETA
+// =============================================
+const exportToPDF = () => {
+  try {
+    const doc = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4'
+    })
+    
+    const pageWidth = doc.internal.pageSize.getWidth()
+    const marginLeft = 15
+    const marginRight = 15
+    const contentWidth = pageWidth - marginLeft - marginRight
+    const dataAtual = new Date().toLocaleDateString('pt-BR')
+    const horaAtual = new Date().toLocaleTimeString('pt-BR')
+    
+    doc.setFillColor(14, 165, 233)
+    doc.rect(0, 0, pageWidth, 40, 'F')
+    doc.setFillColor(99, 102, 241)
+    doc.rect(0, 0, pageWidth, 8, 'F')
+    
+    doc.setTextColor(255, 255, 255)
+    doc.setFontSize(22)
+    doc.setFont('helvetica', 'bold')
+    doc.text('Relatório de Conciliação', marginLeft, 22)
+    
+    doc.setFontSize(10)
+    doc.setFont('helvetica', 'normal')
+    doc.text(`Gerado em: ${dataAtual} às ${horaAtual}`, marginLeft, 32)
+    
+    let yPos = 55
+    
+    doc.setFillColor(249, 250, 251)
+    doc.rect(marginLeft, yPos - 5, contentWidth, 35, 'F')
+    
+    doc.setTextColor(17, 24, 39)
+    doc.setFontSize(14)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`Conciliação: ${conciliacao.numero_lote || 'N/A'}`, marginLeft, yPos)
+    
+    yPos += 8
+    doc.setFontSize(9)
+    doc.setFont('helvetica', 'normal')
+    doc.text(`Unidade: ${conciliacao.unidades?.nome || 'N/A'}`, marginLeft, yPos)
+    doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, pageWidth - marginRight - 70, yPos)
+    
+    yPos += 6
+    doc.text(`Protocolo: ${conciliacao.protocolo || 'N/A'}`, marginLeft, yPos)
+    
+    yPos += 6
+    doc.text(`Status: ${conciliacao.status || 'N/A'}`, marginLeft, yPos)
+    yPos += 15
+    
+    // Resumo Financeiro
+    doc.setFillColor(14, 165, 233, 0.1)
+    doc.rect(marginLeft, yPos - 3, contentWidth, 45, 'F')
+    
+    doc.setTextColor(17, 24, 39)
+    doc.setFontSize(11)
+    doc.setFont('helvetica', 'bold')
+    doc.text('Resumo Financeiro', marginLeft, yPos + 3)
+    
+    const cardWidth = (contentWidth / 4) - 5
+    
+    // Valor Cobrado
+    doc.setFillColor(239, 246, 255)
+    doc.roundedRect(marginLeft, yPos + 8, cardWidth, 25, 3, 3, 'F')
+    doc.setTextColor(14, 165, 233)
+    doc.setFontSize(8)
+    doc.text('Valor Cobrado', marginLeft + 5, yPos + 15)
+    doc.setTextColor(0, 0, 0)
+    doc.setFontSize(10)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
+    
+    // Base para Pagamento
+    doc.setFillColor(219, 234, 254)
+    doc.roundedRect(marginLeft + cardWidth + 5, yPos + 8, cardWidth, 25, 3, 3, 'F')
+    doc.setTextColor(37, 99, 235)
+    doc.setFontSize(8)
+    doc.text('Base para Pagamento', marginLeft + 5 + cardWidth + 5, yPos + 15)
+    doc.setTextColor(0, 0, 0)
+    doc.setFontSize(10)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`R$ ${valorBasePago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + cardWidth + 5, yPos + 26)
+    
+    // Valor Pago
+    doc.setFillColor(236, 253, 245)
+    doc.roundedRect(marginLeft + (cardWidth + 5) * 2, yPos + 8, cardWidth, 25, 3, 3, 'F')
+    doc.setTextColor(16, 185, 129)
+    doc.setFontSize(8)
+    doc.text('Valor Pago (bruto)', marginLeft + 5 + (cardWidth + 5) * 2, yPos + 15)
+    doc.setTextColor(0, 0, 0)
+    doc.setFontSize(10)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 2, yPos + 26)
+    
+    // Glosa
+    doc.setFillColor(254, 242, 242)
+    doc.roundedRect(marginLeft + (cardWidth + 5) * 3, yPos + 8, cardWidth, 25, 3, 3, 'F')
+    doc.setTextColor(239, 68, 68)
+    doc.setFontSize(8)
+    doc.text('Glosa', marginLeft + 5 + (cardWidth + 5) * 3, yPos + 15)
+    doc.setTextColor(0, 0, 0)
+    doc.setFontSize(10)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`R$ ${totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 3, yPos + 26)
+    
+    yPos += 45
+    
+    // Tributos e Recursos
+    doc.setFillColor(14, 165, 233, 0.05)
+    doc.rect(marginLeft, yPos - 3, contentWidth, 45, 'F')
+    
+    doc.setTextColor(17, 24, 39)
+    doc.setFontSize(11)
+    doc.setFont('helvetica', 'bold')
+    doc.text('Tributos e Recursos', marginLeft, yPos + 3)
+    
+    const smallCardWidth = (contentWidth / 3) - 5
+    
+    // Tributos
+    doc.setFillColor(254, 243, 199)
+    doc.roundedRect(marginLeft, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
+    doc.setTextColor(245, 158, 11)
+    doc.setFontSize(8)
+    doc.text('Tributos Retidos', marginLeft + 5, yPos + 15)
+    doc.setTextColor(0, 0, 0)
+    doc.setFontSize(10)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`R$ ${(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
+    
+    // Recurso Deferido
+    doc.setFillColor(236, 253, 245)
+    doc.roundedRect(marginLeft + smallCardWidth + 5, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
+    doc.setTextColor(16, 185, 129)
+    doc.setFontSize(8)
+    doc.text('Recurso Deferido', marginLeft + 5 + smallCardWidth + 5, yPos + 15)
+    doc.setTextColor(0, 0, 0)
+    doc.setFontSize(10)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`R$ ${totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + smallCardWidth + 5, yPos + 26)
+    
+    // Recurso Indeferido
+    doc.setFillColor(254, 242, 242)
+    doc.roundedRect(marginLeft + (smallCardWidth + 5) * 2, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
+    doc.setTextColor(239, 68, 68)
+    doc.setFontSize(8)
+    doc.text('Recurso Indeferido', marginLeft + 5 + (smallCardWidth + 5) * 2, yPos + 15)
+    doc.setTextColor(0, 0, 0)
+    doc.setFontSize(10)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`R$ ${totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (smallCardWidth + 5) * 2, yPos + 26)
+    
+    yPos += 45
+    
+    // Saldo e Líquido
+    doc.setFillColor(14, 165, 233, 0.05)
+    doc.rect(marginLeft, yPos - 3, contentWidth, 35, 'F')
+    
+    doc.setTextColor(17, 24, 39)
+    doc.setFontSize(11)
+    doc.setFont('helvetica', 'bold')
+    doc.text('Saldo e Valor Líquido', marginLeft, yPos + 3)
+    
+    const halfWidth = (contentWidth / 2) - 5
+    
+    // Saldo a Receber
+    doc.setFillColor(254, 243, 199)
+    doc.roundedRect(marginLeft, yPos + 8, halfWidth, 20, 3, 3, 'F')
+    doc.setTextColor(245, 158, 11)
+    doc.setFontSize(8)
+    doc.text('Saldo a Receber', marginLeft + 5, yPos + 14)
+    doc.setTextColor(0, 0, 0)
+    doc.setFontSize(11)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`R$ ${saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 23)
+    
+    // Valor Líquido
+    doc.setFillColor(236, 253, 245)
+    doc.roundedRect(marginLeft + halfWidth + 5, yPos + 8, halfWidth, 20, 3, 3, 'F')
+    doc.setTextColor(16, 185, 129)
+    doc.setFontSize(8)
+    doc.text('Valor Líquido Recebido', marginLeft + 5 + halfWidth + 5, yPos + 14)
+    doc.setTextColor(0, 0, 0)
+    doc.setFontSize(11)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`R$ ${valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + halfWidth + 5, yPos + 23)
+    
+    yPos += 35
+    
+    // Pagamento Realizado
+    if (conciliacao.data_pagamento_realizada) {
+      doc.setFillColor(236, 253, 245)
+      doc.rect(marginLeft, yPos - 3, contentWidth, 12, 'F')
+      doc.setTextColor(16, 185, 129)
+      doc.setFontSize(8)
       doc.setFont('helvetica', 'bold')
-      doc.text('Relatório de Conciliação', marginLeft, 22)
-      
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'normal')
-      doc.text(`Gerado em: ${dataAtual} às ${horaAtual}`, marginLeft, 32)
-      
-      let yPos = 55
-      
-      doc.setFillColor(249, 250, 251)
-      doc.rect(marginLeft, yPos - 5, contentWidth, 35, 'F')
-      
-      doc.setTextColor(17, 24, 39)
-      doc.setFontSize(14)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`Conciliação: ${conciliacao.numero_lote || 'N/A'}`, marginLeft, yPos)
+      doc.text('Pagamento Realizado', marginLeft, yPos + 3)
       
       yPos += 8
-      doc.setFontSize(9)
+      doc.setFontSize(8)
       doc.setFont('helvetica', 'normal')
-      doc.text(`Unidade: ${conciliacao.unidades?.nome || 'N/A'}`, marginLeft, yPos)
-      doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, pageWidth - marginRight - 70, yPos)
-      
-      yPos += 6
-      doc.text(`Protocolo: ${conciliacao.protocolo || 'N/A'}`, marginLeft, yPos)
-      
-      yPos += 6
-      doc.text(`Status: ${conciliacao.status || 'N/A'}`, marginLeft, yPos)
-      yPos += 15
-      
-      // Resumo Financeiro
-      doc.setFillColor(14, 165, 233, 0.1)
-      doc.rect(marginLeft, yPos - 3, contentWidth, 45, 'F')
-      
-      doc.setTextColor(17, 24, 39)
-      doc.setFontSize(11)
-      doc.setFont('helvetica', 'bold')
-      doc.text('Resumo Financeiro', marginLeft, yPos + 3)
-      
-      const cardWidth = (contentWidth / 4) - 5
-      
-      // Valor Cobrado
-      doc.setFillColor(239, 246, 255)
-      doc.roundedRect(marginLeft, yPos + 8, cardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(14, 165, 233)
-      doc.setFontSize(8)
-      doc.text('Valor Cobrado', marginLeft + 5, yPos + 15)
       doc.setTextColor(0, 0, 0)
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
-      
-      // Base para Pagamento
-      doc.setFillColor(219, 234, 254)
-      doc.roundedRect(marginLeft + cardWidth + 5, yPos + 8, cardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(37, 99, 235)
-      doc.setFontSize(8)
-      doc.text('Base para Pagamento', marginLeft + 5 + cardWidth + 5, yPos + 15)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${valorBasePago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + cardWidth + 5, yPos + 26)
-      
-      // Valor Pago
-      doc.setFillColor(236, 253, 245)
-      doc.roundedRect(marginLeft + (cardWidth + 5) * 2, yPos + 8, cardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(16, 185, 129)
-      doc.setFontSize(8)
-      doc.text('Valor Pago (bruto)', marginLeft + 5 + (cardWidth + 5) * 2, yPos + 15)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 2, yPos + 26)
-      
-      // Glosa
-      doc.setFillColor(254, 242, 242)
-      doc.roundedRect(marginLeft + (cardWidth + 5) * 3, yPos + 8, cardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(239, 68, 68)
-      doc.setFontSize(8)
-      doc.text('Glosa', marginLeft + 5 + (cardWidth + 5) * 3, yPos + 15)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 3, yPos + 26)
-      
-      yPos += 45
-      
-      // Tributos e Recursos
-      doc.setFillColor(14, 165, 233, 0.05)
-      doc.rect(marginLeft, yPos - 3, contentWidth, 45, 'F')
-      
-      doc.setTextColor(17, 24, 39)
-      doc.setFontSize(11)
-      doc.setFont('helvetica', 'bold')
-      doc.text('Tributos e Recursos', marginLeft, yPos + 3)
-      
-      const smallCardWidth = (contentWidth / 3) - 5
-      
-      // Tributos
-      doc.setFillColor(254, 243, 199)
-      doc.roundedRect(marginLeft, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(245, 158, 11)
-      doc.setFontSize(8)
-      doc.text('Tributos Retidos', marginLeft + 5, yPos + 15)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
-      
-      // Recurso Deferido
-      doc.setFillColor(236, 253, 245)
-      doc.roundedRect(marginLeft + smallCardWidth + 5, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(16, 185, 129)
-      doc.setFontSize(8)
-      doc.text('Recurso Deferido', marginLeft + 5 + smallCardWidth + 5, yPos + 15)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + smallCardWidth + 5, yPos + 26)
-      
-      // Recurso Indeferido
-      doc.setFillColor(254, 242, 242)
-      doc.roundedRect(marginLeft + (smallCardWidth + 5) * 2, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
-      doc.setTextColor(239, 68, 68)
-      doc.setFontSize(8)
-      doc.text('Recurso Indeferido', marginLeft + 5 + (smallCardWidth + 5) * 2, yPos + 15)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (smallCardWidth + 5) * 2, yPos + 26)
-      
-      yPos += 45
-      
-      // Saldo e Líquido
-      doc.setFillColor(14, 165, 233, 0.05)
-      doc.rect(marginLeft, yPos - 3, contentWidth, 35, 'F')
-      
-      doc.setTextColor(17, 24, 39)
-      doc.setFontSize(11)
-      doc.setFont('helvetica', 'bold')
-      doc.text('Saldo e Valor Líquido', marginLeft, yPos + 3)
-      
-      const halfWidth = (contentWidth / 2) - 5
-      
-      // Saldo a Receber
-      doc.setFillColor(254, 243, 199)
-      doc.roundedRect(marginLeft, yPos + 8, halfWidth, 20, 3, 3, 'F')
-      doc.setTextColor(245, 158, 11)
-      doc.setFontSize(8)
-      doc.text('Saldo a Receber', marginLeft + 5, yPos + 14)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(11)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 23)
-      
-      // Valor Líquido
-      doc.setFillColor(236, 253, 245)
-      doc.roundedRect(marginLeft + halfWidth + 5, yPos + 8, halfWidth, 20, 3, 3, 'F')
-      doc.setTextColor(16, 185, 129)
-      doc.setFontSize(8)
-      doc.text('Valor Líquido Recebido', marginLeft + 5 + halfWidth + 5, yPos + 14)
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(11)
-      doc.setFont('helvetica', 'bold')
-      doc.text(`R$ ${valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + halfWidth + 5, yPos + 23)
-      
-      yPos += 35
-      
-      // Pagamento Realizado
-      if (conciliacao.data_pagamento_realizada) {
-        doc.setFillColor(236, 253, 245)
-        doc.rect(marginLeft, yPos - 3, contentWidth, 12, 'F')
-        doc.setTextColor(16, 185, 129)
-        doc.setFontSize(8)
-        doc.setFont('helvetica', 'bold')
-        doc.text('Pagamento Realizado', marginLeft, yPos + 3)
-        
-        yPos += 8
-        doc.setFontSize(8)
-        doc.setFont('helvetica', 'normal')
-        doc.setTextColor(0, 0, 0)
-        doc.text(`Data(s): ${formatarDatasPagamento(conciliacao.data_pagamento_realizada)}`, marginLeft + 5, yPos)
-        yPos += 8
-      }
-      
-      doc.save(`relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.pdf`)
-      notify.success('PDF exportado com sucesso!')
-      
-    } catch (error) {
-      console.error('Erro ao exportar PDF:', error)
-      notify.error('Erro ao exportar PDF')
+      doc.text(`Data(s): ${formatarDatasPagamento(conciliacao.data_pagamento_realizada)}`, marginLeft + 5, yPos)
+      yPos += 8
     }
+    
+    doc.save(`relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.pdf`)
+    notify.success('PDF exportado com sucesso!')
+    
+  } catch (error) {
+    console.error('Erro ao exportar PDF:', error)
+    notify.error('Erro ao exportar PDF')
   }
-
+}  
+  
   // =============================================
   // MÉTRICAS - CORRIGIDAS COM RECURSOS
   // =============================================
