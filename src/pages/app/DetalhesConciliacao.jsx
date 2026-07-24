@@ -892,81 +892,39 @@ export default function DetalhesConciliacao() {
   }
 
 // =============================================
-// EXPORTAÇÃO PARA EXCEL - COMPLETA
+// EXPORTAÇÃO PARA EXCEL - COMPLETA (CORRIGIDA)
 // =============================================
 const exportToExcel = async () => {
   try {
     const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
     
+    // 🔥 CORRIGIDO: Usando arrays em vez de objetos com chaves duplicadas
     const resumoExecutivo = [
-      { 'RELATÓRIO DE CONCILIAÇÃO': '', '': '', '': '' },
-      { 'INFORMAÇÕES GERAIS': '', '': '', '': '' },
-      { 
-        'Número do Lote': conciliacao.numero_lote || 'N/A', 
-        'Unidade': conciliacao.unidades?.nome || 'N/A', 
-        'Convênio': conciliacao.convenios?.nome || 'N/A' 
-      },
-      { 
-        'Status': conciliacao.status || 'N/A', 
-        'Data de Geração': new Date().toLocaleDateString('pt-BR'), 
-        'Horário': new Date().toLocaleTimeString('pt-BR') 
-      },
-      { '': '', '': '', '': '' },
-      { 'RESUMO FINANCEIRO': '', '': '', '': '' },
-      { 'Descrição': 'Valor (R$)', 'Percentual': '', '': '' },
-      { 
-        'Valor Cobrado': (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        '100%': '',
-        '': '' 
-      },
-      { 
-        'Base para Pagamento': (valorBasePago).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        'Percentual': `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`,
-        '': '' 
-      },
-      {
-        'Valor Pago (bruto)': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        [`${valorCobrado > 0 ? ((conciliacao.valor_pago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`]: '',
-        '': '' 
-      },
-      { 
-        'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        [`${taxaGlosa.toFixed(1)}% do cobrado`]: '',
-        '': '' 
-      },
-      { 
-        'Valor Tributos': (conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        [`${taxaTributos.toFixed(1)}% da base`]: '',
-        '': '' 
-      },
-      { 
-        'Valor Recurso Solicitado': totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        '': '',
-        '': '' 
-      },
-      { 
-        'Valor Recurso Deferido': totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        [`${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`]: '',
-        '': '' 
-      },
-      { 
-        'Valor Recurso Indeferido': totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        [`${totalRecursos > 0 ? ((totalRecursosIndeferidos / totalRecursos) * 100).toFixed(1) : 0}%`]: '',
-        '': '' 
-      },
-      { 
-        'Saldo a Receber': saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        [`${valorBaseAjustado > 0 ? ((saldoReceber / valorBaseAjustado) * 100).toFixed(1) : 0}%`]: '',
-        '': '' 
-      },
-      { 
-        'Valor Líquido Recebido': valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-        [`${valorCobrado > 0 ? ((valorLiquidoRecebido / valorCobrado) * 100).toFixed(1) : 0}%`]: '',
-        '': '' 
-      }
+      ['RELATÓRIO DE CONCILIAÇÃO', '', ''],
+      ['INFORMAÇÕES GERAIS', '', ''],
+      ['Número do Lote', conciliacao.numero_lote || 'N/A', ''],
+      ['Unidade', conciliacao.unidades?.nome || 'N/A', ''],
+      ['Convênio', conciliacao.convenios?.nome || 'N/A', ''],
+      ['Status', conciliacao.status || 'N/A', ''],
+      ['Data de Geração', new Date().toLocaleDateString('pt-BR'), ''],
+      ['Horário', new Date().toLocaleTimeString('pt-BR'), ''],
+      ['', '', ''],
+      ['RESUMO FINANCEIRO', '', ''],
+      ['Descrição', 'Valor (R$)', 'Percentual'],
+      ['Valor Cobrado', (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), '100%'],
+      ['Base para Pagamento', (valorBasePago).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`],
+      ['Valor Pago (bruto)', (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((conciliacao.valor_pago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`],
+      ['Valor Glosa', totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaGlosa.toFixed(1)}% do cobrado`],
+      ['Valor Tributos', (conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaTributos.toFixed(1)}% da base`],
+      ['Valor Recurso Solicitado', totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), ''],
+      ['Valor Recurso Deferido', totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
+      ['Valor Recurso Indeferido', totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosIndeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
+      ['Saldo a Receber', saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorBaseAjustado > 0 ? ((saldoReceber / valorBaseAjustado) * 100).toFixed(1) : 0}%`],
+      ['Valor Líquido Recebido', valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorLiquidoRecebido / valorCobrado) * 100).toFixed(1) : 0}%`]
     ]
     
-    const wsResumo = XLSX.utils.json_to_sheet(resumoExecutivo, { skipHeader: true })
+    // 🔥 CORRIGIDO: Usando aoa_to_sheet em vez de json_to_sheet
+    const wsResumo = XLSX.utils.aoa_to_sheet(resumoExecutivo)
     wsResumo['!cols'] = [{ wch: 25 }, { wch: 20 }, { wch: 20 }]
     
     const dadosConciliacao = [{
