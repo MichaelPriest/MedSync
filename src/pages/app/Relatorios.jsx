@@ -1,5 +1,5 @@
 // =============================================
-// RELATORIOS.jsx - VERSÃO COMPLETA OTIMIZADA
+// RELATORIOS.jsx - VERSÃO COMPLETA OTIMIZADA COM FILTROS MULTI-SELEÇÃO
 // (Tributos como desconto, saldo a receber corrigido, resumo por data)
 // =============================================
 
@@ -20,8 +20,7 @@ import {
   X, Loader, Search, Grid, List, Layers, Sparkles,
   Gift, Star, Medal, Trophy, Crown, Rocket, Heart, Smile, ExternalLink, ArrowUpDown,
   Hash, FileCheck,
-  XCircle,  // ✅ Já estava
-  Scale     // ✅ ADICIONE ESTA LINHA
+  XCircle, Scale
 } from 'lucide-react'
 import {
   LineChart, Line, BarChart, Bar, PieChart as RePieChart, Pie,
@@ -138,6 +137,144 @@ const getProtocoloLote = (conciliacao) => {
 }
 
 const juntarValoresUnicos = (valores) => [...new Set((valores || []).filter(Boolean).filter(valor => valor !== 'N/A'))].join(', ') || 'N/A'
+
+// =============================================
+// COMPONENTE DE FILTRO MULTI-SELEÇÃO COM BUSCA
+// =============================================
+const MultiSelectFilter = ({ 
+  options, 
+  selectedValues, 
+  onChange, 
+  placeholder = 'Selecione...',
+  label,
+  searchPlaceholder = 'Buscar...',
+  className = ''
+}) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+  const dropdownRef = useRef(null)
+
+  // Fechar dropdown ao clicar fora
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Filtrar opções pela busca
+  const filteredOptions = useMemo(() => {
+    if (!searchTerm.trim()) return options
+    const term = searchTerm.trim().toLowerCase()
+    return options.filter(opt => 
+      opt.label.toLowerCase().includes(term) || 
+      opt.value.toLowerCase().includes(term)
+    )
+  }, [options, searchTerm])
+
+  // Ordenar alfabeticamente
+  const sortedOptions = useMemo(() => {
+    return [...filteredOptions].sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
+  }, [filteredOptions])
+
+  const toggleOption = (value) => {
+    if (selectedValues.includes(value)) {
+      onChange(selectedValues.filter(v => v !== value))
+    } else {
+      onChange([...selectedValues, value])
+    }
+  }
+
+  const selectAll = () => {
+    const allValues = options.map(opt => opt.value)
+    if (selectedValues.length === allValues.length) {
+      onChange([])
+    } else {
+      onChange(allValues)
+    }
+  }
+
+  const isAllSelected = options.length > 0 && selectedValues.length === options.length
+  const isSomeSelected = selectedValues.length > 0 && !isAllSelected
+
+  return (
+    <div className={`relative ${className}`} ref={dropdownRef}>
+      {label && (
+        <label className="block text-xs font-medium text-gray-700 mb-1">
+          {label}
+        </label>
+      )}
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition flex items-center justify-between hover:border-gray-300"
+      >
+        <span className="truncate">
+          {selectedValues.length === 0 && placeholder}
+          {selectedValues.length === 1 && options.find(o => o.value === selectedValues[0])?.label}
+          {selectedValues.length > 1 && `${selectedValues.length} selecionados`}
+          {selectedValues.length === options.length && 'Todos selecionados'}
+        </span>
+        <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+
+      {isOpen && (
+        <div className="absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg max-h-80 flex flex-col">
+          {/* Busca */}
+          <div className="p-2 border-b border-gray-100 sticky top-0 bg-white rounded-t-xl">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={searchPlaceholder}
+                className="w-full pl-9 pr-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                onClick={(e) => e.stopPropagation()}
+              />
+            </div>
+          </div>
+
+          {/* Opções */}
+          <div className="flex-1 overflow-y-auto p-1">
+            {/* Selecionar Todos */}
+            <button
+              type="button"
+              onClick={selectAll}
+              className="w-full text-left px-3 py-1.5 text-sm text-blue-600 hover:bg-blue-50 rounded-lg flex items-center gap-2"
+            >
+              <Check className={`w-4 h-4 ${isAllSelected ? 'text-blue-600' : 'text-gray-300'}`} />
+              {isAllSelected ? 'Deselecionar Todos' : 'Selecionar Todos'}
+            </button>
+
+            {sortedOptions.length === 0 && (
+              <div className="px-3 py-2 text-sm text-gray-500 text-center">
+                Nenhuma opção encontrada
+              </div>
+            )}
+
+            {sortedOptions.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => toggleOption(option.value)}
+                className="w-full text-left px-3 py-1.5 text-sm hover:bg-gray-100 rounded-lg flex items-center gap-2 transition"
+              >
+                <Check className={`w-4 h-4 ${selectedValues.includes(option.value) ? 'text-blue-600' : 'text-gray-300'}`} />
+                <span className={selectedValues.includes(option.value) ? 'text-blue-700 font-medium' : ''}>
+                  {option.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 // =============================================
 // COMPONENTES REUTILIZÁVEIS
@@ -507,7 +644,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
 }
 
 // =============================================
-// FILTERBAR
+// FILTERBAR COM MULTI-SELEÇÃO
 // =============================================
 const FilterBar = ({
   periodo, setPeriodo,
@@ -516,9 +653,9 @@ const FilterBar = ({
   dataRecebimentoInicio, setDataRecebimentoInicio,
   dataRecebimentoFim, setDataRecebimentoFim,
   notaFiscalFiltro, setNotaFiscalFiltro,
-  unidadeFiltro, setUnidadeFiltro,
+  unidadesSelecionadas, setUnidadesSelecionadas,
   unidades,
-  convenioFiltro, setConvenioFiltro,
+  conveniosSelecionados, setConveniosSelecionados,
   convenios
 }) => {
   const periodoOptions = [
@@ -528,6 +665,22 @@ const FilterBar = ({
     { value: 'ano', label: '🎯 Este ano' },
     { value: 'personalizado', label: '⚙️ Personalizado' }
   ]
+
+  // Converter unidades para formato de opções
+  const unidadeOptions = useMemo(() => {
+    return (unidades || []).map(u => ({
+      value: u.id,
+      label: `🏥 ${u.nome}`
+    }))
+  }, [unidades])
+
+  const convenioOptions = useMemo(() => {
+    return (convenios || []).map(c => ({
+      value: c.id,
+      label: `🏥 ${c.nome}`
+    }))
+  }, [convenios])
+
   return (
     <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
       <div className="flex items-center gap-2 mb-4">
@@ -572,18 +725,24 @@ const FilterBar = ({
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">Unidade</label>
-          <select value={unidadeFiltro} onChange={(e) => setUnidadeFiltro(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
-            <option value="todas">🏢 Todas as Unidades</option>
-            {unidades?.map(u => <option key={u.id} value={u.id}>🏥 {u.nome}</option>)}
-          </select>
+          <MultiSelectFilter
+            label="Unidades"
+            options={unidadeOptions}
+            selectedValues={unidadesSelecionadas}
+            onChange={setUnidadesSelecionadas}
+            placeholder="🏢 Todas as Unidades"
+            searchPlaceholder="Buscar unidade..."
+          />
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">Convênio</label>
-          <select value={convenioFiltro} onChange={(e) => setConvenioFiltro(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
-            <option value="todos">🤝 Todos os Convênios</option>
-            {convenios?.map(c => <option key={c.id} value={c.id}>🏥 {c.nome}</option>)}
-          </select>
+          <MultiSelectFilter
+            label="Convênios"
+            options={convenioOptions}
+            selectedValues={conveniosSelecionados}
+            onChange={setConveniosSelecionados}
+            placeholder="🤝 Todos os Convênios"
+            searchPlaceholder="Buscar convênio..."
+          />
         </div>
       </div>
     </div>
@@ -591,7 +750,7 @@ const FilterBar = ({
 }
 
 // =============================================
-// RELATÓRIO DE PAGAMENTOS - CORRIGIDO
+// RELATÓRIO DE PAGAMENTOS - CORRIGIDO COM NOVAS COLUNAS
 // =============================================
 const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   const [agruparConvenio, setAgruparConvenio] = useState(false)
@@ -611,6 +770,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     return linhasFiltradas.reduce((acc, p) => ({
       valor: acc.valor + (Number(p.valor) || 0),
       valorPago: acc.valorPago + (Number(p.valorPago) || 0),
+      valorPagoBruto: acc.valorPagoBruto + (Number(p.valorPagoBruto) || 0),
       valorGlosado: acc.valorGlosado + (Number(p.valorGlosado) || 0),
       valorRecursado: acc.valorRecursado + (Number(p.valorRecursado) || 0),
       valorRecursoDeferido: acc.valorRecursoDeferido + (Number(p.valorRecursoDeferido) || 0),
@@ -624,6 +784,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     }), { 
       valor: 0, 
       valorPago: 0, 
+      valorPagoBruto: 0,
       valorGlosado: 0, 
       valorRecursado: 0,
       valorRecursoDeferido: 0,
@@ -654,7 +815,6 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     return Object.values(mapa).sort((a, b) => a.data.localeCompare(b.data))
   }, [linhasFiltradas])
 
-  // 🔥 Função segura para formatar moeda
   const formatarMoedaSeguro = (valor) => {
     const num = Number(valor) || 0
     return `R$ ${num.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
@@ -667,7 +827,6 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     qtdGuias: Number(item.qtdGuias) || 0
   }))
 
-  // 🔥 Verificar se há dados antes de renderizar
   const temDados = linhasFiltradas.length > 0
 
   return (
@@ -695,7 +854,8 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       
       <div className="grid grid-cols-1 md:grid-cols-10 gap-4 mb-6">
         <KpiCard title="Valor Faturado" value={formatarMoedaSeguro(totaisFiltrados.valor)} icon={DollarSign} color="blue" tooltip="Valor total faturado (bruto)" />
-        <KpiCard title="Valor Pago" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor efetivamente recebido" />
+        <KpiCard title="Valor Pago Bruto" value={formatarMoedaSeguro(totaisFiltrados.valorPagoBruto)} icon={CreditCard} color="blue" tooltip="Valor bruto pago antes dos tributos" />
+        <KpiCard title="Valor c/ Desc. Tributos" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor líquido após desconto de tributos" />
         <KpiCard title="Glosado" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor glosado (não pago)" />
         <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor deferido em recurso (a receber)" />
         <KpiCard title="Recurso Indeferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido)} icon={XCircle} color="red" tooltip="Valor indeferido em recurso (perdido)" />
@@ -703,7 +863,6 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <KpiCard title="Tributos Retidos" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
         <KpiCard title="Valor Líquido" value={formatarMoedaSeguro((Number(totaisFiltrados.valorPago) || 0) - (Number(totaisFiltrados.tributos) || 0))} icon={Wallet} color="purple" tooltip="Valor líquido recebido após descontos" />
         <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Valor ainda não recebido (após descontos)" />
-        <KpiCard title="Total Recursos" value={totaisFiltrados.qtdRecursos || 0} icon={Scale} color="orange" tooltip="Quantidade total de recursos" />
       </div>
 
       {/* ===== SEÇÃO: RESULTADO POR DATA DE PAGAMENTO ===== */}
@@ -776,7 +935,11 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           { key: 'tributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
           { key: 'previsaoPagamento', label: 'Previsão pagamento', formatter: formatarDataRelatorio }, 
           { key: 'pagamentoReal', label: 'Data(s) Pagamento Real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
-          { key: 'valorPago', label: 'Valor pago', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+          // 🔥 NOVAS COLUNAS: Valor Pago Bruto e Valor Recursado
+          { key: 'valorPagoBruto', label: 'Valor Pago Bruto', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+          { key: 'valorRecursado', label: 'Valor Recursado', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
+          // 🔥 COLUNA RENOMEADA: Valor Pago → Valor c/ Desc. Tributos
+          { key: 'valorPago', label: 'Valor c/ Desc. Tributos', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
           { key: 'valorGlosado', label: 'Valor glosado', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
           { key: 'valorRecursoDeferido', label: 'Recurso Deferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
           { key: 'valorRecursoIndeferido', label: 'Recurso Indeferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
@@ -786,8 +949,10 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         dados={linhasFiltradas}
         totalizadores={{
           valor: formatarMoedaSeguro(totaisFiltrados.valor),
+          valorPagoBruto: formatarMoedaSeguro(totaisFiltrados.valorPagoBruto),
           valorPago: formatarMoedaSeguro(totaisFiltrados.valorPago),
           valorGlosado: formatarMoedaSeguro(totaisFiltrados.valorGlosado),
+          valorRecursado: formatarMoedaSeguro(totaisFiltrados.valorRecursado),
           valorRecursoDeferido: formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido),
           valorRecursoIndeferido: formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido),
           valorRecursoEmAberto: formatarMoedaSeguro(totaisFiltrados.valorRecursoEmAberto),
@@ -1416,8 +1581,9 @@ export default function Relatorios() {
   const [dataRecebimentoInicio, setDataRecebimentoInicio] = useState('')
   const [dataRecebimentoFim, setDataRecebimentoFim] = useState('')
   const [notaFiscalFiltro, setNotaFiscalFiltro] = useState('')
-  const [unidadeFiltro, setUnidadeFiltro] = useState('todas')
-  const [convenioFiltro, setConvenioFiltro] = useState('todos')
+  // 🔥 MULTI-SELEÇÃO: usar arrays de IDs
+  const [unidadesSelecionadas, setUnidadesSelecionadas] = useState([])
+  const [conveniosSelecionados, setConveniosSelecionados] = useState([])
   const [convenios, setConvenios] = useState([])
   const [showPreview, setShowPreview] = useState(false)
   const [previewData, setPreviewData] = useState(null)
@@ -1476,10 +1642,10 @@ export default function Relatorios() {
     const { tipo, data } = previewData
 
     if (tipo === 'pagamentos') {
-      csv = 'Unidade,Convênio,Competência,Qtd Guias,Valor Faturado,Lote,Protocolo Lote,Nota Fiscal,Tributos Retidos,Previsão Pagamento,Data(s) Pagamento Real,Valor Pago,Valor Glosado,Valor Recursado,Saldo a Receber,Valor Líquido\n'
+      csv = 'Unidade,Convênio,Competência,Qtd Guias,Valor Faturado,Lote,Protocolo Lote,Nota Fiscal,Tributos Retidos,Previsão Pagamento,Data(s) Pagamento Real,Valor Pago Bruto,Valor Recursado,Valor c/ Desc. Tributos,Valor Glosado,Saldo a Receber,Valor Líquido\n'
       data?.pagamentos?.forEach(item => { 
         const valorLiquido = (item.valorPago || 0) - (item.tributos || 0)
-        csv += `${item.unidade},${item.convenio},${item.competencia},${item.qtdGuias},${item.valor},${item.lote},${item.protocoloLote || 'N/A'},${item.notaFiscal},${-item.tributos},${item.previsaoPagamento},${item.pagamentoReal},${item.valorPago},${item.valorGlosado},${item.valorRecursado},${item.valorAberto},${valorLiquido}\n` 
+        csv += `${item.unidade},${item.convenio},${item.competencia},${item.qtdGuias},${item.valor},${item.lote},${item.protocoloLote || 'N/A'},${item.notaFiscal},${-item.tributos},${item.previsaoPagamento},${item.pagamentoReal},${item.valorPagoBruto},${item.valorRecursado},${item.valorPago},${item.valorGlosado},${item.valorAberto},${valorLiquido}\n` 
       })
     } else if (tipo === 'guias_pagas') {
       csv = 'Unidade,Convênio,Lote,Protocolo Lote,Guia,Beneficiário,NF,Data(s) Pagamento Real,Valor Faturado,Valor Pago (bruto),Glosado,Recursado,Tributos Retidos,Valor Líquido,Status\n'
@@ -1588,8 +1754,14 @@ export default function Relatorios() {
         .select('*, unidades(id, nome), convenios(id, nome)')
         .eq('tenant_id', tenantId)
 
-      if (unidadeFiltro !== 'todas') query = query.eq('unidade_id', unidadeFiltro)
-      if (convenioFiltro !== 'todos') query = query.eq('convenio_id', convenioFiltro)
+      // 🔥 MULTI-SELEÇÃO: Unidades
+      if (unidadesSelecionadas.length > 0) {
+        query = query.in('unidade_id', unidadesSelecionadas)
+      }
+      // 🔥 MULTI-SELEÇÃO: Convênios
+      if (conveniosSelecionados.length > 0) {
+        query = query.in('convenio_id', conveniosSelecionados)
+      }
       if (periodo === 'personalizado' && dataInicio && dataFim) {
         query = query.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
       }
@@ -1717,6 +1889,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
         totais: { 
           valor: 0, 
           valorPago: 0, 
+          valorPagoBruto: 0,
           valorGlosado: 0, 
           valorRecursado: 0,
           valorRecursoDeferido: 0,
@@ -1738,7 +1911,6 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
     let todasGlosas = {}
     
     if (idsConciliacoes.length > 0) {
-      // Buscar recursos
       const { data: recursos, error: errRecursos } = await supabase
         .from('recursos')
         .select('*')
@@ -1752,7 +1924,6 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
         }, {})
       }
       
-      // Buscar glosas para ter o valor original da glosa
       const { data: glosas, error: errGlosas } = await supabase
         .from('glosas')
         .select('*')
@@ -1777,6 +1948,9 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       const valorGlosado = Number(c.valor_glosa || 0)
       const tributos = Number(c.valor_tributos || 0)
       
+      // 🔥 Valor Pago Bruto = Valor Pago + Tributos (antes do desconto)
+      const valorPagoBruto = valorPago + tributos
+      
       // 🔥 RECURSOS: Separar deferido, indeferido e em aberto
       const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
       
@@ -1793,10 +1967,9 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
           valorRecursoDeferido += deferido
           totalRecursos += deferido
         } else if (r.status === 'indeferido') {
-          valorRecursoIndeferido += solicitado // valor perdido
+          valorRecursoIndeferido += solicitado
           totalRecursos += solicitado
         } else {
-          // Em aberto ou em análise
           valorRecursoEmAberto += solicitado - deferido
           totalRecursos += solicitado - deferido
         }
@@ -1805,18 +1978,8 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       // Total recursado = deferido + indeferido + em aberto
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
       
-      // 🔥 Saldo a receber = valor - pago - glosa - tributos - recurso_deferido
-      // (Recurso indeferido NÃO reduz o saldo, pois foi perdido)
-      // (Recurso em aberto NÃO reduz o saldo, pois ainda não foi decidido)
+      // Saldo a receber = valor - pago - glosa - tributos - recurso_deferido
       const valorAberto = Math.max(0, valor - valorPago - valorGlosado - tributos - valorRecursoDeferido)
-      
-      console.log(`  📋 Lote ${c.numero_lote}:`)
-      console.log(`     Valor: R$ ${valor.toFixed(2)}, Pago: R$ ${valorPago.toFixed(2)}`)
-      console.log(`     Glosa: R$ ${valorGlosado.toFixed(2)}, Tributos: R$ ${tributos.toFixed(2)}`)
-      console.log(`     Recurso Deferido: R$ ${valorRecursoDeferido.toFixed(2)}`)
-      console.log(`     Recurso Indeferido: R$ ${valorRecursoIndeferido.toFixed(2)}`)
-      console.log(`     Recurso Em Aberto: R$ ${valorRecursoEmAberto.toFixed(2)}`)
-      console.log(`     Saldo a Receber: R$ ${valorAberto.toFixed(2)}`)
       
       return {
         unidade: c.unidades?.nome || 'N/A',
@@ -1833,6 +1996,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
         previsaoPagamento: c.data_pagamento,
         pagamentoReal: c.data_pagamento_realizada,
         valorPago,
+        valorPagoBruto,
         valorGlosado,
         valorRecursado,
         valorRecursoDeferido,
@@ -1850,6 +2014,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
     const totais = pagamentos.reduce((a, p) => ({
       valor: a.valor + p.valor,
       valorPago: a.valorPago + p.valorPago,
+      valorPagoBruto: a.valorPagoBruto + p.valorPagoBruto,
       valorGlosado: a.valorGlosado + p.valorGlosado,
       valorRecursado: a.valorRecursado + p.valorRecursado,
       valorRecursoDeferido: a.valorRecursoDeferido + p.valorRecursoDeferido,
@@ -1863,6 +2028,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
     }), { 
       valor: 0, 
       valorPago: 0, 
+      valorPagoBruto: 0,
       valorGlosado: 0, 
       valorRecursado: 0,
       valorRecursoDeferido: 0,
@@ -1876,15 +2042,6 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
     })
     
     console.log(`✅ Relatório gerado: ${pagamentos.length} pagamentos`)
-    console.log(`💰 Totais:`)
-    console.log(`   Valor: R$ ${totais.valor.toFixed(2)}`)
-    console.log(`   Pago: R$ ${totais.valorPago.toFixed(2)}`)
-    console.log(`   Glosa: R$ ${totais.valorGlosado.toFixed(2)}`)
-    console.log(`   Recurso Deferido: R$ ${totais.valorRecursoDeferido.toFixed(2)}`)
-    console.log(`   Recurso Indeferido: R$ ${totais.valorRecursoIndeferido.toFixed(2)}`)
-    console.log(`   Recurso Em Aberto: R$ ${totais.valorRecursoEmAberto.toFixed(2)}`)
-    console.log(`   Tributos: R$ ${totais.tributos.toFixed(2)}`)
-    console.log(`   Saldo a Receber: R$ ${totais.valorAberto.toFixed(2)}`)
     
     // Agrupar por convênio
     const agrupadoMap = pagamentos.reduce((acc, p) => {
@@ -1902,7 +2059,8 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
           qtdGuias: 0, 
           valor: 0, 
           tributos: 0,
-          valorPago: 0, 
+          valorPago: 0,
+          valorPagoBruto: 0,
           valorGlosado: 0, 
           valorRecursado: 0,
           valorRecursoDeferido: 0,
@@ -1917,6 +2075,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       acc[key].valor += p.valor
       acc[key].tributos += p.tributos
       acc[key].valorPago += p.valorPago
+      acc[key].valorPagoBruto += p.valorPagoBruto
       acc[key].valorGlosado += p.valorGlosado
       acc[key].valorRecursado += p.valorRecursado
       acc[key].valorRecursoDeferido += p.valorRecursoDeferido
@@ -1964,6 +2123,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       totais: { 
         valor: 0, 
         valorPago: 0, 
+        valorPagoBruto: 0,
         valorGlosado: 0, 
         valorRecursado: 0,
         valorRecursoDeferido: 0,
@@ -1999,7 +2159,6 @@ const gerarRelatorioGuias = async (conciliacoes, tipo) => {
       return { guias: [], totais: { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 } }
     }
     
-    // Criar mapa de conciliações para acesso rápido
     const conciliacoesMap = conciliacoes.reduce((acc, c) => {
       acc[c.id] = c
       return acc
@@ -2015,10 +2174,8 @@ const gerarRelatorioGuias = async (conciliacoes, tipo) => {
       const valorRecursado = Number(g.valor_recurso_deferido || 0)
       const valorTributos = Number(g.valor_tributos || 0)
       
-      // 🔥 USAR data_pagamento_realizada DA PRÓPRIA GUIA
       const dataPagamentoRealizada = g.data_pagamento_realizada || null
       
-      // Calcular valor em aberto (saldo a receber) = valor - pago - glosa - recurso - tributos
       const valorAberto = Math.max(0, valor - valorPago - valorGlosado - valorRecursado - valorTributos)
       
       todasGuias.push({
@@ -2030,7 +2187,6 @@ const gerarRelatorioGuias = async (conciliacoes, tipo) => {
         numeroGuia: g.numero_guia_prestador || g.numero_guia_operadora || 'N/A',
         beneficiario: g.nome_beneficiario || 'N/A',
         notaFiscal: getNotaFiscalConciliacao(conciliacao),
-        // 🔥 USAR data_pagamento_realizada DA GUIA
         pagamentoReal: dataPagamentoRealizada,
         dataPagamento: g.data_pagamento || dataPagamentoRealizada,
         valor,
@@ -2043,7 +2199,6 @@ const gerarRelatorioGuias = async (conciliacoes, tipo) => {
       })
     })
     
-    // Filtrar pelo tipo
     const guiasFiltradas = tipo === 'guias_pagas' 
       ? todasGuias.filter(g => g.valorPago > 0 || g.status === 'conciliada' || g.status === 'paga')
       : todasGuias.filter(g => g.valorAberto > 0)
@@ -2079,8 +2234,14 @@ const gerarRelatorioGuias = async (conciliacoes, tipo) => {
         .select('*, unidades(id, nome), convenios(id, nome)')
         .eq('tenant_id', tenantId)
 
-      if (unidadeFiltro !== 'todas') queryConc = queryConc.eq('unidade_id', unidadeFiltro)
-      if (convenioFiltro !== 'todos') queryConc = queryConc.eq('convenio_id', convenioFiltro)
+      // 🔥 MULTI-SELEÇÃO: Unidades
+      if (unidadesSelecionadas.length > 0) {
+        queryConc = queryConc.in('unidade_id', unidadesSelecionadas)
+      }
+      // 🔥 MULTI-SELEÇÃO: Convênios
+      if (conveniosSelecionados.length > 0) {
+        queryConc = queryConc.in('convenio_id', conveniosSelecionados)
+      }
       if (periodo === 'personalizado' && dataInicio && dataFim) {
         queryConc = queryConc.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
       }
@@ -2344,11 +2505,11 @@ const gerarRelatorioGuias = async (conciliacoes, tipo) => {
             setDataRecebimentoFim={setDataRecebimentoFim}
             notaFiscalFiltro={notaFiscalFiltro}
             setNotaFiscalFiltro={setNotaFiscalFiltro}
-            unidadeFiltro={unidadeFiltro}
-            setUnidadeFiltro={setUnidadeFiltro}
+            unidadesSelecionadas={unidadesSelecionadas}
+            setUnidadesSelecionadas={setUnidadesSelecionadas}
             unidades={unidades}
-            convenioFiltro={convenioFiltro}
-            setConvenioFiltro={setConvenioFiltro}
+            conveniosSelecionados={conveniosSelecionados}
+            setConveniosSelecionados={setConveniosSelecionados}
             convenios={convenios}
           />
 
