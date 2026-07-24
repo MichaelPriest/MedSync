@@ -936,7 +936,7 @@ export default function DetalhesConciliacao() {
         },
         { 
           'Valor Tributos': (conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${taxaTributos.toFixed(1)}% da base`,
+          [`${taxaTributos.toFixed(1)}% da base`]: '',  // ✅ CORRIGIDO
           '': '' 
         },
         { 
