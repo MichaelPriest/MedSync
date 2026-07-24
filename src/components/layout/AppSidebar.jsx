@@ -36,6 +36,7 @@ import {
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
+import { useTheme } from '../../contexts/ThemeContext'
 
 export default function AppSidebar() {
   const { tenantAtual } = useTenant()
