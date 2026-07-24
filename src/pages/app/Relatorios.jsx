@@ -1678,157 +1678,12 @@ export default function Relatorios() {
     }
   }
 
-  // =============================================
-  // GERAR RELATÓRIO DE PAGAMENTOS OTIMIZADO
-  // =============================================
-  const gerarRelatorioPagamentos = async (conciliacoes) => {
-    try {
-      if (!conciliacoes || conciliacoes.length === 0) {
-        return { 
-          pagamentos: [], 
-          agrupadoPorConvenio: [], 
-          totais: { 
-            valor: 0, 
-            valorPago: 0, 
-            valorGlosado: 0, 
-            valorRecursado: 0, 
-            valorAberto: 0,
-            tributos: 0,
-            qtdGuias: 0,
-            qtdLotes: 0
-          } 
-        }
-      }
-
-      console.log(`📊 Gerando relatório de pagamentos para ${conciliacoes.length} conciliações`)
-      
-      const pagamentos = conciliacoes.map(c => {
-        const qtdContas = c.metadata?.qtd_contas || c.qtd_guias || 0
-        const notaFiscal = getNotaFiscalConciliacao(c)
-        const protocoloLote = getProtocoloLote(c)
-        
-        const valor = Number(c.valor_cobrado || 0)
-        const valorPago = Number(c.valor_pago || 0)
-        const valorGlosado = Number(c.valor_glosa || 0)
-        const valorRecursado = Number(c.valor_recurso || 0)
-        const tributos = Number(c.valor_tributos || 0)
-        
-        // CORREÇÃO: Saldo a receber = valor - pago - glosa - recurso - tributos
-        const valorAberto = Math.max(0, valor - valorPago - valorGlosado - valorRecursado - tributos)
-        
-        console.log(`  📋 Lote ${c.numero_lote}: ${qtdContas} contas, R$ ${valor.toFixed(2)}, Tributos: R$ ${tributos.toFixed(2)}`)
-        
-        return {
-          unidade: c.unidades?.nome || 'N/A',
-          convenio: c.convenios?.nome || 'N/A',
-          competencia: competenciaRelatorio(c.data_competencia),
-          qtdGuias: qtdContas,
-          valor,
-          tributos,
-          lote: c.numero_lote || 'N/A',
-          protocoloLote: protocoloLote,
-          link: `/conciliacao/detalhes/${c.id}`,
-          lotes: [{ id: c.id, numero: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}` }],
-          notaFiscal: notaFiscal,
-          previsaoPagamento: c.data_pagamento,
-          pagamentoReal: c.data_pagamento_realizada,
-          valorPago,
-          valorGlosado,
-          valorRecursado,
-          valorAberto,
-          metadata: c.metadata || {},
-          status: c.status || 'pendente'
-        }
-      })
-      
-      const agrupadoMap = pagamentos.reduce((acc, p) => {
-        const key = `${p.unidade}|${p.convenio}|${p.previsaoPagamento || 'sem_previsao'}`
-        
-        if (!acc[key]) {
-          acc[key] = { 
-            ...p, 
-            lote: '', 
-            link: '', 
-            lotes: [],
-            notasFiscais: [],
-            pagamentosReais: [],
-            protocolosLote: [],
-            qtdGuias: 0, 
-            valor: 0, 
-            tributos: 0,
-            valorPago: 0, 
-            valorGlosado: 0, 
-            valorRecursado: 0, 
-            valorAberto: 0 
-          }
-        }
-        
-        acc[key].qtdGuias += p.qtdGuias
-        acc[key].valor += p.valor
-        acc[key].tributos += p.tributos
-        acc[key].valorPago += p.valorPago
-        acc[key].valorGlosado += p.valorGlosado
-        acc[key].valorRecursado += p.valorRecursado
-        acc[key].valorAberto += p.valorAberto
-        
-        if (p.lote && p.lote !== 'N/A') {
-          acc[key].lote = acc[key].lote ? `${acc[key].lote}, ${p.lote}` : p.lote
-        }
-        
-        if (p.protocoloLote && p.protocoloLote !== 'N/A') {
-          acc[key].protocolosLote.push(p.protocoloLote)
-          acc[key].protocoloLote = [...new Set(acc[key].protocolosLote)].join(', ')
-        }
-        
-        if (p.lotes) {
-          acc[key].lotes = [...acc[key].lotes, ...p.lotes]
-        }
-        
-        if (p.notaFiscal && p.notaFiscal !== 'N/A') {
-          acc[key].notasFiscais.push(p.notaFiscal)
-          acc[key].notaFiscal = [...new Set(acc[key].notasFiscais)].join(', ')
-        }
-        
-        if (p.pagamentoReal && p.pagamentoReal !== 'N/A') {
-          acc[key].pagamentosReais.push(p.pagamentoReal)
-          acc[key].pagamentoReal = [...new Set(acc[key].pagamentosReais)].join(', ')
-        }
-        
-        return acc
-      }, {})
-      
-      const totais = pagamentos.reduce((a, p) => ({
-        valor: a.valor + p.valor,
-        valorPago: a.valorPago + p.valorPago,
-        valorGlosado: a.valorGlosado + p.valorGlosado,
-        valorRecursado: a.valorRecursado + p.valorRecursado,
-        valorAberto: a.valorAberto + p.valorAberto,
-        tributos: a.tributos + p.tributos,
-        qtdGuias: a.qtdGuias + p.qtdGuias,
-        qtdLotes: a.qtdLotes + 1
-      }), { 
-        valor: 0, 
-        valorPago: 0, 
-        valorGlosado: 0, 
-        valorRecursado: 0, 
-        valorAberto: 0,
-        tributos: 0,
-        qtdGuias: 0,
-        qtdLotes: 0
-      })
-      
-      console.log(`✅ Relatório gerado: ${pagamentos.length} pagamentos, ${Object.keys(agrupadoMap).length} grupos`)
-      console.log(`💰 Totais: R$ ${totais.valor.toFixed(2)} (Pago: R$ ${totais.valorPago.toFixed(2)}, Aberto: R$ ${totais.valorAberto.toFixed(2)})`)
-      console.log(`🧾 Tributos: R$ ${totais.tributos.toFixed(2)}`)
-      console.log(`📊 Total de guias: ${totais.qtdGuias}, Total de lotes: ${totais.qtdLotes}`)
-      
-      return {
-        pagamentos,
-        agrupadoPorConvenio: Object.values(agrupadoMap),
-        totais
-      }
-    } catch (error) {
-      console.error('❌ Erro ao gerar relatório de pagamentos:', error)
+// =============================================
+// GERAR RELATÓRIO DE PAGAMENTOS OTIMIZADO - CORRIGIDO
+// =============================================
+const gerarRelatorioPagamentos = async (conciliacoes) => {
+  try {
+    if (!conciliacoes || conciliacoes.length === 0) {
       return { 
         pagamentos: [], 
         agrupadoPorConvenio: [], 
@@ -1844,7 +1699,190 @@ export default function Relatorios() {
         } 
       }
     }
+
+    console.log(`📊 Gerando relatório de pagamentos para ${conciliacoes.length} conciliações`)
+    
+    // Buscar recursos para cada conciliação
+    const idsConciliacoes = conciliacoes.map(c => c.id)
+    let recursosPorConciliacao = {}
+    
+    if (idsConciliacoes.length > 0) {
+      const { data: recursos, error } = await supabase
+        .from('recursos')
+        .select('*')
+        .in('conciliacao_id', idsConciliacoes)
+      
+      if (!error && recursos) {
+        // Agrupar recursos por conciliacao_id
+        recursosPorConciliacao = recursos.reduce((acc, r) => {
+          if (!acc[r.conciliacao_id]) acc[r.conciliacao_id] = []
+          acc[r.conciliacao_id].push(r)
+          return acc
+        }, {})
+      }
+    }
+    
+    const pagamentos = conciliacoes.map(c => {
+      const qtdContas = c.metadata?.qtd_contas || c.qtd_guias || 0
+      const notaFiscal = getNotaFiscalConciliacao(c)
+      const protocoloLote = getProtocoloLote(c)
+      
+      const valor = Number(c.valor_cobrado || 0)
+      const valorPago = Number(c.valor_pago || 0)
+      const valorGlosado = Number(c.valor_glosa || 0)
+      const tributos = Number(c.valor_tributos || 0)
+      
+      // 🔥 CORREÇÃO: Buscar valor recursado dos recursos da conciliação
+      const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
+      const valorRecursado = recursosDaConciliacao.reduce((sum, r) => {
+        // Usar valor_deferido (o que foi deferido/ganho no recurso)
+        // Ou valor_solicitado se ainda não deferido
+        return sum + (Number(r.valor_deferido) || Number(r.valor_solicitado) || 0)
+      }, 0)
+      
+      // 🔥 CORREÇÃO: Saldo a receber = valor - pago - glosa - recurso - tributos
+      const valorAberto = Math.max(0, valor - valorPago - valorGlosado - valorRecursado - tributos)
+      
+      console.log(`  📋 Lote ${c.numero_lote}: ${qtdContas} contas`)
+      console.log(`     Valor: R$ ${valor.toFixed(2)}, Pago: R$ ${valorPago.toFixed(2)}`)
+      console.log(`     Glosa: R$ ${valorGlosado.toFixed(2)}, Recurso: R$ ${valorRecursado.toFixed(2)}`)
+      console.log(`     Tributos: R$ ${tributos.toFixed(2)}, Aberto: R$ ${valorAberto.toFixed(2)}`)
+      
+      return {
+        unidade: c.unidades?.nome || 'N/A',
+        convenio: c.convenios?.nome || 'N/A',
+        competencia: competenciaRelatorio(c.data_competencia),
+        qtdGuias: qtdContas,
+        valor,
+        tributos,
+        lote: c.numero_lote || 'N/A',
+        protocoloLote: protocoloLote,
+        link: `/conciliacao/detalhes/${c.id}`,
+        lotes: [{ id: c.id, numero: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}` }],
+        notaFiscal: notaFiscal,
+        previsaoPagamento: c.data_pagamento,
+        pagamentoReal: c.data_pagamento_realizada,
+        valorPago,
+        valorGlosado,
+        valorRecursado,
+        valorAberto,
+        metadata: c.metadata || {},
+        status: c.status || 'pendente',
+        recursos: recursosDaConciliacao // Opcional: incluir detalhes dos recursos
+      }
+    })
+    
+    // Calcular totais
+    const totais = pagamentos.reduce((a, p) => ({
+      valor: a.valor + p.valor,
+      valorPago: a.valorPago + p.valorPago,
+      valorGlosado: a.valorGlosado + p.valorGlosado,
+      valorRecursado: a.valorRecursado + p.valorRecursado,
+      valorAberto: a.valorAberto + p.valorAberto,
+      tributos: a.tributos + p.tributos,
+      qtdGuias: a.qtdGuias + p.qtdGuias,
+      qtdLotes: a.qtdLotes + 1
+    }), { 
+      valor: 0, 
+      valorPago: 0, 
+      valorGlosado: 0, 
+      valorRecursado: 0, 
+      valorAberto: 0,
+      tributos: 0,
+      qtdGuias: 0,
+      qtdLotes: 0
+    })
+    
+    console.log(`✅ Relatório gerado: ${pagamentos.length} pagamentos`)
+    console.log(`💰 Totais:`)
+    console.log(`   Valor: R$ ${totais.valor.toFixed(2)}`)
+    console.log(`   Pago: R$ ${totais.valorPago.toFixed(2)}`)
+    console.log(`   Glosa: R$ ${totais.valorGlosado.toFixed(2)}`)
+    console.log(`   Recurso: R$ ${totais.valorRecursado.toFixed(2)}`)
+    console.log(`   Tributos: R$ ${totais.tributos.toFixed(2)}`)
+    console.log(`   Aberto: R$ ${totais.valorAberto.toFixed(2)}`)
+    console.log(`📊 Total de guias: ${totais.qtdGuias}, Total de lotes: ${totais.qtdLotes}`)
+    
+    // Agrupar por convênio
+    const agrupadoMap = pagamentos.reduce((acc, p) => {
+      const key = `${p.unidade}|${p.convenio}|${p.previsaoPagamento || 'sem_previsao'}`
+      
+      if (!acc[key]) {
+        acc[key] = { 
+          ...p, 
+          lote: '', 
+          link: '', 
+          lotes: [],
+          notasFiscais: [],
+          pagamentosReais: [],
+          protocolosLote: [],
+          qtdGuias: 0, 
+          valor: 0, 
+          tributos: 0,
+          valorPago: 0, 
+          valorGlosado: 0, 
+          valorRecursado: 0, 
+          valorAberto: 0 
+        }
+      }
+      
+      acc[key].qtdGuias += p.qtdGuias
+      acc[key].valor += p.valor
+      acc[key].tributos += p.tributos
+      acc[key].valorPago += p.valorPago
+      acc[key].valorGlosado += p.valorGlosado
+      acc[key].valorRecursado += p.valorRecursado
+      acc[key].valorAberto += p.valorAberto
+      
+      if (p.lote && p.lote !== 'N/A') {
+        acc[key].lote = acc[key].lote ? `${acc[key].lote}, ${p.lote}` : p.lote
+      }
+      
+      if (p.protocoloLote && p.protocoloLote !== 'N/A') {
+        acc[key].protocolosLote.push(p.protocoloLote)
+        acc[key].protocoloLote = [...new Set(acc[key].protocolosLote)].join(', ')
+      }
+      
+      if (p.lotes) {
+        acc[key].lotes = [...acc[key].lotes, ...p.lotes]
+      }
+      
+      if (p.notaFiscal && p.notaFiscal !== 'N/A') {
+        acc[key].notasFiscais.push(p.notaFiscal)
+        acc[key].notaFiscal = [...new Set(acc[key].notasFiscais)].join(', ')
+      }
+      
+      if (p.pagamentoReal && p.pagamentoReal !== 'N/A') {
+        acc[key].pagamentosReais.push(p.pagamentoReal)
+        acc[key].pagamentoReal = [...new Set(acc[key].pagamentosReais)].join(', ')
+      }
+      
+      return acc
+    }, {})
+    
+    return {
+      pagamentos,
+      agrupadoPorConvenio: Object.values(agrupadoMap),
+      totais
+    }
+  } catch (error) {
+    console.error('❌ Erro ao gerar relatório de pagamentos:', error)
+    return { 
+      pagamentos: [], 
+      agrupadoPorConvenio: [], 
+      totais: { 
+        valor: 0, 
+        valorPago: 0, 
+        valorGlosado: 0, 
+        valorRecursado: 0, 
+        valorAberto: 0,
+        tributos: 0,
+        qtdGuias: 0,
+        qtdLotes: 0
+      } 
+    }
   }
+}
 
 // =============================================
 // GERAR RELATÓRIO DE GUIAS OTIMIZADO - CORRIGIDO
