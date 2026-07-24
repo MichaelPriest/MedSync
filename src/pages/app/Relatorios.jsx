@@ -19,7 +19,8 @@ import {
   ArrowUp, ArrowDown, Circle, HelpCircle, Maximize2, Minimize2,
   X, Loader, Search, Grid, List, Layers, Sparkles,
   Gift, Star, Medal, Trophy, Crown, Rocket, Heart, Smile, ExternalLink, ArrowUpDown,
-  Hash, FileCheck
+  Hash, FileCheck,
+  XCircle  // ✅ ADICIONE ESTA LINHA
 } from 'lucide-react'
 import {
   LineChart, Line, BarChart, Bar, PieChart as RePieChart, Pie,
