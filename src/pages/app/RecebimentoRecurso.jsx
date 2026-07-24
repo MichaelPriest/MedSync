@@ -10,19 +10,20 @@ import {
   Loader, List, User, Clock, Phone, Mail, MapPin, Activity,
   ClipboardList, Stethoscope, Pill, Thermometer, Scissors,
   Calendar as CalendarIcon, CreditCard as CreditCardIcon,
-  Download, XCircle, Edit3, Scale, Info, Trash2
+  Download, XCircle, Edit3, Scale, Info, Trash2, Plus,
+  FileCheck, Clipboard
 } from 'lucide-react'
 
 // =============================================
 // COMPONENTE: StatusBadge
 // =============================================
-const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso, quantidadeRecursos }) => {
+const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso, quantidadeRecursos, protocolo }) => {
   let finalStatus = status
   let tooltip = ''
   
   if (status === 'conciliada' || (valorPago && valorPago > 0)) {
     finalStatus = 'conciliada'
-    tooltip = 'Guia conciliada - pagamento confirmado'
+    tooltip = protocolo ? `Conciliada - Protocolo: ${protocolo}` : 'Guia conciliada - pagamento confirmado'
   } else if (possuiRecurso) {
     finalStatus = 'em_recurso'
     tooltip = quantidadeRecursos > 1 
@@ -76,6 +77,9 @@ const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso, quantidadeR
     >
       {icons[finalStatus]}
       {labels[finalStatus] || finalStatus}
+      {protocolo && (
+        <span className="ml-1 text-[10px] opacity-70">📋</span>
+      )}
     </span>
   )
 }
@@ -135,13 +139,17 @@ const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading 
 }
 
 // =============================================
-// COMPONENTE: ModalPagamento
+// COMPONENTE: ModalPagamento (COM PROTOCOLO)
 // =============================================
 const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [valorPago, setValorPago] = useState('')
   const [editando, setEditando] = useState(false)
   const [possuiRecurso, setPossuiRecurso] = useState(false)
   const [recursoInfo, setRecursoInfo] = useState(null)
+  const [mostrarDetalhesRecursos, setMostrarDetalhesRecursos] = useState(false)
+  const [numeroProtocolo, setNumeroProtocolo] = useState('')
+  const [dataProtocolo, setDataProtocolo] = useState('')
+  const [tipoProtocolo, setTipoProtocolo] = useState('recebimento')
   
   useEffect(() => {
     if (guia && isOpen) {
@@ -154,6 +162,11 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
         setValorPago('')
         setEditando(false)
       }
+      
+      // Carregar protocolo existente
+      setNumeroProtocolo(guia.protocolo_recebimento || '')
+      setDataProtocolo(guia.data_protocolo_recebimento || new Date().toISOString().split('T')[0])
+      setTipoProtocolo(guia.tipo_protocolo_recebimento || 'recebimento')
     }
   }, [guia, isOpen])
   
@@ -211,13 +224,23 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
       return
     }
     
-    onConfirm(guia.id, valor, possuiRecurso, recursoInfo)
+    // Validar protocolo se valor > 0
+    if (valor > 0 && !numeroProtocolo.trim()) {
+      alert('Informe o número do protocolo de recebimento')
+      return
+    }
+    
+    onConfirm(guia.id, valor, possuiRecurso, recursoInfo, {
+      protocolo: numeroProtocolo,
+      data_protocolo: dataProtocolo,
+      tipo_protocolo: tipoProtocolo
+    })
   }
   
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
-        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-green-50 to-emerald-50">
+      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-green-50 to-emerald-50 sticky top-0 z-10">
           <div>
             <h3 className="font-bold text-gray-900">
               {isEditMode ? 'Editar Conciliação' : 'Registrar Pagamento'}
@@ -250,26 +273,25 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                       ? `${recursoInfo.quantidade_recursos} Recursos em Andamento` 
                       : 'Recurso em Andamento'}
                   </span>
+                  <button 
+                    onClick={() => setMostrarDetalhesRecursos(!mostrarDetalhesRecursos)}
+                    className="text-xs text-blue-600 hover:text-blue-800"
+                  >
+                    {mostrarDetalhesRecursos ? 'Ocultar' : 'Ver detalhes'}
+                  </button>
                 </div>
                 <p className="text-xs text-blue-700">
                   Esta guia possui {recursoInfo.quantidade_recursos || 1} recurso(s) protocolado(s).
                 </p>
-                {recursoInfo.quantidade_recursos > 1 && (
-                  <details className="mt-2">
-                    <summary className="text-xs text-blue-600 cursor-pointer">Ver detalhes dos recursos</summary>
-                    <div className="mt-2 space-y-2">
-                      {recursoInfo.recursos?.map((rec, idx) => (
-                        <div key={rec.id} className="text-xs border-t border-blue-100 pt-2 first:border-t-0 first:pt-0">
-                          <p><strong>Protocolo:</strong> {rec.numero_protocolo || 'N/A'}</p>
-                          <p><strong>Solicitado:</strong> R$ {rec.valor_solicitado?.toLocaleString('pt-BR')}</p>
-                          <p><strong>Status:</strong> {rec.status === 'deferido' ? 'Deferido' : 
-                                                      rec.status === 'parcialmente_deferido' ? 'Parcialmente Deferido' : 
-                                                      rec.status === 'aberto' ? 'Em aberto' : rec.status}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </details>
-                )}
+                {mostrarDetalhesRecursos && recursoInfo.recursos?.map((rec, idx) => (
+                  <div key={rec.id} className="mt-2 text-xs border-t border-blue-100 pt-2 first:border-t-0 first:pt-0">
+                    <p><strong>Protocolo:</strong> {rec.numero_protocolo || 'N/A'}</p>
+                    <p><strong>Solicitado:</strong> R$ {rec.valor_solicitado?.toLocaleString('pt-BR')}</p>
+                    <p><strong>Status:</strong> {rec.status === 'deferido' ? 'Deferido' : 
+                                                rec.status === 'parcialmente_deferido' ? 'Parcialmente Deferido' : 
+                                                rec.status === 'aberto' ? 'Em aberto' : rec.status}</p>
+                  </div>
+                ))}
                 <p className="text-xs text-blue-600 mt-2 pt-2 border-t border-blue-200">
                   Valor total solicitado: <strong>R$ {(recursoInfo.valor_solicitado_total || recursoInfo.valor_solicitado)?.toLocaleString('pt-BR')}</strong>
                 </p>
@@ -288,25 +310,6 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               </span>
             </div>
           </div>
-          
-          {possuiRecurso && (
-            <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
-              <div className="flex items-center gap-2 mb-2">
-                <Scale className="w-4 h-4 text-blue-600" />
-                <span className="font-medium text-blue-800">Recurso em Andamento</span>
-              </div>
-              <p className="text-xs text-blue-700">
-                Esta glosa possui recurso. O valor final pode ser alterado após decisão do recurso.
-              </p>
-              {recursoInfo?.status && (
-                <p className="text-xs text-blue-600 mt-1">
-                  Status do recurso: {recursoInfo.status === 'deferido' ? 'Deferido' : 
-                                    recursoInfo.status === 'parcialmente_deferido' ? 'Parcialmente Deferido' : 
-                                    recursoInfo.status === 'aberto' ? 'Em análise' : recursoInfo.status}
-                </p>
-              )}
-            </div>
-          )}
           
           <div>
             <label className="block text-sm font-medium mb-1">
@@ -327,16 +330,71 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               Valor máximo permitido: R$ {valorMaximo.toLocaleString('pt-BR')}
             </p>
           </div>
+
+          {/* NOVA SEÇÃO: PROTOCOLO DE RECEBIMENTO */}
+          <div className="border-t pt-4">
+            <div className="flex items-center gap-2 mb-3">
+              <FileCheck className="w-4 h-4 text-blue-600" />
+              <h4 className="font-medium text-sm text-gray-700">Protocolo de Recebimento</h4>
+            </div>
+            
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Número do Protocolo *
+                </label>
+                <input
+                  type="text"
+                  value={numeroProtocolo}
+                  onChange={(e) => setNumeroProtocolo(e.target.value.toUpperCase())}
+                  className="w-full px-3 py-2 border rounded-lg text-sm font-mono"
+                  placeholder="Ex: PROTO-2024-001"
+                />
+                <p className="text-xs text-gray-400 mt-1">
+                  Obrigatório para registrar pagamento
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">
+                    Data do Protocolo
+                  </label>
+                  <input
+                    type="date"
+                    value={dataProtocolo}
+                    onChange={(e) => setDataProtocolo(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">
+                    Tipo de Protocolo
+                  </label>
+                  <select
+                    value={tipoProtocolo}
+                    onChange={(e) => setTipoProtocolo(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
+                  >
+                    <option value="recebimento">Recebimento</option>
+                    <option value="pagamento">Pagamento</option>
+                    <option value="conciliacao">Conciliação</option>
+                    <option value="outro">Outro</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
           
           {isEditMode && (
             <div className="bg-yellow-50 p-2 rounded-lg text-xs text-yellow-700">
               <Info className="w-3 h-3 inline mr-1" />
-              Editando valor já conciliado. O sistema irá atualizar o valor.
+              Editando valor já conciliado. O sistema irá atualizar o valor e o protocolo.
             </div>
           )}
         </div>
         
-        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
+        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 sticky bottom-0">
           <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
             Cancelar
           </button>
@@ -407,6 +465,16 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
             }`}
           >
             <Activity className="w-4 h-4 inline mr-1" /> Procedimentos
+          </button>
+          <button
+            onClick={() => setActiveTab('protocolo')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors ${
+              activeTab === 'protocolo' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <FileCheck className="w-4 h-4 inline mr-1" /> Protocolo
           </button>
           <button
             onClick={() => setActiveTab('despesas')}
@@ -561,6 +629,80 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                   </div>
                 ))
               )}
+            </div>
+          )}
+
+          {activeTab === 'protocolo' && (
+            <div className="space-y-4">
+              <div className="bg-blue-50 rounded-lg p-4 border border-blue-200">
+                <h4 className="font-medium text-sm text-blue-800 mb-3 flex items-center gap-2">
+                  <FileCheck className="w-4 h-4" /> Protocolo de Recebimento
+                </h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Número do Protocolo</p>
+                    <p className="font-mono font-bold text-blue-700">
+                      {guia.protocolo_recebimento || 'Não registrado'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Data do Protocolo</p>
+                    <p className="font-medium">
+                      {guia.data_protocolo_recebimento ? formatarDate(guia.data_protocolo_recebimento) : 'Não registrado'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Tipo de Protocolo</p>
+                    <p className="font-medium">
+                      {guia.tipo_protocolo_recebimento ? 
+                        guia.tipo_protocolo_recebimento.charAt(0).toUpperCase() + guia.tipo_protocolo_recebimento.slice(1) : 
+                        'Não registrado'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Status da Conciliação</p>
+                    <StatusBadge 
+                      status={guia.status_conciliacao}
+                      valorPago={guia.valor_pago_guia}
+                      valorGlosa={guia.valor_glosa_guia}
+                      protocolo={guia.protocolo_recebimento}
+                    />
+                  </div>
+                </div>
+                {guia.protocolo_recebimento && (
+                  <div className="mt-3 pt-3 border-t border-blue-200">
+                    <p className="text-xs text-gray-500">Link/Arquivo do Protocolo</p>
+                    <a 
+                      href="#" 
+                      className="text-sm text-blue-600 hover:text-blue-800 hover:underline"
+                      onClick={(e) => e.preventDefault()}
+                    >
+                      📎 Visualizar documento do protocolo
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <Clipboard className="w-4 h-4 text-gray-600" />
+                  Histórico de Conciliação
+                </h4>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between border-b pb-2">
+                    <span className="text-gray-500">Data da Conciliação:</span>
+                    <span className="font-medium">{guia.data_conciliacao ? formatarDate(guia.data_conciliacao) : 'Não conciliada'}</span>
+                  </div>
+                  <div className="flex justify-between border-b pb-2">
+                    <span className="text-gray-500">Última Atualização:</span>
+                    <span className="font-medium">{guia.updated_at ? formatarDate(guia.updated_at) : 'N/A'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Conciliado por:</span>
+                    <span className="font-medium">{guia.conciliado_por || 'Sistema'}</span>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -780,11 +922,13 @@ export default function RecebimentoRecurso() {
     filtrarGuias()
   }, [guias, searchTerm, statusFilter])
 
+  // =============================================
+  // FUNÇÃO: carregarRecursosInfo (DEFINIDA ANTES DE USAR)
+  // =============================================
   const carregarRecursosInfo = async (guiasList) => {
     try {
       const recursosMap = {}
       for (const guia of guiasList) {
-        // Buscar TODOS os recursos da guia
         const { data: recursosList } = await supabase
           .from('recursos')
           .select('*')
@@ -856,9 +1000,7 @@ export default function RecebimentoRecurso() {
       setGuias(guiasData || [])
       setFilteredGuias(guiasData || [])
       
-      // ↓↓↓ USA A NOVA FUNÇÃO AQUI ↓↓↓
       await carregarRecursosInfo(guiasData || [])
-      // ↑↑↑ USA A NOVA FUNÇÃO AQUI ↑↑↑
       
     } catch (error) {
       console.error('Erro ao carregar:', error)
@@ -876,7 +1018,8 @@ export default function RecebimentoRecurso() {
         (g.numero_guia_operadora || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (g.senha || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (g.numero_carteira || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (g.nome_beneficiario || '').toLowerCase().includes(searchTerm.toLowerCase())
+        (g.nome_beneficiario || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (g.protocolo_recebimento || '').toLowerCase().includes(searchTerm.toLowerCase())
       )
     }
     
@@ -891,6 +1034,10 @@ export default function RecebimentoRecurso() {
         filtered = filtered.filter(g => (g.valor_pago_guia || 0) > 0)
       } else if (statusFilter === 'pendente') {
         filtered = filtered.filter(g => g.status_conciliacao === 'pendente' && ((g.valor_glosa_guia || 0) === 0) && ((g.valor_pago_guia || 0) === 0) && !recursosInfo[g.id])
+      } else if (statusFilter === 'com_protocolo') {
+        filtered = filtered.filter(g => g.protocolo_recebimento && g.protocolo_recebimento.length > 0)
+      } else if (statusFilter === 'sem_protocolo') {
+        filtered = filtered.filter(g => !g.protocolo_recebimento || g.protocolo_recebimento.length === 0)
       }
     }
     
@@ -954,7 +1101,7 @@ export default function RecebimentoRecurso() {
     }
   }
 
-  const handleConciliarGuia = async (guiaId, valorPago, possuiRecurso, recursoInfo) => {
+  const handleConciliarGuia = async (guiaId, valorPago, possuiRecurso, recursoInfo, protocoloData) => {
     setProcessingAll(true)
     try {
       const guia = guias.find(g => g.id === guiaId)
@@ -980,6 +1127,7 @@ export default function RecebimentoRecurso() {
         statusFinal = 'pendente'
       }
       
+      // Atualizar guia com protocolo
       await supabase
         .from('guias_tiss')
         .update({
@@ -987,6 +1135,11 @@ export default function RecebimentoRecurso() {
           valor_glosa_guia: novaValorGlosa,
           status_conciliacao: statusFinal,
           data_pagamento: novoValorPagoGuia > 0 ? new Date().toISOString().split('T')[0] : null,
+          protocolo_recebimento: protocoloData?.protocolo || null,
+          data_protocolo_recebimento: protocoloData?.data_protocolo || null,
+          tipo_protocolo_recebimento: protocoloData?.tipo_protocolo || null,
+          data_conciliacao: novoValorPagoGuia > 0 ? new Date().toISOString().split('T')[0] : null,
+          conciliado_por: 'Sistema',
           updated_at: new Date()
         })
         .eq('id', guiaId)
@@ -997,7 +1150,7 @@ export default function RecebimentoRecurso() {
       setModalPagamentoOpen(false)
       setGuiaSelecionada(null)
       
-      notify.success('Conciliação registrada com sucesso!')
+      notify.success(`Conciliação registrada com sucesso! Protocolo: ${protocoloData?.protocolo || 'N/A'}`)
     } catch (error) {
       console.error('Erro ao conciliar:', error)
       notify.error(`Erro ao conciliar guia: ${error.message}`)
@@ -1042,6 +1195,8 @@ export default function RecebimentoRecurso() {
             valor_pago_guia: valorPago,
             status_conciliacao: 'conciliada',
             data_pagamento: valorPago > 0 ? new Date().toISOString().split('T')[0] : null,
+            data_conciliacao: new Date().toISOString().split('T')[0],
+            conciliado_por: 'Sistema (Lote)',
             updated_at: new Date()
           })
           .eq('id', guiaId)
@@ -1176,7 +1331,7 @@ export default function RecebimentoRecurso() {
   }
 
   const handleExportGuias = () => {
-    const headers = ['Guia Prestador', 'Guia Operadora', 'Beneficiário', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Conciliado', 'Valor Glosa', 'Possui Recurso', 'Status']
+    const headers = ['Guia Prestador', 'Guia Operadora', 'Beneficiário', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Conciliado', 'Valor Glosa', 'Possui Recurso', 'Protocolo Recebimento', 'Data Protocolo', 'Status']
     const rows = filteredGuias.map(g => [
       g.numero_guia_prestador || '',
       g.numero_guia_operadora || '',
@@ -1188,6 +1343,8 @@ export default function RecebimentoRecurso() {
       ((g.valor_pago_guia || 0).toFixed(2)),
       ((g.valor_glosa_guia || 0).toFixed(2)),
       recursosInfo[g.id] ? 'Sim' : 'Não',
+      g.protocolo_recebimento || '',
+      g.data_protocolo_recebimento ? new Date(g.data_protocolo_recebimento).toLocaleDateString('pt-BR') : '',
       g.status_conciliacao || ((g.valor_glosa_guia || 0) > 0 ? 'com_glosa' : 'pendente')
     ])
     const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n')
@@ -1210,7 +1367,7 @@ export default function RecebimentoRecurso() {
     comGlosa: guias.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosInfo[g.id]).length,
     pagas: guias.filter(g => (g.valor_pago_guia || 0) > 0).length,
     emRecurso: Object.keys(recursosInfo).length,
-    // ↓↓↓ ADICIONE ESTA LINHA ↓↓↓
+    comProtocolo: guias.filter(g => g.protocolo_recebimento && g.protocolo_recebimento.length > 0).length,
     totalRecursos: Object.values(recursosInfo).reduce((sum, info) => sum + (info.quantidade_recursos || 0), 0)
   }
 
@@ -1453,7 +1610,7 @@ export default function RecebimentoRecurso() {
         ) : (
           <div>
             {/* Stats Cards */}
-            <div className="grid grid-cols-7 gap-3 mb-4">
+            <div className="grid grid-cols-8 gap-3 mb-4">
               <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-blue-500">
                 <p className="text-xs text-gray-500">Total de Guias</p>
                 <p className="text-xl font-bold">{statsGuias.total}</p>
@@ -1467,7 +1624,7 @@ export default function RecebimentoRecurso() {
                 <p className="text-xl font-bold text-purple-600">{statsGuias.emRecurso}</p>
                 <p className="text-xs text-purple-600">{statsGuias.totalRecursos} protocolo(s)</p>
               </div>
-              <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-blue-500">
+              <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-green-500">
                 <p className="text-xs text-gray-500">Conciliadas</p>
                 <p className="text-xl font-bold text-green-600">{statsGuias.conciliadas}</p>
               </div>
@@ -1482,6 +1639,10 @@ export default function RecebimentoRecurso() {
               <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-orange-500">
                 <p className="text-xs text-gray-500">Total Recursos</p>
                 <p className="text-xl font-bold text-orange-600">{statsGuias.totalRecursos}</p>
+              </div>
+              <div className="bg-white rounded-lg shadow-sm p-3 border-l-4 border-l-indigo-500">
+                <p className="text-xs text-gray-500">Com Protocolo</p>
+                <p className="text-xl font-bold text-indigo-600">{statsGuias.comProtocolo}</p>
               </div>
             </div>
 
@@ -1542,7 +1703,7 @@ export default function RecebimentoRecurso() {
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input
                     type="text"
-                    placeholder="Buscar por guia, senha, carteira ou beneficiário..."
+                    placeholder="Buscar por guia, senha, carteira, beneficiário ou protocolo..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="w-full pl-9 pr-3 py-1.5 border rounded-lg text-sm"
@@ -1560,6 +1721,8 @@ export default function RecebimentoRecurso() {
                   <option value="em_recurso">Em Recurso</option>
                   <option value="conciliada">Conciliadas</option>
                   <option value="paga">Pagas</option>
+                  <option value="com_protocolo">Com Protocolo</option>
+                  <option value="sem_protocolo">Sem Protocolo</option>
                 </select>
 
                 <button onClick={carregarDados} className="p-2 border rounded-lg hover:bg-gray-50" title="Atualizar">
@@ -1596,6 +1759,7 @@ export default function RecebimentoRecurso() {
                       <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Informado</th>
                       <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Conciliado</th>
                       <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Glosa</th>
+                      <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Protocolo</th>
                       <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Status</th>
                       <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Ações</th>
                     </tr>
@@ -1603,7 +1767,7 @@ export default function RecebimentoRecurso() {
                   <tbody className="divide-y">
                     {filteredGuias.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="text-center py-8 text-gray-500">
+                        <td colSpan={13} className="text-center py-8 text-gray-500">
                           Nenhuma guia encontrada
                         </td>
                       </tr>
@@ -1612,6 +1776,7 @@ export default function RecebimentoRecurso() {
                         const isConciliada = guia.status_conciliacao === 'conciliada' || guia.valor_pago_guia > 0
                         const possuiRecurso = !!recursosInfo[guia.id]
                         const quantidadeRecursos = recursosInfo[guia.id]?.quantidade_recursos || 0
+                        const temProtocolo = guia.protocolo_recebimento && guia.protocolo_recebimento.length > 0
                         
                         return (
                           <tr key={guia.id} className="hover:bg-gray-50">
@@ -1650,6 +1815,18 @@ export default function RecebimentoRecurso() {
                               </span>
                             </td>
                             <td className="py-3 px-3 text-center">
+                              {temProtocolo ? (
+                                <div className="flex items-center justify-center gap-1">
+                                  <FileCheck className="w-3 h-3 text-green-600" />
+                                  <span className="text-xs font-mono text-gray-600 truncate max-w-[80px]" title={guia.protocolo_recebimento}>
+                                    {guia.protocolo_recebimento}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-gray-400">-</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-center">
                               {possuiRecurso && quantidadeRecursos > 1 ? (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200">
                                   <Scale className="w-3 h-3" />
@@ -1662,6 +1839,7 @@ export default function RecebimentoRecurso() {
                                   valorPago={guia.valor_pago_guia}
                                   possuiRecurso={possuiRecurso}
                                   quantidadeRecursos={quantidadeRecursos}
+                                  protocolo={guia.protocolo_recebimento}
                                 />
                               )}
                             </td>
@@ -1686,6 +1864,18 @@ export default function RecebimentoRecurso() {
                                     {guia.valor_pago_guia > 0 ? <Edit3 className="w-4 h-4" /> : <DollarSign className="w-4 h-4" />}
                                   </button>
                                 )}
+                                {temProtocolo && (
+                                  <button
+                                    onClick={() => {
+                                      navigator.clipboard.writeText(guia.protocolo_recebimento)
+                                      notify.success('Protocolo copiado!')
+                                    }}
+                                    className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition"
+                                    title="Copiar protocolo"
+                                  >
+                                    <Clipboard className="w-4 h-4" />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -1706,7 +1896,7 @@ export default function RecebimentoRecurso() {
                         <td className="py-2 px-3 text-right text-sm font-medium text-red-600">
                           R$ {totalGlosa.toLocaleString('pt-BR')}
                         </td>
-                        <td colSpan={2}></td>
+                        <td colSpan={3}></td>
                       </tr>
                     </tfoot>
                   )}
