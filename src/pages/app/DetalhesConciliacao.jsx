@@ -931,7 +931,7 @@ export default function DetalhesConciliacao() {
         },
         { 
           'Valor Glosa': totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${taxaGlosa.toFixed(1)}% do cobrado`,
+          [`${taxaGlosa.toFixed(1)}% do cobrado`]: '',
           '': '' 
         },
         { 
