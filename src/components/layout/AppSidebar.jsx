@@ -36,12 +36,10 @@ import {
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
-import { useTheme } from '../../contexts/ThemeContext'
 
 export default function AppSidebar() {
   const { tenantAtual } = useTenant()
   const { profile, signOut } = useAuth()
-  const { theme, toggleTheme } = useTheme()
   const location = useLocation()
   
   const [collapsed, setCollapsed] = useState(false)
@@ -51,6 +49,21 @@ export default function AppSidebar() {
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  // ✅ TEMA SIMPLIFICADO (sem ThemeContext)
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem('theme')
+    return saved || 'light'
+  })
+
+  // Salvar tema
+  useEffect(() => {
+    localStorage.setItem('theme', theme)
+    document.documentElement.className = theme
+  }, [theme])
+
+  const toggleTheme = useCallback(() => {
+    setTheme(prev => prev === 'light' ? 'dark' : 'light')
+  }, [])
 
   // Detectar mobile
   useEffect(() => {
@@ -246,21 +259,6 @@ export default function AppSidebar() {
     return `${base} ${width} ${mobile} ${mobileOpenClass}`
   }, [collapsed, isMobile, mobileOpen])
 
-  // Overlay mobile
-  if (isMobile && mobileOpen) {
-    return (
-      <>
-        <div 
-          className="fixed inset-0 bg-black/50 z-40"
-          onClick={() => setMobileOpen(false)}
-        />
-        <aside className={sidebarClasses}>
-          {renderSidebarContent()}
-        </aside>
-      </>
-    )
-  }
-
   function renderSidebarContent() {
     return (
       <>
@@ -307,7 +305,7 @@ export default function AppSidebar() {
         {/* Menu Items */}
         <nav className="flex-1 px-3 py-4 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-200 scrollbar-track-transparent">
           {menuGroups.map((group) => {
-            const isExpanded = expandedMenus[group.id] !== false // true por padrão
+            const isExpanded = expandedMenus[group.id] !== false
             
             return (
               <div key={group.id} className="mb-4">
@@ -474,19 +472,13 @@ export default function AppSidebar() {
           {/* Versão do Sistema */}
           {!collapsed && (
             <div className="mt-3 pt-3 text-center border-t border-gray-100">
-              <p className="text-xs text-gray-400">
-                Versão 3.0.0
-              </p>
-              <p className="text-xs text-gray-400 mt-0.5">
-                © 2026 MedSync
-              </p>
+              <p className="text-xs text-gray-400">Versão 3.0.0</p>
+              <p className="text-xs text-gray-400 mt-0.5">© 2026 MedSync</p>
             </div>
           )}
           {collapsed && (
             <div className="mt-3 pt-3 text-center border-t border-gray-100">
-              <p className="text-[10px] text-gray-400">
-                v3.0
-              </p>
+              <p className="text-[10px] text-gray-400">v3.0</p>
             </div>
           )}
         </div>
@@ -500,6 +492,21 @@ export default function AppSidebar() {
             <Menu className="w-5 h-5 text-gray-600" />
           </button>
         )}
+      </>
+    )
+  }
+
+  // Overlay mobile
+  if (isMobile && mobileOpen) {
+    return (
+      <>
+        <div 
+          className="fixed inset-0 bg-black/50 z-40"
+          onClick={() => setMobileOpen(false)}
+        />
+        <aside className={sidebarClasses}>
+          {renderSidebarContent()}
+        </aside>
       </>
     )
   }
