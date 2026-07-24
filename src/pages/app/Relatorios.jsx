@@ -1846,115 +1846,91 @@ export default function Relatorios() {
     }
   }
 
-  // =============================================
-  // GERAR RELATÓRIO DE GUIAS OTIMIZADO
-  // =============================================
-  const gerarRelatorioGuias = async (conciliacoes, tipo) => {
-    try {
-      if (!conciliacoes || conciliacoes.length === 0) {
-        return { guias: [], totais: { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 } }
-      }
-      
-      const idsConciliacoes = conciliacoes.map(c => c.id)
-      const { data: guias, error } = await supabase
-        .from('guias_tiss')
-        .select('*')
-        .in('conciliacao_id', idsConciliacoes)
-      
-      if (error) {
-        console.error('❌ Erro ao buscar guias:', error)
-        return { guias: [], totais: { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 } }
-      }
-      
-      const guiasPorConciliacao = (guias || []).reduce((acc, g) => {
-        const id = g.conciliacao_id
-        if (!id) return acc
-        if (!acc[id]) acc[id] = []
-        acc[id].push(g)
-        return acc
-      }, {})
-      
-      let todasGuias = []
-      conciliacoes.forEach(c => {
-        const guiasLote = guiasPorConciliacao[c.id] || []
-        const qtdContas = c.metadata?.qtd_contas || c.qtd_guias || 0
-        
-        if (guiasLote.length === 0 && qtdContas > 0) {
-          for (let i = 0; i < Math.min(qtdContas, 10); i++) {
-            const valor = Number(c.valor_cobrado || 0) / qtdContas
-            todasGuias.push({
-              unidade: c.unidades?.nome || 'N/A',
-              convenio: c.convenios?.nome || 'N/A',
-              lote: c.numero_lote || 'N/A',
-              protocoloLote: getProtocoloLote(c),
-              link: `/conciliacao/detalhes/${c.id}`,
-              numeroGuia: `GUI-${c.numero_lote}-${i+1}`,
-              beneficiario: 'Não informado',
-              notaFiscal: getNotaFiscalConciliacao(c),
-              pagamentoReal: c.data_pagamento_realizada,
-              dataPagamento: c.data_pagamento_realizada || c.data_pagamento,
-              valor,
-              valorPago: Number(c.valor_pago || 0) / qtdContas,
-              valorGlosado: Number(c.valor_glosa || 0) / qtdContas,
-              valorRecursado: Number(c.valor_recurso || 0) / qtdContas,
-              valorTributos: Number(c.valor_tributos || 0) / qtdContas,
-              valorAberto: getValorAberto(valor, Number(c.valor_pago || 0) / qtdContas, Number(c.valor_glosa || 0) / qtdContas, Number(c.valor_recurso || 0) / qtdContas, Number(c.valor_tributos || 0) / qtdContas),
-              status: c.status || 'pendente'
-            })
-          }
-        } else {
-          guiasLote.forEach(g => {
-            const valor = Number(g.valor_informado_guia || g.valor || 0)
-            const valorPago = Number(g.valor_pago_guia || 0)
-            const valorGlosado = Number(g.valor_glosa_guia || 0)
-            const valorRecursado = Number(g.valor_recurso_deferido || 0)
-            const valorTributos = Number(g.valor_tributos || 0)
-            
-            const valorAberto = getValorAberto(valor, valorPago, valorGlosado, valorRecursado, valorTributos)
-            
-            todasGuias.push({
-              unidade: c.unidades?.nome || 'N/A',
-              convenio: c.convenios?.nome || 'N/A',
-              lote: c.numero_lote || 'N/A',
-              protocoloLote: getProtocoloLote(c),
-              link: `/conciliacao/detalhes/${c.id}`,
-              numeroGuia: g.numero_guia_prestador || g.numero_guia_operadora || 'N/A',
-              beneficiario: g.nome_beneficiario || 'N/A',
-              notaFiscal: getNotaFiscalConciliacao(c),
-              pagamentoReal: c.data_pagamento_realizada,
-              dataPagamento: g.data_pagamento || c.data_pagamento_realizada,
-              valor,
-              valorPago,
-              valorAberto,
-              valorGlosado,
-              valorRecursado,
-              valorTributos,
-              status: g.status_conciliacao || (valorPago > 0 ? 'paga' : 'pendente')
-            })
-          })
-        }
-      })
-      
-      const guiasFiltradas = tipo === 'guias_pagas' 
-        ? todasGuias.filter(g => g.valorPago > 0 || g.status === 'conciliada' || g.status === 'paga')
-        : todasGuias.filter(g => g.valorAberto > 0)
-      
-      const totais = guiasFiltradas.reduce((a, g) => ({
-        qtdGuias: a.qtdGuias + 1,
-        valor: a.valor + g.valor,
-        valorPago: a.valorPago + g.valorPago,
-        valorGlosado: a.valorGlosado + g.valorGlosado,
-        valorRecursado: a.valorRecursado + g.valorRecursado,
-        valorAberto: a.valorAberto + g.valorAberto,
-        valorTributos: a.valorTributos + g.valorTributos
-      }), { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 })
-      
-      return { guias: guiasFiltradas, totais }
-    } catch (error) {
-      console.error('❌ Erro ao gerar relatório de guias:', error)
+// =============================================
+// GERAR RELATÓRIO DE GUIAS OTIMIZADO - CORRIGIDO
+// =============================================
+const gerarRelatorioGuias = async (conciliacoes, tipo) => {
+  try {
+    if (!conciliacoes || conciliacoes.length === 0) {
       return { guias: [], totais: { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 } }
     }
+    
+    const idsConciliacoes = conciliacoes.map(c => c.id)
+    const { data: guias, error } = await supabase
+      .from('guias_tiss')
+      .select('*')
+      .in('conciliacao_id', idsConciliacoes)
+    
+    if (error) {
+      console.error('❌ Erro ao buscar guias:', error)
+      return { guias: [], totais: { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 } }
+    }
+    
+    // Criar mapa de conciliações para acesso rápido
+    const conciliacoesMap = conciliacoes.reduce((acc, c) => {
+      acc[c.id] = c
+      return acc
+    }, {})
+    
+    let todasGuias = []
+    guias.forEach(g => {
+      const conciliacao = conciliacoesMap[g.conciliacao_id] || {}
+      
+      const valor = Number(g.valor_informado_guia || g.valor || 0)
+      const valorPago = Number(g.valor_pago_guia || 0)
+      const valorGlosado = Number(g.valor_glosa_guia || 0)
+      const valorRecursado = Number(g.valor_recurso_deferido || 0)
+      const valorTributos = Number(g.valor_tributos || 0)
+      
+      // 🔥 USAR data_pagamento_realizada DA PRÓPRIA GUIA
+      const dataPagamentoRealizada = g.data_pagamento_realizada || null
+      
+      // Calcular valor em aberto (saldo a receber) = valor - pago - glosa - recurso - tributos
+      const valorAberto = Math.max(0, valor - valorPago - valorGlosado - valorRecursado - valorTributos)
+      
+      todasGuias.push({
+        unidade: conciliacao.unidades?.nome || 'N/A',
+        convenio: conciliacao.convenios?.nome || 'N/A',
+        lote: conciliacao.numero_lote || 'N/A',
+        protocoloLote: getProtocoloLote(conciliacao),
+        link: `/conciliacao/detalhes/${conciliacao.id}`,
+        numeroGuia: g.numero_guia_prestador || g.numero_guia_operadora || 'N/A',
+        beneficiario: g.nome_beneficiario || 'N/A',
+        notaFiscal: getNotaFiscalConciliacao(conciliacao),
+        // 🔥 USAR data_pagamento_realizada DA GUIA
+        pagamentoReal: dataPagamentoRealizada,
+        dataPagamento: g.data_pagamento || dataPagamentoRealizada,
+        valor,
+        valorPago,
+        valorAberto,
+        valorGlosado,
+        valorRecursado,
+        valorTributos,
+        status: g.status_conciliacao || (valorPago > 0 ? 'paga' : 'pendente')
+      })
+    })
+    
+    // Filtrar pelo tipo
+    const guiasFiltradas = tipo === 'guias_pagas' 
+      ? todasGuias.filter(g => g.valorPago > 0 || g.status === 'conciliada' || g.status === 'paga')
+      : todasGuias.filter(g => g.valorAberto > 0)
+    
+    const totais = guiasFiltradas.reduce((a, g) => ({
+      qtdGuias: a.qtdGuias + 1,
+      valor: a.valor + g.valor,
+      valorPago: a.valorPago + g.valorPago,
+      valorGlosado: a.valorGlosado + g.valorGlosado,
+      valorRecursado: a.valorRecursado + g.valorRecursado,
+      valorAberto: a.valorAberto + g.valorAberto,
+      valorTributos: a.valorTributos + g.valorTributos
+    }), { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 })
+    
+    return { guias: guiasFiltradas, totais }
+  } catch (error) {
+    console.error('❌ Erro ao gerar relatório de guias:', error)
+    return { guias: [], totais: { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 } }
   }
+}
 
   // =============================================
   // GERAR RELATÓRIO (GERAL)
