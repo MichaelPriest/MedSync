@@ -921,7 +921,7 @@ export default function DetalhesConciliacao() {
         },
         { 
           'Base para Pagamento': (valorBasePago).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`,
+          'Percentual': `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`,
           '': '' 
         },
         { 
