@@ -591,7 +591,7 @@ const FilterBar = ({
 }
 
 // =============================================
-// RELATÓRIO DE PAGAMENTOS (CORRIGIDO: SALDO A RECEBER, TRIBUTOS COMO DESCONTO, RESUMO POR DATA)
+// RELATÓRIO DE PAGAMENTOS - CORRIGIDO
 // =============================================
 const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   const [agruparConvenio, setAgruparConvenio] = useState(false)
@@ -609,23 +609,31 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   
   const totaisFiltrados = useMemo(() => {
     return linhasFiltradas.reduce((acc, p) => ({
-      valor: acc.valor + (p.valor || 0),
-      valorPago: acc.valorPago + (p.valorPago || 0),
-      valorGlosado: acc.valorGlosado + (p.valorGlosado || 0),
-      valorRecursado: acc.valorRecursado + (p.valorRecursado || 0),
-      valorAberto: acc.valorAberto + (p.valorAberto || 0),
-      tributos: acc.tributos + (p.tributos || 0),
-      qtdGuias: acc.qtdGuias + (p.qtdGuias || 0),
-      qtdLotes: acc.qtdLotes + 1
+      valor: acc.valor + (Number(p.valor) || 0),
+      valorPago: acc.valorPago + (Number(p.valorPago) || 0),
+      valorGlosado: acc.valorGlosado + (Number(p.valorGlosado) || 0),
+      valorRecursado: acc.valorRecursado + (Number(p.valorRecursado) || 0),
+      valorRecursoDeferido: acc.valorRecursoDeferido + (Number(p.valorRecursoDeferido) || 0),
+      valorRecursoIndeferido: acc.valorRecursoIndeferido + (Number(p.valorRecursoIndeferido) || 0),
+      valorRecursoEmAberto: acc.valorRecursoEmAberto + (Number(p.valorRecursoEmAberto) || 0),
+      valorAberto: acc.valorAberto + (Number(p.valorAberto) || 0),
+      tributos: acc.tributos + (Number(p.tributos) || 0),
+      qtdGuias: acc.qtdGuias + (Number(p.qtdGuias) || 0),
+      qtdLotes: acc.qtdLotes + 1,
+      qtdRecursos: acc.qtdRecursos + (Number(p.qtdRecursos) || 0)
     }), { 
       valor: 0, 
       valorPago: 0, 
       valorGlosado: 0, 
-      valorRecursado: 0, 
+      valorRecursado: 0,
+      valorRecursoDeferido: 0,
+      valorRecursoIndeferido: 0,
+      valorRecursoEmAberto: 0,
       valorAberto: 0,
       tributos: 0,
       qtdGuias: 0,
-      qtdLotes: 0
+      qtdLotes: 0,
+      qtdRecursos: 0
     })
   }, [linhasFiltradas])
 
@@ -638,20 +646,29 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       datas.forEach(data => {
         const chave = data
         if (!mapa[chave]) mapa[chave] = { data: chave, valorPago: 0, qtdLotes: 0, qtdGuias: 0 }
-        mapa[chave].valorPago += p.valorPago || 0
+        mapa[chave].valorPago += Number(p.valorPago) || 0
         mapa[chave].qtdLotes += 1
-        mapa[chave].qtdGuias += p.qtdGuias || 0
+        mapa[chave].qtdGuias += Number(p.qtdGuias) || 0
       })
     })
     return Object.values(mapa).sort((a, b) => a.data.localeCompare(b.data))
   }, [linhasFiltradas])
 
+  // 🔥 Função segura para formatar moeda
+  const formatarMoedaSeguro = (valor) => {
+    const num = Number(valor) || 0
+    return `R$ ${num.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+  }
+
   const chartData = resumoPorData.map(item => ({
     data: formatarDataRelatorio(item.data),
-    valorPago: item.valorPago,
-    qtdLotes: item.qtdLotes,
-    qtdGuias: item.qtdGuias
+    valorPago: Number(item.valorPago) || 0,
+    qtdLotes: Number(item.qtdLotes) || 0,
+    qtdGuias: Number(item.qtdGuias) || 0
   }))
+
+  // 🔥 Verificar se há dados antes de renderizar
+  const temDados = linhasFiltradas.length > 0
 
   return (
     <div>
@@ -676,17 +693,17 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <span className="text-xs text-gray-500">{linhasFiltradas.length} linha(s) exibidas</span>
       </div>
       
-      <div className="grid grid-cols-1 md:grid-cols-8 gap-4 mb-6">
-        <KpiCard title="Valor Faturado" value={formatarMoeda(totaisFiltrados.valor)} icon={DollarSign} color="blue" tooltip="Valor total faturado (bruto)" />
-        <KpiCard title="Valor Pago" value={formatarMoeda(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor efetivamente recebido" />
-        <KpiCard title="Glosado" value={formatarMoeda(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor glosado (não pago)" />
-        <KpiCard title="Recurso Deferido" value={formatarMoeda(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor deferido em recurso (a receber)" />
-        <KpiCard title="Recurso Indeferido" value={formatarMoeda(totaisFiltrados.valorRecursoIndeferido)} icon={XCircle} color="red" tooltip="Valor indeferido em recurso (perdido)" />
-        <KpiCard title="Recurso Em Aberto" value={formatarMoeda(totaisFiltrados.valorRecursoEmAberto)} icon={Clock} color="yellow" tooltip="Valor em recurso aguardando decisão" />
-        <KpiCard title="Tributos Retidos" value={`- ${formatarMoeda(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
-        <KpiCard title="Valor Líquido" value={formatarMoeda(totaisFiltrados.valorPago - totaisFiltrados.tributos)} icon={Wallet} color="purple" tooltip="Valor líquido recebido após descontos" />
-        <KpiCard title="Saldo a Receber" value={formatarMoeda(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Valor ainda não recebido (após descontos)" />
-        <KpiCard title="Total Recursos" value={totaisFiltrados.qtdRecursos} icon={Scale} color="orange" tooltip="Quantidade total de recursos" />
+      <div className="grid grid-cols-1 md:grid-cols-10 gap-4 mb-6">
+        <KpiCard title="Valor Faturado" value={formatarMoedaSeguro(totaisFiltrados.valor)} icon={DollarSign} color="blue" tooltip="Valor total faturado (bruto)" />
+        <KpiCard title="Valor Pago" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor efetivamente recebido" />
+        <KpiCard title="Glosado" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor glosado (não pago)" />
+        <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor deferido em recurso (a receber)" />
+        <KpiCard title="Recurso Indeferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido)} icon={XCircle} color="red" tooltip="Valor indeferido em recurso (perdido)" />
+        <KpiCard title="Recurso Em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoEmAberto)} icon={Clock} color="yellow" tooltip="Valor em recurso aguardando decisão" />
+        <KpiCard title="Tributos Retidos" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
+        <KpiCard title="Valor Líquido" value={formatarMoedaSeguro((Number(totaisFiltrados.valorPago) || 0) - (Number(totaisFiltrados.tributos) || 0))} icon={Wallet} color="purple" tooltip="Valor líquido recebido após descontos" />
+        <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Valor ainda não recebido (após descontos)" />
+        <KpiCard title="Total Recursos" value={totaisFiltrados.qtdRecursos || 0} icon={Scale} color="orange" tooltip="Quantidade total de recursos" />
       </div>
 
       {/* ===== SEÇÃO: RESULTADO POR DATA DE PAGAMENTO ===== */}
@@ -711,7 +728,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
                   {resumoPorData.map(item => (
                     <tr key={item.data} className="hover:bg-gray-50">
                       <td className="py-2 px-3 font-medium">{formatarDataRelatorio(item.data)}</td>
-                      <td className="py-2 px-3 text-right font-bold text-emerald-600">R$ {item.valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                      <td className="py-2 px-3 text-right font-bold text-emerald-600">{formatarMoedaSeguro(item.valorPago)}</td>
                       <td className="py-2 px-3 text-center">{item.qtdLotes}</td>
                       <td className="py-2 px-3 text-center">{item.qtdGuias}</td>
                     </tr>
@@ -721,10 +738,10 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
                   <tr>
                     <td className="py-2 px-3">TOTAL</td>
                     <td className="py-2 px-3 text-right text-emerald-700">
-                      R$ {resumoPorData.reduce((acc, i) => acc + i.valorPago, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      {formatarMoedaSeguro(resumoPorData.reduce((acc, i) => acc + Number(i.valorPago), 0))}
                     </td>
-                    <td className="py-2 px-3 text-center">{resumoPorData.reduce((acc, i) => acc + i.qtdLotes, 0)}</td>
-                    <td className="py-2 px-3 text-center">{resumoPorData.reduce((acc, i) => acc + i.qtdGuias, 0)}</td>
+                    <td className="py-2 px-3 text-center">{resumoPorData.reduce((acc, i) => acc + Number(i.qtdLotes), 0)}</td>
+                    <td className="py-2 px-3 text-center">{resumoPorData.reduce((acc, i) => acc + Number(i.qtdGuias), 0)}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -735,7 +752,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="data" />
                   <YAxis tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} />
-                  <RechartsTooltip formatter={(v) => `R$ ${v?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} />
+                  <RechartsTooltip formatter={(v) => `R$ ${Number(v)?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} />
                   <Bar dataKey="valorPago" fill="#10B981" name="Valor Pago" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -752,33 +769,33 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           { key: 'competencia', label: 'Competência' },
           { key: 'qtdGuias', label: 'Qtd guias', alinhamento: 'right' },
           { key: 'qtdRecursos', label: 'Qtd Recursos', alinhamento: 'right' },
-          { key: 'valor', label: 'Valor Faturado', alinhamento: 'right', formatter: formatarMoeda },
+          { key: 'valor', label: 'Valor Faturado', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
           { key: 'lote', label: 'Lote', formatter: (_, row) => row.lotes?.length ? <div className="flex flex-wrap gap-1">{row.lotes.map(lote => <a key={`${lote.id}-${lote.numero}`} href={lote.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{lote.numero}<ExternalLink className="w-3 h-3" /></a>)}</div> : row.link ? <a href={row.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{row.lote}<ExternalLink className="w-3 h-3" /></a> : row.lote },
           { key: 'protocoloLote', label: 'Protocolo Lote', formatter: (v) => v && v !== 'N/A' ? <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded">{v}</span> : 'N/A' },
           { key: 'notaFiscal', label: 'Nota fiscal' },
-          { key: 'tributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => v > 0 ? `- ${formatarMoeda(v)}` : '-' },
+          { key: 'tributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
           { key: 'previsaoPagamento', label: 'Previsão pagamento', formatter: formatarDataRelatorio }, 
           { key: 'pagamentoReal', label: 'Data(s) Pagamento Real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
-          { key: 'valorPago', label: 'Valor pago', alinhamento: 'right', formatter: formatarMoeda },
-          { key: 'valorGlosado', label: 'Valor glosado', alinhamento: 'right', formatter: formatarMoeda },
-          { key: 'valorRecursoDeferido', label: 'Recurso Deferido', alinhamento: 'right', formatter: (v) => v > 0 ? formatarMoeda(v) : '-' },
-          { key: 'valorRecursoIndeferido', label: 'Recurso Indeferido', alinhamento: 'right', formatter: (v) => v > 0 ? formatarMoeda(v) : '-' },
-          { key: 'valorRecursoEmAberto', label: 'Recurso Em Aberto', alinhamento: 'right', formatter: (v) => v > 0 ? formatarMoeda(v) : '-' },
-          { key: 'valorAberto', label: 'Saldo a Receber', alinhamento: 'right', formatter: formatarMoeda }
+          { key: 'valorPago', label: 'Valor pago', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+          { key: 'valorGlosado', label: 'Valor glosado', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+          { key: 'valorRecursoDeferido', label: 'Recurso Deferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
+          { key: 'valorRecursoIndeferido', label: 'Recurso Indeferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
+          { key: 'valorRecursoEmAberto', label: 'Recurso Em Aberto', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
+          { key: 'valorAberto', label: 'Saldo a Receber', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) }
         ]}
         dados={linhasFiltradas}
         totalizadores={{
-          valor: `R$ ${totaisFiltrados.valor.toLocaleString('pt-BR')}`,
-          valorPago: `R$ ${totaisFiltrados.valorPago.toLocaleString('pt-BR')}`,
-          valorGlosado: `R$ ${totaisFiltrados.valorGlosado.toLocaleString('pt-BR')}`,
-          valorRecursoDeferido: `R$ ${totaisFiltrados.valorRecursoDeferido.toLocaleString('pt-BR')}`,
-          valorRecursoIndeferido: `R$ ${totaisFiltrados.valorRecursoIndeferido.toLocaleString('pt-BR')}`,
-          valorRecursoEmAberto: `R$ ${totaisFiltrados.valorRecursoEmAberto.toLocaleString('pt-BR')}`,
-          valorAberto: `R$ ${totaisFiltrados.valorAberto.toLocaleString('pt-BR')}`,
-          tributos: `- R$ ${totaisFiltrados.tributos.toLocaleString('pt-BR')}`,
-          qtdGuias: totaisFiltrados.qtdGuias,
-          qtdLotes: totaisFiltrados.qtdLotes,
-          qtdRecursos: totaisFiltrados.qtdRecursos
+          valor: formatarMoedaSeguro(totaisFiltrados.valor),
+          valorPago: formatarMoedaSeguro(totaisFiltrados.valorPago),
+          valorGlosado: formatarMoedaSeguro(totaisFiltrados.valorGlosado),
+          valorRecursoDeferido: formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido),
+          valorRecursoIndeferido: formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido),
+          valorRecursoEmAberto: formatarMoedaSeguro(totaisFiltrados.valorRecursoEmAberto),
+          valorAberto: formatarMoedaSeguro(totaisFiltrados.valorAberto),
+          tributos: `- ${formatarMoedaSeguro(totaisFiltrados.tributos)}`,
+          qtdGuias: totaisFiltrados.qtdGuias || 0,
+          qtdLotes: totaisFiltrados.qtdLotes || 0,
+          qtdRecursos: totaisFiltrados.qtdRecursos || 0
         }}
       />
       
@@ -786,11 +803,11 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
           <div>
             <p className="text-xs text-gray-500">Total de Lotes</p>
-            <p className="text-lg font-bold text-gray-900">{totaisFiltrados.qtdLotes}</p>
+            <p className="text-lg font-bold text-gray-900">{totaisFiltrados.qtdLotes || 0}</p>
           </div>
           <div>
             <p className="text-xs text-gray-500">Total de Guias</p>
-            <p className="text-lg font-bold text-gray-900">{totaisFiltrados.qtdGuias}</p>
+            <p className="text-lg font-bold text-gray-900">{totaisFiltrados.qtdGuias || 0}</p>
           </div>
           <div>
             <p className="text-xs text-gray-500">Média de Guias por Lote</p>
@@ -801,17 +818,17 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           <div>
             <p className="text-xs text-gray-500">Ticket Médio por Guia</p>
             <p className="text-lg font-bold text-gray-900">
-              {totaisFiltrados.qtdGuias > 0 ? formatarMoeda(totaisFiltrados.valor / totaisFiltrados.qtdGuias) : 'R$ 0,00'}
+              {totaisFiltrados.qtdGuias > 0 ? formatarMoedaSeguro(totaisFiltrados.valor / totaisFiltrados.qtdGuias) : 'R$ 0,00'}
             </p>
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-gray-200 flex justify-between text-sm">
           <span className="text-gray-500">Total de Tributos/Retenções (desconto)</span>
-          <span className="font-bold text-red-600">- {formatarMoeda(totaisFiltrados.tributos)}</span>
+          <span className="font-bold text-red-600">- {formatarMoedaSeguro(totaisFiltrados.tributos)}</span>
         </div>
         <div className="mt-2 flex justify-between text-sm font-bold">
           <span className="text-gray-500">Valor Líquido Recebido</span>
-          <span className="text-emerald-600">{formatarMoeda(totaisFiltrados.valorPago - totaisFiltrados.tributos)}</span>
+          <span className="text-emerald-600">{formatarMoedaSeguro((Number(totaisFiltrados.valorPago) || 0) - (Number(totaisFiltrados.tributos) || 0))}</span>
         </div>
       </div>
     </div>
