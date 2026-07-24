@@ -677,12 +677,14 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       <div className="grid grid-cols-1 md:grid-cols-8 gap-4 mb-6">
         <KpiCard title="Valor Faturado" value={formatarMoeda(totaisFiltrados.valor)} icon={DollarSign} color="blue" tooltip="Valor total faturado (bruto)" />
         <KpiCard title="Valor Pago" value={formatarMoeda(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor efetivamente recebido" />
-        <KpiCard title="Saldo a Receber" value={formatarMoeda(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Valor ainda não recebido (após descontos)" />
         <KpiCard title="Glosado" value={formatarMoeda(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor glosado (não pago)" />
+        <KpiCard title="Recurso Deferido" value={formatarMoeda(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor deferido em recurso (a receber)" />
+        <KpiCard title="Recurso Indeferido" value={formatarMoeda(totaisFiltrados.valorRecursoIndeferido)} icon={XCircle} color="red" tooltip="Valor indeferido em recurso (perdido)" />
+        <KpiCard title="Recurso Em Aberto" value={formatarMoeda(totaisFiltrados.valorRecursoEmAberto)} icon={Clock} color="yellow" tooltip="Valor em recurso aguardando decisão" />
         <KpiCard title="Tributos Retidos" value={`- ${formatarMoeda(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
         <KpiCard title="Valor Líquido" value={formatarMoeda(totaisFiltrados.valorPago - totaisFiltrados.tributos)} icon={Wallet} color="purple" tooltip="Valor líquido recebido após descontos" />
-        <KpiCard title="Total Guias" value={totaisFiltrados.qtdGuias} icon={FileText} color="orange" />
-        <KpiCard title="Total Lotes" value={totaisFiltrados.qtdLotes} icon={Layers} color="indigo" />
+        <KpiCard title="Saldo a Receber" value={formatarMoeda(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Valor ainda não recebido (após descontos)" />
+        <KpiCard title="Total Recursos" value={totaisFiltrados.qtdRecursos} icon={Scale} color="orange" tooltip="Quantidade total de recursos" />
       </div>
 
       {/* ===== SEÇÃO: RESULTADO POR DATA DE PAGAMENTO ===== */}
@@ -747,6 +749,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           { key: 'convenio', label: 'Convênio' },
           { key: 'competencia', label: 'Competência' },
           { key: 'qtdGuias', label: 'Qtd guias', alinhamento: 'right' },
+          { key: 'qtdRecursos', label: 'Qtd Recursos', alinhamento: 'right' },
           { key: 'valor', label: 'Valor Faturado', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'lote', label: 'Lote', formatter: (_, row) => row.lotes?.length ? <div className="flex flex-wrap gap-1">{row.lotes.map(lote => <a key={`${lote.id}-${lote.numero}`} href={lote.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{lote.numero}<ExternalLink className="w-3 h-3" /></a>)}</div> : row.link ? <a href={row.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{row.lote}<ExternalLink className="w-3 h-3" /></a> : row.lote },
           { key: 'protocoloLote', label: 'Protocolo Lote', formatter: (v) => v && v !== 'N/A' ? <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded">{v}</span> : 'N/A' },
@@ -756,7 +759,9 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           { key: 'pagamentoReal', label: 'Data(s) Pagamento Real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
           { key: 'valorPago', label: 'Valor pago', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'valorGlosado', label: 'Valor glosado', alinhamento: 'right', formatter: formatarMoeda },
-          { key: 'valorRecursado', label: 'Valor recursado', alinhamento: 'right', formatter: formatarMoeda },
+          { key: 'valorRecursoDeferido', label: 'Recurso Deferido', alinhamento: 'right', formatter: (v) => v > 0 ? formatarMoeda(v) : '-' },
+          { key: 'valorRecursoIndeferido', label: 'Recurso Indeferido', alinhamento: 'right', formatter: (v) => v > 0 ? formatarMoeda(v) : '-' },
+          { key: 'valorRecursoEmAberto', label: 'Recurso Em Aberto', alinhamento: 'right', formatter: (v) => v > 0 ? formatarMoeda(v) : '-' },
           { key: 'valorAberto', label: 'Saldo a Receber', alinhamento: 'right', formatter: formatarMoeda }
         ]}
         dados={linhasFiltradas}
@@ -764,11 +769,14 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           valor: `R$ ${totaisFiltrados.valor.toLocaleString('pt-BR')}`,
           valorPago: `R$ ${totaisFiltrados.valorPago.toLocaleString('pt-BR')}`,
           valorGlosado: `R$ ${totaisFiltrados.valorGlosado.toLocaleString('pt-BR')}`,
-          valorRecursado: `R$ ${totaisFiltrados.valorRecursado.toLocaleString('pt-BR')}`,
+          valorRecursoDeferido: `R$ ${totaisFiltrados.valorRecursoDeferido.toLocaleString('pt-BR')}`,
+          valorRecursoIndeferido: `R$ ${totaisFiltrados.valorRecursoIndeferido.toLocaleString('pt-BR')}`,
+          valorRecursoEmAberto: `R$ ${totaisFiltrados.valorRecursoEmAberto.toLocaleString('pt-BR')}`,
           valorAberto: `R$ ${totaisFiltrados.valorAberto.toLocaleString('pt-BR')}`,
           tributos: `- R$ ${totaisFiltrados.tributos.toLocaleString('pt-BR')}`,
           qtdGuias: totaisFiltrados.qtdGuias,
-          qtdLotes: totaisFiltrados.qtdLotes
+          qtdLotes: totaisFiltrados.qtdLotes,
+          qtdRecursos: totaisFiltrados.qtdRecursos
         }}
       />
       
@@ -1679,7 +1687,7 @@ export default function Relatorios() {
   }
 
 // =============================================
-// GERAR RELATÓRIO DE PAGAMENTOS OTIMIZADO - CORRIGIDO
+// GERAR RELATÓRIO DE PAGAMENTOS - COMPLETO COM DEFERIDO/INDEFERIDO
 // =============================================
 const gerarRelatorioPagamentos = async (conciliacoes) => {
   try {
@@ -1691,7 +1699,10 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
           valor: 0, 
           valorPago: 0, 
           valorGlosado: 0, 
-          valorRecursado: 0, 
+          valorRecursado: 0,
+          valorRecursoDeferido: 0,
+          valorRecursoIndeferido: 0,
+          valorRecursoEmAberto: 0,
           valorAberto: 0,
           tributos: 0,
           qtdGuias: 0,
@@ -1705,18 +1716,33 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
     // Buscar recursos para cada conciliação
     const idsConciliacoes = conciliacoes.map(c => c.id)
     let recursosPorConciliacao = {}
+    let todasGlosas = {}
     
     if (idsConciliacoes.length > 0) {
-      const { data: recursos, error } = await supabase
+      // Buscar recursos
+      const { data: recursos, error: errRecursos } = await supabase
         .from('recursos')
         .select('*')
         .in('conciliacao_id', idsConciliacoes)
       
-      if (!error && recursos) {
-        // Agrupar recursos por conciliacao_id
+      if (!errRecursos && recursos) {
         recursosPorConciliacao = recursos.reduce((acc, r) => {
           if (!acc[r.conciliacao_id]) acc[r.conciliacao_id] = []
           acc[r.conciliacao_id].push(r)
+          return acc
+        }, {})
+      }
+      
+      // Buscar glosas para ter o valor original da glosa
+      const { data: glosas, error: errGlosas } = await supabase
+        .from('glosas')
+        .select('*')
+        .in('conciliacao_id', idsConciliacoes)
+      
+      if (!errGlosas && glosas) {
+        todasGlosas = glosas.reduce((acc, g) => {
+          if (!acc[g.conciliacao_id]) acc[g.conciliacao_id] = []
+          acc[g.conciliacao_id].push(g)
           return acc
         }, {})
       }
@@ -1732,21 +1758,46 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       const valorGlosado = Number(c.valor_glosa || 0)
       const tributos = Number(c.valor_tributos || 0)
       
-      // 🔥 CORREÇÃO: Buscar valor recursado dos recursos da conciliação
+      // 🔥 RECURSOS: Separar deferido, indeferido e em aberto
       const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
-      const valorRecursado = recursosDaConciliacao.reduce((sum, r) => {
-        // Usar valor_deferido (o que foi deferido/ganho no recurso)
-        // Ou valor_solicitado se ainda não deferido
-        return sum + (Number(r.valor_deferido) || Number(r.valor_solicitado) || 0)
-      }, 0)
       
-      // 🔥 CORREÇÃO: Saldo a receber = valor - pago - glosa - recurso - tributos
-      const valorAberto = Math.max(0, valor - valorPago - valorGlosado - valorRecursado - tributos)
+      let valorRecursoDeferido = 0
+      let valorRecursoIndeferido = 0
+      let valorRecursoEmAberto = 0
+      let totalRecursos = 0
       
-      console.log(`  📋 Lote ${c.numero_lote}: ${qtdContas} contas`)
+      recursosDaConciliacao.forEach(r => {
+        const solicitado = Number(r.valor_solicitado) || 0
+        const deferido = Number(r.valor_deferido) || 0
+        
+        if (r.status === 'deferido' || r.status === 'parcialmente_deferido') {
+          valorRecursoDeferido += deferido
+          totalRecursos += deferido
+        } else if (r.status === 'indeferido') {
+          valorRecursoIndeferido += solicitado // valor perdido
+          totalRecursos += solicitado
+        } else {
+          // Em aberto ou em análise
+          valorRecursoEmAberto += solicitado - deferido
+          totalRecursos += solicitado - deferido
+        }
+      })
+      
+      // Total recursado = deferido + indeferido + em aberto
+      const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
+      
+      // 🔥 Saldo a receber = valor - pago - glosa - tributos - recurso_deferido
+      // (Recurso indeferido NÃO reduz o saldo, pois foi perdido)
+      // (Recurso em aberto NÃO reduz o saldo, pois ainda não foi decidido)
+      const valorAberto = Math.max(0, valor - valorPago - valorGlosado - tributos - valorRecursoDeferido)
+      
+      console.log(`  📋 Lote ${c.numero_lote}:`)
       console.log(`     Valor: R$ ${valor.toFixed(2)}, Pago: R$ ${valorPago.toFixed(2)}`)
-      console.log(`     Glosa: R$ ${valorGlosado.toFixed(2)}, Recurso: R$ ${valorRecursado.toFixed(2)}`)
-      console.log(`     Tributos: R$ ${tributos.toFixed(2)}, Aberto: R$ ${valorAberto.toFixed(2)}`)
+      console.log(`     Glosa: R$ ${valorGlosado.toFixed(2)}, Tributos: R$ ${tributos.toFixed(2)}`)
+      console.log(`     Recurso Deferido: R$ ${valorRecursoDeferido.toFixed(2)}`)
+      console.log(`     Recurso Indeferido: R$ ${valorRecursoIndeferido.toFixed(2)}`)
+      console.log(`     Recurso Em Aberto: R$ ${valorRecursoEmAberto.toFixed(2)}`)
+      console.log(`     Saldo a Receber: R$ ${valorAberto.toFixed(2)}`)
       
       return {
         unidade: c.unidades?.nome || 'N/A',
@@ -1765,10 +1816,14 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
         valorPago,
         valorGlosado,
         valorRecursado,
+        valorRecursoDeferido,
+        valorRecursoIndeferido,
+        valorRecursoEmAberto,
         valorAberto,
         metadata: c.metadata || {},
         status: c.status || 'pendente',
-        recursos: recursosDaConciliacao // Opcional: incluir detalhes dos recursos
+        recursos: recursosDaConciliacao,
+        qtdRecursos: recursosDaConciliacao.length
       }
     })
     
@@ -1778,19 +1833,27 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       valorPago: a.valorPago + p.valorPago,
       valorGlosado: a.valorGlosado + p.valorGlosado,
       valorRecursado: a.valorRecursado + p.valorRecursado,
+      valorRecursoDeferido: a.valorRecursoDeferido + p.valorRecursoDeferido,
+      valorRecursoIndeferido: a.valorRecursoIndeferido + p.valorRecursoIndeferido,
+      valorRecursoEmAberto: a.valorRecursoEmAberto + p.valorRecursoEmAberto,
       valorAberto: a.valorAberto + p.valorAberto,
       tributos: a.tributos + p.tributos,
       qtdGuias: a.qtdGuias + p.qtdGuias,
-      qtdLotes: a.qtdLotes + 1
+      qtdLotes: a.qtdLotes + 1,
+      qtdRecursos: a.qtdRecursos + p.qtdRecursos
     }), { 
       valor: 0, 
       valorPago: 0, 
       valorGlosado: 0, 
-      valorRecursado: 0, 
+      valorRecursado: 0,
+      valorRecursoDeferido: 0,
+      valorRecursoIndeferido: 0,
+      valorRecursoEmAberto: 0,
       valorAberto: 0,
       tributos: 0,
       qtdGuias: 0,
-      qtdLotes: 0
+      qtdLotes: 0,
+      qtdRecursos: 0
     })
     
     console.log(`✅ Relatório gerado: ${pagamentos.length} pagamentos`)
@@ -1798,10 +1861,11 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
     console.log(`   Valor: R$ ${totais.valor.toFixed(2)}`)
     console.log(`   Pago: R$ ${totais.valorPago.toFixed(2)}`)
     console.log(`   Glosa: R$ ${totais.valorGlosado.toFixed(2)}`)
-    console.log(`   Recurso: R$ ${totais.valorRecursado.toFixed(2)}`)
+    console.log(`   Recurso Deferido: R$ ${totais.valorRecursoDeferido.toFixed(2)}`)
+    console.log(`   Recurso Indeferido: R$ ${totais.valorRecursoIndeferido.toFixed(2)}`)
+    console.log(`   Recurso Em Aberto: R$ ${totais.valorRecursoEmAberto.toFixed(2)}`)
     console.log(`   Tributos: R$ ${totais.tributos.toFixed(2)}`)
-    console.log(`   Aberto: R$ ${totais.valorAberto.toFixed(2)}`)
-    console.log(`📊 Total de guias: ${totais.qtdGuias}, Total de lotes: ${totais.qtdLotes}`)
+    console.log(`   Saldo a Receber: R$ ${totais.valorAberto.toFixed(2)}`)
     
     // Agrupar por convênio
     const agrupadoMap = pagamentos.reduce((acc, p) => {
@@ -1821,8 +1885,12 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
           tributos: 0,
           valorPago: 0, 
           valorGlosado: 0, 
-          valorRecursado: 0, 
-          valorAberto: 0 
+          valorRecursado: 0,
+          valorRecursoDeferido: 0,
+          valorRecursoIndeferido: 0,
+          valorRecursoEmAberto: 0,
+          valorAberto: 0,
+          qtdRecursos: 0
         }
       }
       
@@ -1832,7 +1900,11 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       acc[key].valorPago += p.valorPago
       acc[key].valorGlosado += p.valorGlosado
       acc[key].valorRecursado += p.valorRecursado
+      acc[key].valorRecursoDeferido += p.valorRecursoDeferido
+      acc[key].valorRecursoIndeferido += p.valorRecursoIndeferido
+      acc[key].valorRecursoEmAberto += p.valorRecursoEmAberto
       acc[key].valorAberto += p.valorAberto
+      acc[key].qtdRecursos += p.qtdRecursos
       
       if (p.lote && p.lote !== 'N/A') {
         acc[key].lote = acc[key].lote ? `${acc[key].lote}, ${p.lote}` : p.lote
@@ -1874,16 +1946,20 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
         valor: 0, 
         valorPago: 0, 
         valorGlosado: 0, 
-        valorRecursado: 0, 
+        valorRecursado: 0,
+        valorRecursoDeferido: 0,
+        valorRecursoIndeferido: 0,
+        valorRecursoEmAberto: 0,
         valorAberto: 0,
         tributos: 0,
         qtdGuias: 0,
-        qtdLotes: 0
+        qtdLotes: 0,
+        qtdRecursos: 0
       } 
     }
   }
 }
-
+  
 // =============================================
 // GERAR RELATÓRIO DE GUIAS OTIMIZADO - CORRIGIDO
 // =============================================
