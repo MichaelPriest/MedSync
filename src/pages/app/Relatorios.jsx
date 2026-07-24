@@ -1,6 +1,6 @@
 // =============================================
 // RELATORIOS.jsx - VERSÃO COMPLETA OTIMIZADA
-// (Tributos tratados como descontos do faturamento)
+// (Tributos como desconto, saldo a receber corrigido, resumo por data)
 // =============================================
 
 import { useState, useEffect, useRef, useMemo } from 'react'
@@ -69,6 +69,13 @@ const normalizarValorRelatorio = (valor) => {
 }
 
 // =============================================
+// FUNÇÃO CORRIGIDA: VALOR ABERTO (SALDO A RECEBER)
+// =============================================
+const getValorAberto = (valor, pago, glosa = 0, recurso = 0, tributos = 0) => {
+  return Math.max(0, (Number(valor) || 0) - (Number(pago) || 0) - (Number(glosa) || 0) - (Number(recurso) || 0) - (Number(tributos) || 0))
+}
+
+// =============================================
 // FUNÇÃO PARA EXTRAIR NOTA FISCAL
 // =============================================
 const getNotaFiscalConciliacao = (conciliacao) => {
@@ -128,7 +135,6 @@ const getProtocoloLote = (conciliacao) => {
   return 'N/A'
 }
 
-const getValorAberto = (valor, pago, glosa = 0, recurso = 0) => Math.max(0, (Number(valor) || 0) - (Number(pago) || 0) - (Number(glosa) || 0) - (Number(recurso) || 0))
 const juntarValoresUnicos = (valores) => [...new Set((valores || []).filter(Boolean).filter(valor => valor !== 'N/A'))].join(', ') || 'N/A'
 
 // =============================================
@@ -583,7 +589,7 @@ const FilterBar = ({
 }
 
 // =============================================
-// RELATÓRIO DE PAGAMENTOS (Tributos como DESCONTO)
+// RELATÓRIO DE PAGAMENTOS (CORRIGIDO: SALDO A RECEBER, TRIBUTOS COMO DESCONTO, RESUMO POR DATA)
 // =============================================
 const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   const [agruparConvenio, setAgruparConvenio] = useState(false)
@@ -620,7 +626,31 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       qtdLotes: 0
     })
   }, [linhasFiltradas])
-  
+
+  // ===== Resumo por Data de Pagamento =====
+  const resumoPorData = useMemo(() => {
+    const mapa = {}
+    linhasFiltradas.forEach(p => {
+      if (!p.pagamentoReal) return
+      const datas = p.pagamentoReal.split(',').map(d => d.trim()).filter(d => d)
+      datas.forEach(data => {
+        const chave = data
+        if (!mapa[chave]) mapa[chave] = { data: chave, valorPago: 0, qtdLotes: 0, qtdGuias: 0 }
+        mapa[chave].valorPago += p.valorPago || 0
+        mapa[chave].qtdLotes += 1
+        mapa[chave].qtdGuias += p.qtdGuias || 0
+      })
+    })
+    return Object.values(mapa).sort((a, b) => a.data.localeCompare(b.data))
+  }, [linhasFiltradas])
+
+  const chartData = resumoPorData.map(item => ({
+    data: formatarDataRelatorio(item.data),
+    valorPago: item.valorPago,
+    qtdLotes: item.qtdLotes,
+    qtdGuias: item.qtdGuias
+  }))
+
   return (
     <div>
       <ReportHeader title="Relatório de Pagamentos" subtitle="Todos os pagamentos por unidade, convênio, lote e data de recebimento" periodo={periodo} />
@@ -647,14 +677,69 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       <div className="grid grid-cols-1 md:grid-cols-8 gap-4 mb-6">
         <KpiCard title="Valor Faturado" value={formatarMoeda(totaisFiltrados.valor)} icon={DollarSign} color="blue" tooltip="Valor total faturado (bruto)" />
         <KpiCard title="Valor Pago" value={formatarMoeda(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor efetivamente recebido" />
-        <KpiCard title="Em aberto" value={formatarMoeda(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Valor ainda não recebido" />
+        <KpiCard title="Saldo a Receber" value={formatarMoeda(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Valor ainda não recebido (após descontos)" />
         <KpiCard title="Glosado" value={formatarMoeda(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor glosado (não pago)" />
         <KpiCard title="Tributos Retidos" value={`- ${formatarMoeda(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
         <KpiCard title="Valor Líquido" value={formatarMoeda(totaisFiltrados.valorPago - totaisFiltrados.tributos)} icon={Wallet} color="purple" tooltip="Valor líquido recebido após descontos" />
         <KpiCard title="Total Guias" value={totaisFiltrados.qtdGuias} icon={FileText} color="orange" />
         <KpiCard title="Total Lotes" value={totaisFiltrados.qtdLotes} icon={Layers} color="indigo" />
       </div>
-      
+
+      {/* ===== SEÇÃO: RESULTADO POR DATA DE PAGAMENTO ===== */}
+      {resumoPorData.length > 0 && (
+        <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
+          <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+            <Calendar className="w-5 h-5 text-sky-600" />
+            Resumo por Data de Pagamento Real
+          </h3>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 border-b border-gray-100">
+                  <tr>
+                    <th className="text-left py-2 px-3 font-semibold text-gray-600">Data</th>
+                    <th className="text-right py-2 px-3 font-semibold text-gray-600">Valor Pago</th>
+                    <th className="text-center py-2 px-3 font-semibold text-gray-600">Lotes</th>
+                    <th className="text-center py-2 px-3 font-semibold text-gray-600">Guias</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {resumoPorData.map(item => (
+                    <tr key={item.data} className="hover:bg-gray-50">
+                      <td className="py-2 px-3 font-medium">{formatarDataRelatorio(item.data)}</td>
+                      <td className="py-2 px-3 text-right font-bold text-emerald-600">R$ {item.valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                      <td className="py-2 px-3 text-center">{item.qtdLotes}</td>
+                      <td className="py-2 px-3 text-center">{item.qtdGuias}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="bg-gray-50 border-t font-semibold">
+                  <tr>
+                    <td className="py-2 px-3">TOTAL</td>
+                    <td className="py-2 px-3 text-right text-emerald-700">
+                      R$ {resumoPorData.reduce((acc, i) => acc + i.valorPago, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-2 px-3 text-center">{resumoPorData.reduce((acc, i) => acc + i.qtdLotes, 0)}</td>
+                    <td className="py-2 px-3 text-center">{resumoPorData.reduce((acc, i) => acc + i.qtdGuias, 0)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="data" />
+                  <YAxis tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} />
+                  <RechartsTooltip formatter={(v) => `R$ ${v?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} />
+                  <Bar dataKey="valorPago" fill="#10B981" name="Valor Pago" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      )}
+
       <TabelaDetalhada
         titulo={agruparConvenio ? 'Pagamentos agrupados por convênio e previsão' : 'Pagamentos por lote'}
         colunas={[
@@ -668,11 +753,11 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           { key: 'notaFiscal', label: 'Nota fiscal' },
           { key: 'tributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => v > 0 ? `- ${formatarMoeda(v)}` : '-' },
           { key: 'previsaoPagamento', label: 'Previsão pagamento', formatter: formatarDataRelatorio }, 
-          { key: 'pagamentoReal', label: 'Pagamento real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
+          { key: 'pagamentoReal', label: 'Data(s) Pagamento Real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
           { key: 'valorPago', label: 'Valor pago', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'valorGlosado', label: 'Valor glosado', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'valorRecursado', label: 'Valor recursado', alinhamento: 'right', formatter: formatarMoeda },
-          { key: 'valorAberto', label: 'Valor em aberto', alinhamento: 'right', formatter: formatarMoeda }
+          { key: 'valorAberto', label: 'Saldo a Receber', alinhamento: 'right', formatter: formatarMoeda }
         ]}
         dados={linhasFiltradas}
         totalizadores={{
@@ -710,108 +795,15 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
             </p>
           </div>
         </div>
-        {totaisFiltrados.tributos > 0 && (
-          <div className="mt-3 pt-3 border-t border-gray-200 flex justify-between text-sm">
-            <span className="text-gray-500">Total de Tributos/Retenções (desconto)</span>
-            <span className="font-bold text-red-600">- {formatarMoeda(totaisFiltrados.tributos)}</span>
-          </div>
-        )}
+        <div className="mt-3 pt-3 border-t border-gray-200 flex justify-between text-sm">
+          <span className="text-gray-500">Total de Tributos/Retenções (desconto)</span>
+          <span className="font-bold text-red-600">- {formatarMoeda(totaisFiltrados.tributos)}</span>
+        </div>
         <div className="mt-2 flex justify-between text-sm font-bold">
           <span className="text-gray-500">Valor Líquido Recebido</span>
           <span className="text-emerald-600">{formatarMoeda(totaisFiltrados.valorPago - totaisFiltrados.tributos)}</span>
         </div>
       </div>
-    </div>
-  )
-}
-
-// =============================================
-// RELATÓRIO DE GUIAS PAGAS (COM TRIBUTOS E DADOS DA TABELA GUIAS_TISS)
-// =============================================
-const RelatorioGuiasPagas = ({ data, periodo }) => {
-  const [filtroMes, setFiltroMes] = useState('todos')
-  
-  const guiasFiltradas = useMemo(() => {
-    if (filtroMes === 'todos') return data?.guias || []
-    const agora = new Date()
-    const meses = {
-      '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6
-    }
-    const mesesAtras = meses[filtroMes] || 0
-    const dataCorte = new Date(agora.getFullYear(), agora.getMonth() - mesesAtras, 1)
-    return (data?.guias || []).filter(g => {
-      const dataPag = new Date(g.dataPagamento)
-      return dataPag >= dataCorte
-    })
-  }, [data?.guias, filtroMes])
-  
-  const totaisFiltrados = useMemo(() => {
-    return guiasFiltradas.reduce((acc, g) => ({
-      qtdGuias: acc.qtdGuias + 1,
-      valor: acc.valor + (g.valor || 0),
-      valorPago: acc.valorPago + (g.valorPago || 0),
-      valorGlosado: acc.valorGlosado + (g.valorGlosado || 0),
-      valorRecursado: acc.valorRecursado + (g.valorRecursado || 0),
-      valorTributos: acc.valorTributos + (g.valorTributos || 0),
-      valorLiquido: acc.valorLiquido + ((g.valorPago || 0) - (g.valorTributos || 0))
-    }), { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorTributos: 0, valorLiquido: 0 })
-  }, [guiasFiltradas])
-  
-  return (
-    <div>
-      <ReportHeader title="Guias Pagas" subtitle="Guias com pagamento realizado por unidade, convênio e lote" periodo={periodo} />
-      <div className="flex flex-wrap items-center gap-3 mb-5">
-        <select 
-          value={filtroMes} 
-          onChange={(e) => setFiltroMes(e.target.value)}
-          className="px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="todos">Todos os períodos</option>
-          <option value="1">Último mês</option>
-          <option value="2">Últimos 2 meses</option>
-          <option value="3">Últimos 3 meses</option>
-          <option value="6">Últimos 6 meses</option>
-        </select>
-        <span className="text-xs text-gray-500">{guiasFiltradas.length} guia(s) exibida(s)</span>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-7 gap-4 mb-6">
-        <KpiCard title="Guias pagas" value={totaisFiltrados.qtdGuias} icon={CheckCircle} color="green" />
-        <KpiCard title="Valor Faturado" value={formatarMoeda(totaisFiltrados.valor)} icon={DollarSign} color="blue" />
-        <KpiCard title="Valor Pago" value={formatarMoeda(totaisFiltrados.valorPago)} icon={Wallet} color="green" tooltip="Valor bruto pago (antes dos tributos)" />
-        <KpiCard title="Glosado" value={formatarMoeda(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" />
-        <KpiCard title="Recursado" value={formatarMoeda(totaisFiltrados.valorRecursado)} icon={Activity} color="purple" />
-        <KpiCard title="Tributos Retidos" value={`- ${formatarMoeda(totaisFiltrados.valorTributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados das guias" />
-        <KpiCard title="Valor Líquido" value={formatarMoeda(totaisFiltrados.valorLiquido)} icon={Wallet} color="purple" tooltip="Valor líquido recebido (pago - tributos)" />
-      </div>
-      <TabelaDetalhada
-        titulo="Guias pagas por lote"
-        colunas={[
-          { key: 'unidade', label: 'Unidade' },
-          { key: 'convenio', label: 'Convênio' },
-          { key: 'lote', label: 'Lote', formatter: (_, row) => <a href={row.link} className="text-blue-600 hover:text-blue-800 font-medium">{row.lote}</a> },
-          { key: 'protocoloLote', label: 'Protocolo Lote', formatter: (v) => v && v !== 'N/A' ? <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded">{v}</span> : 'N/A' },
-          { key: 'numeroGuia', label: 'Guia' },
-          { key: 'beneficiario', label: 'Beneficiário' },
-          { key: 'notaFiscal', label: 'NF' },
-          { key: 'pagamentoReal', label: 'Pagamento real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
-          { key: 'valor', label: 'Valor Faturado', alinhamento: 'right', formatter: formatarMoeda },
-          { key: 'valorPago', label: 'Valor Pago (bruto)', alinhamento: 'right', formatter: formatarMoeda },
-          { key: 'valorGlosado', label: 'Glosado', alinhamento: 'right', formatter: formatarMoeda },
-          { key: 'valorRecursado', label: 'Recursado', alinhamento: 'right', formatter: formatarMoeda },
-          { key: 'valorTributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => v > 0 ? `- ${formatarMoeda(v)}` : '-' },
-          { key: 'valorLiquido', label: 'Valor Líquido', alinhamento: 'right', formatter: (_, row) => formatarMoeda((row.valorPago || 0) - (row.valorTributos || 0)) },
-          { key: 'status', label: 'Status' }
-        ]}
-        dados={guiasFiltradas}
-        totalizadores={{
-          valor: `R$ ${totaisFiltrados.valor.toLocaleString('pt-BR')}`,
-          valorPago: `R$ ${totaisFiltrados.valorPago.toLocaleString('pt-BR')}`,
-          valorGlosado: `R$ ${totaisFiltrados.valorGlosado.toLocaleString('pt-BR')}`,
-          valorRecursado: `R$ ${totaisFiltrados.valorRecursado.toLocaleString('pt-BR')}`,
-          valorTributos: `- R$ ${totaisFiltrados.valorTributos.toLocaleString('pt-BR')}`,
-          valorLiquido: `R$ ${totaisFiltrados.valorLiquido.toLocaleString('pt-BR')}`
-        }}
-      />
     </div>
   )
 }
@@ -858,7 +850,7 @@ const RelatorioGuiasEmAberto = ({ data, periodo }) => {
       </div>
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
         <KpiCard title="Guias em aberto" value={totaisFiltrados.qtdGuias} icon={FileText} color="orange" />
-        <KpiCard title="Valor em aberto" value={formatarMoeda(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" />
+        <KpiCard title="Saldo a Receber" value={formatarMoeda(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" />
         <KpiCard title="Valor glosado" value={formatarMoeda(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" />
         <KpiCard title="Valor recursado" value={formatarMoeda(totaisFiltrados.valorRecursado)} icon={Activity} color="purple" />
         <KpiCard title="Tributos Retidos" value={`- ${formatarMoeda(totaisFiltrados.valorTributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados das guias" />
@@ -875,7 +867,7 @@ const RelatorioGuiasEmAberto = ({ data, periodo }) => {
           { key: 'notaFiscal', label: 'NF' },
           { key: 'valor', label: 'Valor guia', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'valorPago', label: 'Pago', alinhamento: 'right', formatter: formatarMoeda },
-          { key: 'valorAberto', label: 'Aberto', alinhamento: 'right', formatter: formatarMoeda },
+          { key: 'valorAberto', label: 'Saldo a Receber', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'valorGlosado', label: 'Glosado', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'valorRecursado', label: 'Recursado', alinhamento: 'right', formatter: formatarMoeda },
           { key: 'valorTributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => v > 0 ? `- ${formatarMoeda(v)}` : '-' },
@@ -888,6 +880,97 @@ const RelatorioGuiasEmAberto = ({ data, periodo }) => {
           valorGlosado: `R$ ${totaisFiltrados.valorGlosado.toLocaleString('pt-BR')}`,
           valorRecursado: `R$ ${totaisFiltrados.valorRecursado.toLocaleString('pt-BR')}`,
           valorTributos: `- R$ ${totaisFiltrados.valorTributos.toLocaleString('pt-BR')}`
+        }}
+      />
+    </div>
+  )
+}
+
+// =============================================
+// RELATÓRIO DE GUIAS PAGAS (COM TRIBUTOS E DATA REAL)
+// =============================================
+const RelatorioGuiasPagas = ({ data, periodo }) => {
+  const [filtroMes, setFiltroMes] = useState('todos')
+  
+  const guiasFiltradas = useMemo(() => {
+    if (filtroMes === 'todos') return data?.guias || []
+    const agora = new Date()
+    const meses = {
+      '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6
+    }
+    const mesesAtras = meses[filtroMes] || 0
+    const dataCorte = new Date(agora.getFullYear(), agora.getMonth() - mesesAtras, 1)
+    return (data?.guias || []).filter(g => {
+      const dataPag = g.pagamentoReal ? new Date(g.pagamentoReal.split('|')[0].trim()) : null
+      return dataPag && dataPag >= dataCorte
+    })
+  }, [data?.guias, filtroMes])
+  
+  const totaisFiltrados = useMemo(() => {
+    return guiasFiltradas.reduce((acc, g) => ({
+      qtdGuias: acc.qtdGuias + 1,
+      valor: acc.valor + (g.valor || 0),
+      valorPago: acc.valorPago + (g.valorPago || 0),
+      valorGlosado: acc.valorGlosado + (g.valorGlosado || 0),
+      valorRecursado: acc.valorRecursado + (g.valorRecursado || 0),
+      valorTributos: acc.valorTributos + (g.valorTributos || 0),
+      valorLiquido: acc.valorLiquido + ((g.valorPago || 0) - (g.valorTributos || 0))
+    }), { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorTributos: 0, valorLiquido: 0 })
+  }, [guiasFiltradas])
+  
+  return (
+    <div>
+      <ReportHeader title="Guias Pagas" subtitle="Guias com pagamento realizado por unidade, convênio e lote" periodo={periodo} />
+      <div className="flex flex-wrap items-center gap-3 mb-5">
+        <select 
+          value={filtroMes} 
+          onChange={(e) => setFiltroMes(e.target.value)}
+          className="px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500"
+        >
+          <option value="todos">Todos os períodos</option>
+          <option value="1">Último mês</option>
+          <option value="2">Últimos 2 meses</option>
+          <option value="3">Últimos 3 meses</option>
+          <option value="6">Últimos 6 meses</option>
+        </select>
+        <span className="text-xs text-gray-500">{guiasFiltradas.length} guia(s) exibida(s)</span>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-7 gap-4 mb-6">
+        <KpiCard title="Guias pagas" value={totaisFiltrados.qtdGuias} icon={CheckCircle} color="green" />
+        <KpiCard title="Valor Faturado" value={formatarMoeda(totaisFiltrados.valor)} icon={DollarSign} color="blue" />
+        <KpiCard title="Valor Pago (bruto)" value={formatarMoeda(totaisFiltrados.valorPago)} icon={Wallet} color="green" tooltip="Valor bruto pago (antes dos tributos)" />
+        <KpiCard title="Glosado" value={formatarMoeda(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" />
+        <KpiCard title="Recursado" value={formatarMoeda(totaisFiltrados.valorRecursado)} icon={Activity} color="purple" />
+        <KpiCard title="Tributos Retidos" value={`- ${formatarMoeda(totaisFiltrados.valorTributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados das guias" />
+        <KpiCard title="Valor Líquido" value={formatarMoeda(totaisFiltrados.valorLiquido)} icon={Wallet} color="purple" tooltip="Valor líquido recebido (pago - tributos)" />
+      </div>
+      <TabelaDetalhada
+        titulo="Guias pagas por lote"
+        colunas={[
+          { key: 'unidade', label: 'Unidade' },
+          { key: 'convenio', label: 'Convênio' },
+          { key: 'lote', label: 'Lote', formatter: (_, row) => <a href={row.link} className="text-blue-600 hover:text-blue-800 font-medium">{row.lote}</a> },
+          { key: 'protocoloLote', label: 'Protocolo Lote', formatter: (v) => v && v !== 'N/A' ? <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded">{v}</span> : 'N/A' },
+          { key: 'numeroGuia', label: 'Guia' },
+          { key: 'beneficiario', label: 'Beneficiário' },
+          { key: 'notaFiscal', label: 'NF' },
+          { key: 'pagamentoReal', label: 'Data(s) Pagamento Real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
+          { key: 'valor', label: 'Valor Faturado', alinhamento: 'right', formatter: formatarMoeda },
+          { key: 'valorPago', label: 'Valor Pago (bruto)', alinhamento: 'right', formatter: formatarMoeda },
+          { key: 'valorGlosado', label: 'Glosado', alinhamento: 'right', formatter: formatarMoeda },
+          { key: 'valorRecursado', label: 'Recursado', alinhamento: 'right', formatter: formatarMoeda },
+          { key: 'valorTributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => v > 0 ? `- ${formatarMoeda(v)}` : '-' },
+          { key: 'valorLiquido', label: 'Valor Líquido', alinhamento: 'right', formatter: (_, row) => formatarMoeda((row.valorPago || 0) - (row.valorTributos || 0)) },
+          { key: 'status', label: 'Status' }
+        ]}
+        dados={guiasFiltradas}
+        totalizadores={{
+          valor: `R$ ${totaisFiltrados.valor.toLocaleString('pt-BR')}`,
+          valorPago: `R$ ${totaisFiltrados.valorPago.toLocaleString('pt-BR')}`,
+          valorGlosado: `R$ ${totaisFiltrados.valorGlosado.toLocaleString('pt-BR')}`,
+          valorRecursado: `R$ ${totaisFiltrados.valorRecursado.toLocaleString('pt-BR')}`,
+          valorTributos: `- R$ ${totaisFiltrados.valorTributos.toLocaleString('pt-BR')}`,
+          valorLiquido: `R$ ${totaisFiltrados.valorLiquido.toLocaleString('pt-BR')}`
         }}
       />
     </div>
@@ -1366,24 +1449,53 @@ export default function Relatorios() {
     const { tipo, data } = previewData
 
     if (tipo === 'pagamentos') {
-      csv = 'Unidade,Convênio,Competência,Qtd Guias,Valor Faturado,Lote,Protocolo Lote,Nota Fiscal,Tributos Retidos,Previsão Pagamento,Pagamento Real,Valor Pago,Valor Glosado,Valor Recursado,Valor em Aberto,Valor Líquido\n'
+      csv = 'Unidade,Convênio,Competência,Qtd Guias,Valor Faturado,Lote,Protocolo Lote,Nota Fiscal,Tributos Retidos,Previsão Pagamento,Data(s) Pagamento Real,Valor Pago,Valor Glosado,Valor Recursado,Saldo a Receber,Valor Líquido\n'
       data?.pagamentos?.forEach(item => { 
         const valorLiquido = (item.valorPago || 0) - (item.tributos || 0)
         csv += `${item.unidade},${item.convenio},${item.competencia},${item.qtdGuias},${item.valor},${item.lote},${item.protocoloLote || 'N/A'},${item.notaFiscal},${-item.tributos},${item.previsaoPagamento},${item.pagamentoReal},${item.valorPago},${item.valorGlosado},${item.valorRecursado},${item.valorAberto},${valorLiquido}\n` 
       })
     } else if (tipo === 'guias_pagas') {
-      csv = 'Unidade,Convênio,Lote,Protocolo Lote,Guia,Beneficiário,NF,Pagamento Real,Valor Faturado,Valor Pago (bruto),Glosado,Recursado,Tributos Retidos,Valor Líquido,Status\n'
+      csv = 'Unidade,Convênio,Lote,Protocolo Lote,Guia,Beneficiário,NF,Data(s) Pagamento Real,Valor Faturado,Valor Pago (bruto),Glosado,Recursado,Tributos Retidos,Valor Líquido,Status\n'
       data?.guias?.forEach(item => { 
         const valorLiquido = (item.valorPago || 0) - (item.valorTributos || 0)
         csv += `${item.unidade},${item.convenio},${item.lote},${item.protocoloLote || 'N/A'},${item.numeroGuia},${item.beneficiario},${item.notaFiscal},${item.pagamentoReal},${item.valor},${item.valorPago},${item.valorGlosado},${item.valorRecursado},${-item.valorTributos},${valorLiquido},${item.status}\n`
       })
     } else if (tipo === 'guias_aberto') {
-      csv = 'Unidade,Convênio,Lote,Protocolo Lote,Guia,Beneficiário,NF,Valor Guia,Pago,Aberto,Glosado,Recursado,Tributos Retidos,Status\n'
+      csv = 'Unidade,Convênio,Lote,Protocolo Lote,Guia,Beneficiário,NF,Valor Guia,Pago,Saldo a Receber,Glosado,Recursado,Tributos Retidos,Status\n'
       data?.guias?.forEach(item => { 
         csv += `${item.unidade},${item.convenio},${item.lote},${item.protocoloLote || 'N/A'},${item.numeroGuia},${item.beneficiario},${item.notaFiscal},${item.valor},${item.valorPago},${item.valorAberto},${item.valorGlosado},${item.valorRecursado},${-item.valorTributos},${item.status}\n`
       })
+    } else if (tipo === 'faturamento') {
+      csv = 'Mês,Valor\n'
+      data?.evolucaoMensal?.forEach(item => { csv += `${item.mes},${item.valor}\n` })
+    } else if (tipo === 'glosas') {
+      csv = 'Data,Unidade,Convênio,Código,Descrição,NF,Valor,Status\n'
+      data?.listaGlosas?.forEach(item => { csv += `${item.data},${item.unidade},${item.convenio},${item.codigo},${item.descricao},${item.notaFiscal || ''},${item.valor},${item.status}\n` })
+    } else if (tipo === 'recursos') {
+      csv = 'Data Abertura,Unidade,Protocolo,Valor Solicitado,Valor Deferido,Status\n'
+      data?.listaRecursos?.forEach(item => { csv += `${item.dataAbertura},${item.unidade},${item.protocolo},${item.valorSolicitado},${item.valorDeferido},${item.status}\n` })
+    } else if (tipo === 'conciliacao') {
+      csv = 'Data,Unidade,Convênio,Pré-Nota,Cobrado,Pago,Glosa,Status\n'
+      data?.listaConciliacoes?.forEach(item => { csv += `${item.data},${item.unidade},${item.convenio},${item.numeroLote},${item.valorCobrado},${item.valorPago},${item.valorGlosa},${item.status}\n` })
+    } else if (tipo === 'producao') {
+      csv = 'Unidade,Quantidade,Percentual\n'
+      data?.detalhesUnidades?.forEach(item => { csv += `${item.unidade},${item.quantidade},${item.percentual}%\n` })
+    } else if (tipo === 'inadimplencia') {
+      csv = 'Convênio,Valor Pendente,Dias em Atraso,Situação\n'
+      data?.detalhesPendencias?.forEach(item => { csv += `${item.convenio},${item.valorPendente},${item.diasAtraso},${item.status}\n` })
+    } else if (tipo === 'desempenho_convenio') {
+      csv = 'Posição,Convênio,Faturamento,Ticket Médio,Taxa Glosa,Performance\n'
+      data?.rankingConvenios?.forEach((item, i) => { csv += `${i+1},${item.nome},${item.faturamento},${item.ticketMedio},${item.taxaGlosa}%,${item.performance}%\n` })
+    } else if (tipo === 'financeiro') {
+      csv = 'Indicador,Valor\n'
+      csv += `Faturamento Total,${data?.faturamento?.total || 0}\n`
+      csv += `Recebido,${data?.faturamento?.recebido || 0}\n`
+      csv += `Pendente,${data?.faturamento?.pendente || 0}\n`
+      csv += `Tributos,${data?.faturamento?.tributos || 0}\n`
+      csv += `Taxa de Glosa,${data?.glosas?.taxa || 0}%\n`
     } else {
-      // ... outros tipos de relatório
+      csv = 'Indicador,Valor\n'
+      Object.entries(data || {}).forEach(([key, val]) => { csv += `${key},${typeof val === 'object' ? JSON.stringify(val) : val}\n` })
     }
 
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
@@ -1601,6 +1713,9 @@ export default function Relatorios() {
         const valorRecursado = Number(c.valor_recurso || 0)
         const tributos = Number(c.valor_tributos || 0)
         
+        // CORREÇÃO: Saldo a receber = valor - pago - glosa - recurso - tributos
+        const valorAberto = Math.max(0, valor - valorPago - valorGlosado - valorRecursado - tributos)
+        
         console.log(`  📋 Lote ${c.numero_lote}: ${qtdContas} contas, R$ ${valor.toFixed(2)}, Tributos: R$ ${tributos.toFixed(2)}`)
         
         return {
@@ -1620,7 +1735,7 @@ export default function Relatorios() {
           valorPago,
           valorGlosado,
           valorRecursado,
-          valorAberto: getValorAberto(valor, valorPago, valorGlosado, valorRecursado),
+          valorAberto,
           metadata: c.metadata || {},
           status: c.status || 'pendente'
         }
@@ -1783,7 +1898,7 @@ export default function Relatorios() {
               valorGlosado: Number(c.valor_glosa || 0) / qtdContas,
               valorRecursado: Number(c.valor_recurso || 0) / qtdContas,
               valorTributos: Number(c.valor_tributos || 0) / qtdContas,
-              valorAberto: getValorAberto(valor, Number(c.valor_pago || 0) / qtdContas, Number(c.valor_glosa || 0) / qtdContas, Number(c.valor_recurso || 0) / qtdContas),
+              valorAberto: getValorAberto(valor, Number(c.valor_pago || 0) / qtdContas, Number(c.valor_glosa || 0) / qtdContas, Number(c.valor_recurso || 0) / qtdContas, Number(c.valor_tributos || 0) / qtdContas),
               status: c.status || 'pendente'
             })
           }
@@ -1794,6 +1909,8 @@ export default function Relatorios() {
             const valorGlosado = Number(g.valor_glosa_guia || 0)
             const valorRecursado = Number(g.valor_recurso_deferido || 0)
             const valorTributos = Number(g.valor_tributos || 0)
+            
+            const valorAberto = getValorAberto(valor, valorPago, valorGlosado, valorRecursado, valorTributos)
             
             todasGuias.push({
               unidade: c.unidades?.nome || 'N/A',
@@ -1808,7 +1925,7 @@ export default function Relatorios() {
               dataPagamento: g.data_pagamento || c.data_pagamento_realizada,
               valor,
               valorPago,
-              valorAberto: getValorAberto(valor, valorPago, valorGlosado, valorRecursado),
+              valorAberto,
               valorGlosado,
               valorRecursado,
               valorTributos,
