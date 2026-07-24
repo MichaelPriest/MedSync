@@ -924,9 +924,9 @@ export default function DetalhesConciliacao() {
           'Percentual': `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`,
           '': '' 
         },
-        { 
+        {
           'Valor Pago (bruto)': (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-          `${valorCobrado > 0 ? ((conciliacao.valor_pago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`,
+          [`${valorCobrado > 0 ? ((conciliacao.valor_pago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`]: '',
           '': '' 
         },
         { 
