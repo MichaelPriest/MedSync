@@ -987,7 +987,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// GERAR RELATÓRIO DE PAGAMENTOS - CORRIGIDO COM CÁLCULOS CORRETOS
+// GERAR RELATÓRIO DE PAGAMENTOS - CORRIGIDO
 // =============================================
 const gerarRelatorioPagamentos = async (conciliacoes) => {
   try {
@@ -1039,14 +1039,77 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       const notaFiscal = getNotaFiscalConciliacao(c)
       const protocoloLote = getProtocoloLote(c)
       
-      const valor = Number(c.valor_cobrado || 0)
-      const valorPago = Number(c.valor_pago || 0)
+      // 🔥 OBTENDO VALORES DO BANCO
+      const valorFaturado = Number(c.valor_cobrado || 0)
       const valorGlosado = Number(c.valor_glosa || 0)
-      const tributos = Number(c.valor_tributos || 0)
       
-      // 🔥 CORREÇÃO: Valor Pago Bruto = Valor Pago + Tributos
-      const valorPagoBruto = valorPago + tributos
+      // 🔥 CORREÇÃO AQUI: Calcular a partir dos demonstrativos
+      const demonstrativos = c.metadata?.demonstrativos_pagamento || []
       
+      let totalInformado = 0
+      let totalTributos = 0
+      let totalPagoLiquido = 0
+      let totalGlosa = 0
+      let datasPagamento = []
+      
+      if (demonstrativos.length > 0) {
+        // ⭐ CALCULAR A PARTIR DOS DEMONSTRATIVOS
+        demonstrativos.forEach(demo => {
+          const valorInfo = Number(demo.valor_informado || 0)
+          const tributos = Number(demo.valor_tributos || 0)
+          const glosa = Number(demo.valor_glosa || 0)
+          
+          // Valor pago líquido = valor_informado - tributos
+          const pagoLiquido = valorInfo - tributos
+          
+          totalInformado += valorInfo
+          totalTributos += tributos
+          totalPagoLiquido += pagoLiquido
+          totalGlosa += glosa
+          
+          if (demo.data_pagamento) {
+            datasPagamento.push(demo.data_pagamento)
+          }
+        })
+        
+        // 🔥 VALOR PAGO BRUTO = Soma dos valor_informado
+        const valorPagoBruto = totalInformado
+        
+        // 🔥 VALOR PAGO = Soma dos (valor_informado - tributos)
+        const valorPago = totalPagoLiquido
+        
+        // 🔥 TRIBUTOS = Soma dos tributos
+        const tributos = totalTributos
+        
+        // 🔥 USAR VALORES CALCULADOS
+        var valor = valorFaturado
+        var valorPagoBrutoFinal = valorPagoBruto
+        var tributosFinal = tributos
+        var valorPagoFinal = valorPago
+        var valorGlosadoFinal = totalGlosa || valorGlosado
+        var valorAbertoFinal = valorFaturado - valorPago - totalGlosa
+        
+        // ⭐ DATAS DE PAGAMENTO REAL
+        const pagamentoReal = datasPagamento.length > 0 
+          ? datasPagamento.join(' | ') 
+          : c.data_pagamento_realizada || null
+        
+      } else {
+        // ⚠️ FALLBACK: Se não tiver demonstrativos, usar os campos do banco
+        const valorPago = Number(c.valor_pago || 0)
+        const tributos = Number(c.valor_tributos || 0)
+        
+        // 🔥 NESTE CASO, valorPagoBruto = valorPago + tributos
+        var valor = valorFaturado
+        var valorPagoBrutoFinal = valorPago + tributos
+        var tributosFinal = tributos
+        var valorPagoFinal = valorPago
+        var valorGlosadoFinal = valorGlosado
+        var valorAbertoFinal = Math.max(0, valorFaturado - valorPago - valorGlosado)
+        var pagamentoReal = c.data_pagamento_realizada || null
+      }
+      
+      // 🔥 RECURSOS (mantido igual)
       const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
       
       let valorRecursoDeferido = 0
@@ -1079,7 +1142,10 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       })
       
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
-      const valorAberto = Math.max(0, valor - valorPago - valorGlosado - valorRecursoDeferido)
+      
+      // 🔥 SALDO A RECEBER (considerando o valor líquido)
+      // Se o valorPagoFinal for negativo, significa que a operadora deve dinheiro
+      const saldoAReceber = valorFaturado - Math.max(0, valorPagoFinal) - valorGlosadoFinal - valorRecursoDeferido
       
       return {
         unidade: c.unidades?.nome || 'N/A',
@@ -1087,23 +1153,23 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
         competencia: competenciaRelatorio(c.data_competencia),
         qtdGuias: qtdContas,
         qtdGuiasRecursadas: qtdGuiasRecursadas,
-        valor,
-        tributos,
+        valor: valor,
+        tributos: tributosFinal,
         lote: c.numero_lote || 'N/A',
         protocoloLote: protocoloLote,
         link: `/conciliacao/detalhes/${c.id}`,
         lotes: [{ id: c.id, numero: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}` }],
         notaFiscal: notaFiscal,
         previsaoPagamento: c.data_pagamento,
-        pagamentoReal: c.data_pagamento_realizada,
-        valorPago,
-        valorPagoBruto,
-        valorGlosado,
-        valorRecursado,
-        valorRecursoDeferido,
-        valorRecursoIndeferido,
-        valorRecursoEmAberto,
-        valorAberto,
+        pagamentoReal: pagamentoReal,
+        valorPago: valorPagoFinal,
+        valorPagoBruto: valorPagoBrutoFinal,  // ← CORRIGIDO!
+        valorGlosado: valorGlosadoFinal,
+        valorRecursado: valorRecursado,
+        valorRecursoDeferido: valorRecursoDeferido,
+        valorRecursoIndeferido: valorRecursoIndeferido,
+        valorRecursoEmAberto: valorRecursoEmAberto,
+        valorAberto: Math.max(0, saldoAReceber),
         metadata: c.metadata || {},
         status: c.status || 'pendente',
         recursos: recursosDaConciliacao,
@@ -1111,6 +1177,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       }
     })
     
+    // 🔥 TOTAIS (ajustados para considerar valores negativos)
     const totais = pagamentos.reduce((a, p) => ({
       valor: a.valor + p.valor,
       valorPago: a.valorPago + p.valorPago,
@@ -1143,6 +1210,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       qtdGuiasRecursadas: 0
     })
     
+    // 🔥 AGRUPAMENTO POR CONVÊNIO (mantido igual, mas usando os novos valores)
     const agrupadoMap = pagamentos.reduce((acc, p) => {
       const key = `${p.unidade}|${p.convenio}|${p.previsaoPagamento || 'sem_previsao'}`
       
