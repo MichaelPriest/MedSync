@@ -987,7 +987,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// GERAR RELATÓRIO DE PAGAMENTOS - COMPLETO CORRIGIDO
+// GERAR RELATÓRIO DE PAGAMENTOS - CORRIGIDO
 // =============================================
 
 const gerarRelatorioPagamentos = async (conciliacoes) => {
@@ -1017,7 +1017,6 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
 
     console.log(`📊 Gerando relatório de pagamentos para ${conciliacoes.length} conciliações`)
     
-    // Buscar recursos
     const idsConciliacoes = conciliacoes.map(c => c.id)
     let recursosPorConciliacao = {}
     
@@ -1053,119 +1052,195 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       let totalGlosa = 0
       let datasPagamento = []
       
-      // 🔥 PROCESSAR DEMONSTRATIVOS SE EXISTIREM
+      // 🔥 PROCESSAR DEMONSTRATIVOS
       if (demonstrativos.length > 0) {
-        demonstrativos.forEach(demo => {
+        // Filtrar apenas demonstrativos com status "conciliada" ou sem status (fallback)
+        const demonstrativosValidos = demonstrativos.filter(d => 
+          d.status_calculado === 'conciliada' || 
+          d.status === 'conciliada' ||
+          !d.status_calculado // fallback para demonstrativos antigos
+        )
+        
+        // Se não houver válidos, usar todos (fallback)
+        const demonstrativosParaCalcular = demonstrativosValidos.length > 0 
+          ? demonstrativosValidos 
+          : demonstrativos
+        
+        demonstrativosParaCalcular.forEach(demo => {
           const valorInfo = Number(demo.valor_informado || 0)
           const tributos = Number(demo.valor_tributos || 0)
           const glosa = Number(demo.valor_glosa || 0)
           
           totalInformado += valorInfo
           totalTributos += tributos
-          totalPagoLiquido += (valorInfo - tributos)  // Pode ser negativo
+          totalPagoLiquido += (valorInfo - tributos)
           totalGlosa += glosa
           
-          // 🔥 PEGAR DATA DE PAGAMENTO DE CADA DEMONSTRATIVO
+          // 🔥 COLETAR DATAS DE PAGAMENTO
           if (demo.data_pagamento) {
-            datasPagamento.push(demo.data_pagamento)
+            // Suporte para múltiplas datas separadas por vírgula
+            if (demo.data_pagamento.includes(',')) {
+              const datas = demo.data_pagamento.split(',').map(d => d.trim()).filter(d => d)
+              datasPagamento.push(...datas)
+            } else {
+              datasPagamento.push(demo.data_pagamento)
+            }
           }
         })
         
+        // 🔥 REMOVER DUPLICATAS E ORDENAR DATAS
+        const datasUnicas = [...new Set(datasPagamento)].sort()
+        
         // ✅ VALORES CALCULADOS A PARTIR DOS DEMONSTRATIVOS
-        var valorPagoBruto = totalInformado
-        var tributosFinal = totalTributos
-        var valorPagoFinal = totalPagoLiquido
-        var valorGlosadoFinal = totalGlosa || valorGlosadoBanco
+        const valorPagoBruto = totalInformado
+        const tributosFinal = totalTributos
+        const valorPagoFinal = totalPagoLiquido
+        const valorGlosadoFinal = totalGlosa || valorGlosadoBanco
         
-        // 🔥 SALDO A RECEBER: considera apenas o que foi EFETIVAMENTE pago
-        const valorEfetivamentePago = Math.max(0, totalPagoLiquido)
-        var saldoAReceber = Math.max(0, valorFaturado - valorEfetivamentePago - valorGlosadoFinal)
+        // 🔥 🔥 🔥 CORREÇÃO: SALDO A RECEBER = Valor Faturado - Valor Pago Bruto
+        const valorAberto = Math.max(0, valorFaturado - valorPagoBruto)
         
-        // 🔥 DATA DE PAGAMENTO REAL = TODAS AS DATAS DOS DEMONSTRATIVOS
-        var pagamentoReal = datasPagamento.length > 0 
-          ? datasPagamento.join(' | ')
+        // 🔥 DATA DE PAGAMENTO REAL
+        const pagamentoReal = datasUnicas.length > 0 
+          ? datasUnicas.join(' | ')
           : c.data_pagamento_realizada || null
         
+        // 🔥 PROCESSAR RECURSOS
+        const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
+        
+        let valorRecursoDeferido = 0
+        let valorRecursoIndeferido = 0
+        let valorRecursoEmAberto = 0
+        let qtdGuiasRecursadas = 0
+        
+        const guiasComRecurso = new Set()
+        recursosDaConciliacao.forEach(r => {
+          if (r.guia_id) {
+            guiasComRecurso.add(r.guia_id)
+          }
+          if (!r.guia_id) {
+            qtdGuiasRecursadas += 1
+          }
+        })
+        qtdGuiasRecursadas += guiasComRecurso.size
+        
+        recursosDaConciliacao.forEach(r => {
+          const solicitado = Number(r.valor_solicitado) || 0
+          const deferido = Number(r.valor_deferido) || 0
+          
+          if (r.status === 'deferido' || r.status === 'parcialmente_deferido') {
+            valorRecursoDeferido += deferido
+          } else if (r.status === 'indeferido') {
+            valorRecursoIndeferido += solicitado
+          } else {
+            valorRecursoEmAberto += solicitado - deferido
+          }
+        })
+        
+        const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
+        
+        return {
+          unidade: c.unidades?.nome || 'N/A',
+          convenio: c.convenios?.nome || 'N/A',
+          competencia: competenciaRelatorio(c.data_competencia),
+          qtdGuias: qtdContas,
+          qtdGuiasRecursadas: qtdGuiasRecursadas,
+          valor: valorFaturado,
+          tributos: tributosFinal,
+          lote: c.numero_lote || 'N/A',
+          protocoloLote: protocoloLote,
+          link: `/conciliacao/detalhes/${c.id}`,
+          lotes: [{ id: c.id, numero: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}` }],
+          notaFiscal: notaFiscal,
+          previsaoPagamento: c.data_pagamento,
+          pagamentoReal: pagamentoReal,
+          valorPago: valorPagoFinal,
+          valorPagoBruto: valorPagoBruto,
+          valorGlosado: valorGlosadoFinal,
+          valorRecursado: valorRecursado,
+          valorRecursoDeferido: valorRecursoDeferido,
+          valorRecursoIndeferido: valorRecursoIndeferido,
+          valorRecursoEmAberto: valorRecursoEmAberto,
+          valorAberto: valorAberto,
+          metadata: c.metadata || {},
+          status: c.status || 'pendente',
+          recursos: recursosDaConciliacao,
+          qtdRecursos: recursosDaConciliacao.length
+        }
+        
       } else {
-        // ⚠️ FALLBACK: Sem demonstrativos, usar campos do banco
+        // ⚠️ FALLBACK: sem demonstrativos, usar campos do banco
         const valorPago = Number(c.valor_pago || 0)
         const tributos = Number(c.valor_tributos || 0)
+        const valorGlosado = Number(c.valor_glosa || 0)
         
-        var valorPagoBruto = valorPago + tributos
-        var tributosFinal = tributos
-        var valorPagoFinal = valorPago
-        var valorGlosadoFinal = valorGlosadoBanco
+        const valorPagoBruto = valorPago + tributos
         
-        const valorEfetivamentePago = Math.max(0, valorPago)
-        var saldoAReceber = Math.max(0, valorFaturado - valorEfetivamentePago - valorGlosadoBanco)
+        // 🔥 SALDO A RECEBER = Valor Faturado - Valor Pago Bruto
+        const valorAberto = Math.max(0, valorFaturado - valorPagoBruto)
         
-        var pagamentoReal = c.data_pagamento_realizada || null
-      }
-      
-      // 🔥 PROCESSAR RECURSOS
-      const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
-      
-      let valorRecursoDeferido = 0
-      let valorRecursoIndeferido = 0
-      let valorRecursoEmAberto = 0
-      let qtdGuiasRecursadas = 0
-      
-      const guiasComRecurso = new Set()
-      recursosDaConciliacao.forEach(r => {
-        if (r.guia_id) {
-          guiasComRecurso.add(r.guia_id)
+        // 🔥 PROCESSAR RECURSOS
+        const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
+        
+        let valorRecursoDeferido = 0
+        let valorRecursoIndeferido = 0
+        let valorRecursoEmAberto = 0
+        let qtdGuiasRecursadas = 0
+        
+        const guiasComRecurso = new Set()
+        recursosDaConciliacao.forEach(r => {
+          if (r.guia_id) {
+            guiasComRecurso.add(r.guia_id)
+          }
+          if (!r.guia_id) {
+            qtdGuiasRecursadas += 1
+          }
+        })
+        qtdGuiasRecursadas += guiasComRecurso.size
+        
+        recursosDaConciliacao.forEach(r => {
+          const solicitado = Number(r.valor_solicitado) || 0
+          const deferido = Number(r.valor_deferido) || 0
+          
+          if (r.status === 'deferido' || r.status === 'parcialmente_deferido') {
+            valorRecursoDeferido += deferido
+          } else if (r.status === 'indeferido') {
+            valorRecursoIndeferido += solicitado
+          } else {
+            valorRecursoEmAberto += solicitado - deferido
+          }
+        })
+        
+        const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
+        
+        return {
+          unidade: c.unidades?.nome || 'N/A',
+          convenio: c.convenios?.nome || 'N/A',
+          competencia: competenciaRelatorio(c.data_competencia),
+          qtdGuias: qtdContas,
+          qtdGuiasRecursadas: qtdGuiasRecursadas,
+          valor: valorFaturado,
+          tributos: tributos,
+          lote: c.numero_lote || 'N/A',
+          protocoloLote: protocoloLote,
+          link: `/conciliacao/detalhes/${c.id}`,
+          lotes: [{ id: c.id, numero: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}` }],
+          notaFiscal: notaFiscal,
+          previsaoPagamento: c.data_pagamento,
+          pagamentoReal: c.data_pagamento_realizada || null,
+          valorPago: valorPago,
+          valorPagoBruto: valorPagoBruto,
+          valorGlosado: valorGlosado,
+          valorRecursado: valorRecursado,
+          valorRecursoDeferido: valorRecursoDeferido,
+          valorRecursoIndeferido: valorRecursoIndeferido,
+          valorRecursoEmAberto: valorRecursoEmAberto,
+          valorAberto: valorAberto,
+          metadata: c.metadata || {},
+          status: c.status || 'pendente',
+          recursos: recursosDaConciliacao,
+          qtdRecursos: recursosDaConciliacao.length
         }
-        if (!r.guia_id) {
-          qtdGuiasRecursadas += 1
-        }
-      })
-      qtdGuiasRecursadas += guiasComRecurso.size
-      
-      recursosDaConciliacao.forEach(r => {
-        const solicitado = Number(r.valor_solicitado) || 0
-        const deferido = Number(r.valor_deferido) || 0
-        
-        if (r.status === 'deferido' || r.status === 'parcialmente_deferido') {
-          valorRecursoDeferido += deferido
-        } else if (r.status === 'indeferido') {
-          valorRecursoIndeferido += solicitado
-        } else {
-          valorRecursoEmAberto += solicitado - deferido
-        }
-      })
-      
-      const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
-      
-      // 🔥 AJUSTAR SALDO A RECEBER CONSIDERANDO RECURSOS
-      const saldoAReceberFinal = Math.max(0, saldoAReceber - valorRecursoDeferido)
-      
-      return {
-        unidade: c.unidades?.nome || 'N/A',
-        convenio: c.convenios?.nome || 'N/A',
-        competencia: competenciaRelatorio(c.data_competencia),
-        qtdGuias: qtdContas,
-        qtdGuiasRecursadas: qtdGuiasRecursadas,
-        valor: valorFaturado,
-        tributos: tributosFinal,
-        lote: c.numero_lote || 'N/A',
-        protocoloLote: protocoloLote,
-        link: `/conciliacao/detalhes/${c.id}`,
-        lotes: [{ id: c.id, numero: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}` }],
-        notaFiscal: notaFiscal,
-        previsaoPagamento: c.data_pagamento,
-        pagamentoReal: pagamentoReal,  // ← CORRIGIDO: datas dos demonstrativos
-        valorPago: valorPagoFinal,
-        valorPagoBruto: valorPagoBruto,  // ← CORRIGIDO: totalInformado
-        valorGlosado: valorGlosadoFinal,
-        valorRecursado: valorRecursado,
-        valorRecursoDeferido: valorRecursoDeferido,
-        valorRecursoIndeferido: valorRecursoIndeferido,
-        valorRecursoEmAberto: valorRecursoEmAberto,
-        valorAberto: saldoAReceberFinal,
-        metadata: c.metadata || {},
-        status: c.status || 'pendente',
-        recursos: recursosDaConciliacao,
-        qtdRecursos: recursosDaConciliacao.length
       }
     })
     
@@ -1263,9 +1338,13 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
         acc[key].notaFiscal = [...new Set(acc[key].notasFiscais)].join(', ')
       }
       
+      // 🔥 ACUMULAR MÚLTIPLAS DATAS DE PAGAMENTO
       if (p.pagamentoReal && p.pagamentoReal !== 'N/A') {
         acc[key].pagamentosReais.push(p.pagamentoReal)
-        acc[key].pagamentoReal = [...new Set(acc[key].pagamentosReais)].join(', ')
+        // Remover duplicatas e ordenar
+        const todasDatas = acc[key].pagamentosReais.flatMap(d => d.split(' | '))
+        const datasUnicas = [...new Set(todasDatas)].sort()
+        acc[key].pagamentoReal = datasUnicas.join(' | ')
       }
       
       return acc
