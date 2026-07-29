@@ -987,8 +987,9 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// GERAR RELATÓRIO DE PAGAMENTOS - CORRIGIDO
+// GERAR RELATÓRIO DE PAGAMENTOS - COMPLETO CORRIGIDO
 // =============================================
+
 const gerarRelatorioPagamentos = async (conciliacoes) => {
   try {
     if (!conciliacoes || conciliacoes.length === 0) {
@@ -1016,6 +1017,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
 
     console.log(`📊 Gerando relatório de pagamentos para ${conciliacoes.length} conciliações`)
     
+    // Buscar recursos
     const idsConciliacoes = conciliacoes.map(c => c.id)
     let recursosPorConciliacao = {}
     
@@ -1039,11 +1041,10 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       const notaFiscal = getNotaFiscalConciliacao(c)
       const protocoloLote = getProtocoloLote(c)
       
-      // 🔥 OBTENDO VALORES DO BANCO
       const valorFaturado = Number(c.valor_cobrado || 0)
-      const valorGlosado = Number(c.valor_glosa || 0)
+      const valorGlosadoBanco = Number(c.valor_glosa || 0)
       
-      // 🔥 CORREÇÃO AQUI: Calcular a partir dos demonstrativos
+      // 🔥 EXTRAIR DEMONSTRATIVOS DO METADATA
       const demonstrativos = c.metadata?.demonstrativos_pagamento || []
       
       let totalInformado = 0
@@ -1052,64 +1053,56 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       let totalGlosa = 0
       let datasPagamento = []
       
+      // 🔥 PROCESSAR DEMONSTRATIVOS SE EXISTIREM
       if (demonstrativos.length > 0) {
-        // ⭐ CALCULAR A PARTIR DOS DEMONSTRATIVOS
         demonstrativos.forEach(demo => {
           const valorInfo = Number(demo.valor_informado || 0)
           const tributos = Number(demo.valor_tributos || 0)
           const glosa = Number(demo.valor_glosa || 0)
           
-          // Valor pago líquido = valor_informado - tributos
-          const pagoLiquido = valorInfo - tributos
-          
           totalInformado += valorInfo
           totalTributos += tributos
-          totalPagoLiquido += pagoLiquido
+          totalPagoLiquido += (valorInfo - tributos)  // Pode ser negativo
           totalGlosa += glosa
           
+          // 🔥 PEGAR DATA DE PAGAMENTO DE CADA DEMONSTRATIVO
           if (demo.data_pagamento) {
             datasPagamento.push(demo.data_pagamento)
           }
         })
         
-        // 🔥 VALOR PAGO BRUTO = Soma dos valor_informado
-        const valorPagoBruto = totalInformado
+        // ✅ VALORES CALCULADOS A PARTIR DOS DEMONSTRATIVOS
+        var valorPagoBruto = totalInformado
+        var tributosFinal = totalTributos
+        var valorPagoFinal = totalPagoLiquido
+        var valorGlosadoFinal = totalGlosa || valorGlosadoBanco
         
-        // 🔥 VALOR PAGO = Soma dos (valor_informado - tributos)
-        const valorPago = totalPagoLiquido
+        // 🔥 SALDO A RECEBER: considera apenas o que foi EFETIVAMENTE pago
+        const valorEfetivamentePago = Math.max(0, totalPagoLiquido)
+        var saldoAReceber = Math.max(0, valorFaturado - valorEfetivamentePago - valorGlosadoFinal)
         
-        // 🔥 TRIBUTOS = Soma dos tributos
-        const tributos = totalTributos
-        
-        // 🔥 USAR VALORES CALCULADOS
-        var valor = valorFaturado
-        var valorPagoBrutoFinal = valorPagoBruto
-        var tributosFinal = tributos
-        var valorPagoFinal = valorPago
-        var valorGlosadoFinal = totalGlosa || valorGlosado
-        var valorAbertoFinal = valorFaturado - valorPago - totalGlosa
-        
-        // ⭐ DATAS DE PAGAMENTO REAL
-        const pagamentoReal = datasPagamento.length > 0 
-          ? datasPagamento.join(' | ') 
+        // 🔥 DATA DE PAGAMENTO REAL = TODAS AS DATAS DOS DEMONSTRATIVOS
+        var pagamentoReal = datasPagamento.length > 0 
+          ? datasPagamento.join(' | ')
           : c.data_pagamento_realizada || null
         
       } else {
-        // ⚠️ FALLBACK: Se não tiver demonstrativos, usar os campos do banco
+        // ⚠️ FALLBACK: Sem demonstrativos, usar campos do banco
         const valorPago = Number(c.valor_pago || 0)
         const tributos = Number(c.valor_tributos || 0)
         
-        // 🔥 NESTE CASO, valorPagoBruto = valorPago + tributos
-        var valor = valorFaturado
-        var valorPagoBrutoFinal = valorPago + tributos
+        var valorPagoBruto = valorPago + tributos
         var tributosFinal = tributos
         var valorPagoFinal = valorPago
-        var valorGlosadoFinal = valorGlosado
-        var valorAbertoFinal = Math.max(0, valorFaturado - valorPago - valorGlosado)
+        var valorGlosadoFinal = valorGlosadoBanco
+        
+        const valorEfetivamentePago = Math.max(0, valorPago)
+        var saldoAReceber = Math.max(0, valorFaturado - valorEfetivamentePago - valorGlosadoBanco)
+        
         var pagamentoReal = c.data_pagamento_realizada || null
       }
       
-      // 🔥 RECURSOS (mantido igual)
+      // 🔥 PROCESSAR RECURSOS
       const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
       
       let valorRecursoDeferido = 0
@@ -1143,9 +1136,8 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
       
-      // 🔥 SALDO A RECEBER (considerando o valor líquido)
-      // Se o valorPagoFinal for negativo, significa que a operadora deve dinheiro
-      const saldoAReceber = valorFaturado - Math.max(0, valorPagoFinal) - valorGlosadoFinal - valorRecursoDeferido
+      // 🔥 AJUSTAR SALDO A RECEBER CONSIDERANDO RECURSOS
+      const saldoAReceberFinal = Math.max(0, saldoAReceber - valorRecursoDeferido)
       
       return {
         unidade: c.unidades?.nome || 'N/A',
@@ -1153,7 +1145,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
         competencia: competenciaRelatorio(c.data_competencia),
         qtdGuias: qtdContas,
         qtdGuiasRecursadas: qtdGuiasRecursadas,
-        valor: valor,
+        valor: valorFaturado,
         tributos: tributosFinal,
         lote: c.numero_lote || 'N/A',
         protocoloLote: protocoloLote,
@@ -1161,15 +1153,15 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
         lotes: [{ id: c.id, numero: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}` }],
         notaFiscal: notaFiscal,
         previsaoPagamento: c.data_pagamento,
-        pagamentoReal: pagamentoReal,
+        pagamentoReal: pagamentoReal,  // ← CORRIGIDO: datas dos demonstrativos
         valorPago: valorPagoFinal,
-        valorPagoBruto: valorPagoBrutoFinal,  // ← CORRIGIDO!
+        valorPagoBruto: valorPagoBruto,  // ← CORRIGIDO: totalInformado
         valorGlosado: valorGlosadoFinal,
         valorRecursado: valorRecursado,
         valorRecursoDeferido: valorRecursoDeferido,
         valorRecursoIndeferido: valorRecursoIndeferido,
         valorRecursoEmAberto: valorRecursoEmAberto,
-        valorAberto: Math.max(0, saldoAReceber),
+        valorAberto: saldoAReceberFinal,
         metadata: c.metadata || {},
         status: c.status || 'pendente',
         recursos: recursosDaConciliacao,
@@ -1177,7 +1169,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       }
     })
     
-    // 🔥 TOTAIS (ajustados para considerar valores negativos)
+    // 🔥 CALCULAR TOTAIS
     const totais = pagamentos.reduce((a, p) => ({
       valor: a.valor + p.valor,
       valorPago: a.valorPago + p.valorPago,
@@ -1210,7 +1202,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       qtdGuiasRecursadas: 0
     })
     
-    // 🔥 AGRUPAMENTO POR CONVÊNIO (mantido igual, mas usando os novos valores)
+    // 🔥 AGRUPAR POR CONVÊNIO
     const agrupadoMap = pagamentos.reduce((acc, p) => {
       const key = `${p.unidade}|${p.convenio}|${p.previsaoPagamento || 'sem_previsao'}`
       
@@ -1284,6 +1276,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       agrupadoPorConvenio: Object.values(agrupadoMap),
       totais
     }
+    
   } catch (error) {
     console.error('❌ Erro ao gerar relatório de pagamentos:', error)
     return { 
