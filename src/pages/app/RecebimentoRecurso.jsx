@@ -149,69 +149,7 @@ const ActionButton = ({ onClick, children, variant = 'primary', icon: Icon, load
 }
 
 // =============================================
-// COMPONENTE: ModalConfirmacao
-// =============================================
-const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading }) => {
-  if (!isOpen) return null
-  return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 transform transition-all animate-slideUp">
-        <div className="p-6 border-b border-gray-200">
-          <h3 className="text-lg font-bold text-gray-900">{title}</h3>
-        </div>
-        <div className="p-6">
-          <p className="text-gray-600">{message}</p>
-        </div>
-        <div className="p-6 border-t border-gray-200 bg-gray-50 rounded-b-2xl flex justify-end gap-3">
-          <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition">
-            Cancelar
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={loading}
-            className="px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition flex items-center gap-2 disabled:opacity-50"
-          >
-            {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-            Confirmar
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// =============================================
-// COMPONENTE: ModalVisualizacaoGuia (resumido para manter código enxuto)
-// =============================================
-const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
-  if (!isOpen || !guia) return null
-  return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
-        <div className="p-6 border-b bg-gray-50 flex items-center justify-between">
-          <h3 className="text-lg font-bold flex items-center gap-2">
-            <Eye className="w-5 h-5 text-blue-600" />
-            Visualização da Guia
-          </h3>
-          <button onClick={onClose} className="p-2 hover:bg-white rounded-full">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-        <div className="p-6 overflow-y-auto max-h-[70vh]">
-          <p className="text-gray-500 text-center">Detalhes da guia serão exibidos aqui.</p>
-        </div>
-        <div className="p-4 border-t bg-gray-50 flex justify-end">
-          <button onClick={onClose} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
-            Fechar
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// =============================================
-// COMPONENTE: ModalPagamento (mantido)
+// MODAL PAGAMENTO
 // =============================================
 const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [valorPago, setValorPago] = useState('')
@@ -299,7 +237,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fadeIn">
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
         <div className="sticky top-0 z-10 bg-gradient-to-r from-green-50 to-emerald-50 rounded-t-2xl px-6 py-4 border-b border-green-100">
           <div className="flex items-center justify-between">
@@ -317,6 +255,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
             </button>
           </div>
         </div>
+
         <div className="p-6 space-y-6">
           <div className="bg-gray-50 rounded-xl p-4 space-y-2">
             <div className="flex justify-between text-sm">
@@ -395,6 +334,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               </span>
             </div>
           </div>
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               {isEditMode ? 'Novo Valor Conciliado' : 'Valor a Pagar'}
@@ -413,8 +353,11 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                 autoFocus
               />
             </div>
-            <p className="text-xs text-gray-500 mt-1">Máximo: R$ {valorMaximo.toLocaleString('pt-BR')}</p>
+            <p className="text-xs text-gray-500 mt-1">
+              Máximo: R$ {valorMaximo.toLocaleString('pt-BR')}
+            </p>
           </div>
+
           <div className="border-t pt-4">
             <div className="flex items-center gap-2 mb-3">
               <FileCheck className="w-4 h-4 text-blue-600" />
@@ -457,6 +400,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               </div>
             </div>
           </div>
+
           {isEditMode && (
             <div className="bg-yellow-50 p-3 rounded-lg text-xs text-yellow-700 flex items-start gap-2">
               <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />
@@ -464,6 +408,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
             </div>
           )}
         </div>
+
         <div className="sticky bottom-0 bg-gray-50 rounded-b-2xl px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
           <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition">
             Cancelar
@@ -475,6 +420,598 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
           >
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             {isEditMode ? 'Atualizar' : 'Registrar'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// MODAL VISUALIZAÇÃO DA GUIA
+// =============================================
+const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
+  const [activeTab, setActiveTab] = useState('principal')
+  const [recursosDaGuia, setRecursosDaGuia] = useState([])
+  const [loadingRecursos, setLoadingRecursos] = useState(false)
+
+  useEffect(() => {
+    if (isOpen && guia?.id) {
+      carregarRecursosDaGuia()
+    }
+  }, [isOpen, guia])
+
+  const carregarRecursosDaGuia = async () => {
+    if (!guia?.id) return
+    setLoadingRecursos(true)
+    try {
+      const { data } = await supabase
+        .from('recursos')
+        .select('*')
+        .eq('metadata->>guia_id', guia.id)
+        .order('created_at', { ascending: false })
+      setRecursosDaGuia(data || [])
+    } catch (error) {
+      console.error('Erro ao carregar recursos da guia:', error)
+    } finally {
+      setLoadingRecursos(false)
+    }
+  }
+
+  if (!isOpen || !guia) return null
+
+  const formatarDate = (data) => {
+    if (!data) return 'N/A'
+    return new Date(data).toLocaleDateString('pt-BR')
+  }
+
+  const formatarValor = (valor) => {
+    return `R$ ${(valor || 0).toLocaleString('pt-BR')}`
+  }
+
+  const procedimentos = guia.procedimentos || []
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50 shrink-0">
+          <div>
+            <h3 className="font-bold text-gray-900 flex items-center gap-2">
+              <Eye className="w-5 h-5 text-blue-600" />
+              Visualização da Guia - Padrão TISS
+            </h3>
+            <p className="text-sm text-gray-600">
+              {guia.tipo_guia || 'Guia'} | {guia.numero_guia_prestador || guia.numero_guia_operadora}
+            </p>
+          </div>
+          <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex gap-2 px-4 pt-3 border-b bg-gray-50 shrink-0 overflow-x-auto">
+          <button
+            onClick={() => setActiveTab('principal')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'principal' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <FileText className="w-4 h-4 inline mr-1" /> Dados Principais
+          </button>
+          <button
+            onClick={() => setActiveTab('procedimentos')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'procedimentos' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Activity className="w-4 h-4 inline mr-1" /> Procedimentos
+          </button>
+          <button
+            onClick={() => setActiveTab('protocolo')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'protocolo' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <FileCheck className="w-4 h-4 inline mr-1" /> Protocolo
+          </button>
+          <button
+            onClick={() => setActiveTab('recursos')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'recursos' 
+                ? 'bg-white text-purple-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Scale className="w-4 h-4 inline mr-1" /> Recursos ({recursosDaGuia.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('despesas')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'despesas' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Receipt className="w-4 h-4 inline mr-1" /> Outras Despesas
+          </button>
+          <button
+            onClick={() => setActiveTab('internacao')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'internacao' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Building2 className="w-4 h-4 inline mr-1" /> Internação
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4">
+          {activeTab === 'principal' && (
+            <div className="space-y-4">
+              <div className="bg-blue-50 rounded-lg p-4 border border-blue-200">
+                <h4 className="font-medium text-sm text-blue-800 mb-3 flex items-center gap-2">
+                  <CreditCardIcon className="w-4 h-4" /> Dados da Guia
+                </h4>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Nº Guia Prestador</p>
+                    <p className="font-mono font-medium">{guia.numero_guia_prestador || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Nº Guia Operadora</p>
+                    <p className="font-mono font-medium">{guia.numero_guia_operadora || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Senha</p>
+                    <p className="font-mono font-medium">{guia.senha || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Nº Carteira</p>
+                    <p className="font-mono font-medium">{guia.numero_carteira || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Nº Lote</p>
+                    <p className="font-mono font-medium">{guia.numero_lote || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Protocolo</p>
+                    <p className="font-mono font-medium">{guia.numero_protocolo || '-'}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <User className="w-4 h-4 text-green-600" /> Dados do Beneficiário
+                </h4>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                  <div className="col-span-2 md:col-span-4">
+                    <p className="text-xs text-gray-500">Nome</p>
+                    <p className="font-medium">{guia.nome_beneficiario || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">CNS</p>
+                    <p className="font-medium">{guia.cns || '-'}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-green-50 rounded-lg p-4 border border-green-200">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <DollarSign className="w-4 h-4 text-green-600" /> Valores da Guia
+                </h4>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Valor Informado</p>
+                    <p className="font-bold text-blue-600">{formatarValor(guia.valor_informado_guia)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Valor Processado</p>
+                    <p className="font-medium">{formatarValor(guia.valor_processado_guia)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Valor Pago</p>
+                    <p className="font-bold text-green-600">{formatarValor(guia.valor_pago_guia)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Valor Glosa</p>
+                    <p className="font-bold text-red-600">{formatarValor(guia.valor_glosa_guia)}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-yellow-50 rounded-lg p-4 border border-yellow-200">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-yellow-600" /> Informações de Glosa
+                </h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Código Glosa</p>
+                    <p className="font-mono font-medium text-red-600">{guia.codigo_glosa || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Descrição Glosa</p>
+                    <p className="font-medium">{guia.descricao_glosa || '-'}</p>
+                  </div>
+                  <div className="col-span-2">
+                    <p className="text-xs text-gray-500">Motivo</p>
+                    <p className="font-medium">{guia.motivo_glosa || '-'}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'procedimentos' && (
+            <div className="space-y-3">
+              {procedimentos.length === 0 ? (
+                <div className="text-center py-8 text-gray-500">
+                  <Activity className="w-12 h-12 mx-auto mb-2 text-gray-300" />
+                  <p>Nenhum procedimento cadastrado</p>
+                </div>
+              ) : (
+                procedimentos.map((proc, idx) => (
+                  <div key={idx} className="bg-white border rounded-lg p-4 hover:shadow-md transition-shadow">
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="flex-1">
+                        <p className="font-medium text-sm">{proc.descricaoProcedimento || proc.descricao}</p>
+                        <div className="flex flex-wrap gap-3 mt-1 text-xs">
+                          <span className="text-gray-500">Código: {proc.codigoProcedimento || '-'}</span>
+                          <span className="text-gray-500">Tabela: {proc.codigoTabela || '-'}</span>
+                          <span className="text-gray-500">Qtd: {proc.qtdExecutada || proc.quantidade || 1}</span>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-bold text-purple-600">{formatarValor(proc.valorUnitario || proc.valor)}</p>
+                      </div>
+                    </div>
+                    {proc.glosaProcedimento > 0 && (
+                      <div className="mt-2 p-2 bg-red-50 rounded text-xs">
+                        <p className="text-red-600 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3" /> Glosa: {formatarValor(proc.glosaProcedimento)}
+                        </p>
+                        <p className="text-gray-600 mt-1">{proc.justificativaGlosa}</p>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {activeTab === 'protocolo' && (
+            <div className="space-y-4">
+              <div className="bg-blue-50 rounded-lg p-4 border border-blue-200">
+                <h4 className="font-medium text-sm text-blue-800 mb-3 flex items-center gap-2">
+                  <FileCheck className="w-4 h-4" /> Protocolo de Recebimento
+                </h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Número do Protocolo</p>
+                    <p className="font-mono font-bold text-blue-700">
+                      {guia.protocolo_recebimento || 'Não registrado'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Data do Protocolo</p>
+                    <p className="font-medium">
+                      {guia.data_protocolo_recebimento ? formatarDate(guia.data_protocolo_recebimento) : 'Não registrado'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Tipo de Protocolo</p>
+                    <p className="font-medium">
+                      {guia.tipo_protocolo_recebimento ? 
+                        guia.tipo_protocolo_recebimento.charAt(0).toUpperCase() + guia.tipo_protocolo_recebimento.slice(1) : 
+                        'Não registrado'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Status da Conciliação</p>
+                    <StatusBadge 
+                      status={guia.status_conciliacao}
+                      valorPago={guia.valor_pago_guia}
+                      valorGlosa={guia.valor_glosa_guia}
+                      protocolo={guia.protocolo_recebimento}
+                    />
+                  </div>
+                </div>
+                {guia.protocolo_recebimento && (
+                  <div className="mt-3 pt-3 border-t border-blue-200">
+                    <p className="text-xs text-gray-500">Link/Arquivo do Protocolo</p>
+                    <a 
+                      href="#" 
+                      className="text-sm text-blue-600 hover:text-blue-800 hover:underline"
+                      onClick={(e) => e.preventDefault()}
+                    >
+                      📎 Visualizar documento do protocolo
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'recursos' && (
+            <div className="space-y-4">
+              <div className="bg-purple-50 rounded-lg p-4 border border-purple-200">
+                <div className="flex items-center gap-2 mb-3">
+                  <Scale className="w-5 h-5 text-purple-600" />
+                  <h4 className="font-medium text-purple-800">Recursos Associados</h4>
+                  <span className="text-xs bg-purple-200 text-purple-700 px-2 py-0.5 rounded-full">
+                    {recursosDaGuia.length} registro(s)
+                  </span>
+                </div>
+                {loadingRecursos ? (
+                  <div className="flex justify-center py-4"><Loader className="w-6 h-6 animate-spin text-purple-600" /></div>
+                ) : recursosDaGuia.length === 0 ? (
+                  <p className="text-sm text-gray-500">Nenhum recurso registrado para esta guia.</p>
+                ) : (
+                  <div className="space-y-3 max-h-96 overflow-y-auto">
+                    {recursosDaGuia.map((recurso) => (
+                      <div key={recurso.id} className="bg-white rounded-lg border border-purple-100 p-3 shadow-sm">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-sm font-medium text-purple-700">
+                                Protocolo: {recurso.numero_protocolo || 'N/A'}
+                              </span>
+                              <span className={`text-xs px-2 py-0.5 rounded-full ${
+                                recurso.status === 'deferido' ? 'bg-green-100 text-green-700' :
+                                recurso.status === 'parcialmente_deferido' ? 'bg-yellow-100 text-yellow-700' :
+                                recurso.status === 'aberto' ? 'bg-blue-100 text-blue-700' :
+                                'bg-gray-100 text-gray-700'
+                              }`}>
+                                {recurso.status === 'deferido' ? '✅ Deferido' :
+                                 recurso.status === 'parcialmente_deferido' ? '🔄 Parcial' :
+                                 recurso.status === 'aberto' ? '⏳ Em aberto' : recurso.status}
+                              </span>
+                              {recurso.data_envio && (
+                                <span className="text-xs text-gray-400">
+                                  Enviado: {formatarDate(recurso.data_envio)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 text-xs text-gray-600 flex flex-wrap gap-3">
+                              <span>Solicitado: <strong>R$ {recurso.valor_solicitado?.toLocaleString('pt-BR')}</strong></span>
+                              <span>Deferido: <strong>R$ {recurso.valor_deferido?.toLocaleString('pt-BR')}</strong></span>
+                              {recurso.data_resposta && (
+                                <span>Resposta: {formatarDate(recurso.data_resposta)}</span>
+                              )}
+                            </div>
+                            {recurso.justificativa && (
+                              <div className="mt-2 p-2 bg-gray-50 rounded border border-gray-200">
+                                <p className="text-xs text-gray-700 flex items-start gap-1">
+                                  <MessageSquare className="w-3 h-3 mt-0.5 text-purple-500 flex-shrink-0" />
+                                  <span className="whitespace-pre-wrap break-words"><strong>Justificativa:</strong> {recurso.justificativa}</span>
+                                </p>
+                              </div>
+                            )}
+                            {recurso.parecer && (
+                              <div className="mt-1 p-2 bg-blue-50 rounded border border-blue-200">
+                                <p className="text-xs text-blue-700 flex items-start gap-1">
+                                  <Info className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
+                                  <span><strong>Parecer da Operadora:</strong> {recurso.parecer}</span>
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                          <div className="text-right text-xs text-gray-400">
+                            <div>ID: {recurso.id.substring(0, 8)}</div>
+                            <div>Data: {formatarDate(recurso.created_at)}</div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'despesas' && (
+            <div className="space-y-3">
+              <div className="bg-white border rounded-lg p-4">
+                <h4 className="font-medium text-sm mb-3">Resumo de Despesas</h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Procedimentos</p>
+                    <p className="font-bold">{formatarValor(guia.valor_procedimentos)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Diárias</p>
+                    <p className="font-bold">{formatarValor(guia.valor_diarias)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Taxas/Aluguéis</p>
+                    <p className="font-bold">{formatarValor(guia.valor_taxas_alugueis)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Materiais</p>
+                    <p className="font-bold">{formatarValor(guia.valor_materiais)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Medicamentos</p>
+                    <p className="font-bold">{formatarValor(guia.valor_medicamentos)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">OPME</p>
+                    <p className="font-bold">{formatarValor(guia.valor_opme)}</p>
+                  </div>
+                </div>
+              </div>
+              {(guia.outras_despesas || []).length > 0 && (
+                <div>
+                  <h4 className="font-medium text-sm mb-2 text-gray-700">Outras Despesas</h4>
+                  {(guia.outras_despesas || []).map((desp, idx) => (
+                    <div key={idx} className="bg-white border rounded-lg p-3 mb-2">
+                      <div className="flex justify-between">
+                        <div>
+                          <p className="font-medium text-sm">{desp.descricao}</p>
+                          <p className="text-xs text-gray-500">Código: {desp.codigo}</p>
+                        </div>
+                        <p className="font-bold text-purple-600">{formatarValor(desp.valor)}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'internacao' && (
+            <div className="space-y-4">
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <CalendarIcon className="w-4 h-4 text-blue-600" /> Período de Internação
+                </h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Data Início Faturamento</p>
+                    <p className="font-medium">{formatarDate(guia.data_inicio_fat)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Data Final Faturamento</p>
+                    <p className="font-medium">{formatarDate(guia.data_final_fat)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Hora Início</p>
+                    <p className="font-medium">{guia.hora_inicio_fat?.substring(0, 5) || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Hora Final</p>
+                    <p className="font-medium">{guia.hora_final_fat?.substring(0, 5) || '-'}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <Stethoscope className="w-4 h-4 text-purple-600" /> Dados Clínicos
+                </h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Tipo Internação</p>
+                    <p className="font-medium">
+                      {guia.tipo_internacao === '1' ? 'Eletiva' : 
+                       guia.tipo_internacao === '2' ? 'Urgência/Emergência' : '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Regime Internação</p>
+                    <p className="font-medium">
+                      {guia.regime_internacao === '1' ? 'Hospitalar' : 
+                       guia.regime_internacao === '2' ? 'Dia' : '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Tipo Atendimento</p>
+                    <p className="font-medium">
+                      {guia.tipo_atendimento === '1' ? 'Ambulatorial' : 
+                       guia.tipo_atendimento === '2' ? 'Internação' : '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Caráter Atendimento</p>
+                    <p className="font-medium">
+                      {guia.carater_atendimento === '1' ? 'Eletivo' : 
+                       guia.carater_atendimento === '2' ? 'Urgência' : 
+                       guia.carater_atendimento === '3' ? 'Emergência' : '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Motivo Encerramento</p>
+                    <p className="font-medium">
+                      {guia.motivo_encerramento === '1' ? 'Alta Médica' : 
+                       guia.motivo_encerramento === '2' ? 'Alta a Pedido' : 
+                       guia.motivo_encerramento === '3' ? 'Transferência' : 
+                       guia.motivo_encerramento === '4' ? 'Óbito' : '-'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <ClipboardList className="w-4 h-4 text-red-600" /> Diagnósticos
+                </h4>
+                <div className="space-y-2 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Diagnóstico Principal (CID)</p>
+                    <p className="font-mono font-medium">{guia.diagnostico || '-'}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <User className="w-4 h-4 text-green-600" /> Profissionais
+                </h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Médico Solicitante</p>
+                    <p className="font-medium">{guia.nome_solicitante || '-'}</p>
+                    <p className="text-xs text-gray-500">CNPJ: {guia.cnpj_solicitante || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Código Prestador</p>
+                    <p className="font-medium">{guia.codigo_prestador || '-'}</p>
+                    <p className="text-xs text-gray-500">CNPJ: {guia.cnpj_executante || '-'}</p>
+                  </div>
+                </div>
+                {guia.profissional_solicitante && (
+                  <div className="mt-2 pt-2 border-t text-xs">
+                    <p className="text-gray-500">
+                      CRM: {guia.profissional_solicitante.crm} - {guia.profissional_solicitante.nome}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 shrink-0">
+          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+            Fechar
+          </button>
+          <button onClick={() => window.print()} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-2">
+            <FileText className="w-4 h-4" /> Imprimir
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// MODAL CONFIRMAÇÃO
+// =============================================
+const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading }) => {
+  if (!isOpen) return null
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4">
+        <div className="p-6 border-b">
+          <h3 className="font-bold text-lg">{title}</h3>
+        </div>
+        <div className="p-6">
+          <p className="text-gray-600">{message}</p>
+        </div>
+        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 rounded-b-2xl">
+          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+            Cancelar
+          </button>
+          <button onClick={onConfirm} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2">
+            {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            Confirmar
           </button>
         </div>
       </div>
@@ -516,43 +1053,8 @@ export default function RecebimentoRecurso() {
   })
 
   // =============================================
-  // FUNÇÕES (definidas antes do useEffect)
+  // FUNÇÕES CARREGAR DADOS
   // =============================================
-
-  const formatarData = (data) => {
-    if (!data) return 'N/A'
-    return new Date(data).toLocaleDateString('pt-BR')
-  }
-
-  const carregarRecursosInfo = async (guiasList) => {
-    try {
-      const recursosMap = {}
-      for (const guia of guiasList) {
-        const { data: recursosList } = await supabase
-          .from('recursos')
-          .select('*')
-          .eq('metadata->>guia_id', guia.id)
-          .order('created_at', { ascending: false })
-        if (recursosList && recursosList.length > 0) {
-          const valorTotalSolicitado = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-          const valorTotalDeferido = recursosList.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
-          recursosMap[guia.id] = {
-            id: guia.id,
-            quantidade_recursos: recursosList.length,
-            valor_solicitado_total: valorTotalSolicitado,
-            valor_deferido_total: valorTotalDeferido,
-            recursos: recursosList,
-            status: recursosList.some(r => r.status === 'deferido') ? 'deferido' :
-                    recursosList.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
-          }
-        }
-      }
-      setRecursosInfo(recursosMap)
-    } catch (error) {
-      console.error('Erro ao carregar recursos:', error)
-    }
-  }
-
   const carregarDados = async () => {
     setLoading(true)
     try {
@@ -595,30 +1097,51 @@ export default function RecebimentoRecurso() {
 
       setGuias(guiasData || [])
       setFilteredGuias(guiasData || [])
-
       await carregarRecursosInfo(guiasData || [])
-
     } catch (error) {
       console.error('Erro ao carregar:', error)
-      notify.error('Erro ao carregar dados: ' + error.message)
+      notify.error('Erro ao carregar dados')
     } finally {
       setLoading(false)
     }
   }
 
-  // =============================================
-  // useEffect (chama carregarDados)
-  // =============================================
-  useEffect(() => {
-    carregarDados()
-  }, [id])
+  const carregarRecursosInfo = async (guiasList) => {
+    try {
+      const recursosMap = {}
+      for (const guia of guiasList) {
+        const { data: recursosList } = await supabase
+          .from('recursos')
+          .select('*')
+          .eq('metadata->>guia_id', guia.id)
+          .order('created_at', { ascending: false })
+
+        if (recursosList && recursosList.length > 0) {
+          const valorTotalSolicitado = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+          const valorTotalDeferido = recursosList.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+          recursosMap[guia.id] = {
+            id: guia.id,
+            quantidade_recursos: recursosList.length,
+            valor_solicitado_total: valorTotalSolicitado,
+            valor_deferido_total: valorTotalDeferido,
+            recursos: recursosList,
+            status: recursosList.some(r => r.status === 'deferido') ? 'deferido' :
+                    recursosList.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
+          }
+        }
+      }
+      setRecursosInfo(recursosMap)
+    } catch (error) {
+      console.error('Erro ao carregar recursos:', error)
+    }
+  }
 
   // =============================================
-  // FILTROS E HANDLERS
+  // FILTROS E BUSCA
   // =============================================
-
   const filtrarGuias = () => {
     let filtered = [...guias]
+
     if (searchTerm) {
       filtered = filtered.filter(g =>
         (g.numero_guia_prestador || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -629,6 +1152,7 @@ export default function RecebimentoRecurso() {
         (g.protocolo_recebimento || '').toLowerCase().includes(searchTerm.toLowerCase())
       )
     }
+
     if (statusFilter !== 'todas') {
       if (statusFilter === 'com_glosa') {
         filtered = filtered.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosInfo[g.id])
@@ -646,14 +1170,14 @@ export default function RecebimentoRecurso() {
         filtered = filtered.filter(g => !g.protocolo_recebimento || g.protocolo_recebimento.length === 0)
       }
     }
+
     setFilteredGuias(filtered)
     setSelectedGuias(new Set())
   }
 
-  useEffect(() => {
-    filtrarGuias()
-  }, [guias, searchTerm, statusFilter])
-
+  // =============================================
+  // HANDLERS
+  // =============================================
   const handleSelectAll = () => {
     if (selectedGuias.size === filteredGuias.length) {
       setSelectedGuias(new Set())
@@ -676,135 +1200,6 @@ export default function RecebimentoRecurso() {
     setFormData({ ...formData, recurso_id: formData.recurso_id === 'all' ? '' : 'all' })
   }
 
-  const recalcularTotaisConciliacao = async () => {
-    try {
-      const { data: guiasData } = await supabase
-        .from('guias_tiss')
-        .select('*')
-        .eq('conciliacao_id', id)
-      if (!guiasData) return
-      const totalPago = guiasData.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
-      const totalGlosa = guiasData.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
-      const totalCobrado = guiasData.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
-      let statusConciliacao = 'pendente'
-      if (totalPago >= totalCobrado && totalCobrado > 0) {
-        statusConciliacao = 'conciliada'
-      } else if (totalGlosa > 0) {
-        statusConciliacao = 'processada'
-      }
-      await supabase
-        .from('conciliacoes')
-        .update({
-          valor_pago: totalPago,
-          valor_glosa: totalGlosa,
-          status: statusConciliacao,
-          updated_at: new Date()
-        })
-        .eq('id', id)
-    } catch (error) {
-      console.error('Erro ao recalcular totais:', error)
-    }
-  }
-
-  const handleConciliarGuia = async (guiaId, valorPago, possuiRecurso, recursoInfo, protocoloData) => {
-    setProcessingAll(true)
-    try {
-      const guia = guias.find(g => g.id === guiaId)
-      if (!guia) throw new Error('Guia não encontrada')
-      const valorInformado = Number(guia.valor_informado_guia) || 0
-      const valorGlosa = Number(guia.valor_glosa_guia) || 0
-      const valorLiquido = valorInformado - valorGlosa
-      let novoValorPagoGuia = valorPago
-      let novaValorGlosa = valorGlosa
-      let statusFinal = 'pendente'
-      if (possuiRecurso && recursoInfo?.status === 'deferido' && recursoInfo?.valor_deferido > 0) {
-        novaValorGlosa = Math.max(0, valorGlosa - recursoInfo.valor_deferido)
-        novoValorPagoGuia = valorInformado - novaValorGlosa
-        statusFinal = 'conciliada'
-      } else if (novoValorPagoGuia >= valorLiquido && valorLiquido > 0) {
-        statusFinal = 'conciliada'
-      } else if (possuiRecurso) {
-        statusFinal = 'em_recurso'
-      } else if (novoValorPagoGuia > 0 && novoValorPagoGuia < valorLiquido) {
-        statusFinal = 'pendente'
-      }
-      await supabase
-        .from('guias_tiss')
-        .update({
-          valor_pago_guia: novoValorPagoGuia,
-          valor_glosa_guia: novaValorGlosa,
-          status_conciliacao: statusFinal,
-          data_pagamento: novoValorPagoGuia > 0 ? new Date().toISOString().split('T')[0] : null,
-          protocolo_recebimento: protocoloData?.protocolo || null,
-          data_protocolo_recebimento: protocoloData?.data_protocolo || null,
-          tipo_protocolo_recebimento: protocoloData?.tipo_protocolo || null,
-          data_conciliacao: novoValorPagoGuia > 0 ? new Date().toISOString().split('T')[0] : null,
-          conciliado_por: 'Sistema',
-          updated_at: new Date()
-        })
-        .eq('id', guiaId)
-      await recalcularTotaisConciliacao()
-      await carregarDados()
-      setModalPagamentoOpen(false)
-      setGuiaSelecionada(null)
-      notify.success(`Conciliação registrada com sucesso! Protocolo: ${protocoloData?.protocolo || 'N/A'}`)
-    } catch (error) {
-      console.error('Erro ao conciliar:', error)
-      notify.error(`Erro ao conciliar guia: ${error.message}`)
-    } finally {
-      setProcessingAll(false)
-    }
-  }
-
-  const handleConciliarMultiplas = async (tipo) => {
-    let idsParaConciliar = []
-    if (tipo === 'todas') {
-      idsParaConciliar = filteredGuias.map(g => g.id)
-    } else if (tipo === 'sem_glosa') {
-      idsParaConciliar = filteredGuias.filter(g => (g.valor_glosa_guia || 0) === 0 && g.status_conciliacao !== 'conciliada' && !recursosInfo[g.id]).map(g => g.id)
-    } else if (tipo === 'selecionadas') {
-      idsParaConciliar = Array.from(selectedGuias)
-    }
-    if (idsParaConciliar.length === 0) {
-      notify.error('Nenhuma guia selecionada para conciliar')
-      return
-    }
-    if (!window.confirm(`Deseja conciliar ${idsParaConciliar.length} guia(s) com o valor líquido (informado - glosa)?`)) {
-      return
-    }
-    setProcessingAll(true)
-    try {
-      for (const guiaId of idsParaConciliar) {
-        const guia = guias.find(g => g.id === guiaId)
-        if (!guia) continue
-        const valorInformado = Number(guia.valor_informado_guia) || 0
-        const valorGlosa = Number(guia.valor_glosa_guia) || 0
-        const valorPago = Math.max(0, valorInformado - valorGlosa)
-        await supabase
-          .from('guias_tiss')
-          .update({
-            valor_pago_guia: valorPago,
-            status_conciliacao: 'conciliada',
-            data_pagamento: valorPago > 0 ? new Date().toISOString().split('T')[0] : null,
-            data_conciliacao: new Date().toISOString().split('T')[0],
-            conciliado_por: 'Sistema (Lote)',
-            updated_at: new Date()
-          })
-          .eq('id', guiaId)
-      }
-      await recalcularTotaisConciliacao()
-      await carregarDados()
-      setSelectedGuias(new Set())
-      setModalConfirmOpen(false)
-      notify.success(`${idsParaConciliar.length} guia(s) conciliada(s) com sucesso!`)
-    } catch (error) {
-      console.error('Erro ao conciliar:', error)
-      notify.error(`Erro ao conciliar guias: ${error.message}`)
-    } finally {
-      setProcessingAll(false)
-    }
-  }
-
   const handleRecursoSelect = (recursoId) => {
     if (recursoId === 'all') {
       setRecursoSelecionado(null)
@@ -823,83 +1218,150 @@ export default function RecebimentoRecurso() {
     }
   }
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (formData.recurso_id === 'all') {
-      setSaving(true)
-      try {
-        let totalProcessado = 0
-        for (const recurso of recursos) {
-          const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
-          if (valorPendente > 0) {
-            await supabase
-              .from('recursos')
-              .update({
-                valor_deferido: recurso.valor_solicitado,
-                status: 'deferido',
-                data_resposta: formData.data_recebimento,
-                parecer: formData.observacoes || null,
-                updated_at: new Date()
-              })
-              .eq('id', recurso.id)
-            totalProcessado += valorPendente
-          }
-        }
-        notify.success(`${recursos.length} recurso(s) processado(s)! Total: R$ ${totalProcessado.toLocaleString('pt-BR')}`)
-        navigate('/conciliacao')
-      } catch (error) {
-        console.error('Erro ao salvar:', error)
-        notify.error('Erro ao processar recursos: ' + error.message)
-      } finally {
-        setSaving(false)
-      }
-      return
-    }
-    if (!recursoSelecionado) {
-      notify.error('Selecione um recurso')
-      return
-    }
-    const valorRecebido = parseFloat(formData.valor_recebido)
-    const valorPendente = (recursoSelecionado.valor_solicitado || 0) - (recursoSelecionado.valor_deferido || 0)
-    if (valorRecebido <= 0) {
-      notify.error('Informe um valor válido')
-      return
-    }
-    if (valorRecebido > valorPendente) {
-      notify.error(`O valor recebido não pode ser maior que o valor pendente (R$ ${valorPendente.toFixed(2)})`)
-      return
-    }
-    setSaving(true)
+  const handleConciliarGuia = async (guiaId, valorPago, possuiRecurso, recursoInfo, protocoloData) => {
+    setProcessingAll(true)
     try {
-      const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
-      const valorSolicitado = round2(recursoSelecionado.valor_solicitado || 0)
-      const novoValorDeferido = round2((recursoSelecionado.valor_deferido || 0) + valorRecebido)
-      const totalmenteDeferido = novoValorDeferido >= (valorSolicitado - 0.009)
-      const novoStatus = totalmenteDeferido ? 'deferido' : 'parcialmente_deferido'
-      const { error } = await supabase
-        .from('recursos')
+      const guia = guias.find(g => g.id === guiaId)
+      if (!guia) throw new Error('Guia não encontrada')
+
+      const valorInformado = Number(guia.valor_informado_guia) || 0
+      const valorGlosa = Number(guia.valor_glosa_guia) || 0
+      const valorLiquido = valorInformado - valorGlosa
+
+      let novoValorPagoGuia = valorPago
+      let novaValorGlosa = valorGlosa
+      let statusFinal = 'pendente'
+
+      if (possuiRecurso && recursoInfo?.status === 'deferido' && recursoInfo?.valor_deferido > 0) {
+        novaValorGlosa = Math.max(0, valorGlosa - recursoInfo.valor_deferido)
+        novoValorPagoGuia = valorInformado - novaValorGlosa
+        statusFinal = 'conciliada'
+      } else if (novoValorPagoGuia >= valorLiquido && valorLiquido > 0) {
+        statusFinal = 'conciliada'
+      } else if (possuiRecurso) {
+        statusFinal = 'em_recurso'
+      } else if (novoValorPagoGuia > 0 && novoValorPagoGuia < valorLiquido) {
+        statusFinal = 'pendente'
+      }
+
+      await supabase
+        .from('guias_tiss')
         .update({
-          valor_deferido: novoValorDeferido,
-          status: novoStatus,
-          data_resposta: formData.data_recebimento,
-          parecer: formData.observacoes || null,
+          valor_pago_guia: novoValorPagoGuia,
+          valor_glosa_guia: novaValorGlosa,
+          status_conciliacao: statusFinal,
+          data_pagamento: novoValorPagoGuia > 0 ? new Date().toISOString().split('T')[0] : null,
+          protocolo_recebimento: protocoloData?.protocolo || null,
+          data_protocolo_recebimento: protocoloData?.data_protocolo || null,
+          tipo_protocolo_recebimento: protocoloData?.tipo_protocolo || null,
+          data_conciliacao: novoValorPagoGuia > 0 ? new Date().toISOString().split('T')[0] : null,
+          conciliado_por: 'Sistema',
           updated_at: new Date()
         })
-        .eq('id', formData.recurso_id)
-      if (error) throw error
-      if (novoStatus === 'deferido' && recursoSelecionado.glosa_id) {
-        await supabase
-          .from('glosas')
-          .update({ status: 'deferida', possui_recurso: false })
-          .eq('id', recursoSelecionado.glosa_id)
-      }
-      notify.success('Recebimento de recurso registrado com sucesso!')
-      navigate('/conciliacao')
+        .eq('id', guiaId)
+
+      await recalcularTotaisConciliacao()
+      await carregarDados()
+
+      setModalPagamentoOpen(false)
+      setGuiaSelecionada(null)
+
+      notify.success(`Conciliação registrada com sucesso! Protocolo: ${protocoloData?.protocolo || 'N/A'}`)
     } catch (error) {
-      console.error('Erro ao salvar:', error)
-      notify.error('Erro ao registrar recebimento: ' + error.message)
+      console.error('Erro ao conciliar:', error)
+      notify.error(`Erro ao conciliar guia: ${error.message}`)
     } finally {
-      setSaving(false)
+      setProcessingAll(false)
+    }
+  }
+
+  const handleConciliarMultiplas = async (tipo) => {
+    let idsParaConciliar = []
+
+    if (tipo === 'todas') {
+      idsParaConciliar = filteredGuias.map(g => g.id)
+    } else if (tipo === 'sem_glosa') {
+      idsParaConciliar = filteredGuias.filter(g => (g.valor_glosa_guia || 0) === 0 && g.status_conciliacao !== 'conciliada' && !recursosInfo[g.id]).map(g => g.id)
+    } else if (tipo === 'selecionadas') {
+      idsParaConciliar = Array.from(selectedGuias)
+    }
+
+    if (idsParaConciliar.length === 0) {
+      notify.error('Nenhuma guia selecionada para conciliar')
+      return
+    }
+
+    if (!window.confirm(`Deseja conciliar ${idsParaConciliar.length} guia(s) com o valor líquido (informado - glosa)?`)) {
+      return
+    }
+
+    setProcessingAll(true)
+    try {
+      for (const guiaId of idsParaConciliar) {
+        const guia = guias.find(g => g.id === guiaId)
+        if (!guia) continue
+
+        const valorInformado = Number(guia.valor_informado_guia) || 0
+        const valorGlosa = Number(guia.valor_glosa_guia) || 0
+        const valorPago = Math.max(0, valorInformado - valorGlosa)
+
+        await supabase
+          .from('guias_tiss')
+          .update({
+            valor_pago_guia: valorPago,
+            status_conciliacao: 'conciliada',
+            data_pagamento: valorPago > 0 ? new Date().toISOString().split('T')[0] : null,
+            data_conciliacao: new Date().toISOString().split('T')[0],
+            conciliado_por: 'Sistema (Lote)',
+            updated_at: new Date()
+          })
+          .eq('id', guiaId)
+      }
+
+      await recalcularTotaisConciliacao()
+      await carregarDados()
+      setSelectedGuias(new Set())
+      setModalConfirmOpen(false)
+      notify.success(`${idsParaConciliar.length} guia(s) conciliada(s) com sucesso!`)
+    } catch (error) {
+      console.error('Erro ao conciliar:', error)
+      notify.error(`Erro ao conciliar guias: ${error.message}`)
+    } finally {
+      setProcessingAll(false)
+    }
+  }
+
+  const recalcularTotaisConciliacao = async () => {
+    try {
+      const { data: guiasData } = await supabase
+        .from('guias_tiss')
+        .select('*')
+        .eq('conciliacao_id', id)
+
+      if (!guiasData) return
+
+      const totalPago = guiasData.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
+      const totalGlosa = guiasData.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
+      const totalCobrado = guiasData.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
+
+      let statusConciliacao = 'pendente'
+      if (totalPago >= totalCobrado && totalCobrado > 0) {
+        statusConciliacao = 'conciliada'
+      } else if (totalGlosa > 0) {
+        statusConciliacao = 'processada'
+      }
+
+      await supabase
+        .from('conciliacoes')
+        .update({
+          valor_pago: totalPago,
+          valor_glosa: totalGlosa,
+          status: statusConciliacao,
+          updated_at: new Date()
+        })
+        .eq('id', id)
+    } catch (error) {
+      console.error('Erro ao recalcular totais:', error)
     }
   }
 
@@ -933,9 +1395,126 @@ export default function RecebimentoRecurso() {
     a.click()
   }
 
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+
+    if (formData.recurso_id === 'all') {
+      setSaving(true)
+      try {
+        let totalProcessado = 0
+        for (const recurso of recursos) {
+          const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
+          if (valorPendente > 0) {
+            await supabase
+              .from('recursos')
+              .update({
+                valor_deferido: recurso.valor_solicitado,
+                status: 'deferido',
+                data_resposta: formData.data_recebimento,
+                parecer: formData.observacoes || null,
+                updated_at: new Date()
+              })
+              .eq('id', recurso.id)
+            totalProcessado += valorPendente
+          }
+        }
+        notify.success(`${recursos.length} recurso(s) processado(s)! Total: R$ ${totalProcessado.toLocaleString('pt-BR')}`)
+        navigate('/conciliacao')
+      } catch (error) {
+        console.error('Erro ao salvar:', error)
+        notify.error('Erro ao processar recursos: ' + error.message)
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
+
+    if (!recursoSelecionado) {
+      notify.error('Selecione um recurso')
+      return
+    }
+
+    const valorRecebido = parseFloat(formData.valor_recebido)
+    const valorPendente = (recursoSelecionado.valor_solicitado || 0) - (recursoSelecionado.valor_deferido || 0)
+
+    if (valorRecebido <= 0) {
+      notify.error('Informe um valor válido')
+      return
+    }
+
+    if (valorRecebido > valorPendente) {
+      notify.error(`O valor recebido não pode ser maior que o valor pendente (R$ ${valorPendente.toFixed(2)})`)
+      return
+    }
+
+    setSaving(true)
+
+    try {
+      const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
+      const valorSolicitado = round2(recursoSelecionado.valor_solicitado || 0)
+      const novoValorDeferido = round2((recursoSelecionado.valor_deferido || 0) + valorRecebido)
+      const totalmenteDeferido = novoValorDeferido >= (valorSolicitado - 0.009)
+      const novoStatus = totalmenteDeferido ? 'deferido' : 'parcialmente_deferido'
+
+      const { error } = await supabase
+        .from('recursos')
+        .update({
+          valor_deferido: novoValorDeferido,
+          status: novoStatus,
+          data_resposta: formData.data_recebimento,
+          parecer: formData.observacoes || null,
+          updated_at: new Date()
+        })
+        .eq('id', formData.recurso_id)
+
+      if (error) throw error
+
+      if (novoStatus === 'deferido' && recursoSelecionado.glosa_id) {
+        await supabase
+          .from('glosas')
+          .update({ status: 'deferida', possui_recurso: false })
+          .eq('id', recursoSelecionado.glosa_id)
+      }
+
+      notify.success('Recebimento de recurso registrado com sucesso!')
+      navigate('/conciliacao')
+    } catch (error) {
+      console.error('Erro ao salvar:', error)
+      notify.error('Erro ao registrar recebimento: ' + error.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const formatarData = (data) => {
+    if (!data) return 'N/A'
+    return new Date(data).toLocaleDateString('pt-BR')
+  }
+
   // =============================================
-  // STATS E RENDER
+  // USE EFFECTS
   // =============================================
+  useEffect(() => {
+    carregarDados()
+  }, [id])
+
+  useEffect(() => {
+    filtrarGuias()
+  }, [guias, searchTerm, statusFilter])
+
+  // =============================================
+  // RENDER
+  // =============================================
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-50">
+        <div className="text-center">
+          <Loader className="w-12 h-12 animate-spin text-green-600 mx-auto mb-4" />
+          <p className="text-gray-500">Carregando dados...</p>
+        </div>
+      </div>
+    )
+  }
 
   const statsGuias = {
     total: guias.length,
@@ -952,20 +1531,8 @@ export default function RecebimentoRecurso() {
   const totalPago = filteredGuias.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
   const totalGlosa = filteredGuias.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-gray-50">
-        <div className="text-center">
-          <Loader className="w-12 h-12 animate-spin text-green-600 mx-auto mb-4" />
-          <p className="text-gray-500">Carregando dados...</p>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
       <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center gap-4 sticky top-0 z-20 shadow-sm">
         <Link to="/conciliacao" className="p-2 hover:bg-gray-100 rounded-full transition">
           <ArrowLeft className="w-5 h-5 text-gray-600" />
@@ -977,22 +1544,17 @@ export default function RecebimentoRecurso() {
           </h1>
           <p className="text-sm text-gray-500">Conciliação: {conciliacao?.numero_lote}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={carregarDados} className="p-2 hover:bg-gray-100 rounded-full transition">
-            <RefreshCw className="w-5 h-5 text-gray-500" />
-          </button>
-        </div>
+        <button onClick={carregarDados} className="p-2 hover:bg-gray-100 rounded-full transition">
+          <RefreshCw className="w-5 h-5 text-gray-500" />
+        </button>
       </header>
 
       <div className="p-6">
-        {/* Tabs */}
         <div className="flex gap-1 mb-6 bg-gray-100 p-1 rounded-xl">
           <button
             onClick={() => setShowGuiasList(false)}
             className={`flex-1 px-4 py-2.5 text-sm font-medium rounded-lg transition ${
-              !showGuiasList
-                ? 'bg-white text-green-700 shadow-sm'
-                : 'text-gray-600 hover:bg-gray-200/50'
+              !showGuiasList ? 'bg-white text-green-700 shadow-sm' : 'text-gray-600 hover:bg-gray-200/50'
             }`}
           >
             <DollarSign className="w-4 h-4 inline mr-2" />
@@ -1001,9 +1563,7 @@ export default function RecebimentoRecurso() {
           <button
             onClick={() => setShowGuiasList(true)}
             className={`flex-1 px-4 py-2.5 text-sm font-medium rounded-lg transition ${
-              showGuiasList
-                ? 'bg-white text-green-700 shadow-sm'
-                : 'text-gray-600 hover:bg-gray-200/50'
+              showGuiasList ? 'bg-white text-green-700 shadow-sm' : 'text-gray-600 hover:bg-gray-200/50'
             }`}
           >
             <List className="w-4 h-4 inline mr-2" />
@@ -1011,9 +1571,8 @@ export default function RecebimentoRecurso() {
           </button>
         </div>
 
-        {/* Conteúdo das abas */}
         {!showGuiasList ? (
-          // ABA REGISTRAR RECEBIMENTO
+          // ====== ABA REGISTRAR RECEBIMENTO ======
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2">
               <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
@@ -1222,7 +1781,7 @@ export default function RecebimentoRecurso() {
             </div>
           </div>
         ) : (
-          // ABA CONCILIAÇÃO DE GUIAS
+          // ====== ABA CONCILIAÇÃO DE GUIAS ======
           <div>
             {/* Stats Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 mb-6">
@@ -1254,14 +1813,26 @@ export default function RecebimentoRecurso() {
 
             {/* Ações Rápidas */}
             <div className="flex flex-wrap gap-2 mb-6">
-              <ActionButton onClick={() => { setConfirmAction('todas'); setModalConfirmOpen(true) }} icon={CheckCircle} variant="success">
+              <ActionButton
+                onClick={() => { setConfirmAction('todas'); setModalConfirmOpen(true) }}
+                icon={CheckCircle}
+                variant="success"
+              >
                 Conciliar Todas
               </ActionButton>
-              <ActionButton onClick={() => { setConfirmAction('sem_glosa'); setModalConfirmOpen(true) }} icon={CheckSquare} variant="primary">
+              <ActionButton
+                onClick={() => { setConfirmAction('sem_glosa'); setModalConfirmOpen(true) }}
+                icon={CheckSquare}
+                variant="primary"
+              >
                 Conciliar sem Glosa
               </ActionButton>
               {selectedGuias.size > 0 && (
-                <ActionButton onClick={() => { setConfirmAction('selecionadas'); setModalConfirmOpen(true) }} icon={CheckSquare} variant="warning">
+                <ActionButton
+                  onClick={() => { setConfirmAction('selecionadas'); setModalConfirmOpen(true) }}
+                  icon={CheckSquare}
+                  variant="warning"
+                >
                   Conciliar Selecionadas ({selectedGuias.size})
                 </ActionButton>
               )}
@@ -1486,7 +2057,6 @@ export default function RecebimentoRecurso() {
         )}
       </div>
 
-      {/* Modais */}
       <ModalConfirmacao
         isOpen={modalConfirmOpen}
         onClose={() => setModalConfirmOpen(false)}
