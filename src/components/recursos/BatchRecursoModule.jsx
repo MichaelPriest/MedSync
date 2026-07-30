@@ -37,6 +37,7 @@ export default function BatchRecursoModule({
   const [searchTerm, setSearchTerm] = useState('')
   const [filterCodigoGlosa, setFilterCodigoGlosa] = useState('')
   const [guiasExpandidas, setGuiasExpandidas] = useState({})
+  const [modoAplicacao, setModoAplicacao] = useState('selecionados') // 'selecionados' ou 'filtrados'
 
   // Buscar informações das guias
   useEffect(() => {
@@ -126,7 +127,6 @@ export default function BatchRecursoModule({
     
     console.log(`📊 ${glosasSemRecurso.length} glosas disponíveis para recurso`)
     
-    // Criar um Set com os IDs das glosas que já têm recurso (usando glosa_id)
     const glosasComRecurso = new Set()
     recursosSalvos.forEach(r => {
       if (r.glosa_id) glosasComRecurso.add(r.glosa_id)
@@ -134,7 +134,6 @@ export default function BatchRecursoModule({
     console.log(`📊 ${glosasComRecurso.size} glosas já com recurso`)
 
     for (const glosa of glosasSemRecurso) {
-      // ========== VERIFICAÇÃO DE RECURSO POR GLOSA_ID ==========
       if (glosasComRecurso.has(glosa.id)) {
         console.log(`⏭️ Pulando glosa ${glosa.id} (já tem recurso)`)
         continue
@@ -145,24 +144,20 @@ export default function BatchRecursoModule({
       const senha = getSenhaGuia(glosa)
       const beneficiario = getBeneficiario(glosa)
       
-      // ========== EXTRAIR ITENS DO METADATA ==========
       let itensDoMetadata = []
       if (glosa.metadata && glosa.metadata.itens && Array.isArray(glosa.metadata.itens)) {
         itensDoMetadata = glosa.metadata.itens
       } else if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
-        // Fallback: usar itens da guia TISS
         itensDoMetadata = guiaInfo.itens
       }
       
       console.log(`📋 Glosa ${glosa.id} tem ${itensDoMetadata.length} itens no metadata`)
 
-      // Se não houver itens no metadata, criar um item com dados da glosa
       if (itensDoMetadata.length === 0) {
         const valorGlosa = glosa.valor || 0
         const seqItem = glosa.sequencial_item || '0'
         const idUnico = `${glosa.id}_${seqItem}`
         
-        // Verificar duplicata
         if (!itens.find(i => i.id === idUnico)) {
           itens.push({
             id: idUnico,
@@ -192,22 +187,16 @@ export default function BatchRecursoModule({
         continue
       }
 
-      // ========== ITERAR SOBRE CADA ITEM DO METADATA ==========
       for (const item of itensDoMetadata) {
         const valorGlosa = item.valor_glosa || glosa.valor || 0
         const seqItem = item.sequencial_item || '0'
-        
-        // ID ÚNICO: glosa.id + sequencial_item do metadata
         const idUnico = `${glosa.id}_${seqItem}`
         
-        // Verificar se já existe um item com este ID (evitar duplicatas)
-        const itemExistente = itens.find(i => i.id === idUnico)
-        if (itemExistente) {
+        if (itens.find(i => i.id === idUnico)) {
           console.warn(`⚠️ Item duplicado detectado: ${idUnico}, pulando`)
           continue
         }
         
-        // Verificar se este item específico já tem recurso (usando glosa_id + sequencial)
         const recursoExistente = recursosSalvos.find(r => 
           r.glosa_id === glosa.id && 
           r.metadata?.sequencial_item === String(seqItem)
@@ -217,7 +206,6 @@ export default function BatchRecursoModule({
           continue
         }
         
-        // Buscar descrição do procedimento do item
         const descricaoProc = item.descricao_procedimento || glosa.descricao || ''
         const codigoProc = item.codigo_procedimento || glosa?.metadata?.codigo_procedimento || ''
         const dataRealizacao = item.data_realizacao || glosa.data_identificacao || ''
@@ -255,10 +243,28 @@ export default function BatchRecursoModule({
     return itens
   }, [glosas, guiasInfo, formById, selectedMap, recursosSalvos])
 
-  // Agrupar por guia para exibição (mantém individualidade dos itens)
+  // =============================================
+  // ITENS FILTRADOS (para aplicar justificativa)
+  // =============================================
+  const itensFiltrados = useMemo(() => {
+    return itensIndividuais.filter(item => {
+      const matchSearch = !searchTerm || 
+        item.numeroGuia?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.beneficiario?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.descricao_procedimento?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.codigo_procedimento?.includes(searchTerm) ||
+        item.codigo_glosa?.includes(searchTerm)
+      
+      const matchCodigo = !filterCodigoGlosa || item.codigo_glosa === filterCodigoGlosa
+      
+      return matchSearch && matchCodigo
+    })
+  }, [itensIndividuais, searchTerm, filterCodigoGlosa])
+
+  // Agrupar itens filtrados por guia para exibição
   const guiasAgrupadas = useMemo(() => {
     const grupos = {}
-    itensIndividuais.forEach(item => {
+    itensFiltrados.forEach(item => {
       const chave = item.numeroGuia || 'SEM_GUIA'
       if (!grupos[chave]) {
         grupos[chave] = {
@@ -273,31 +279,7 @@ export default function BatchRecursoModule({
       grupos[chave].itens.push(item)
     })
     return grupos
-  }, [itensIndividuais])
-
-  // Filtrar guias
-  const guiasFiltradas = useMemo(() => {
-    const resultado = {}
-    Object.entries(guiasAgrupadas).forEach(([numeroGuia, guia]) => {
-      const itensFiltrados = guia.itens.filter(item => {
-        const matchSearch = !searchTerm || 
-          item.numeroGuia?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          item.beneficiario?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          item.descricao_procedimento?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          item.codigo_procedimento?.includes(searchTerm) ||
-          item.codigo_glosa?.includes(searchTerm)
-        
-        const matchCodigo = !filterCodigoGlosa || item.codigo_glosa === filterCodigoGlosa
-        
-        return matchSearch && matchCodigo
-      })
-      
-      if (itensFiltrados.length > 0) {
-        resultado[numeroGuia] = { ...guia, itens: itensFiltrados }
-      }
-    })
-    return resultado
-  }, [guiasAgrupadas, searchTerm, filterCodigoGlosa])
+  }, [itensFiltrados])
 
   // Totais
   const totalSelecionadas = useMemo(() => {
@@ -332,7 +314,7 @@ export default function BatchRecursoModule({
   // Handlers
   const toggleSelecionarTodos = (checked) => {
     const next = { ...selectedMap }
-    for (const item of itensIndividuais) {
+    for (const item of itensFiltrados) {
       next[item.id] = checked
     }
     setSelectedMap(next)
@@ -348,7 +330,7 @@ export default function BatchRecursoModule({
 
   const expandirTodasGuias = () => {
     const todas = {}
-    Object.keys(guiasFiltradas).forEach(g => { todas[g] = true })
+    Object.keys(guiasAgrupadas).forEach(g => { todas[g] = true })
     setGuiasExpandidas(todas)
   }
 
@@ -356,22 +338,36 @@ export default function BatchRecursoModule({
     setGuiasExpandidas({})
   }
 
+  // =============================================
+  // JUSTIFICATIVA EM MASSA COM FILTRO
+  // =============================================
   const aplicarJustificativaEmMassa = () => {
     if (!massJustificativa.trim()) {
       notify.warning('Digite uma justificativa antes de aplicar')
       return
     }
+    
+    let itensAlvo = []
+    if (modoAplicacao === 'filtrados') {
+      itensAlvo = itensFiltrados
+    } else {
+      itensAlvo = itensIndividuais.filter(item => selectedMap[item.id])
+    }
+    
+    if (itensAlvo.length === 0) {
+      notify.warning('Nenhum item para aplicar a justificativa')
+      return
+    }
+    
     const next = { ...formById }
-    for (const item of itensIndividuais) {
-      if (selectedMap[item.id]) {
-        next[item.id] = {
-          ...next[item.id],
-          justificativa: massJustificativa
-        }
+    for (const item of itensAlvo) {
+      next[item.id] = {
+        ...next[item.id],
+        justificativa: massJustificativa
       }
     }
     setFormById(next)
-    notify.success(`Justificativa aplicada a ${totalSelecionadas} item(ns) selecionados`)
+    notify.success(`Justificativa aplicada a ${itensAlvo.length} item(ns)`)
   }
 
   const itensSelecionados = () => {
@@ -592,7 +588,7 @@ export default function BatchRecursoModule({
                 className="px-3 py-1.5 text-xs rounded-lg border border-gray-300 hover:bg-gray-50 flex items-center gap-1 transition"
               >
                 <CheckSquare className="w-3.5 h-3.5 text-green-600" />
-                Selecionar Todos
+                Selecionar Todos (filtrados)
               </button>
               <button 
                 type="button" 
@@ -654,11 +650,11 @@ export default function BatchRecursoModule({
               ))}
             </select>
             <span className="text-xs text-gray-400">
-              {Object.keys(guiasFiltradas).length} guia(s) | {Object.values(guiasFiltradas).reduce((sum, g) => sum + g.itens.length, 0)} item(ns)
+              {totalGuias} guia(s) | {itensFiltrados.length} item(ns) visíveis
             </span>
           </div>
 
-          {/* Justificativa em Massa */}
+          {/* Justificativa em Massa com opção de aplicar nos filtrados */}
           <div className="rounded-lg bg-amber-50 border border-amber-200 p-3">
             <div className="flex flex-wrap items-start gap-3">
               <div className="flex-1 min-w-[200px]">
@@ -668,32 +664,50 @@ export default function BatchRecursoModule({
                   onChange={(e) => setMassJustificativa(e.target.value)} 
                   className="w-full border border-amber-300 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none" 
                   rows={2} 
-                  placeholder="Digite uma justificativa para aplicar em TODOS os itens selecionados..."
+                  placeholder="Digite uma justificativa para aplicar..."
                 />
               </div>
-              <button 
-                type="button" 
-                onClick={aplicarJustificativaEmMassa} 
-                className="mt-6 px-4 py-1.5 text-sm rounded-lg bg-amber-600 text-white hover:bg-amber-700 transition flex items-center gap-2 disabled:opacity-50"
-                disabled={totalSelecionadas === 0}
-              >
-                <Send className="w-3.5 h-3.5" />
-                Aplicar aos {totalSelecionadas} selecionados
-              </button>
+              <div className="flex flex-col gap-1 min-w-[160px]">
+                <select
+                  value={modoAplicacao}
+                  onChange={(e) => setModoAplicacao(e.target.value)}
+                  className="text-xs border rounded px-2 py-1 bg-white"
+                >
+                  <option value="selecionados">Apenas selecionados ({totalSelecionadas})</option>
+                  <option value="filtrados">Todos os filtrados ({itensFiltrados.length})</option>
+                </select>
+                <button 
+                  type="button" 
+                  onClick={aplicarJustificativaEmMassa} 
+                  className="px-4 py-1.5 text-sm rounded-lg bg-amber-600 text-white hover:bg-amber-700 transition flex items-center gap-2 disabled:opacity-50"
+                  disabled={
+                    (modoAplicacao === 'selecionados' && totalSelecionadas === 0) ||
+                    (modoAplicacao === 'filtrados' && itensFiltrados.length === 0)
+                  }
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Aplicar
+                </button>
+              </div>
+            </div>
+            <div className="mt-1 text-xs text-amber-700">
+              {modoAplicacao === 'selecionados' 
+                ? `Aplicará a justificativa nos ${totalSelecionadas} item(ns) selecionados.` 
+                : `Aplicará a justificativa em todos os ${itensFiltrados.length} item(ns) visíveis (ignorando seleção).`}
             </div>
           </div>
 
           {/* ============================================= */}
-          {/* GUIAS AGRUPADAS COM ITENS INDIVIDUAIS */}
+          {/* GUIAS AGRUPADAS COM ITENS INDIVIDUAIS (usando itensFiltrados) */}
           {/* ============================================= */}
           <div className="space-y-3">
-            {Object.keys(guiasFiltradas).length === 0 ? (
+            {Object.keys(guiasAgrupadas).length === 0 ? (
               <div className="border rounded-lg p-8 text-center text-gray-500 bg-gray-50">
                 Nenhum item encontrado com os filtros aplicados.
               </div>
             ) : (
-              Object.entries(guiasFiltradas).map(([numeroGuia, guia]) => {
-                const isGuiaExpandida = guiasExpandidas[numeroGuia] !== false // default aberta
+              Object.entries(guiasAgrupadas).map(([numeroGuia, guia]) => {
+                const isGuiaExpandida = guiasExpandidas[numeroGuia] !== false
                 const itensSelecionadosNaGuia = guia.itens.filter(i => selectedMap[i.id]).length
                 const totalValorGuia = guia.itens.reduce((sum, i) => sum + (i.valor || 0), 0)
                 const totalRecursarGuia = guia.itens
@@ -702,7 +716,6 @@ export default function BatchRecursoModule({
                 
                 return (
                   <div key={numeroGuia} className="border rounded-lg overflow-hidden bg-white shadow-sm">
-                    {/* CABEÇALHO DA GUIA */}
                     <button
                       type="button"
                       onClick={() => toggleExpandirGuia(numeroGuia)}
@@ -753,7 +766,6 @@ export default function BatchRecursoModule({
                       </div>
                     </button>
 
-                    {/* ITENS DA GUIA - CADA UM É INDEPENDENTE */}
                     {isGuiaExpandida && (
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
@@ -874,7 +886,6 @@ export default function BatchRecursoModule({
                               )
                             })}
                           </tbody>
-                          {/* Footer da Guia */}
                           <tfoot className="bg-gray-50 border-t">
                             <tr>
                               <td colSpan={5} className="px-3 py-2 text-right text-xs text-gray-500">
