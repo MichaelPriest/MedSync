@@ -180,8 +180,6 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
         `metadata->>numero_guia_origem.eq.${guia.numero_guia_operadora}`
       ].filter(Boolean).join(',')
       
-      if (!orConditions) return
-      
       const { data: recursosList, error } = await supabase
         .from('recursos')
         .select('*')
@@ -446,7 +444,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
 }
 
 // =============================================
-// COMPONENTE: ModalVisualizacaoGuia (com itens individuais)
+// COMPONENTE: ModalVisualizacaoGuia (COM ITENS INDIVIDUAIS)
 // =============================================
 const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
   const [activeTab, setActiveTab] = useState('principal')
@@ -454,7 +452,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
   const [loadingRecursos, setLoadingRecursos] = useState(false)
   const [itensGuia, setItensGuia] = useState([])
   const [loadingItens, setLoadingItens] = useState(false)
-  const [expandedItems, setExpandedItems] = useState({})
   
   useEffect(() => {
     if (isOpen && guia?.id) {
@@ -472,12 +469,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
         `metadata->>numero_guia_origem.eq.${guia.numero_guia_operadora}`
       ].filter(Boolean).join(',')
       
-      if (!orConditions) {
-        setRecursosDaGuia([])
-        setLoadingRecursos(false)
-        return
-      }
-      
       const { data } = await supabase
         .from('recursos')
         .select('*')
@@ -485,7 +476,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
         .or(orConditions)
         .order('created_at', { ascending: false })
       
-      // Filtrar por senha se disponível
       let recursosFiltrados = []
       if (data && data.length > 0) {
         recursosFiltrados = data.filter(r => {
@@ -498,7 +488,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
       setRecursosDaGuia(recursosFiltrados || [])
     } catch (error) {
       console.error('Erro ao carregar recursos da guia:', error)
-      setRecursosDaGuia([])
     } finally {
       setLoadingRecursos(false)
     }
@@ -510,7 +499,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
     try {
       const itens = []
       
-      // Tentar extrair itens do campo 'itens' da guia
+      // Buscar itens do campo 'itens' da guia
       if (guia.itens) {
         let itensArray = []
         if (typeof guia.itens === 'string') {
@@ -523,7 +512,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
           itensArray = guia.itens
         }
         
-        // Processar cada item individualmente
         itensArray.forEach((item, index) => {
           itens.push({
             id: `item_${index}`,
@@ -541,7 +529,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
         })
       }
       
-      // Se não encontrou, tentar extrair do metadata.itens
+      // Fallback: buscar itens do metadata da glosa (se existir)
       if (itens.length === 0 && guia.metadata && guia.metadata.itens) {
         const itensArray = guia.metadata.itens
         itensArray.forEach((item, index) => {
@@ -568,13 +556,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
     } finally {
       setLoadingItens(false)
     }
-  }
-  
-  const toggleExpandItem = (itemId) => {
-    setExpandedItems(prev => ({
-      ...prev,
-      [itemId]: !prev[itemId]
-    }))
   }
   
   if (!isOpen || !guia) return null
@@ -778,8 +759,9 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                   <p>Nenhum procedimento encontrado para esta guia</p>
                 </div>
               ) : (
+                // ===== ITENS INDIVIDUAIS =====
                 itensGuia.map((item, idx) => (
-                  <div key={item.id || idx} className="bg-white border rounded-lg p-3 hover:shadow-md transition-shadow">
+                  <div key={item.id || idx} className="bg-white border rounded-lg p-4 hover:shadow-md transition-shadow">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
@@ -1140,7 +1122,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
 // =============================================
 // COMPONENTE: StatCard
 // =============================================
-const StatCard = ({ label, value, icon: Icon, color, subtitle }) => {
+const StatCard = ({ label, value, icon: Icon, color }) => {
   const colors = {
     blue: 'border-blue-500 bg-blue-50 text-blue-600',
     green: 'border-green-500 bg-green-50 text-green-600',
@@ -1158,7 +1140,6 @@ const StatCard = ({ label, value, icon: Icon, color, subtitle }) => {
         <div>
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">{label}</p>
           <p className="text-xl font-bold text-gray-900 mt-1">{value}</p>
-          {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
         </div>
         <div className={`p-2 rounded-lg ${colors[color] || colors.blue}`}>
           <Icon className="w-5 h-5" />
@@ -1196,13 +1177,6 @@ export default function RecebimentoRecurso() {
   const [recursoSearchTerm, setRecursoSearchTerm] = useState('')
   const [recursoStatusFilter, setRecursoStatusFilter] = useState('todos')
   
-  // Filtros adicionais para o DataTable
-  const [codigoGlosaFilter, setCodigoGlosaFilter] = useState('')
-  const [dataInicioFilter, setDataInicioFilter] = useState('')
-  const [dataFimFilter, setDataFimFilter] = useState('')
-  const [valorMinFilter, setValorMinFilter] = useState('')
-  const [valorMaxFilter, setValorMaxFilter] = useState('')
-  
   const [formData, setFormData] = useState({
     recurso_id: '',
     valor_recebido: '',
@@ -1211,7 +1185,7 @@ export default function RecebimentoRecurso() {
   })
 
   // =============================================
-  // FUNÇÕES DE CARREGAMENTO (CORRIGIDAS)
+  // FUNÇÕES DE CARREGAMENTO
   // =============================================
   const carregarDados = async () => {
     setLoading(true)
@@ -1232,6 +1206,7 @@ export default function RecebimentoRecurso() {
         .order('data_abertura', { ascending: false })
       
       const recursosEnriquecidos = await Promise.all((rec || []).map(async (recurso) => {
+        // Buscar a guia associada pelo metadata->numero_guia_origem
         if (recurso.metadata?.numero_guia_origem) {
           const { data: guia } = await supabase
             .from('guias_tiss')
@@ -1256,12 +1231,9 @@ export default function RecebimentoRecurso() {
         .order('created_at', { ascending: false })
       
       setGuias(guiasData || [])
-      
-      // ========== CORREÇÃO: CARREGAR RECURSOS POR GUIA ==========
-      await carregarRecursosInfo(guiasData || [])
-      
-      // Aplicar filtros iniciais
       setFilteredGuias(guiasData || [])
+      
+      await carregarRecursosInfo(guiasData || [])
       
     } catch (error) {
       console.error('Erro ao carregar:', error)
@@ -1275,25 +1247,18 @@ export default function RecebimentoRecurso() {
     try {
       const recursosMap = {}
       for (const guia of guiasList) {
-        // Buscar recursos que tenham o numero_guia_origem igual ao número da guia
         const orConditions = [
           `metadata->>numero_guia_origem.eq.${guia.numero_guia_prestador}`,
           `metadata->>numero_guia_origem.eq.${guia.numero_guia_operadora}`
         ].filter(Boolean).join(',')
         
-        if (!orConditions) {
-          recursosMap[guia.id] = null
-          continue
-        }
-        
-        const { data: recursosList, error } = await supabase
+        const { data: recursosList } = await supabase
           .from('recursos')
           .select('*')
           .eq('conciliacao_id', guia.conciliacao_id)
           .or(orConditions)
           .order('created_at', { ascending: false })
         
-        // Filtrar por senha se disponível
         let recursosFiltrados = []
         if (recursosList && recursosList.length > 0) {
           recursosFiltrados = recursosList.filter(r => {
@@ -1317,23 +1282,20 @@ export default function RecebimentoRecurso() {
             status: recursosFiltrados.some(r => r.status === 'deferido') ? 'deferido' :
                     recursosFiltrados.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
           }
-        } else {
-          recursosMap[guia.id] = null
         }
       }
       setRecursosInfo(recursosMap)
     } catch (error) {
-      console.error('Erro ao carregar recursos por guia:', error)
+      console.error('Erro ao carregar recursos:', error)
     }
   }
 
   // =============================================
-  // FUNÇÕES DE FILTRO (COM FILTROS ADICIONAIS)
+  // FUNÇÕES DE FILTRO E SELEÇÃO
   // =============================================
   const filtrarGuias = () => {
     let filtered = [...guias]
     
-    // Filtro por texto (busca)
     if (searchTerm) {
       filtered = filtered.filter(g =>
         (g.numero_guia_prestador || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -1345,7 +1307,6 @@ export default function RecebimentoRecurso() {
       )
     }
     
-    // Filtro por status
     if (statusFilter !== 'todas') {
       if (statusFilter === 'com_glosa') {
         filtered = filtered.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosInfo[g.id])
@@ -1364,47 +1325,10 @@ export default function RecebimentoRecurso() {
       }
     }
     
-    // ========== FILTROS ADICIONAIS ==========
-    // Filtro por código de glosa
-    if (codigoGlosaFilter) {
-      filtered = filtered.filter(g => 
-        (g.codigo_glosa || '').toLowerCase().includes(codigoGlosaFilter.toLowerCase())
-      )
-    }
-    
-    // Filtro por data de início
-    if (dataInicioFilter) {
-      filtered = filtered.filter(g => g.data_inicio_fat && g.data_inicio_fat >= dataInicioFilter)
-    }
-    
-    // Filtro por data de fim
-    if (dataFimFilter) {
-      filtered = filtered.filter(g => g.data_inicio_fat && g.data_inicio_fat <= dataFimFilter)
-    }
-    
-    // Filtro por valor mínimo
-    if (valorMinFilter) {
-      const minVal = parseFloat(valorMinFilter)
-      if (!isNaN(minVal)) {
-        filtered = filtered.filter(g => (g.valor_informado_guia || 0) >= minVal)
-      }
-    }
-    
-    // Filtro por valor máximo
-    if (valorMaxFilter) {
-      const maxVal = parseFloat(valorMaxFilter)
-      if (!isNaN(maxVal)) {
-        filtered = filtered.filter(g => (g.valor_informado_guia || 0) <= maxVal)
-      }
-    }
-    
     setFilteredGuias(filtered)
     setSelectedGuias(new Set())
   }
 
-  // =============================================
-  // FUNÇÕES DE AÇÃO
-  // =============================================
   const handleSelectAll = () => {
     if (selectedGuias.size === filteredGuias.length) {
       setSelectedGuias(new Set())
@@ -1425,25 +1349,6 @@ export default function RecebimentoRecurso() {
 
   const handleSelectAllRecursos = () => {
     setFormData({ ...formData, recurso_id: formData.recurso_id === 'all' ? '' : 'all' })
-  }
-
-  const handleRecursoSelect = (recursoId) => {
-    if (recursoId === 'all') {
-      setRecursoSelecionado(null)
-      setFormData({ ...formData, recurso_id: 'all', valor_recebido: '' })
-      return
-    }
-    
-    const recurso = recursos.find(r => r.id === recursoId)
-    if (recurso) {
-      setRecursoSelecionado(recurso)
-      const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
-      setFormData({
-        ...formData,
-        recurso_id: recursoId,
-        valor_recebido: valorPendente > 0 ? valorPendente.toString() : ''
-      })
-    }
   }
 
   const recalcularTotaisConciliacao = async () => {
@@ -1593,6 +1498,25 @@ export default function RecebimentoRecurso() {
     }
   }
 
+  const handleRecursoSelect = (recursoId) => {
+    if (recursoId === 'all') {
+      setRecursoSelecionado(null)
+      setFormData({ ...formData, recurso_id: 'all', valor_recebido: '' })
+      return
+    }
+    
+    const recurso = recursos.find(r => r.id === recursoId)
+    if (recurso) {
+      setRecursoSelecionado(recurso)
+      const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
+      setFormData({
+        ...formData,
+        recurso_id: recursoId,
+        valor_recebido: valorPendente > 0 ? valorPendente.toString() : ''
+      })
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     
@@ -1728,7 +1652,7 @@ export default function RecebimentoRecurso() {
 
   useEffect(() => {
     filtrarGuias()
-  }, [guias, searchTerm, statusFilter, codigoGlosaFilter, dataInicioFilter, dataFimFilter, valorMinFilter, valorMaxFilter])
+  }, [guias, searchTerm, statusFilter])
 
   // =============================================
   // RENDER
@@ -1744,21 +1668,15 @@ export default function RecebimentoRecurso() {
     )
   }
 
-  // ========== CÁLCULO DAS ESTATÍSTICAS (CORRIGIDO) ==========
-  const guiasComRecurso = Object.keys(recursosInfo).filter(key => recursosInfo[key] !== null).length
-  const totalRecursosCount = Object.values(recursosInfo)
-    .filter(info => info !== null)
-    .reduce((sum, info) => sum + (info.quantidade_recursos || 0), 0)
-
   const statsGuias = {
     total: guias.length,
     pendentes: guias.filter(g => g.status_conciliacao === 'pendente' || !g.status_conciliacao).length,
     conciliadas: guias.filter(g => g.status_conciliacao === 'conciliada' || g.valor_pago_guia > 0).length,
     comGlosa: guias.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosInfo[g.id]).length,
     pagas: guias.filter(g => (g.valor_pago_guia || 0) > 0).length,
-    emRecurso: guiasComRecurso,
+    emRecurso: Object.keys(recursosInfo).length,
     comProtocolo: guias.filter(g => g.protocolo_recebimento && g.protocolo_recebimento.length > 0).length,
-    totalRecursos: totalRecursosCount
+    totalRecursos: Object.values(recursosInfo).reduce((sum, info) => sum + (info.quantidade_recursos || 0), 0)
   }
 
   const totalInformado = filteredGuias.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
@@ -1850,7 +1768,7 @@ export default function RecebimentoRecurso() {
                     <option value="parcialmente_deferido">Parcialmente Deferido</option>
                   </select>
                   <span className="text-xs text-gray-400">
-                    {recursosFiltrados?.length || 0} recurso(s)
+                    {recursosFiltrados.length} recurso(s)
                   </span>
                 </div>
 
@@ -1865,7 +1783,7 @@ export default function RecebimentoRecurso() {
                     >
                       <option value="">Selecione um recurso</option>
                       <option value="all">✅ TODOS OS RECURSOS ({recursos.length})</option>
-                      {recursos.map((recurso) => {
+                      {recursosFiltrados.map((recurso) => {
                         const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
                         const numeroGuia = recurso.numero_guia || recurso.metadata?.numero_guia_origem || 'SEM GUIA'
                         return (
@@ -2043,11 +1961,11 @@ export default function RecebimentoRecurso() {
         ) : (
           // ====== ABA CONCILIAÇÃO DE GUIAS ======
           <div>
-            {/* Stats Cards (CORRIGIDO) */}
+            {/* Stats Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 mb-4">
               <StatCard label="Total Guias" value={statsGuias.total} icon={Layers} color="blue" />
               <StatCard label="Com Glosa" value={statsGuias.comGlosa} icon={AlertCircle} color="red" />
-              <StatCard label="Em Recurso" value={statsGuias.emRecurso} icon={Scale} color="purple" subtitle={`${statsGuias.totalRecursos} protocolos`} />
+              <StatCard label="Em Recurso" value={statsGuias.emRecurso} icon={Scale} color="purple" />
               <StatCard label="Conciliadas" value={statsGuias.conciliadas} icon={CheckCircle} color="green" />
               <StatCard label="Pagas" value={statsGuias.pagas} icon={DollarSign} color="emerald" />
               <StatCard label="Pendentes" value={statsGuias.pendentes} icon={Clock} color="yellow" />
@@ -2105,10 +2023,10 @@ export default function RecebimentoRecurso() {
               )}
             </div>
 
-            {/* Filtros (com filtros adicionais) */}
+            {/* Filtros */}
             <div className="bg-white rounded-lg shadow-sm p-3 mb-4">
               <div className="flex flex-wrap items-center gap-3">
-                <div className="relative flex-1 min-w-[200px]">
+                <div className="relative flex-1 min-w-[250px]">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input
                     type="text"
@@ -2140,71 +2058,6 @@ export default function RecebimentoRecurso() {
 
                 <button onClick={handleExportGuias} className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5">
                   <Download className="w-4 h-4" /> Exportar
-                </button>
-              </div>
-
-              {/* ========== FILTROS ADICIONAIS ========== */}
-              <div className="flex flex-wrap items-center gap-3 mt-3 pt-3 border-t border-gray-200">
-                <div className="flex-1 min-w-[150px]">
-                  <input
-                    type="text"
-                    placeholder="Filtrar por código de glosa..."
-                    value={codigoGlosaFilter}
-                    onChange={(e) => setCodigoGlosaFilter(e.target.value)}
-                    className="w-full px-3 py-1.5 border rounded-lg text-sm"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500">Data Início:</span>
-                  <input
-                    type="date"
-                    value={dataInicioFilter}
-                    onChange={(e) => setDataInicioFilter(e.target.value)}
-                    className="px-2 py-1.5 border rounded-lg text-sm"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500">Data Fim:</span>
-                  <input
-                    type="date"
-                    value={dataFimFilter}
-                    onChange={(e) => setDataFimFilter(e.target.value)}
-                    className="px-2 py-1.5 border rounded-lg text-sm"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500">Valor Min:</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    placeholder="0,00"
-                    value={valorMinFilter}
-                    onChange={(e) => setValorMinFilter(e.target.value)}
-                    className="w-20 px-2 py-1.5 border rounded-lg text-sm"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500">Valor Max:</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    placeholder="0,00"
-                    value={valorMaxFilter}
-                    onChange={(e) => setValorMaxFilter(e.target.value)}
-                    className="w-20 px-2 py-1.5 border rounded-lg text-sm"
-                  />
-                </div>
-                <button
-                  onClick={() => {
-                    setCodigoGlosaFilter('')
-                    setDataInicioFilter('')
-                    setDataFimFilter('')
-                    setValorMinFilter('')
-                    setValorMaxFilter('')
-                  }}
-                  className="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700 border rounded-lg hover:bg-gray-50 flex items-center gap-1"
-                >
-                  <FilterX className="w-4 h-4" /> Limpar
                 </button>
               </div>
             </div>
