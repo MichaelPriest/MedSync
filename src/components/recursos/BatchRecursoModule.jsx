@@ -118,106 +118,144 @@ export default function BatchRecursoModule({
   }
 
   // =============================================
-  // LISTA DE ITENS INDIVIDUAIS
+  // LISTA DE ITENS INDIVIDUAIS (ITERANDO SOBRE METADATA.ITENS)
   // =============================================
   const itensIndividuais = useMemo(() => {
     const itens = []
     const glosasSemRecurso = glosas.filter(g => g.possui_recurso !== true)
     
     console.log(`📊 ${glosasSemRecurso.length} glosas disponíveis para recurso`)
-    console.log('🔍 recursosSalvos:', recursosSalvos.length, recursosSalvos.map(r => ({ glosa_id: r.glosa_id, seq: r.metadata?.sequencial_item, guia: r.metadata?.numero_guia_origem })))
+    
+    // Criar um Set com os IDs das glosas que já têm recurso (usando glosa_id)
+    const glosasComRecurso = new Set()
+    recursosSalvos.forEach(r => {
+      if (r.glosa_id) glosasComRecurso.add(r.glosa_id)
+    })
+    console.log(`📊 ${glosasComRecurso.size} glosas já com recurso`)
 
     for (const glosa of glosasSemRecurso) {
-      const numeroGuia = getNumeroGuia(glosa)
-      const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
-      
-      // Tentar encontrar o item na guia TISS
-      let itemEncontrado = null
-      if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
-        // 1. Tenta pelo sequencial_item
-        if (glosa.sequencial_item) {
-          itemEncontrado = guiaInfo.itens.find(item => 
-            String(item.sequencial_item) === String(glosa.sequencial_item)
-          )
-        }
-        // 2. Tenta pelo codigo_glosa
-        if (!itemEncontrado && glosa.codigo_glosa) {
-          itemEncontrado = guiaInfo.itens.find(item => 
-            item.codigo_glosa === glosa.codigo_glosa
-          )
-        }
-        // 3. Se ainda não achou e só tem 1 item na guia, usa ele
-        if (!itemEncontrado && guiaInfo.itens.length === 1) {
-          itemEncontrado = guiaInfo.itens[0]
-        }
-        // 4. Se tem múltiplos itens e não achou, NÃO faz fallback no primeiro
-        //    para não "juntar" tudo como se fosse 1
-      }
-      
-      const valorGlosa = glosa.valor || itemEncontrado?.valor_glosa || 0
-      
-      // ID único: prioriza glosa.id (deve ser único por item glosado)
-      // Se não tiver, usa guia + sequencial + índice do loop como último recurso
-      const seqItem = glosa.sequencial_item || itemEncontrado?.sequencial_item || '0'
-      const idUnico = glosa.id 
-        ? `${glosa.id}_${seqItem}` 
-        : `${numeroGuia}_${seqItem}_${Math.random().toString(36).slice(2, 8)}`
-      
-      // ========== CORREÇÃO AQUI ==========
-      // Verificar se já existe um recurso para ESTE item específico
-      // Prioridade 1: match exato por glosa_id
-      // Prioridade 2: match por numero_guia + sequencial_item (só se não achou por glosa_id)
-      let recursoExistente = null
-      
-      if (glosa.id) {
-        recursoExistente = recursosSalvos.find(r => r.glosa_id === glosa.id)
-      }
-      
-      // Só faz o fallback por guia+sequencial se NÃO achou por glosa_id
-      // E só se ambos numero_guia e sequencial_item estiverem definidos
-      if (!recursoExistente && numeroGuia && seqItem !== '0') {
-        recursoExistente = recursosSalvos.find(r => 
-          r.metadata?.numero_guia_origem === numeroGuia && 
-          r.metadata?.sequencial_item === String(seqItem)
-        )
-      }
-      
-      if (recursoExistente) {
+      // ========== VERIFICAÇÃO DE RECURSO POR GLOSA_ID ==========
+      if (glosasComRecurso.has(glosa.id)) {
         console.log(`⏭️ Pulando glosa ${glosa.id} (já tem recurso)`)
         continue
       }
+
+      const numeroGuia = getNumeroGuia(glosa)
+      const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
+      const senha = getSenhaGuia(glosa)
+      const beneficiario = getBeneficiario(glosa)
       
-      itens.push({
-        id: idUnico,
-        glosaId: glosa.id,
-        glosa: glosa,
-        numeroGuia: numeroGuia,
-        numeroGuiaOperadora: guiaInfo?.numeroOperadora || glosa?.metadata?.numero_guia_operadora || '',
-        senha: guiaInfo?.senha || glosa?.metadata?.senha || '',
-        beneficiario: guiaInfo?.beneficiario || '',
-        dataGuia: guiaInfo?.dataInicio || '',
-        sequencial_item: seqItem,
-        codigo_procedimento: itemEncontrado?.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
-        descricao_procedimento: itemEncontrado?.descricao_procedimento || glosa.descricao || '',
-        data_realizacao: itemEncontrado?.data_realizacao || glosa.data_identificacao || '',
-        codigo_tabela: itemEncontrado?.codigo_tabela || glosa?.metadata?.codigo_tabela || '00',
-        grau_participacao: itemEncontrado?.grau_participacao || glosa?.metadata?.grau_participacao || '00',
-        valor: valorGlosa,
-        valor_informado: glosa.valor_informado || valorGlosa,
-        valor_processado: glosa.valor_processado || valorGlosa,
-        codigo_glosa: glosa.codigo_glosa || itemEncontrado?.codigo_glosa || '',
-        descricao_glosa: glosa.descricao || '',
-        valor_recursado: formById[idUnico]?.valor_recursado ?? valorGlosa,
-        justificativa: formById[idUnico]?.justificativa || '',
-        selected: selectedMap[idUnico] || false
-      })
+      // ========== EXTRAIR ITENS DO METADATA ==========
+      let itensDoMetadata = []
+      if (glosa.metadata && glosa.metadata.itens && Array.isArray(glosa.metadata.itens)) {
+        itensDoMetadata = glosa.metadata.itens
+      } else if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
+        // Fallback: usar itens da guia TISS
+        itensDoMetadata = guiaInfo.itens
+      }
+      
+      console.log(`📋 Glosa ${glosa.id} tem ${itensDoMetadata.length} itens no metadata`)
+
+      // Se não houver itens no metadata, criar um item com dados da glosa
+      if (itensDoMetadata.length === 0) {
+        const valorGlosa = glosa.valor || 0
+        const seqItem = glosa.sequencial_item || '0'
+        const idUnico = `${glosa.id}_${seqItem}`
+        
+        // Verificar duplicata
+        if (!itens.find(i => i.id === idUnico)) {
+          itens.push({
+            id: idUnico,
+            glosaId: glosa.id,
+            glosa: glosa,
+            numeroGuia: numeroGuia,
+            numeroGuiaOperadora: glosa?.metadata?.numero_guia_operadora || guiaInfo?.numeroOperadora || '',
+            senha: senha,
+            beneficiario: beneficiario,
+            dataGuia: guiaInfo?.dataInicio || '',
+            sequencial_item: seqItem,
+            codigo_procedimento: glosa?.metadata?.codigo_procedimento || '',
+            descricao_procedimento: glosa.descricao || '',
+            data_realizacao: glosa.data_identificacao || '',
+            codigo_tabela: glosa?.metadata?.codigo_tabela || '00',
+            grau_participacao: glosa?.metadata?.grau_participacao || '00',
+            valor: valorGlosa,
+            valor_informado: glosa.valor_informado || valorGlosa,
+            valor_processado: glosa.valor_processado || valorGlosa,
+            codigo_glosa: glosa.codigo_glosa || '',
+            descricao_glosa: glosa.descricao || '',
+            valor_recursado: formById[idUnico]?.valor_recursado ?? valorGlosa,
+            justificativa: formById[idUnico]?.justificativa || '',
+            selected: selectedMap[idUnico] || false
+          })
+        }
+        continue
+      }
+
+      // ========== ITERAR SOBRE CADA ITEM DO METADATA ==========
+      for (const item of itensDoMetadata) {
+        const valorGlosa = item.valor_glosa || glosa.valor || 0
+        const seqItem = item.sequencial_item || '0'
+        
+        // ID ÚNICO: glosa.id + sequencial_item do metadata
+        const idUnico = `${glosa.id}_${seqItem}`
+        
+        // Verificar se já existe um item com este ID (evitar duplicatas)
+        const itemExistente = itens.find(i => i.id === idUnico)
+        if (itemExistente) {
+          console.warn(`⚠️ Item duplicado detectado: ${idUnico}, pulando`)
+          continue
+        }
+        
+        // Verificar se este item específico já tem recurso (usando glosa_id + sequencial)
+        const recursoExistente = recursosSalvos.find(r => 
+          r.glosa_id === glosa.id && 
+          r.metadata?.sequencial_item === String(seqItem)
+        )
+        if (recursoExistente) {
+          console.log(`⏭️ Pulando item ${seqItem} da glosa ${glosa.id} (já tem recurso)`)
+          continue
+        }
+        
+        // Buscar descrição do procedimento do item
+        const descricaoProc = item.descricao_procedimento || glosa.descricao || ''
+        const codigoProc = item.codigo_procedimento || glosa?.metadata?.codigo_procedimento || ''
+        const dataRealizacao = item.data_realizacao || glosa.data_identificacao || ''
+        const codigoTabela = item.codigo_tabela || glosa?.metadata?.codigo_tabela || '00'
+        const grauParticipacao = item.grau_participacao || glosa?.metadata?.grau_participacao || '00'
+        
+        itens.push({
+          id: idUnico,
+          glosaId: glosa.id,
+          glosa: glosa,
+          numeroGuia: numeroGuia,
+          numeroGuiaOperadora: glosa?.metadata?.numero_guia_operadora || guiaInfo?.numeroOperadora || '',
+          senha: senha,
+          beneficiario: beneficiario,
+          dataGuia: guiaInfo?.dataInicio || '',
+          sequencial_item: seqItem,
+          codigo_procedimento: codigoProc,
+          descricao_procedimento: descricaoProc,
+          data_realizacao: dataRealizacao,
+          codigo_tabela: codigoTabela,
+          grau_participacao: grauParticipacao,
+          valor: valorGlosa,
+          valor_informado: item.valor_informado || glosa.valor_informado || valorGlosa,
+          valor_processado: item.valor_processado || glosa.valor_processado || valorGlosa,
+          codigo_glosa: item.codigo_glosa || glosa.codigo_glosa || '',
+          descricao_glosa: glosa.descricao || '',
+          valor_recursado: formById[idUnico]?.valor_recursado ?? valorGlosa,
+          justificativa: formById[idUnico]?.justificativa || '',
+          selected: selectedMap[idUnico] || false
+        })
+      }
     }
     
-    console.log(`📊 ${itens.length} itens individuais montados:`, itens.map(i => ({ id: i.id, guia: i.numeroGuia, seq: i.sequencial_item, proc: i.codigo_procedimento })))
+    console.log(`📊 ${itens.length} itens individuais montados`)
     return itens
   }, [glosas, guiasInfo, formById, selectedMap, recursosSalvos])
 
-  // Agrupar por guia para exibição
+  // Agrupar por guia para exibição (mantém individualidade dos itens)
   const guiasAgrupadas = useMemo(() => {
     const grupos = {}
     itensIndividuais.forEach(item => {
@@ -658,6 +696,9 @@ export default function BatchRecursoModule({
                 const isGuiaExpandida = guiasExpandidas[numeroGuia] !== false // default aberta
                 const itensSelecionadosNaGuia = guia.itens.filter(i => selectedMap[i.id]).length
                 const totalValorGuia = guia.itens.reduce((sum, i) => sum + (i.valor || 0), 0)
+                const totalRecursarGuia = guia.itens
+                  .filter(i => selectedMap[i.id])
+                  .reduce((sum, i) => sum + Number(formById[i.id]?.valor_recursado ?? i.valor ?? 0), 0)
                 
                 return (
                   <div key={numeroGuia} className="border rounded-lg overflow-hidden bg-white shadow-sm">
@@ -843,7 +884,7 @@ export default function BatchRecursoModule({
                                 R$ {totalValorGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </td>
                               <td colSpan={2} className="px-3 py-2 text-right text-xs font-bold text-green-600">
-                                R$ {guia.itens.filter(i => selectedMap[i.id]).reduce((sum, i) => sum + Number(formById[i.id]?.valor_recursado ?? i.valor ?? 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                R$ {totalRecursarGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </td>
                               <td></td>
                             </tr>
