@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react'
-import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader, Download, Search, Filter } from 'lucide-react'
+import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader, Download, Search } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 
@@ -118,45 +118,72 @@ export default function BatchRecursoModule({
   }
 
   // =============================================
-  // LISTA DE ITENS INDIVIDUAIS (agrupados por guia depois)
+  // LISTA DE ITENS INDIVIDUAIS
   // =============================================
   const itensIndividuais = useMemo(() => {
     const itens = []
     const glosasSemRecurso = glosas.filter(g => g.possui_recurso !== true)
     
     console.log(`📊 ${glosasSemRecurso.length} glosas disponíveis para recurso`)
+    console.log('🔍 recursosSalvos:', recursosSalvos.length, recursosSalvos.map(r => ({ glosa_id: r.glosa_id, seq: r.metadata?.sequencial_item, guia: r.metadata?.numero_guia_origem })))
 
     for (const glosa of glosasSemRecurso) {
       const numeroGuia = getNumeroGuia(glosa)
       const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
       
+      // Tentar encontrar o item na guia TISS
       let itemEncontrado = null
       if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
+        // 1. Tenta pelo sequencial_item
         if (glosa.sequencial_item) {
           itemEncontrado = guiaInfo.itens.find(item => 
             String(item.sequencial_item) === String(glosa.sequencial_item)
           )
         }
+        // 2. Tenta pelo codigo_glosa
         if (!itemEncontrado && glosa.codigo_glosa) {
           itemEncontrado = guiaInfo.itens.find(item => 
             item.codigo_glosa === glosa.codigo_glosa
           )
         }
-        if (!itemEncontrado) {
-          itemEncontrado = guiaInfo.itens.find(item => item.valor_glosa > 0) || guiaInfo.itens[0]
+        // 3. Se ainda não achou e só tem 1 item na guia, usa ele
+        if (!itemEncontrado && guiaInfo.itens.length === 1) {
+          itemEncontrado = guiaInfo.itens[0]
         }
+        // 4. Se tem múltiplos itens e não achou, NÃO faz fallback no primeiro
+        //    para não "juntar" tudo como se fosse 1
       }
       
       const valorGlosa = glosa.valor || itemEncontrado?.valor_glosa || 0
-      const idUnico = `${glosa.id}_${glosa.sequencial_item || '1'}`
       
-      const recursoExistente = recursosSalvos.find(r => 
-        r.glosa_id === glosa.id || 
-        (r.metadata?.numero_guia_origem === numeroGuia && 
-         r.metadata?.sequencial_item === String(glosa.sequencial_item || '1'))
-      )
+      // ID único: prioriza glosa.id (deve ser único por item glosado)
+      // Se não tiver, usa guia + sequencial + índice do loop como último recurso
+      const seqItem = glosa.sequencial_item || itemEncontrado?.sequencial_item || '0'
+      const idUnico = glosa.id 
+        ? `${glosa.id}_${seqItem}` 
+        : `${numeroGuia}_${seqItem}_${Math.random().toString(36).slice(2, 8)}`
+      
+      // ========== CORREÇÃO AQUI ==========
+      // Verificar se já existe um recurso para ESTE item específico
+      // Prioridade 1: match exato por glosa_id
+      // Prioridade 2: match por numero_guia + sequencial_item (só se não achou por glosa_id)
+      let recursoExistente = null
+      
+      if (glosa.id) {
+        recursoExistente = recursosSalvos.find(r => r.glosa_id === glosa.id)
+      }
+      
+      // Só faz o fallback por guia+sequencial se NÃO achou por glosa_id
+      // E só se ambos numero_guia e sequencial_item estiverem definidos
+      if (!recursoExistente && numeroGuia && seqItem !== '0') {
+        recursoExistente = recursosSalvos.find(r => 
+          r.metadata?.numero_guia_origem === numeroGuia && 
+          r.metadata?.sequencial_item === String(seqItem)
+        )
+      }
       
       if (recursoExistente) {
+        console.log(`⏭️ Pulando glosa ${glosa.id} (já tem recurso)`)
         continue
       }
       
@@ -169,7 +196,7 @@ export default function BatchRecursoModule({
         senha: guiaInfo?.senha || glosa?.metadata?.senha || '',
         beneficiario: guiaInfo?.beneficiario || '',
         dataGuia: guiaInfo?.dataInicio || '',
-        sequencial_item: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
+        sequencial_item: seqItem,
         codigo_procedimento: itemEncontrado?.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
         descricao_procedimento: itemEncontrado?.descricao_procedimento || glosa.descricao || '',
         data_realizacao: itemEncontrado?.data_realizacao || glosa.data_identificacao || '',
@@ -186,11 +213,11 @@ export default function BatchRecursoModule({
       })
     }
     
-    console.log(`📊 ${itens.length} itens individuais disponíveis`)
+    console.log(`📊 ${itens.length} itens individuais montados:`, itens.map(i => ({ id: i.id, guia: i.numeroGuia, seq: i.sequencial_item, proc: i.codigo_procedimento })))
     return itens
   }, [glosas, guiasInfo, formById, selectedMap, recursosSalvos])
 
-  // Agrupar por guia
+  // Agrupar por guia para exibição
   const guiasAgrupadas = useMemo(() => {
     const grupos = {}
     itensIndividuais.forEach(item => {
@@ -210,7 +237,7 @@ export default function BatchRecursoModule({
     return grupos
   }, [itensIndividuais])
 
-  // Filtrar itens (mantém a estrutura de grupos)
+  // Filtrar guias
   const guiasFiltradas = useMemo(() => {
     const resultado = {}
     Object.entries(guiasAgrupadas).forEach(([numeroGuia, guia]) => {
@@ -234,7 +261,7 @@ export default function BatchRecursoModule({
     return resultado
   }, [guiasAgrupadas, searchTerm, filterCodigoGlosa])
 
-  // Totais calculados
+  // Totais
   const totalSelecionadas = useMemo(() => {
     return itensIndividuais.filter(item => selectedMap[item.id]).length
   }, [itensIndividuais, selectedMap])
@@ -250,18 +277,6 @@ export default function BatchRecursoModule({
     return total
   }, [itensIndividuais, selectedMap, formById])
 
-  const totalInformado = useMemo(() => {
-    return itensIndividuais
-      .filter(item => selectedMap[item.id])
-      .reduce((sum, item) => sum + (item.valor_informado || 0), 0)
-  }, [itensIndividuais, selectedMap])
-
-  const totalProcessado = useMemo(() => {
-    return itensIndividuais
-      .filter(item => selectedMap[item.id])
-      .reduce((sum, item) => sum + (item.valor_processado || 0), 0)
-  }, [itensIndividuais, selectedMap])
-
   const totalGlosa = useMemo(() => {
     return itensIndividuais
       .filter(item => selectedMap[item.id])
@@ -276,9 +291,7 @@ export default function BatchRecursoModule({
     return Array.from(codigos).sort()
   }, [itensIndividuais])
 
-  // =============================================
-  // HANDLERS
-  // =============================================
+  // Handlers
   const toggleSelecionarTodos = (checked) => {
     const next = { ...selectedMap }
     for (const item of itensIndividuais) {
@@ -699,7 +712,7 @@ export default function BatchRecursoModule({
                       </div>
                     </button>
 
-                    {/* ITENS DA GUIA */}
+                    {/* ITENS DA GUIA - CADA UM É INDEPENDENTE */}
                     {isGuiaExpandida && (
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
@@ -856,15 +869,7 @@ export default function BatchRecursoModule({
             </div>
             <div className="flex gap-4 text-sm">
               <div className="text-right">
-                <div className="text-xs text-gray-500">Valor Informado</div>
-                <div className="font-mono font-medium">R$ {totalInformado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
-              </div>
-              <div className="text-right">
-                <div className="text-xs text-gray-500">Valor Processado</div>
-                <div className="font-mono font-medium">R$ {totalProcessado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
-              </div>
-              <div className="text-right">
-                <div className="text-xs text-gray-500">Valor Glosa</div>
+                <div className="text-xs text-gray-500">Valor Total Glosa</div>
                 <div className="font-mono font-bold text-red-600">R$ {totalGlosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
               </div>
               <div className="text-right">
