@@ -11,7 +11,7 @@ import {
   Smartphone, Shield, Target, TrendingUp, HelpCircle, List, Database,
   CheckSquare, Square, Unlock, Lock, Copy, FileCheck, FileWarning,
   Search, Info, AlertTriangle, Edit3, ClipboardList, ChevronUp, Menu,
-  ArrowRight, Filter, Download, FileArchive
+  ArrowRight, Filter, Download, FileArchive, FileX, FileCheck2
 } from 'lucide-react'
 
 // =============================================
@@ -218,6 +218,20 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
       let valorTotal = 0
 
       for (const recurso of preview.recursos) {
+        // Verificar se já existe um recurso para esta guia/item
+        const { data: existente } = await supabase
+          .from('recursos')
+          .select('id')
+          .eq('conciliacao_id', conciliacaoId)
+          .eq('metadata->numero_guia_origem', recurso.numeroGuiaOrigem)
+          .eq('metadata->sequencial_item', recurso.sequencialItem)
+          .maybeSingle()
+
+        if (existente) {
+          console.log(`⏭️ Recurso já existe para guia ${recurso.numeroGuiaOrigem}, item ${recurso.sequencialItem}`)
+          continue
+        }
+
         const recursoData = {
           tenant_id: tenantId,
           conciliacao_id: conciliacaoId,
@@ -235,10 +249,13 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
             codigo_prestador: preview.codigoPrestadorNaOperadora,
             registro_ans: preview.registroANS,
             numero_guia_origem: recurso.numeroGuiaOrigem,
+            numero_guia_operadora: recurso.numeroGuiaOperadora,
             senha: recurso.senha,
             sequencial_item: recurso.sequencialItem,
             cod_glosa: recurso.codGlosaItem,
-            descricao_procedimento: recurso.descricaoProcedimento
+            descricao_procedimento: recurso.descricaoProcedimento,
+            codigo_tabela: recurso.codigoTabela,
+            codigo_procedimento: recurso.codigoProcedimento
           }
         }
 
@@ -249,10 +266,12 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
         valorTotal += recurso.valorRecursado
       }
 
-      await supabase
-        .from('conciliacoes')
-        .update({ valor_recurso: (conciliacao?.valor_recurso || 0) + valorTotal })
-        .eq('id', conciliacaoId)
+      if (valorTotal > 0) {
+        await supabase
+          .from('conciliacoes')
+          .update({ valor_recurso: (conciliacao?.valor_recurso || 0) + valorTotal })
+          .eq('id', conciliacaoId)
+      }
 
       notify.success(`${recursosInseridos} recurso(s) importado(s)! Total: R$ ${valorTotal.toFixed(2)}`)
       
@@ -376,6 +395,390 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
         </div>
       )}
     </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: RecursoManualForm
+// =============================================
+const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaPreencher, justificativaPreenchida }) => {
+  const [formData, setFormData] = useState({
+    protocolo: '',
+    registroANS: '',
+    codigoPrestador: '',
+    nomeOperadora: '',
+    numeroDemonstrativo: '',
+    numeroGuia: '',
+    numeroGuiaOperadora: '',
+    senha: '',
+    sequencialItem: '1',
+    codigoProcedimento: '',
+    descricaoProcedimento: '',
+    dataRealizacao: new Date().toISOString().split('T')[0],
+    codigoTabela: '00',
+    grauParticipacao: '00',
+    codigoGlosa: '',
+    valorGlosa: '',
+    valorRecursado: '',
+    justificativa: ''
+  })
+
+  const [descricaoGlosaEncontrada, setDescricaoGlosaEncontrada] = useState('')
+  const [buscandoDescricao, setBuscandoDescricao] = useState(false)
+  const [carregandoDados, setCarregandoDados] = useState(false)
+
+  // Preencher com dados da glosa selecionada
+  useEffect(() => {
+    if (glosaParaPreencher) {
+      const glosa = glosaParaPreencher
+      const valorGlosa = glosa.valor || 0
+      
+      setFormData(prev => ({
+        ...prev,
+        codigoGlosa: glosa.codigo_glosa || '',
+        valorGlosa: valorGlosa.toString(),
+        valorRecursado: valorGlosa.toString(),
+        justificativa: justificativaPreenchida || '',
+        codigoProcedimento: glosa.metadata?.codigo_procedimento || '',
+        descricaoProcedimento: glosa.descricao || '',
+        dataRealizacao: glosa.data_identificacao || prev.dataRealizacao,
+        sequencialItem: glosa.sequencial_item || '1'
+      }))
+      
+      if (glosa.codigo_glosa) {
+        buscarDescricaoGlosa(glosa.codigo_glosa)
+      }
+      
+      // Buscar dados da guia
+      if (glosa.guia_tiss_id) {
+        carregarDadosGuia(glosa.guia_tiss_id)
+      }
+    }
+  }, [glosaParaPreencher, justificativaPreenchida])
+
+  const carregarDadosGuia = async (guiaId) => {
+    setCarregandoDados(true)
+    try {
+      const { data: guia } = await supabase
+        .from('guias_tiss')
+        .select('*')
+        .eq('id', guiaId)
+        .single()
+      
+      if (guia) {
+        setFormData(prev => ({
+          ...prev,
+          numeroGuia: guia.numero_guia_prestador || prev.numeroGuia,
+          numeroGuiaOperadora: guia.numero_guia_operadora || prev.numeroGuiaOperadora,
+          senha: guia.senha || prev.senha,
+          protocolo: guia.numero_demonstrativo || prev.protocolo,
+          registroANS: guia.registro_ans || prev.registroANS
+        }))
+      }
+    } catch (error) {
+      console.error('Erro ao carregar guia:', error)
+    } finally {
+      setCarregandoDados(false)
+    }
+  }
+
+  const buscarDescricaoGlosa = async (codigo) => {
+    if (!codigo || codigo.length < 2) {
+      setDescricaoGlosaEncontrada('')
+      return
+    }
+    
+    setBuscandoDescricao(true)
+    try {
+      const { data, error } = await supabase
+        .from('glosas_ans')
+        .select('descricao')
+        .eq('codigo', codigo)
+        .maybeSingle()
+      
+      if (error) throw error
+      
+      if (data) {
+        setDescricaoGlosaEncontrada(data.descricao)
+      } else {
+        setDescricaoGlosaEncontrada('')
+      }
+    } catch (error) {
+      console.error('Erro ao buscar descrição:', error)
+      setDescricaoGlosaEncontrada('')
+    } finally {
+      setBuscandoDescricao(false)
+    }
+  }
+
+  const handleCodigoGlosaChange = async (e) => {
+    const codigo = e.target.value
+    setFormData({ ...formData, codigoGlosa: codigo })
+    if (codigo && codigo.trim()) {
+      await buscarDescricaoGlosa(codigo.trim())
+    } else {
+      setDescricaoGlosaEncontrada('')
+    }
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    
+    const valorRecursado = parseFloat(String(formData.valorRecursado).replace(',', '.') || 0)
+    if (isNaN(valorRecursado) || valorRecursado <= 0) {
+      notify.error('Informe um valor válido para o recurso')
+      return
+    }
+    
+    if (!formData.protocolo) {
+      notify.error('Informe o número do protocolo')
+      return
+    }
+    
+    if (!formData.codigoGlosa) {
+      notify.error('Informe o código da glosa')
+      return
+    }
+    
+    if (!formData.justificativa) {
+      notify.error('Informe a justificativa do recurso')
+      return
+    }
+    
+    onSubmit({
+      ...formData,
+      valorRecursado,
+      descricaoGlosa: descricaoGlosaEncontrada
+    })
+  }
+
+  if (carregandoDados) {
+    return (
+      <div className="p-8 text-center">
+        <Loader className="w-8 h-8 animate-spin text-purple-600 mx-auto mb-2" />
+        <p className="text-sm text-gray-500">Carregando dados da guia...</p>
+      </div>
+    )
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Dados do Demonstrativo */}
+      <div className="border rounded-lg p-4 bg-gray-50">
+        <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-gray-700">
+          <FileText className="w-4 h-4" /> Dados do Demonstrativo
+        </h4>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium mb-1">Número do Protocolo *</label>
+            <input
+              type="text"
+              value={formData.protocolo || ''}
+              onChange={(e) => setFormData({...formData, protocolo: e.target.value})}
+              className="w-full px-3 py-2 border rounded-lg text-sm"
+              placeholder="Número do demonstrativo"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Registro ANS</label>
+            <input
+              type="text"
+              value={formData.registroANS || ''}
+              onChange={(e) => setFormData({...formData, registroANS: e.target.value})}
+              className="w-full px-3 py-2 border rounded-lg text-sm"
+              placeholder="Registro ANS da operadora"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Dados da Guia */}
+      <div className="border rounded-lg p-4 bg-blue-50">
+        <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-blue-700">
+          <FileCode className="w-4 h-4" /> Dados da Guia
+        </h4>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-xs font-medium mb-1">Número da Guia</label>
+            <input
+              type="text"
+              value={formData.numeroGuia}
+              onChange={(e) => setFormData({...formData, numeroGuia: e.target.value})}
+              className="w-full px-3 py-2 border rounded-lg text-sm"
+              placeholder="Número da guia prestador"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Nº Guia Operadora</label>
+            <input
+              type="text"
+              value={formData.numeroGuiaOperadora}
+              onChange={(e) => setFormData({...formData, numeroGuiaOperadora: e.target.value})}
+              className="w-full px-3 py-2 border rounded-lg text-sm"
+              placeholder="Número da guia operadora"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Senha</label>
+            <input
+              type="text"
+              value={formData.senha}
+              onChange={(e) => setFormData({...formData, senha: e.target.value})}
+              className="w-full px-3 py-2 border rounded-lg text-sm"
+              placeholder="Senha da guia"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Dados do Item */}
+      <div className="border rounded-lg p-4 bg-green-50">
+        <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-green-700">
+          <ClipboardList className="w-4 h-4" /> Dados do Item
+        </h4>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-xs font-medium mb-1">Sequencial Item</label>
+            <input
+              type="text"
+              value={formData.sequencialItem}
+              onChange={(e) => setFormData({...formData, sequencialItem: e.target.value})}
+              className="w-full px-3 py-2 border rounded-lg text-sm"
+              placeholder="1"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Código do Procedimento</label>
+            <input
+              type="text"
+              value={formData.codigoProcedimento}
+              onChange={(e) => setFormData({...formData, codigoProcedimento: e.target.value})}
+              className="w-full px-3 py-2 border rounded-lg text-sm"
+              placeholder="Código do procedimento"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Data Realização</label>
+            <input
+              type="date"
+              value={formData.dataRealizacao}
+              onChange={(e) => setFormData({...formData, dataRealizacao: e.target.value})}
+              className="w-full px-3 py-2 border rounded-lg text-sm"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-xs font-medium mb-1">Descrição do Procedimento</label>
+            <input
+              type="text"
+              value={formData.descricaoProcedimento}
+              onChange={(e) => setFormData({...formData, descricaoProcedimento: e.target.value})}
+              className="w-full px-3 py-2 border rounded-lg text-sm"
+              placeholder="Descrição do procedimento"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs font-medium mb-1">Código Tabela</label>
+              <input
+                type="text"
+                value={formData.codigoTabela}
+                onChange={(e) => setFormData({...formData, codigoTabela: e.target.value})}
+                className="w-full px-3 py-2 border rounded-lg text-sm"
+                placeholder="00"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Grau Participação</label>
+              <input
+                type="text"
+                value={formData.grauParticipacao}
+                onChange={(e) => setFormData({...formData, grauParticipacao: e.target.value})}
+                className="w-full px-3 py-2 border rounded-lg text-sm"
+                placeholder="00"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Dados da Glosa */}
+      <div className="border rounded-lg p-4 bg-red-50">
+        <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-red-700">
+          <AlertCircle className="w-4 h-4" /> Dados da Glosa
+        </h4>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium mb-1">Código da Glosa (ANS) *</label>
+            <div className="relative">
+              <input
+                type="text"
+                value={formData.codigoGlosa}
+                onChange={handleCodigoGlosaChange}
+                className="w-full px-3 py-2 border rounded-lg text-sm"
+                placeholder="Ex: 1705, 1814"
+                required
+              />
+              {buscandoDescricao && <Loader className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-blue-500" />}
+            </div>
+            {descricaoGlosaEncontrada && (
+              <div className="mt-1 p-2 bg-green-50 border border-green-200 rounded text-xs text-green-700">
+                <Check className="w-3 h-3 inline mr-1" />
+                {descricaoGlosaEncontrada}
+              </div>
+            )}
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Valor da Glosa</label>
+            <input
+              type="text"
+              value={formData.valorGlosa}
+              className="w-full px-3 py-2 border rounded-lg text-sm bg-gray-100"
+              readOnly
+              disabled
+            />
+            <p className="text-xs text-gray-400 mt-1">Valor bloqueado para alteração</p>
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Valor a Recursar *</label>
+            <input
+              type="text"
+              value={formData.valorRecursado}
+              onChange={(e) => setFormData({...formData, valorRecursado: e.target.value})}
+              className="w-full px-3 py-2 border rounded-lg text-sm font-medium"
+              placeholder="0,00"
+              required
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Justificativa */}
+      <div className="border rounded-lg p-4 bg-yellow-50">
+        <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-yellow-700">
+          <Edit3 className="w-4 h-4" /> Justificativa do Recurso *
+        </h4>
+        <textarea
+          rows={4}
+          value={formData.justificativa}
+          onChange={(e) => setFormData({...formData, justificativa: e.target.value})}
+          className="w-full px-3 py-2 border rounded-lg text-sm resize-none"
+          placeholder="Informe os argumentos técnicos e legais para o recurso..."
+          required
+        />
+        <p className="text-xs text-gray-400 mt-1">Campo obrigatório</p>
+      </div>
+
+      <div className="flex justify-end gap-2 pt-2 border-t">
+        <button type="button" onClick={onCancel} className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">
+          Cancelar
+        </button>
+        <button type="submit" disabled={saving} className="px-5 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 text-sm flex items-center gap-2">
+          <Save className="w-4 h-4" />
+          {saving ? 'Salvando...' : 'Registrar Recurso'}
+        </button>
+      </div>
+    </form>
   )
 }
 
@@ -520,7 +923,6 @@ export default function Recursos() {
     }
     
     setItensDisponiveis(Array.from(guiasMap.values()))
-    console.log(`📊 ${guiasMap.size} guias disponíveis com ${Array.from(guiasMap.values()).reduce((sum, g) => sum + g.totalItens, 0)} itens`)
   }
 
   // =============================================
@@ -544,10 +946,8 @@ export default function Recursos() {
         const valorSolicitado = parseFloat(item.valor || 0)
         if (!valorSolicitado || valorSolicitado <= 0) continue
 
-        // Verificar se a glosa já existe
         let glosaId = item.glosa?.id || null
 
-        // Se não tiver glosa, criar uma
         if (!glosaId) {
           const { data: novaGlosa, error: glosaError } = await supabase
             .from('glosas')
@@ -612,7 +1012,6 @@ export default function Recursos() {
         valorTotalLote += valorSolicitado
       }
 
-      // Atualizar glosas
       if (glosasIdsParaAtualizar.length > 0) {
         await supabase
           .from('glosas')
@@ -637,6 +1036,92 @@ export default function Recursos() {
     } catch (error) {
       console.error('Erro ao salvar recursos em lote:', error)
       notify.error('Erro ao registrar recursos em lote: ' + (error.message || 'Erro desconhecido'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // =============================================
+  // HANDLER DO FORMULÁRIO MANUAL
+  // =============================================
+  const handleSubmitManual = async (formData) => {
+    setSaving(true)
+    try {
+      const valor = formData.valorRecursado
+      
+      let glosaId = null
+      if (glosaSelecionada) {
+        glosaId = glosaSelecionada.id
+        await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', glosaId)
+      } else {
+        const { data: novaGlosa } = await supabase
+          .from('glosas')
+          .insert({
+            tenant_id: conciliacao.tenant_id,
+            conciliacao_id: id,
+            unidade_id: conciliacao.unidade_id,
+            convenio_id: conciliacao.convenio_id,
+            codigo_glosa: formData.codigoGlosa,
+            descricao: formData.descricaoGlosa || formData.descricaoProcedimento || `Glosa código ${formData.codigoGlosa}`,
+            motivo: formData.justificativa?.substring(0, 500),
+            valor: valor,
+            status: 'em_recurso',
+            data_identificacao: formData.dataRealizacao,
+            possui_recurso: true,
+            sequencial_item: formData.sequencialItem || '1'
+          })
+          .select()
+          .single()
+        glosaId = novaGlosa.id
+      }
+      
+      const recursoData = {
+        tenant_id: conciliacao.tenant_id,
+        conciliacao_id: id,
+        glosa_id: glosaId,
+        unidade_id: conciliacao.unidade_id,
+        numero_protocolo: formData.protocolo,
+        data_abertura: formData.dataRealizacao,
+        valor_solicitado: valor,
+        valor_deferido: 0,
+        status: 'aberto',
+        justificativa: formData.justificativa,
+        metadata: {
+          origem: 'MANUAL',
+          registro_ans: formData.registroANS,
+          codigo_prestador: formData.codigoPrestador,
+          nome_operadora: formData.nomeOperadora,
+          numero_demonstrativo: formData.numeroDemonstrativo,
+          numero_guia_origem: formData.numeroGuia,
+          numero_guia_operadora: formData.numeroGuiaOperadora,
+          senha: formData.senha,
+          sequencial_item: formData.sequencialItem,
+          codigo_procedimento: formData.codigoProcedimento,
+          descricao_procedimento: formData.descricaoProcedimento,
+          data_realizacao: formData.dataRealizacao,
+          codigo_tabela: formData.codigoTabela,
+          grau_participacao: formData.grauParticipacao,
+          cod_glosa: formData.codigoGlosa,
+          descricao_glosa: formData.descricaoGlosa
+        }
+      }
+      
+      const { error } = await supabase.from('recursos').insert(recursoData)
+      if (error) throw error
+      
+      await supabase
+        .from('conciliacoes')
+        .update({ valor_recurso: (conciliacao.valor_recurso || 0) + valor })
+        .eq('id', id)
+      
+      notify.success('Recurso registrado com sucesso!')
+      setShowManualForm(false)
+      setGlosaSelecionada(null)
+      carregarDados()
+      
+    } catch (error) {
+      console.error('Erro:', error)
+      notify.error('Erro ao registrar recurso: ' + error.message)
     } finally {
       setSaving(false)
     }
@@ -669,7 +1154,6 @@ export default function Recursos() {
       const codigoPrestador = conciliacao?.unidades?.codigo_prestador || conciliacao?.convenios?.codigo_prestador || '0000000'
       const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
       
-      // Agrupar por guia
       const guiasRecurso = {}
       for (const recurso of recursosParaXML) {
         const guiaOrigem = recurso.metadata?.numero_guia_origem || recurso.numeroGuia || 'SEM_GUIA'
@@ -696,7 +1180,6 @@ export default function Recursos() {
       let xml = `<?xml version="1.0" encoding="ISO-8859-1"?>\n`
       xml += `<ans:mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas" xmlns:ns2="http://www.w3.org/2000/09/xmldsig#">\n`
       
-      // CABEÇALHO
       xml += `  <ans:cabecalho>\n`
       xml += `    <ans:identificacaoTransacao>\n`
       xml += `      <ans:tipoTransacao>RECURSO_GLOSA</ans:tipoTransacao>\n`
@@ -715,7 +1198,6 @@ export default function Recursos() {
       xml += `    <ans:Padrao>4.02.00</ans:Padrao>\n`
       xml += `  </ans:cabecalho>\n`
       
-      // CORPO
       xml += `  <ans:prestadorParaOperadora>\n`
       xml += `    <ans:recursoGlosa>\n`
       xml += `      <ans:guiaRecursoGlosa>\n`
@@ -770,14 +1252,12 @@ export default function Recursos() {
       xml += `    </ans:recursoGlosa>\n`
       xml += `  </ans:prestadorParaOperadora>\n`
       
-      // EPÍLOGO
       const hash = await calcularMD5(xml.replace(/<\?xml.*?\?>\n?/, ''))
       xml += `  <ans:epilogo>\n`
       xml += `    <ans:hash>${hash}</ans:hash>\n`
       xml += `  </ans:epilogo>\n`
       xml += `</ans:mensagemTISS>`
       
-      // Download
       const blob = new Blob([xml], { type: 'application/xml' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -836,7 +1316,7 @@ export default function Recursos() {
         </div>
         <div className="ml-auto flex items-center gap-3">
           <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">
-            {itensDisponiveis.length} guias | {totalItens} itens
+            {itensDisponiveis.length} guias | {totalItens} itens disponíveis
           </span>
           {recursosExistentes.filter(r => r.status === 'aberto').length > 0 && (
             <button
@@ -844,13 +1324,13 @@ export default function Recursos() {
               className="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-xs flex items-center gap-1"
             >
               <Download className="w-3.5 h-3.5" />
-              XML
+              Gerar XML ({recursosExistentes.filter(r => r.status === 'aberto').length})
             </button>
           )}
         </div>
       </div>
 
-      <div className="p-4">
+      <div className="p-4 max-w-7xl mx-auto">
         {/* Cards Resumo */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
           <div className="bg-white rounded-lg p-3 border-l-4 border-l-red-500 shadow-sm">
@@ -887,7 +1367,51 @@ export default function Recursos() {
           onProcessado={carregarDados} 
         />
 
-        {/* BATCH RECURSO MODULE - Mostra TODAS as glosas disponíveis */}
+        {/* Botão Adicionar Manual */}
+        <button 
+          onClick={() => {
+            setGlosaSelecionada(null)
+            setShowManualForm(true)
+          }} 
+          className="w-full mb-4 px-4 py-2 border-2 border-dashed border-purple-300 rounded-lg text-purple-600 hover:bg-purple-50 text-sm flex items-center justify-center gap-2"
+        >
+          <Plus className="w-4 h-4" /> Adicionar Recurso Manual
+        </button>
+
+        {/* Formulário Manual */}
+        {showManualForm && (
+          <div className="bg-white rounded-lg border mb-4">
+            <div className="bg-gradient-to-r from-purple-600 to-indigo-700 px-4 py-2.5 rounded-t-lg flex justify-between items-center">
+              <h3 className="font-medium text-white flex items-center gap-2">
+                <FileText className="w-4 h-4" /> Novo Recurso Manual
+              </h3>
+              <button 
+                onClick={() => {
+                  setShowManualForm(false)
+                  setGlosaSelecionada(null)
+                }} 
+                className="p-1 text-white hover:bg-white/20 rounded"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4">
+              <RecursoManualForm 
+                onSubmit={handleSubmitManual}
+                saving={saving}
+                onCancel={() => {
+                  setShowManualForm(false)
+                  setGlosaSelecionada(null)
+                }}
+                conciliacao={conciliacao}
+                glosaParaPreencher={glosaSelecionada}
+                justificativaPreenchida={glosaSelecionada ? justificativasPorItem[glosaSelecionada.id] : ''}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* BATCH RECURSO MODULE */}
         <BatchRecursoModule
           glosas={glosas}
           conciliacao={conciliacao}
@@ -901,7 +1425,7 @@ export default function Recursos() {
         <div className="bg-white rounded-lg border mt-4">
           <div className="px-4 py-2.5 border-b bg-gray-50 flex justify-between items-center">
             <h3 className="font-medium text-sm flex items-center gap-2">
-              <FileCheck className="w-4 h-4 text-green-600" />
+              <FileCheck2 className="w-4 h-4 text-green-600" />
               Recursos Registrados ({recursosExistentes.length})
             </h3>
             <span className="text-xs text-purple-600 bg-purple-50 px-2 py-1 rounded-full">
@@ -978,7 +1502,7 @@ export default function Recursos() {
                               
                               await supabase
                                 .from('conciliacoes')
-                                .update({ valor_recurso: (conciliacao.valor_recurso || 0) - (recurso.valor_solicitado || 0) })
+                                .update({ valor_recurso: Math.max(0, (conciliacao.valor_recurso || 0) - (recurso.valor_solicitado || 0)) })
                                 .eq('id', id)
                               
                               notify.success('Recurso excluído!')
