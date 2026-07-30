@@ -11,7 +11,7 @@ import {
   ClipboardList, Stethoscope, Pill, Thermometer, Scissors,
   Calendar as CalendarIcon, CreditCard as CreditCardIcon,
   Download, XCircle, Edit3, Scale, Info, Trash2, Plus,
-  FileCheck, Clipboard
+  FileCheck, Clipboard, MessageSquare
 } from 'lucide-react'
 
 // =============================================
@@ -139,7 +139,7 @@ const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading 
 }
 
 // =============================================
-// COMPONENTE: ModalPagamento (COM PROTOCOLO)
+// COMPONENTE: ModalPagamento (COM PROTOCOLO E JUSTIFICATIVAS)
 // =============================================
 const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [valorPago, setValorPago] = useState('')
@@ -150,6 +150,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [numeroProtocolo, setNumeroProtocolo] = useState('')
   const [dataProtocolo, setDataProtocolo] = useState('')
   const [tipoProtocolo, setTipoProtocolo] = useState('recebimento')
+  const [recursoExpandido, setRecursoExpandido] = useState(null) // id do recurso expandido para ver justificativa
   
   useEffect(() => {
     if (guia && isOpen) {
@@ -163,7 +164,6 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
         setEditando(false)
       }
       
-      // Carregar protocolo existente
       setNumeroProtocolo(guia.protocolo_recebimento || '')
       setDataProtocolo(guia.data_protocolo_recebimento || new Date().toISOString().split('T')[0])
       setTipoProtocolo(guia.tipo_protocolo_recebimento || 'recebimento')
@@ -224,7 +224,6 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
       return
     }
     
-    // Validar protocolo se valor > 0
     if (valor > 0 && !numeroProtocolo.trim()) {
       alert('Informe o número do protocolo de recebimento')
       return
@@ -239,7 +238,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-green-50 to-emerald-50 sticky top-0 z-10">
           <div>
             <h3 className="font-bold text-gray-900">
@@ -264,6 +263,8 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                 <span className="font-bold text-red-600">- R$ {valorGlosa.toLocaleString('pt-BR')}</span>
               </div>
             )}
+            
+            {/* ========== SEÇÃO DE RECURSOS COM JUSTIFICATIVAS ========== */}
             {possuiRecurso && recursoInfo && (
               <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
                 <div className="flex items-center gap-2 mb-2">
@@ -277,26 +278,48 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                     onClick={() => setMostrarDetalhesRecursos(!mostrarDetalhesRecursos)}
                     className="text-xs text-blue-600 hover:text-blue-800"
                   >
-                    {mostrarDetalhesRecursos ? 'Ocultar' : 'Ver detalhes'}
+                    {mostrarDetalhesRecursos ? 'Ocultar' : 'Ver detalhes e justificativas'}
                   </button>
                 </div>
-                <p className="text-xs text-blue-700">
-                  Esta guia possui {recursoInfo.quantidade_recursos || 1} recurso(s) protocolado(s).
-                </p>
-                {mostrarDetalhesRecursos && recursoInfo.recursos?.map((rec, idx) => (
-                  <div key={rec.id} className="mt-2 text-xs border-t border-blue-100 pt-2 first:border-t-0 first:pt-0">
-                    <p><strong>Protocolo:</strong> {rec.numero_protocolo || 'N/A'}</p>
-                    <p><strong>Solicitado:</strong> R$ {rec.valor_solicitado?.toLocaleString('pt-BR')}</p>
-                    <p><strong>Status:</strong> {rec.status === 'deferido' ? 'Deferido' : 
-                                                rec.status === 'parcialmente_deferido' ? 'Parcialmente Deferido' : 
-                                                rec.status === 'aberto' ? 'Em aberto' : rec.status}</p>
-                  </div>
-                ))}
+                
+                {mostrarDetalhesRecursos && recursoInfo.recursos?.map((rec, idx) => {
+                  const isExpanded = recursoExpandido === rec.id
+                  return (
+                    <div key={rec.id} className="mt-2 text-xs border-t border-blue-100 pt-2 first:border-t-0 first:pt-0">
+                      <div className="flex items-center justify-between">
+                        <div className="flex-1">
+                          <p><strong>Protocolo:</strong> {rec.numero_protocolo || 'N/A'}</p>
+                          <p><strong>Solicitado:</strong> R$ {rec.valor_solicitado?.toLocaleString('pt-BR')}</p>
+                          <p><strong>Status:</strong> {rec.status === 'deferido' ? '✅ Deferido' : 
+                                                      rec.status === 'parcialmente_deferido' ? '🔄 Parcialmente Deferido' : 
+                                                      rec.status === 'aberto' ? '⏳ Em aberto' : rec.status}</p>
+                        </div>
+                        <button
+                          onClick={() => setRecursoExpandido(isExpanded ? null : rec.id)}
+                          className="text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                        >
+                          {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                          {isExpanded ? 'Ocultar justificativa' : 'Ver justificativa'}
+                        </button>
+                      </div>
+                      {isExpanded && (
+                        <div className="mt-2 p-2 bg-white/70 rounded border border-blue-200">
+                          <p className="text-gray-700 flex items-start gap-1">
+                            <MessageSquare className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
+                            <span className="whitespace-pre-wrap break-words">{rec.justificativa || 'Justificativa não informada'}</span>
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+                
                 <p className="text-xs text-blue-600 mt-2 pt-2 border-t border-blue-200">
                   Valor total solicitado: <strong>R$ {(recursoInfo.valor_solicitado_total || recursoInfo.valor_solicitado)?.toLocaleString('pt-BR')}</strong>
                 </p>
               </div>
             )}
+            
             {valorPagoExistente > 0 && !editando && (
               <div className="flex justify-between">
                 <span className="text-sm text-gray-600">Valor já Conciliado:</span>
@@ -331,7 +354,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
             </p>
           </div>
 
-          {/* NOVA SEÇÃO: PROTOCOLO DE RECEBIMENTO */}
+          {/* SEÇÃO: PROTOCOLO DE RECEBIMENTO */}
           <div className="border-t pt-4">
             <div className="flex items-center gap-2 mb-3">
               <FileCheck className="w-4 h-4 text-blue-600" />
@@ -409,10 +432,36 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
 }
 
 // =============================================
-// COMPONENTE: ModalVisualizacaoGuia
+// COMPONENTE: ModalVisualizacaoGuia (COM ABA DE RECURSOS E JUSTIFICATIVAS)
 // =============================================
 const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
   const [activeTab, setActiveTab] = useState('principal')
+  const [recursosDaGuia, setRecursosDaGuia] = useState([])
+  const [loadingRecursos, setLoadingRecursos] = useState(false)
+  
+  useEffect(() => {
+    if (isOpen && guia?.id) {
+      carregarRecursosDaGuia()
+    }
+  }, [isOpen, guia])
+  
+  const carregarRecursosDaGuia = async () => {
+    if (!guia?.id) return
+    setLoadingRecursos(true)
+    try {
+      const { data } = await supabase
+        .from('recursos')
+        .select('*')
+        .eq('metadata->>guia_id', guia.id)
+        .order('created_at', { ascending: false })
+      
+      setRecursosDaGuia(data || [])
+    } catch (error) {
+      console.error('Erro ao carregar recursos da guia:', error)
+    } finally {
+      setLoadingRecursos(false)
+    }
+  }
   
   if (!isOpen || !guia) return null
 
@@ -445,10 +494,10 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
           </button>
         </div>
 
-        <div className="flex gap-2 px-4 pt-3 border-b bg-gray-50 shrink-0">
+        <div className="flex gap-2 px-4 pt-3 border-b bg-gray-50 shrink-0 overflow-x-auto">
           <button
             onClick={() => setActiveTab('principal')}
-            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors ${
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
               activeTab === 'principal' 
                 ? 'bg-white text-blue-600 border-t border-l border-r' 
                 : 'text-gray-500 hover:text-gray-700'
@@ -458,7 +507,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
           </button>
           <button
             onClick={() => setActiveTab('procedimentos')}
-            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors ${
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
               activeTab === 'procedimentos' 
                 ? 'bg-white text-blue-600 border-t border-l border-r' 
                 : 'text-gray-500 hover:text-gray-700'
@@ -468,7 +517,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
           </button>
           <button
             onClick={() => setActiveTab('protocolo')}
-            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors ${
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
               activeTab === 'protocolo' 
                 ? 'bg-white text-blue-600 border-t border-l border-r' 
                 : 'text-gray-500 hover:text-gray-700'
@@ -477,8 +526,18 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
             <FileCheck className="w-4 h-4 inline mr-1" /> Protocolo
           </button>
           <button
+            onClick={() => setActiveTab('recursos')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'recursos' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Scale className="w-4 h-4 inline mr-1" /> Recursos ({recursosDaGuia.length})
+          </button>
+          <button
             onClick={() => setActiveTab('despesas')}
-            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors ${
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
               activeTab === 'despesas' 
                 ? 'bg-white text-blue-600 border-t border-l border-r' 
                 : 'text-gray-500 hover:text-gray-700'
@@ -488,7 +547,7 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
           </button>
           <button
             onClick={() => setActiveTab('internacao')}
-            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors ${
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
               activeTab === 'internacao' 
                 ? 'bg-white text-blue-600 border-t border-l border-r' 
                 : 'text-gray-500 hover:text-gray-700'
@@ -702,6 +761,85 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                     <span className="font-medium">{guia.conciliado_por || 'Sistema'}</span>
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* ========== NOVA ABA: RECURSOS ========== */}
+          {activeTab === 'recursos' && (
+            <div className="space-y-4">
+              <div className="bg-purple-50 rounded-lg p-4 border border-purple-200">
+                <div className="flex items-center gap-2 mb-3">
+                  <Scale className="w-5 h-5 text-purple-600" />
+                  <h4 className="font-medium text-purple-800">Recursos Associados a esta Guia</h4>
+                  <span className="text-xs bg-purple-200 text-purple-700 px-2 py-0.5 rounded-full">
+                    {recursosDaGuia.length} registro(s)
+                  </span>
+                </div>
+                
+                {loadingRecursos ? (
+                  <div className="flex justify-center py-4"><Loader className="w-6 h-6 animate-spin text-purple-600" /></div>
+                ) : recursosDaGuia.length === 0 ? (
+                  <p className="text-sm text-gray-500">Nenhum recurso registrado para esta guia.</p>
+                ) : (
+                  <div className="space-y-3 max-h-96 overflow-y-auto">
+                    {recursosDaGuia.map((recurso, idx) => (
+                      <div key={recurso.id} className="bg-white rounded-lg border border-purple-100 p-3 shadow-sm">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-sm font-medium text-purple-700">
+                                Protocolo: {recurso.numero_protocolo || 'N/A'}
+                              </span>
+                              <span className={`text-xs px-2 py-0.5 rounded-full ${
+                                recurso.status === 'deferido' ? 'bg-green-100 text-green-700' :
+                                recurso.status === 'parcialmente_deferido' ? 'bg-yellow-100 text-yellow-700' :
+                                recurso.status === 'aberto' ? 'bg-blue-100 text-blue-700' :
+                                'bg-gray-100 text-gray-700'
+                              }`}>
+                                {recurso.status === 'deferido' ? '✅ Deferido' :
+                                 recurso.status === 'parcialmente_deferido' ? '🔄 Parcial' :
+                                 recurso.status === 'aberto' ? '⏳ Em aberto' : recurso.status}
+                              </span>
+                              {recurso.data_envio && (
+                                <span className="text-xs text-gray-400">
+                                  Enviado: {formatarDate(recurso.data_envio)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 text-xs text-gray-600 flex flex-wrap gap-3">
+                              <span>Solicitado: <strong>R$ {recurso.valor_solicitado?.toLocaleString('pt-BR')}</strong></span>
+                              <span>Deferido: <strong>R$ {recurso.valor_deferido?.toLocaleString('pt-BR')}</strong></span>
+                              {recurso.data_resposta && (
+                                <span>Resposta: {formatarDate(recurso.data_resposta)}</span>
+                              )}
+                            </div>
+                            {recurso.justificativa && (
+                              <div className="mt-2 p-2 bg-gray-50 rounded border border-gray-200">
+                                <p className="text-xs text-gray-700 flex items-start gap-1">
+                                  <MessageSquare className="w-3 h-3 mt-0.5 text-purple-500 flex-shrink-0" />
+                                  <span className="whitespace-pre-wrap break-words"><strong>Justificativa:</strong> {recurso.justificativa}</span>
+                                </p>
+                              </div>
+                            )}
+                            {recurso.parecer && (
+                              <div className="mt-1 p-2 bg-blue-50 rounded border border-blue-200">
+                                <p className="text-xs text-blue-700 flex items-start gap-1">
+                                  <Info className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
+                                  <span><strong>Parecer da Operadora:</strong> {recurso.parecer}</span>
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                          <div className="text-right text-xs text-gray-400">
+                            <div>ID: {recurso.id.substring(0, 8)}</div>
+                            <div>Data: {formatarDate(recurso.created_at)}</div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -923,7 +1061,7 @@ export default function RecebimentoRecurso() {
   }, [guias, searchTerm, statusFilter])
 
   // =============================================
-  // FUNÇÃO: carregarRecursosInfo (DEFINIDA ANTES DE USAR)
+  // FUNÇÃO: carregarRecursosInfo
   // =============================================
   const carregarRecursosInfo = async (guiasList) => {
     try {
@@ -1127,7 +1265,6 @@ export default function RecebimentoRecurso() {
         statusFinal = 'pendente'
       }
       
-      // Atualizar guia com protocolo
       await supabase
         .from('guias_tiss')
         .update({
@@ -1484,6 +1621,15 @@ export default function RecebimentoRecurso() {
                             <p className="text-xs text-gray-500">Valor Pendente</p>
                             <p className="font-bold text-orange-600">R$ {((recursoSelecionado.valor_solicitado || 0) - (recursoSelecionado.valor_deferido || 0)).toLocaleString('pt-BR')}</p>
                           </div>
+                          {/* ========== EXIBIR JUSTIFICATIVA DO RECURSO ========== */}
+                          {recursoSelecionado.justificativa && (
+                            <div className="col-span-2 mt-2 p-2 bg-blue-50 rounded border border-blue-200">
+                              <p className="text-xs text-blue-700 flex items-start gap-1">
+                                <MessageSquare className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
+                                <span><strong>Justificativa do Recurso:</strong> {recursoSelecionado.justificativa}</span>
+                              </p>
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -1573,6 +1719,16 @@ export default function RecebimentoRecurso() {
                       <div><p className="text-xs text-gray-500">Data Abertura</p><p className="font-medium">{formatarData(recursoSelecionado.data_abertura)}</p></div>
                       <div><p className="text-xs text-gray-500">Status</p><StatusBadge status={recursoSelecionado.status || 'aberto'} /></div>
                       <div><p className="text-xs text-gray-500">Glosa</p><p className="font-medium">{recursoSelecionado.glosas?.descricao || 'N/A'}</p></div>
+                      
+                      {/* ========== JUSTIFICATIVA DO RECURSO ========== */}
+                      {recursoSelecionado.justificativa && (
+                        <div className="mt-2 p-2 bg-blue-50 rounded border border-blue-200">
+                          <p className="text-xs text-blue-700 flex items-start gap-1">
+                            <MessageSquare className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
+                            <span><strong>Justificativa:</strong> {recursoSelecionado.justificativa}</span>
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1777,6 +1933,7 @@ export default function RecebimentoRecurso() {
                         const possuiRecurso = !!recursosInfo[guia.id]
                         const quantidadeRecursos = recursosInfo[guia.id]?.quantidade_recursos || 0
                         const temProtocolo = guia.protocolo_recebimento && guia.protocolo_recebimento.length > 0
+                        const recurso = possuiRecurso && recursosInfo[guia.id]?.recursos?.[0]
                         
                         return (
                           <tr key={guia.id} className="hover:bg-gray-50">
@@ -1828,10 +1985,21 @@ export default function RecebimentoRecurso() {
                             </td>
                             <td className="py-3 px-3 text-center">
                               {possuiRecurso && quantidadeRecursos > 1 ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200">
-                                  <Scale className="w-3 h-3" />
-                                  {quantidadeRecursos}x Recursos
-                                </span>
+                                <Tooltip 
+                                  content={`Recursos: ${recursosInfo[guia.id]?.recursos?.map(r => r.justificativa || 'Sem justificativa').join(' | ')}`}
+                                >
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200 cursor-help">
+                                    <Scale className="w-3 h-3" />
+                                    {quantidadeRecursos}x Recursos
+                                  </span>
+                                </Tooltip>
+                              ) : possuiRecurso && quantidadeRecursos === 1 && recurso ? (
+                                <Tooltip content={`Justificativa: ${recurso.justificativa || 'Não informada'}`}>
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700 border border-blue-200 cursor-help">
+                                    <Scale className="w-3 h-3" />
+                                    Recurso
+                                  </span>
+                                </Tooltip>
                               ) : (
                                 <StatusBadge 
                                   status={guia.status_conciliacao} 
