@@ -11,7 +11,7 @@ import {
   ClipboardList, Stethoscope, Pill, Thermometer, Scissors,
   Calendar as CalendarIcon, CreditCard as CreditCardIcon,
   Download, XCircle, Edit3, Scale, Info, Trash2, Plus,
-  FileCheck, Clipboard, MessageSquare, FilterX
+  FileCheck, Clipboard, MessageSquare, Layers, Grid3x3, LayoutGrid, ListChecks
 } from 'lucide-react'
 
 // =============================================
