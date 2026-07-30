@@ -17,83 +17,81 @@ import {
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTES REUTILIZÁVEIS
+// COMPONENTE: StatusBadge
 // =============================================
-
-// Badge de status com ícone e tooltip integrado
 const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso, quantidadeRecursos, protocolo }) => {
-  const getStatusConfig = () => {
-    if (status === 'conciliada' || (valorPago && valorPago > 0)) {
-      return {
-        label: 'Conciliada',
-        icon: <CheckCircle className="w-3.5 h-3.5" />,
-        color: 'bg-green-100 text-green-700 border-green-200',
-        tooltip: protocolo ? `Conciliada - Protocolo: ${protocolo}` : 'Pagamento confirmado'
-      }
-    }
-    if (possuiRecurso) {
-      return {
-        label: quantidadeRecursos > 1 ? `${quantidadeRecursos}x Recursos` : 'Em Recurso',
-        icon: <Scale className="w-3.5 h-3.5" />,
-        color: 'bg-purple-100 text-purple-700 border-purple-200',
-        tooltip: quantidadeRecursos > 1 
-          ? `${quantidadeRecursos} recursos protocolados - aguardando decisão`
-          : 'Glosa contestada via recurso'
-      }
-    }
-    if (valorGlosa && valorGlosa > 0) {
-      return {
-        label: 'Com Glosa',
-        icon: <AlertCircle className="w-3.5 h-3.5" />,
-        color: 'bg-red-100 text-red-700 border-red-200',
-        tooltip: 'Valor glosado - não pago'
-      }
-    }
-    if (status === 'pendente' || !status) {
-      return {
-        label: 'Pendente',
-        icon: <Clock className="w-3.5 h-3.5" />,
-        color: 'bg-yellow-100 text-yellow-700 border-yellow-200',
-        tooltip: 'Aguardando processamento'
-      }
-    }
-    if (status === 'cancelada') {
-      return {
-        label: 'Cancelada',
-        icon: <XCircle className="w-3.5 h-3.5" />,
-        color: 'bg-gray-100 text-gray-700 border-gray-200',
-        tooltip: 'Guia cancelada'
-      }
-    }
-    return {
-      label: status || 'Desconhecido',
-      icon: <AlertCircle className="w-3.5 h-3.5" />,
-      color: 'bg-gray-100 text-gray-700 border-gray-200',
-      tooltip: ''
-    }
+  let finalStatus = status
+  let tooltip = ''
+  
+  if (status === 'conciliada' || (valorPago && valorPago > 0)) {
+    finalStatus = 'conciliada'
+    tooltip = protocolo ? `Conciliada - Protocolo: ${protocolo}` : 'Guia conciliada - pagamento confirmado'
+  } else if (possuiRecurso) {
+    finalStatus = 'em_recurso'
+    tooltip = quantidadeRecursos > 1 
+      ? `${quantidadeRecursos} recursos protocolados - aguardando decisão`
+      : 'Glosa contestada via recurso - aguardando decisão'
+  } else if (valorGlosa && valorGlosa > 0) {
+    finalStatus = 'com_glosa'
+    tooltip = 'Guia com glosa - valor não pago'
+  } else if (status === 'pendente') {
+    finalStatus = 'pendente'
+    tooltip = 'Aguardando processamento'
+  } else if (status === 'cancelada') {
+    finalStatus = 'cancelada'
+    tooltip = 'Guia cancelada'
+  } else if (status === 'glosa_mantida') {
+    finalStatus = 'glosa_mantida'
+    tooltip = 'Glosa mantida após análise'
   }
-
-  const config = getStatusConfig()
-
+  
+  const styles = {
+    pendente: 'bg-yellow-100 text-yellow-700 border-yellow-200',
+    com_glosa: 'bg-red-100 text-red-700 border-red-200',
+    conciliada: 'bg-green-100 text-green-700 border-green-200',
+    cancelada: 'bg-gray-100 text-gray-700 border-gray-200',
+    em_recurso: 'bg-blue-100 text-blue-700 border-blue-200',
+    glosa_mantida: 'bg-orange-100 text-orange-700 border-orange-200'
+  }
+  
+  const labels = {
+    pendente: 'Pendente',
+    com_glosa: 'Com Glosa',
+    conciliada: 'Conciliada',
+    cancelada: 'Cancelada',
+    em_recurso: 'Em Recurso',
+    glosa_mantida: 'Glosa Mantida'
+  }
+  
+  const icons = {
+    pendente: <Clock className="w-3 h-3" />,
+    com_glosa: <AlertCircle className="w-3 h-3" />,
+    conciliada: <CheckCircle className="w-3 h-3" />,
+    cancelada: <XCircle className="w-3 h-3" />,
+    em_recurso: <Scale className="w-3 h-3" />,
+    glosa_mantida: <AlertCircle className="w-3 h-3" />
+  }
+  
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${config.color}`} title={config.tooltip}>
-      {config.icon}
-      {config.label}
-      {protocolo && <span className="ml-1 text-[10px] opacity-60">📋</span>}
+    <span 
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${styles[finalStatus] || 'bg-gray-100 text-gray-700 border-gray-200'}`}
+      title={tooltip}
+    >
+      {icons[finalStatus]}
+      {labels[finalStatus] || finalStatus}
+      {protocolo && (
+        <span className="ml-1 text-[10px] opacity-70">📋</span>
+      )}
     </span>
   )
 }
 
-// Tooltip
-const Tooltip = ({ children, content, position = 'top' }) => {
+// =============================================
+// COMPONENTE: Tooltip
+// =============================================
+const Tooltip = ({ children, content }) => {
   const [show, setShow] = useState(false)
-  const positions = {
-    top: '-top-8 left-1/2 -translate-x-1/2',
-    bottom: 'bottom-full left-1/2 -translate-x-1/2 mb-2',
-    left: 'top-1/2 -translate-y-1/2 right-full mr-2',
-    right: 'top-1/2 -translate-y-1/2 left-full ml-2'
-  }
-
+  
   return (
     <div className="relative inline-block">
       <span
@@ -104,7 +102,7 @@ const Tooltip = ({ children, content, position = 'top' }) => {
         {children}
       </span>
       {show && (
-        <div className={`absolute z-50 px-2.5 py-1.5 text-xs text-white bg-gray-900 rounded-lg shadow-lg ${positions[position]} whitespace-nowrap max-w-xs`}>
+        <div className="absolute z-50 px-2 py-1 text-xs text-white bg-gray-900 rounded shadow-lg -top-8 left-1/2 transform -translate-x-1/2 whitespace-nowrap">
           {content}
           <div className="absolute w-2 h-2 bg-gray-900 transform rotate-45 -bottom-1 left-1/2 -translate-x-1/2"></div>
         </div>
@@ -113,80 +111,26 @@ const Tooltip = ({ children, content, position = 'top' }) => {
   )
 }
 
-// Card de estatística
-const StatCard = ({ label, value, icon: Icon, color, subtitle }) => {
-  const colorMap = {
-    blue: 'border-blue-500 bg-blue-50 text-blue-600',
-    red: 'border-red-500 bg-red-50 text-red-600',
-    green: 'border-green-500 bg-green-50 text-green-600',
-    purple: 'border-purple-500 bg-purple-50 text-purple-600',
-    yellow: 'border-yellow-500 bg-yellow-50 text-yellow-600',
-    orange: 'border-orange-500 bg-orange-50 text-orange-600',
-    emerald: 'border-emerald-500 bg-emerald-50 text-emerald-600',
-    indigo: 'border-indigo-500 bg-indigo-50 text-indigo-600',
-    gray: 'border-gray-500 bg-gray-50 text-gray-600'
-  }
-  
-  const borderColor = colorMap[color] || colorMap.gray
-
-  return (
-    <div className={`bg-white rounded-xl shadow-sm p-4 border-l-4 ${borderColor} hover:shadow-md transition-shadow`}>
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">{label}</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{value}</p>
-          {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
-        </div>
-        <div className={`p-2 rounded-lg ${borderColor}`}>
-          <Icon className="w-5 h-5" />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// Botão de ação
-const ActionButton = ({ onClick, children, variant = 'primary', icon: Icon, loading, disabled, className = '' }) => {
-  const variants = {
-    primary: 'bg-blue-600 hover:bg-blue-700 text-white',
-    success: 'bg-green-600 hover:bg-green-700 text-white',
-    danger: 'bg-red-600 hover:bg-red-700 text-white',
-    warning: 'bg-yellow-500 hover:bg-yellow-600 text-white',
-    outline: 'border border-gray-300 hover:bg-gray-50 text-gray-700',
-    ghost: 'hover:bg-gray-100 text-gray-600'
-  }
-
-  return (
-    <button
-      onClick={onClick}
-      disabled={loading || disabled}
-      className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed ${variants[variant] || variants.primary} ${className}`}
-    >
-      {loading ? <Loader className="w-4 h-4 animate-spin" /> : Icon && <Icon className="w-4 h-4" />}
-      {children}
-    </button>
-  )
-}
-
-// Modal de confirmação
+// =============================================
+// COMPONENTE: ModalConfirmacao
+// =============================================
 const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading }) => {
   if (!isOpen) return null
-
+  
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 p-6 transform transition-all animate-fadeIn">
-        <div className="text-center">
-          <div className="mx-auto w-12 h-12 bg-yellow-100 rounded-full flex items-center justify-center mb-4">
-            <AlertCircle className="w-6 h-6 text-yellow-600" />
-          </div>
-          <h3 className="text-lg font-bold text-gray-900">{title}</h3>
-          <p className="text-sm text-gray-600 mt-2">{message}</p>
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+        <div className="p-4 border-b">
+          <h3 className="font-bold text-lg">{title}</h3>
         </div>
-        <div className="flex justify-end gap-3 mt-6">
-          <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition">
+        <div className="p-4">
+          <p className="text-gray-600">{message}</p>
+        </div>
+        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
             Cancelar
           </button>
-          <button onClick={onConfirm} disabled={loading} className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-medium transition flex items-center gap-2 disabled:opacity-50">
+          <button onClick={onConfirm} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2">
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             Confirmar
           </button>
@@ -197,7 +141,7 @@ const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading 
 }
 
 // =============================================
-// MODAL PAGAMENTO
+// COMPONENTE: ModalPagamento (COM PROTOCOLO E JUSTIFICATIVAS)
 // =============================================
 const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [valorPago, setValorPago] = useState('')
@@ -209,10 +153,11 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [dataProtocolo, setDataProtocolo] = useState('')
   const [tipoProtocolo, setTipoProtocolo] = useState('recebimento')
   const [recursoExpandido, setRecursoExpandido] = useState(null)
-
+  
   useEffect(() => {
     if (guia && isOpen) {
       carregarInfoRecurso()
+      
       if (guia.valor_pago_guia > 0) {
         setValorPago(guia.valor_pago_guia.toString())
         setEditando(true)
@@ -220,30 +165,34 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
         setValorPago('')
         setEditando(false)
       }
+      
       setNumeroProtocolo(guia.protocolo_recebimento || '')
       setDataProtocolo(guia.data_protocolo_recebimento || new Date().toISOString().split('T')[0])
       setTipoProtocolo(guia.tipo_protocolo_recebimento || 'recebimento')
     }
   }, [guia, isOpen])
-
+  
   const carregarInfoRecurso = async () => {
     if (!guia?.id) return
+    
     try {
-      const { data } = await supabase
+      const { data: recursosList, error } = await supabase
         .from('recursos')
         .select('*')
         .eq('metadata->>guia_id', guia.id)
         .order('created_at', { ascending: false })
-      if (data && data.length > 0) {
+      
+      if (recursosList && recursosList.length > 0) {
         setPossuiRecurso(true)
-        const valorTotalSolicitado = data.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-        const valorTotalDeferido = data.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+        const valorTotalSolicitado = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+        const valorTotalDeferido = recursosList.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+        
         setRecursoInfo({
-          ...data[0],
+          ...recursosList[0],
           valor_solicitado_total: valorTotalSolicitado,
           valor_deferido_total: valorTotalDeferido,
-          quantidade_recursos: data.length,
-          recursos: data
+          quantidade_recursos: recursosList.length,
+          recursos: recursosList
         })
       } else {
         setPossuiRecurso(false)
@@ -251,91 +200,85 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
       }
     } catch (error) {
       console.error('Erro ao buscar recurso:', error)
+      setPossuiRecurso(false)
     }
   }
-
+  
   if (!isOpen || !guia) return null
-
+  
   const valorInformado = Number(guia.valor_informado_guia) || 0
   const valorGlosa = Number(guia.valor_glosa_guia) || 0
   const valorPagoExistente = Number(guia.valor_pago_guia) || 0
   const valorLiquido = valorInformado - valorGlosa
   const valorMaximo = valorLiquido
   const isEditMode = editando || valorPagoExistente > 0
-
+  
   const handleConfirm = () => {
     const valor = parseFloat(valorPago)
+    
     if (isNaN(valor) || valor < 0) {
-      notify.error('Informe um valor válido')
+      alert('Informe um valor válido')
       return
     }
+    
     if (valor > valorMaximo && valorMaximo > 0) {
-      notify.error(`Valor não pode ser maior que R$ ${valorMaximo.toLocaleString('pt-BR')}`)
+      alert(`Valor não pode ser maior que R$ ${valorMaximo.toLocaleString('pt-BR')}`)
       return
     }
+    
     if (valor > 0 && !numeroProtocolo.trim()) {
-      notify.error('Informe o número do protocolo de recebimento')
+      alert('Informe o número do protocolo de recebimento')
       return
     }
+    
     onConfirm(guia.id, valor, possuiRecurso, recursoInfo, {
       protocolo: numeroProtocolo,
       data_protocolo: dataProtocolo,
       tipo_protocolo: tipoProtocolo
     })
   }
-
+  
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="sticky top-0 z-10 bg-gradient-to-r from-green-50 to-emerald-50 rounded-t-2xl px-6 py-4 border-b border-green-100">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-lg font-bold text-gray-900">
-                {isEditMode ? 'Editar Conciliação' : 'Registrar Pagamento'}
-              </h3>
-              <p className="text-sm text-gray-600 flex items-center gap-2">
-                <FileText className="w-4 h-4" />
-                {guia.numero_guia_prestador || guia.numero_guia_operadora}
-              </p>
-            </div>
-            <button onClick={onClose} className="p-2 hover:bg-white/50 rounded-full transition">
-              <X className="w-5 h-5 text-gray-500" />
-            </button>
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-green-50 to-emerald-50 sticky top-0 z-10">
+          <div>
+            <h3 className="font-bold text-gray-900">
+              {isEditMode ? 'Editar Conciliação' : 'Registrar Pagamento'}
+            </h3>
+            <p className="text-sm text-gray-600">Guia: {guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
           </div>
+          <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
+            <X className="w-5 h-5" />
+          </button>
         </div>
-
-        {/* Body */}
-        <div className="p-6 space-y-6">
-          {/* Resumo */}
-          <div className="bg-gray-50 rounded-xl p-4 space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600">Valor Informado</span>
-              <span className="font-semibold">R$ {valorInformado.toLocaleString('pt-BR')}</span>
+        
+        <div className="p-4 space-y-4">
+          <div className="bg-gray-50 p-3 rounded-lg">
+            <div className="flex justify-between mb-2">
+              <span className="text-sm text-gray-600">Valor Informado:</span>
+              <span className="font-bold">R$ {valorInformado.toLocaleString('pt-BR')}</span>
             </div>
             {valorGlosa > 0 && (
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Valor Glosa</span>
-                <span className="font-semibold text-red-600">- R$ {valorGlosa.toLocaleString('pt-BR')}</span>
+              <div className="flex justify-between mb-2">
+                <span className="text-sm text-gray-600">Valor Glosa:</span>
+                <span className="font-bold text-red-600">- R$ {valorGlosa.toLocaleString('pt-BR')}</span>
               </div>
             )}
             {possuiRecurso && recursoInfo && (
-              <div className="bg-blue-50 rounded-lg p-3 border border-blue-200 mt-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Scale className="w-4 h-4 text-blue-600" />
-                    <span className="font-medium text-blue-800">
-                      {recursoInfo.quantidade_recursos > 1 
-                        ? `${recursoInfo.quantidade_recursos} Recursos` 
-                        : 'Recurso'}
-                    </span>
-                  </div>
-                  <button
+              <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
+                <div className="flex items-center gap-2 mb-2">
+                  <Scale className="w-4 h-4 text-blue-600" />
+                  <span className="font-medium text-blue-800">
+                    {recursoInfo.quantidade_recursos > 1 
+                      ? `${recursoInfo.quantidade_recursos} Recursos em Andamento` 
+                      : 'Recurso em Andamento'}
+                  </span>
+                  <button 
                     onClick={() => setMostrarDetalhesRecursos(!mostrarDetalhesRecursos)}
-                    className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                    className="text-xs text-blue-600 hover:text-blue-800"
                   >
-                    {mostrarDetalhesRecursos ? 'Ocultar' : 'Ver detalhes'}
-                    {mostrarDetalhesRecursos ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                    {mostrarDetalhesRecursos ? 'Ocultar' : 'Ver detalhes e justificativas'}
                   </button>
                 </div>
                 {mostrarDetalhesRecursos && recursoInfo.recursos?.map((rec, idx) => {
@@ -343,11 +286,11 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                   return (
                     <div key={rec.id} className="mt-2 text-xs border-t border-blue-100 pt-2 first:border-t-0 first:pt-0">
                       <div className="flex items-center justify-between">
-                        <div>
+                        <div className="flex-1">
                           <p><strong>Protocolo:</strong> {rec.numero_protocolo || 'N/A'}</p>
                           <p><strong>Solicitado:</strong> R$ {rec.valor_solicitado?.toLocaleString('pt-BR')}</p>
                           <p><strong>Status:</strong> {rec.status === 'deferido' ? '✅ Deferido' : 
-                                                      rec.status === 'parcialmente_deferido' ? '🔄 Parcial' : 
+                                                      rec.status === 'parcialmente_deferido' ? '🔄 Parcialmente Deferido' : 
                                                       rec.status === 'aberto' ? '⏳ Em aberto' : rec.status}</p>
                         </div>
                         <button
@@ -358,91 +301,99 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                           {isExpanded ? 'Ocultar justificativa' : 'Ver justificativa'}
                         </button>
                       </div>
-                      {isExpanded && rec.justificativa && (
-                        <div className="mt-1 p-2 bg-white/70 rounded border border-blue-200 text-gray-700 flex items-start gap-1">
-                          <MessageSquare className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
-                          <span className="whitespace-pre-wrap break-words">{rec.justificativa}</span>
+                      {isExpanded && (
+                        <div className="mt-2 p-2 bg-white/70 rounded border border-blue-200">
+                          <p className="text-gray-700 flex items-start gap-1">
+                            <MessageSquare className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
+                            <span className="whitespace-pre-wrap break-words">{rec.justificativa || 'Justificativa não informada'}</span>
+                          </p>
                         </div>
                       )}
                     </div>
                   )
                 })}
                 <p className="text-xs text-blue-600 mt-2 pt-2 border-t border-blue-200">
-                  Total solicitado: <strong>R$ {(recursoInfo.valor_solicitado_total || recursoInfo.valor_solicitado)?.toLocaleString('pt-BR')}</strong>
+                  Valor total solicitado: <strong>R$ {(recursoInfo.valor_solicitado_total || recursoInfo.valor_solicitado)?.toLocaleString('pt-BR')}</strong>
                 </p>
               </div>
             )}
             {valorPagoExistente > 0 && !editando && (
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Já Conciliado</span>
-                <span className="font-semibold text-green-600">R$ {valorPagoExistente.toLocaleString('pt-BR')}</span>
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-600">Valor já Conciliado:</span>
+                <span className="font-bold text-green-600">R$ {valorPagoExistente.toLocaleString('pt-BR')}</span>
               </div>
             )}
-            <div className="flex justify-between pt-2 border-t border-dashed text-lg">
-              <span className="font-medium text-gray-700">Valor a Conciliar</span>
-              <span className="font-bold text-green-600">
+            <div className="flex justify-between pt-2 border-t border-dashed">
+              <span className="text-sm font-semibold text-gray-700">Valor a Conciliar:</span>
+              <span className="text-xl font-bold text-green-600">
                 R$ {(valorMaximo - (editando ? 0 : valorPagoExistente)).toLocaleString('pt-BR')}
               </span>
             </div>
           </div>
-
-          {/* Valor */}
+          
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              {isEditMode ? 'Novo Valor Conciliado' : 'Valor a Pagar'}
+            <label className="block text-sm font-medium mb-1">
+              {isEditMode ? 'Novo Valor Conciliado (R$)' : 'Valor a Pagar (R$)'}
             </label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">R$</span>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                max={valorMaximo}
-                value={valorPago}
-                onChange={(e) => setValorPago(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-lg"
-                placeholder="0,00"
-                autoFocus
-              />
-            </div>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              max={valorMaximo}
+              value={valorPago}
+              onChange={(e) => setValorPago(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg"
+              placeholder={`Digite o valor (máx: R$ ${valorMaximo.toLocaleString('pt-BR')})`}
+              autoFocus
+            />
             <p className="text-xs text-gray-500 mt-1">
-              Máximo: R$ {valorMaximo.toLocaleString('pt-BR')}
+              Valor máximo permitido: R$ {valorMaximo.toLocaleString('pt-BR')}
             </p>
           </div>
 
-          {/* Protocolo */}
           <div className="border-t pt-4">
             <div className="flex items-center gap-2 mb-3">
               <FileCheck className="w-4 h-4 text-blue-600" />
-              <h4 className="font-medium text-gray-700">Protocolo de Recebimento</h4>
+              <h4 className="font-medium text-sm text-gray-700">Protocolo de Recebimento</h4>
             </div>
+            
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Número do Protocolo *</label>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Número do Protocolo *
+                </label>
                 <input
                   type="text"
                   value={numeroProtocolo}
                   onChange={(e) => setNumeroProtocolo(e.target.value.toUpperCase())}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent font-mono text-sm"
+                  className="w-full px-3 py-2 border rounded-lg text-sm font-mono"
                   placeholder="Ex: PROTO-2024-001"
                 />
+                <p className="text-xs text-gray-400 mt-1">
+                  Obrigatório para registrar pagamento
+                </p>
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Data do Protocolo</label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">
+                    Data do Protocolo
+                  </label>
                   <input
                     type="date"
                     value={dataProtocolo}
                     onChange={(e) => setDataProtocolo(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-sm"
+                    className="w-full px-3 py-2 border rounded-lg text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Tipo</label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">
+                    Tipo de Protocolo
+                  </label>
                   <select
                     value={tipoProtocolo}
                     onChange={(e) => setTipoProtocolo(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-sm bg-white"
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
                   >
                     <option value="recebimento">Recebimento</option>
                     <option value="pagamento">Pagamento</option>
@@ -453,27 +404,22 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               </div>
             </div>
           </div>
-
+          
           {isEditMode && (
-            <div className="bg-yellow-50 p-3 rounded-lg text-xs text-yellow-700 flex items-start gap-2">
-              <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              <span>Editando valor já conciliado. O sistema atualizará o valor e o protocolo.</span>
+            <div className="bg-yellow-50 p-2 rounded-lg text-xs text-yellow-700">
+              <Info className="w-3 h-3 inline mr-1" />
+              Editando valor já conciliado. O sistema irá atualizar o valor e o protocolo.
             </div>
           )}
         </div>
-
-        {/* Footer */}
-        <div className="sticky bottom-0 bg-gray-50 rounded-b-2xl px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
-          <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition">
+        
+        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 sticky bottom-0">
+          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
             Cancelar
           </button>
-          <button
-            onClick={handleConfirm}
-            disabled={loading}
-            className="px-6 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg transition flex items-center gap-2 disabled:opacity-50"
-          >
+          <button onClick={handleConfirm} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2">
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-            {isEditMode ? 'Atualizar' : 'Registrar'}
+            {isEditMode ? 'Atualizar' : 'Registrar Pagamento'}
           </button>
         </div>
       </div>
@@ -482,19 +428,22 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
 }
 
 // =============================================
-// MODAL VISUALIZAÇÃO DA GUIA
+// COMPONENTE: ModalVisualizacaoGuia (COMPLETO - COM PROCEDIMENTOS INDIVIDUAIS)
 // =============================================
 const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
   const [activeTab, setActiveTab] = useState('principal')
   const [recursosDaGuia, setRecursosDaGuia] = useState([])
   const [loadingRecursos, setLoadingRecursos] = useState(false)
-
+  const [itensGuia, setItensGuia] = useState([])
+  const [loadingItens, setLoadingItens] = useState(false)
+  
   useEffect(() => {
     if (isOpen && guia?.id) {
       carregarRecursosDaGuia()
+      carregarItensDaGuia()
     }
   }, [isOpen, guia])
-
+  
   const carregarRecursosDaGuia = async () => {
     if (!guia?.id) return
     setLoadingRecursos(true)
@@ -504,14 +453,82 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
         .select('*')
         .eq('metadata->>guia_id', guia.id)
         .order('created_at', { ascending: false })
+      
       setRecursosDaGuia(data || [])
     } catch (error) {
-      console.error('Erro ao carregar recursos:', error)
+      console.error('Erro ao carregar recursos da guia:', error)
     } finally {
       setLoadingRecursos(false)
     }
   }
-
+  
+  const carregarItensDaGuia = async () => {
+    if (!guia?.id) return
+    setLoadingItens(true)
+    try {
+      // Buscar itens do metadata da guia
+      const itens = []
+      
+      // Verificar se a guia tem itens no campo 'itens'
+      if (guia.itens) {
+        let itensArray = []
+        if (typeof guia.itens === 'string') {
+          try {
+            itensArray = JSON.parse(guia.itens)
+          } catch (e) {
+            itensArray = []
+          }
+        } else if (Array.isArray(guia.itens)) {
+          itensArray = guia.itens
+        }
+        
+        // Processar cada item individualmente
+        itensArray.forEach((item, index) => {
+          itens.push({
+            id: `item_${index}`,
+            sequencial_item: item.sequencial_item || (index + 1),
+            codigo_procedimento: item.codigo_procedimento || '',
+            descricao_procedimento: item.descricao_procedimento || '',
+            data_realizacao: item.data_realizacao || '',
+            valor: item.valor || item.valor_glosa || 0,
+            valor_glosa: item.valor_glosa || 0,
+            codigo_glosa: item.codigo_glosa || '',
+            codigo_tabela: item.codigo_tabela || '',
+            grau_participacao: item.grau_participacao || '',
+            quantidade: item.quantidade || 1
+          })
+        })
+      }
+      
+      // Se não encontrou itens no campo 'itens', tentar extrair do metadata
+      if (itens.length === 0 && guia.metadata && guia.metadata.itens) {
+        const itensArray = guia.metadata.itens
+        itensArray.forEach((item, index) => {
+          itens.push({
+            id: `item_${index}`,
+            sequencial_item: item.sequencial_item || (index + 1),
+            codigo_procedimento: item.codigo_procedimento || '',
+            descricao_procedimento: item.descricao_procedimento || '',
+            data_realizacao: item.data_realizacao || '',
+            valor: item.valor || item.valor_glosa || 0,
+            valor_glosa: item.valor_glosa || 0,
+            codigo_glosa: item.codigo_glosa || '',
+            codigo_tabela: item.codigo_tabela || '',
+            grau_participacao: item.grau_participacao || '',
+            quantidade: item.quantidade || 1
+          })
+        })
+      }
+      
+      setItensGuia(itens)
+    } catch (error) {
+      console.error('Erro ao carregar itens da guia:', error)
+      setItensGuia([])
+    } finally {
+      setLoadingItens(false)
+    }
+  }
+  
   if (!isOpen || !guia) return null
 
   const formatarDate = (data) => {
@@ -523,175 +540,422 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
     return `R$ ${(valor || 0).toLocaleString('pt-BR')}`
   }
 
-  const procedimentos = guia.procedimentos || []
-
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50 shrink-0">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50 shrink-0">
           <div>
-            <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+            <h3 className="font-bold text-gray-900 flex items-center gap-2">
               <Eye className="w-5 h-5 text-blue-600" />
-              Visualização da Guia
+              Visualização da Guia - Padrão TISS
             </h3>
             <p className="text-sm text-gray-600">
               {guia.tipo_guia || 'Guia'} | {guia.numero_guia_prestador || guia.numero_guia_operadora}
             </p>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-white/50 rounded-full transition">
-            <X className="w-5 h-5 text-gray-500" />
+          <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1 px-4 pt-3 border-b bg-gray-50 shrink-0 overflow-x-auto">
-          {['principal', 'procedimentos', 'protocolo', 'recursos', 'despesas', 'internacao'].map((tab) => {
-            const labels = {
-              principal: 'Dados Principais',
-              procedimentos: 'Procedimentos',
-              protocolo: 'Protocolo',
-              recursos: `Recursos (${recursosDaGuia.length})`,
-              despesas: 'Outras Despesas',
-              internacao: 'Internação'
-            }
-            const icons = {
-              principal: <FileText className="w-4 h-4 inline mr-1" />,
-              procedimentos: <Activity className="w-4 h-4 inline mr-1" />,
-              protocolo: <FileCheck className="w-4 h-4 inline mr-1" />,
-              recursos: <Scale className="w-4 h-4 inline mr-1" />,
-              despesas: <Receipt className="w-4 h-4 inline mr-1" />,
-              internacao: <Building2 className="w-4 h-4 inline mr-1" />
-            }
-            return (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
-                  activeTab === tab
-                    ? 'bg-white text-blue-600 border-t border-l border-r'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                {icons[tab]}{labels[tab]}
-              </button>
-            )
-          })}
+        <div className="flex gap-2 px-4 pt-3 border-b bg-gray-50 shrink-0 overflow-x-auto">
+          <button
+            onClick={() => setActiveTab('principal')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'principal' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <FileText className="w-4 h-4 inline mr-1" /> Dados Principais
+          </button>
+          <button
+            onClick={() => setActiveTab('procedimentos')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'procedimentos' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Activity className="w-4 h-4 inline mr-1" /> Procedimentos ({itensGuia.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('protocolo')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'protocolo' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <FileCheck className="w-4 h-4 inline mr-1" /> Protocolo
+          </button>
+          <button
+            onClick={() => setActiveTab('recursos')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'recursos' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Scale className="w-4 h-4 inline mr-1" /> Recursos ({recursosDaGuia.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('despesas')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'despesas' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Receipt className="w-4 h-4 inline mr-1" /> Outras Despesas
+          </button>
+          <button
+            onClick={() => setActiveTab('internacao')}
+            className={`px-3 py-1.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap ${
+              activeTab === 'internacao' 
+                ? 'bg-white text-blue-600 border-t border-l border-r' 
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Building2 className="w-4 h-4 inline mr-1" /> Internação
+          </button>
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4">
           {activeTab === 'principal' && (
-            <>
-              <div className="bg-blue-50 rounded-xl p-4 border border-blue-200">
+            <div className="space-y-4">
+              <div className="bg-blue-50 rounded-lg p-4 border border-blue-200">
                 <h4 className="font-medium text-sm text-blue-800 mb-3 flex items-center gap-2">
                   <CreditCardIcon className="w-4 h-4" /> Dados da Guia
                 </h4>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                  <div><p className="text-xs text-gray-500">Nº Guia Prestador</p><p className="font-mono font-medium">{guia.numero_guia_prestador || '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Nº Guia Operadora</p><p className="font-mono font-medium">{guia.numero_guia_operadora || '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Senha</p><p className="font-mono font-medium">{guia.senha || '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Nº Carteira</p><p className="font-mono font-medium">{guia.numero_carteira || '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Nº Lote</p><p className="font-mono font-medium">{guia.numero_lote || '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Protocolo</p><p className="font-mono font-medium">{guia.numero_protocolo || '-'}</p></div>
+                  <div>
+                    <p className="text-xs text-gray-500">Nº Guia Prestador</p>
+                    <p className="font-mono font-medium">{guia.numero_guia_prestador || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Nº Guia Operadora</p>
+                    <p className="font-mono font-medium">{guia.numero_guia_operadora || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Senha</p>
+                    <p className="font-mono font-medium">{guia.senha || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Nº Carteira</p>
+                    <p className="font-mono font-medium">{guia.numero_carteira || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Nº Lote</p>
+                    <p className="font-mono font-medium">{guia.numero_lote || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Protocolo</p>
+                    <p className="font-mono font-medium">{guia.numero_protocolo || '-'}</p>
+                  </div>
                 </div>
               </div>
-              <div className="bg-gray-50 rounded-xl p-4 border">
-                <h4 className="font-medium text-sm mb-3 flex items-center gap-2"><User className="w-4 h-4 text-green-600" /> Beneficiário</h4>
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="col-span-2"><p className="text-xs text-gray-500">Nome</p><p className="font-medium">{guia.nome_beneficiario || '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">CNS</p><p className="font-medium">{guia.cns || '-'}</p></div>
-                </div>
-              </div>
-              <div className="bg-green-50 rounded-xl p-4 border border-green-200">
-                <h4 className="font-medium text-sm mb-3 flex items-center gap-2"><DollarSign className="w-4 h-4 text-green-600" /> Valores</h4>
+
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <User className="w-4 h-4 text-green-600" /> Dados do Beneficiário
+                </h4>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                  <div><p className="text-xs text-gray-500">Informado</p><p className="font-bold text-blue-600">{formatarValor(guia.valor_informado_guia)}</p></div>
-                  <div><p className="text-xs text-gray-500">Processado</p><p className="font-medium">{formatarValor(guia.valor_processado_guia)}</p></div>
-                  <div><p className="text-xs text-gray-500">Pago</p><p className="font-bold text-green-600">{formatarValor(guia.valor_pago_guia)}</p></div>
-                  <div><p className="text-xs text-gray-500">Glosa</p><p className="font-bold text-red-600">{formatarValor(guia.valor_glosa_guia)}</p></div>
+                  <div className="col-span-2 md:col-span-4">
+                    <p className="text-xs text-gray-500">Nome</p>
+                    <p className="font-medium">{guia.nome_beneficiario || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">CNS</p>
+                    <p className="font-medium">{guia.cns || '-'}</p>
+                  </div>
                 </div>
               </div>
-              <div className="bg-yellow-50 rounded-xl p-4 border border-yellow-200">
-                <h4 className="font-medium text-sm mb-3 flex items-center gap-2"><AlertCircle className="w-4 h-4 text-yellow-600" /> Glosa</h4>
+
+              <div className="bg-green-50 rounded-lg p-4 border border-green-200">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <DollarSign className="w-4 h-4 text-green-600" /> Valores da Guia
+                </h4>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Valor Informado</p>
+                    <p className="font-bold text-blue-600">{formatarValor(guia.valor_informado_guia)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Valor Processado</p>
+                    <p className="font-medium">{formatarValor(guia.valor_processado_guia)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Valor Pago</p>
+                    <p className="font-bold text-green-600">{formatarValor(guia.valor_pago_guia)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Valor Glosa</p>
+                    <p className="font-bold text-red-600">{formatarValor(guia.valor_glosa_guia)}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-yellow-50 rounded-lg p-4 border border-yellow-200">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-yellow-600" /> Informações de Glosa
+                </h4>
                 <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div><p className="text-xs text-gray-500">Código</p><p className="font-mono font-medium text-red-600">{guia.codigo_glosa || '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Descrição</p><p className="font-medium">{guia.descricao_glosa || '-'}</p></div>
-                  <div className="col-span-2"><p className="text-xs text-gray-500">Motivo</p><p className="font-medium">{guia.motivo_glosa || '-'}</p></div>
+                  <div>
+                    <p className="text-xs text-gray-500">Código Glosa</p>
+                    <p className="font-mono font-medium text-red-600">{guia.codigo_glosa || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Descrição Glosa</p>
+                    <p className="font-medium">{guia.descricao_glosa || '-'}</p>
+                  </div>
+                  <div className="col-span-2">
+                    <p className="text-xs text-gray-500">Motivo</p>
+                    <p className="font-medium">{guia.motivo_glosa || '-'}</p>
+                  </div>
                 </div>
               </div>
-            </>
+            </div>
           )}
+
           {activeTab === 'procedimentos' && (
             <div className="space-y-3">
-              {procedimentos.length === 0 ? (
-                <div className="text-center py-8 text-gray-500"><Activity className="w-12 h-12 mx-auto mb-2 text-gray-300" /><p>Nenhum procedimento</p></div>
+              {loadingItens ? (
+                <div className="flex justify-center py-8">
+                  <Loader className="w-8 h-8 animate-spin text-blue-600" />
+                </div>
+              ) : itensGuia.length === 0 ? (
+                <div className="text-center py-8 text-gray-500">
+                  <Activity className="w-12 h-12 mx-auto mb-2 text-gray-300" />
+                  <p>Nenhum procedimento encontrado para esta guia</p>
+                </div>
               ) : (
-                procedimentos.map((proc, idx) => (
-                  <div key={idx} className="bg-white border rounded-xl p-4 hover:shadow-md transition">
+                itensGuia.map((item, idx) => (
+                  <div key={item.id || idx} className="bg-white border rounded-lg p-4 hover:shadow-md transition-shadow">
                     <div className="flex items-start justify-between">
-                      <div><p className="font-medium text-sm">{proc.descricaoProcedimento || proc.descricao}</p>
-                        <div className="flex flex-wrap gap-3 mt-1 text-xs"><span className="text-gray-500">Cód: {proc.codigoProcedimento || '-'}</span><span className="text-gray-500">Tab: {proc.codigoTabela || '-'}</span><span className="text-gray-500">Qtd: {proc.qtdExecutada || proc.quantidade || 1}</span></div>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs font-mono bg-gray-100 px-2 py-0.5 rounded">
+                            Seq: {item.sequencial_item}
+                          </span>
+                          {item.codigo_glosa && (
+                            <span className="text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
+                              Glosa: {item.codigo_glosa}
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-medium text-sm">{item.descricao_procedimento || 'Procedimento não especificado'}</p>
+                        <div className="flex flex-wrap gap-3 mt-1 text-xs text-gray-500">
+                          <span>Código: {item.codigo_procedimento || '-'}</span>
+                          <span>Tabela: {item.codigo_tabela || '-'}</span>
+                          <span>Grau: {item.grau_participacao || '-'}</span>
+                          <span>Qtd: {item.quantidade || 1}</span>
+                          {item.data_realizacao && (
+                            <span>Data: {formatarDate(item.data_realizacao)}</span>
+                          )}
+                        </div>
                       </div>
-                      <p className="font-bold text-purple-600">{formatarValor(proc.valorUnitario || proc.valor)}</p>
+                      <div className="text-right">
+                        <p className="font-bold text-purple-600">{formatarValor(item.valor)}</p>
+                        {item.valor_glosa > 0 && (
+                          <p className="text-xs text-red-500">Glosa: {formatarValor(item.valor_glosa)}</p>
+                        )}
+                      </div>
                     </div>
-                    {proc.glosaProcedimento > 0 && <div className="mt-2 p-2 bg-red-50 rounded text-xs"><p className="text-red-600">Glosa: {formatarValor(proc.glosaProcedimento)}</p><p className="text-gray-600">{proc.justificativaGlosa}</p></div>}
                   </div>
                 ))
               )}
             </div>
           )}
+
           {activeTab === 'protocolo' && (
-            <div className="bg-blue-50 rounded-xl p-4 border border-blue-200">
-              <h4 className="font-medium text-sm text-blue-800 mb-3 flex items-center gap-2"><FileCheck className="w-4 h-4" /> Protocolo de Recebimento</h4>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><p className="text-xs text-gray-500">Número</p><p className="font-mono font-bold text-blue-700">{guia.protocolo_recebimento || 'Não registrado'}</p></div>
-                <div><p className="text-xs text-gray-500">Data</p><p className="font-medium">{guia.data_protocolo_recebimento ? formatarDate(guia.data_protocolo_recebimento) : 'Não registrado'}</p></div>
-                <div><p className="text-xs text-gray-500">Tipo</p><p className="font-medium">{guia.tipo_protocolo_recebimento || 'Não registrado'}</p></div>
-                <div><p className="text-xs text-gray-500">Status</p><StatusBadge status={guia.status_conciliacao} valorPago={guia.valor_pago_guia} valorGlosa={guia.valor_glosa_guia} protocolo={guia.protocolo_recebimento} /></div>
+            <div className="space-y-4">
+              <div className="bg-blue-50 rounded-lg p-4 border border-blue-200">
+                <h4 className="font-medium text-sm text-blue-800 mb-3 flex items-center gap-2">
+                  <FileCheck className="w-4 h-4" /> Protocolo de Recebimento
+                </h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Número do Protocolo</p>
+                    <p className="font-mono font-bold text-blue-700">
+                      {guia.protocolo_recebimento || 'Não registrado'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Data do Protocolo</p>
+                    <p className="font-medium">
+                      {guia.data_protocolo_recebimento ? formatarDate(guia.data_protocolo_recebimento) : 'Não registrado'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Tipo de Protocolo</p>
+                    <p className="font-medium">
+                      {guia.tipo_protocolo_recebimento ? 
+                        guia.tipo_protocolo_recebimento.charAt(0).toUpperCase() + guia.tipo_protocolo_recebimento.slice(1) : 
+                        'Não registrado'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Status da Conciliação</p>
+                    <StatusBadge 
+                      status={guia.status_conciliacao}
+                      valorPago={guia.valor_pago_guia}
+                      valorGlosa={guia.valor_glosa_guia}
+                      protocolo={guia.protocolo_recebimento}
+                    />
+                  </div>
+                </div>
+                {guia.protocolo_recebimento && (
+                  <div className="mt-3 pt-3 border-t border-blue-200">
+                    <p className="text-xs text-gray-500">Protocolo informado no recebimento</p>
+                    <p className="text-sm font-mono text-blue-600">{guia.protocolo_recebimento}</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <Clipboard className="w-4 h-4 text-gray-600" />
+                  Histórico de Conciliação
+                </h4>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between border-b pb-2">
+                    <span className="text-gray-500">Data da Conciliação:</span>
+                    <span className="font-medium">{guia.data_conciliacao ? formatarDate(guia.data_conciliacao) : 'Não conciliada'}</span>
+                  </div>
+                  <div className="flex justify-between border-b pb-2">
+                    <span className="text-gray-500">Última Atualização:</span>
+                    <span className="font-medium">{guia.updated_at ? formatarDate(guia.updated_at) : 'N/A'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Conciliado por:</span>
+                    <span className="font-medium">{guia.conciliado_por || 'Sistema'}</span>
+                  </div>
+                </div>
               </div>
             </div>
           )}
+
           {activeTab === 'recursos' && (
-            <div className="bg-purple-50 rounded-xl p-4 border border-purple-200">
-              <h4 className="font-medium text-sm text-purple-800 mb-3 flex items-center gap-2"><Scale className="w-5 h-5 text-purple-600" /> Recursos ({recursosDaGuia.length})</h4>
-              {loadingRecursos ? <Loader className="w-6 h-6 animate-spin text-purple-600 mx-auto" /> : recursosDaGuia.length === 0 ? <p className="text-sm text-gray-500">Nenhum recurso</p> : (
-                <div className="space-y-3 max-h-96 overflow-y-auto">
-                  {recursosDaGuia.map((recurso) => (
-                    <div key={recurso.id} className="bg-white rounded-lg border border-purple-100 p-3 shadow-sm">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-sm font-medium text-purple-700">Protocolo: {recurso.numero_protocolo || 'N/A'}</span>
-                            <span className={`text-xs px-2 py-0.5 rounded-full ${
-                              recurso.status === 'deferido' ? 'bg-green-100 text-green-700' :
-                              recurso.status === 'parcialmente_deferido' ? 'bg-yellow-100 text-yellow-700' :
-                              recurso.status === 'aberto' ? 'bg-blue-100 text-blue-700' :
-                              'bg-gray-100 text-gray-700'
-                            }`}>
-                              {recurso.status === 'deferido' ? '✅ Deferido' :
-                               recurso.status === 'parcialmente_deferido' ? '🔄 Parcial' :
-                               recurso.status === 'aberto' ? '⏳ Em aberto' : recurso.status}
-                            </span>
-                          </div>
-                          <div className="mt-1 text-xs text-gray-600 flex flex-wrap gap-3">
-                            <span>Solicitado: <strong>R$ {recurso.valor_solicitado?.toLocaleString('pt-BR')}</strong></span>
-                            <span>Deferido: <strong>R$ {recurso.valor_deferido?.toLocaleString('pt-BR')}</strong></span>
-                          </div>
-                          {recurso.justificativa && (
-                            <div className="mt-2 p-2 bg-gray-50 rounded border border-gray-200 text-xs flex items-start gap-1">
-                              <MessageSquare className="w-3 h-3 mt-0.5 text-purple-500 flex-shrink-0" />
-                              <span><strong>Justificativa:</strong> {recurso.justificativa}</span>
+            <div className="space-y-4">
+              <div className="bg-purple-50 rounded-lg p-4 border border-purple-200">
+                <div className="flex items-center gap-2 mb-3">
+                  <Scale className="w-5 h-5 text-purple-600" />
+                  <h4 className="font-medium text-purple-800">Recursos Associados</h4>
+                  <span className="text-xs bg-purple-200 text-purple-700 px-2 py-0.5 rounded-full">
+                    {recursosDaGuia.length} registro(s)
+                  </span>
+                </div>
+                
+                {loadingRecursos ? (
+                  <div className="flex justify-center py-4"><Loader className="w-6 h-6 animate-spin text-purple-600" /></div>
+                ) : recursosDaGuia.length === 0 ? (
+                  <p className="text-sm text-gray-500">Nenhum recurso registrado para esta guia.</p>
+                ) : (
+                  <div className="space-y-3 max-h-96 overflow-y-auto">
+                    {recursosDaGuia.map((recurso, idx) => (
+                      <div key={recurso.id} className="bg-white rounded-lg border border-purple-100 p-3 shadow-sm">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-sm font-medium text-purple-700">
+                                Protocolo: {recurso.numero_protocolo || 'N/A'}
+                              </span>
+                              <span className={`text-xs px-2 py-0.5 rounded-full ${
+                                recurso.status === 'deferido' ? 'bg-green-100 text-green-700' :
+                                recurso.status === 'parcialmente_deferido' ? 'bg-yellow-100 text-yellow-700' :
+                                recurso.status === 'aberto' ? 'bg-blue-100 text-blue-700' :
+                                'bg-gray-100 text-gray-700'
+                              }`}>
+                                {recurso.status === 'deferido' ? '✅ Deferido' :
+                                 recurso.status === 'parcialmente_deferido' ? '🔄 Parcial' :
+                                 recurso.status === 'aberto' ? '⏳ Em aberto' : recurso.status}
+                              </span>
+                              {recurso.data_envio && (
+                                <span className="text-xs text-gray-400">
+                                  Enviado: {formatarDate(recurso.data_envio)}
+                                </span>
+                              )}
                             </div>
-                          )}
-                          {recurso.parecer && (
-                            <div className="mt-1 p-2 bg-blue-50 rounded border border-blue-200 text-xs flex items-start gap-1">
-                              <Info className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
-                              <span><strong>Parecer:</strong> {recurso.parecer}</span>
+                            <div className="mt-1 text-xs text-gray-600 flex flex-wrap gap-3">
+                              <span>Solicitado: <strong>R$ {recurso.valor_solicitado?.toLocaleString('pt-BR')}</strong></span>
+                              <span>Deferido: <strong>R$ {recurso.valor_deferido?.toLocaleString('pt-BR')}</strong></span>
+                              {recurso.data_resposta && (
+                                <span>Resposta: {formatarDate(recurso.data_resposta)}</span>
+                              )}
                             </div>
-                          )}
+                            {recurso.justificativa && (
+                              <div className="mt-2 p-2 bg-gray-50 rounded border border-gray-200">
+                                <p className="text-xs text-gray-700 flex items-start gap-1">
+                                  <MessageSquare className="w-3 h-3 mt-0.5 text-purple-500 flex-shrink-0" />
+                                  <span className="whitespace-pre-wrap break-words"><strong>Justificativa:</strong> {recurso.justificativa}</span>
+                                </p>
+                              </div>
+                            )}
+                            {recurso.parecer && (
+                              <div className="mt-1 p-2 bg-blue-50 rounded border border-blue-200">
+                                <p className="text-xs text-blue-700 flex items-start gap-1">
+                                  <Info className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
+                                  <span><strong>Parecer da Operadora:</strong> {recurso.parecer}</span>
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                          <div className="text-right text-xs text-gray-400">
+                            <div>ID: {recurso.id.substring(0, 8)}</div>
+                            <div>Data: {formatarDate(recurso.created_at)}</div>
+                          </div>
                         </div>
-                        <div className="text-right text-xs text-gray-400">{recurso.id.substring(0, 8)}<br />{formatarDate(recurso.created_at)}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'despesas' && (
+            <div className="space-y-3">
+              <div className="bg-white border rounded-lg p-4">
+                <h4 className="font-medium text-sm mb-3">Resumo de Despesas</h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Procedimentos</p>
+                    <p className="font-bold">{formatarValor(guia.valor_procedimentos)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Diárias</p>
+                    <p className="font-bold">{formatarValor(guia.valor_diarias)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Taxas/Aluguéis</p>
+                    <p className="font-bold">{formatarValor(guia.valor_taxas_alugueis)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Materiais</p>
+                    <p className="font-bold">{formatarValor(guia.valor_materiais)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Medicamentos</p>
+                    <p className="font-bold">{formatarValor(guia.valor_medicamentos)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">OPME</p>
+                    <p className="font-bold">{formatarValor(guia.valor_opme)}</p>
+                  </div>
+                </div>
+              </div>
+              {(guia.outras_despesas || []).length > 0 && (
+                <div>
+                  <h4 className="font-medium text-sm mb-2 text-gray-700">Outras Despesas</h4>
+                  {(guia.outras_despesas || []).map((desp, idx) => (
+                    <div key={idx} className="bg-white border rounded-lg p-3 mb-2">
+                      <div className="flex justify-between">
+                        <div>
+                          <p className="font-medium text-sm">{desp.descricao}</p>
+                          <p className="text-xs text-gray-500">Código: {desp.codigo}</p>
+                        </div>
+                        <p className="font-bold text-purple-600">{formatarValor(desp.valor)}</p>
                       </div>
                     </div>
                   ))}
@@ -699,56 +963,156 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
               )}
             </div>
           )}
-          {activeTab === 'despesas' && (
-            <div className="bg-white rounded-xl p-4 border">
-              <h4 className="font-medium text-sm mb-3">Resumo de Despesas</h4>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><p className="text-xs text-gray-500">Procedimentos</p><p className="font-bold">{formatarValor(guia.valor_procedimentos)}</p></div>
-                <div><p className="text-xs text-gray-500">Diárias</p><p className="font-bold">{formatarValor(guia.valor_diarias)}</p></div>
-                <div><p className="text-xs text-gray-500">Taxas</p><p className="font-bold">{formatarValor(guia.valor_taxas_alugueis)}</p></div>
-                <div><p className="text-xs text-gray-500">Materiais</p><p className="font-bold">{formatarValor(guia.valor_materiais)}</p></div>
-                <div><p className="text-xs text-gray-500">Medicamentos</p><p className="font-bold">{formatarValor(guia.valor_medicamentos)}</p></div>
-                <div><p className="text-xs text-gray-500">OPME</p><p className="font-bold">{formatarValor(guia.valor_opme)}</p></div>
-              </div>
-            </div>
-          )}
+
           {activeTab === 'internacao' && (
             <div className="space-y-4">
-              <div className="bg-gray-50 rounded-xl p-4 border">
-                <h4 className="font-medium text-sm mb-3 flex items-center gap-2"><CalendarIcon className="w-4 h-4 text-blue-600" /> Período</h4>
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <CalendarIcon className="w-4 h-4 text-blue-600" /> Período de Internação
+                </h4>
                 <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div><p className="text-xs text-gray-500">Início</p><p className="font-medium">{formatarDate(guia.data_inicio_fat)}</p></div>
-                  <div><p className="text-xs text-gray-500">Final</p><p className="font-medium">{formatarDate(guia.data_final_fat)}</p></div>
-                  <div><p className="text-xs text-gray-500">Hora Início</p><p className="font-medium">{guia.hora_inicio_fat?.substring(0,5) || '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Hora Final</p><p className="font-medium">{guia.hora_final_fat?.substring(0,5) || '-'}</p></div>
+                  <div>
+                    <p className="text-xs text-gray-500">Data Início Faturamento</p>
+                    <p className="font-medium">{formatarDate(guia.data_inicio_fat)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Data Final Faturamento</p>
+                    <p className="font-medium">{formatarDate(guia.data_final_fat)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Hora Início</p>
+                    <p className="font-medium">{guia.hora_inicio_fat?.substring(0, 5) || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Hora Final</p>
+                    <p className="font-medium">{guia.hora_final_fat?.substring(0, 5) || '-'}</p>
+                  </div>
                 </div>
               </div>
-              <div className="bg-gray-50 rounded-xl p-4 border">
-                <h4 className="font-medium text-sm mb-3 flex items-center gap-2"><Stethoscope className="w-4 h-4 text-purple-600" /> Clínicos</h4>
+
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <Stethoscope className="w-4 h-4 text-purple-600" /> Dados Clínicos
+                </h4>
                 <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div><p className="text-xs text-gray-500">Tipo Internação</p><p className="font-medium">{guia.tipo_internacao === '1' ? 'Eletiva' : guia.tipo_internacao === '2' ? 'Urgência' : '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Regime</p><p className="font-medium">{guia.regime_internacao === '1' ? 'Hospitalar' : guia.regime_internacao === '2' ? 'Dia' : '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Tipo Atendimento</p><p className="font-medium">{guia.tipo_atendimento === '1' ? 'Ambulatorial' : guia.tipo_atendimento === '2' ? 'Internação' : '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Caráter</p><p className="font-medium">{guia.carater_atendimento === '1' ? 'Eletivo' : guia.carater_atendimento === '2' ? 'Urgência' : guia.carater_atendimento === '3' ? 'Emergência' : '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Motivo Encerramento</p><p className="font-medium">{guia.motivo_encerramento === '1' ? 'Alta Médica' : guia.motivo_encerramento === '2' ? 'Alta a Pedido' : guia.motivo_encerramento === '3' ? 'Transferência' : guia.motivo_encerramento === '4' ? 'Óbito' : '-'}</p></div>
+                  <div>
+                    <p className="text-xs text-gray-500">Tipo Internação</p>
+                    <p className="font-medium">
+                      {guia.tipo_internacao === '1' ? 'Eletiva' : 
+                       guia.tipo_internacao === '2' ? 'Urgência/Emergência' : '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Regime Internação</p>
+                    <p className="font-medium">
+                      {guia.regime_internacao === '1' ? 'Hospitalar' : 
+                       guia.regime_internacao === '2' ? 'Dia' : '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Tipo Atendimento</p>
+                    <p className="font-medium">
+                      {guia.tipo_atendimento === '1' ? 'Ambulatorial' : 
+                       guia.tipo_atendimento === '2' ? 'Internação' : '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Caráter Atendimento</p>
+                    <p className="font-medium">
+                      {guia.carater_atendimento === '1' ? 'Eletivo' : 
+                       guia.carater_atendimento === '2' ? 'Urgência' : 
+                       guia.carater_atendimento === '3' ? 'Emergência' : '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Motivo Encerramento</p>
+                    <p className="font-medium">
+                      {guia.motivo_encerramento === '1' ? 'Alta Médica' : 
+                       guia.motivo_encerramento === '2' ? 'Alta a Pedido' : 
+                       guia.motivo_encerramento === '3' ? 'Transferência' : 
+                       guia.motivo_encerramento === '4' ? 'Óbito' : '-'}
+                    </p>
+                  </div>
                 </div>
               </div>
-              <div className="bg-gray-50 rounded-xl p-4 border"><h4 className="font-medium text-sm mb-3 flex items-center gap-2"><ClipboardList className="w-4 h-4 text-red-600" /> Diagnósticos</h4><div className="space-y-2 text-sm"><div><p className="text-xs text-gray-500">CID</p><p className="font-mono font-medium">{guia.diagnostico || '-'}</p></div></div></div>
-              <div className="bg-gray-50 rounded-xl p-4 border">
-                <h4 className="font-medium text-sm mb-3 flex items-center gap-2"><User className="w-4 h-4 text-green-600" /> Profissionais</h4>
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div><p className="text-xs text-gray-500">Solicitante</p><p className="font-medium">{guia.nome_solicitante || '-'}</p><p className="text-xs text-gray-500">CNPJ: {guia.cnpj_solicitante || '-'}</p></div>
-                  <div><p className="text-xs text-gray-500">Prestador</p><p className="font-medium">{guia.codigo_prestador || '-'}</p><p className="text-xs text-gray-500">CNPJ: {guia.cnpj_executante || '-'}</p></div>
+
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <ClipboardList className="w-4 h-4 text-red-600" /> Diagnósticos
+                </h4>
+                <div className="space-y-2 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Diagnóstico Principal (CID)</p>
+                    <p className="font-mono font-medium">{guia.diagnostico || '-'}</p>
+                  </div>
                 </div>
+              </div>
+
+              <div className="bg-gray-50 rounded-lg p-4 border">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <User className="w-4 h-4 text-green-600" /> Profissionais
+                </h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-500">Médico Solicitante</p>
+                    <p className="font-medium">{guia.nome_solicitante || '-'}</p>
+                    <p className="text-xs text-gray-500">CNPJ: {guia.cnpj_solicitante || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Código Prestador</p>
+                    <p className="font-medium">{guia.codigo_prestador || '-'}</p>
+                    <p className="text-xs text-gray-500">CNPJ: {guia.cnpj_executante || '-'}</p>
+                  </div>
+                </div>
+                {guia.profissional_solicitante && (
+                  <div className="mt-2 pt-2 border-t text-xs">
+                    <p className="text-gray-500">
+                      CRM: {guia.profissional_solicitante.crm} - {guia.profissional_solicitante.nome}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           )}
         </div>
 
-        {/* Footer */}
-        <div className="px-6 py-4 border-t bg-gray-50 flex justify-end gap-3 shrink-0">
-          <button onClick={onClose} className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-white text-sm font-medium transition">Fechar</button>
-          <button onClick={() => window.print()} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium flex items-center gap-2 transition"><FileText className="w-4 h-4" /> Imprimir</button>
+        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 shrink-0">
+          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+            Fechar
+          </button>
+          <button onClick={() => window.print()} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-2">
+            <FileText className="w-4 h-4" /> Imprimir
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: StatCard
+// =============================================
+const StatCard = ({ label, value, icon: Icon, color }) => {
+  const colors = {
+    blue: 'border-blue-500 bg-blue-50 text-blue-600',
+    green: 'border-green-500 bg-green-50 text-green-600',
+    red: 'border-red-500 bg-red-50 text-red-600',
+    purple: 'border-purple-500 bg-purple-50 text-purple-600',
+    yellow: 'border-yellow-500 bg-yellow-50 text-yellow-600',
+    orange: 'border-orange-500 bg-orange-50 text-orange-600',
+    indigo: 'border-indigo-500 bg-indigo-50 text-indigo-600',
+    emerald: 'border-emerald-500 bg-emerald-50 text-emerald-600'
+  }
+  
+  return (
+    <div className={`bg-white rounded-xl shadow-sm p-4 border-l-4 ${colors[color] || colors.blue}`}>
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">{label}</p>
+          <p className="text-xl font-bold text-gray-900 mt-1">{value}</p>
+        </div>
+        <div className={`p-2 rounded-lg ${colors[color] || colors.blue}`}>
+          <Icon className="w-5 h-5" />
         </div>
       </div>
     </div>
@@ -780,7 +1144,9 @@ export default function RecebimentoRecurso() {
   const [modalVisualizacaoOpen, setModalVisualizacaoOpen] = useState(false)
   const [guiaSelecionada, setGuiaSelecionada] = useState(null)
   const [confirmAction, setConfirmAction] = useState(null)
-
+  const [recursoSearchTerm, setRecursoSearchTerm] = useState('')
+  const [recursoStatusFilter, setRecursoStatusFilter] = useState('todos')
+  
   const [formData, setFormData] = useState({
     recurso_id: '',
     valor_recebido: '',
@@ -788,18 +1154,9 @@ export default function RecebimentoRecurso() {
     observacoes: ''
   })
 
-  // Filtros para aba de registro
-  const [filtroProtocolo, setFiltroProtocolo] = useState('')
-  const [filtroStatusRecurso, setFiltroStatusRecurso] = useState('todos')
-
-  useEffect(() => {
-    carregarDados()
-  }, [id])
-
-  useEffect(() => {
-    filtrarGuias()
-  }, [guias, searchTerm, statusFilter])
-
+  // =============================================
+  // FUNÇÕES DE CARREGAMENTO
+  // =============================================
   const carregarDados = async () => {
     setLoading(true)
     try {
@@ -809,14 +1166,15 @@ export default function RecebimentoRecurso() {
         .eq('id', id)
         .single()
       setConciliacao(conc)
-
+  
+      // Buscar recursos com status aberto ou parcialmente_deferido
       const { data: rec } = await supabase
         .from('recursos')
         .select('*, glosas(descricao, valor, codigo_glosa)')
         .eq('conciliacao_id', id)
         .in('status', ['aberto', 'em_analise', 'parcialmente_deferido'])
         .order('data_abertura', { ascending: false })
-
+      
       const recursosEnriquecidos = await Promise.all((rec || []).map(async (recurso) => {
         if (recurso.metadata?.numero_guia_origem) {
           const { data: guia } = await supabase
@@ -825,29 +1183,30 @@ export default function RecebimentoRecurso() {
             .eq('numero_guia_prestador', recurso.metadata.numero_guia_origem)
             .eq('conciliacao_id', id)
             .maybeSingle()
+          
           if (guia) {
             return { ...recurso, numero_guia: guia.numero_guia_prestador || guia.numero_guia_operadora }
           }
         }
         return recurso
       }))
-
+      
       setRecursos(recursosEnriquecidos || [])
-
+  
       const { data: guiasData } = await supabase
         .from('guias_tiss')
         .select('*')
         .eq('conciliacao_id', id)
         .order('created_at', { ascending: false })
-
+      
       setGuias(guiasData || [])
       setFilteredGuias(guiasData || [])
-
+      
       await carregarRecursosInfo(guiasData || [])
-
+      
     } catch (error) {
       console.error('Erro ao carregar:', error)
-      notify.error('Erro ao carregar dados')
+      notify.error('Erro ao carregar dados: ' + error.message)
     } finally {
       setLoading(false)
     }
@@ -862,11 +1221,11 @@ export default function RecebimentoRecurso() {
           .select('*')
           .eq('metadata->>guia_id', guia.id)
           .order('created_at', { ascending: false })
-
+        
         if (recursosList && recursosList.length > 0) {
           const valorTotalSolicitado = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
           const valorTotalDeferido = recursosList.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
-
+          
           recursosMap[guia.id] = {
             id: guia.id,
             quantidade_recursos: recursosList.length,
@@ -874,8 +1233,7 @@ export default function RecebimentoRecurso() {
             valor_deferido_total: valorTotalDeferido,
             recursos: recursosList,
             status: recursosList.some(r => r.status === 'deferido') ? 'deferido' :
-                    recursosList.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto',
-            protocolo: recursosList[0]?.numero_protocolo || null
+                    recursosList.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
           }
         }
       }
@@ -885,9 +1243,12 @@ export default function RecebimentoRecurso() {
     }
   }
 
+  // =============================================
+  // FUNÇÕES DE FILTRO E SELEÇÃO
+  // =============================================
   const filtrarGuias = () => {
     let filtered = [...guias]
-
+    
     if (searchTerm) {
       filtered = filtered.filter(g =>
         (g.numero_guia_prestador || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -898,7 +1259,7 @@ export default function RecebimentoRecurso() {
         (g.protocolo_recebimento || '').toLowerCase().includes(searchTerm.toLowerCase())
       )
     }
-
+    
     if (statusFilter !== 'todas') {
       if (statusFilter === 'com_glosa') {
         filtered = filtered.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosInfo[g.id])
@@ -916,11 +1277,28 @@ export default function RecebimentoRecurso() {
         filtered = filtered.filter(g => !g.protocolo_recebimento || g.protocolo_recebimento.length === 0)
       }
     }
-
+    
     setFilteredGuias(filtered)
     setSelectedGuias(new Set())
   }
 
+  // =============================================
+  // FUNÇÕES DE RECURSOS FILTRADOS PARA O DROPDOWN
+  // =============================================
+  const recursosFiltrados = recursos.filter(recurso => {
+    const matchSearch = !recursoSearchTerm || 
+      (recurso.numero_guia || '').toLowerCase().includes(recursoSearchTerm.toLowerCase()) ||
+      (recurso.glosas?.descricao || '').toLowerCase().includes(recursoSearchTerm.toLowerCase()) ||
+      (recurso.numero_protocolo || '').toLowerCase().includes(recursoSearchTerm.toLowerCase())
+    
+    const matchStatus = recursoStatusFilter === 'todos' || recurso.status === recursoStatusFilter
+    
+    return matchSearch && matchStatus
+  })
+
+  // =============================================
+  // FUNÇÕES DE AÇÃO
+  // =============================================
   const handleSelectAll = () => {
     if (selectedGuias.size === filteredGuias.length) {
       setSelectedGuias(new Set())
@@ -943,26 +1321,45 @@ export default function RecebimentoRecurso() {
     setFormData({ ...formData, recurso_id: formData.recurso_id === 'all' ? '' : 'all' })
   }
 
+  const handleRecursoSelect = (recursoId) => {
+    if (recursoId === 'all') {
+      setRecursoSelecionado(null)
+      setFormData({ ...formData, recurso_id: 'all', valor_recebido: '' })
+      return
+    }
+    
+    const recurso = recursos.find(r => r.id === recursoId)
+    if (recurso) {
+      setRecursoSelecionado(recurso)
+      const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
+      setFormData({
+        ...formData,
+        recurso_id: recursoId,
+        valor_recebido: valorPendente > 0 ? valorPendente.toString() : ''
+      })
+    }
+  }
+
   const recalcularTotaisConciliacao = async () => {
     try {
       const { data: guiasData } = await supabase
         .from('guias_tiss')
         .select('*')
         .eq('conciliacao_id', id)
-
+      
       if (!guiasData) return
-
+      
       const totalPago = guiasData.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
       const totalGlosa = guiasData.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
       const totalCobrado = guiasData.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
-
+      
       let statusConciliacao = 'pendente'
       if (totalPago >= totalCobrado && totalCobrado > 0) {
         statusConciliacao = 'conciliada'
       } else if (totalGlosa > 0) {
         statusConciliacao = 'processada'
       }
-
+      
       await supabase
         .from('conciliacoes')
         .update({
@@ -982,15 +1379,15 @@ export default function RecebimentoRecurso() {
     try {
       const guia = guias.find(g => g.id === guiaId)
       if (!guia) throw new Error('Guia não encontrada')
-
+      
       const valorInformado = Number(guia.valor_informado_guia) || 0
       const valorGlosa = Number(guia.valor_glosa_guia) || 0
       const valorLiquido = valorInformado - valorGlosa
-
+      
       let novoValorPagoGuia = valorPago
       let novaValorGlosa = valorGlosa
       let statusFinal = 'pendente'
-
+      
       if (possuiRecurso && recursoInfo?.status === 'deferido' && recursoInfo?.valor_deferido > 0) {
         novaValorGlosa = Math.max(0, valorGlosa - recursoInfo.valor_deferido)
         novoValorPagoGuia = valorInformado - novaValorGlosa
@@ -1002,7 +1399,7 @@ export default function RecebimentoRecurso() {
       } else if (novoValorPagoGuia > 0 && novoValorPagoGuia < valorLiquido) {
         statusFinal = 'pendente'
       }
-
+      
       await supabase
         .from('guias_tiss')
         .update({
@@ -1018,13 +1415,13 @@ export default function RecebimentoRecurso() {
           updated_at: new Date()
         })
         .eq('id', guiaId)
-
+      
       await recalcularTotaisConciliacao()
       await carregarDados()
-
+      
       setModalPagamentoOpen(false)
       setGuiaSelecionada(null)
-
+      
       notify.success(`Conciliação registrada com sucesso! Protocolo: ${protocoloData?.protocolo || 'N/A'}`)
     } catch (error) {
       console.error('Erro ao conciliar:', error)
@@ -1036,7 +1433,7 @@ export default function RecebimentoRecurso() {
 
   const handleConciliarMultiplas = async (tipo) => {
     let idsParaConciliar = []
-
+    
     if (tipo === 'todas') {
       idsParaConciliar = filteredGuias.map(g => g.id)
     } else if (tipo === 'sem_glosa') {
@@ -1044,26 +1441,26 @@ export default function RecebimentoRecurso() {
     } else if (tipo === 'selecionadas') {
       idsParaConciliar = Array.from(selectedGuias)
     }
-
+    
     if (idsParaConciliar.length === 0) {
       notify.error('Nenhuma guia selecionada para conciliar')
       return
     }
-
+    
     if (!window.confirm(`Deseja conciliar ${idsParaConciliar.length} guia(s) com o valor líquido (informado - glosa)?`)) {
       return
     }
-
+    
     setProcessingAll(true)
     try {
       for (const guiaId of idsParaConciliar) {
         const guia = guias.find(g => g.id === guiaId)
         if (!guia) continue
-
+        
         const valorInformado = Number(guia.valor_informado_guia) || 0
         const valorGlosa = Number(guia.valor_glosa_guia) || 0
         const valorPago = Math.max(0, valorInformado - valorGlosa)
-
+        
         await supabase
           .from('guias_tiss')
           .update({
@@ -1076,7 +1473,7 @@ export default function RecebimentoRecurso() {
           })
           .eq('id', guiaId)
       }
-
+      
       await recalcularTotaisConciliacao()
       await carregarDados()
       setSelectedGuias(new Set())
@@ -1090,27 +1487,9 @@ export default function RecebimentoRecurso() {
     }
   }
 
-  const handleRecursoSelect = (recursoId) => {
-    if (recursoId === 'all') {
-      setRecursoSelecionado(null)
-      setFormData({ ...formData, recurso_id: 'all', valor_recebido: '' })
-      return
-    }
-    const recurso = recursos.find(r => r.id === recursoId)
-    if (recurso) {
-      setRecursoSelecionado(recurso)
-      const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
-      setFormData({
-        ...formData,
-        recurso_id: recursoId,
-        valor_recebido: valorPendente > 0 ? valorPendente.toString() : ''
-      })
-    }
-  }
-
   const handleSubmit = async (e) => {
     e.preventDefault()
-
+    
     if (formData.recurso_id === 'all') {
       setSaving(true)
       try {
@@ -1141,27 +1520,27 @@ export default function RecebimentoRecurso() {
       }
       return
     }
-
+    
     if (!recursoSelecionado) {
       notify.error('Selecione um recurso')
       return
     }
-
+    
     const valorRecebido = parseFloat(formData.valor_recebido)
     const valorPendente = (recursoSelecionado.valor_solicitado || 0) - (recursoSelecionado.valor_deferido || 0)
-
+    
     if (valorRecebido <= 0) {
       notify.error('Informe um valor válido')
       return
     }
-
+    
     if (valorRecebido > valorPendente) {
       notify.error(`O valor recebido não pode ser maior que o valor pendente (R$ ${valorPendente.toFixed(2)})`)
       return
     }
-
+    
     setSaving(true)
-
+    
     try {
       const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
       const valorSolicitado = round2(recursoSelecionado.valor_solicitado || 0)
@@ -1179,7 +1558,7 @@ export default function RecebimentoRecurso() {
           updated_at: new Date()
         })
         .eq('id', formData.recurso_id)
-
+      
       if (error) throw error
 
       if (novoStatus === 'deferido' && recursoSelecionado.glosa_id) {
@@ -1234,6 +1613,31 @@ export default function RecebimentoRecurso() {
     return new Date(data).toLocaleDateString('pt-BR')
   }
 
+  // =============================================
+  // EFFECTS
+  // =============================================
+  useEffect(() => {
+    carregarDados()
+  }, [id])
+
+  useEffect(() => {
+    filtrarGuias()
+  }, [guias, searchTerm, statusFilter])
+
+  // =============================================
+  // RENDER
+  // =============================================
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-50">
+        <div className="text-center">
+          <Loader className="w-12 h-12 animate-spin text-green-600 mx-auto mb-4" />
+          <p className="text-gray-500">Carregando dados...</p>
+        </div>
+      </div>
+    )
+  }
+
   const statsGuias = {
     total: guias.length,
     pendentes: guias.filter(g => g.status_conciliacao === 'pendente' || !g.status_conciliacao).length,
@@ -1249,156 +1653,129 @@ export default function RecebimentoRecurso() {
   const totalPago = filteredGuias.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
   const totalGlosa = filteredGuias.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
 
-  // Filtro para recursos na aba de registro
-  const recursosFiltrados = recursos.filter(recurso => {
-    const matchProtocolo = recurso.numero_protocolo?.toLowerCase().includes(filtroProtocolo.toLowerCase()) || !filtroProtocolo
-    const matchStatus = filtroStatusRecurso === 'todos' || recurso.status === filtroStatusRecurso
-    return matchProtocolo && matchStatus
-  })
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-gray-50">
-        <Loader className="w-12 h-12 animate-spin text-green-600" />
-      </div>
-    )
-  }
-
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center gap-4 sticky top-0 z-20 shadow-sm">
-        <Link to="/conciliacao" className="p-2 hover:bg-gray-100 rounded-full transition">
+      <div className="bg-white border-b px-4 py-3 flex items-center gap-3 sticky top-0 z-20 shadow-sm">
+        <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
           <ArrowLeft className="w-5 h-5 text-gray-600" />
         </Link>
         <div className="flex-1">
-          <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-            <CheckCircle className="w-6 h-6 text-green-600" />
+          <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+            <CheckCircle className="w-5 h-5 text-green-600" />
             Recebimento de Recurso
           </h1>
-          <p className="text-sm text-gray-500">Conciliação: {conciliacao?.numero_lote}</p>
+          <p className="text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
         </div>
-        <button onClick={carregarDados} className="p-2 hover:bg-gray-100 rounded-full transition">
+        <button onClick={carregarDados} className="p-2 hover:bg-gray-100 rounded-lg transition">
           <RefreshCw className="w-5 h-5 text-gray-500" />
         </button>
-      </header>
+      </div>
 
-      <div className="p-6">
-        {/* Tabs */}
-        <div className="flex gap-1 mb-6 bg-gray-100 p-1 rounded-xl">
+      <div className="p-4">
+        <div className="flex gap-2 mb-4 border-b">
           <button
             onClick={() => setShowGuiasList(false)}
-            className={`flex-1 px-4 py-2.5 text-sm font-medium rounded-lg transition ${
-              !showGuiasList
-                ? 'bg-white text-green-700 shadow-sm'
-                : 'text-gray-600 hover:bg-gray-200/50'
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+              !showGuiasList ? 'border-green-600 text-green-600' : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            <DollarSign className="w-4 h-4 inline mr-2" />
+            <DollarSign className="w-4 h-4 inline mr-1" />
             Registrar Recebimento
           </button>
           <button
             onClick={() => setShowGuiasList(true)}
-            className={`flex-1 px-4 py-2.5 text-sm font-medium rounded-lg transition ${
-              showGuiasList
-                ? 'bg-white text-green-700 shadow-sm'
-                : 'text-gray-600 hover:bg-gray-200/50'
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+              showGuiasList ? 'border-green-600 text-green-600' : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            <List className="w-4 h-4 inline mr-2" />
+            <List className="w-4 h-4 inline mr-1" />
             Conciliação de Guias ({guias.length})
           </button>
         </div>
 
         {!showGuiasList ? (
           // ====== ABA REGISTRAR RECEBIMENTO ======
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2">
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                <div className="flex items-center justify-between mb-6">
-                  <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-                    <DollarSign className="w-5 h-5 text-green-600" />
+              <div className="bg-white rounded-lg border p-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-medium text-sm flex items-center gap-2">
+                    <DollarSign className="w-4 h-4 text-green-600" />
                     Dados do Recebimento
                   </h3>
                   <button
                     onClick={handleSelectAllRecursos}
-                    className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                    className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
                   >
                     {formData.recurso_id === 'all' ? (
-                      <><CheckSquare className="w-4 h-4" /> Desmarcar Todos</>
+                      <><CheckSquare className="w-3 h-3" /> Desmarcar Todos</>
                     ) : (
-                      <><Square className="w-4 h-4" /> Selecionar Todos</>
+                      <><Square className="w-3 h-3" /> Selecionar Todos</>
                     )}
                   </button>
                 </div>
 
-                {/* Filtros da aba Registro */}
-                <div className="flex flex-wrap gap-3 mb-4 p-3 bg-gray-50 rounded-xl">
-                  <div className="flex-1 min-w-[180px]">
-                    <label className="text-xs font-medium text-gray-600">Protocolo</label>
+                {/* FILTROS PARA A ABA REGISTRAR RECEBIMENTO */}
+                <div className="flex flex-wrap items-center gap-2 mb-4 bg-gray-50 p-2 rounded-lg">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                     <input
                       type="text"
-                      placeholder="Buscar por protocolo..."
-                      value={filtroProtocolo}
-                      onChange={(e) => setFiltroProtocolo(e.target.value)}
-                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500"
+                      placeholder="Buscar por guia, descrição ou protocolo..."
+                      value={recursoSearchTerm}
+                      onChange={(e) => setRecursoSearchTerm(e.target.value)}
+                      className="w-full pl-8 pr-3 py-1.5 text-xs border rounded-lg focus:ring-1 focus:ring-green-500"
                     />
                   </div>
-                  <div>
-                    <label className="text-xs font-medium text-gray-600">Status</label>
-                    <select
-                      value={filtroStatusRecurso}
-                      onChange={(e) => setFiltroStatusRecurso(e.target.value)}
-                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-green-500"
-                    >
-                      <option value="todos">Todos</option>
-                      <option value="aberto">Aberto</option>
-                      <option value="em_analise">Em Análise</option>
-                      <option value="parcialmente_deferido">Parcial</option>
-                    </select>
-                  </div>
+                  <select
+                    value={recursoStatusFilter}
+                    onChange={(e) => setRecursoStatusFilter(e.target.value)}
+                    className="px-3 py-1.5 text-xs border rounded-lg bg-white focus:ring-1 focus:ring-green-500"
+                  >
+                    <option value="todos">Todos os status</option>
+                    <option value="aberto">Aberto</option>
+                    <option value="em_analise">Em Análise</option>
+                    <option value="parcialmente_deferido">Parcialmente Deferido</option>
+                  </select>
+                  <span className="text-xs text-gray-400">
+                    {recursosFiltrados.length} recurso(s)
+                  </span>
                 </div>
 
-                <form onSubmit={handleSubmit} className="space-y-5">
+                <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Selecione o Recurso <span className="text-red-500">*</span>
-                    </label>
+                    <label className="block text-xs font-medium mb-1">Selecione o Recurso *</label>
                     <select
                       value={formData.recurso_id}
                       onChange={(e) => handleRecursoSelect(e.target.value)}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white"
+                      className="w-full px-3 py-2 border rounded-lg text-sm"
                       required
                     >
                       <option value="">Selecione um recurso</option>
-                      <option value="all" className="font-bold text-blue-600">✅ TODOS OS RECURSOS</option>
+                      <option value="all">✅ TODOS OS RECURSOS ({recursos.length})</option>
                       {recursosFiltrados.map((recurso) => {
                         const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
                         const numeroGuia = recurso.numero_guia || recurso.metadata?.numero_guia_origem || 'SEM GUIA'
-                        const protocolo = recurso.numero_protocolo || 'N/A'
                         return (
                           <option key={recurso.id} value={recurso.id}>
-                            {protocolo} - Guia: {numeroGuia} - Pendente: R$ {valorPendente.toLocaleString('pt-BR')}
+                            {numeroGuia} - {recurso.glosas?.descricao?.substring(0, 25)} - Pendente: R$ {valorPendente.toLocaleString('pt-BR')} {recurso.numero_protocolo ? `| Protocolo: ${recurso.numero_protocolo}` : ''}
                           </option>
                         )
                       })}
                     </select>
-                    {recursosFiltrados.length === 0 && (
-                      <p className="text-xs text-yellow-600 mt-1">Nenhum recurso encontrado com os filtros aplicados</p>
-                    )}
                   </div>
 
                   {recursoSelecionado && formData.recurso_id !== 'all' && (
                     <>
-                      <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-4 border border-green-200">
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                          <div>
-                            <p className="text-xs text-gray-500">Protocolo</p>
-                            <p className="font-mono font-bold text-blue-700">{recursoSelecionado.numero_protocolo || 'N/A'}</p>
-                          </div>
+                      <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-3 border border-green-200">
+                        <div className="grid grid-cols-2 gap-2 text-sm">
                           <div>
                             <p className="text-xs text-gray-500">Nº Guia</p>
-                            <p className="font-mono font-medium">{recursoSelecionado.numero_guia || recursoSelecionado.metadata?.numero_guia_origem || '-'}</p>
+                            <p className="font-medium">{recursoSelecionado.numero_guia || recursoSelecionado.metadata?.numero_guia_origem || '-'}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-gray-500">Protocolo</p>
+                            <p className="font-mono font-medium text-blue-600">{recursoSelecionado.numero_protocolo || 'N/A'}</p>
                           </div>
                           <div>
                             <p className="text-xs text-gray-500">Valor Solicitado</p>
@@ -1409,30 +1786,32 @@ export default function RecebimentoRecurso() {
                             <p className="font-bold text-green-600">R$ {(recursoSelecionado.valor_deferido || 0).toLocaleString('pt-BR')}</p>
                           </div>
                           <div className="col-span-2">
-                            <p className="text-xs text-gray-500">Pendente</p>
+                            <p className="text-xs text-gray-500">Valor Pendente</p>
                             <p className="font-bold text-orange-600">R$ {((recursoSelecionado.valor_solicitado || 0) - (recursoSelecionado.valor_deferido || 0)).toLocaleString('pt-BR')}</p>
                           </div>
+                          {recursoSelecionado.justificativa && (
+                            <div className="col-span-2 mt-2 p-2 bg-blue-50 rounded border border-blue-200">
+                              <p className="text-xs text-blue-700 flex items-start gap-1">
+                                <MessageSquare className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
+                                <span><strong>Justificativa:</strong> {recursoSelecionado.justificativa}</span>
+                              </p>
+                            </div>
+                          )}
                         </div>
-                        {recursoSelecionado.justificativa && (
-                          <div className="mt-3 p-3 bg-blue-50 rounded-lg border border-blue-200 text-sm text-blue-700 flex items-start gap-2">
-                            <MessageSquare className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                            <span><strong>Justificativa:</strong> {recursoSelecionado.justificativa}</span>
-                          </div>
-                        )}
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Valor Recebido <span className="text-red-500">*</span></label>
+                        <label className="block text-xs font-medium mb-1">Valor Recebido *</label>
                         <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">R$</span>
+                          <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                           <input
                             type="number"
                             step="0.01"
                             min="0.01"
                             max={(recursoSelecionado.valor_solicitado || 0) - (recursoSelecionado.valor_deferido || 0)}
                             value={formData.valor_recebido}
-                            onChange={(e) => setFormData({ ...formData, valor_recebido: e.target.value })}
-                            className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                            onChange={(e) => setFormData({...formData, valor_recebido: e.target.value})}
+                            className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
                             required
                           />
                         </div>
@@ -1441,7 +1820,7 @@ export default function RecebimentoRecurso() {
                   )}
 
                   {formData.recurso_id === 'all' && (
-                    <div className="bg-blue-50 rounded-xl p-4 border border-blue-200">
+                    <div className="bg-blue-50 rounded-lg p-3 border border-blue-200">
                       <p className="text-sm font-medium text-blue-800">
                         Você selecionou TODOS os recursos ({recursos.length} recursos)
                       </p>
@@ -1452,38 +1831,38 @@ export default function RecebimentoRecurso() {
                   )}
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Data do Recebimento <span className="text-red-500">*</span></label>
+                    <label className="block text-xs font-medium mb-1">Data do Recebimento *</label>
                     <div className="relative">
-                      <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                      <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                       <input
                         type="date"
                         value={formData.data_recebimento}
-                        onChange={(e) => setFormData({ ...formData, data_recebimento: e.target.value })}
-                        className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                        onChange={(e) => setFormData({...formData, data_recebimento: e.target.value})}
+                        className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
                         required
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Observações</label>
+                    <label className="block text-xs font-medium mb-1">Observações</label>
                     <textarea
                       rows={3}
                       value={formData.observacoes}
-                      onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none"
+                      onChange={(e) => setFormData({...formData, observacoes: e.target.value})}
+                      className="w-full px-3 py-2 border rounded-lg text-sm resize-none"
                       placeholder="Observações sobre o recebimento..."
                     />
                   </div>
 
-                  <div className="flex justify-end gap-3 pt-4 border-t">
-                    <Link to="/conciliacao" className="px-5 py-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium transition">
+                  <div className="flex justify-end gap-2 pt-3 border-t">
+                    <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">
                       Cancelar
                     </Link>
                     <button
                       type="submit"
                       disabled={saving || (!recursoSelecionado && formData.recurso_id !== 'all')}
-                      className="px-6 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-medium transition flex items-center gap-2 disabled:opacity-50"
+                      className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 text-sm flex items-center gap-2"
                     >
                       <CheckCircle className="w-4 h-4" />
                       {saving ? 'Salvando...' : 'Registrar Recebimento'}
@@ -1496,61 +1875,55 @@ export default function RecebimentoRecurso() {
             <div className="lg:col-span-1">
               {recursoSelecionado && formData.recurso_id !== 'all' ? (
                 <div className="space-y-4">
-                  <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                    <h3 className="font-semibold text-gray-800 flex items-center gap-2 mb-4">
-                      <FileText className="w-5 h-5 text-purple-600" />
+                  <div className="bg-white rounded-lg border p-4">
+                    <h3 className="font-medium text-sm mb-3 flex items-center gap-2 text-purple-700">
+                      <FileText className="w-4 h-4" />
                       Detalhes do Recurso
                     </h3>
-                    <div className="space-y-3 text-sm">
-                      <div className="flex justify-between border-b pb-2">
-                        <span className="text-gray-500">Protocolo</span>
-                        <span className="font-mono font-medium">{recursoSelecionado.numero_protocolo || 'N/A'}</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-2">
-                        <span className="text-gray-500">Data Abertura</span>
-                        <span className="font-medium">{formatarData(recursoSelecionado.data_abertura)}</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-2">
-                        <span className="text-gray-500">Status</span>
-                        <StatusBadge status={recursoSelecionado.status || 'aberto'} />
-                      </div>
-                      <div className="flex justify-between border-b pb-2">
-                        <span className="text-gray-500">Glosa</span>
-                        <span className="font-medium">{recursoSelecionado.glosas?.descricao || 'N/A'}</span>
-                      </div>
+                    
+                    <div className="space-y-2 text-sm">
+                      <div><p className="text-xs text-gray-500">Protocolo</p><p className="font-mono font-medium">{recursoSelecionado.numero_protocolo || 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500">Data Abertura</p><p className="font-medium">{formatarData(recursoSelecionado.data_abertura)}</p></div>
+                      <div><p className="text-xs text-gray-500">Status</p><StatusBadge status={recursoSelecionado.status || 'aberto'} /></div>
+                      <div><p className="text-xs text-gray-500">Glosa</p><p className="font-medium">{recursoSelecionado.glosas?.descricao || 'N/A'}</p></div>
                       {recursoSelecionado.justificativa && (
-                        <div className="mt-2 p-3 bg-blue-50 rounded-lg border border-blue-200 text-xs text-blue-700 flex items-start gap-2">
-                          <MessageSquare className="w-3 h-3 flex-shrink-0 mt-0.5" />
-                          <span><strong>Justificativa:</strong> {recursoSelecionado.justificativa}</span>
+                        <div className="mt-2 p-2 bg-blue-50 rounded border border-blue-200">
+                          <p className="text-xs text-blue-700 flex items-start gap-1">
+                            <MessageSquare className="w-3 h-3 mt-0.5 text-blue-500 flex-shrink-0" />
+                            <span><strong>Justificativa:</strong> {recursoSelecionado.justificativa}</span>
+                          </p>
                         </div>
                       )}
                     </div>
                   </div>
 
                   {recursoSelecionado.metadata && (
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                    <div className="bg-white rounded-lg border p-4">
                       <button onClick={() => setShowGuiaDetails(!showGuiaDetails)} className="w-full flex items-center justify-between">
-                        <h3 className="font-semibold text-gray-800 flex items-center gap-2">
-                          <FileCode className="w-5 h-5 text-blue-600" />
-                          Dados da Guia
+                        <h3 className="font-medium text-sm flex items-center gap-2 text-blue-700">
+                          <FileCode className="w-4 h-4" />Dados da Guia
                         </h3>
-                        {showGuiaDetails ? <ChevronDown className="w-5 h-5 text-gray-400" /> : <ChevronRight className="w-5 h-5 text-gray-400" />}
+                        {showGuiaDetails ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                       </button>
                       {showGuiaDetails && (
-                        <div className="mt-3 space-y-2 text-xs grid grid-cols-2 gap-2">
-                          <div><span className="text-gray-500">Guia:</span> <span className="font-medium">{recursoSelecionado.metadata.numero_guia_origem || 'N/A'}</span></div>
-                          <div><span className="text-gray-500">Senha:</span> <span className="font-medium">{recursoSelecionado.metadata.senha || 'N/A'}</span></div>
-                          <div className="col-span-2"><span className="text-gray-500">Cód. Glosa:</span> <span className="font-medium text-red-600">{recursoSelecionado.metadata.cod_glosa || 'N/A'}</span></div>
+                        <div className="mt-3 space-y-2 text-xs">
+                          <div className="grid grid-cols-2 gap-1">
+                            <span className="text-gray-500">Guia:</span>
+                            <span className="font-medium">{recursoSelecionado.metadata.numero_guia_origem || 'N/A'}</span>
+                            <span className="text-gray-500">Senha:</span>
+                            <span className="font-medium">{recursoSelecionado.metadata.senha || 'N/A'}</span>
+                            <span className="text-gray-500">Cód. Glosa:</span>
+                            <span className="font-medium text-red-600">{recursoSelecionado.metadata.cod_glosa || 'N/A'}</span>
+                          </div>
                         </div>
                       )}
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 text-center">
-                  <FileText className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <div className="bg-white rounded-lg border p-6 text-center">
+                  <FileText className="w-10 h-10 text-gray-300 mx-auto mb-2" />
                   <p className="text-sm text-gray-500">Selecione um recurso</p>
-                  <p className="text-xs text-gray-400 mt-1">Use os filtros para encontrar o recurso desejado</p>
                 </div>
               )}
             </div>
@@ -1558,51 +1931,70 @@ export default function RecebimentoRecurso() {
         ) : (
           // ====== ABA CONCILIAÇÃO DE GUIAS ======
           <div>
-            {/* Stats Cards corrigidos */}
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 mb-6">
+            {/* Stats Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 mb-4">
               <StatCard label="Total Guias" value={statsGuias.total} icon={Layers} color="blue" />
-              <StatCard label="Com Glosa" value={statsGuias.comGlosa} icon={AlertCircle} color="red" subtitle="Não pagas" />
-              <StatCard label="Em Recurso" value={statsGuias.emRecurso} icon={Scale} color="purple" subtitle={`${statsGuias.totalRecursos} protocolos`} />
+              <StatCard label="Com Glosa" value={statsGuias.comGlosa} icon={AlertCircle} color="red" />
+              <StatCard label="Em Recurso" value={statsGuias.emRecurso} icon={Scale} color="purple" />
               <StatCard label="Conciliadas" value={statsGuias.conciliadas} icon={CheckCircle} color="green" />
               <StatCard label="Pagas" value={statsGuias.pagas} icon={DollarSign} color="emerald" />
               <StatCard label="Pendentes" value={statsGuias.pendentes} icon={Clock} color="yellow" />
-              <StatCard label="Protocolos" value={statsGuias.totalRecursos} icon={FileCheck} color="orange" />
+              <StatCard label="Total Recursos" value={statsGuias.totalRecursos} icon={FileCheck} color="orange" />
               <StatCard label="Com Protocolo" value={statsGuias.comProtocolo} icon={FileCheck} color="indigo" />
             </div>
 
             {/* Resumo Financeiro */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mb-6 grid grid-cols-3 gap-4">
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wider">Total Informado</p>
-                <p className="text-2xl font-bold text-blue-600">R$ {totalInformado.toLocaleString('pt-BR')}</p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wider">Total Conciliado</p>
-                <p className="text-2xl font-bold text-green-600">R$ {totalPago.toLocaleString('pt-BR')}</p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 uppercase tracking-wider">Total Glosa</p>
-                <p className="text-2xl font-bold text-red-600">R$ {totalGlosa.toLocaleString('pt-BR')}</p>
+            <div className="bg-gray-50 rounded-lg p-3 mb-4">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <p className="text-xs text-gray-500">Total Informado</p>
+                  <p className="text-lg font-bold text-blue-600">R$ {totalInformado.toLocaleString('pt-BR')}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Total Conciliado</p>
+                  <p className="text-lg font-bold text-green-600">R$ {totalPago.toLocaleString('pt-BR')}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Total Glosa</p>
+                  <p className="text-lg font-bold text-red-600">R$ {totalGlosa.toLocaleString('pt-BR')}</p>
+                </div>
               </div>
             </div>
 
-            {/* Ações Rápidas */}
-            <div className="flex flex-wrap gap-2 mb-6">
-              <ActionButton onClick={() => { setConfirmAction('todas'); setModalConfirmOpen(true) }} icon={CheckCircle} variant="success">
-                Conciliar Todas
-              </ActionButton>
-              <ActionButton onClick={() => { setConfirmAction('sem_glosa'); setModalConfirmOpen(true) }} icon={CheckSquare} variant="primary">
-                Conciliar sem Glosa
-              </ActionButton>
+            {/* Botões de Ação Rápida */}
+            <div className="flex flex-wrap gap-2 mb-4">
+              <Tooltip content="Concilia todas as guias da lista">
+                <button
+                  onClick={() => { setConfirmAction('todas'); setModalConfirmOpen(true); }}
+                  className="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-1.5"
+                >
+                  <CheckCircle className="w-4 h-4" /> Conciliar Todas
+                </button>
+              </Tooltip>
+              
+              <Tooltip content="Concilia apenas guias sem glosa">
+                <button
+                  onClick={() => { setConfirmAction('sem_glosa'); setModalConfirmOpen(true); }}
+                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-1.5"
+                >
+                  <CheckSquare className="w-4 h-4" /> Conciliar sem Glosa
+                </button>
+              </Tooltip>
+              
               {selectedGuias.size > 0 && (
-                <ActionButton onClick={() => { setConfirmAction('selecionadas'); setModalConfirmOpen(true) }} icon={CheckSquare} variant="warning">
-                  Conciliar Selecionadas ({selectedGuias.size})
-                </ActionButton>
+                <Tooltip content={`Concilia ${selectedGuias.size} guia(s) selecionada(s)`}>
+                  <button
+                    onClick={() => { setConfirmAction('selecionadas'); setModalConfirmOpen(true); }}
+                    className="px-3 py-1.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm flex items-center gap-1.5"
+                  >
+                    <CheckSquare className="w-4 h-4" /> Conciliar Selecionadas ({selectedGuias.size})
+                  </button>
+                </Tooltip>
               )}
             </div>
 
             {/* Filtros */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mb-6">
+            <div className="bg-white rounded-lg shadow-sm p-3 mb-4">
               <div className="flex flex-wrap items-center gap-3">
                 <div className="relative flex-1 min-w-[250px]">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -1611,13 +2003,14 @@ export default function RecebimentoRecurso() {
                     placeholder="Buscar por guia, senha, carteira, beneficiário ou protocolo..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                    className="w-full pl-9 pr-3 py-1.5 border rounded-lg text-sm"
                   />
                 </div>
+                
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm bg-white"
+                  className="px-3 py-1.5 border rounded-lg text-sm bg-white"
                 >
                   <option value="todas">Todas</option>
                   <option value="pendente">Pendentes</option>
@@ -1628,22 +2021,24 @@ export default function RecebimentoRecurso() {
                   <option value="com_protocolo">Com Protocolo</option>
                   <option value="sem_protocolo">Sem Protocolo</option>
                 </select>
-                <button onClick={carregarDados} className="p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 transition">
-                  <RefreshCw className="w-4 h-4 text-gray-500" />
+
+                <button onClick={carregarDados} className="p-2 border rounded-lg hover:bg-gray-50" title="Atualizar">
+                  <RefreshCw className="w-4 h-4" />
                 </button>
-                <button onClick={handleExportGuias} className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5 transition">
+
+                <button onClick={handleExportGuias} className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5">
                   <Download className="w-4 h-4" /> Exportar
                 </button>
               </div>
             </div>
 
             {/* Tabela de Guias */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div className="bg-white rounded-lg shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-gray-50 border-b">
                     <tr>
-                      <th className="w-10 py-3 px-4 text-center">
+                      <th className="w-10 py-3 px-3 text-center">
                         <button onClick={handleSelectAll} className="p-1">
                           {selectedGuias.size === filteredGuias.length && filteredGuias.length > 0 ? (
                             <CheckSquare className="w-4 h-4 text-blue-600" />
@@ -1652,25 +2047,24 @@ export default function RecebimentoRecurso() {
                           )}
                         </button>
                       </th>
-                      <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Guia Prestador</th>
-                      <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Guia Operadora</th>
-                      <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Beneficiário</th>
-                      <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Senha</th>
-                      <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Carteira</th>
-                      <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Data Início</th>
-                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Informado</th>
-                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Conciliado</th>
-                      <th className="text-right py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Glosa</th>
-                      <th className="text-center py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Protocolo</th>
-                      <th className="text-center py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="text-center py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
+                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Guia Prestador</th>
+                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Guia Operadora</th>
+                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Beneficiário</th>
+                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Senha</th>
+                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Carteira</th>
+                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Data Início</th>
+                      <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Informado</th>
+                      <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Conciliado</th>
+                      <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Glosa</th>
+                      <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Protocolo</th>
+                      <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Status</th>
+                      <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Ações</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y">
                     {filteredGuias.length === 0 ? (
                       <tr>
-                        <td colSpan={13} className="text-center py-12 text-gray-500">
-                          <Search className="w-8 h-8 mx-auto mb-2 text-gray-300" />
+                        <td colSpan={13} className="text-center py-8 text-gray-500">
                           Nenhuma guia encontrada
                         </td>
                       </tr>
@@ -1681,11 +2075,10 @@ export default function RecebimentoRecurso() {
                         const quantidadeRecursos = recursosInfo[guia.id]?.quantidade_recursos || 0
                         const temProtocolo = guia.protocolo_recebimento && guia.protocolo_recebimento.length > 0
                         const recurso = possuiRecurso && recursosInfo[guia.id]?.recursos?.[0]
-                        const protocoloRecurso = recursosInfo[guia.id]?.protocolo || null
-
+                        
                         return (
-                          <tr key={guia.id} className="hover:bg-gray-50 transition">
-                            <td className="py-3 px-4 text-center">
+                          <tr key={guia.id} className="hover:bg-gray-50">
+                            <td className="py-3 px-3 text-center">
                               {!isConciliada && !possuiRecurso ? (
                                 <button onClick={() => handleSelectGuia(guia.id)} className="p-1">
                                   {selectedGuias.has(guia.id) ? (
@@ -1698,28 +2091,28 @@ export default function RecebimentoRecurso() {
                                 <div className="w-4" />
                               )}
                             </td>
-                            <td className="py-3 px-4 text-sm font-mono">{guia.numero_guia_prestador || '-'}</td>
-                            <td className="py-3 px-4 text-sm">{guia.numero_guia_operadora || '-'}</td>
-                            <td className="py-3 px-4 text-sm">{guia.nome_beneficiario || '-'}</td>
-                            <td className="py-3 px-4 text-sm">{guia.senha || '-'}</td>
-                            <td className="py-3 px-4 text-sm">{guia.numero_carteira || '-'}</td>
-                            <td className="py-3 px-4 text-sm">
+                            <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || '-'}</td>
+                            <td className="py-3 px-3 text-sm">{guia.numero_guia_operadora || '-'}</td>
+                            <td className="py-3 px-3 text-sm">{guia.nome_beneficiario || '-'}</td>
+                            <td className="py-3 px-3 text-sm">{guia.senha || '-'}</td>
+                            <td className="py-3 px-3 text-sm">{guia.numero_carteira || '-'}</td>
+                            <td className="py-3 px-3 text-sm">
                               {guia.data_inicio_fat ? new Date(guia.data_inicio_fat).toLocaleDateString('pt-BR') : '-'}
                             </td>
-                            <td className="py-3 px-4 text-sm text-right font-medium">
+                            <td className="py-3 px-3 text-sm text-right">
                               R$ {(guia.valor_informado_guia || 0).toLocaleString('pt-BR')}
                             </td>
-                            <td className="py-3 px-4 text-sm text-right">
-                              <span className={guia.valor_pago_guia > 0 ? 'text-green-600 font-semibold' : ''}>
+                            <td className="py-3 px-3 text-sm text-right">
+                              <span className={(guia.valor_pago_guia || 0) > 0 ? 'text-green-600 font-medium' : ''}>
                                 R$ {(guia.valor_pago_guia || 0).toLocaleString('pt-BR')}
                               </span>
                             </td>
-                            <td className="py-3 px-4 text-sm text-right">
-                              <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 font-semibold' : ''}>
+                            <td className="py-3 px-3 text-sm text-right">
+                              <span className={(guia.valor_glosa_guia || 0) > 0 ? 'text-red-600 font-medium' : ''}>
                                 R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR')}
                               </span>
                             </td>
-                            <td className="py-3 px-4 text-center">
+                            <td className="py-3 px-3 text-center">
                               {temProtocolo ? (
                                 <div className="flex items-center justify-center gap-1">
                                   <FileCheck className="w-3 h-3 text-green-600" />
@@ -1727,35 +2120,28 @@ export default function RecebimentoRecurso() {
                                     {guia.protocolo_recebimento}
                                   </span>
                                 </div>
-                              ) : possuiRecurso && protocoloRecurso ? (
-                                <div className="flex items-center justify-center gap-1">
-                                  <FileCheck className="w-3 h-3 text-blue-600" />
-                                  <span className="text-xs font-mono text-blue-600 truncate max-w-[80px]" title={`Protocolo do recurso: ${protocoloRecurso}`}>
-                                    {protocoloRecurso}
-                                  </span>
-                                </div>
                               ) : (
                                 <span className="text-xs text-gray-400">-</span>
                               )}
                             </td>
-                            <td className="py-3 px-4 text-center">
+                            <td className="py-3 px-3 text-center">
                               {possuiRecurso && quantidadeRecursos > 1 ? (
                                 <Tooltip content={`${quantidadeRecursos} recursos | ${recursosInfo[guia.id]?.recursos?.map(r => r.justificativa || 'Sem justificativa').join(' | ')}`}>
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200 cursor-help">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200 cursor-help">
                                     <Scale className="w-3 h-3" />
-                                    {quantidadeRecursos}x
+                                    {quantidadeRecursos}x Recursos
                                   </span>
                                 </Tooltip>
                               ) : possuiRecurso && quantidadeRecursos === 1 && recurso ? (
                                 <Tooltip content={`Justificativa: ${recurso.justificativa || 'Não informada'}`}>
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700 border border-blue-200 cursor-help">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700 border border-blue-200 cursor-help">
                                     <Scale className="w-3 h-3" />
                                     Recurso
                                   </span>
                                 </Tooltip>
                               ) : (
-                                <StatusBadge
-                                  status={guia.status_conciliacao}
+                                <StatusBadge 
+                                  status={guia.status_conciliacao} 
                                   valorGlosa={guia.valor_glosa_guia}
                                   valorPago={guia.valor_pago_guia}
                                   possuiRecurso={possuiRecurso}
@@ -1764,11 +2150,11 @@ export default function RecebimentoRecurso() {
                                 />
                               )}
                             </td>
-                            <td className="py-3 px-4 text-center">
+                            <td className="py-3 px-3 text-center">
                               <div className="flex items-center justify-center gap-1">
                                 <button
                                   onClick={() => handleVisualizarGuia(guia)}
-                                  className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                                  className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition"
                                   title="Ver detalhes da guia"
                                 >
                                   <Eye className="w-4 h-4" />
@@ -1779,7 +2165,7 @@ export default function RecebimentoRecurso() {
                                       setGuiaSelecionada(guia)
                                       setModalPagamentoOpen(true)
                                     }}
-                                    className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg transition"
+                                    className="p-1.5 text-green-600 hover:bg-green-50 rounded transition"
                                     title={guia.valor_pago_guia > 0 ? "Editar conciliação" : "Registrar pagamento"}
                                   >
                                     {guia.valor_pago_guia > 0 ? <Edit3 className="w-4 h-4" /> : <DollarSign className="w-4 h-4" />}
@@ -1791,7 +2177,7 @@ export default function RecebimentoRecurso() {
                                       navigator.clipboard.writeText(guia.protocolo_recebimento)
                                       notify.success('Protocolo copiado!')
                                     }}
-                                    className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition"
+                                    className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition"
                                     title="Copiar protocolo"
                                   >
                                     <Clipboard className="w-4 h-4" />
@@ -1807,14 +2193,14 @@ export default function RecebimentoRecurso() {
                   {filteredGuias.length > 0 && (
                     <tfoot className="bg-gray-50 border-t">
                       <tr>
-                        <td colSpan={7} className="py-3 px-4 text-right text-sm font-medium">Totais:</td>
-                        <td className="py-3 px-4 text-right text-sm font-bold text-blue-600">
+                        <td colSpan={7} className="py-2 px-3 text-right text-sm font-medium">Totais:</td>
+                        <td className="py-2 px-3 text-right text-sm font-medium text-blue-600">
                           R$ {totalInformado.toLocaleString('pt-BR')}
                         </td>
-                        <td className="py-3 px-4 text-right text-sm font-bold text-green-600">
+                        <td className="py-2 px-3 text-right text-sm font-medium text-green-600">
                           R$ {totalPago.toLocaleString('pt-BR')}
                         </td>
-                        <td className="py-3 px-4 text-right text-sm font-bold text-red-600">
+                        <td className="py-2 px-3 text-right text-sm font-medium text-red-600">
                           R$ {totalGlosa.toLocaleString('pt-BR')}
                         </td>
                         <td colSpan={3}></td>
