@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react'
-import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader, Download, Search } from 'lucide-react'
+import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader, Download, Search, Hash, FileCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 
@@ -31,6 +31,7 @@ export default function BatchRecursoModule({
   const [selectedMap, setSelectedMap] = useState({})
   const [formById, setFormById] = useState({})
   const [massJustificativa, setMassJustificativa] = useState('')
+  const [massProtocolo, setMassProtocolo] = useState('') // NOVO: protocolo em massa
   const [expanded, setExpanded] = useState(true)
   const [guiasInfo, setGuiasInfo] = useState({})
   const [loadingGuias, setLoadingGuias] = useState(false)
@@ -339,7 +340,7 @@ export default function BatchRecursoModule({
   }
 
   // =============================================
-  // JUSTIFICATIVA EM MASSA COM FILTRO
+  // JUSTIFICATIVA E PROTOCOLO EM MASSA
   // =============================================
   const aplicarJustificativaEmMassa = () => {
     if (!massJustificativa.trim()) {
@@ -370,6 +371,9 @@ export default function BatchRecursoModule({
     notify.success(`Justificativa aplicada a ${itensAlvo.length} item(ns)`)
   }
 
+  // =============================================
+  // ITENS SELECIONADOS COM PROTOCOLO
+  // =============================================
   const itensSelecionados = () => {
     const selecionados = []
     for (const item of itensIndividuais) {
@@ -388,7 +392,8 @@ export default function BatchRecursoModule({
             data_realizacao: item.data_realizacao,
             codigo_tabela: item.codigo_tabela,
             grau_participacao: item.grau_participacao,
-            codigo_glosa: item.codigo_glosa
+            codigo_glosa: item.codigo_glosa,
+            protocolo: massProtocolo.trim() || null // NOVO: protocolo em massa
           })
         }
       }
@@ -404,16 +409,23 @@ export default function BatchRecursoModule({
       return
     }
 
+    // Verificar se o protocolo foi preenchido (opcional, mas recomendado)
+    if (!massProtocolo.trim()) {
+      const confirmar = window.confirm('Nenhum protocolo informado. Deseja continuar sem protocolo?')
+      if (!confirmar) return
+    }
+
     const semJustificativa = selecionadas.filter((item) => !item.justificativa)
     if (semJustificativa.length > 0) {
       const confirmar = window.confirm(`${semJustificativa.length} item(ns) sem justificativa. Deseja continuar assim mesmo?`)
       if (!confirmar) return
     }
     
-    await onSubmit(selecionadas, null)
+    await onSubmit(selecionadas, null, massProtocolo.trim() || null) // Passa o protocolo para o pai
     
     setSelectedMap({})
     setFormById({})
+    setMassProtocolo('') // Limpa o protocolo após salvar
     if (onRefresh) onRefresh()
   }
 
@@ -434,7 +446,8 @@ export default function BatchRecursoModule({
       valor_recursado: recurso.valor_solicitado || recurso.valor || 0,
       justificativa: recurso.justificativa || '',
       codigo_tabela: recurso.metadata?.codigo_tabela || '00',
-      grau_participacao: recurso.metadata?.grau_participacao || '00'
+      grau_participacao: recurso.metadata?.grau_participacao || '00',
+      protocolo: recurso.numero_protocolo || ''
     }))
     
     if (recursosData.length === 0) {
@@ -571,7 +584,7 @@ export default function BatchRecursoModule({
             </span>
           </h3>
           <p className="text-xs text-gray-600 mt-0.5">
-            Cada guia exibe seus itens glosados individualmente para recurso
+            Selecione os itens, preencha a justificativa e o protocolo (opcional), e registre em lote.
           </p>
         </div>
         {expanded ? <ChevronDown className="w-5 h-5 text-gray-500" /> : <ChevronRight className="w-5 h-5 text-gray-500" />}
@@ -654,51 +667,76 @@ export default function BatchRecursoModule({
             </span>
           </div>
 
-          {/* Justificativa em Massa com opção de aplicar nos filtrados */}
+          {/* Bloco de Justificativa e Protocolo em Massa */}
           <div className="rounded-lg bg-amber-50 border border-amber-200 p-3">
-            <div className="flex flex-wrap items-start gap-3">
-              <div className="flex-1 min-w-[200px]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {/* Lado esquerdo: Justificativa */}
+              <div>
                 <label className="text-xs font-medium text-amber-800 mb-1 block">📝 Justificativa em massa</label>
                 <textarea 
                   value={massJustificativa} 
                   onChange={(e) => setMassJustificativa(e.target.value)} 
                   className="w-full border border-amber-300 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none" 
                   rows={2} 
-                  placeholder="Digite uma justificativa para aplicar..."
+                  placeholder="Digite a justificativa para aplicar..."
                 />
               </div>
-              <div className="flex flex-col gap-1 min-w-[160px]">
-                <select
-                  value={modoAplicacao}
-                  onChange={(e) => setModoAplicacao(e.target.value)}
-                  className="text-xs border rounded px-2 py-1 bg-white"
-                >
-                  <option value="selecionados">Apenas selecionados ({totalSelecionadas})</option>
-                  <option value="filtrados">Todos os filtrados ({itensFiltrados.length})</option>
-                </select>
-                <button 
-                  type="button" 
-                  onClick={aplicarJustificativaEmMassa} 
-                  className="px-4 py-1.5 text-sm rounded-lg bg-amber-600 text-white hover:bg-amber-700 transition flex items-center gap-2 disabled:opacity-50"
-                  disabled={
-                    (modoAplicacao === 'selecionados' && totalSelecionadas === 0) ||
-                    (modoAplicacao === 'filtrados' && itensFiltrados.length === 0)
-                  }
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  Aplicar
-                </button>
+              {/* Lado direito: Protocolo em massa + Ações */}
+              <div>
+                <label className="text-xs font-medium text-amber-800 mb-1 block flex items-center gap-2">
+                  <Hash className="w-3.5 h-3.5" /> Protocolo em massa (opcional)
+                  <span className="text-[10px] text-gray-500 font-normal">(adicione após enviar XML para operadora)</span>
+                </label>
+                <div className="flex items-start gap-2">
+                  <input
+                    type="text"
+                    value={massProtocolo}
+                    onChange={(e) => setMassProtocolo(e.target.value.toUpperCase())}
+                    placeholder="Ex: PROTO-2024-001 ou REC12345678"
+                    className="flex-1 border border-amber-300 rounded-lg px-3 py-1.5 text-sm font-mono focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                  />
+                  <div className="flex flex-col gap-1 shrink-0">
+                    <select
+                      value={modoAplicacao}
+                      onChange={(e) => setModoAplicacao(e.target.value)}
+                      className="text-xs border rounded px-2 py-1 bg-white"
+                    >
+                      <option value="selecionados">Apenas selecionados ({totalSelecionadas})</option>
+                      <option value="filtrados">Todos os filtrados ({itensFiltrados.length})</option>
+                    </select>
+                    <button 
+                      type="button" 
+                      onClick={aplicarJustificativaEmMassa} 
+                      className="px-4 py-1 text-sm rounded-lg bg-amber-600 text-white hover:bg-amber-700 transition flex items-center gap-2 disabled:opacity-50"
+                      disabled={
+                        (modoAplicacao === 'selecionados' && totalSelecionadas === 0) ||
+                        (modoAplicacao === 'filtrados' && itensFiltrados.length === 0)
+                      }
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Aplicar Justificativa
+                    </button>
+                  </div>
+                </div>
+                <div className="mt-1 text-xs text-amber-700 flex items-center gap-2">
+                  <span>
+                    {modoAplicacao === 'selecionados' 
+                      ? `Aplicará a justificativa nos ${totalSelecionadas} item(ns) selecionados.` 
+                      : `Aplicará a justificativa em todos os ${itensFiltrados.length} item(ns) visíveis (ignorando seleção).`}
+                  </span>
+                  {massProtocolo && (
+                    <span className="text-green-600 font-medium flex items-center gap-1">
+                      <FileCheck className="w-3 h-3" />
+                      Protocolo: {massProtocolo}
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-            <div className="mt-1 text-xs text-amber-700">
-              {modoAplicacao === 'selecionados' 
-                ? `Aplicará a justificativa nos ${totalSelecionadas} item(ns) selecionados.` 
-                : `Aplicará a justificativa em todos os ${itensFiltrados.length} item(ns) visíveis (ignorando seleção).`}
             </div>
           </div>
 
           {/* ============================================= */}
-          {/* GUIAS AGRUPADAS COM ITENS INDIVIDUAIS (usando itensFiltrados) */}
+          {/* GUIAS AGRUPADAS COM ITENS INDIVIDUAIS */}
           {/* ============================================= */}
           <div className="space-y-3">
             {Object.keys(guiasAgrupadas).length === 0 ? (
@@ -916,6 +954,12 @@ export default function BatchRecursoModule({
               {itensSelecionados().filter(i => !i.justificativa).length > 0 && (
                 <div className="text-amber-600">
                   ⚠️ {itensSelecionados().filter(i => !i.justificativa).length} item(ns) sem justificativa
+                </div>
+              )}
+              {massProtocolo && (
+                <div className="text-green-600">
+                  <FileCheck className="w-3 h-3 inline mr-1" />
+                  Protocolo aplicado: <strong>{massProtocolo}</strong>
                 </div>
               )}
             </div>
