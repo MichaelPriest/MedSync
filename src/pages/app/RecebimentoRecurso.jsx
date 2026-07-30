@@ -17,10 +17,9 @@ import {
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTES REUTILIZÁVEIS MELHORADOS
+// COMPONENTES REUTILIZÁVEIS
 // =============================================
 
-// Badge de status com ícone e tooltip integrado
 const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso, quantidadeRecursos, protocolo }) => {
   const getStatusConfig = () => {
     if (status === 'conciliada' || (valorPago && valorPago > 0)) {
@@ -84,7 +83,6 @@ const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso, quantidadeR
   )
 }
 
-// Tooltip melhorado com posicionamento
 const Tooltip = ({ children, content, position = 'top' }) => {
   const [show, setShow] = useState(false)
   const positions = {
@@ -113,7 +111,6 @@ const Tooltip = ({ children, content, position = 'top' }) => {
   )
 }
 
-// Card de estatística
 const StatCard = ({ label, value, icon: Icon, color, subtitle }) => (
   <div className={`bg-white rounded-xl shadow-sm p-4 border-l-4 border-${color}-500 hover:shadow-md transition-shadow`}>
     <div className="flex items-center justify-between">
@@ -129,7 +126,6 @@ const StatCard = ({ label, value, icon: Icon, color, subtitle }) => (
   </div>
 )
 
-// Botão de ação
 const ActionButton = ({ onClick, children, variant = 'primary', icon: Icon, loading, disabled, className = '' }) => {
   const variants = {
     primary: 'bg-blue-600 hover:bg-blue-700 text-white',
@@ -153,7 +149,69 @@ const ActionButton = ({ onClick, children, variant = 'primary', icon: Icon, load
 }
 
 // =============================================
-// MODAL PAGAMENTO MELHORADO
+// COMPONENTE: ModalConfirmacao
+// =============================================
+const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading }) => {
+  if (!isOpen) return null
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fadeIn">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 transform transition-all animate-slideUp">
+        <div className="p-6 border-b border-gray-200">
+          <h3 className="text-lg font-bold text-gray-900">{title}</h3>
+        </div>
+        <div className="p-6">
+          <p className="text-gray-600">{message}</p>
+        </div>
+        <div className="p-6 border-t border-gray-200 bg-gray-50 rounded-b-2xl flex justify-end gap-3">
+          <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition">
+            Cancelar
+          </button>
+          <button
+            onClick={onConfirm}
+            disabled={loading}
+            className="px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition flex items-center gap-2 disabled:opacity-50"
+          >
+            {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            Confirmar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: ModalVisualizacaoGuia (resumido para manter código enxuto)
+// =============================================
+const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
+  if (!isOpen || !guia) return null
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fadeIn">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
+        <div className="p-6 border-b bg-gray-50 flex items-center justify-between">
+          <h3 className="text-lg font-bold flex items-center gap-2">
+            <Eye className="w-5 h-5 text-blue-600" />
+            Visualização da Guia
+          </h3>
+          <button onClick={onClose} className="p-2 hover:bg-white rounded-full">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="p-6 overflow-y-auto max-h-[70vh]">
+          <p className="text-gray-500 text-center">Detalhes da guia serão exibidos aqui.</p>
+        </div>
+        <div className="p-4 border-t bg-gray-50 flex justify-end">
+          <button onClick={onClose} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
+            Fechar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: ModalPagamento (mantido)
 // =============================================
 const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [valorPago, setValorPago] = useState('')
@@ -242,8 +300,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto transform transition-all animate-slideUp">
-        {/* Header */}
+      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
         <div className="sticky top-0 z-10 bg-gradient-to-r from-green-50 to-emerald-50 rounded-t-2xl px-6 py-4 border-b border-green-100">
           <div className="flex items-center justify-between">
             <div>
@@ -260,10 +317,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
             </button>
           </div>
         </div>
-
-        {/* Body */}
         <div className="p-6 space-y-6">
-          {/* Resumo de valores */}
           <div className="bg-gray-50 rounded-xl p-4 space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-gray-600">Valor Informado</span>
@@ -341,8 +395,6 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               </span>
             </div>
           </div>
-
-          {/* Valor a pagar */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               {isEditMode ? 'Novo Valor Conciliado' : 'Valor a Pagar'}
@@ -361,12 +413,8 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                 autoFocus
               />
             </div>
-            <p className="text-xs text-gray-500 mt-1">
-              Máximo: R$ {valorMaximo.toLocaleString('pt-BR')}
-            </p>
+            <p className="text-xs text-gray-500 mt-1">Máximo: R$ {valorMaximo.toLocaleString('pt-BR')}</p>
           </div>
-
-          {/* Protocolo */}
           <div className="border-t pt-4">
             <div className="flex items-center gap-2 mb-3">
               <FileCheck className="w-4 h-4 text-blue-600" />
@@ -409,7 +457,6 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               </div>
             </div>
           </div>
-
           {isEditMode && (
             <div className="bg-yellow-50 p-3 rounded-lg text-xs text-yellow-700 flex items-start gap-2">
               <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />
@@ -417,8 +464,6 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
             </div>
           )}
         </div>
-
-        {/* Footer */}
         <div className="sticky bottom-0 bg-gray-50 rounded-b-2xl px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
           <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition">
             Cancelar
@@ -470,25 +515,427 @@ export default function RecebimentoRecurso() {
     observacoes: ''
   })
 
-  useEffect(() => { carregarDados() }, [id])
-  useEffect(() => { filtrarGuias() }, [guias, searchTerm, statusFilter])
-
-  // ... (funções carregarDados, carregarRecursosInfo, etc. mantidas iguais, apenas com as melhorias visuais)
-
   // =============================================
-  // RENDER PRINCIPAL (melhorado)
+  // FUNÇÕES (definidas antes do useEffect)
   // =============================================
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-gray-50">
-        <div className="text-center">
-          <Loader className="w-12 h-12 animate-spin text-green-600 mx-auto mb-4" />
-          <p className="text-gray-500">Carregando dados...</p>
-        </div>
-      </div>
-    )
+  const formatarData = (data) => {
+    if (!data) return 'N/A'
+    return new Date(data).toLocaleDateString('pt-BR')
   }
+
+  const carregarRecursosInfo = async (guiasList) => {
+    try {
+      const recursosMap = {}
+      for (const guia of guiasList) {
+        const { data: recursosList } = await supabase
+          .from('recursos')
+          .select('*')
+          .eq('metadata->>guia_id', guia.id)
+          .order('created_at', { ascending: false })
+        if (recursosList && recursosList.length > 0) {
+          const valorTotalSolicitado = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+          const valorTotalDeferido = recursosList.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+          recursosMap[guia.id] = {
+            id: guia.id,
+            quantidade_recursos: recursosList.length,
+            valor_solicitado_total: valorTotalSolicitado,
+            valor_deferido_total: valorTotalDeferido,
+            recursos: recursosList,
+            status: recursosList.some(r => r.status === 'deferido') ? 'deferido' :
+                    recursosList.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
+          }
+        }
+      }
+      setRecursosInfo(recursosMap)
+    } catch (error) {
+      console.error('Erro ao carregar recursos:', error)
+    }
+  }
+
+  const carregarDados = async () => {
+    setLoading(true)
+    try {
+      const { data: conc } = await supabase
+        .from('conciliacoes')
+        .select('*, unidades(nome), convenios(nome)')
+        .eq('id', id)
+        .single()
+      setConciliacao(conc)
+
+      const { data: rec } = await supabase
+        .from('recursos')
+        .select('*, glosas(descricao, valor, codigo_glosa)')
+        .eq('conciliacao_id', id)
+        .in('status', ['aberto', 'em_analise', 'parcialmente_deferido'])
+        .order('data_abertura', { ascending: false })
+
+      const recursosEnriquecidos = await Promise.all((rec || []).map(async (recurso) => {
+        if (recurso.metadata?.numero_guia_origem) {
+          const { data: guia } = await supabase
+            .from('guias_tiss')
+            .select('numero_guia_prestador, numero_guia_operadora')
+            .eq('numero_guia_prestador', recurso.metadata.numero_guia_origem)
+            .eq('conciliacao_id', id)
+            .maybeSingle()
+          if (guia) {
+            return { ...recurso, numero_guia: guia.numero_guia_prestador || guia.numero_guia_operadora }
+          }
+        }
+        return recurso
+      }))
+
+      setRecursos(recursosEnriquecidos || [])
+
+      const { data: guiasData } = await supabase
+        .from('guias_tiss')
+        .select('*')
+        .eq('conciliacao_id', id)
+        .order('created_at', { ascending: false })
+
+      setGuias(guiasData || [])
+      setFilteredGuias(guiasData || [])
+
+      await carregarRecursosInfo(guiasData || [])
+
+    } catch (error) {
+      console.error('Erro ao carregar:', error)
+      notify.error('Erro ao carregar dados: ' + error.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // =============================================
+  // useEffect (chama carregarDados)
+  // =============================================
+  useEffect(() => {
+    carregarDados()
+  }, [id])
+
+  // =============================================
+  // FILTROS E HANDLERS
+  // =============================================
+
+  const filtrarGuias = () => {
+    let filtered = [...guias]
+    if (searchTerm) {
+      filtered = filtered.filter(g =>
+        (g.numero_guia_prestador || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (g.numero_guia_operadora || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (g.senha || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (g.numero_carteira || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (g.nome_beneficiario || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (g.protocolo_recebimento || '').toLowerCase().includes(searchTerm.toLowerCase())
+      )
+    }
+    if (statusFilter !== 'todas') {
+      if (statusFilter === 'com_glosa') {
+        filtered = filtered.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosInfo[g.id])
+      } else if (statusFilter === 'em_recurso') {
+        filtered = filtered.filter(g => recursosInfo[g.id])
+      } else if (statusFilter === 'conciliada') {
+        filtered = filtered.filter(g => g.status_conciliacao === 'conciliada' || (g.valor_pago_guia || 0) > 0)
+      } else if (statusFilter === 'paga') {
+        filtered = filtered.filter(g => (g.valor_pago_guia || 0) > 0)
+      } else if (statusFilter === 'pendente') {
+        filtered = filtered.filter(g => g.status_conciliacao === 'pendente' && ((g.valor_glosa_guia || 0) === 0) && ((g.valor_pago_guia || 0) === 0) && !recursosInfo[g.id])
+      } else if (statusFilter === 'com_protocolo') {
+        filtered = filtered.filter(g => g.protocolo_recebimento && g.protocolo_recebimento.length > 0)
+      } else if (statusFilter === 'sem_protocolo') {
+        filtered = filtered.filter(g => !g.protocolo_recebimento || g.protocolo_recebimento.length === 0)
+      }
+    }
+    setFilteredGuias(filtered)
+    setSelectedGuias(new Set())
+  }
+
+  useEffect(() => {
+    filtrarGuias()
+  }, [guias, searchTerm, statusFilter])
+
+  const handleSelectAll = () => {
+    if (selectedGuias.size === filteredGuias.length) {
+      setSelectedGuias(new Set())
+    } else {
+      setSelectedGuias(new Set(filteredGuias.map(g => g.id)))
+    }
+  }
+
+  const handleSelectGuia = (guiaId) => {
+    const newSelected = new Set(selectedGuias)
+    if (newSelected.has(guiaId)) {
+      newSelected.delete(guiaId)
+    } else {
+      newSelected.add(guiaId)
+    }
+    setSelectedGuias(newSelected)
+  }
+
+  const handleSelectAllRecursos = () => {
+    setFormData({ ...formData, recurso_id: formData.recurso_id === 'all' ? '' : 'all' })
+  }
+
+  const recalcularTotaisConciliacao = async () => {
+    try {
+      const { data: guiasData } = await supabase
+        .from('guias_tiss')
+        .select('*')
+        .eq('conciliacao_id', id)
+      if (!guiasData) return
+      const totalPago = guiasData.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
+      const totalGlosa = guiasData.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
+      const totalCobrado = guiasData.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
+      let statusConciliacao = 'pendente'
+      if (totalPago >= totalCobrado && totalCobrado > 0) {
+        statusConciliacao = 'conciliada'
+      } else if (totalGlosa > 0) {
+        statusConciliacao = 'processada'
+      }
+      await supabase
+        .from('conciliacoes')
+        .update({
+          valor_pago: totalPago,
+          valor_glosa: totalGlosa,
+          status: statusConciliacao,
+          updated_at: new Date()
+        })
+        .eq('id', id)
+    } catch (error) {
+      console.error('Erro ao recalcular totais:', error)
+    }
+  }
+
+  const handleConciliarGuia = async (guiaId, valorPago, possuiRecurso, recursoInfo, protocoloData) => {
+    setProcessingAll(true)
+    try {
+      const guia = guias.find(g => g.id === guiaId)
+      if (!guia) throw new Error('Guia não encontrada')
+      const valorInformado = Number(guia.valor_informado_guia) || 0
+      const valorGlosa = Number(guia.valor_glosa_guia) || 0
+      const valorLiquido = valorInformado - valorGlosa
+      let novoValorPagoGuia = valorPago
+      let novaValorGlosa = valorGlosa
+      let statusFinal = 'pendente'
+      if (possuiRecurso && recursoInfo?.status === 'deferido' && recursoInfo?.valor_deferido > 0) {
+        novaValorGlosa = Math.max(0, valorGlosa - recursoInfo.valor_deferido)
+        novoValorPagoGuia = valorInformado - novaValorGlosa
+        statusFinal = 'conciliada'
+      } else if (novoValorPagoGuia >= valorLiquido && valorLiquido > 0) {
+        statusFinal = 'conciliada'
+      } else if (possuiRecurso) {
+        statusFinal = 'em_recurso'
+      } else if (novoValorPagoGuia > 0 && novoValorPagoGuia < valorLiquido) {
+        statusFinal = 'pendente'
+      }
+      await supabase
+        .from('guias_tiss')
+        .update({
+          valor_pago_guia: novoValorPagoGuia,
+          valor_glosa_guia: novaValorGlosa,
+          status_conciliacao: statusFinal,
+          data_pagamento: novoValorPagoGuia > 0 ? new Date().toISOString().split('T')[0] : null,
+          protocolo_recebimento: protocoloData?.protocolo || null,
+          data_protocolo_recebimento: protocoloData?.data_protocolo || null,
+          tipo_protocolo_recebimento: protocoloData?.tipo_protocolo || null,
+          data_conciliacao: novoValorPagoGuia > 0 ? new Date().toISOString().split('T')[0] : null,
+          conciliado_por: 'Sistema',
+          updated_at: new Date()
+        })
+        .eq('id', guiaId)
+      await recalcularTotaisConciliacao()
+      await carregarDados()
+      setModalPagamentoOpen(false)
+      setGuiaSelecionada(null)
+      notify.success(`Conciliação registrada com sucesso! Protocolo: ${protocoloData?.protocolo || 'N/A'}`)
+    } catch (error) {
+      console.error('Erro ao conciliar:', error)
+      notify.error(`Erro ao conciliar guia: ${error.message}`)
+    } finally {
+      setProcessingAll(false)
+    }
+  }
+
+  const handleConciliarMultiplas = async (tipo) => {
+    let idsParaConciliar = []
+    if (tipo === 'todas') {
+      idsParaConciliar = filteredGuias.map(g => g.id)
+    } else if (tipo === 'sem_glosa') {
+      idsParaConciliar = filteredGuias.filter(g => (g.valor_glosa_guia || 0) === 0 && g.status_conciliacao !== 'conciliada' && !recursosInfo[g.id]).map(g => g.id)
+    } else if (tipo === 'selecionadas') {
+      idsParaConciliar = Array.from(selectedGuias)
+    }
+    if (idsParaConciliar.length === 0) {
+      notify.error('Nenhuma guia selecionada para conciliar')
+      return
+    }
+    if (!window.confirm(`Deseja conciliar ${idsParaConciliar.length} guia(s) com o valor líquido (informado - glosa)?`)) {
+      return
+    }
+    setProcessingAll(true)
+    try {
+      for (const guiaId of idsParaConciliar) {
+        const guia = guias.find(g => g.id === guiaId)
+        if (!guia) continue
+        const valorInformado = Number(guia.valor_informado_guia) || 0
+        const valorGlosa = Number(guia.valor_glosa_guia) || 0
+        const valorPago = Math.max(0, valorInformado - valorGlosa)
+        await supabase
+          .from('guias_tiss')
+          .update({
+            valor_pago_guia: valorPago,
+            status_conciliacao: 'conciliada',
+            data_pagamento: valorPago > 0 ? new Date().toISOString().split('T')[0] : null,
+            data_conciliacao: new Date().toISOString().split('T')[0],
+            conciliado_por: 'Sistema (Lote)',
+            updated_at: new Date()
+          })
+          .eq('id', guiaId)
+      }
+      await recalcularTotaisConciliacao()
+      await carregarDados()
+      setSelectedGuias(new Set())
+      setModalConfirmOpen(false)
+      notify.success(`${idsParaConciliar.length} guia(s) conciliada(s) com sucesso!`)
+    } catch (error) {
+      console.error('Erro ao conciliar:', error)
+      notify.error(`Erro ao conciliar guias: ${error.message}`)
+    } finally {
+      setProcessingAll(false)
+    }
+  }
+
+  const handleRecursoSelect = (recursoId) => {
+    if (recursoId === 'all') {
+      setRecursoSelecionado(null)
+      setFormData({ ...formData, recurso_id: 'all', valor_recebido: '' })
+      return
+    }
+    const recurso = recursos.find(r => r.id === recursoId)
+    if (recurso) {
+      setRecursoSelecionado(recurso)
+      const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
+      setFormData({
+        ...formData,
+        recurso_id: recursoId,
+        valor_recebido: valorPendente > 0 ? valorPendente.toString() : ''
+      })
+    }
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    if (formData.recurso_id === 'all') {
+      setSaving(true)
+      try {
+        let totalProcessado = 0
+        for (const recurso of recursos) {
+          const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
+          if (valorPendente > 0) {
+            await supabase
+              .from('recursos')
+              .update({
+                valor_deferido: recurso.valor_solicitado,
+                status: 'deferido',
+                data_resposta: formData.data_recebimento,
+                parecer: formData.observacoes || null,
+                updated_at: new Date()
+              })
+              .eq('id', recurso.id)
+            totalProcessado += valorPendente
+          }
+        }
+        notify.success(`${recursos.length} recurso(s) processado(s)! Total: R$ ${totalProcessado.toLocaleString('pt-BR')}`)
+        navigate('/conciliacao')
+      } catch (error) {
+        console.error('Erro ao salvar:', error)
+        notify.error('Erro ao processar recursos: ' + error.message)
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
+    if (!recursoSelecionado) {
+      notify.error('Selecione um recurso')
+      return
+    }
+    const valorRecebido = parseFloat(formData.valor_recebido)
+    const valorPendente = (recursoSelecionado.valor_solicitado || 0) - (recursoSelecionado.valor_deferido || 0)
+    if (valorRecebido <= 0) {
+      notify.error('Informe um valor válido')
+      return
+    }
+    if (valorRecebido > valorPendente) {
+      notify.error(`O valor recebido não pode ser maior que o valor pendente (R$ ${valorPendente.toFixed(2)})`)
+      return
+    }
+    setSaving(true)
+    try {
+      const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
+      const valorSolicitado = round2(recursoSelecionado.valor_solicitado || 0)
+      const novoValorDeferido = round2((recursoSelecionado.valor_deferido || 0) + valorRecebido)
+      const totalmenteDeferido = novoValorDeferido >= (valorSolicitado - 0.009)
+      const novoStatus = totalmenteDeferido ? 'deferido' : 'parcialmente_deferido'
+      const { error } = await supabase
+        .from('recursos')
+        .update({
+          valor_deferido: novoValorDeferido,
+          status: novoStatus,
+          data_resposta: formData.data_recebimento,
+          parecer: formData.observacoes || null,
+          updated_at: new Date()
+        })
+        .eq('id', formData.recurso_id)
+      if (error) throw error
+      if (novoStatus === 'deferido' && recursoSelecionado.glosa_id) {
+        await supabase
+          .from('glosas')
+          .update({ status: 'deferida', possui_recurso: false })
+          .eq('id', recursoSelecionado.glosa_id)
+      }
+      notify.success('Recebimento de recurso registrado com sucesso!')
+      navigate('/conciliacao')
+    } catch (error) {
+      console.error('Erro ao salvar:', error)
+      notify.error('Erro ao registrar recebimento: ' + error.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleVisualizarGuia = (guia) => {
+    setGuiaSelecionada(guia)
+    setModalVisualizacaoOpen(true)
+  }
+
+  const handleExportGuias = () => {
+    const headers = ['Guia Prestador', 'Guia Operadora', 'Beneficiário', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Conciliado', 'Valor Glosa', 'Possui Recurso', 'Protocolo Recebimento', 'Data Protocolo', 'Status']
+    const rows = filteredGuias.map(g => [
+      g.numero_guia_prestador || '',
+      g.numero_guia_operadora || '',
+      g.nome_beneficiario || '',
+      g.senha || '',
+      g.numero_carteira || '',
+      g.data_inicio_fat ? new Date(g.data_inicio_fat).toLocaleDateString('pt-BR') : '',
+      ((g.valor_informado_guia || 0).toFixed(2)),
+      ((g.valor_pago_guia || 0).toFixed(2)),
+      ((g.valor_glosa_guia || 0).toFixed(2)),
+      recursosInfo[g.id] ? 'Sim' : 'Não',
+      g.protocolo_recebimento || '',
+      g.data_protocolo_recebimento ? new Date(g.data_protocolo_recebimento).toLocaleDateString('pt-BR') : '',
+      g.status_conciliacao || ((g.valor_glosa_guia || 0) > 0 ? 'com_glosa' : 'pendente')
+    ])
+    const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n')
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `guias_${conciliacao?.numero_lote}_${new Date().toISOString().split('T')[0]}.csv`
+    a.click()
+  }
+
+  // =============================================
+  // STATS E RENDER
+  // =============================================
 
   const statsGuias = {
     total: guias.length,
@@ -504,6 +951,17 @@ export default function RecebimentoRecurso() {
   const totalInformado = filteredGuias.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
   const totalPago = filteredGuias.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
   const totalGlosa = filteredGuias.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-50">
+        <div className="text-center">
+          <Loader className="w-12 h-12 animate-spin text-green-600 mx-auto mb-4" />
+          <p className="text-gray-500">Carregando dados...</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -553,8 +1011,9 @@ export default function RecebimentoRecurso() {
           </button>
         </div>
 
+        {/* Conteúdo das abas */}
         {!showGuiasList ? (
-          // ====== ABA REGISTRAR RECEBIMENTO ======
+          // ABA REGISTRAR RECEBIMENTO
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2">
               <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
@@ -564,7 +1023,7 @@ export default function RecebimentoRecurso() {
                     Dados do Recebimento
                   </h3>
                   <button
-                    onClick={() => setFormData({ ...formData, recurso_id: formData.recurso_id === 'all' ? '' : 'all' })}
+                    onClick={handleSelectAllRecursos}
                     className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"
                   >
                     {formData.recurso_id === 'all' ? (
@@ -763,7 +1222,7 @@ export default function RecebimentoRecurso() {
             </div>
           </div>
         ) : (
-          // ====== ABA CONCILIAÇÃO DE GUIAS ======
+          // ABA CONCILIAÇÃO DE GUIAS
           <div>
             {/* Stats Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 mb-6">
@@ -795,26 +1254,14 @@ export default function RecebimentoRecurso() {
 
             {/* Ações Rápidas */}
             <div className="flex flex-wrap gap-2 mb-6">
-              <ActionButton
-                onClick={() => { setConfirmAction('todas'); setModalConfirmOpen(true) }}
-                icon={CheckCircle}
-                variant="success"
-              >
+              <ActionButton onClick={() => { setConfirmAction('todas'); setModalConfirmOpen(true) }} icon={CheckCircle} variant="success">
                 Conciliar Todas
               </ActionButton>
-              <ActionButton
-                onClick={() => { setConfirmAction('sem_glosa'); setModalConfirmOpen(true) }}
-                icon={CheckSquare}
-                variant="primary"
-              >
+              <ActionButton onClick={() => { setConfirmAction('sem_glosa'); setModalConfirmOpen(true) }} icon={CheckSquare} variant="primary">
                 Conciliar sem Glosa
               </ActionButton>
               {selectedGuias.size > 0 && (
-                <ActionButton
-                  onClick={() => { setConfirmAction('selecionadas'); setModalConfirmOpen(true) }}
-                  icon={CheckSquare}
-                  variant="warning"
-                >
+                <ActionButton onClick={() => { setConfirmAction('selecionadas'); setModalConfirmOpen(true) }} icon={CheckSquare} variant="warning">
                   Conciliar Selecionadas ({selectedGuias.size})
                 </ActionButton>
               )}
