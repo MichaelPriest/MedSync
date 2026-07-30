@@ -11,7 +11,8 @@ import {
   Smartphone, Shield, Target, TrendingUp, HelpCircle, List, Database,
   CheckSquare, Square, Unlock, Lock, Copy, FileCheck, FileWarning,
   Search, Info, AlertTriangle, Edit3, ClipboardList, ChevronUp, Menu,
-  ArrowRight, Filter, Download, FileArchive, FileX, FileCheck2
+  ArrowRight, Filter, Download, FileArchive, FileX, FileCheck2,
+  Clipboard
 } from 'lucide-react'
 
 // =============================================
@@ -411,7 +412,6 @@ const SidebarGuiasComGlosa = ({
     }))
   }
 
-  // Agrupar itens por guia para a sidebar
   const guiasAgrupadas = useMemo(() => {
     const guiasMap = new Map()
     
@@ -550,7 +550,6 @@ const SidebarGuiasComGlosa = ({
                             key={`${guia.numeroGuia}_${item.sequencial_item}`}
                             className="p-2 hover:bg-purple-50 cursor-pointer transition"
                             onClick={() => {
-                              // Encontrar o índice do item na lista principal
                               const itemIndex = itensDisponiveis.findIndex(i => i.id === item.id)
                               if (itemIndex !== -1 && onIrParaItem) {
                                 onIrParaItem(itemIndex)
@@ -1017,6 +1016,106 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
 }
 
 // =============================================
+// COMPONENTE: EditarProtocoloModal
+// =============================================
+const EditarProtocoloModal = ({ isOpen, onClose, recurso, onSave }) => {
+  const [protocolo, setProtocolo] = useState('')
+  const [dataEnvio, setDataEnvio] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (recurso) {
+      setProtocolo(recurso.numero_protocolo || '')
+      setDataEnvio(recurso.data_envio || new Date().toISOString().split('T')[0])
+    }
+  }, [recurso])
+
+  if (!isOpen || !recurso) return null
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    if (!protocolo.trim()) {
+      notify.error('Informe o número do protocolo')
+      return
+    }
+
+    setSaving(true)
+    try {
+      await onSave(recurso.id, {
+        numero_protocolo: protocolo.trim(),
+        data_envio: dataEnvio || new Date().toISOString().split('T')[0]
+      })
+      onClose()
+    } catch (error) {
+      notify.error('Erro ao salvar protocolo: ' + error.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full">
+        <div className="p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50 flex justify-between items-center">
+          <div>
+            <h3 className="font-bold text-gray-900 flex items-center gap-2">
+              <FileCheck className="w-5 h-5 text-blue-600" />
+              Adicionar Protocolo
+            </h3>
+            <p className="text-sm text-gray-600">Guia: {recurso.metadata?.numero_guia_origem || recurso.numeroGuia || 'N/A'}</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-4 space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">
+              Número do Protocolo *
+            </label>
+            <input
+              type="text"
+              value={protocolo}
+              onChange={(e) => setProtocolo(e.target.value.toUpperCase())}
+              className="w-full px-3 py-2 border rounded-lg font-mono text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="Ex: PROTO-2024-001 ou 48753312"
+              autoFocus
+              required
+            />
+            <p className="text-xs text-gray-400 mt-1">
+              Informe o protocolo recebido da operadora após o envio do XML
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">
+              Data de Envio
+            </label>
+            <input
+              type="date"
+              value={dataEnvio}
+              onChange={(e) => setDataEnvio(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t">
+            <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">
+              Cancelar
+            </button>
+            <button type="submit" disabled={saving} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-2">
+              {saving ? <Loader className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Salvar Protocolo
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE PRINCIPAL - Recursos
 // =============================================
 export default function Recursos() {
@@ -1033,6 +1132,10 @@ export default function Recursos() {
   const [itensDisponiveis, setItensDisponiveis] = useState([])
   const [indiceItemAtual, setIndiceItemAtual] = useState(0)
   const [justificativasPorItem, setJustificativasPorItem] = useState({})
+  
+  // Estados para modal de protocolo
+  const [modalProtocoloOpen, setModalProtocoloOpen] = useState(false)
+  const [recursoProtocolo, setRecursoProtocolo] = useState(null)
 
   useEffect(() => { 
     carregarDados() 
@@ -1043,7 +1146,18 @@ export default function Recursos() {
     try {
       const { data: conc } = await supabase
         .from('conciliacoes')
-        .select('*, unidades(nome), convenios(nome)')
+        .select(`
+          *,
+          unidades (
+            nome,
+            codigo_prestador
+          ),
+          convenios (
+            nome,
+            registro_ans,
+            codigo_prestador
+          )
+        `)
         .eq('id', id)
         .single()
       setConciliacao(conc)
@@ -1077,7 +1191,6 @@ export default function Recursos() {
     const itens = []
     const guiasInfo = {}
     
-    // Buscar informações das guias
     const guiasIds = [...new Set(glosasList.filter(g => g.guia_tiss_id).map(g => g.guia_tiss_id))]
     if (guiasIds.length > 0) {
       const { data } = await supabase
@@ -1210,7 +1323,7 @@ export default function Recursos() {
           conciliacao_id: id,
           glosa_id: glosaId,
           unidade_id: conciliacao.unidade_id,
-          numero_protocolo: numeroProtocoloLote,
+          numero_protocolo: null,
           data_abertura: hoje,
           valor_solicitado: valorSolicitado,
           valor_deferido: 0,
@@ -1303,7 +1416,7 @@ export default function Recursos() {
         conciliacao_id: id,
         glosa_id: glosaId,
         unidade_id: conciliacao.unidade_id,
-        numero_protocolo: formData.protocolo,
+        numero_protocolo: null,
         data_abertura: formData.dataRealizacao,
         valor_solicitado: valor,
         valor_deferido: 0,
@@ -1351,7 +1464,7 @@ export default function Recursos() {
   }
 
   // =============================================
-  // GERADOR DE XML DE RECURSO
+  // GERADOR DE XML DE RECURSO (com protocolo)
   // =============================================
   const gerarXMLRecurso = async () => {
     try {
@@ -1374,8 +1487,13 @@ export default function Recursos() {
       const sequencial = String(Date.now()).slice(-8)
       
       const valorTotal = recursosParaXML.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-      const codigoPrestador = conciliacao?.unidades?.codigo_prestador || conciliacao?.convenios?.codigo_prestador || '0000000'
+      const codigoPrestador = conciliacao?.unidades?.codigo_prestador || 
+                             conciliacao?.convenios?.codigo_prestador || 
+                             '0000000'
       const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
+      const nomeOperadora = conciliacao?.convenios?.nome || ''
+
+      console.log('🔍 Dados para XML:', { codigoPrestador, registroANS, nomeOperadora })
       
       const guiasRecurso = {}
       for (const recurso of recursosParaXML) {
@@ -1426,7 +1544,7 @@ export default function Recursos() {
       xml += `      <ans:guiaRecursoGlosa>\n`
       xml += `        <ans:registroANS>${escapeXml(registroANS)}</ans:registroANS>\n`
       xml += `        <ans:numeroGuiaRecGlosaPrestador>REC${sequencial}</ans:numeroGuiaRecGlosaPrestador>\n`
-      xml += `        <ans:nomeOperadora>${escapeXml(conciliacao?.convenios?.nome || '')}</ans:nomeOperadora>\n`
+      xml += `        <ans:nomeOperadora>${escapeXml(nomeOperadora)}</ans:nomeOperadora>\n`
       xml += `        <ans:objetoRecurso>2</ans:objetoRecurso>\n`
       xml += `        <ans:dadosContratado>\n`
       xml += `          <ans:codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</ans:codigoPrestadorNaOperadora>\n`
@@ -1481,17 +1599,18 @@ export default function Recursos() {
       xml += `  </ans:epilogo>\n`
       xml += `</ans:mensagemTISS>`
       
+      // Download do XML
       const blob = new Blob([xml], { type: 'application/xml' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `RECURSO_GLOSA_${conciliacao?.convenios?.nome || 'OPERADORA'}_${conciliacao?.numero_lote || 'SEMPROTOCOLO'}_${data}.xml`
+      a.download = `RECURSO_GLOSA_${nomeOperadora || 'OPERADORA'}_${conciliacao?.numero_lote || 'SEMPROTOCOLO'}_${data}.xml`
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
       
-      notify.success(`XML gerado com ${recursosParaXML.length} recurso(s)!`)
+      notify.success(`XML gerado com ${recursosParaXML.length} recurso(s)! Use o botão "Adicionar Protocolo" em cada recurso para registrar o protocolo retornado pela operadora.`)
       
     } catch (error) {
       console.error('Erro ao gerar XML:', error)
@@ -1508,7 +1627,31 @@ export default function Recursos() {
   }
 
   // =============================================
-  // RENDER  // =============================================
+  // SALVAR PROTOCOLO MANUALMENTE
+  // =============================================
+  const handleSalvarProtocolo = async (recursoId, dados) => {
+    try {
+      const { error } = await supabase
+        .from('recursos')
+        .update({
+          numero_protocolo: dados.numero_protocolo,
+          data_envio: dados.data_envio
+        })
+        .eq('id', recursoId)
+      
+      if (error) throw error
+      
+      notify.success(`Protocolo ${dados.numero_protocolo} registrado com sucesso!`)
+      carregarDados()
+    } catch (error) {
+      console.error('Erro ao salvar protocolo:', error)
+      throw error
+    }
+  }
+
+  // =============================================
+  // RENDER
+  // =============================================
   
   if (loading) {
     return (
@@ -1521,6 +1664,7 @@ export default function Recursos() {
   const totalGlosas = glosas.reduce((sum, g) => sum + (g.valor || 0), 0)
   const totalRecursos = recursosExistentes.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
   const totalItens = itensDisponiveis.length
+  const recursosComProtocolo = recursosExistentes.filter(r => r.numero_protocolo).length
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -1540,6 +1684,12 @@ export default function Recursos() {
           <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">
             {itensDisponiveis.length} itens disponíveis
           </span>
+          {recursosComProtocolo > 0 && (
+            <span className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full flex items-center gap-1">
+              <Check className="w-3 h-3" />
+              {recursosComProtocolo} com protocolo
+            </span>
+          )}
           {recursosExistentes.filter(r => r.status === 'aberto').length > 0 && (
             <button
               onClick={gerarXMLRecurso}
@@ -1581,6 +1731,7 @@ export default function Recursos() {
                 </p>
                 <p className="text-xs text-gray-400">
                   {recursosExistentes.length} recurso(s) registrados
+                  {recursosComProtocolo > 0 && ` | ${recursosComProtocolo} com protocolo`}
                 </p>
               </div>
             </div>
@@ -1647,7 +1798,7 @@ export default function Recursos() {
               onRefresh={carregarDados}
             />
 
-            {/* Lista de Recursos Registrados */}
+            {/* Lista de Recursos Registrados com Edição de Protocolo */}
             <div className="bg-white rounded-lg border mt-4">
               <div className="px-4 py-2.5 border-b bg-gray-50 flex justify-between items-center">
                 <h3 className="font-medium text-sm flex items-center gap-2">
@@ -1664,88 +1815,134 @@ export default function Recursos() {
                     Nenhum recurso registrado. Utilize o módulo acima para recursar glosas.
                   </p>
                 ) : (
-                  recursosExistentes.map((recurso) => (
-                    <div key={recurso.id} className="p-3 hover:bg-gray-50">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <p className="font-medium text-sm">
-                            {recurso.glosas?.descricao || recurso.metadata?.descricao_procedimento || 'Recurso'}
-                          </p>
-                          <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
-                          {recurso.metadata?.numero_guia_origem && (
-                            <p className="text-xs text-gray-500">Guia: {recurso.metadata.numero_guia_origem}</p>
-                          )}
-                          <div className="flex items-center gap-2 mt-1 flex-wrap">
-                            <span className={`px-2 py-0.5 rounded-full text-xs ${
-                              recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 
-                              recurso.status === 'deferido' ? 'bg-green-100 text-green-700' : 
-                              'bg-gray-100 text-gray-700'
-                            }`}>
-                              {recurso.status === 'aberto' ? 'Aberto' : 
-                               recurso.status === 'deferido' ? 'Deferido' : 
-                               recurso.status === 'indeferido' ? 'Indeferido' : recurso.status}
-                            </span>
-                            {recurso.metadata?.origem === 'XML_RECURSO_GLOSA' && (
-                              <span className="text-xs text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">
-                                <FileCode className="w-3 h-3 inline mr-1" />Importado
-                              </span>
+                  recursosExistentes.map((recurso) => {
+                    const temProtocolo = recurso.numero_protocolo && recurso.numero_protocolo.length > 0
+                    
+                    return (
+                      <div key={recurso.id} className="p-3 hover:bg-gray-50">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <p className="font-medium text-sm">
+                              {recurso.glosas?.descricao || recurso.metadata?.descricao_procedimento || 'Recurso'}
+                            </p>
+                            <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
+                            {recurso.metadata?.numero_guia_origem && (
+                              <p className="text-xs text-gray-500">Guia: {recurso.metadata.numero_guia_origem}</p>
                             )}
-                            {recurso.metadata?.origem === 'MANUAL' && (
-                              <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
-                                <FileText className="w-3 h-3 inline mr-1" />Manual
+                            <div className="flex items-center gap-2 mt-1 flex-wrap">
+                              <span className={`px-2 py-0.5 rounded-full text-xs ${
+                                recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 
+                                recurso.status === 'deferido' ? 'bg-green-100 text-green-700' : 
+                                'bg-gray-100 text-gray-700'
+                              }`}>
+                                {recurso.status === 'aberto' ? 'Aberto' : 
+                                 recurso.status === 'deferido' ? 'Deferido' : 
+                                 recurso.status === 'indeferido' ? 'Indeferido' : recurso.status}
                               </span>
-                            )}
-                            {recurso.metadata?.origem === 'LOTE_GLOSA' && (
-                              <span className="text-xs text-green-600 bg-green-50 px-1.5 py-0.5 rounded">
-                                <CheckSquare className="w-3 h-3 inline mr-1" />Lote
-                              </span>
+                              {temProtocolo ? (
+                                <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-full flex items-center gap-1">
+                                  <FileCheck className="w-3 h-3" />
+                                  Protocolo: {recurso.numero_protocolo}
+                                  {recurso.data_envio && (
+                                    <span className="text-[10px] text-gray-400 ml-1">
+                                      ({new Date(recurso.data_envio).toLocaleDateString('pt-BR')})
+                                    </span>
+                                  )}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded-full flex items-center gap-1">
+                                  <AlertCircle className="w-3 h-3" />
+                                  Sem protocolo
+                                </span>
+                              )}
+                              {recurso.metadata?.origem === 'XML_RECURSO_GLOSA' && (
+                                <span className="text-xs text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">
+                                  <FileCode className="w-3 h-3 inline mr-1" />Importado
+                                </span>
+                              )}
+                              {recurso.metadata?.origem === 'MANUAL' && (
+                                <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
+                                  <FileText className="w-3 h-3 inline mr-1" />Manual
+                                </span>
+                              )}
+                              {recurso.metadata?.origem === 'LOTE_GLOSA' && (
+                                <span className="text-xs text-green-600 bg-green-50 px-1.5 py-0.5 rounded">
+                                  <CheckSquare className="w-3 h-3 inline mr-1" />Lote
+                                </span>
+                              )}
+                            </div>
+                            {recurso.justificativa && (
+                              <p className="text-xs text-gray-600 mt-1 line-clamp-2">{recurso.justificativa}</p>
                             )}
                           </div>
-                          {recurso.justificativa && (
-                            <p className="text-xs text-gray-600 mt-1 line-clamp-2">{recurso.justificativa}</p>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toFixed(2)}</p>
-                          {recurso.valor_deferido > 0 && (
-                            <p className="text-xs text-green-600">Deferido: R$ {recurso.valor_deferido?.toFixed(2)}</p>
-                          )}
-                          <p className="text-xs text-gray-400">{new Date(recurso.created_at).toLocaleDateString()}</p>
-                          {recurso.status === 'aberto' && (
-                            <button 
-                              onClick={async () => {
-                                if (!confirm('Excluir este recurso?')) return
-                                try {
-                                  const { error } = await supabase.from('recursos').delete().eq('id', recurso.id)
-                                  if (error) throw error
-                                  
-                                  if (recurso.glosa_id) {
-                                    await supabase
-                                      .from('glosas')
-                                      .update({ possui_recurso: false, status: 'pendente' })
-                                      .eq('id', recurso.glosa_id)
-                                  }
-                                  
-                                  await supabase
-                                    .from('conciliacoes')
-                                    .update({ valor_recurso: Math.max(0, (conciliacao.valor_recurso || 0) - (recurso.valor_solicitado || 0)) })
-                                    .eq('id', id)
-                                  
-                                  notify.success('Recurso excluído!')
-                                  carregarDados()
-                                } catch (error) {
-                                  notify.error('Erro ao excluir: ' + error.message)
-                                }
-                              }} 
-                              className="mt-1 text-xs text-red-600 hover:text-red-700 flex items-center gap-1 ml-auto"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />Excluir
-                            </button>
-                          )}
+                          <div className="text-right">
+                            <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toFixed(2)}</p>
+                            {recurso.valor_deferido > 0 && (
+                              <p className="text-xs text-green-600">Deferido: R$ {recurso.valor_deferido?.toFixed(2)}</p>
+                            )}
+                            <p className="text-xs text-gray-400">{new Date(recurso.created_at).toLocaleDateString()}</p>
+                            {recurso.status === 'aberto' && (
+                              <div className="mt-1 flex flex-col items-end gap-1">
+                                {!temProtocolo ? (
+                                  <button 
+                                    onClick={() => {
+                                      setRecursoProtocolo(recurso)
+                                      setModalProtocoloOpen(true)
+                                    }} 
+                                    className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                                  >
+                                    <Clipboard className="w-3.5 h-3.5" />
+                                    Adicionar Protocolo
+                                  </button>
+                                ) : (
+                                  <button 
+                                    onClick={() => {
+                                      setRecursoProtocolo(recurso)
+                                      setModalProtocoloOpen(true)
+                                    }} 
+                                    className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    Editar Protocolo
+                                  </button>
+                                )}
+                                <button 
+                                  onClick={async () => {
+                                    if (!confirm('Excluir este recurso?')) return
+                                    try {
+                                      const { error } = await supabase.from('recursos').delete().eq('id', recurso.id)
+                                      if (error) throw error
+                                      
+                                      if (recurso.glosa_id) {
+                                        await supabase
+                                          .from('glosas')
+                                          .update({ possui_recurso: false, status: 'pendente' })
+                                          .eq('id', recurso.glosa_id)
+                                      }
+                                      
+                                      await supabase
+                                        .from('conciliacoes')
+                                        .update({ valor_recurso: Math.max(0, (conciliacao.valor_recurso || 0) - (recurso.valor_solicitado || 0)) })
+                                        .eq('id', id)
+                                      
+                                      notify.success('Recurso excluído!')
+                                      carregarDados()
+                                    } catch (error) {
+                                      notify.error('Erro ao excluir: ' + error.message)
+                                    }
+                                  }} 
+                                  className="text-xs text-red-600 hover:text-red-700 flex items-center gap-1"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  Excluir
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))
+                    )
+                  })
                 )}
               </div>
             </div>
@@ -1787,6 +1984,17 @@ export default function Recursos() {
           </div>
         </div>
       </div>
+
+      {/* Modal de Edição de Protocolo */}
+      <EditarProtocoloModal
+        isOpen={modalProtocoloOpen}
+        onClose={() => {
+          setModalProtocoloOpen(false)
+          setRecursoProtocolo(null)
+        }}
+        recurso={recursoProtocolo}
+        onSave={handleSalvarProtocolo}
+      />
     </div>
   )
 }
