@@ -218,20 +218,6 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
       let valorTotal = 0
 
       for (const recurso of preview.recursos) {
-        // Verificar se já existe um recurso para esta guia/item
-        const { data: existente } = await supabase
-          .from('recursos')
-          .select('id')
-          .eq('conciliacao_id', conciliacaoId)
-          .eq('metadata->numero_guia_origem', recurso.numeroGuiaOrigem)
-          .eq('metadata->sequencial_item', recurso.sequencialItem)
-          .maybeSingle()
-
-        if (existente) {
-          console.log(`⏭️ Recurso já existe para guia ${recurso.numeroGuiaOrigem}, item ${recurso.sequencialItem}`)
-          continue
-        }
-
         const recursoData = {
           tenant_id: tenantId,
           conciliacao_id: conciliacaoId,
@@ -399,6 +385,261 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
 }
 
 // =============================================
+// COMPONENTE: SidebarGuiasComGlosa
+// =============================================
+const SidebarGuiasComGlosa = ({ 
+  itensDisponiveis = [], 
+  indiceAtual = 0, 
+  onIrParaItem,
+  sidebarCollapsed,
+  setSidebarCollapsed
+}) => {
+  const [searchTerm, setSearchTerm] = useState('')
+  const [expandedGuias, setExpandedGuias] = useState({})
+  const [isCollapsed, setIsCollapsed] = useState(sidebarCollapsed !== undefined ? sidebarCollapsed : false)
+
+  const toggleSidebar = () => {
+    const newState = !isCollapsed
+    setIsCollapsed(newState)
+    if (setSidebarCollapsed) setSidebarCollapsed(newState)
+  }
+
+  const toggleGuiaExpandida = (numeroGuia) => {
+    setExpandedGuias(prev => ({
+      ...prev,
+      [numeroGuia]: !prev[numeroGuia]
+    }))
+  }
+
+  // Agrupar itens por guia para a sidebar
+  const guiasAgrupadas = useMemo(() => {
+    const guiasMap = new Map()
+    
+    for (const item of itensDisponiveis) {
+      const numeroGuia = item.numeroGuia || 'SEM GUIA'
+      if (!guiasMap.has(numeroGuia)) {
+        guiasMap.set(numeroGuia, {
+          numeroGuia: numeroGuia,
+          numeroGuiaOperadora: item.numeroGuiaOperadora || '',
+          senha: item.senha || '',
+          beneficiario: item.beneficiario || '',
+          itens: [],
+          totalValor: 0
+        })
+      }
+      const guia = guiasMap.get(numeroGuia)
+      guia.itens.push(item)
+      guia.totalValor += item.valor || 0
+    }
+    
+    return Array.from(guiasMap.values())
+  }, [itensDisponiveis])
+
+  const guiasFiltradas = searchTerm === '' 
+    ? guiasAgrupadas 
+    : guiasAgrupadas.filter(guia => 
+        guia.numeroGuia?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        guia.beneficiario?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        guia.itens.some(item => 
+          item.descricao_procedimento?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          item.codigo_glosa?.includes(searchTerm)
+        )
+      )
+
+  const totalGlosaGeral = guiasAgrupadas.reduce((sum, g) => sum + g.totalValor, 0)
+  const totalItens = itensDisponiveis.length
+
+  return (
+    <div className={`bg-white rounded-lg border overflow-hidden sticky top-20 transition-all duration-300 ${isCollapsed ? 'shadow-sm' : ''}`}>
+      <button 
+        onClick={toggleSidebar}
+        className="w-full px-4 py-3 bg-gradient-to-r from-purple-50 to-indigo-50 border-b flex items-center justify-between hover:bg-purple-100 transition"
+      >
+        <div className="flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-purple-600" />
+          <h3 className="font-medium text-sm">Guias com Glosa</h3>
+          <span className="px-1.5 py-0.5 bg-purple-200 text-purple-800 text-xs rounded-full">
+            {guiasAgrupadas.length}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold text-red-500">
+            R$ {totalGlosaGeral.toFixed(2)}
+          </span>
+          <span className="text-xs text-gray-400">
+            ({totalItens} itens)
+          </span>
+          {isCollapsed ? <ChevronDown className="w-4 h-4 text-gray-500" /> : <ChevronUp className="w-4 h-4 text-gray-500" />}
+        </div>
+      </button>
+
+      {!isCollapsed && (
+        <div className="p-3">
+          <div className="relative mb-3">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Buscar por guia, procedimento..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-8 pr-3 py-1.5 text-xs border rounded-lg focus:ring-1 focus:ring-purple-500"
+            />
+          </div>
+          
+          <div className="space-y-3 max-h-[calc(100vh-480px)] overflow-y-auto pr-1">
+            {guiasFiltradas.length === 0 ? (
+              <div className="text-center py-6">
+                <p className="text-xs text-gray-500">Nenhuma guia disponível</p>
+              </div>
+            ) : (
+              guiasFiltradas.map((guia, index) => {
+                const isCurrent = index === indiceAtual
+                const isExpanded = expandedGuias[guia.numeroGuia] || isCurrent
+                const totalValor = guia.totalValor
+                
+                return (
+                  <div 
+                    key={guia.numeroGuia} 
+                    className={`border rounded-lg overflow-hidden transition ${isCurrent ? 'ring-2 ring-purple-400' : ''}`}
+                  >
+                    <div 
+                      className={`p-2.5 cursor-pointer hover:bg-gray-50 ${isCurrent ? 'bg-purple-50' : 'bg-white'}`}
+                      onClick={() => {
+                        toggleGuiaExpandida(guia.numeroGuia)
+                        if (!isExpanded && onIrParaItem) onIrParaItem(index)
+                      }}
+                    >
+                      <div className="flex justify-between items-start">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-medium text-xs text-gray-900 truncate">
+                              Guia: {guia.numeroGuia}
+                            </span>
+                            {isCurrent && (
+                              <span className="px-1 py-0.5 bg-purple-200 text-purple-800 text-[9px] rounded-full whitespace-nowrap">
+                                Atual
+                              </span>
+                            )}
+                            {guia.itens.length > 1 && (
+                              <span className="px-1 py-0.5 bg-gray-200 text-gray-700 text-[9px] rounded-full whitespace-nowrap">
+                                {guia.itens.length} itens
+                              </span>
+                            )}
+                          </div>
+                          {guia.beneficiario && (
+                            <p className="text-[10px] text-gray-500 truncate">{guia.beneficiario}</p>
+                          )}
+                          <p className="text-[10px] text-gray-400 truncate">Senha: {guia.senha || '-'}</p>
+                        </div>
+                        <div className="text-right ml-2">
+                          <p className="font-bold text-red-600 text-xs">
+                            R$ {totalValor.toFixed(2)}
+                          </p>
+                          {isExpanded ? 
+                            <ChevronDown className="w-3 h-3 text-gray-400 mx-auto" /> : 
+                            <ChevronRight className="w-3 h-3 text-gray-400 mx-auto" />
+                          }
+                        </div>
+                      </div>
+                    </div>
+                    
+                    {isExpanded && (
+                      <div className="border-t bg-gray-50 divide-y max-h-48 overflow-y-auto">
+                        {guia.itens.map((item, itemIndex) => (
+                          <div 
+                            key={`${guia.numeroGuia}_${item.sequencial_item}`}
+                            className="p-2 hover:bg-purple-50 cursor-pointer transition"
+                            onClick={() => {
+                              // Encontrar o índice do item na lista principal
+                              const itemIndex = itensDisponiveis.findIndex(i => i.id === item.id)
+                              if (itemIndex !== -1 && onIrParaItem) {
+                                onIrParaItem(itemIndex)
+                              }
+                            }}
+                          >
+                            <div className="flex justify-between items-start">
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[10px] font-medium text-gray-700">
+                                    Item {item.sequencial_item || '?'}
+                                  </span>
+                                  {item.codigo_procedimento && (
+                                    <span className="text-[9px] text-gray-500 truncate">
+                                      Cód: {item.codigo_procedimento}
+                                    </span>
+                                  )}
+                                </div>
+                                {item.descricao_procedimento && (
+                                  <p className="text-[10px] text-gray-600 truncate">
+                                    {item.descricao_procedimento}
+                                  </p>
+                                )}
+                                {item.codigo_glosa && (
+                                  <p className="text-[9px] text-red-500 truncate">
+                                    Cód. Glosa: {item.codigo_glosa}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="text-right ml-2">
+                                <p className="font-bold text-red-600 text-xs">
+                                  R$ {item.valor?.toFixed(2) || '0,00'}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })
+            )}
+          </div>
+          
+          {guiasAgrupadas.length > 0 && (
+            <div className="mt-3 pt-2 border-t">
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-gray-500">
+                  {indiceAtual + 1}/{itensDisponiveis.length} itens
+                </span>
+                <div className="flex gap-1">
+                  <button 
+                    onClick={() => {
+                      if (indiceAtual > 0 && onIrParaItem) onIrParaItem(indiceAtual - 1)
+                    }}
+                    className="text-purple-600 hover:text-purple-700 text-xs flex items-center gap-1 disabled:opacity-50"
+                    disabled={indiceAtual === 0}
+                  >
+                    <ArrowLeft className="w-3 h-3" />
+                  </button>
+                  <button 
+                    onClick={() => {
+                      if (indiceAtual < itensDisponiveis.length - 1 && onIrParaItem) {
+                        onIrParaItem(indiceAtual + 1)
+                      }
+                    }}
+                    className="text-purple-600 hover:text-purple-700 text-xs flex items-center gap-1 disabled:opacity-50"
+                    disabled={indiceAtual >= itensDisponiveis.length - 1}
+                  >
+                    <ChevronRight className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-1 mt-1">
+                <div 
+                  className="bg-purple-600 h-1 rounded-full transition-all duration-300"
+                  style={{ width: `${((indiceAtual + 1) / itensDisponiveis.length) * 100}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE: RecursoManualForm
 // =============================================
 const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaPreencher, justificativaPreenchida }) => {
@@ -427,7 +668,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
   const [buscandoDescricao, setBuscandoDescricao] = useState(false)
   const [carregandoDados, setCarregandoDados] = useState(false)
 
-  // Preencher com dados da glosa selecionada
   useEffect(() => {
     if (glosaParaPreencher) {
       const glosa = glosaParaPreencher
@@ -449,7 +689,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         buscarDescricaoGlosa(glosa.codigo_glosa)
       }
       
-      // Buscar dados da guia
       if (glosa.guia_tiss_id) {
         carregarDadosGuia(glosa.guia_tiss_id)
       }
@@ -563,7 +802,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {/* Dados do Demonstrativo */}
       <div className="border rounded-lg p-4 bg-gray-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-gray-700">
           <FileText className="w-4 h-4" /> Dados do Demonstrativo
@@ -593,7 +831,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
-      {/* Dados da Guia */}
       <div className="border rounded-lg p-4 bg-blue-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-blue-700">
           <FileCode className="w-4 h-4" /> Dados da Guia
@@ -632,7 +869,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
-      {/* Dados do Item */}
       <div className="border rounded-lg p-4 bg-green-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-green-700">
           <ClipboardList className="w-4 h-4" /> Dados do Item
@@ -702,7 +938,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
-      {/* Dados da Glosa */}
       <div className="border rounded-lg p-4 bg-red-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-red-700">
           <AlertCircle className="w-4 h-4" /> Dados da Glosa
@@ -753,7 +988,6 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
         </div>
       </div>
 
-      {/* Justificativa */}
       <div className="border rounded-lg p-4 bg-yellow-50">
         <h4 className="font-medium text-sm mb-3 flex items-center gap-2 text-yellow-700">
           <Edit3 className="w-4 h-4" /> Justificativa do Recurso *
@@ -798,8 +1032,6 @@ export default function Recursos() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [itensDisponiveis, setItensDisponiveis] = useState([])
   const [indiceItemAtual, setIndiceItemAtual] = useState(0)
-  const [modoFiltro, setModoFiltro] = useState('guia_atual')
-  const [codigosFiltrados, setCodigosFiltrados] = useState([])
   const [justificativasPorItem, setJustificativasPorItem] = useState({})
 
   useEffect(() => { 
@@ -809,7 +1041,6 @@ export default function Recursos() {
   const carregarDados = async () => {
     setLoading(true)
     try {
-      // Buscar conciliação
       const { data: conc } = await supabase
         .from('conciliacoes')
         .select('*, unidades(nome), convenios(nome)')
@@ -817,17 +1048,14 @@ export default function Recursos() {
         .single()
       setConciliacao(conc)
       
-      // Buscar TODAS as glosas da conciliação
       const { data: todasGlosas } = await supabase
         .from('glosas')
         .select('*')
         .eq('conciliacao_id', id)
       
-      // Filtrar apenas as que NÃO possuem recurso
       const glosasSemRecurso = (todasGlosas || []).filter(g => g.possui_recurso !== true)
       setGlosas(glosasSemRecurso)
       
-      // Buscar recursos existentes
       const { data: rec } = await supabase
         .from('recursos')
         .select('*, glosas(descricao, valor)')
@@ -835,7 +1063,6 @@ export default function Recursos() {
         .order('created_at', { ascending: false })
       setRecursosExistentes(rec || [])
       
-      // Carregar itens disponíveis
       await carregarItensDisponiveis(glosasSemRecurso)
       
     } catch (error) { 
@@ -847,86 +1074,85 @@ export default function Recursos() {
   }
 
   const carregarItensDisponiveis = async (glosasList) => {
-    const guiasMap = new Map()
+    const itens = []
+    const guiasInfo = {}
+    
+    // Buscar informações das guias
+    const guiasIds = [...new Set(glosasList.filter(g => g.guia_tiss_id).map(g => g.guia_tiss_id))]
+    if (guiasIds.length > 0) {
+      const { data } = await supabase
+        .from('guias_tiss')
+        .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens, nome_beneficiario')
+        .in('id', guiasIds)
+      
+      data.forEach(guia => {
+        let itensArray = []
+        if (guia.itens) {
+          if (typeof guia.itens === 'string') {
+            try { itensArray = JSON.parse(guia.itens) } catch (e) { itensArray = [] }
+          } else if (Array.isArray(guia.itens)) {
+            itensArray = guia.itens
+          }
+        }
+        guiasInfo[guia.id] = {
+          numero: guia.numero_guia_prestador,
+          numeroOperadora: guia.numero_guia_operadora,
+          senha: guia.senha,
+          beneficiario: guia.nome_beneficiario,
+          itens: itensArray
+        }
+      })
+    }
     
     for (const glosa of glosasList) {
-      let guia = null
-      if (glosa.guia_tiss_id) {
-        const { data } = await supabase
-          .from('guias_tiss')
-          .select('*')
-          .eq('id', glosa.guia_tiss_id)
-          .single()
-        guia = data
-      }
+      const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
+      const numeroGuia = guiaInfo?.numero || glosa.metadata?.numero_guia || 'SEM GUIA'
       
-      const numeroGuia = guia?.numero_guia_prestador || glosa.metadata?.numero_guia || 'SEM GUIA'
-      
-      // Processar itens da guia
-      let itensArray = []
-      if (guia?.itens) {
-        if (typeof guia.itens === 'string') {
-          try { itensArray = JSON.parse(guia.itens) } catch (e) { itensArray = [] }
-        } else if (Array.isArray(guia.itens)) {
-          itensArray = guia.itens
+      let itemEncontrado = null
+      if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
+        if (glosa.sequencial_item) {
+          itemEncontrado = guiaInfo.itens.find(item => 
+            String(item.sequencial_item) === String(glosa.sequencial_item)
+          )
+        }
+        if (!itemEncontrado && glosa.codigo_glosa) {
+          itemEncontrado = guiaInfo.itens.find(item => 
+            item.codigo_glosa === glosa.codigo_glosa
+          )
+        }
+        if (!itemEncontrado) {
+          itemEncontrado = guiaInfo.itens.find(item => item.valor_glosa > 0) || guiaInfo.itens[0]
         }
       }
       
-      // Encontrar o item específico
-      let itemEncontrado = null
-      if (glosa.sequencial_item) {
-        itemEncontrado = itensArray.find(item => 
-          String(item.sequencial_item) === String(glosa.sequencial_item)
-        )
-      }
-      if (!itemEncontrado && glosa.codigo_glosa) {
-        itemEncontrado = itensArray.find(item => 
-          item.codigo_glosa === glosa.codigo_glosa
-        )
-      }
-      
       const valorGlosa = glosa.valor || itemEncontrado?.valor_glosa || 0
+      const idUnico = `${glosa.id}_${glosa.sequencial_item || '1'}`
       
-      if (guiasMap.has(numeroGuia)) {
-        const existing = guiasMap.get(numeroGuia)
-        existing.itens.push({
-          glosa: glosa,
-          item: itemEncontrado,
-          sequencialItem: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
-          descricaoProcedimento: itemEncontrado?.descricao_procedimento || '',
-          codigoProcedimento: itemEncontrado?.codigo_procedimento || '',
-          valorGlosa: valorGlosa,
-          dataRealizacao: itemEncontrado?.data_realizacao || ''
-        })
-        existing.totalGlosa += valorGlosa
-        existing.totalItens = existing.itens.length
-      } else {
-        guiasMap.set(numeroGuia, {
-          glosa: glosa,
-          guia: guia,
-          numeroGuia: numeroGuia,
-          numeroGuiaOperadora: guia?.numero_guia_operadora || '',
-          senha: guia?.senha || '',
-          totalGlosa: valorGlosa,
-          totalItens: 1,
-          itens: [{
-            glosa: glosa,
-            item: itemEncontrado,
-            sequencialItem: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
-            descricaoProcedimento: itemEncontrado?.descricao_procedimento || '',
-            codigoProcedimento: itemEncontrado?.codigo_procedimento || '',
-            valorGlosa: valorGlosa,
-            dataRealizacao: itemEncontrado?.data_realizacao || ''
-          }]
-        })
-      }
+      itens.push({
+        id: idUnico,
+        glosaId: glosa.id,
+        glosa: glosa,
+        numeroGuia: numeroGuia,
+        numeroGuiaOperadora: guiaInfo?.numeroOperadora || glosa?.metadata?.numero_guia_operadora || '',
+        senha: guiaInfo?.senha || glosa?.metadata?.senha || '',
+        beneficiario: guiaInfo?.beneficiario || '',
+        sequencial_item: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
+        codigo_procedimento: itemEncontrado?.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
+        descricao_procedimento: itemEncontrado?.descricao_procedimento || glosa.descricao || '',
+        data_realizacao: itemEncontrado?.data_realizacao || glosa.data_identificacao || '',
+        codigo_tabela: itemEncontrado?.codigo_tabela || glosa?.metadata?.codigo_tabela || '00',
+        grau_participacao: itemEncontrado?.grau_participacao || glosa?.metadata?.grau_participacao || '00',
+        valor: valorGlosa,
+        codigo_glosa: glosa.codigo_glosa || itemEncontrado?.codigo_glosa || '',
+        descricao_glosa: glosa.descricao || ''
+      })
     }
     
-    setItensDisponiveis(Array.from(guiasMap.values()))
+    setItensDisponiveis(itens)
   }
 
   // =============================================
-  // HANDLERS DO BATCH RECURSO MODULE
+  // HANDLERS
   // =============================================
   const handleSalvarRecursosLote = async (selecionadas, xmlLote = null) => {
     if (!conciliacao?.tenant_id) {
@@ -1041,9 +1267,6 @@ export default function Recursos() {
     }
   }
 
-  // =============================================
-  // HANDLER DO FORMULÁRIO MANUAL
-  // =============================================
   const handleSubmitManual = async (formData) => {
     setSaving(true)
     try {
@@ -1128,7 +1351,7 @@ export default function Recursos() {
   }
 
   // =============================================
-  // GERADOR DE XML DE RECURSO (TISS 4.02.00)
+  // GERADOR DE XML DE RECURSO
   // =============================================
   const gerarXMLRecurso = async () => {
     try {
@@ -1285,8 +1508,7 @@ export default function Recursos() {
   }
 
   // =============================================
-  // RENDER
-  // =============================================
+  // RENDER  // =============================================
   
   if (loading) {
     return (
@@ -1298,7 +1520,7 @@ export default function Recursos() {
 
   const totalGlosas = glosas.reduce((sum, g) => sum + (g.valor || 0), 0)
   const totalRecursos = recursosExistentes.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-  const totalItens = itensDisponiveis.reduce((sum, g) => sum + g.totalItens, 0)
+  const totalItens = itensDisponiveis.length
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -1316,7 +1538,7 @@ export default function Recursos() {
         </div>
         <div className="ml-auto flex items-center gap-3">
           <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">
-            {itensDisponiveis.length} guias | {totalItens} itens disponíveis
+            {itensDisponiveis.length} itens disponíveis
           </span>
           {recursosExistentes.filter(r => r.status === 'aberto').length > 0 && (
             <button
@@ -1330,197 +1552,238 @@ export default function Recursos() {
         </div>
       </div>
 
-      <div className="p-4 max-w-7xl mx-auto">
-        {/* Cards Resumo */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-          <div className="bg-white rounded-lg p-3 border-l-4 border-l-red-500 shadow-sm">
-            <p className="text-xs text-gray-500">Total Glosas</p>
-            <p className="font-bold text-red-600 text-lg">R$ {totalGlosas.toFixed(2)}</p>
-            <p className="text-xs text-gray-400">{glosas.length} glosa(s)</p>
-          </div>
-          <div className="bg-white rounded-lg p-3 border-l-4 border-l-purple-500 shadow-sm">
-            <p className="text-xs text-gray-500">Total Recursos</p>
-            <p className="font-bold text-purple-600 text-lg">R$ {totalRecursos.toFixed(2)}</p>
-            <p className="text-xs text-gray-400">{recursosExistentes.filter(r => r.status === 'aberto').length} aberto(s)</p>
-          </div>
-          <div className="bg-white rounded-lg p-3 border-l-4 border-l-blue-500 shadow-sm">
-            <p className="text-xs text-gray-500">Disponível</p>
-            <p className="font-bold text-blue-600 text-lg">R$ {(totalGlosas - totalRecursos).toFixed(2)}</p>
-            <p className="text-xs text-gray-400">{itensDisponiveis.length} guias pendentes</p>
-          </div>
-          <div className="bg-white rounded-lg p-3 border-l-4 border-l-green-500 shadow-sm">
-            <p className="text-xs text-gray-500">Progresso</p>
-            <p className="font-bold text-green-600 text-lg">
-              {totalGlosas > 0 ? Math.round((totalRecursos / totalGlosas) * 100) : 0}%
-            </p>
-            <p className="text-xs text-gray-400">
-              {recursosExistentes.length} recurso(s) registrados
-            </p>
+      {/* Grid Principal com Sidebar */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-0">
+        {/* Coluna Principal */}
+        <div className={`${sidebarCollapsed ? 'lg:col-span-3' : 'lg:col-span-2'} border-r transition-all duration-300`}>
+          <div className="p-4">
+            {/* Cards Resumo */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+              <div className="bg-white rounded-lg p-3 border-l-4 border-l-red-500 shadow-sm">
+                <p className="text-xs text-gray-500">Total Glosas</p>
+                <p className="font-bold text-red-600 text-lg">R$ {totalGlosas.toFixed(2)}</p>
+                <p className="text-xs text-gray-400">{glosas.length} glosa(s)</p>
+              </div>
+              <div className="bg-white rounded-lg p-3 border-l-4 border-l-purple-500 shadow-sm">
+                <p className="text-xs text-gray-500">Total Recursos</p>
+                <p className="font-bold text-purple-600 text-lg">R$ {totalRecursos.toFixed(2)}</p>
+                <p className="text-xs text-gray-400">{recursosExistentes.filter(r => r.status === 'aberto').length} aberto(s)</p>
+              </div>
+              <div className="bg-white rounded-lg p-3 border-l-4 border-l-blue-500 shadow-sm">
+                <p className="text-xs text-gray-500">Disponível</p>
+                <p className="font-bold text-blue-600 text-lg">R$ {(totalGlosas - totalRecursos).toFixed(2)}</p>
+                <p className="text-xs text-gray-400">{itensDisponiveis.length} itens pendentes</p>
+              </div>
+              <div className="bg-white rounded-lg p-3 border-l-4 border-l-green-500 shadow-sm">
+                <p className="text-xs text-gray-500">Progresso</p>
+                <p className="font-bold text-green-600 text-lg">
+                  {totalGlosas > 0 ? Math.round((totalRecursos / totalGlosas) * 100) : 0}%
+                </p>
+                <p className="text-xs text-gray-400">
+                  {recursosExistentes.length} recurso(s) registrados
+                </p>
+              </div>
+            </div>
+
+            {/* Upload XML */}
+            <UploadXMLRecurso 
+              conciliacaoId={id} 
+              tenantId={conciliacao?.tenant_id} 
+              conciliacao={conciliacao} 
+              onProcessado={carregarDados} 
+            />
+
+            {/* Botão Adicionar Manual */}
+            <button 
+              onClick={() => {
+                setGlosaSelecionada(null)
+                setShowManualForm(true)
+              }} 
+              className="w-full mb-4 px-4 py-2 border-2 border-dashed border-purple-300 rounded-lg text-purple-600 hover:bg-purple-50 text-sm flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> Adicionar Recurso Manual
+            </button>
+
+            {/* Formulário Manual */}
+            {showManualForm && (
+              <div className="bg-white rounded-lg border mb-4">
+                <div className="bg-gradient-to-r from-purple-600 to-indigo-700 px-4 py-2.5 rounded-t-lg flex justify-between items-center">
+                  <h3 className="font-medium text-white flex items-center gap-2">
+                    <FileText className="w-4 h-4" /> Novo Recurso Manual
+                  </h3>
+                  <button 
+                    onClick={() => {
+                      setShowManualForm(false)
+                      setGlosaSelecionada(null)
+                    }} 
+                    className="p-1 text-white hover:bg-white/20 rounded"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-4">
+                  <RecursoManualForm 
+                    onSubmit={handleSubmitManual}
+                    saving={saving}
+                    onCancel={() => {
+                      setShowManualForm(false)
+                      setGlosaSelecionada(null)
+                    }}
+                    conciliacao={conciliacao}
+                    glosaParaPreencher={glosaSelecionada}
+                    justificativaPreenchida={glosaSelecionada ? justificativasPorItem[glosaSelecionada.id] : ''}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* BATCH RECURSO MODULE */}
+            <BatchRecursoModule
+              glosas={glosas}
+              conciliacao={conciliacao}
+              onSubmit={handleSalvarRecursosLote}
+              submitting={saving}
+              recursosSalvos={recursosExistentes}
+              onRefresh={carregarDados}
+            />
+
+            {/* Lista de Recursos Registrados */}
+            <div className="bg-white rounded-lg border mt-4">
+              <div className="px-4 py-2.5 border-b bg-gray-50 flex justify-between items-center">
+                <h3 className="font-medium text-sm flex items-center gap-2">
+                  <FileCheck2 className="w-4 h-4 text-green-600" />
+                  Recursos Registrados ({recursosExistentes.length})
+                </h3>
+                <span className="text-xs text-purple-600 bg-purple-50 px-2 py-1 rounded-full">
+                  Total: R$ {totalRecursos.toFixed(2)}
+                </span>
+              </div>
+              <div className="divide-y max-h-80 overflow-y-auto">
+                {recursosExistentes.length === 0 ? (
+                  <p className="p-6 text-center text-gray-500 text-sm">
+                    Nenhum recurso registrado. Utilize o módulo acima para recursar glosas.
+                  </p>
+                ) : (
+                  recursosExistentes.map((recurso) => (
+                    <div key={recurso.id} className="p-3 hover:bg-gray-50">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <p className="font-medium text-sm">
+                            {recurso.glosas?.descricao || recurso.metadata?.descricao_procedimento || 'Recurso'}
+                          </p>
+                          <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
+                          {recurso.metadata?.numero_guia_origem && (
+                            <p className="text-xs text-gray-500">Guia: {recurso.metadata.numero_guia_origem}</p>
+                          )}
+                          <div className="flex items-center gap-2 mt-1 flex-wrap">
+                            <span className={`px-2 py-0.5 rounded-full text-xs ${
+                              recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 
+                              recurso.status === 'deferido' ? 'bg-green-100 text-green-700' : 
+                              'bg-gray-100 text-gray-700'
+                            }`}>
+                              {recurso.status === 'aberto' ? 'Aberto' : 
+                               recurso.status === 'deferido' ? 'Deferido' : 
+                               recurso.status === 'indeferido' ? 'Indeferido' : recurso.status}
+                            </span>
+                            {recurso.metadata?.origem === 'XML_RECURSO_GLOSA' && (
+                              <span className="text-xs text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">
+                                <FileCode className="w-3 h-3 inline mr-1" />Importado
+                              </span>
+                            )}
+                            {recurso.metadata?.origem === 'MANUAL' && (
+                              <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
+                                <FileText className="w-3 h-3 inline mr-1" />Manual
+                              </span>
+                            )}
+                            {recurso.metadata?.origem === 'LOTE_GLOSA' && (
+                              <span className="text-xs text-green-600 bg-green-50 px-1.5 py-0.5 rounded">
+                                <CheckSquare className="w-3 h-3 inline mr-1" />Lote
+                              </span>
+                            )}
+                          </div>
+                          {recurso.justificativa && (
+                            <p className="text-xs text-gray-600 mt-1 line-clamp-2">{recurso.justificativa}</p>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toFixed(2)}</p>
+                          {recurso.valor_deferido > 0 && (
+                            <p className="text-xs text-green-600">Deferido: R$ {recurso.valor_deferido?.toFixed(2)}</p>
+                          )}
+                          <p className="text-xs text-gray-400">{new Date(recurso.created_at).toLocaleDateString()}</p>
+                          {recurso.status === 'aberto' && (
+                            <button 
+                              onClick={async () => {
+                                if (!confirm('Excluir este recurso?')) return
+                                try {
+                                  const { error } = await supabase.from('recursos').delete().eq('id', recurso.id)
+                                  if (error) throw error
+                                  
+                                  if (recurso.glosa_id) {
+                                    await supabase
+                                      .from('glosas')
+                                      .update({ possui_recurso: false, status: 'pendente' })
+                                      .eq('id', recurso.glosa_id)
+                                  }
+                                  
+                                  await supabase
+                                    .from('conciliacoes')
+                                    .update({ valor_recurso: Math.max(0, (conciliacao.valor_recurso || 0) - (recurso.valor_solicitado || 0)) })
+                                    .eq('id', id)
+                                  
+                                  notify.success('Recurso excluído!')
+                                  carregarDados()
+                                } catch (error) {
+                                  notify.error('Erro ao excluir: ' + error.message)
+                                }
+                              }} 
+                              className="mt-1 text-xs text-red-600 hover:text-red-700 flex items-center gap-1 ml-auto"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />Excluir
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Upload XML */}
-        <UploadXMLRecurso 
-          conciliacaoId={id} 
-          tenantId={conciliacao?.tenant_id} 
-          conciliacao={conciliacao} 
-          onProcessado={carregarDados} 
-        />
-
-        {/* Botão Adicionar Manual */}
-        <button 
-          onClick={() => {
-            setGlosaSelecionada(null)
-            setShowManualForm(true)
-          }} 
-          className="w-full mb-4 px-4 py-2 border-2 border-dashed border-purple-300 rounded-lg text-purple-600 hover:bg-purple-50 text-sm flex items-center justify-center gap-2"
-        >
-          <Plus className="w-4 h-4" /> Adicionar Recurso Manual
-        </button>
-
-        {/* Formulário Manual */}
-        {showManualForm && (
-          <div className="bg-white rounded-lg border mb-4">
-            <div className="bg-gradient-to-r from-purple-600 to-indigo-700 px-4 py-2.5 rounded-t-lg flex justify-between items-center">
-              <h3 className="font-medium text-white flex items-center gap-2">
-                <FileText className="w-4 h-4" /> Novo Recurso Manual
-              </h3>
-              <button 
-                onClick={() => {
-                  setShowManualForm(false)
-                  setGlosaSelecionada(null)
-                }} 
-                className="p-1 text-white hover:bg-white/20 rounded"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4">
-              <RecursoManualForm 
-                onSubmit={handleSubmitManual}
-                saving={saving}
-                onCancel={() => {
-                  setShowManualForm(false)
-                  setGlosaSelecionada(null)
-                }}
-                conciliacao={conciliacao}
-                glosaParaPreencher={glosaSelecionada}
-                justificativaPreenchida={glosaSelecionada ? justificativasPorItem[glosaSelecionada.id] : ''}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* BATCH RECURSO MODULE */}
-        <BatchRecursoModule
-          glosas={glosas}
-          conciliacao={conciliacao}
-          onSubmit={handleSalvarRecursosLote}
-          submitting={saving}
-          recursosSalvos={recursosExistentes}
-          onRefresh={carregarDados}
-        />
-
-        {/* Lista de Recursos Registrados */}
-        <div className="bg-white rounded-lg border mt-4">
-          <div className="px-4 py-2.5 border-b bg-gray-50 flex justify-between items-center">
-            <h3 className="font-medium text-sm flex items-center gap-2">
-              <FileCheck2 className="w-4 h-4 text-green-600" />
-              Recursos Registrados ({recursosExistentes.length})
-            </h3>
-            <span className="text-xs text-purple-600 bg-purple-50 px-2 py-1 rounded-full">
-              Total: R$ {totalRecursos.toFixed(2)}
-            </span>
-          </div>
-          <div className="divide-y max-h-80 overflow-y-auto">
-            {recursosExistentes.length === 0 ? (
-              <p className="p-6 text-center text-gray-500 text-sm">
-                Nenhum recurso registrado. Utilize o módulo acima para recursar glosas.
-              </p>
-            ) : (
-              recursosExistentes.map((recurso) => (
-                <div key={recurso.id} className="p-3 hover:bg-gray-50">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <p className="font-medium text-sm">
-                        {recurso.glosas?.descricao || recurso.metadata?.descricao_procedimento || 'Recurso'}
-                      </p>
-                      <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
-                      {recurso.metadata?.numero_guia_origem && (
-                        <p className="text-xs text-gray-500">Guia: {recurso.metadata.numero_guia_origem}</p>
-                      )}
-                      <div className="flex items-center gap-2 mt-1 flex-wrap">
-                        <span className={`px-2 py-0.5 rounded-full text-xs ${
-                          recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 
-                          recurso.status === 'deferido' ? 'bg-green-100 text-green-700' : 
-                          'bg-gray-100 text-gray-700'
-                        }`}>
-                          {recurso.status === 'aberto' ? 'Aberto' : 
-                           recurso.status === 'deferido' ? 'Deferido' : 
-                           recurso.status === 'indeferido' ? 'Indeferido' : recurso.status}
-                        </span>
-                        {recurso.metadata?.origem === 'XML_RECURSO_GLOSA' && (
-                          <span className="text-xs text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">
-                            <FileCode className="w-3 h-3 inline mr-1" />Importado
-                          </span>
-                        )}
-                        {recurso.metadata?.origem === 'MANUAL' && (
-                          <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
-                            <FileText className="w-3 h-3 inline mr-1" />Manual
-                          </span>
-                        )}
-                        {recurso.metadata?.origem === 'LOTE_GLOSA' && (
-                          <span className="text-xs text-green-600 bg-green-50 px-1.5 py-0.5 rounded">
-                            <CheckSquare className="w-3 h-3 inline mr-1" />Lote
-                          </span>
-                        )}
-                      </div>
-                      {recurso.justificativa && (
-                        <p className="text-xs text-gray-600 mt-1 line-clamp-2">{recurso.justificativa}</p>
-                      )}
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toFixed(2)}</p>
-                      {recurso.valor_deferido > 0 && (
-                        <p className="text-xs text-green-600">Deferido: R$ {recurso.valor_deferido?.toFixed(2)}</p>
-                      )}
-                      <p className="text-xs text-gray-400">{new Date(recurso.created_at).toLocaleDateString()}</p>
-                      {recurso.status === 'aberto' && (
-                        <button 
-                          onClick={async () => {
-                            if (!confirm('Excluir este recurso?')) return
-                            try {
-                              const { error } = await supabase.from('recursos').delete().eq('id', recurso.id)
-                              if (error) throw error
-                              
-                              if (recurso.glosa_id) {
-                                await supabase
-                                  .from('glosas')
-                                  .update({ possui_recurso: false, status: 'pendente' })
-                                  .eq('id', recurso.glosa_id)
-                              }
-                              
-                              await supabase
-                                .from('conciliacoes')
-                                .update({ valor_recurso: Math.max(0, (conciliacao.valor_recurso || 0) - (recurso.valor_solicitado || 0)) })
-                                .eq('id', id)
-                              
-                              notify.success('Recurso excluído!')
-                              carregarDados()
-                            } catch (error) {
-                              notify.error('Erro ao excluir: ' + error.message)
-                            }
-                          }} 
-                          className="mt-1 text-xs text-red-600 hover:text-red-700 flex items-center gap-1 ml-auto"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />Excluir
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
+        {/* Sidebar Direita - Guias com Glosa */}
+        <div className="lg:col-span-1 bg-gray-50 p-4">
+          <SidebarGuiasComGlosa 
+            itensDisponiveis={itensDisponiveis}
+            indiceAtual={indiceItemAtual}
+            onIrParaItem={(index) => {
+              setIndiceItemAtual(index)
+              const item = itensDisponiveis[index]
+              if (item) {
+                setGlosaSelecionada(item.glosa)
+                setShowManualForm(true)
+              }
+            }}
+            sidebarCollapsed={sidebarCollapsed}
+            setSidebarCollapsed={setSidebarCollapsed}
+          />
+          
+          <div className="mt-4 flex flex-col gap-2">
+            <Link 
+              to="/conciliacao" 
+              className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm text-center flex items-center justify-center gap-2"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Voltar para Conciliações
+            </Link>
+            <button
+              onClick={() => carregarDados()}
+              className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm text-center flex items-center justify-center gap-2"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Recarregar
+            </button>
           </div>
         </div>
       </div>
