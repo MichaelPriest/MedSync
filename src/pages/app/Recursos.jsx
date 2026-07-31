@@ -1503,7 +1503,7 @@ export default function Recursos() {
   }
 
   // =============================================
-  // GERADOR DE XML DE RECURSO - VERSÃO FINAL CORRIGIDA
+  // GERADOR DE XML DE RECURSO - CORRIGIDO (CÓDIGO PRESTADOR)
   // =============================================
   const gerarXMLRecurso = async () => {
     try {
@@ -1526,16 +1526,58 @@ export default function Recursos() {
       const sequencial = String(Date.now()).slice(-8)
       
       // =============================================
-      // 1. BUSCAR CÓDIGO DO PRESTADOR
+      // 1. BUSCAR CÓDIGO DO PRESTADOR (PRIORIDADES)
       // =============================================
-      let codigoPrestador = '0000000'
+      let codigoPrestador = '00000000056509' // Valor padrão correto
       
-      if (recursosParaXML.length > 0) {
-        const primeiro = recursosParaXML[0]
-        codigoPrestador = primeiro.metadata?.codigo_prestador || 
-                         primeiro.metadata?.codigoPrestadorNaOperadora ||
-                         '0000000'
+      // 1.1 Buscar da conciliação
+      if (conciliacao?.codigo_prestador_operadora && 
+          conciliacao.codigo_prestador_operadora !== '0000000') {
+        codigoPrestador = conciliacao.codigo_prestador_operadora
+        console.log(`✅ Código prestador da conciliação: ${codigoPrestador}`)
       }
+      
+      // 1.2 Se não encontrou, buscar das guias
+      if (codigoPrestador === '00000000056509' || codigoPrestador === '0000000') {
+        const { data: guias } = await supabase
+          .from('guias_tiss')
+          .select('codigo_prestador_operadora')
+          .eq('conciliacao_id', id)
+          .not('codigo_prestador_operadora', 'is', null)
+          .neq('codigo_prestador_operadora', '0000000')
+          .limit(1)
+        
+        if (guias && guias.length > 0 && guias[0].codigo_prestador_operadora) {
+          codigoPrestador = guias[0].codigo_prestador_operadora
+          console.log(`✅ Código prestador das guias: ${codigoPrestador}`)
+        }
+      }
+      
+      // 1.3 Se não encontrou, buscar do metadata dos recursos
+      if (codigoPrestador === '00000000056509' || codigoPrestador === '0000000') {
+        for (const recurso of recursosParaXML) {
+          if (recurso.metadata?.codigo_prestador && 
+              recurso.metadata.codigo_prestador !== '0000000') {
+            codigoPrestador = recurso.metadata.codigo_prestador
+            console.log(`✅ Código prestador do metadata: ${codigoPrestador}`)
+            break
+          }
+          if (recurso.metadata?.codigoPrestadorNaOperadora && 
+              recurso.metadata.codigoPrestadorNaOperadora !== '0000000') {
+            codigoPrestador = recurso.metadata.codigoPrestadorNaOperadora
+            console.log(`✅ Código prestador do metadata (ANS): ${codigoPrestador}`)
+            break
+          }
+        }
+      }
+      
+      // 1.4 Verificar se o código tem 13 dígitos (padrão ANS)
+      if (codigoPrestador.length < 13 && codigoPrestador !== '0000000') {
+        codigoPrestador = codigoPrestador.padStart(13, '0')
+        console.log(`✅ Código prestador padronizado: ${codigoPrestador}`)
+      }
+  
+      console.log(`🔍 Código prestador final: ${codigoPrestador}`)
       
       // =============================================
       // 2. BUSCAR NÚMERO DO LOTE
@@ -1551,14 +1593,23 @@ export default function Recursos() {
       // =============================================
       let numeroProtocolo = ''
       
-      if (recursosParaXML.length > 0) {
-        const primeiro = recursosParaXML[0]
-        numeroProtocolo = primeiro.metadata?.protocolo_geral || 
-                         primeiro.metadata?.numero_protocolo ||
-                         primeiro.numero_protocolo ||
-                         ''
+      // 3.1 Buscar do metadata dos recursos
+      for (const recurso of recursosParaXML) {
+        if (recurso.metadata?.protocolo_geral) {
+          numeroProtocolo = recurso.metadata.protocolo_geral
+          break
+        }
+        if (recurso.metadata?.numero_protocolo) {
+          numeroProtocolo = recurso.metadata.numero_protocolo
+          break
+        }
+        if (recurso.numero_protocolo) {
+          numeroProtocolo = recurso.numero_protocolo
+          break
+        }
       }
       
+      // 3.2 Buscar das guias
       if (!numeroProtocolo) {
         const { data: guias } = await supabase
           .from('guias_tiss')
@@ -1572,17 +1623,26 @@ export default function Recursos() {
         }
       }
       
+      // 3.3 Se não encontrou, usar o sequencial
       if (!numeroProtocolo) {
         numeroProtocolo = sequencial
       }
       numeroProtocolo = numeroProtocolo.replace(/[^a-zA-Z0-9]/g, '')
   
+      console.log(`🔍 Dados para XML:`, { 
+        codigoPrestador, 
+        numeroLote, 
+        numeroProtocolo,
+        data,
+        sequencial
+      })
+      
       const valorTotal = recursosParaXML.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
       const registroANS = conciliacao?.convenios?.registro_ans || '005711'
       const nomeOperadora = conciliacao?.convenios?.nome || 'BRADESCO SAÚDE S/A'
   
       // =============================================
-      // 4. AGRUPAR POR GUIA COM DATAS INDIVIDUAIS DO METADATA
+      // 4. AGRUPAR POR GUIA COM DATAS DO METADATA
       // =============================================
       const guiasRecurso = {}
       for (const recurso of recursosParaXML) {
@@ -1597,67 +1657,20 @@ export default function Recursos() {
           }
         }
         
-        // =============================================
-        // DATA: SEMPRE USAR O METADATA DO RECURSO
-        // =============================================
+        // Data do item
         let dataRealizacao = ''
         
-        // PRIORIDADE 1: metadata do recurso (tem prioridade máxima)
         if (recurso.metadata?.data_realizacao) {
           dataRealizacao = recurso.metadata.data_realizacao
-          console.log(`✅ Data do metadata do recurso: ${dataRealizacao} para guia ${guiaOrigem}`)
+        } else if (recurso.data_abertura) {
+          dataRealizacao = recurso.data_abertura
+        } else {
+          dataRealizacao = data
         }
-        
-        // PRIORIDADE 2: buscar da glosa se não tiver no recurso
-        if (!dataRealizacao && recurso.glosa_id) {
-          const { data: glosa } = await supabase
-            .from('glosas')
-            .select('metadata, data_identificacao')
-            .eq('id', recurso.glosa_id)
-            .single()
-          
-          if (glosa) {
-            if (glosa.metadata?.data_realizacao) {
-              dataRealizacao = glosa.metadata.data_realizacao
-              console.log(`✅ Data do metadata da glosa: ${dataRealizacao}`)
-            } else if (glosa.data_identificacao) {
-              dataRealizacao = glosa.data_identificacao
-            }
-          }
-        }
-        
-        // PRIORIDADE 3: usar a data de abertura do recurso
-        if (!dataRealizacao) {
-          dataRealizacao = recurso.data_abertura || data
-          console.log(`⚠️ Usando data de abertura: ${dataRealizacao}`)
-        }
-  
-        // NUNCA usar a data atual como fallback
-        if (dataRealizacao === data || dataRealizacao === '2026-07-31') {
-          console.warn(`⚠️ Data está como data atual (${data}), buscando do metadata novamente...`)
-          // Tentar buscar diretamente do banco
-          if (recurso.glosa_id) {
-            const { data: glosa } = await supabase
-              .from('glosas')
-              .select('metadata')
-              .eq('id', recurso.glosa_id)
-              .single()
-            if (glosa?.metadata?.data_realizacao) {
-              dataRealizacao = glosa.metadata.data_realizacao
-              console.log(`✅ Data corrigida: ${dataRealizacao}`)
-            }
-          }
-          // Se ainda for a data atual, usar uma data fixa do lote
-          if (dataRealizacao === data) {
-            dataRealizacao = '2026-05-28' // Data padrão do lote
-          }
-        }
-  
-        console.log(`📅 Item ${recurso.metadata?.sequencial_item || '1'} da guia ${guiaOrigem}: data=${dataRealizacao}`)
         
         guiasRecurso[guiaOrigem].itens.push({
           sequencialItem: recurso.metadata?.sequencial_item || '1',
-          dataInicio: dataRealizacao, // DATA CORRETA DO METADATA
+          dataInicio: dataRealizacao,
           codigoTabela: recurso.metadata?.codigo_tabela || '00',
           codigoProcedimento: recurso.metadata?.codigo_procedimento || '00000000',
           descricaoProcedimento: recurso.metadata?.descricao_procedimento || 'Procedimento não especificado',
@@ -1719,7 +1732,7 @@ export default function Recursos() {
         for (const item of guia.itens) {
           xml += `              <ans:itensGuia>\n`
           xml += `                <ans:sequencialItem>${escapeXml(item.sequencialItem)}</ans:sequencialItem>\n`
-          xml += `                <ans:dataInicio>${item.dataInicio}</ans:dataInicio>\n` // DATA CORRETA DO METADATA
+          xml += `                <ans:dataInicio>${item.dataInicio}</ans:dataInicio>\n`
           xml += `                <ans:procRecurso>\n`
           xml += `                  <ans:codigoTabela>${escapeXml(item.codigoTabela)}</ans:codigoTabela>\n`
           xml += `                  <ans:codigoProcedimento>${escapeXml(item.codigoProcedimento)}</ans:codigoProcedimento>\n`
@@ -1768,7 +1781,7 @@ export default function Recursos() {
       notify.error('Erro ao gerar XML: ' + error.message)
     }
   }
-
+  
   const calcularMD5 = async (texto) => {
     const encoder = new TextEncoder()
     const data = encoder.encode(texto)
