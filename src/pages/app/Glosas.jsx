@@ -754,7 +754,7 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
 }
 
 // =============================================
-// COMPONENTE: UploadXMLGlosas - CORRIGIDO PARA SALVAR TODOS OS DADOS
+// COMPONENTE: UploadXMLGlosas - COMPLETO CORRIGIDO
 // =============================================
 const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, valorDisponivel }) => {
   const [uploading, setUploading] = useState(false)
@@ -782,7 +782,8 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
     valorInformadoGeral: 0,
     valorProcessadoGeral: 0,
     valorLiberadoGeral: 0,
-    valorGlosaGeral: 0
+    valorGlosaGeral: 0,
+    codigoPrestadorNaOperadora: '' // <-- ADICIONADO
   })
   const fileInputRef = useRef(null)
 
@@ -805,7 +806,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
     }
   }
 
-  const processarGuia = async (guia, dadosProtocolo, dadosCabecalho) => {
+  const processarGuia = async (guia, dadosProtocolo, dadosCabecalho, codigoPrestadorNaOperadora) => {
     const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador')
     const numeroGuiaOperadora = getElementText(guia, 'numeroGuiaOperadora')
     const senha = getElementText(guia, 'senha')
@@ -826,9 +827,6 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
     const itensProcessados = []
     let glosaPorItem = 0
     const codigosGlosaPorItem = []
-    const valorInformadoTotalItems = 0
-    const valorProcessadoTotalItems = 0
-    const valorLiberadoTotalItems = 0
     
     for (const detalhe of detalhesGuias) {
       const sequencialItem = getElementText(detalhe, 'sequencialItem')
@@ -880,7 +878,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
         valor_processado: valorProcessado,
         valor_liberado: valorLiberado,
         valor_glosa: glosaPorItem,
-        glosas: glosasItem, // Todas as glosas do item
+        glosas: glosasItem,
         codigos_glosa: codigosGlosaPorItem.join(', ')
       })
     }
@@ -936,6 +934,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       nome_operadora: dadosCabecalho?.nomeOperadora || '',
       cnpj_operadora: dadosCabecalho?.cnpjOperadora || '',
       data_emissao: dadosCabecalho?.dataEmissao || '',
+      codigo_prestador_operadora: codigoPrestadorNaOperadora || '', // <-- ADICIONADO
       numero_lote_prestador: dadosProtocolo?.numeroLotePrestador || '',
       numero_protocolo: dadosProtocolo?.numeroProtocolo || '',
       data_protocolo: dadosProtocolo?.dataProtocolo || '',
@@ -987,6 +986,9 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
     const origem = getElements(cabecalhoPrincipal, 'origem')[0] || cabecalhoPrincipal
     const registroANSOrigem = getElementText(origem, 'registroANS')
     
+    // =============================================
+    // EXTRAIR codigoPrestadorNaOperadora
+    // =============================================
     const destino = getElements(cabecalhoPrincipal, 'destino')[0] || cabecalhoPrincipal
     const identificacaoPrestador = getElements(destino, 'identificacaoPrestador')[0] || destino
     const codigoPrestadorNaOperadora = getElementText(identificacaoPrestador, 'codigoPrestadorNaOperadora')
@@ -1087,7 +1089,8 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           valorInformadoGeral,
           valorProcessadoGeral,
           valorLiberadoGeral,
-          valorGlosaGeral
+          valorGlosaGeral,
+          codigoPrestadorNaOperadora // <-- ADICIONADO
         }
       }
       
@@ -1096,7 +1099,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       demonstrativosInfo[demoIndex].totalGuias = guias.length
       
       for (const guia of guias) {
-        const guiaCompleta = await processarGuia(guia, dadosProtocoloObj, dadosCabecalho)
+        const guiaCompleta = await processarGuia(guia, dadosProtocoloObj, dadosCabecalho, codigoPrestadorNaOperadora)
         todosGuiasCompletas.push(guiaCompleta)
         
         if (guiaCompleta.valor_glosa_guia > 0) {
@@ -1136,7 +1139,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       }
       
       for (const guia of guiasDiretas) {
-        const guiaCompleta = await processarGuia(guia, dadosProtocoloObj, dadosCabecalhoObj)
+        const guiaCompleta = await processarGuia(guia, dadosProtocoloObj, dadosCabecalhoObj, codigoPrestadorNaOperadora)
         todosGuiasCompletas.push(guiaCompleta)
         
         if (guiaCompleta.valor_glosa_guia > 0) {
@@ -1159,6 +1162,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       dataRegistroTransacao,
       horaRegistroTransacao,
       registroANS: registroANSDestino || registroANSOrigem,
+      codigoPrestadorNaOperadora, // <-- RETORNADO
       nomeOperadora: nomeOperadoraDestino,
       padrao,
       tipoTransacao,
@@ -1240,7 +1244,9 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           registro_ans: guiaCompleta.registro_ans,
           nome_operadora: guiaCompleta.nome_operadora,
           cnpj_operadora: guiaCompleta.cnpj_operadora,
+          codigo_prestador_operadora: guiaCompleta.codigo_prestador_operadora, // <-- SALVANDO
           data_emissao: guiaCompleta.data_emissao || null,
+          numero_lote_prestador: guiaCompleta.numero_lote_prestador,
           numero_protocolo: guiaCompleta.numero_protocolo,
           data_protocolo: guiaCompleta.data_protocolo || null,
           situacao_protocolo: guiaCompleta.situacao_protocolo,
@@ -1262,7 +1268,12 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           descricao_glosa: guiaCompleta.descricao_glosa,
           motivo_glosa: guiaCompleta.motivo_glosa,
           status_conciliacao: guiaCompleta.valor_glosa_guia > 0 ? 'com_glosa' : 'pendente',
-          itens: guiaCompleta.itens, // SALVAR TODOS OS ITENS
+          itens: guiaCompleta.itens,
+          itens_processados: guiaCompleta.itens,
+          todas_glosas: guiaCompleta.todas_glosas,
+          versao_padrao: versaoPadrao,
+          tipo_transacao: preview.tipoTransacao,
+          hash_xml: preview.hash,
           updated_at: new Date()
         }
         
@@ -1331,7 +1342,8 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
               situacao_protocolo: guiaCompleta.situacao_protocolo,
               valor_informado_guia: guiaCompleta.valor_informado_guia,
               valor_processado_guia: guiaCompleta.valor_processado_guia,
-              valor_liberado_guia: guiaCompleta.valor_liberado_guia
+              valor_liberado_guia: guiaCompleta.valor_liberado_guia,
+              codigo_prestador_operadora: guiaCompleta.codigo_prestador_operadora // <-- SALVANDO
             }
           }
           
@@ -1362,6 +1374,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
         .update({ 
           valor_glosa: novoTotalGlosas, 
           status: novoTotalGlosas > 0 ? 'pendente' : 'conciliado',
+          codigo_prestador_operadora: preview.codigoPrestadorNaOperadora, // <-- SALVANDO NA CONCILIAÇÃO
           updated_at: new Date()
         })
         .eq('id', conciliacaoId)
@@ -1417,6 +1430,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
             <p className="text-xs text-green-600">✓ Busca automática da descrição das glosas pela Tabela 38 ANS</p>
             <p className="text-xs text-green-600">✓ Suporte a detalhes de guia e glosas por item</p>
             <p className="text-xs text-green-600">✓ Salva TODOS os dados do XML (itens, glosas, valores)</p>
+            <p className="text-xs text-green-600">✓ Salva código do prestador na operadora (codigoPrestadorNaOperadora)</p>
           </div>
         </div>
         
@@ -1445,6 +1459,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
               <div>
                 <h3 className="font-bold text-gray-900 text-lg">Confirmar Importação de Glosas</h3>
                 <p className="text-sm text-gray-600">Versão: {preview.padrao} | Tipo: {preview.tipoTransacao}</p>
+                <p className="text-xs text-blue-600">Código Prestador: {preview.codigoPrestadorNaOperadora || 'N/A'}</p>
                 {preview.demonstrativos && preview.demonstrativos.length > 1 && (
                   <p className="text-xs text-blue-600 mt-1">📋 {preview.demonstrativos.length} demonstrativos encontrados</p>
                 )}
@@ -1525,6 +1540,9 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
                             <p className="text-xs text-gray-500">Senha: {guia.senha} | Carteira: {guia.numero_carteira}</p>
                             {guia.nome_beneficiario && (
                               <p className="text-xs text-gray-500 mt-1">Beneficiário: {guia.nome_beneficiario}</p>
+                            )}
+                            {guia.codigo_prestador_operadora && (
+                              <p className="text-xs text-blue-600 mt-1">Cód. Prestador: {guia.codigo_prestador_operadora}</p>
                             )}
                             {guia.data_inicio_fat && guia.data_inicio_fat !== '0001-01-01' && (
                               <p className="text-xs text-gray-500">Data Início: {new Date(guia.data_inicio_fat).toLocaleDateString('pt-BR')}</p>
@@ -1648,7 +1666,7 @@ export default function Glosas() {
       
       const { data: guiasData } = await supabase
         .from('guias_tiss')
-        .select('*')
+        .select('*, codigo_prestador_operadora, itens_processados, todas_glosas')
         .eq('conciliacao_id', id)
         .order('created_at', { ascending: false })
       setGuias(guiasData || [])
@@ -2178,6 +2196,9 @@ export default function Glosas() {
                         <div>
                           <p className="font-medium text-sm">Guia: {guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
                           <p className="text-xs text-gray-500">Senha: {guia.senha} | Carteira: {guia.numero_carteira}</p>
+                          {guia.codigo_prestador_operadora && (
+                            <p className="text-xs text-blue-600">Cód. Prestador: {guia.codigo_prestador_operadora}</p>
+                          )}
                           {guia.codigo_glosa && (
                             <p className="text-xs text-red-600 mt-1">Código ANS: {guia.codigo_glosa}</p>
                           )}
