@@ -1503,7 +1503,7 @@ export default function Recursos() {
   }
 
   // =============================================
-  // GERADOR DE XML DE RECURSO - CORRIGIDO (CÓDIGO PRESTADOR)
+  // GERADOR DE XML DE RECURSO - TODOS OS DADOS DO BANCO
   // =============================================
   const gerarXMLRecurso = async () => {
     try {
@@ -1526,24 +1526,24 @@ export default function Recursos() {
       const sequencial = String(Date.now()).slice(-8)
       
       // =============================================
-      // 1. BUSCAR CÓDIGO DO PRESTADOR (PRIORIDADES)
+      // 1. BUSCAR CÓDIGO DO PRESTADOR (DO BANCO)
       // =============================================
-      let codigoPrestador = '00000000056509' // Valor padrão correto
+      let codigoPrestador = ''
       
       // 1.1 Buscar da conciliação
-      if (conciliacao?.codigo_prestador_operadora && 
-          conciliacao.codigo_prestador_operadora !== '0000000') {
+      if (conciliacao?.codigo_prestador_operadora) {
         codigoPrestador = conciliacao.codigo_prestador_operadora
         console.log(`✅ Código prestador da conciliação: ${codigoPrestador}`)
       }
       
       // 1.2 Se não encontrou, buscar das guias
-      if (codigoPrestador === '00000000056509' || codigoPrestador === '0000000') {
+      if (!codigoPrestador || codigoPrestador === '0000000') {
         const { data: guias } = await supabase
           .from('guias_tiss')
           .select('codigo_prestador_operadora')
           .eq('conciliacao_id', id)
           .not('codigo_prestador_operadora', 'is', null)
+          .neq('codigo_prestador_operadora', '')
           .neq('codigo_prestador_operadora', '0000000')
           .limit(1)
         
@@ -1554,7 +1554,7 @@ export default function Recursos() {
       }
       
       // 1.3 Se não encontrou, buscar do metadata dos recursos
-      if (codigoPrestador === '00000000056509' || codigoPrestador === '0000000') {
+      if (!codigoPrestador || codigoPrestador === '0000000') {
         for (const recurso of recursosParaXML) {
           if (recurso.metadata?.codigo_prestador && 
               recurso.metadata.codigo_prestador !== '0000000') {
@@ -1571,112 +1571,266 @@ export default function Recursos() {
         }
       }
       
-      // 1.4 Verificar se o código tem 13 dígitos (padrão ANS)
-      if (codigoPrestador.length < 13 && codigoPrestador !== '0000000') {
-        codigoPrestador = codigoPrestador.padStart(13, '0')
-        console.log(`✅ Código prestador padronizado: ${codigoPrestador}`)
+      // 1.4 Se ainda não tem, buscar da tabela recursos (campo separado)
+      if (!codigoPrestador || codigoPrestador === '0000000') {
+        const { data: recs } = await supabase
+          .from('recursos')
+          .select('metadata')
+          .eq('conciliacao_id', id)
+          .not('metadata->codigo_prestador', 'is', null)
+          .limit(1)
+        
+        if (recs && recs.length > 0 && recs[0].metadata?.codigo_prestador) {
+          codigoPrestador = recs[0].metadata.codigo_prestador
+        }
+      }
+      
+      // Se não encontrou em lugar nenhum, usar valor padrão
+      if (!codigoPrestador || codigoPrestador === '0000000') {
+        codigoPrestador = '00000000056509'
+        console.log(`⚠️ Código prestador não encontrado, usando padrão: ${codigoPrestador}`)
       }
   
-      console.log(`🔍 Código prestador final: ${codigoPrestador}`)
-      
       // =============================================
-      // 2. BUSCAR NÚMERO DO LOTE
+      // 2. BUSCAR NÚMERO DO LOTE (DO BANCO)
       // =============================================
       let numeroLote = conciliacao?.numero_lote || ''
       numeroLote = numeroLote.replace(/\D/g, '')
+      
       if (!numeroLote || numeroLote.length === 0) {
-        numeroLote = sequencial
+        // Buscar da primeira guia
+        const { data: guia } = await supabase
+          .from('guias_tiss')
+          .select('numero_lote_prestador')
+          .eq('conciliacao_id', id)
+          .not('numero_lote_prestador', 'is', null)
+          .limit(1)
+        
+        if (guia && guia.length > 0 && guia[0].numero_lote_prestador) {
+          numeroLote = guia[0].numero_lote_prestador.replace(/\D/g, '')
+        }
       }
       
+      if (!numeroLote || numeroLote.length === 0) {
+        numeroLote = sequencial
+        console.log(`⚠️ Número do lote não encontrado, usando sequencial: ${numeroLote}`)
+      }
+  
       // =============================================
-      // 3. BUSCAR PROTOCOLO
+      // 3. BUSCAR PROTOCOLO (DO BANCO)
       // =============================================
       let numeroProtocolo = ''
       
-      // 3.1 Buscar do metadata dos recursos
+      // 3.1 Buscar dos recursos
       for (const recurso of recursosParaXML) {
         if (recurso.metadata?.protocolo_geral) {
           numeroProtocolo = recurso.metadata.protocolo_geral
-          break
-        }
-        if (recurso.metadata?.numero_protocolo) {
-          numeroProtocolo = recurso.metadata.numero_protocolo
+          console.log(`✅ Protocolo do metadata: ${numeroProtocolo}`)
           break
         }
         if (recurso.numero_protocolo) {
           numeroProtocolo = recurso.numero_protocolo
+          console.log(`✅ Protocolo do recurso: ${numeroProtocolo}`)
           break
         }
       }
       
-      // 3.2 Buscar das guias
+      // 3.2 Se não encontrou, buscar das guias
       if (!numeroProtocolo) {
         const { data: guias } = await supabase
           .from('guias_tiss')
           .select('protocolo_recebimento')
           .eq('conciliacao_id', id)
           .not('protocolo_recebimento', 'is', null)
+          .neq('protocolo_recebimento', '')
           .limit(1)
         
         if (guias && guias.length > 0 && guias[0].protocolo_recebimento) {
           numeroProtocolo = guias[0].protocolo_recebimento
+          console.log(`✅ Protocolo das guias: ${numeroProtocolo}`)
         }
       }
       
-      // 3.3 Se não encontrou, usar o sequencial
+      // 3.3 Se ainda não tem, usar o número do lote
       if (!numeroProtocolo) {
-        numeroProtocolo = sequencial
+        numeroProtocolo = numeroLote
+        console.log(`⚠️ Protocolo não encontrado, usando número do lote: ${numeroProtocolo}`)
       }
+      
       numeroProtocolo = numeroProtocolo.replace(/[^a-zA-Z0-9]/g, '')
   
-      console.log(`🔍 Dados para XML:`, { 
-        codigoPrestador, 
-        numeroLote, 
-        numeroProtocolo,
-        data,
-        sequencial
-      })
-      
       const valorTotal = recursosParaXML.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-      const registroANS = conciliacao?.convenios?.registro_ans || '005711'
-      const nomeOperadora = conciliacao?.convenios?.nome || 'BRADESCO SAÚDE S/A'
+      
+      // =============================================
+      // 4. BUSCAR REGISTRO ANS E NOME OPERADORA (DO BANCO)
+      // =============================================
+      let registroANS = ''
+      let nomeOperadora = ''
+      
+      // 4.1 Buscar da conciliação
+      if (conciliacao?.convenios?.registro_ans) {
+        registroANS = conciliacao.convenios.registro_ans
+      }
+      if (conciliacao?.convenios?.nome) {
+        nomeOperadora = conciliacao.convenios.nome
+      }
+      
+      // 4.2 Se não encontrou, buscar das guias
+      if (!registroANS || !nomeOperadora) {
+        const { data: guias } = await supabase
+          .from('guias_tiss')
+          .select('registro_ans, nome_operadora')
+          .eq('conciliacao_id', id)
+          .not('registro_ans', 'is', null)
+          .limit(1)
+        
+        if (guias && guias.length > 0) {
+          if (!registroANS && guias[0].registro_ans) {
+            registroANS = guias[0].registro_ans
+          }
+          if (!nomeOperadora && guias[0].nome_operadora) {
+            nomeOperadora = guias[0].nome_operadora
+          }
+        }
+      }
+      
+      // 4.3 Se ainda não tem, usar valores padrão
+      if (!registroANS) {
+        registroANS = '005711'
+        console.log(`⚠️ Registro ANS não encontrado, usando padrão: ${registroANS}`)
+      }
+      if (!nomeOperadora) {
+        nomeOperadora = 'BRADESCO SAÚDE S/A'
+        console.log(`⚠️ Nome operadora não encontrado, usando padrão: ${nomeOperadora}`)
+      }
   
       // =============================================
-      // 4. AGRUPAR POR GUIA COM DATAS DO METADATA
+      // 5. BUSCAR DADOS DAS GUIAS (DO BANCO)
       // =============================================
       const guiasRecurso = {}
+      
       for (const recurso of recursosParaXML) {
         const guiaOrigem = recurso.metadata?.numero_guia_origem || recurso.numeroGuia || 'SEM_GUIA'
         
-        if (!guiasRecurso[guiaOrigem]) {
-          guiasRecurso[guiaOrigem] = {
-            guia: guiaOrigem,
-            operadora: recurso.metadata?.numero_guia_operadora || '',
-            senha: recurso.metadata?.senha || '',
-            itens: []
+        // Buscar dados completos da guia no banco
+        let guiaCompleta = null
+        if (guiaOrigem !== 'SEM_GUIA') {
+          const { data: guia } = await supabase
+            .from('guias_tiss')
+            .select('*')
+            .eq('numero_guia_prestador', guiaOrigem)
+            .eq('conciliacao_id', id)
+            .maybeSingle()
+          
+          if (guia) {
+            guiaCompleta = guia
+            console.log(`✅ Guia encontrada: ${guia.numero_guia_prestador}`)
           }
         }
         
-        // Data do item
+        if (!guiasRecurso[guiaOrigem]) {
+          // =============================================
+          // NÚMERO DA GUIA OPERADORA (DO BANCO)
+          // =============================================
+          let numeroGuiaOperadora = ''
+          
+          // 1. Buscar da guia completa (prioridade)
+          if (guiaCompleta?.numero_guia_operadora) {
+            numeroGuiaOperadora = guiaCompleta.numero_guia_operadora
+          }
+          
+          // 2. Buscar do metadata do recurso
+          if (!numeroGuiaOperadora && recurso.metadata?.numero_guia_operadora) {
+            numeroGuiaOperadora = recurso.metadata.numero_guia_operadora
+          }
+          
+          // 3. Se ainda não tem, usar o mesmo número da guia prestador (NUNCA DEIXAR VAZIO)
+          if (!numeroGuiaOperadora) {
+            numeroGuiaOperadora = guiaOrigem
+            console.log(`⚠️ Número guia operadora não encontrado, usando o mesmo da guia prestador: ${numeroGuiaOperadora}`)
+          }
+          
+          // =============================================
+          // SENHA DA GUIA (DO BANCO)
+          // =============================================
+          let senha = ''
+          if (guiaCompleta?.senha) {
+            senha = guiaCompleta.senha
+          } else if (recurso.metadata?.senha) {
+            senha = recurso.metadata.senha
+          }
+          
+          guiasRecurso[guiaOrigem] = {
+            guia: guiaOrigem,
+            operadora: numeroGuiaOperadora,
+            senha: senha,
+            itens: [],
+            guiaCompleta: guiaCompleta
+          }
+        }
+        
+        // =============================================
+        // DATA DE REALIZAÇÃO (DO BANCO)
+        // =============================================
         let dataRealizacao = ''
         
+        // 1. Buscar do metadata do recurso
         if (recurso.metadata?.data_realizacao) {
           dataRealizacao = recurso.metadata.data_realizacao
-        } else if (recurso.data_abertura) {
-          dataRealizacao = recurso.data_abertura
-        } else {
-          dataRealizacao = data
         }
+        
+        // 2. Buscar dos itens da guia
+        if (!dataRealizacao && guiaCompleta?.itens) {
+          let itensArray = []
+          if (typeof guiaCompleta.itens === 'string') {
+            try { itensArray = JSON.parse(guiaCompleta.itens) } catch (e) { itensArray = [] }
+          } else if (Array.isArray(guiaCompleta.itens)) {
+            itensArray = guiaCompleta.itens
+          }
+          
+          const sequencialItem = recurso.metadata?.sequencial_item || '1'
+          const itemEncontrado = itensArray.find(item => 
+            String(item.sequencial_item) === String(sequencialItem) ||
+            String(item.sequencialItem) === String(sequencialItem)
+          )
+          
+          if (itemEncontrado?.data_realizacao && itemEncontrado.data_realizacao !== '0001-01-01') {
+            dataRealizacao = itemEncontrado.data_realizacao
+          }
+        }
+        
+        // 3. Buscar da data de início da guia
+        if (!dataRealizacao && guiaCompleta?.data_inicio_fat && 
+            guiaCompleta.data_inicio_fat !== '0001-01-01') {
+          dataRealizacao = guiaCompleta.data_inicio_fat
+        }
+        
+        // 4. Buscar da data de abertura do recurso
+        if (!dataRealizacao) {
+          dataRealizacao = recurso.data_abertura || data
+        }
+        
+        console.log(`📅 Item ${recurso.metadata?.sequencial_item || '1'} da guia ${guiaOrigem}: data=${dataRealizacao}`)
+        
+        // =============================================
+        // DADOS DO PROCEDIMENTO (DO BANCO)
+        // =============================================
+        const codigoTabela = recurso.metadata?.codigo_tabela || '00'
+        const codigoProcedimento = recurso.metadata?.codigo_procedimento || '00000000'
+        const descricaoProcedimento = recurso.metadata?.descricao_procedimento || 'Procedimento não especificado'
+        const codGlosaItem = recurso.metadata?.cod_glosa || ''
+        const valorRecursado = recurso.valor_solicitado || 0
+        const justificativaItem = recurso.justificativa || 'Recurso conforme documentação anexa'
         
         guiasRecurso[guiaOrigem].itens.push({
           sequencialItem: recurso.metadata?.sequencial_item || '1',
           dataInicio: dataRealizacao,
-          codigoTabela: recurso.metadata?.codigo_tabela || '00',
-          codigoProcedimento: recurso.metadata?.codigo_procedimento || '00000000',
-          descricaoProcedimento: recurso.metadata?.descricao_procedimento || 'Procedimento não especificado',
-          codGlosaItem: recurso.metadata?.cod_glosa || '',
-          valorRecursado: recurso.valor_solicitado || 0,
-          justificativaItem: recurso.justificativa || 'Recurso conforme documentação anexa'
+          codigoTabela: codigoTabela,
+          codigoProcedimento: codigoProcedimento,
+          descricaoProcedimento: descricaoProcedimento,
+          codGlosaItem: codGlosaItem,
+          valorRecursado: valorRecursado,
+          justificativaItem: justificativaItem
         })
       }
   
@@ -1725,8 +1879,10 @@ export default function Recursos() {
         
         xml += `          <ans:recursoGuia>\n`
         xml += `            <ans:numeroGuiaOrigem>${escapeXml(guia.guia)}</ans:numeroGuiaOrigem>\n`
-        if (guia.operadora) xml += `            <ans:numeroGuiaOperadora>${escapeXml(guia.operadora)}</ans:numeroGuiaOperadora>\n`
-        if (guia.senha) xml += `            <ans:senha>${escapeXml(guia.senha)}</ans:senha>\n`
+        xml += `            <ans:numeroGuiaOperadora>${escapeXml(guia.operadora)}</ans:numeroGuiaOperadora>\n`
+        if (guia.senha) {
+          xml += `            <ans:senha>${escapeXml(guia.senha)}</ans:senha>\n`
+        }
         xml += `            <ans:opcaoRecursoGuia>\n`
         
         for (const item of guia.itens) {
@@ -1782,12 +1938,203 @@ export default function Recursos() {
     }
   }
   
-  const calcularMD5 = async (texto) => {
-    const encoder = new TextEncoder()
-    const data = encoder.encode(texto)
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data)
-    const hashArray = Array.from(new Uint8Array(hashBuffer))
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('').substring(0, 32)
+  // =============================================
+  // FUNÇÃO PARA CALCULAR MD5 (PADRÃO TISS)
+  // =============================================
+  
+  // Função MD5 completa em JavaScript (puro, sem dependências)
+  const calcularMD5 = (texto) => {
+    // Função auxiliar para MD5
+    function md5(string) {
+      function md5RotateLeft(lValue, iShiftBits) {
+        return (lValue << iShiftBits) | (lValue >>> (32 - iShiftBits));
+      }
+  
+      function md5AddUnsigned(lX, lY) {
+        var lX4, lY4, lX8, lY8, lResult;
+        lX8 = (lX & 0x80000000);
+        lY8 = (lY & 0x80000000);
+        lX4 = (lX & 0x40000000);
+        lY4 = (lY & 0x40000000);
+        lResult = (lX & 0x3FFFFFFF) + (lY & 0x3FFFFFFF);
+        if (lX4 & lY4) {
+          return (lResult ^ 0x80000000 ^ lX8 ^ lY8);
+        }
+        if (lX4 | lY4) {
+          if (lResult & 0x40000000) {
+            return (lResult ^ 0xC0000000 ^ lX8 ^ lY8);
+          } else {
+            return (lResult ^ 0x40000000 ^ lX8 ^ lY8);
+          }
+        } else {
+          return (lResult ^ lX8 ^ lY8);
+        }
+      }
+  
+      function md5F(x, y, z) { return (x & y) | ((~x) & z); }
+      function md5G(x, y, z) { return (x & z) | (y & (~z)); }
+      function md5H(x, y, z) { return (x ^ y ^ z); }
+      function md5I(x, y, z) { return (y ^ (x | (~z))); }
+  
+      function md5FF(a, b, c, d, x, s, ac) {
+        a = md5AddUnsigned(a, md5AddUnsigned(md5AddUnsigned(md5F(b, c, d), x), ac));
+        return md5AddUnsigned(md5RotateLeft(a, s), b);
+      }
+  
+      function md5GG(a, b, c, d, x, s, ac) {
+        a = md5AddUnsigned(a, md5AddUnsigned(md5AddUnsigned(md5G(b, c, d), x), ac));
+        return md5AddUnsigned(md5RotateLeft(a, s), b);
+      }
+  
+      function md5HH(a, b, c, d, x, s, ac) {
+        a = md5AddUnsigned(a, md5AddUnsigned(md5AddUnsigned(md5H(b, c, d), x), ac));
+        return md5AddUnsigned(md5RotateLeft(a, s), b);
+      }
+  
+      function md5II(a, b, c, d, x, s, ac) {
+        a = md5AddUnsigned(a, md5AddUnsigned(md5AddUnsigned(md5I(b, c, d), x), ac));
+        return md5AddUnsigned(md5RotateLeft(a, s), b);
+      }
+  
+      function md5ConvertToWordArray(string) {
+        var lWordCount;
+        var lMessageLength = string.length;
+        var lNumberOfWords_temp1 = lMessageLength + 8;
+        var lNumberOfWords_temp2 = (lNumberOfWords_temp1 - (lNumberOfWords_temp1 % 64)) / 64;
+        var lNumberOfWords = (lNumberOfWords_temp2 + 1) * 16;
+        var lWordArray = new Array(lNumberOfWords - 1);
+        var lBytePosition = 0;
+        var lByteCount = 0;
+        while (lByteCount < lMessageLength) {
+          lWordCount = (lByteCount - (lByteCount % 4)) / 4;
+          lBytePosition = (lByteCount % 4) * 8;
+          lWordArray[lWordCount] = (lWordArray[lWordCount] | (string.charCodeAt(lByteCount) << lBytePosition));
+          lByteCount++;
+        }
+        lWordCount = (lByteCount - (lByteCount % 4)) / 4;
+        lBytePosition = (lByteCount % 4) * 8;
+        lWordArray[lWordCount] = lWordArray[lWordCount] | (0x80 << lBytePosition);
+        lWordArray[lNumberOfWords - 2] = lMessageLength << 3;
+        lWordArray[lNumberOfWords - 1] = lMessageLength >>> 29;
+        return lWordArray;
+      }
+  
+      function md5WordToHex(lValue) {
+        var lWordToHexValue = "", lWordToHexValue_temp = "", lByte, lCount;
+        for (lCount = 0; lCount <= 3; lCount++) {
+          lByte = (lValue >>> (lCount * 8)) & 255;
+          lWordToHexValue_temp = "0" + lByte.toString(16);
+          lWordToHexValue = lWordToHexValue + lWordToHexValue_temp.substr(lWordToHexValue_temp.length - 2, 2);
+        }
+        return lWordToHexValue;
+      }
+  
+      function md5Utf8Encode(string) {
+        string = string.replace(/\r\n/g, "\n");
+        var utftext = "";
+        for (var n = 0; n < string.length; n++) {
+          var c = string.charCodeAt(n);
+          if (c < 128) {
+            utftext += String.fromCharCode(c);
+          } else if ((c > 127) && (c < 2048)) {
+            utftext += String.fromCharCode((c >> 6) | 192);
+            utftext += String.fromCharCode((c & 63) | 128);
+          } else {
+            utftext += String.fromCharCode((c >> 12) | 224);
+            utftext += String.fromCharCode(((c >> 6) & 63) | 128);
+            utftext += String.fromCharCode((c & 63) | 128);
+          }
+        }
+        return utftext;
+      }
+  
+      var x = md5ConvertToWordArray(md5Utf8Encode(string));
+      var a = 0x67452301;
+      var b = 0xEFCDAB89;
+      var c = 0x98BADCFE;
+      var d = 0x10325476;
+      var aa, bb, cc, dd;
+  
+      for (var k = 0; k < x.length; k += 16) {
+        aa = a;
+        bb = b;
+        cc = c;
+        dd = d;
+        a = md5FF(a, b, c, d, x[k + 0], 7, 0xD76AA478);
+        d = md5FF(d, a, b, c, x[k + 1], 12, 0xE8C7B756);
+        c = md5FF(c, d, a, b, x[k + 2], 17, 0x242070DB);
+        b = md5FF(b, c, d, a, x[k + 3], 22, 0xC1BDCEEE);
+        a = md5FF(a, b, c, d, x[k + 4], 7, 0xF57C0FAF);
+        d = md5FF(d, a, b, c, x[k + 5], 12, 0x4787C62A);
+        c = md5FF(c, d, a, b, x[k + 6], 17, 0xA8304613);
+        b = md5FF(b, c, d, a, x[k + 7], 22, 0xFD469501);
+        a = md5FF(a, b, c, d, x[k + 8], 7, 0x698098D8);
+        d = md5FF(d, a, b, c, x[k + 9], 12, 0x8B44F7AF);
+        c = md5FF(c, d, a, b, x[k + 10], 17, 0xFFFF5BB1);
+        b = md5FF(b, c, d, a, x[k + 11], 22, 0x895CD7BE);
+        a = md5FF(a, b, c, d, x[k + 12], 7, 0x6B901122);
+        d = md5FF(d, a, b, c, x[k + 13], 12, 0xFD987193);
+        c = md5FF(c, d, a, b, x[k + 14], 17, 0xA679438E);
+        b = md5FF(b, c, d, a, x[k + 15], 22, 0x49B40821);
+        a = md5GG(a, b, c, d, x[k + 1], 5, 0xF61E2562);
+        d = md5GG(d, a, b, c, x[k + 6], 9, 0xC040B340);
+        c = md5GG(c, d, a, b, x[k + 11], 14, 0x265E5A51);
+        b = md5GG(b, c, d, a, x[k + 0], 20, 0xE9B6C7AA);
+        a = md5GG(a, b, c, d, x[k + 5], 5, 0xD62F105D);
+        d = md5GG(d, a, b, c, x[k + 10], 9, 0x02441453);
+        c = md5GG(c, d, a, b, x[k + 15], 14, 0xD8A1E681);
+        b = md5GG(b, c, d, a, x[k + 4], 20, 0xE7D3FBC8);
+        a = md5GG(a, b, c, d, x[k + 9], 5, 0x21E1CDE6);
+        d = md5GG(d, a, b, c, x[k + 14], 9, 0xC33707D6);
+        c = md5GG(c, d, a, b, x[k + 3], 14, 0xF4D50D87);
+        b = md5GG(b, c, d, a, x[k + 8], 20, 0x455A14ED);
+        a = md5GG(a, b, c, d, x[k + 13], 5, 0xA9E3E905);
+        d = md5GG(d, a, b, c, x[k + 2], 9, 0xFCEFA3F8);
+        c = md5GG(c, d, a, b, x[k + 7], 14, 0x676F02D9);
+        b = md5GG(b, c, d, a, x[k + 12], 20, 0x8D2A4C8A);
+        a = md5HH(a, b, c, d, x[k + 5], 4, 0xFFFA3942);
+        d = md5HH(d, a, b, c, x[k + 8], 11, 0x8771F681);
+        c = md5HH(c, d, a, b, x[k + 11], 16, 0x6D9D6122);
+        b = md5HH(b, c, d, a, x[k + 14], 23, 0xFDE5380C);
+        a = md5HH(a, b, c, d, x[k + 1], 4, 0xA4BEEA44);
+        d = md5HH(d, a, b, c, x[k + 4], 11, 0x4BDECFA9);
+        c = md5HH(c, d, a, b, x[k + 7], 16, 0xF6BB4B60);
+        b = md5HH(b, c, d, a, x[k + 10], 23, 0xBEBFBC70);
+        a = md5HH(a, b, c, d, x[k + 13], 4, 0x289B7EC6);
+        d = md5HH(d, a, b, c, x[k + 0], 11, 0xEAA127FA);
+        c = md5HH(c, d, a, b, x[k + 3], 16, 0xD4EF3085);
+        b = md5HH(b, c, d, a, x[k + 6], 23, 0x04881D05);
+        a = md5HH(a, b, c, d, x[k + 9], 4, 0xD9D4D039);
+        d = md5HH(d, a, b, c, x[k + 12], 11, 0xE6DB99E5);
+        c = md5HH(c, d, a, b, x[k + 15], 16, 0x1FA27CF8);
+        b = md5HH(b, c, d, a, x[k + 2], 23, 0xC4AC5665);
+        a = md5II(a, b, c, d, x[k + 0], 6, 0xF4292244);
+        d = md5II(d, a, b, c, x[k + 7], 10, 0x432AFF97);
+        c = md5II(c, d, a, b, x[k + 14], 15, 0xAB9423A7);
+        b = md5II(b, c, d, a, x[k + 5], 21, 0xFC93A039);
+        a = md5II(a, b, c, d, x[k + 12], 6, 0x655B59C3);
+        d = md5II(d, a, b, c, x[k + 3], 10, 0x8F0CCC92);
+        c = md5II(c, d, a, b, x[k + 10], 15, 0xFFEFF47D);
+        b = md5II(b, c, d, a, x[k + 1], 21, 0x85845DD1);
+        a = md5II(a, b, c, d, x[k + 8], 6, 0x6FA87E4F);
+        d = md5II(d, a, b, c, x[k + 15], 10, 0xFE2CE6E0);
+        c = md5II(c, d, a, b, x[k + 6], 15, 0xA3014314);
+        b = md5II(b, c, d, a, x[k + 13], 21, 0x4E0811A1);
+        a = md5II(a, b, c, d, x[k + 4], 6, 0xF7537E82);
+        d = md5II(d, a, b, c, x[k + 11], 10, 0xBD3AF235);
+        c = md5II(c, d, a, b, x[k + 2], 15, 0x2AD7D2BB);
+        b = md5II(b, c, d, a, x[k + 9], 21, 0xEB86D391);
+        a = md5AddUnsigned(a, aa);
+        b = md5AddUnsigned(b, bb);
+        c = md5AddUnsigned(c, cc);
+        d = md5AddUnsigned(d, dd);
+      }
+  
+      return (md5WordToHex(a) + md5WordToHex(b) + md5WordToHex(c) + md5WordToHex(d)).toLowerCase();
+    }
+  
+    // Aplicar MD5 ao texto
+    return md5(texto);
   }
 
   const handleSalvarProtocolo = async (recursoId, dados) => {
