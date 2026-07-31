@@ -1513,35 +1513,99 @@ export default function Recursos() {
         notify.warning('Não há recursos abertos para gerar XML')
         return
       }
-
+  
       const escapeXml = (value = '') => String(value || '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&apos;')
-
+  
       const agora = new Date()
       const data = agora.toISOString().slice(0, 10)
+      
+      // =============================================
+      // 1. numeroGuiaRecGlosaPrestador: APENAS NÚMEROS
+      // =============================================
       const sequencial = String(Date.now()).slice(-8)
+      const numeroGuiaRecGlosa = sequencial // Apenas números, sem letras
+      
+      // =============================================
+      // 2. numeroLote: Número do lote da conciliação
+      // =============================================
+      // Buscar o número do lote da conciliação (apenas números)
+      let numeroLote = conciliacao?.numero_lote || ''
+      // Remover qualquer caractere não numérico
+      numeroLote = numeroLote.replace(/\D/g, '')
+      
+      // Se não tiver número do lote, usar o sequencial
+      if (!numeroLote || numeroLote.length === 0) {
+        numeroLote = sequencial
+      }
+      
+      // =============================================
+      // 3. numeroProtocolo: Protocolo do demonstrativo
+      // =============================================
+      // Buscar o protocolo do demonstrativo da primeira guia
+      let numeroProtocolo = ''
+      
+      // Tentar buscar do primeiro recurso
+      if (recursosParaXML.length > 0) {
+        const primeiro = recursosParaXML[0]
+        numeroProtocolo = primeiro.metadata?.numero_protocolo || 
+                         primeiro.metadata?.protocolo_geral ||
+                         primeiro.numero_protocolo ||
+                         ''
+      }
+      
+      // Se não encontrou, tentar buscar da conciliação
+      if (!numeroProtocolo) {
+        numeroProtocolo = conciliacao?.numero_protocolo || ''
+      }
+      
+      // Se ainda não tem, tentar buscar da primeira guia
+      if (!numeroProtocolo && recursosParaXML.length > 0) {
+        const primeiro = recursosParaXML[0]
+        // Buscar a guia associada
+        const guiaOrigem = primeiro.metadata?.numero_guia_origem
+        if (guiaOrigem) {
+          const { data: guia } = await supabase
+            .from('guias_tiss')
+            .select('numero_protocolo')
+            .eq('numero_guia_prestador', guiaOrigem)
+            .eq('conciliacao_id', id)
+            .maybeSingle()
+          
+          if (guia?.numero_protocolo) {
+            numeroProtocolo = guia.numero_protocolo
+          }
+        }
+      }
+      
+      // Se ainda não tem protocolo, usar o sequencial
+      if (!numeroProtocolo) {
+        numeroProtocolo = sequencial
+      }
+      
+      // Remover caracteres especiais do protocolo
+      numeroProtocolo = numeroProtocolo.replace(/[^a-zA-Z0-9]/g, '')
+  
+      console.log('🔍 Dados do XML:', { 
+        numeroGuiaRecGlosa,
+        numeroLote,
+        numeroProtocolo,
+        data
+      })
       
       const valorTotal = recursosParaXML.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
       
-      // Buscar codigo_prestador de várias fontes
+      // Buscar codigo_prestador
       let codigoPrestador = '0000000'
-      
-      // 1. Tentar do metadata do primeiro recurso
       if (recursosParaXML.length > 0) {
         const primeiro = recursosParaXML[0]
         codigoPrestador = primeiro.metadata?.codigo_prestador || 
                           primeiro.metadata?.codigoPrestadorNaOperadora ||
                           '0000000'
-      }
-      
-      // 2. Tentar da conciliação via unidades
-      if (conciliacao?.unidades?.cnpj && codigoPrestador === '0000000') {
-        // Usar apenas os números do CNPJ como código
-        codigoPrestador = conciliacao.unidades.cnpj.replace(/[^\d]/g, '').substring(0, 15)
       }
       
       const registroANS = conciliacao?.convenios?.registro_ans || 
@@ -1551,14 +1615,8 @@ export default function Recursos() {
       const nomeOperadora = conciliacao?.convenios?.nome || 
                            recursosParaXML[0]?.metadata?.nome_operadora || 
                            ''
-
-      console.log('🔍 Dados para XML:', { 
-        codigoPrestador, 
-        registroANS, 
-        nomeOperadora,
-        fonte: codigoPrestador !== '0000000' ? 'recurso/metadata' : 'default'
-      })
-      
+  
+      // Construir o XML
       const guiasRecurso = {}
       for (const recurso of recursosParaXML) {
         const guiaOrigem = recurso.metadata?.numero_guia_origem || recurso.numeroGuia || 'SEM_GUIA'
@@ -1607,14 +1665,17 @@ export default function Recursos() {
       xml += `    <ans:recursoGlosa>\n`
       xml += `      <ans:guiaRecursoGlosa>\n`
       xml += `        <ans:registroANS>${escapeXml(registroANS)}</ans:registroANS>\n`
-      xml += `        <ans:numeroGuiaRecGlosaPrestador>REC${sequencial}</ans:numeroGuiaRecGlosaPrestador>\n`
+      // numeroGuiaRecGlosaPrestador: APENAS NÚMEROS
+      xml += `        <ans:numeroGuiaRecGlosaPrestador>${numeroGuiaRecGlosa}</ans:numeroGuiaRecGlosaPrestador>\n`
       xml += `        <ans:nomeOperadora>${escapeXml(nomeOperadora)}</ans:nomeOperadora>\n`
       xml += `        <ans:objetoRecurso>2</ans:objetoRecurso>\n`
       xml += `        <ans:dadosContratado>\n`
       xml += `          <ans:codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</ans:codigoPrestadorNaOperadora>\n`
       xml += `        </ans:dadosContratado>\n`
-      xml += `        <ans:numeroLote>${sequencial}</ans:numeroLote>\n`
-      xml += `        <ans:numeroProtocolo>${sequencial}</ans:numeroProtocolo>\n`
+      // numeroLote: Número do lote da conciliação (apenas números)
+      xml += `        <ans:numeroLote>${numeroLote}</ans:numeroLote>\n`
+      // numeroProtocolo: Protocolo do demonstrativo
+      xml += `        <ans:numeroProtocolo>${escapeXml(numeroProtocolo)}</ans:numeroProtocolo>\n`
       xml += `        <ans:opcaoRecurso>\n`
       
       let valorTotalGeral = 0
@@ -1663,11 +1724,12 @@ export default function Recursos() {
       xml += `  </ans:epilogo>\n`
       xml += `</ans:mensagemTISS>`
       
+      // Download
       const blob = new Blob([xml], { type: 'application/xml' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `RECURSO_GLOSA_${nomeOperadora || 'OPERADORA'}_${conciliacao?.numero_lote || 'SEMPROTOCOLO'}_${data}.xml`
+      a.download = `RECURSO_GLOSA_${nomeOperadora || 'OPERADORA'}_${numeroLote}_${data}.xml`
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
