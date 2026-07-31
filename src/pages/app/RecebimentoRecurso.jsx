@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTE: StatusBadge (mantido igual)
+// COMPONENTE: StatusBadge
 // =============================================
 const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso, quantidadeRecursos, protocolo }) => {
   let finalStatus = status
@@ -1145,12 +1145,15 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
 }
 
 // =============================================
-// COMPONENTE PRINCIPAL - RecebimentoRecurso
+// COMPONENTE PRINCIPAL - RecebimentoRecurso (OTIMIZADO)
 // =============================================
 export default function RecebimentoRecurso() {
   const { id } = useParams()
   const navigate = useNavigate()
+  
+  // Estados
   const [loading, setLoading] = useState(true)
+  const [loadingProgress, setLoadingProgress] = useState({ etapa: 'Iniciando...', progresso: 0 })
   const [saving, setSaving] = useState(false)
   const [processingAll, setProcessingAll] = useState(false)
   const [conciliacao, setConciliacao] = useState(null)
@@ -1171,9 +1174,16 @@ export default function RecebimentoRecurso() {
   const [confirmAction, setConfirmAction] = useState(null)
   const [recursoSearchTerm, setRecursoSearchTerm] = useState('')
   const [recursoStatusFilter, setRecursoStatusFilter] = useState('todos')
-  
   const [ordenacao, setOrdenacao] = useState({ campo: 'numero_guia_prestador', direcao: 'asc' })
   
+  // Cache
+  const [dataCache, setDataCache] = useState({
+    guias: null,
+    recursos: null,
+    recursosInfo: null,
+    lastUpdate: null
+  })
+
   const [formData, setFormData] = useState({
     recurso_id: '',
     valor_recebido: '',
@@ -1182,12 +1192,11 @@ export default function RecebimentoRecurso() {
   })
 
   // =============================================
-  // FUNÇÃO PARA EXTRAIR ITENS DA GUIA - CORRIGIDA
+  // FUNÇÃO PARA EXTRAIR ITENS DA GUIA
   // =============================================
-  const extrairItensDaGuia = (guia) => {
+  const extrairItensDaGuia = useCallback((guia) => {
     let itens = []
     
-    // 1. Tentar extrair do campo 'itens' da guia
     if (guia.itens) {
       if (typeof guia.itens === 'string') {
         try {
@@ -1200,12 +1209,10 @@ export default function RecebimentoRecurso() {
       }
     }
     
-    // 2. Se não encontrou, tentar do metadata da guia
     if (itens.length === 0 && guia.metadata?.itens) {
       itens = guia.metadata.itens
     }
     
-    // 3. Se ainda não encontrou, criar um item padrão com os valores da guia
     if (itens.length === 0) {
       const valorInformado = Number(guia.valor_informado_guia) || 0
       const valorGlosa = Number(guia.valor_glosa_guia) || 0
@@ -1241,7 +1248,6 @@ export default function RecebimentoRecurso() {
       }]
     }
     
-    // 4. Processar os itens encontrados
     return itens.map((item, index) => {
       const valor = Number(item.valor || item.valor_glosa || guia.valor_informado_guia || 0)
       const valorGlosa = Number(item.valor_glosa || guia.valor_glosa_guia || 0)
@@ -1271,56 +1277,109 @@ export default function RecebimentoRecurso() {
         quantidade: quantidade
       }
     })
-  }
+  }, [])
 
   // =============================================
-  // FUNÇÕES DE CARREGAMENTO
+  // CARREGAR DADOS OTIMIZADO
   // =============================================
-  const carregarDados = async () => {
+  const carregarDados = useCallback(async (forceRefresh = false) => {
+    // Verificar cache
+    const cacheValido = dataCache.lastUpdate && 
+      (Date.now() - dataCache.lastUpdate < 30000) && 
+      !forceRefresh
+
+    if (cacheValido && dataCache.guias && dataCache.recursos) {
+      console.log('📦 Usando dados em cache')
+      setGuias(dataCache.guias)
+      setFilteredGuias(dataCache.guias)
+      setRecursos(dataCache.recursos)
+      if (dataCache.recursosInfo) {
+        setRecursosInfo(dataCache.recursosInfo)
+      }
+      setLoading(false)
+      return
+    }
+
     setLoading(true)
+    setLoadingProgress({ etapa: 'Carregando conciliação...', progresso: 10 })
+
     try {
-      const { data: conc } = await supabase
+      // 1. Carregar conciliação
+      const { data: conc, error: concError } = await supabase
         .from('conciliacoes')
         .select('*, unidades(nome), convenios(nome)')
         .eq('id', id)
         .single()
-      setConciliacao(conc)
-  
-      const { data: rec } = await supabase
-        .from('recursos')
-        .select('*, glosas(descricao, valor, codigo_glosa)')
-        .eq('conciliacao_id', id)
-        .in('status', ['aberto', 'em_analise', 'parcialmente_deferido'])
-        .order('data_abertura', { ascending: false })
       
-      const recursosEnriquecidos = await Promise.all((rec || []).map(async (recurso) => {
-        if (recurso.metadata?.numero_guia_origem) {
-          const { data: guia } = await supabase
-            .from('guias_tiss')
-            .select('numero_guia_prestador, numero_guia_operadora')
-            .eq('numero_guia_prestador', recurso.metadata.numero_guia_origem)
-            .eq('conciliacao_id', id)
-            .maybeSingle()
-          
-          if (guia) {
-            return { ...recurso, numero_guia: guia.numero_guia_prestador || guia.numero_guia_operadora }
+      if (concError) throw concError
+      setConciliacao(conc)
+      setLoadingProgress({ etapa: 'Conciliação carregada', progresso: 25 })
+
+      // 2. Carregar recursos e guias em paralelo
+      setLoadingProgress({ etapa: 'Carregando recursos e guias...', progresso: 35 })
+      
+      const [recResult, guiasResult] = await Promise.all([
+        supabase
+          .from('recursos')
+          .select('*, glosas(descricao, valor, codigo_glosa)')
+          .eq('conciliacao_id', id)
+          .in('status', ['aberto', 'em_analise', 'parcialmente_deferido', 'deferido'])
+          .order('data_abertura', { ascending: false }),
+        supabase
+          .from('guias_tiss')
+          .select('*')
+          .eq('conciliacao_id', id)
+          .order('created_at', { ascending: false })
+      ])
+
+      if (recResult.error) throw recResult.error
+      if (guiasResult.error) throw guiasResult.error
+
+      const recData = recResult.data || []
+      const guiasData = guiasResult.data || []
+
+      setLoadingProgress({ etapa: 'Processando recursos...', progresso: 55 })
+
+      // 3. Enriquecer recursos com número da guia (otimizado com Map)
+      const guiasMap = new Map()
+      guiasData.forEach(g => {
+        guiasMap.set(g.numero_guia_prestador, g)
+        if (g.numero_guia_operadora) {
+          guiasMap.set(g.numero_guia_operadora, g)
+        }
+      })
+
+      const recursosEnriquecidos = recData.map(recurso => {
+        const guiaOrigem = recurso.metadata?.numero_guia_origem
+        if (guiaOrigem && guiasMap.has(guiaOrigem)) {
+          const guia = guiasMap.get(guiaOrigem)
+          return { 
+            ...recurso, 
+            numero_guia: guia.numero_guia_prestador || guia.numero_guia_operadora 
           }
         }
         return recurso
-      }))
-      
-      setRecursos(recursosEnriquecidos || [])
-  
-      const { data: guiasData } = await supabase
-        .from('guias_tiss')
-        .select('*')
-        .eq('conciliacao_id', id)
-        .order('created_at', { ascending: false })
-      
-      setGuias(guiasData || [])
-      setFilteredGuias(guiasData || [])
-      
-      await carregarRecursosInfo(guiasData || [])
+      })
+
+      setRecursos(recursosEnriquecidos)
+      setGuias(guiasData)
+      setFilteredGuias(guiasData)
+
+      setLoadingProgress({ etapa: 'Carregando informações de recursos...', progresso: 70 })
+
+      // 4. Carregar recursos info otimizado (uma consulta só)
+      const recursosInfoMap = await carregarRecursosInfoOtimizado(guiasData, id)
+      setRecursosInfo(recursosInfoMap)
+
+      // 5. Atualizar cache
+      setDataCache({
+        guias: guiasData,
+        recursos: recursosEnriquecidos,
+        recursosInfo: recursosInfoMap,
+        lastUpdate: Date.now()
+      })
+
+      setLoadingProgress({ etapa: 'Concluído!', progresso: 100 })
       
     } catch (error) {
       console.error('Erro ao carregar:', error)
@@ -1328,69 +1387,76 @@ export default function RecebimentoRecurso() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id, dataCache])
 
-  const carregarRecursosInfo = async (guiasList) => {
-    try {
-      const recursosMap = {}
-      for (const guia of guiasList) {
-        const orConditions = [
-          `metadata->>numero_guia_origem.eq.${guia.numero_guia_prestador}`,
-          `metadata->>numero_guia_origem.eq.${guia.numero_guia_operadora}`
-        ].filter(Boolean).join(',')
+  // =============================================
+  // CARREGAR RECURSOS INFO OTIMIZADO
+  // =============================================
+  const carregarRecursosInfoOtimizado = useCallback(async (guiasList, conciliacaoId) => {
+    if (!guiasList || guiasList.length === 0) return {}
+
+    // Buscar TODOS os recursos da conciliação de uma vez
+    const { data: allRecursos } = await supabase
+      .from('recursos')
+      .select('*')
+      .eq('conciliacao_id', conciliacaoId)
+      .order('created_at', { ascending: false })
+
+    if (!allRecursos || allRecursos.length === 0) return {}
+
+    const recursosMap = {}
+    
+    for (const guia of guiasList) {
+      // Filtrar recursos localmente (em vez de fazer consulta por guia)
+      let recursosFiltrados = allRecursos.filter(r => {
+        const guiaOrigem = r.metadata?.numero_guia_origem
+        if (!guiaOrigem) return false
+        return guiaOrigem === guia.numero_guia_prestador || 
+               guiaOrigem === guia.numero_guia_operadora
+      })
+
+      // Filtrar por senha
+      if (guia.senha) {
+        recursosFiltrados = recursosFiltrados.filter(r => {
+          const senha = r.metadata?.senha
+          return !senha || senha === guia.senha
+        })
+      }
+
+      if (recursosFiltrados.length > 0) {
+        const valorTotalSolicitado = recursosFiltrados.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+        const valorTotalDeferido = recursosFiltrados.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
         
-        const { data: recursosList } = await supabase
-          .from('recursos')
-          .select('*')
-          .eq('conciliacao_id', guia.conciliacao_id)
-          .or(orConditions)
-          .order('created_at', { ascending: false })
-        
-        let recursosFiltrados = []
-        if (recursosList && recursosList.length > 0) {
-          recursosFiltrados = recursosList.filter(r => {
-            if (guia.senha && r.metadata?.senha && r.metadata.senha !== guia.senha) {
-              return false
-            }
-            return true
-          })
-        }
-        
-        if (recursosFiltrados && recursosFiltrados.length > 0) {
-          const valorTotalSolicitado = recursosFiltrados.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-          const valorTotalDeferido = recursosFiltrados.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
-          
-          recursosMap[guia.id] = {
-            id: guia.id,
-            quantidade_recursos: recursosFiltrados.length,
-            valor_solicitado_total: valorTotalSolicitado,
-            valor_deferido_total: valorTotalDeferido,
-            recursos: recursosFiltrados,
-            status: recursosFiltrados.some(r => r.status === 'deferido') ? 'deferido' :
-                    recursosFiltrados.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
-          }
+        recursosMap[guia.id] = {
+          id: guia.id,
+          quantidade_recursos: recursosFiltrados.length,
+          valor_solicitado_total: valorTotalSolicitado,
+          valor_deferido_total: valorTotalDeferido,
+          recursos: recursosFiltrados,
+          status: recursosFiltrados.some(r => r.status === 'deferido') ? 'deferido' :
+                  recursosFiltrados.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
         }
       }
-      setRecursosInfo(recursosMap)
-    } catch (error) {
-      console.error('Erro ao carregar recursos:', error)
     }
-  }
+
+    return recursosMap
+  }, [])
 
   // =============================================
-  // FUNÇÕES DE FILTRO E SELEÇÃO
+  // FILTRAR GUIAS
   // =============================================
-  const filtrarGuias = () => {
+  const filtrarGuias = useCallback(() => {
     let filtered = [...guias]
     
     if (searchTerm) {
+      const term = searchTerm.toLowerCase()
       filtered = filtered.filter(g =>
-        (g.numero_guia_prestador || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (g.numero_guia_operadora || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (g.senha || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (g.numero_carteira || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (g.nome_beneficiario || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (g.protocolo_recebimento || '').toLowerCase().includes(searchTerm.toLowerCase())
+        (g.numero_guia_prestador || '').toLowerCase().includes(term) ||
+        (g.numero_guia_operadora || '').toLowerCase().includes(term) ||
+        (g.senha || '').toLowerCase().includes(term) ||
+        (g.numero_carteira || '').toLowerCase().includes(term) ||
+        (g.nome_beneficiario || '').toLowerCase().includes(term) ||
+        (g.protocolo_recebimento || '').toLowerCase().includes(term)
       )
     }
     
@@ -1414,10 +1480,10 @@ export default function RecebimentoRecurso() {
     
     setFilteredGuias(filtered)
     setSelectedGuias(new Set())
-  }
+  }, [guias, searchTerm, statusFilter, recursosInfo])
 
   // =============================================
-  // ITENS PARA EXIBIR NA TABELA (INDIVIDUAIS)
+  // ITENS PARA EXIBIR NA TABELA (MEMOIZADO)
   // =============================================
   const itensParaExibir = useMemo(() => {
     const itens = []
@@ -1433,7 +1499,6 @@ export default function RecebimentoRecurso() {
           senha: guia.senha || '',
           numero_carteira: guia.numero_carteira || '',
           data_inicio_fat: guia.data_inicio_fat || '',
-          // VALORES DO ITEM
           valor_informado_item: item.valor || 0,
           valor_glosa_item: item.valor_glosa || 0,
           valor_pago_item: item.valor_pago || 0,
@@ -1446,10 +1511,10 @@ export default function RecebimentoRecurso() {
       }
     }
     return itens
-  }, [filteredGuias, recursosInfo])
+  }, [filteredGuias, recursosInfo, extrairItensDaGuia])
 
   // =============================================
-  // ITENS ORDENADOS
+  // ITENS ORDENADOS (MEMOIZADO)
   // =============================================
   const itensOrdenados = useMemo(() => {
     const sorted = [...itensParaExibir]
@@ -1479,7 +1544,7 @@ export default function RecebimentoRecurso() {
   }, [itensParaExibir, ordenacao])
 
   // =============================================
-  // RECURSOS FILTRADOS
+  // RECURSOS FILTRADOS (MEMOIZADO)
   // =============================================
   const recursosFiltrados = useMemo(() => {
     let filtrados = recursos
@@ -1499,7 +1564,7 @@ export default function RecebimentoRecurso() {
   }, [recursos, recursoSearchTerm, recursoStatusFilter])
 
   // =============================================
-  // FUNÇÕES DE AÇÃO
+  // FUNÇÕES DE AÇÃO (mantidas do original)
   // =============================================
   const handleSelectAll = () => {
     if (selectedGuias.size === filteredGuias.length) {
@@ -1817,47 +1882,6 @@ export default function RecebimentoRecurso() {
   }
 
   // =============================================
-  // EFFECTS
-  // =============================================
-  useEffect(() => {
-    carregarDados()
-  }, [id])
-
-  useEffect(() => {
-    filtrarGuias()
-  }, [guias, searchTerm, statusFilter])
-
-  // =============================================
-  // RENDER
-  // =============================================
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-gray-50">
-        <div className="text-center">
-          <Loader className="w-12 h-12 animate-spin text-green-600 mx-auto mb-4" />
-          <p className="text-gray-500">Carregando dados...</p>
-        </div>
-      </div>
-    )
-  }
-
-  const statsGuias = {
-    total: guias.length,
-    pendentes: guias.filter(g => g.status_conciliacao === 'pendente' || !g.status_conciliacao).length,
-    conciliadas: guias.filter(g => g.status_conciliacao === 'conciliada' || g.valor_pago_guia > 0).length,
-    comGlosa: guias.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosInfo[g.id]).length,
-    pagas: guias.filter(g => (g.valor_pago_guia || 0) > 0).length,
-    emRecurso: Object.keys(recursosInfo).length,
-    comProtocolo: guias.filter(g => g.protocolo_recebimento && g.protocolo_recebimento.length > 0).length,
-    totalRecursos: Object.values(recursosInfo).reduce((sum, info) => sum + (info.quantidade_recursos || 0), 0)
-  }
-
-  // Totais baseados nos valores INDIVIDUAIS dos itens
-  const totalInformado = itensOrdenados.reduce((sum, item) => sum + (item.valor_informado_item || 0), 0)
-  const totalGlosa = itensOrdenados.reduce((sum, item) => sum + (item.valor_glosa_item || 0), 0)
-  const totalPago = itensOrdenados.reduce((sum, item) => sum + (item.valor_pago_item || 0), 0)
-
-  // =============================================
   // COMPONENTE DE ORDENAÇÃO DO CABEÇALHO
   // =============================================
   const ThOrdenavel = ({ campo, children, className = '' }) => {
@@ -1884,6 +1908,54 @@ export default function RecebimentoRecurso() {
     )
   }
 
+  // =============================================
+  // EFFECTS
+  // =============================================
+  useEffect(() => {
+    carregarDados()
+  }, [id])
+
+  useEffect(() => {
+    filtrarGuias()
+  }, [guias, searchTerm, statusFilter, recursosInfo, filtrarGuias])
+
+  // =============================================
+  // RENDER
+  // =============================================
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-50">
+        <div className="text-center max-w-md">
+          <Loader className="w-12 h-12 animate-spin text-green-600 mx-auto mb-4" />
+          <p className="text-gray-500">{loadingProgress.etapa}</p>
+          <div className="w-full bg-gray-200 rounded-full h-2 mt-3 overflow-hidden">
+            <div 
+              className="bg-green-600 h-2 rounded-full transition-all duration-300 ease-out"
+              style={{ width: `${loadingProgress.progresso}%` }}
+            />
+          </div>
+          <p className="text-xs text-gray-400 mt-2">{loadingProgress.progresso}%</p>
+        </div>
+      </div>
+    )
+  }
+
+  const statsGuias = {
+    total: guias.length,
+    pendentes: guias.filter(g => g.status_conciliacao === 'pendente' || !g.status_conciliacao).length,
+    conciliadas: guias.filter(g => g.status_conciliacao === 'conciliada' || g.valor_pago_guia > 0).length,
+    comGlosa: guias.filter(g => (g.valor_glosa_guia || 0) > 0 && !recursosInfo[g.id]).length,
+    pagas: guias.filter(g => (g.valor_pago_guia || 0) > 0).length,
+    emRecurso: Object.keys(recursosInfo).length,
+    comProtocolo: guias.filter(g => g.protocolo_recebimento && g.protocolo_recebimento.length > 0).length,
+    totalRecursos: Object.values(recursosInfo).reduce((sum, info) => sum + (info.quantidade_recursos || 0), 0)
+  }
+
+  // Totais baseados nos valores INDIVIDUAIS dos itens
+  const totalInformado = itensOrdenados.reduce((sum, item) => sum + (item.valor_informado_item || 0), 0)
+  const totalGlosa = itensOrdenados.reduce((sum, item) => sum + (item.valor_glosa_item || 0), 0)
+  const totalPago = itensOrdenados.reduce((sum, item) => sum + (item.valor_pago_item || 0), 0)
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="bg-white border-b px-4 py-3 flex items-center gap-3 sticky top-0 z-20 shadow-sm">
@@ -1897,7 +1969,11 @@ export default function RecebimentoRecurso() {
           </h1>
           <p className="text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
         </div>
-        <button onClick={carregarDados} className="p-2 hover:bg-gray-100 rounded-lg transition">
+        <button 
+          onClick={() => carregarDados(true)} 
+          className="p-2 hover:bg-gray-100 rounded-lg transition" 
+          title="Forçar recarregamento"
+        >
           <RefreshCw className="w-5 h-5 text-gray-500" />
         </button>
       </div>
@@ -2159,7 +2235,7 @@ export default function RecebimentoRecurso() {
             </div>
           </div>
         ) : (
-          // ====== ABA CONCILIAÇÃO DE GUIAS - TABELA COM ITENS INDIVIDUAIS ======
+          // ====== ABA CONCILIAÇÃO DE GUIAS ======
           <div>
             {/* Stats Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 mb-4">
@@ -2173,7 +2249,7 @@ export default function RecebimentoRecurso() {
               <StatCard label="Com Protocolo" value={statsGuias.comProtocolo} icon={FileCheck} color="indigo" />
             </div>
 
-            {/* Resumo Financeiro - AGORA COM VALORES INDIVIDUAIS */}
+            {/* Resumo Financeiro */}
             <div className="bg-gray-50 rounded-lg p-3 mb-4">
               <div className="grid grid-cols-3 gap-3">
                 <div>
@@ -2252,7 +2328,7 @@ export default function RecebimentoRecurso() {
                   <option value="sem_protocolo">Sem Protocolo</option>
                 </select>
 
-                <button onClick={carregarDados} className="p-2 border rounded-lg hover:bg-gray-50" title="Atualizar">
+                <button onClick={() => carregarDados(true)} className="p-2 border rounded-lg hover:bg-gray-50" title="Forçar recarregamento">
                   <RefreshCw className="w-4 h-4" />
                 </button>
 
@@ -2262,7 +2338,7 @@ export default function RecebimentoRecurso() {
               </div>
             </div>
 
-            {/* Tabela de Itens das Guias (INDIVIDUAL) */}
+            {/* Tabela de Itens */}
             <div className="bg-white rounded-lg shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
