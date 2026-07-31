@@ -1267,26 +1267,30 @@ export default function Recursos() {
   // =============================================
   // HANDLERS
   // =============================================
-  const handleSalvarRecursosLote = async (selecionadas, xmlLote = null) => {
+  const handleSalvarRecursosLote = async (selecionadas, xmlLote = null, protocoloGeral = null) => {
     if (!conciliacao?.tenant_id) {
       notify.error('Não foi possível identificar o tenant da conciliação')
       return
     }
-
+  
+    if (!protocoloGeral) {
+      notify.error('Informe o número do protocolo geral para registrar os recursos.')
+      return
+    }
+  
     setSaving(true)
     try {
-      const numeroProtocoloLote = `LOTE-${Date.now()}`
       const hoje = new Date().toISOString().split('T')[0]
       let valorTotalLote = 0
       let recursosInseridos = 0
       const glosasIdsParaAtualizar = []
-
+  
       for (const item of selecionadas) {
         const valorSolicitado = parseFloat(item.valor || 0)
         if (!valorSolicitado || valorSolicitado <= 0) continue
-
+  
         let glosaId = item.glosa?.id || null
-
+  
         if (!glosaId) {
           const { data: novaGlosa, error: glosaError } = await supabase
             .from('glosas')
@@ -1317,13 +1321,13 @@ export default function Recursos() {
         } else {
           glosasIdsParaAtualizar.push(glosaId)
         }
-
+  
         const recursoData = {
           tenant_id: conciliacao.tenant_id,
           conciliacao_id: id,
           glosa_id: glosaId,
           unidade_id: conciliacao.unidade_id,
-          numero_protocolo: null,
+          numero_protocolo: protocoloGeral, // PROTOCOLO ÚNICO
           data_abertura: hoje,
           valor_solicitado: valorSolicitado,
           valor_deferido: 0,
@@ -1340,36 +1344,39 @@ export default function Recursos() {
             data_realizacao: item.data_realizacao,
             codigo_tabela: item.codigo_tabela || '00',
             grau_participacao: item.grau_participacao || '00',
-            xml_recurso_lote: xmlLote
+            protocolo_geral: protocoloGeral
           }
         }
-
+  
         const { error } = await supabase.from('recursos').insert(recursoData)
         if (error) throw error
-
+  
         recursosInseridos += 1
         valorTotalLote += valorSolicitado
       }
-
+  
       if (glosasIdsParaAtualizar.length > 0) {
         await supabase
           .from('glosas')
           .update({ possui_recurso: true, status: 'em_recurso' })
           .in('id', glosasIdsParaAtualizar)
       }
-
+  
       if (recursosInseridos === 0) {
         throw new Error('Nenhum recurso válido para registrar')
       }
-
+  
       if (valorTotalLote > 0) {
         await supabase
           .from('conciliacoes')
-          .update({ valor_recurso: (conciliacao.valor_recurso || 0) + valorTotalLote })
+          .update({ 
+            valor_recurso: (conciliacao.valor_recurso || 0) + valorTotalLote,
+            numero_protocolo: protocoloGeral // Atualiza o protocolo na conciliação
+          })
           .eq('id', id)
       }
-
-      notify.success(`${recursosInseridos} recurso(s) registrados! Total: R$ ${valorTotalLote.toFixed(2)}`)
+  
+      notify.success(`${recursosInseridos} recurso(s) registrados! Protocolo: ${protocoloGeral} | Total: R$ ${valorTotalLote.toFixed(2)}`)
       carregarDados()
       
     } catch (error) {
