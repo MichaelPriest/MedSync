@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 
 // =============================================
-// COMPONENTE: StatusBadge
+// COMPONENTE: StatusBadge (mantido igual)
 // =============================================
 const StatusBadge = ({ status, valorGlosa, valorPago, possuiRecurso, quantidadeRecursos, protocolo }) => {
   let finalStatus = status
@@ -1172,7 +1172,6 @@ export default function RecebimentoRecurso() {
   const [recursoSearchTerm, setRecursoSearchTerm] = useState('')
   const [recursoStatusFilter, setRecursoStatusFilter] = useState('todos')
   
-  // ===== ORDENAÇÃO =====
   const [ordenacao, setOrdenacao] = useState({ campo: 'numero_guia_prestador', direcao: 'asc' })
   
   const [formData, setFormData] = useState({
@@ -1183,11 +1182,12 @@ export default function RecebimentoRecurso() {
   })
 
   // =============================================
-  // FUNÇÃO PARA EXTRAIR ITENS DA GUIA
+  // FUNÇÃO PARA EXTRAIR ITENS DA GUIA - CORRIGIDA
   // =============================================
   const extrairItensDaGuia = (guia) => {
     let itens = []
     
+    // 1. Tentar extrair do campo 'itens' da guia
     if (guia.itens) {
       if (typeof guia.itens === 'string') {
         try {
@@ -1200,38 +1200,77 @@ export default function RecebimentoRecurso() {
       }
     }
     
+    // 2. Se não encontrou, tentar do metadata da guia
     if (itens.length === 0 && guia.metadata?.itens) {
       itens = guia.metadata.itens
     }
     
+    // 3. Se ainda não encontrou, criar um item padrão com os valores da guia
     if (itens.length === 0) {
+      const valorInformado = Number(guia.valor_informado_guia) || 0
+      const valorGlosa = Number(guia.valor_glosa_guia) || 0
+      const valorPago = Number(guia.valor_pago_guia) || 0
+      
+      let codigoGlosa = guia.codigo_glosa || ''
+      let descricaoGlosa = guia.descricao_glosa || ''
+      let codigoProcedimento = guia.codigo_procedimento || ''
+      let descricaoProcedimento = guia.descricao_glosa || 'Procedimento não especificado'
+      let dataRealizacao = guia.data_inicio_fat || guia.data_identificacao || ''
+      
+      if (guia.metadata) {
+        codigoGlosa = guia.metadata.cod_glosa || guia.metadata.codigo_glosa || codigoGlosa
+        descricaoGlosa = guia.metadata.descricao_glosa || guia.metadata.descricao || descricaoGlosa
+        codigoProcedimento = guia.metadata.codigo_procedimento || codigoProcedimento
+        descricaoProcedimento = guia.metadata.descricao_procedimento || guia.metadata.descricao || descricaoProcedimento
+        dataRealizacao = guia.metadata.data_realizacao || guia.metadata.data_identificacao || dataRealizacao
+      }
+      
       return [{
         sequencial_item: '1',
-        codigo_procedimento: guia.codigo_procedimento || '',
-        descricao_procedimento: guia.descricao_glosa || 'Procedimento não especificado',
-        data_realizacao: guia.data_inicio_fat || guia.data_identificacao || '',
-        valor: guia.valor_informado_guia || 0,
-        valor_glosa: guia.valor_glosa_guia || 0,
-        codigo_glosa: guia.codigo_glosa || '',
-        codigo_tabela: '',
-        grau_participacao: '',
+        codigo_procedimento: codigoProcedimento,
+        descricao_procedimento: descricaoProcedimento,
+        data_realizacao: dataRealizacao,
+        valor: valorInformado,
+        valor_glosa: valorGlosa,
+        valor_pago: valorPago,
+        codigo_glosa: codigoGlosa,
+        descricao_glosa: descricaoGlosa,
+        codigo_tabela: guia.codigo_tabela || '',
+        grau_participacao: guia.grau_participacao || '',
         quantidade: 1
       }]
     }
     
-    return itens.map(item => ({
-      ...item,
-      sequencial_item: item.sequencial_item || '1',
-      codigo_procedimento: item.codigo_procedimento || '',
-      descricao_procedimento: item.descricao_procedimento || 'Procedimento não especificado',
-      data_realizacao: item.data_realizacao || guia.data_inicio_fat || '',
-      valor: item.valor || item.valor_glosa || 0,
-      valor_glosa: item.valor_glosa || 0,
-      codigo_glosa: item.codigo_glosa || '',
-      codigo_tabela: item.codigo_tabela || '',
-      grau_participacao: item.grau_participacao || '',
-      quantidade: item.quantidade || 1
-    }))
+    // 4. Processar os itens encontrados
+    return itens.map((item, index) => {
+      const valor = Number(item.valor || item.valor_glosa || guia.valor_informado_guia || 0)
+      const valorGlosa = Number(item.valor_glosa || guia.valor_glosa_guia || 0)
+      const valorPago = Number(item.valor_pago || guia.valor_pago_guia || 0)
+      const codigoGlosa = item.codigo_glosa || guia.codigo_glosa || ''
+      const descricaoGlosa = item.descricao_glosa || item.descricao || guia.descricao_glosa || guia.descricao || ''
+      const codigoProcedimento = item.codigo_procedimento || guia.codigo_procedimento || ''
+      const descricaoProcedimento = item.descricao_procedimento || item.descricao || guia.descricao_glosa || 'Procedimento não especificado'
+      const dataRealizacao = item.data_realizacao || guia.data_inicio_fat || guia.data_identificacao || ''
+      const codigoTabela = item.codigo_tabela || guia.codigo_tabela || ''
+      const grauParticipacao = item.grau_participacao || guia.grau_participacao || ''
+      const quantidade = Number(item.quantidade || 1)
+      const sequencialItem = item.sequencial_item || (index + 1).toString()
+      
+      return {
+        sequencial_item: sequencialItem,
+        codigo_procedimento: codigoProcedimento,
+        descricao_procedimento: descricaoProcedimento,
+        data_realizacao: dataRealizacao,
+        valor: valor,
+        valor_glosa: valorGlosa,
+        valor_pago: valorPago,
+        codigo_glosa: codigoGlosa,
+        descricao_glosa: descricaoGlosa,
+        codigo_tabela: codigoTabela,
+        grau_participacao: grauParticipacao,
+        quantidade: quantidade
+      }
+    })
   }
 
   // =============================================
@@ -1378,7 +1417,7 @@ export default function RecebimentoRecurso() {
   }
 
   // =============================================
-  // ITENS PARA EXIBIR NA TABELA (INDIVIDUAIS) - CORRIGIDO
+  // ITENS PARA EXIBIR NA TABELA (INDIVIDUAIS)
   // =============================================
   const itensParaExibir = useMemo(() => {
     const itens = []
@@ -1394,10 +1433,10 @@ export default function RecebimentoRecurso() {
           senha: guia.senha || '',
           numero_carteira: guia.numero_carteira || '',
           data_inicio_fat: guia.data_inicio_fat || '',
-          // VALORES INDIVIDUAIS DO ITEM (NÃO DA GUIA INTEIRA)
+          // VALORES DO ITEM
           valor_informado_item: item.valor || 0,
           valor_glosa_item: item.valor_glosa || 0,
-          valor_pago_item: 0, // Será calculado depois
+          valor_pago_item: item.valor_pago || 0,
           protocolo_recebimento: guia.protocolo_recebimento || '',
           status_conciliacao: guia.status_conciliacao || 'pendente',
           possui_recurso: !!recursosInfo[guia.id],
@@ -1408,7 +1447,7 @@ export default function RecebimentoRecurso() {
     }
     return itens
   }, [filteredGuias, recursosInfo])
-  
+
   // =============================================
   // ITENS ORDENADOS
   // =============================================
@@ -1421,21 +1460,18 @@ export default function RecebimentoRecurso() {
       let valA = a[campo] ?? ''
       let valB = b[campo] ?? ''
       
-      // Ordenação numérica
-      if (['valor', 'valor_glosa', 'valor_informado_guia', 'valor_pago_guia', 'quantidade'].includes(campo)) {
+      if (['valor', 'valor_glosa', 'valor_informado_item', 'valor_glosa_item', 'valor_pago_item', 'quantidade'].includes(campo)) {
         valA = Number(valA) || 0
         valB = Number(valB) || 0
         return (valA - valB) * mult
       }
       
-      // Ordenação por data
       if (['data_inicio_fat', 'data_realizacao'].includes(campo)) {
         valA = valA ? new Date(valA) : new Date(0)
         valB = valB ? new Date(valB) : new Date(0)
         return (valA - valB) * mult
       }
       
-      // Ordenação por string
       return valA.toString().localeCompare(valB.toString()) * mult
     })
     
@@ -1750,7 +1786,7 @@ export default function RecebimentoRecurso() {
   }
 
   const handleExportGuias = () => {
-    const headers = ['Guia Prestador', 'Guia Operadora', 'Seq', 'Cód. Procedimento', 'Descrição', 'Beneficiário', 'Senha', 'Carteira', 'Data Início', 'Data Realização', 'Valor Informado', 'Valor Conciliado', 'Valor Glosa', 'Protocolo', 'Status']
+    const headers = ['Guia Prestador', 'Guia Operadora', 'Seq', 'Cód. Procedimento', 'Descrição', 'Beneficiário', 'Senha', 'Carteira', 'Data Início', 'Data Realização', 'Valor Item', 'Valor Glosa', 'Protocolo', 'Status']
     const rows = itensOrdenados.map(item => [
       item.numero_guia_prestador || '',
       item.numero_guia_operadora || '',
@@ -1762,11 +1798,10 @@ export default function RecebimentoRecurso() {
       item.numero_carteira || '',
       item.data_inicio_fat ? new Date(item.data_inicio_fat).toLocaleDateString('pt-BR') : '',
       item.data_realizacao ? new Date(item.data_realizacao).toLocaleDateString('pt-BR') : '',
-      ((item.valor_informado_guia || 0).toFixed(2)),
-      ((item.valor_pago_guia || 0).toFixed(2)),
-      ((item.valor_glosa_guia || 0).toFixed(2)),
+      ((item.valor_informado_item || 0).toFixed(2)),
+      ((item.valor_glosa_item || 0).toFixed(2)),
       item.protocolo_recebimento || '',
-      item.status_conciliacao || ((item.valor_glosa_guia || 0) > 0 ? 'com_glosa' : 'pendente')
+      item.status_conciliacao || ((item.valor_glosa_item || 0) > 0 ? 'com_glosa' : 'pendente')
     ])
     const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n')
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
@@ -1817,9 +1852,10 @@ export default function RecebimentoRecurso() {
     totalRecursos: Object.values(recursosInfo).reduce((sum, info) => sum + (info.quantidade_recursos || 0), 0)
   }
 
-  const totalInformado = itensOrdenados.reduce((sum, item) => sum + (item.valor_informado_guia || 0), 0)
-  const totalPago = itensOrdenados.reduce((sum, item) => sum + (item.valor_pago_guia || 0), 0)
-  const totalGlosa = itensOrdenados.reduce((sum, item) => sum + (item.valor_glosa_guia || 0), 0)
+  // Totais baseados nos valores INDIVIDUAIS dos itens
+  const totalInformado = itensOrdenados.reduce((sum, item) => sum + (item.valor_informado_item || 0), 0)
+  const totalGlosa = itensOrdenados.reduce((sum, item) => sum + (item.valor_glosa_item || 0), 0)
+  const totalPago = itensOrdenados.reduce((sum, item) => sum + (item.valor_pago_item || 0), 0)
 
   // =============================================
   // COMPONENTE DE ORDENAÇÃO DO CABEÇALHO
@@ -2137,20 +2173,20 @@ export default function RecebimentoRecurso() {
               <StatCard label="Com Protocolo" value={statsGuias.comProtocolo} icon={FileCheck} color="indigo" />
             </div>
 
-            {/* Resumo Financeiro */}
+            {/* Resumo Financeiro - AGORA COM VALORES INDIVIDUAIS */}
             <div className="bg-gray-50 rounded-lg p-3 mb-4">
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <p className="text-xs text-gray-500">Total Informado</p>
+                  <p className="text-xs text-gray-500">Total Valor Itens</p>
                   <p className="text-lg font-bold text-blue-600">R$ {totalInformado.toLocaleString('pt-BR')}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500">Total Conciliado</p>
-                  <p className="text-lg font-bold text-green-600">R$ {totalPago.toLocaleString('pt-BR')}</p>
+                  <p className="text-xs text-gray-500">Total Glosa Itens</p>
+                  <p className="text-lg font-bold text-red-600">R$ {totalGlosa.toLocaleString('pt-BR')}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500">Total Glosa</p>
-                  <p className="text-lg font-bold text-red-600">R$ {totalGlosa.toLocaleString('pt-BR')}</p>
+                  <p className="text-xs text-gray-500">Total Pago Itens</p>
+                  <p className="text-lg font-bold text-green-600">R$ {totalPago.toLocaleString('pt-BR')}</p>
                 </div>
               </div>
             </div>
@@ -2242,9 +2278,8 @@ export default function RecebimentoRecurso() {
                       <ThOrdenavel campo="numero_carteira" className="w-24">Carteira</ThOrdenavel>
                       <ThOrdenavel campo="data_inicio_fat" className="w-28">Data Início</ThOrdenavel>
                       <ThOrdenavel campo="data_realizacao" className="w-28">Data Realização</ThOrdenavel>
-                      <ThOrdenavel campo="valor_informado_guia" className="text-right w-28">Valor Informado</ThOrdenavel>
-                      <ThOrdenavel campo="valor_pago_guia" className="text-right w-28">Valor Conciliado</ThOrdenavel>
-                      <ThOrdenavel campo="valor_glosa_guia" className="text-right w-28">Valor Glosa</ThOrdenavel>
+                      <ThOrdenavel campo="valor_informado_item" className="text-right w-28">Valor Item</ThOrdenavel>
+                      <ThOrdenavel campo="valor_glosa_item" className="text-right w-28">Valor Glosa</ThOrdenavel>
                       <ThOrdenavel campo="protocolo_recebimento" className="w-32">Protocolo</ThOrdenavel>
                       <ThOrdenavel campo="status_conciliacao" className="text-center w-28">Status</ThOrdenavel>
                       <th className="text-center py-3 px-3 text-xs font-medium text-gray-500 w-24">Ações</th>
@@ -2253,13 +2288,13 @@ export default function RecebimentoRecurso() {
                   <tbody className="divide-y">
                     {itensOrdenados.length === 0 ? (
                       <tr>
-                        <td colSpan={16} className="text-center py-8 text-gray-500">
+                        <td colSpan={15} className="text-center py-8 text-gray-500">
                           Nenhum item encontrado
                         </td>
                       </tr>
                     ) : (
                       itensOrdenados.map((item, index) => {
-                        const isConciliada = item.status_conciliacao === 'conciliada' || item.valor_pago_guia > 0
+                        const isConciliada = item.status_conciliacao === 'conciliada' || item.valor_pago_item > 0
                         const possuiRecurso = !!item.possui_recurso
                         const quantidadeRecursos = item.recursos_info?.quantidade_recursos || 0
                         const temProtocolo = item.protocolo_recebimento && item.protocolo_recebimento.length > 0
@@ -2287,16 +2322,13 @@ export default function RecebimentoRecurso() {
                               {item.data_realizacao ? new Date(item.data_realizacao).toLocaleDateString('pt-BR') : '-'}
                             </td>
                             <td className="py-2 px-3 text-sm text-right">
-                              R$ {(item.valor_informado_guia || 0).toLocaleString('pt-BR')}
-                            </td>
-                            <td className="py-2 px-3 text-sm text-right">
-                              <span className={(item.valor_pago_guia || 0) > 0 ? 'text-green-600 font-medium' : ''}>
-                                R$ {(item.valor_pago_guia || 0).toLocaleString('pt-BR')}
+                              <span className="text-blue-600 font-medium">
+                                R$ {(item.valor_informado_item || 0).toLocaleString('pt-BR')}
                               </span>
                             </td>
                             <td className="py-2 px-3 text-sm text-right">
-                              <span className={(item.valor_glosa_guia || 0) > 0 ? 'text-red-600 font-medium' : ''}>
-                                R$ {(item.valor_glosa_guia || 0).toLocaleString('pt-BR')}
+                              <span className={(item.valor_glosa_item || 0) > 0 ? 'text-red-600 font-medium' : 'text-gray-400'}>
+                                R$ {(item.valor_glosa_item || 0).toLocaleString('pt-BR')}
                               </span>
                             </td>
                             <td className="py-2 px-3 text-sm">
@@ -2329,8 +2361,8 @@ export default function RecebimentoRecurso() {
                               ) : (
                                 <StatusBadge 
                                   status={item.status_conciliacao} 
-                                  valorGlosa={item.valor_glosa_guia}
-                                  valorPago={item.valor_pago_guia}
+                                  valorGlosa={item.valor_glosa_item}
+                                  valorPago={item.valor_pago_item}
                                   possuiRecurso={possuiRecurso}
                                   quantidadeRecursos={quantidadeRecursos}
                                   protocolo={item.protocolo_recebimento}
@@ -2353,9 +2385,9 @@ export default function RecebimentoRecurso() {
                                       setModalPagamentoOpen(true)
                                     }}
                                     className="p-1.5 text-green-600 hover:bg-green-50 rounded transition"
-                                    title={item.valor_pago_guia > 0 ? "Editar conciliação" : "Registrar pagamento"}
+                                    title="Registrar pagamento"
                                   >
-                                    {item.valor_pago_guia > 0 ? <Edit3 className="w-4 h-4" /> : <DollarSign className="w-4 h-4" />}
+                                    <DollarSign className="w-4 h-4" />
                                   </button>
                                 )}
                                 {temProtocolo && (
@@ -2384,13 +2416,10 @@ export default function RecebimentoRecurso() {
                         <td className="py-2 px-3 text-right text-sm font-medium text-blue-600">
                           R$ {totalInformado.toLocaleString('pt-BR')}
                         </td>
-                        <td className="py-2 px-3 text-right text-sm font-medium text-green-600">
-                          R$ {totalPago.toLocaleString('pt-BR')}
-                        </td>
                         <td className="py-2 px-3 text-right text-sm font-medium text-red-600">
                           R$ {totalGlosa.toLocaleString('pt-BR')}
                         </td>
-                        <td colSpan={3}></td>
+                        <td colSpan={2}></td>
                       </tr>
                     </tfoot>
                   )}
