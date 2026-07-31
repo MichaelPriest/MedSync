@@ -710,7 +710,9 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
           numeroGuiaOperadora: guia.numero_guia_operadora || prev.numeroGuiaOperadora,
           senha: guia.senha || prev.senha,
           protocolo: guia.numero_demonstrativo || prev.protocolo,
-          registroANS: guia.registro_ans || prev.registroANS
+          registroANS: guia.registro_ans || prev.registroANS,
+          codigoPrestador: guia.codigo_prestador_operadora || prev.codigoPrestador,
+          nomeOperadora: guia.nome_operadora || prev.nomeOperadora
         }))
       }
     } catch (error) {
@@ -1122,6 +1124,7 @@ export default function Recursos() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
+  const [loadingProgress, setLoadingProgress] = useState({ etapa: 'Carregando...', progresso: 0 })
   const [saving, setSaving] = useState(false)
   const [conciliacao, setConciliacao] = useState(null)
   const [glosas, setGlosas] = useState([])
@@ -1143,8 +1146,10 @@ export default function Recursos() {
 
   const carregarDados = async () => {
     setLoading(true)
+    setLoadingProgress({ etapa: 'Carregando conciliação...', progresso: 10 })
     try {
-      const { data: conc } = await supabase
+      // Buscar conciliação com todos os dados necessários
+      const { data: conc, error: concError } = await supabase
         .from('conciliacoes')
         .select(`
           *,
@@ -1160,7 +1165,11 @@ export default function Recursos() {
         `)
         .eq('id', id)
         .single()
+      
+      if (concError) throw concError
       setConciliacao(conc)
+      
+      setLoadingProgress({ etapa: 'Carregando glosas...', progresso: 30 })
       
       const { data: todasGlosas } = await supabase
         .from('glosas')
@@ -1170,6 +1179,8 @@ export default function Recursos() {
       const glosasSemRecurso = (todasGlosas || []).filter(g => g.possui_recurso !== true)
       setGlosas(glosasSemRecurso)
       
+      setLoadingProgress({ etapa: 'Carregando recursos existentes...', progresso: 50 })
+      
       const { data: rec } = await supabase
         .from('recursos')
         .select('*, glosas(descricao, valor)')
@@ -1177,7 +1188,11 @@ export default function Recursos() {
         .order('created_at', { ascending: false })
       setRecursosExistentes(rec || [])
       
+      setLoadingProgress({ etapa: 'Carregando itens disponíveis...', progresso: 70 })
+      
       await carregarItensDisponiveis(glosasSemRecurso)
+      
+      setLoadingProgress({ etapa: 'Concluído!', progresso: 100 })
       
     } catch (error) { 
       console.error('Erro ao carregar dados:', error)
@@ -1195,7 +1210,7 @@ export default function Recursos() {
     if (guiasIds.length > 0) {
       const { data } = await supabase
         .from('guias_tiss')
-        .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens, nome_beneficiario')
+        .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens, nome_beneficiario, codigo_prestador_operadora, nome_operadora, registro_ans')
         .in('id', guiasIds)
       
       data.forEach(guia => {
@@ -1212,7 +1227,10 @@ export default function Recursos() {
           numeroOperadora: guia.numero_guia_operadora,
           senha: guia.senha,
           beneficiario: guia.nome_beneficiario,
-          itens: itensArray
+          itens: itensArray,
+          codigoPrestador: guia.codigo_prestador_operadora,
+          nomeOperadora: guia.nome_operadora,
+          registroANS: guia.registro_ans
         }
       })
     }
@@ -1249,6 +1267,9 @@ export default function Recursos() {
         numeroGuiaOperadora: guiaInfo?.numeroOperadora || glosa?.metadata?.numero_guia_operadora || '',
         senha: guiaInfo?.senha || glosa?.metadata?.senha || '',
         beneficiario: guiaInfo?.beneficiario || '',
+        codigoPrestador: guiaInfo?.codigoPrestador || '',
+        nomeOperadora: guiaInfo?.nomeOperadora || '',
+        registroANS: guiaInfo?.registroANS || '',
         sequencial_item: glosa.sequencial_item || itemEncontrado?.sequencial_item || '1',
         codigo_procedimento: itemEncontrado?.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
         descricao_procedimento: itemEncontrado?.descricao_procedimento || glosa.descricao || '',
@@ -1310,7 +1331,10 @@ export default function Recursos() {
               metadata: {
                 numero_guia: item.numeroGuia,
                 senha: item.senha,
-                codigo_procedimento: item.codigo_procedimento
+                codigo_procedimento: item.codigo_procedimento,
+                codigo_prestador: item.codigoPrestador || '',
+                nome_operadora: item.nomeOperadora || '',
+                registro_ans: item.registroANS || ''
               }
             })
             .select()
@@ -1327,7 +1351,7 @@ export default function Recursos() {
           conciliacao_id: id,
           glosa_id: glosaId,
           unidade_id: conciliacao.unidade_id,
-          numero_protocolo: protocoloGeral, // PROTOCOLO ÚNICO
+          numero_protocolo: protocoloGeral,
           data_abertura: hoje,
           valor_solicitado: valorSolicitado,
           valor_deferido: 0,
@@ -1344,7 +1368,10 @@ export default function Recursos() {
             data_realizacao: item.data_realizacao,
             codigo_tabela: item.codigo_tabela || '00',
             grau_participacao: item.grau_participacao || '00',
-            protocolo_geral: protocoloGeral
+            protocolo_geral: protocoloGeral,
+            codigo_prestador: item.codigoPrestador || '',
+            nome_operadora: item.nomeOperadora || '',
+            registro_ans: item.registroANS || ''
           }
         }
   
@@ -1371,7 +1398,8 @@ export default function Recursos() {
           .from('conciliacoes')
           .update({ 
             valor_recurso: (conciliacao.valor_recurso || 0) + valorTotalLote,
-            numero_protocolo: protocoloGeral // Atualiza o protocolo na conciliação
+            numero_protocolo: protocoloGeral,
+            codigo_prestador_operadora: conciliacao.codigo_prestador_operadora || ''
           })
           .eq('id', id)
       }
@@ -1411,7 +1439,12 @@ export default function Recursos() {
             status: 'em_recurso',
             data_identificacao: formData.dataRealizacao,
             possui_recurso: true,
-            sequencial_item: formData.sequencialItem || '1'
+            sequencial_item: formData.sequencialItem || '1',
+            metadata: {
+              codigo_prestador: formData.codigoPrestador || '',
+              nome_operadora: formData.nomeOperadora || '',
+              registro_ans: formData.registroANS || ''
+            }
           })
           .select()
           .single()
@@ -1454,7 +1487,10 @@ export default function Recursos() {
       
       await supabase
         .from('conciliacoes')
-        .update({ valor_recurso: (conciliacao.valor_recurso || 0) + valor })
+        .update({ 
+          valor_recurso: (conciliacao.valor_recurso || 0) + valor,
+          codigo_prestador_operadora: conciliacao.codigo_prestador_operadora || ''
+        })
         .eq('id', id)
       
       notify.success('Recurso registrado com sucesso!')
@@ -1471,7 +1507,7 @@ export default function Recursos() {
   }
 
   // =============================================
-  // GERADOR DE XML DE RECURSO (com protocolo)
+  // GERADOR DE XML DE RECURSO (com codigo_prestador_operadora)
   // =============================================
   const gerarXMLRecurso = async () => {
     try {
@@ -1494,13 +1530,35 @@ export default function Recursos() {
       const sequencial = String(Date.now()).slice(-8)
       
       const valorTotal = recursosParaXML.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-      const codigoPrestador = conciliacao?.unidades?.codigo_prestador || 
-                             conciliacao?.convenios?.codigo_prestador || 
-                             '0000000'
-      const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
-      const nomeOperadora = conciliacao?.convenios?.nome || ''
+      
+      // Buscar codigo_prestador_operadora da conciliação ou das guias
+      let codigoPrestador = conciliacao?.codigo_prestador_operadora || 
+                           conciliacao?.unidades?.codigo_prestador || 
+                           conciliacao?.convenios?.codigo_prestador || 
+                           '0000000'
+      
+      // Se não tiver na conciliação, buscar da primeira guia
+      if (codigoPrestador === '0000000' && recursosParaXML.length > 0) {
+        const primeiroRecurso = recursosParaXML[0]
+        codigoPrestador = primeiroRecurso.metadata?.codigo_prestador || 
+                          primeiroRecurso.metadata?.codigoPrestadorNaOperadora ||
+                          '0000000'
+      }
+      
+      const registroANS = conciliacao?.convenios?.registro_ans || 
+                         recursosParaXML[0]?.metadata?.registro_ans || 
+                         '0000000'
+      
+      const nomeOperadora = conciliacao?.convenios?.nome || 
+                           recursosParaXML[0]?.metadata?.nome_operadora || 
+                           ''
 
-      console.log('🔍 Dados para XML:', { codigoPrestador, registroANS, nomeOperadora })
+      console.log('🔍 Dados para XML:', { 
+        codigoPrestador, 
+        registroANS, 
+        nomeOperadora,
+        fonte: codigoPrestador !== '0000000' ? 'conciliação' : 'primeiro recurso'
+      })
       
       const guiasRecurso = {}
       for (const recurso of recursosParaXML) {
@@ -1617,7 +1675,7 @@ export default function Recursos() {
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
       
-      notify.success(`XML gerado com ${recursosParaXML.length} recurso(s)! Use o botão "Adicionar Protocolo" em cada recurso para registrar o protocolo retornado pela operadora.`)
+      notify.success(`XML gerado com ${recursosParaXML.length} recurso(s)!`)
       
     } catch (error) {
       console.error('Erro ao gerar XML:', error)
@@ -1663,7 +1721,17 @@ export default function Recursos() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen bg-gray-50">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600"></div>
+        <div className="text-center max-w-md">
+          <Loader className="w-12 h-12 animate-spin text-purple-600 mx-auto mb-4" />
+          <p className="text-gray-500">{loadingProgress.etapa}</p>
+          <div className="w-full bg-gray-200 rounded-full h-2 mt-3 overflow-hidden">
+            <div 
+              className="bg-purple-600 h-2 rounded-full transition-all duration-300 ease-out"
+              style={{ width: `${loadingProgress.progresso}%` }}
+            />
+          </div>
+          <p className="text-xs text-gray-400 mt-2">{loadingProgress.progresso}%</p>
+        </div>
       </div>
     )
   }
