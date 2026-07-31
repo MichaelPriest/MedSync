@@ -1378,7 +1378,7 @@ export default function RecebimentoRecurso() {
   }
 
   // =============================================
-  // ITENS PARA EXIBIR NA TABELA (INDIVIDUAIS)
+  // ITENS PARA EXIBIR NA TABELA (INDIVIDUAIS) - CORRIGIDO
   // =============================================
   const itensParaExibir = useMemo(() => {
     const itens = []
@@ -1394,9 +1394,10 @@ export default function RecebimentoRecurso() {
           senha: guia.senha || '',
           numero_carteira: guia.numero_carteira || '',
           data_inicio_fat: guia.data_inicio_fat || '',
-          valor_informado_guia: guia.valor_informado_guia || 0,
-          valor_pago_guia: guia.valor_pago_guia || 0,
-          valor_glosa_guia: guia.valor_glosa_guia || 0,
+          // VALORES INDIVIDUAIS DO ITEM (NÃO DA GUIA INTEIRA)
+          valor_informado_item: item.valor || 0,
+          valor_glosa_item: item.valor_glosa || 0,
+          valor_pago_item: 0, // Será calculado depois
           protocolo_recebimento: guia.protocolo_recebimento || '',
           status_conciliacao: guia.status_conciliacao || 'pendente',
           possui_recurso: !!recursosInfo[guia.id],
@@ -1407,7 +1408,7 @@ export default function RecebimentoRecurso() {
     }
     return itens
   }, [filteredGuias, recursosInfo])
-
+  
   // =============================================
   // ITENS ORDENADOS
   // =============================================
