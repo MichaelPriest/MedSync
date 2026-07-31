@@ -1503,7 +1503,7 @@ export default function Recursos() {
   }
 
   // =============================================
-  // GERADOR DE XML DE RECURSO - CORRIGIDO
+  // GERADOR DE XML DE RECURSO - CORRIGIDO (DATA DOS ITENS)
   // =============================================
   const gerarXMLRecurso = async () => {
     try {
@@ -1526,32 +1526,21 @@ export default function Recursos() {
       const sequencial = String(Date.now()).slice(-8)
       
       // =============================================
-      // BUSCAR DADOS DA CONCILIAÇÃO E GUIAS
+      // 1. BUSCAR CÓDIGO DO PRESTADOR
       // =============================================
-      
-      // 1. Buscar o código do prestador
       let codigoPrestador = '0000000'
       
-      // Buscar da conciliação
-      if (conciliacao?.codigo_prestador_operadora) {
-        codigoPrestador = conciliacao.codigo_prestador_operadora
+      const { data: guias } = await supabase
+        .from('guias_tiss')
+        .select('codigo_prestador_operadora')
+        .eq('conciliacao_id', id)
+        .not('codigo_prestador_operadora', 'is', null)
+        .limit(1)
+      
+      if (guias && guias.length > 0 && guias[0].codigo_prestador_operadora) {
+        codigoPrestador = guias[0].codigo_prestador_operadora
       }
       
-      // Se não encontrou, buscar das guias
-      if (codigoPrestador === '0000000') {
-        const { data: guias } = await supabase
-          .from('guias_tiss')
-          .select('codigo_prestador_operadora')
-          .eq('conciliacao_id', id)
-          .not('codigo_prestador_operadora', 'is', null)
-          .limit(1)
-        
-        if (guias && guias.length > 0 && guias[0].codigo_prestador_operadora) {
-          codigoPrestador = guias[0].codigo_prestador_operadora
-        }
-      }
-      
-      // Se ainda não encontrou, buscar do primeiro recurso
       if (codigoPrestador === '0000000' && recursosParaXML.length > 0) {
         const primeiro = recursosParaXML[0]
         codigoPrestador = primeiro.metadata?.codigo_prestador || 
@@ -1560,40 +1549,30 @@ export default function Recursos() {
       }
       
       // =============================================
-      // 2. Buscar o número do lote
+      // 2. BUSCAR NÚMERO DO LOTE
       // =============================================
       let numeroLote = conciliacao?.numero_lote || ''
-      numeroLote = numeroLote.replace(/\D/g, '') // Apenas números
-      
+      numeroLote = numeroLote.replace(/\D/g, '')
       if (!numeroLote || numeroLote.length === 0) {
         numeroLote = sequencial
       }
       
       // =============================================
-      // 3. Buscar o protocolo do demonstrativo
+      // 3. BUSCAR PROTOCOLO
       // =============================================
       let numeroProtocolo = ''
       
-      // Buscar da conciliação
-      if (conciliacao?.protocolo_recebimento) {
-        numeroProtocolo = conciliacao.protocolo_recebimento
+      const { data: guiasComProtocolo } = await supabase
+        .from('guias_tiss')
+        .select('protocolo_recebimento')
+        .eq('conciliacao_id', id)
+        .not('protocolo_recebimento', 'is', null)
+        .limit(1)
+      
+      if (guiasComProtocolo && guiasComProtocolo.length > 0) {
+        numeroProtocolo = guiasComProtocolo[0].protocolo_recebimento
       }
       
-      // Se não encontrou, buscar das guias
-      if (!numeroProtocolo) {
-        const { data: guias } = await supabase
-          .from('guias_tiss')
-          .select('protocolo_recebimento')
-          .eq('conciliacao_id', id)
-          .not('protocolo_recebimento', 'is', null)
-          .limit(1)
-        
-        if (guias && guias.length > 0 && guias[0].protocolo_recebimento) {
-          numeroProtocolo = guias[0].protocolo_recebimento
-        }
-      }
-      
-      // Se não encontrou, buscar dos recursos
       if (!numeroProtocolo && recursosParaXML.length > 0) {
         const primeiro = recursosParaXML[0]
         numeroProtocolo = primeiro.metadata?.protocolo_geral || 
@@ -1602,41 +1581,97 @@ export default function Recursos() {
                          ''
       }
       
-      // Último fallback
       if (!numeroProtocolo) {
         numeroProtocolo = sequencial
       }
-      
-      // Remover caracteres especiais
       numeroProtocolo = numeroProtocolo.replace(/[^a-zA-Z0-9]/g, '')
   
-      console.log('🔍 Dados para XML:', { 
-        codigoPrestador,
-        numeroLote,
-        numeroProtocolo,
-        data,
-        sequencial
-      })
-      
       const valorTotal = recursosParaXML.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
       const registroANS = conciliacao?.convenios?.registro_ans || '005711'
       const nomeOperadora = conciliacao?.convenios?.nome || 'BRADESCO SAÚDE S/A'
   
-      // Agrupar por guia
+      // =============================================
+      // 4. AGRUPAR POR GUIA COM DATAS CORRETAS
+      // =============================================
       const guiasRecurso = {}
       for (const recurso of recursosParaXML) {
         const guiaOrigem = recurso.metadata?.numero_guia_origem || recurso.numeroGuia || 'SEM_GUIA'
+        
+        // Buscar a guia completa para obter as datas corretas
+        let guiaCompleta = null
+        if (guiaOrigem !== 'SEM_GUIA') {
+          const { data: guia } = await supabase
+            .from('guias_tiss')
+            .select('itens, data_inicio_fat')
+            .eq('numero_guia_prestador', guiaOrigem)
+            .eq('conciliacao_id', id)
+            .maybeSingle()
+          
+          if (guia) {
+            guiaCompleta = guia
+          }
+        }
+        
         if (!guiasRecurso[guiaOrigem]) {
           guiasRecurso[guiaOrigem] = {
             guia: guiaOrigem,
             operadora: recurso.metadata?.numero_guia_operadora || '',
             senha: recurso.metadata?.senha || '',
-            itens: []
+            itens: [],
+            guiaCompleta: guiaCompleta
           }
         }
+        
+        // Buscar a data_realizacao correta do item
+        let dataRealizacao = ''
+        
+        // Tentar buscar do metadata do recurso
+        if (recurso.metadata?.data_realizacao) {
+          dataRealizacao = recurso.metadata.data_realizacao
+        }
+        
+        // Se não encontrou, buscar dos itens da guia
+        if (!dataRealizacao && guiaCompleta?.itens) {
+          let itensArray = []
+          if (typeof guiaCompleta.itens === 'string') {
+            try {
+              itensArray = JSON.parse(guiaCompleta.itens)
+            } catch (e) {
+              itensArray = []
+            }
+          } else if (Array.isArray(guiaCompleta.itens)) {
+            itensArray = guiaCompleta.itens
+          }
+          
+          // Encontrar o item correspondente pelo sequencial
+          const sequencialItem = recurso.metadata?.sequencial_item || '1'
+          const itemEncontrado = itensArray.find(item => 
+            String(item.sequencial_item) === String(sequencialItem) ||
+            String(item.sequencialItem) === String(sequencialItem)
+          )
+          
+          if (itemEncontrado?.data_realizacao) {
+            dataRealizacao = itemEncontrado.data_realizacao
+          } else if (itemEncontrado?.dataRealizacao) {
+            dataRealizacao = itemEncontrado.dataRealizacao
+          }
+        }
+        
+        // Se ainda não encontrou, usar a data de abertura do recurso
+        if (!dataRealizacao) {
+          dataRealizacao = recurso.data_abertura || data
+        }
+        
+        // Se a data for inválida (0001-01-01), usar a data atual
+        if (dataRealizacao === '0001-01-01' || dataRealizacao === '0001-01-01T00:00:00') {
+          dataRealizacao = data
+        }
+  
+        console.log(`📅 Data do item ${recurso.metadata?.sequencial_item || '1'} da guia ${guiaOrigem}: ${dataRealizacao}`)
+        
         guiasRecurso[guiaOrigem].itens.push({
           sequencialItem: recurso.metadata?.sequencial_item || '1',
-          dataInicio: recurso.data_abertura || data,
+          dataInicio: dataRealizacao, // DATA CORRETA DO ITEM
           codigoTabela: recurso.metadata?.codigo_tabela || '00',
           codigoProcedimento: recurso.metadata?.codigo_procedimento || '00000000',
           descricaoProcedimento: recurso.metadata?.descricao_procedimento || 'Procedimento não especificado',
@@ -1645,7 +1680,7 @@ export default function Recursos() {
           justificativaItem: recurso.justificativa || 'Recurso conforme documentação anexa'
         })
       }
-      
+  
       // =============================================
       // CONSTRUIR XML
       // =============================================
@@ -1698,7 +1733,7 @@ export default function Recursos() {
         for (const item of guia.itens) {
           xml += `              <ans:itensGuia>\n`
           xml += `                <ans:sequencialItem>${escapeXml(item.sequencialItem)}</ans:sequencialItem>\n`
-          xml += `                <ans:dataInicio>${item.dataInicio}</ans:dataInicio>\n`
+          xml += `                <ans:dataInicio>${item.dataInicio}</ans:dataInicio>\n` // DATA CORRETA
           xml += `                <ans:procRecurso>\n`
           xml += `                  <ans:codigoTabela>${escapeXml(item.codigoTabela)}</ans:codigoTabela>\n`
           xml += `                  <ans:codigoProcedimento>${escapeXml(item.codigoProcedimento)}</ans:codigoProcedimento>\n`
@@ -1724,14 +1759,12 @@ export default function Recursos() {
       xml += `    </ans:recursoGlosa>\n`
       xml += `  </ans:prestadorParaOperadora>\n`
       
-      // Epílogo com hash
       const hash = await calcularMD5(xml.replace(/<\?xml.*?\?>\n?/, ''))
       xml += `  <ans:epilogo>\n`
       xml += `    <ans:hash>${hash}</ans:hash>\n`
       xml += `  </ans:epilogo>\n`
       xml += `</ans:mensagemTISS>`
       
-      // Download
       const blob = new Blob([xml], { type: 'application/xml' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
