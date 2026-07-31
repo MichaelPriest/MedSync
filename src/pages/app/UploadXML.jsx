@@ -52,6 +52,90 @@ const getElementsByLocalName = (element, name) => {
   return result
 }
 
+// =============================================
+// FUNÇÃO PARA EXTRAIR DADOS DO PRESTADOR
+// =============================================
+const extractPrestadorData = (xmlDoc) => {
+  let codigoPrestador = ''
+  
+  // Tentar buscar de várias formas possíveis no XML
+  const allElements = xmlDoc.getElementsByTagName('*')
+  
+  for (let i = 0; i < allElements.length; i++) {
+    const el = allElements[i]
+    const localName = el.localName || el.tagName
+    
+    // Buscar em dadosPrestador
+    if (localName === 'dadosPrestador' || localName === 'ans:dadosPrestador') {
+      codigoPrestador = getElementText(el, 'codigoPrestador') || 
+                       getElementText(el, 'codigoPrestadorNaOperadora') ||
+                       getElementText(el, 'numeroRegistroAns') ||
+                       ''
+      if (codigoPrestador) break
+    }
+    
+    // Buscar em dadosComplementaresPrestador
+    if (localName === 'dadosComplementaresPrestador' || localName === 'ans:dadosComplementaresPrestador') {
+      codigoPrestador = getElementText(el, 'codigoPrestador') || ''
+      if (codigoPrestador) break
+    }
+    
+    // Buscar em prestadorParaOperadora
+    if (localName === 'prestadorParaOperadora' || localName === 'ans:prestadorParaOperadora') {
+      const dadosPrestador = el.querySelector('*|dadosPrestador, ans\\:dadosPrestador, dadosPrestador')
+      if (dadosPrestador) {
+        codigoPrestador = getElementText(dadosPrestador, 'codigoPrestador') || 
+                         getElementText(dadosPrestador, 'codigoPrestadorNaOperadora') || ''
+        if (codigoPrestador) break
+      }
+    }
+    
+    // Buscar em operadoraParaPrestador
+    if (localName === 'operadoraParaPrestador' || localName === 'ans:operadoraParaPrestador') {
+      const dadosPrestador = el.querySelector('*|dadosPrestador, ans\\:dadosPrestador, dadosPrestador')
+      if (dadosPrestador) {
+        codigoPrestador = getElementText(dadosPrestador, 'codigoPrestador') || 
+                         getElementText(dadosPrestador, 'codigoPrestadorNaOperadora') || ''
+        if (codigoPrestador) break
+      }
+    }
+    
+    // Buscar diretamente como elemento filho
+    if (localName === 'codigoPrestador' || localName === 'codigoPrestadorNaOperadora') {
+      codigoPrestador = el.textContent || ''
+      if (codigoPrestador) break
+    }
+  }
+  
+  return codigoPrestador
+}
+
+// =============================================
+// FUNÇÃO PARA EXTRAIR CODIGO_PRESTADOR DO ELEMENTO GUIA
+// =============================================
+const extractCodigoPrestadorFromGuia = (guiaElement) => {
+  // Tentar extrair diretamente do elemento guia
+  let codigo = getElementText(guiaElement, 'codigoPrestador') ||
+               getElementText(guiaElement, 'codigoPrestadorNaOperadora')
+  
+  // Se não encontrou, buscar nos pais
+  if (!codigo) {
+    let parent = guiaElement.parentElement
+    let attempts = 0
+    while (parent && attempts < 5) {
+      const localName = parent.localName || parent.tagName
+      if (localName === 'dadosPrestador' || localName === 'ans:dadosPrestador') {
+        codigo = getElementText(parent, 'codigoPrestador') ||
+                 getElementText(parent, 'codigoPrestadorNaOperadora')
+        if (codigo) break
+      }
+      parent = parent.parentElement
+      attempts++
+    }
+  }
+  
+  return codigo || ''
+}
 
 const parseMoney = (value) => parseFloat(String(value || '0').replace(',', '.')) || 0
 
@@ -64,8 +148,6 @@ const normalizeXmlText = (xmlText) => {
   const firstClose = text.indexOf(closeTag, firstRoot)
   if (firstClose === -1) return text
 
-  // Alguns arquivos chegam concatenados/repetidos no mesmo upload. O DOMParser não
-  // aceita múltiplas raízes; processamos a primeira mensagem TISS completa.
   return text.slice(0, firstClose + closeTag.length)
 }
 
@@ -238,11 +320,69 @@ const salvarGlosa = async (glosaData, conciliacaoId) => {
 }
 
 // =============================================
+// FUNÇÃO PARA ATUALIZAR CONCILIACAO COM CODIGO_PRESTADOR
+// =============================================
+const atualizarConciliacaoCodigoPrestador = async (conciliacaoId, codigoPrestador) => {
+  if (!codigoPrestador) return
+  
+  try {
+    console.log(`🔄 Atualizando conciliação ${conciliacaoId} com código do prestador: ${codigoPrestador}`)
+    
+    const { error } = await supabase
+      .from('conciliacoes')
+      .update({
+        codigo_prestador_operadora: codigoPrestador,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', conciliacaoId)
+    
+    if (error) {
+      console.error('Erro ao atualizar conciliação com código do prestador:', error)
+    } else {
+      console.log('✅ Conciliação atualizada com código do prestador')
+    }
+  } catch (error) {
+    console.error('Erro ao atualizar conciliação:', error)
+  }
+}
+
+// =============================================
+// FUNÇÃO PARA SALVAR CODIGO_PRESTADOR NAS RECURSOS
+// =============================================
+const atualizarRecursosCodigoPrestador = async (conciliacaoId, codigoPrestador) => {
+  if (!codigoPrestador) return
+  
+  try {
+    console.log(`🔄 Atualizando recursos da conciliação ${conciliacaoId} com código do prestador: ${codigoPrestador}`)
+    
+    const { error } = await supabase
+      .from('recursos')
+      .update({
+        codigo_prestador_operadora: codigoPrestador,
+        updated_at: new Date().toISOString()
+      })
+      .eq('conciliacao_id', conciliacaoId)
+    
+    if (error) {
+      console.error('Erro ao atualizar recursos com código do prestador:', error)
+    } else {
+      console.log('✅ Recursos atualizados com código do prestador')
+    }
+  } catch (error) {
+    console.error('Erro ao atualizar recursos:', error)
+  }
+}
+
+// =============================================
 // FUNÇÃO PARA PROCESSAR DEMONSTRATIVO_ANALISE_CONTA
 // =============================================
 const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantId, unidadeId, convenioId) => {
   console.log('🚀 Iniciando processamento do XML...')
   console.log(`   conciliacaoId: ${conciliacaoId}`)
+  
+  // Extrair código do prestador uma vez para todo o XML
+  const codigoPrestadorGlobal = extractPrestadorData(xmlDoc)
+  console.log(`📌 Código do Prestador (global): ${codigoPrestadorGlobal || 'Não encontrado'}`)
   
   const guiasSalvas = []
   const todasGlosas = []
@@ -292,7 +432,8 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
       valorTotalInformado: 0,
       valorTotalGlosa: 0,
       numeroProtocolo: '',
-      numeroLote: ''
+      numeroLote: '',
+      codigoPrestador: ''
     }
   }
   
@@ -381,6 +522,10 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     // ===========================================
     for (let guiaIdx = 0; guiaIdx < relacaoGuiasElements.length; guiaIdx++) {
       const guiaElement = relacaoGuiasElements[guiaIdx]
+      
+      // Extrair código do prestador da guia (se disponível)
+      const codigoPrestadorGuia = extractCodigoPrestadorFromGuia(guiaElement)
+      const codigoPrestadorFinal = codigoPrestadorGuia || codigoPrestadorGlobal
       
       // Dados da guia
       const numeroGuiaPrestador = getElementText(guiaElement, 'numeroGuiaPrestador') || ''
@@ -486,7 +631,8 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
             codigo_glosa: codigoGlosaItem,
             descricao_glosa: descricaoGlosaItem,
             data_realizacao: dataRealizacao,
-            status: 'pendente'
+            status: 'pendente',
+            codigo_prestador_operadora: codigoPrestadorFinal // ADICIONADO
           }
           todasGlosas.push(glosaData)
           await salvarGlosa(glosaData, conciliacaoId)
@@ -535,10 +681,11 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
         valor_pago_guia: valorLiberadoGuia,
         nome_beneficiario: nomeBeneficiario,
         status_utilizacao: 'disponivel',
-        status_recurso: 'pendente'
+        status_recurso: 'pendente',
+        codigo_prestador_operadora: codigoPrestadorFinal // ADICIONADO
       }
       
-      console.log(`      Guia ${guiaIdx + 1}: ${numeroGuiaPrestador} | R$ ${valorInformadoGuia} | Glosa: R$ ${valorGlosaGuia}`)
+      console.log(`      Guia ${guiaIdx + 1}: ${numeroGuiaPrestador} | R$ ${valorInformadoGuia} | Glosa: R$ ${valorGlosaGuia} | Prestador: ${codigoPrestadorFinal || 'N/A'}`)
       
       // Salvar guia
       const guiaSalva = await salvarGuia(guiaData, conciliacaoId)
@@ -548,12 +695,19 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     }
   }
   
+  // Atualizar conciliação e recursos com o código do prestador
+  if (codigoPrestadorGlobal) {
+    await atualizarConciliacaoCodigoPrestador(conciliacaoId, codigoPrestadorGlobal)
+    await atualizarRecursosCodigoPrestador(conciliacaoId, codigoPrestadorGlobal)
+  }
+  
   console.log(`\n📊 RESUMO FINAL:`)
   console.log(`   Demonstrativos: ${demonstrativosElements.length}`)
   console.log(`   Guias salvas: ${guiasSalvas.length}`)
   console.log(`   Glosas salvas: ${todasGlosas.length}`)
   console.log(`   Valor Total Informado: R$ ${totalInformadoGeral.toFixed(2)}`)
   console.log(`   Valor Total Glosa: R$ ${totalGlosaGeral.toFixed(2)}`)
+  console.log(`   Código Prestador: ${codigoPrestadorGlobal || 'N/A'}`)
   
   return {
     guias: guiasSalvas,
@@ -564,7 +718,8 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
     valorTotalInformado: totalInformadoGeral,
     valorTotalGlosa: totalGlosaGeral,
     numeroProtocolo: primeiroProtocolo,
-    numeroLote: primeiroLote
+    numeroLote: primeiroLote,
+    codigoPrestador: codigoPrestadorGlobal
   }
 }
 
@@ -573,6 +728,10 @@ const processarDemonstrativoAnaliseConta = async (xmlDoc, conciliacaoId, tenantI
 // FUNÇÃO PARA PROCESSAR DEMONSTRATIVO_PAGAMENTO
 // =============================================
 const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
+  // Extrair código do prestador uma vez para todo o XML
+  const codigoPrestadorGlobal = extractPrestadorData(xmlDoc)
+  console.log(`📌 Código do Prestador (global): ${codigoPrestadorGlobal || 'Não encontrado'}`)
+  
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento')
   const guiasSalvas = []
   const debitosCreditos = []
@@ -654,6 +813,10 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
         const totalGuiasProtocolo = guias.reduce((sum, guia) => sum + (parseMoney(getElementText(guia, 'valorLiberadoGuia')) || parseMoney(getElementText(guia, 'valorProcessadoGuia'))), 0)
 
         for (const guia of guias) {
+          // Extrair código do prestador da guia
+          const codigoPrestadorGuia = extractCodigoPrestadorFromGuia(guia)
+          const codigoPrestadorFinal = codigoPrestadorGuia || codigoPrestadorGlobal
+          
           const valorProcessadoGuia = parseMoney(getElementText(guia, 'valorProcessadoGuia'))
           const valorLiberadoGuia = parseMoney(getElementText(guia, 'valorLiberadoGuia'))
           const valorGlosaGuia = parseMoney(getElementText(guia, 'valorGlosaGuia'))
@@ -709,7 +872,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
             status_utilizacao: 'disponivel',
             status_recurso: 'pendente',
             itens: JSON.stringify({ demonstrativo_pagamento: { dados_bancarios: dadosBancarios, debitos_creditos: debitosPorData, tributos: tributosRateados } }),
-            procedimentos: { demonstrativo_pagamento: { dados_bancarios: dadosBancarios, debitos_creditos: debitosPorData, tributos: tributosRateados } }
+            procedimentos: { demonstrativo_pagamento: { dados_bancarios: dadosBancarios, debitos_creditos: debitosPorData, tributos: tributosRateados } },
+            codigo_prestador_operadora: codigoPrestadorFinal // ADICIONADO
           }
 
           const guiaSalva = await salvarGuia(guiaData, loteSistema.id)
@@ -734,6 +898,12 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
         resumo.dataPagamentoRealizada = resumo.dataPagamentoRealizada || dataPagamento || null
         resumo.debitosCreditos = debitosPorData
         conciliacoesProcessadas[loteSistema.id] = resumo
+        
+        // Atualizar cada conciliação com o código do prestador
+        if (codigoPrestadorGlobal && loteSistema) {
+          await atualizarConciliacaoCodigoPrestador(loteSistema.id, codigoPrestadorGlobal)
+          await atualizarRecursosCodigoPrestador(loteSistema.id, codigoPrestadorGlobal)
+        }
       }
     }
   }
@@ -751,7 +921,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
     debitosCreditos,
     conciliacoesProcessadas: Object.values(conciliacoesProcessadas),
     numeroProtocolo: primeiroProtocolo,
-    numeroLote: primeiroLote
+    numeroLote: primeiroLote,
+    codigoPrestador: codigoPrestadorGlobal
   }
 }
 
@@ -766,6 +937,9 @@ const parseXML = (xmlText) => {
   if (parseError) {
     throw new Error('Erro ao parsear XML: ' + parseError.textContent)
   }
+  
+  // Extrair código do prestador
+  const codigoPrestador = extractPrestadorData(xmlDoc)
   
   let tipoTransacao = ''
   const allElements = xmlDoc.getElementsByTagName('*')
@@ -784,7 +958,8 @@ const parseXML = (xmlText) => {
     valorTotal: 0,
     valorTotalGlosa: 0,
     guias: [],
-    demonstrativos: []
+    demonstrativos: [],
+    codigoPrestador: codigoPrestador || '' // ADICIONADO
   }
   
   if (tipoTransacao === 'DEMONSTRATIVO_ANALISE_CONTA') {
@@ -847,7 +1022,8 @@ const parseXML = (xmlText) => {
             valorGlosa: guiaGlosa,
             beneficiario: getElementText(guiaEl, 'nomeBeneficiario'),
             carteira: getElementText(guiaEl, 'numeroCarteira'),
-            senha: getElementText(guiaEl, 'senha')
+            senha: getElementText(guiaEl, 'senha'),
+            codigoPrestador: codigoPrestador || ''
           })
           totalGeralInformado += guiaValor
           totalGeralGlosa += guiaGlosa
@@ -862,7 +1038,8 @@ const parseXML = (xmlText) => {
         valorInformado: valorInformadoGeral,
         valorGlosa: valorGlosaGeral,
         totalGuias: guiasDoDemo.length,
-        guias: guiasDoDemo
+        guias: guiasDoDemo,
+        codigoPrestador: codigoPrestador || ''
       })
       
       if (idx === 0) {
@@ -912,7 +1089,8 @@ const parseXML = (xmlText) => {
         numeroGuia: getElementText(guiaEl, 'numeroGuiaPrestador').trim(),
         valorTotal: parseMoney(getElementText(guiaEl, 'valorProcessadoGuia')),
         valorGlosa: parseMoney(getElementText(guiaEl, 'valorGlosaGuia')),
-        senha: getElementText(guiaEl, 'senha')
+        senha: getElementText(guiaEl, 'senha'),
+        codigoPrestador: codigoPrestador || ''
       }))
       totalGuias += guiasDoDemo.length
       const valorGlosaGuiasDemo = guiasDoDemo.reduce((sum, guia) => sum + guia.valorGlosa, 0)
@@ -927,7 +1105,8 @@ const parseXML = (xmlText) => {
         valorGlosa: guiasDoDemo.length > 0 ? valorGlosaGuiasDemo : parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto')),
         valorTributos: tributos.valor_total_tributos,
         totalGuias: guiasDoDemo.length,
-        guias: guiasDoDemo
+        guias: guiasDoDemo,
+        codigoPrestador: codigoPrestador || ''
       })
 
       if (dados.guias.length === 0) dados.guias = guiasDoDemo
@@ -971,7 +1150,8 @@ export default function UploadXML() {
     valorTotalInformado: 0,
     valorTotalGlosa: 0,
     protocolo: '',
-    lote: ''
+    lote: '',
+    codigoPrestador: ''
   })
   const [processingError, setProcessingError] = useState(null)
   const [processLogs, setProcessLogs] = useState([])
@@ -1048,6 +1228,10 @@ export default function UploadXML() {
         throw new Error('Erro ao parsear XML: ' + parseError.textContent)
       }
       
+      // Extrair código do prestador
+      const codigoPrestador = extractPrestadorData(xmlDoc)
+      addLog(`📌 Código do Prestador: ${codigoPrestador || 'Não encontrado'}`)
+      
       let tipoTransacao = ''
       const allElements = xmlDoc.getElementsByTagName('*')
       for (let i = 0; i < allElements.length; i++) {
@@ -1088,7 +1272,14 @@ export default function UploadXML() {
           valorTotalInformado: dados.valorTotal,
           valorTotalGlosa: 0,
           numeroProtocolo: dados.numeroProtocolo,
-          numeroLote: dados.numeroLote
+          numeroLote: dados.numeroLote,
+          codigoPrestador: codigoPrestador
+        }
+        
+        // Atualizar conciliação com código do prestador mesmo para outros tipos
+        if (codigoPrestador) {
+          await atualizarConciliacaoCodigoPrestador(id, codigoPrestador)
+          await atualizarRecursosCodigoPrestador(id, codigoPrestador)
         }
       }
       
@@ -1103,7 +1294,8 @@ export default function UploadXML() {
         valorTotalInformado: resultado.valorTotalInformado || 0,
         valorTotalGlosa: resultado.valorTotalGlosa || 0,
         protocolo: resultado.numeroProtocolo || '',
-        lote: resultado.numeroLote || ''
+        lote: resultado.numeroLote || '',
+        codigoPrestador: resultado.codigoPrestador || codigoPrestador || ''
       })
       
       addLog(`✅ Processamento concluído! ${resultado.totalGuias} guias e ${resultado.totalGlosas} glosas salvas.`)
@@ -1113,6 +1305,7 @@ export default function UploadXML() {
         tipo: tipoTransacao,
         numero_lote: resultado.numeroLote,
         numero_protocolo: resultado.numeroProtocolo,
+        codigo_prestador_operadora: resultado.codigoPrestador || codigoPrestador || '',
         total_demonstrativos: resultado.totalDemonstrativos,
         total_guias: resultado.totalGuias,
         total_glosas: resultado.totalGlosas,
@@ -1146,6 +1339,7 @@ export default function UploadXML() {
             ...metadata.xml_processado,
             numero_lote: item.numeroLote,
             numero_protocolo: item.numeroProtocolo,
+            codigo_prestador_operadora: item.codigoPrestador || codigoPrestador || '',
             total_guias: item.totalGuias,
             valor_informado: item.valorTotalInformado,
             valor_glosa: item.valorTotalGlosa,
@@ -1163,6 +1357,7 @@ export default function UploadXML() {
               valor_tributos: item.valorTotalTributos || conciliacaoLote.valor_tributos || 0,
               data_pagamento_realizada: item.dataPagamentoRealizada || conciliacaoLote.data_pagamento_realizada || null,
               protocolo: item.numeroProtocolo || conciliacaoLote.protocolo,
+              codigo_prestador_operadora: item.codigoPrestador || codigoPrestador || conciliacaoLote.codigo_prestador_operadora || '',
               status: item.totalGuias > 0 ? 'processada' : conciliacaoLote.status,
               updated_at: new Date().toISOString()
             })
@@ -1189,6 +1384,7 @@ export default function UploadXML() {
             valor_glosa: resultado.valorTotalGlosa || conciliacao.valor_glosa,
             valor_tributos: resultado.valorTotalTributos || conciliacao.valor_tributos || 0,
             protocolo: resultado.numeroProtocolo || conciliacao.protocolo,
+            codigo_prestador_operadora: resultado.codigoPrestador || codigoPrestador || conciliacao.codigo_prestador_operadora || '',
             status: resultado.totalGuias > 0 ? 'processada' : conciliacao.status,
             updated_at: new Date().toISOString()
           })
@@ -1210,6 +1406,7 @@ export default function UploadXML() {
       
       const mensagem = `XML processado com sucesso!\n\n` +
         `Tipo: ${tipoTransacao}\n` +
+        `Código Prestador: ${resultado.codigoPrestador || codigoPrestador || 'N/A'}\n` +
         `Demonstrativos: ${resultado.totalDemonstrativos || 1}\n` +
         `Total de guias: ${resultado.totalGuias}\n` +
         `Total de glosas: ${resultado.totalGlosas}\n` +
@@ -1358,6 +1555,9 @@ export default function UploadXML() {
                       <CheckCircle className="w-16 h-16 mx-auto mb-3 text-emerald-500" />
                       <p className="font-semibold text-lg">Arquivo processado com sucesso!</p>
                       <p className="text-sm mt-1">{processStats.totalDemonstrativos} demonstrativos, {guiasSalvas.length} guias e {glosasSalvas.length} glosas salvas</p>
+                      {processStats.codigoPrestador && (
+                        <p className="text-sm text-sky-600 mt-1 font-mono">Código Prestador: {processStats.codigoPrestador}</p>
+                      )}
                       <p className="text-sm text-gray-500 mt-2">Redirecionando para lista de guias...</p>
                     </div>
                   ) : (
@@ -1470,6 +1670,10 @@ export default function UploadXML() {
                         <Check className="w-4 h-4 text-emerald-500" />
                         Glosas individuais por procedimento
                       </li>
+                      <li className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-emerald-500" />
+                        Código do Prestador (extraído automaticamente do XML)
+                      </li>
                     </ul>
                   </div>
                 </div>
@@ -1513,7 +1717,7 @@ export default function UploadXML() {
                 </h3>
               </div>
               <div className="p-6">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                   <div className="bg-sky-50 rounded-xl p-4 text-center border border-sky-100">
                     <Layers className="w-6 h-6 text-sky-600 mx-auto mb-2" />
                     <p className="text-2xl font-bold text-sky-700">{processStats.totalDemonstrativos}</p>
@@ -1533,6 +1737,11 @@ export default function UploadXML() {
                     <DollarSign className="w-6 h-6 text-rose-600 mx-auto mb-2" />
                     <p className="text-xl font-bold text-rose-700">R$ {processStats.valorTotalGlosa.toFixed(2)}</p>
                     <p className="text-xs text-gray-600">Valor Total Glosa</p>
+                  </div>
+                  <div className="bg-purple-50 rounded-xl p-4 text-center border border-purple-100">
+                    <Shield className="w-6 h-6 text-purple-600 mx-auto mb-2" />
+                    <p className="text-sm font-bold text-purple-700 truncate max-w-[120px]">{processStats.codigoPrestador || 'N/A'}</p>
+                    <p className="text-xs text-gray-600">Código Prestador</p>
                   </div>
                 </div>
                 
@@ -1584,6 +1793,12 @@ export default function UploadXML() {
                       <p className="font-mono font-medium text-emerald-600 text-sm">{xmlPreview.numeroProtocolo}</p>
                     </div>
                   )}
+                  {xmlPreview.codigoPrestador && (
+                    <div className="bg-white p-3 rounded-xl border border-purple-100 shadow-sm">
+                      <p className="text-xs text-gray-500">Código do Prestador</p>
+                      <p className="font-mono font-medium text-purple-600 text-sm">{xmlPreview.codigoPrestador}</p>
+                    </div>
+                  )}
                 </div>
                 
                 {xmlPreview.nomeOperadora && (
@@ -1625,6 +1840,9 @@ export default function UploadXML() {
                             <div>
                               <p className="font-medium text-gray-800">{demo.nomeOperadora}</p>
                               <p className="text-xs text-gray-500">Nº {demo.numeroDemonstrativo}</p>
+                              {demo.codigoPrestador && (
+                                <p className="text-xs text-purple-600 font-mono">Prestador: {demo.codigoPrestador}</p>
+                              )}
                             </div>
                             <div className="text-right">
                               <p className="text-sm font-semibold text-emerald-600">R$ {demo.valorInformado?.toFixed(2)}</p>
@@ -1659,6 +1877,9 @@ export default function UploadXML() {
                             <p className="font-medium text-gray-900">{guia.numeroGuia}</p>
                             {guia.beneficiario && (
                               <p className="text-sm text-gray-600 mt-1">Beneficiário: {guia.beneficiario}</p>
+                            )}
+                            {guia.codigoPrestador && (
+                              <p className="text-xs text-purple-600 font-mono">Prestador: {guia.codigoPrestador}</p>
                             )}
                           </div>
                           <div className="text-right">
