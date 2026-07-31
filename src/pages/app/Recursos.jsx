@@ -710,9 +710,7 @@ const RecursoManualForm = ({ onSubmit, saving, onCancel, conciliacao, glosaParaP
           numeroGuiaOperadora: guia.numero_guia_operadora || prev.numeroGuiaOperadora,
           senha: guia.senha || prev.senha,
           protocolo: guia.numero_demonstrativo || prev.protocolo,
-          registroANS: guia.registro_ans || prev.registroANS,
-          codigoPrestador: guia.codigo_prestador_operadora || prev.codigoPrestador,
-          nomeOperadora: guia.nome_operadora || prev.nomeOperadora
+          registroANS: guia.registro_ans || prev.registroANS
         }))
       }
     } catch (error) {
@@ -1118,7 +1116,7 @@ const EditarProtocoloModal = ({ isOpen, onClose, recurso, onSave }) => {
 }
 
 // =============================================
-// COMPONENTE PRINCIPAL - Recursos
+// COMPONENTE PRINCIPAL - Recursos (CORRIGIDO)
 // =============================================
 export default function Recursos() {
   const { id } = useParams()
@@ -1136,7 +1134,6 @@ export default function Recursos() {
   const [indiceItemAtual, setIndiceItemAtual] = useState(0)
   const [justificativasPorItem, setJustificativasPorItem] = useState({})
   
-  // Estados para modal de protocolo
   const [modalProtocoloOpen, setModalProtocoloOpen] = useState(false)
   const [recursoProtocolo, setRecursoProtocolo] = useState(null)
 
@@ -1148,19 +1145,20 @@ export default function Recursos() {
     setLoading(true)
     setLoadingProgress({ etapa: 'Carregando conciliação...', progresso: 10 })
     try {
-      // Buscar conciliação com todos os dados necessários
+      // Buscar conciliação - REMOVENDO campos que não existem
       const { data: conc, error: concError } = await supabase
         .from('conciliacoes')
         .select(`
           *,
           unidades (
+            id,
             nome,
-            codigo_prestador
+            cnpj
           ),
           convenios (
+            id,
             nome,
-            registro_ans,
-            codigo_prestador
+            registro_ans
           )
         `)
         .eq('id', id)
@@ -1228,9 +1226,9 @@ export default function Recursos() {
           senha: guia.senha,
           beneficiario: guia.nome_beneficiario,
           itens: itensArray,
-          codigoPrestador: guia.codigo_prestador_operadora,
-          nomeOperadora: guia.nome_operadora,
-          registroANS: guia.registro_ans
+          codigoPrestador: guia.codigo_prestador_operadora || '',
+          nomeOperadora: guia.nome_operadora || '',
+          registroANS: guia.registro_ans || ''
         }
       })
     }
@@ -1398,8 +1396,7 @@ export default function Recursos() {
           .from('conciliacoes')
           .update({ 
             valor_recurso: (conciliacao.valor_recurso || 0) + valorTotalLote,
-            numero_protocolo: protocoloGeral,
-            codigo_prestador_operadora: conciliacao.codigo_prestador_operadora || ''
+            numero_protocolo: protocoloGeral
           })
           .eq('id', id)
       }
@@ -1488,8 +1485,7 @@ export default function Recursos() {
       await supabase
         .from('conciliacoes')
         .update({ 
-          valor_recurso: (conciliacao.valor_recurso || 0) + valor,
-          codigo_prestador_operadora: conciliacao.codigo_prestador_operadora || ''
+          valor_recurso: (conciliacao.valor_recurso || 0) + valor
         })
         .eq('id', id)
       
@@ -1507,7 +1503,7 @@ export default function Recursos() {
   }
 
   // =============================================
-  // GERADOR DE XML DE RECURSO (com codigo_prestador_operadora)
+  // GERADOR DE XML DE RECURSO (CORRIGIDO)
   // =============================================
   const gerarXMLRecurso = async () => {
     try {
@@ -1531,18 +1527,21 @@ export default function Recursos() {
       
       const valorTotal = recursosParaXML.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
       
-      // Buscar codigo_prestador_operadora da conciliação ou das guias
-      let codigoPrestador = conciliacao?.codigo_prestador_operadora || 
-                           conciliacao?.unidades?.codigo_prestador || 
-                           conciliacao?.convenios?.codigo_prestador || 
-                           '0000000'
+      // Buscar codigo_prestador de várias fontes
+      let codigoPrestador = '0000000'
       
-      // Se não tiver na conciliação, buscar da primeira guia
-      if (codigoPrestador === '0000000' && recursosParaXML.length > 0) {
-        const primeiroRecurso = recursosParaXML[0]
-        codigoPrestador = primeiroRecurso.metadata?.codigo_prestador || 
-                          primeiroRecurso.metadata?.codigoPrestadorNaOperadora ||
+      // 1. Tentar do metadata do primeiro recurso
+      if (recursosParaXML.length > 0) {
+        const primeiro = recursosParaXML[0]
+        codigoPrestador = primeiro.metadata?.codigo_prestador || 
+                          primeiro.metadata?.codigoPrestadorNaOperadora ||
                           '0000000'
+      }
+      
+      // 2. Tentar da conciliação via unidades
+      if (conciliacao?.unidades?.cnpj && codigoPrestador === '0000000') {
+        // Usar apenas os números do CNPJ como código
+        codigoPrestador = conciliacao.unidades.cnpj.replace(/[^\d]/g, '').substring(0, 15)
       }
       
       const registroANS = conciliacao?.convenios?.registro_ans || 
@@ -1557,7 +1556,7 @@ export default function Recursos() {
         codigoPrestador, 
         registroANS, 
         nomeOperadora,
-        fonte: codigoPrestador !== '0000000' ? 'conciliação' : 'primeiro recurso'
+        fonte: codigoPrestador !== '0000000' ? 'recurso/metadata' : 'default'
       })
       
       const guiasRecurso = {}
@@ -1664,7 +1663,6 @@ export default function Recursos() {
       xml += `  </ans:epilogo>\n`
       xml += `</ans:mensagemTISS>`
       
-      // Download do XML
       const blob = new Blob([xml], { type: 'application/xml' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -1691,9 +1689,6 @@ export default function Recursos() {
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('').substring(0, 32)
   }
 
-  // =============================================
-  // SALVAR PROTOCOLO MANUALMENTE
-  // =============================================
   const handleSalvarProtocolo = async (recursoId, dados) => {
     try {
       const { error } = await supabase
