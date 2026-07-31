@@ -31,14 +31,14 @@ export default function BatchRecursoModule({
   const [selectedMap, setSelectedMap] = useState({})
   const [formById, setFormById] = useState({})
   const [massJustificativa, setMassJustificativa] = useState('')
-  const [massProtocolo, setMassProtocolo] = useState('') // NOVO: protocolo em massa
+  const [protocoloGeral, setProtocoloGeral] = useState('') // PROTOCOLO ÚNICO
   const [expanded, setExpanded] = useState(true)
   const [guiasInfo, setGuiasInfo] = useState({})
   const [loadingGuias, setLoadingGuias] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterCodigoGlosa, setFilterCodigoGlosa] = useState('')
   const [guiasExpandidas, setGuiasExpandidas] = useState({})
-  const [modoAplicacao, setModoAplicacao] = useState('selecionados') // 'selecionados' ou 'filtrados'
+  const [modoAplicacao, setModoAplicacao] = useState('selecionados')
 
   // Buscar informações das guias
   useEffect(() => {
@@ -119,26 +119,18 @@ export default function BatchRecursoModule({
     return ''
   }
 
-  // =============================================
-  // LISTA DE ITENS INDIVIDUAIS (ITERANDO SOBRE METADATA.ITENS)
-  // =============================================
+  // LISTA DE ITENS INDIVIDUAIS
   const itensIndividuais = useMemo(() => {
     const itens = []
     const glosasSemRecurso = glosas.filter(g => g.possui_recurso !== true)
-    
-    console.log(`📊 ${glosasSemRecurso.length} glosas disponíveis para recurso`)
     
     const glosasComRecurso = new Set()
     recursosSalvos.forEach(r => {
       if (r.glosa_id) glosasComRecurso.add(r.glosa_id)
     })
-    console.log(`📊 ${glosasComRecurso.size} glosas já com recurso`)
 
     for (const glosa of glosasSemRecurso) {
-      if (glosasComRecurso.has(glosa.id)) {
-        console.log(`⏭️ Pulando glosa ${glosa.id} (já tem recurso)`)
-        continue
-      }
+      if (glosasComRecurso.has(glosa.id)) continue
 
       const numeroGuia = getNumeroGuia(glosa)
       const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
@@ -151,8 +143,6 @@ export default function BatchRecursoModule({
       } else if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
         itensDoMetadata = guiaInfo.itens
       }
-      
-      console.log(`📋 Glosa ${glosa.id} tem ${itensDoMetadata.length} itens no metadata`)
 
       if (itensDoMetadata.length === 0) {
         const valorGlosa = glosa.valor || 0
@@ -193,25 +183,13 @@ export default function BatchRecursoModule({
         const seqItem = item.sequencial_item || '0'
         const idUnico = `${glosa.id}_${seqItem}`
         
-        if (itens.find(i => i.id === idUnico)) {
-          console.warn(`⚠️ Item duplicado detectado: ${idUnico}, pulando`)
-          continue
-        }
+        if (itens.find(i => i.id === idUnico)) continue
         
         const recursoExistente = recursosSalvos.find(r => 
           r.glosa_id === glosa.id && 
           r.metadata?.sequencial_item === String(seqItem)
         )
-        if (recursoExistente) {
-          console.log(`⏭️ Pulando item ${seqItem} da glosa ${glosa.id} (já tem recurso)`)
-          continue
-        }
-        
-        const descricaoProc = item.descricao_procedimento || glosa.descricao || ''
-        const codigoProc = item.codigo_procedimento || glosa?.metadata?.codigo_procedimento || ''
-        const dataRealizacao = item.data_realizacao || glosa.data_identificacao || ''
-        const codigoTabela = item.codigo_tabela || glosa?.metadata?.codigo_tabela || '00'
-        const grauParticipacao = item.grau_participacao || glosa?.metadata?.grau_participacao || '00'
+        if (recursoExistente) continue
         
         itens.push({
           id: idUnico,
@@ -223,11 +201,11 @@ export default function BatchRecursoModule({
           beneficiario: beneficiario,
           dataGuia: guiaInfo?.dataInicio || '',
           sequencial_item: seqItem,
-          codigo_procedimento: codigoProc,
-          descricao_procedimento: descricaoProc,
-          data_realizacao: dataRealizacao,
-          codigo_tabela: codigoTabela,
-          grau_participacao: grauParticipacao,
+          codigo_procedimento: item.codigo_procedimento || glosa?.metadata?.codigo_procedimento || '',
+          descricao_procedimento: item.descricao_procedimento || glosa.descricao || '',
+          data_realizacao: item.data_realizacao || glosa.data_identificacao || '',
+          codigo_tabela: item.codigo_tabela || glosa?.metadata?.codigo_tabela || '00',
+          grau_participacao: item.grau_participacao || glosa?.metadata?.grau_participacao || '00',
           valor: valorGlosa,
           valor_informado: item.valor_informado || glosa.valor_informado || valorGlosa,
           valor_processado: item.valor_processado || glosa.valor_processado || valorGlosa,
@@ -240,13 +218,10 @@ export default function BatchRecursoModule({
       }
     }
     
-    console.log(`📊 ${itens.length} itens individuais montados`)
     return itens
   }, [glosas, guiasInfo, formById, selectedMap, recursosSalvos])
 
-  // =============================================
-  // ITENS FILTRADOS (para aplicar justificativa)
-  // =============================================
+  // ITENS FILTRADOS
   const itensFiltrados = useMemo(() => {
     return itensIndividuais.filter(item => {
       const matchSearch = !searchTerm || 
@@ -262,7 +237,7 @@ export default function BatchRecursoModule({
     })
   }, [itensIndividuais, searchTerm, filterCodigoGlosa])
 
-  // Agrupar itens filtrados por guia para exibição
+  // Agrupar itens filtrados por guia
   const guiasAgrupadas = useMemo(() => {
     const grupos = {}
     itensFiltrados.forEach(item => {
@@ -339,9 +314,7 @@ export default function BatchRecursoModule({
     setGuiasExpandidas({})
   }
 
-  // =============================================
-  // JUSTIFICATIVA E PROTOCOLO EM MASSA
-  // =============================================
+  // Aplicar Justificativa em Massa
   const aplicarJustificativaEmMassa = () => {
     if (!massJustificativa.trim()) {
       notify.warning('Digite uma justificativa antes de aplicar')
@@ -371,9 +344,7 @@ export default function BatchRecursoModule({
     notify.success(`Justificativa aplicada a ${itensAlvo.length} item(ns)`)
   }
 
-  // =============================================
-  // ITENS SELECIONADOS COM PROTOCOLO
-  // =============================================
+  // ITENS SELECIONADOS (com protocolo único)
   const itensSelecionados = () => {
     const selecionados = []
     for (const item of itensIndividuais) {
@@ -392,8 +363,7 @@ export default function BatchRecursoModule({
             data_realizacao: item.data_realizacao,
             codigo_tabela: item.codigo_tabela,
             grau_participacao: item.grau_participacao,
-            codigo_glosa: item.codigo_glosa,
-            protocolo: massProtocolo.trim() || null // NOVO: protocolo em massa
+            codigo_glosa: item.codigo_glosa
           })
         }
       }
@@ -409,10 +379,10 @@ export default function BatchRecursoModule({
       return
     }
 
-    // Verificar se o protocolo foi preenchido (opcional, mas recomendado)
-    if (!massProtocolo.trim()) {
-      const confirmar = window.confirm('Nenhum protocolo informado. Deseja continuar sem protocolo?')
-      if (!confirmar) return
+    // Verificar se o protocolo foi preenchido (obrigatório)
+    if (!protocoloGeral.trim()) {
+      notify.error('Informe o número do protocolo geral antes de registrar os recursos.')
+      return
     }
 
     const semJustificativa = selecionadas.filter((item) => !item.justificativa)
@@ -421,11 +391,12 @@ export default function BatchRecursoModule({
       if (!confirmar) return
     }
     
-    await onSubmit(selecionadas, null, massProtocolo.trim() || null) // Passa o protocolo para o pai
+    // Passa o protocolo único para o pai
+    await onSubmit(selecionadas, null, protocoloGeral.trim())
     
     setSelectedMap({})
     setFormById({})
-    setMassProtocolo('') // Limpa o protocolo após salvar
+    // NÃO LIMPA O PROTOCOLO para manter para próximos usos
     if (onRefresh) onRefresh()
   }
 
@@ -447,7 +418,7 @@ export default function BatchRecursoModule({
       justificativa: recurso.justificativa || '',
       codigo_tabela: recurso.metadata?.codigo_tabela || '00',
       grau_participacao: recurso.metadata?.grau_participacao || '00',
-      protocolo: recurso.numero_protocolo || ''
+      protocolo: recurso.numero_protocolo || protocoloGeral || ''
     }))
     
     if (recursosData.length === 0) {
@@ -484,6 +455,9 @@ export default function BatchRecursoModule({
         </opcaoRecursoGuia>
       </recursoGuia>`).join('')
 
+    // Usar o protocolo geral no XML
+    const protocoloXml = protocoloGeral || sequencial
+
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">
   <cabecalho>
@@ -514,7 +488,7 @@ export default function BatchRecursoModule({
           <codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</codigoPrestadorNaOperadora>
         </dadosContratado>
         <numeroLote>${sequencial}</numeroLote>
-        <numeroProtocolo>${sequencial}</numeroProtocolo>
+        <numeroProtocolo>${escapeXml(protocoloXml)}</numeroProtocolo>
         <opcaoRecurso>${recursoGuiasXml}
         </opcaoRecurso>
         <valorTotalRecursado>${valorTotal}</valorTotalRecursado>
@@ -584,7 +558,7 @@ export default function BatchRecursoModule({
             </span>
           </h3>
           <p className="text-xs text-gray-600 mt-0.5">
-            Selecione os itens, preencha a justificativa e o protocolo (opcional), e registre em lote.
+            Selecione os itens, preencha a justificativa e o protocolo (obrigatório), e registre em lote.
           </p>
         </div>
         {expanded ? <ChevronDown className="w-5 h-5 text-gray-500" /> : <ChevronRight className="w-5 h-5 text-gray-500" />}
@@ -681,19 +655,20 @@ export default function BatchRecursoModule({
                   placeholder="Digite a justificativa para aplicar..."
                 />
               </div>
-              {/* Lado direito: Protocolo em massa + Ações */}
+              {/* Lado direito: Protocolo + Ações */}
               <div>
                 <label className="text-xs font-medium text-amber-800 mb-1 block flex items-center gap-2">
-                  <Hash className="w-3.5 h-3.5" /> Protocolo em massa (opcional)
-                  <span className="text-[10px] text-gray-500 font-normal">(adicione após enviar XML para operadora)</span>
+                  <Hash className="w-3.5 h-3.5" /> Protocolo * (obrigatório)
+                  <span className="text-[10px] text-gray-500 font-normal">(mesmo para todos os itens)</span>
                 </label>
                 <div className="flex items-start gap-2">
                   <input
                     type="text"
-                    value={massProtocolo}
-                    onChange={(e) => setMassProtocolo(e.target.value.toUpperCase())}
+                    value={protocoloGeral}
+                    onChange={(e) => setProtocoloGeral(e.target.value.toUpperCase())}
                     placeholder="Ex: PROTO-2024-001 ou REC12345678"
                     className="flex-1 border border-amber-300 rounded-lg px-3 py-1.5 text-sm font-mono focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                    required
                   />
                   <div className="flex flex-col gap-1 shrink-0">
                     <select
@@ -718,16 +693,22 @@ export default function BatchRecursoModule({
                     </button>
                   </div>
                 </div>
-                <div className="mt-1 text-xs text-amber-700 flex items-center gap-2">
+                <div className="mt-1 text-xs text-amber-700 flex items-center gap-2 flex-wrap">
                   <span>
                     {modoAplicacao === 'selecionados' 
                       ? `Aplicará a justificativa nos ${totalSelecionadas} item(ns) selecionados.` 
-                      : `Aplicará a justificativa em todos os ${itensFiltrados.length} item(ns) visíveis (ignorando seleção).`}
+                      : `Aplicará a justificativa em todos os ${itensFiltrados.length} item(ns) visíveis.`}
                   </span>
-                  {massProtocolo && (
+                  {protocoloGeral && (
                     <span className="text-green-600 font-medium flex items-center gap-1">
                       <FileCheck className="w-3 h-3" />
-                      Protocolo: {massProtocolo}
+                      Protocolo: {protocoloGeral}
+                    </span>
+                  )}
+                  {!protocoloGeral && (
+                    <span className="text-red-500 font-medium flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3" />
+                      Protocolo obrigatório
                     </span>
                   )}
                 </div>
@@ -771,7 +752,7 @@ export default function BatchRecursoModule({
                           </span>
                           {guia.numeroGuiaOperadora && (
                             <span className="text-xs text-gray-500">
-                              (Operadora: {guia.numeroGuiaOperadora})
+                              (Op: {guia.numeroGuiaOperadora})
                             </span>
                           )}
                           {guia.senha && (
@@ -956,10 +937,16 @@ export default function BatchRecursoModule({
                   ⚠️ {itensSelecionados().filter(i => !i.justificativa).length} item(ns) sem justificativa
                 </div>
               )}
-              {massProtocolo && (
-                <div className="text-green-600">
+              {protocoloGeral && (
+                <div className="text-green-600 font-medium">
                   <FileCheck className="w-3 h-3 inline mr-1" />
-                  Protocolo aplicado: <strong>{massProtocolo}</strong>
+                  Protocolo: <strong>{protocoloGeral}</strong>
+                </div>
+              )}
+              {!protocoloGeral && (
+                <div className="text-red-500 font-medium">
+                  <AlertCircle className="w-3 h-3 inline mr-1" />
+                  Protocolo obrigatório - preencha o campo acima
                 </div>
               )}
             </div>
@@ -992,7 +979,7 @@ export default function BatchRecursoModule({
             <div className="flex gap-2">
               <button 
                 type="button" 
-                disabled={submitting || totalSelecionadas === 0} 
+                disabled={submitting || totalSelecionadas === 0 || !protocoloGeral.trim()} 
                 onClick={handleSalvarLote} 
                 className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition text-sm flex items-center gap-2"
               >
