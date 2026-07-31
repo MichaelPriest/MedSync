@@ -110,6 +110,36 @@ const Tooltip = ({ children, content }) => {
 }
 
 // =============================================
+// COMPONENTE: StatCard
+// =============================================
+const StatCard = ({ label, value, icon: Icon, color }) => {
+  const colors = {
+    blue: 'border-blue-500 bg-blue-50 text-blue-600',
+    green: 'border-green-500 bg-green-50 text-green-600',
+    red: 'border-red-500 bg-red-50 text-red-600',
+    purple: 'border-purple-500 bg-purple-50 text-purple-600',
+    yellow: 'border-yellow-500 bg-yellow-50 text-yellow-600',
+    orange: 'border-orange-500 bg-orange-50 text-orange-600',
+    indigo: 'border-indigo-500 bg-indigo-50 text-indigo-600',
+    emerald: 'border-emerald-500 bg-emerald-50 text-emerald-600'
+  }
+  
+  return (
+    <div className={`bg-white rounded-xl shadow-sm p-4 border-l-4 ${colors[color] || colors.blue}`}>
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">{label}</p>
+          <p className="text-xl font-bold text-gray-900 mt-1">{value}</p>
+        </div>
+        <div className={`p-2 rounded-lg ${colors[color] || colors.blue}`}>
+          <Icon className="w-5 h-5" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
 // COMPONENTE: ModalConfirmacao
 // =============================================
 const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading }) => {
@@ -1115,36 +1145,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
 }
 
 // =============================================
-// COMPONENTE: StatCard
-// =============================================
-const StatCard = ({ label, value, icon: Icon, color }) => {
-  const colors = {
-    blue: 'border-blue-500 bg-blue-50 text-blue-600',
-    green: 'border-green-500 bg-green-50 text-green-600',
-    red: 'border-red-500 bg-red-50 text-red-600',
-    purple: 'border-purple-500 bg-purple-50 text-purple-600',
-    yellow: 'border-yellow-500 bg-yellow-50 text-yellow-600',
-    orange: 'border-orange-500 bg-orange-50 text-orange-600',
-    indigo: 'border-indigo-500 bg-indigo-50 text-indigo-600',
-    emerald: 'border-emerald-500 bg-emerald-50 text-emerald-600'
-  }
-  
-  return (
-    <div className={`bg-white rounded-xl shadow-sm p-4 border-l-4 ${colors[color] || colors.blue}`}>
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">{label}</p>
-          <p className="text-xl font-bold text-gray-900 mt-1">{value}</p>
-        </div>
-        <div className={`p-2 rounded-lg ${colors[color] || colors.blue}`}>
-          <Icon className="w-5 h-5" />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// =============================================
 // COMPONENTE PRINCIPAL - RecebimentoRecurso
 // =============================================
 export default function RecebimentoRecurso() {
@@ -1172,6 +1172,9 @@ export default function RecebimentoRecurso() {
   const [recursoSearchTerm, setRecursoSearchTerm] = useState('')
   const [recursoStatusFilter, setRecursoStatusFilter] = useState('todos')
   
+  // ===== ORDENAÇÃO =====
+  const [ordenacao, setOrdenacao] = useState({ campo: 'numero_guia_prestador', direcao: 'asc' })
+  
   const [formData, setFormData] = useState({
     recurso_id: '',
     valor_recebido: '',
@@ -1180,24 +1183,56 @@ export default function RecebimentoRecurso() {
   })
 
   // =============================================
-  // CORREÇÃO: recursosFiltrados com useMemo
+  // FUNÇÃO PARA EXTRAIR ITENS DA GUIA
   // =============================================
-  const recursosFiltrados = useMemo(() => {
-    let filtrados = recursos
-    if (recursoSearchTerm) {
-      const term = recursoSearchTerm.toLowerCase()
-      filtrados = filtrados.filter(r =>
-        (r.numero_guia || '').toLowerCase().includes(term) ||
-        (r.metadata?.numero_guia_origem || '').toLowerCase().includes(term) ||
-        (r.glosas?.descricao || '').toLowerCase().includes(term) ||
-        (r.numero_protocolo || '').toLowerCase().includes(term)
-      )
+  const extrairItensDaGuia = (guia) => {
+    let itens = []
+    
+    if (guia.itens) {
+      if (typeof guia.itens === 'string') {
+        try {
+          itens = JSON.parse(guia.itens)
+        } catch (e) {
+          itens = []
+        }
+      } else if (Array.isArray(guia.itens)) {
+        itens = guia.itens
+      }
     }
-    if (recursoStatusFilter !== 'todos') {
-      filtrados = filtrados.filter(r => r.status === recursoStatusFilter)
+    
+    if (itens.length === 0 && guia.metadata?.itens) {
+      itens = guia.metadata.itens
     }
-    return filtrados
-  }, [recursos, recursoSearchTerm, recursoStatusFilter])
+    
+    if (itens.length === 0) {
+      return [{
+        sequencial_item: '1',
+        codigo_procedimento: guia.codigo_procedimento || '',
+        descricao_procedimento: guia.descricao_glosa || 'Procedimento não especificado',
+        data_realizacao: guia.data_inicio_fat || guia.data_identificacao || '',
+        valor: guia.valor_informado_guia || 0,
+        valor_glosa: guia.valor_glosa_guia || 0,
+        codigo_glosa: guia.codigo_glosa || '',
+        codigo_tabela: '',
+        grau_participacao: '',
+        quantidade: 1
+      }]
+    }
+    
+    return itens.map(item => ({
+      ...item,
+      sequencial_item: item.sequencial_item || '1',
+      codigo_procedimento: item.codigo_procedimento || '',
+      descricao_procedimento: item.descricao_procedimento || 'Procedimento não especificado',
+      data_realizacao: item.data_realizacao || guia.data_inicio_fat || '',
+      valor: item.valor || item.valor_glosa || 0,
+      valor_glosa: item.valor_glosa || 0,
+      codigo_glosa: item.codigo_glosa || '',
+      codigo_tabela: item.codigo_tabela || '',
+      grau_participacao: item.grau_participacao || '',
+      quantidade: item.quantidade || 1
+    }))
+  }
 
   // =============================================
   // FUNÇÕES DE CARREGAMENTO
@@ -1342,6 +1377,93 @@ export default function RecebimentoRecurso() {
     setSelectedGuias(new Set())
   }
 
+  // =============================================
+  // ITENS PARA EXIBIR NA TABELA (INDIVIDUAIS)
+  // =============================================
+  const itensParaExibir = useMemo(() => {
+    const itens = []
+    for (const guia of filteredGuias) {
+      const itensDaGuia = extrairItensDaGuia(guia)
+      for (const item of itensDaGuia) {
+        itens.push({
+          ...item,
+          guiaId: guia.id,
+          numero_guia_prestador: guia.numero_guia_prestador || '',
+          numero_guia_operadora: guia.numero_guia_operadora || '',
+          nome_beneficiario: guia.nome_beneficiario || '',
+          senha: guia.senha || '',
+          numero_carteira: guia.numero_carteira || '',
+          data_inicio_fat: guia.data_inicio_fat || '',
+          valor_informado_guia: guia.valor_informado_guia || 0,
+          valor_pago_guia: guia.valor_pago_guia || 0,
+          valor_glosa_guia: guia.valor_glosa_guia || 0,
+          protocolo_recebimento: guia.protocolo_recebimento || '',
+          status_conciliacao: guia.status_conciliacao || 'pendente',
+          possui_recurso: !!recursosInfo[guia.id],
+          recursos_info: recursosInfo[guia.id],
+          guia_original: guia
+        })
+      }
+    }
+    return itens
+  }, [filteredGuias, recursosInfo])
+
+  // =============================================
+  // ITENS ORDENADOS
+  // =============================================
+  const itensOrdenados = useMemo(() => {
+    const sorted = [...itensParaExibir]
+    const { campo, direcao } = ordenacao
+    const mult = direcao === 'asc' ? 1 : -1
+    
+    sorted.sort((a, b) => {
+      let valA = a[campo] ?? ''
+      let valB = b[campo] ?? ''
+      
+      // Ordenação numérica
+      if (['valor', 'valor_glosa', 'valor_informado_guia', 'valor_pago_guia', 'quantidade'].includes(campo)) {
+        valA = Number(valA) || 0
+        valB = Number(valB) || 0
+        return (valA - valB) * mult
+      }
+      
+      // Ordenação por data
+      if (['data_inicio_fat', 'data_realizacao'].includes(campo)) {
+        valA = valA ? new Date(valA) : new Date(0)
+        valB = valB ? new Date(valB) : new Date(0)
+        return (valA - valB) * mult
+      }
+      
+      // Ordenação por string
+      return valA.toString().localeCompare(valB.toString()) * mult
+    })
+    
+    return sorted
+  }, [itensParaExibir, ordenacao])
+
+  // =============================================
+  // RECURSOS FILTRADOS
+  // =============================================
+  const recursosFiltrados = useMemo(() => {
+    let filtrados = recursos
+    if (recursoSearchTerm) {
+      const term = recursoSearchTerm.toLowerCase()
+      filtrados = filtrados.filter(r =>
+        (r.numero_guia || '').toLowerCase().includes(term) ||
+        (r.metadata?.numero_guia_origem || '').toLowerCase().includes(term) ||
+        (r.glosas?.descricao || '').toLowerCase().includes(term) ||
+        (r.numero_protocolo || '').toLowerCase().includes(term)
+      )
+    }
+    if (recursoStatusFilter !== 'todos') {
+      filtrados = filtrados.filter(r => r.status === recursoStatusFilter)
+    }
+    return filtrados
+  }, [recursos, recursoSearchTerm, recursoStatusFilter])
+
+  // =============================================
+  // FUNÇÕES DE AÇÃO
+  // =============================================
   const handleSelectAll = () => {
     if (selectedGuias.size === filteredGuias.length) {
       setSelectedGuias(new Set())
@@ -1627,27 +1749,29 @@ export default function RecebimentoRecurso() {
   }
 
   const handleExportGuias = () => {
-    const headers = ['Guia Prestador', 'Guia Operadora', 'Beneficiário', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Conciliado', 'Valor Glosa', 'Possui Recurso', 'Protocolo Recebimento', 'Data Protocolo', 'Status']
-    const rows = filteredGuias.map(g => [
-      g.numero_guia_prestador || '',
-      g.numero_guia_operadora || '',
-      g.nome_beneficiario || '',
-      g.senha || '',
-      g.numero_carteira || '',
-      g.data_inicio_fat ? new Date(g.data_inicio_fat).toLocaleDateString('pt-BR') : '',
-      ((g.valor_informado_guia || 0).toFixed(2)),
-      ((g.valor_pago_guia || 0).toFixed(2)),
-      ((g.valor_glosa_guia || 0).toFixed(2)),
-      recursosInfo[g.id] ? 'Sim' : 'Não',
-      g.protocolo_recebimento || '',
-      g.data_protocolo_recebimento ? new Date(g.data_protocolo_recebimento).toLocaleDateString('pt-BR') : '',
-      g.status_conciliacao || ((g.valor_glosa_guia || 0) > 0 ? 'com_glosa' : 'pendente')
+    const headers = ['Guia Prestador', 'Guia Operadora', 'Seq', 'Cód. Procedimento', 'Descrição', 'Beneficiário', 'Senha', 'Carteira', 'Data Início', 'Data Realização', 'Valor Informado', 'Valor Conciliado', 'Valor Glosa', 'Protocolo', 'Status']
+    const rows = itensOrdenados.map(item => [
+      item.numero_guia_prestador || '',
+      item.numero_guia_operadora || '',
+      item.sequencial_item || '',
+      item.codigo_procedimento || '',
+      item.descricao_procedimento || '',
+      item.nome_beneficiario || '',
+      item.senha || '',
+      item.numero_carteira || '',
+      item.data_inicio_fat ? new Date(item.data_inicio_fat).toLocaleDateString('pt-BR') : '',
+      item.data_realizacao ? new Date(item.data_realizacao).toLocaleDateString('pt-BR') : '',
+      ((item.valor_informado_guia || 0).toFixed(2)),
+      ((item.valor_pago_guia || 0).toFixed(2)),
+      ((item.valor_glosa_guia || 0).toFixed(2)),
+      item.protocolo_recebimento || '',
+      item.status_conciliacao || ((item.valor_glosa_guia || 0) > 0 ? 'com_glosa' : 'pendente')
     ])
     const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n')
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `guias_${conciliacao?.numero_lote}_${new Date().toISOString().split('T')[0]}.csv`
+    a.download = `itens_guias_${conciliacao?.numero_lote}_${new Date().toISOString().split('T')[0]}.csv`
     a.click()
   }
 
@@ -1692,9 +1816,36 @@ export default function RecebimentoRecurso() {
     totalRecursos: Object.values(recursosInfo).reduce((sum, info) => sum + (info.quantidade_recursos || 0), 0)
   }
 
-  const totalInformado = filteredGuias.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
-  const totalPago = filteredGuias.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
-  const totalGlosa = filteredGuias.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
+  const totalInformado = itensOrdenados.reduce((sum, item) => sum + (item.valor_informado_guia || 0), 0)
+  const totalPago = itensOrdenados.reduce((sum, item) => sum + (item.valor_pago_guia || 0), 0)
+  const totalGlosa = itensOrdenados.reduce((sum, item) => sum + (item.valor_glosa_guia || 0), 0)
+
+  // =============================================
+  // COMPONENTE DE ORDENAÇÃO DO CABEÇALHO
+  // =============================================
+  const ThOrdenavel = ({ campo, children, className = '' }) => {
+    const isActive = ordenacao.campo === campo
+    const direcao = isActive ? ordenacao.direcao : 'asc'
+    
+    return (
+      <th 
+        className={`text-left py-3 px-3 text-xs font-medium text-gray-500 cursor-pointer hover:text-blue-600 select-none whitespace-nowrap ${className}`}
+        onClick={() => setOrdenacao({ 
+          campo, 
+          direcao: isActive && ordenacao.direcao === 'asc' ? 'desc' : 'asc' 
+        })}
+      >
+        <div className="flex items-center gap-1">
+          {children}
+          {isActive ? (
+            <span className="text-blue-600">{direcao === 'asc' ? '↑' : '↓'}</span>
+          ) : (
+            <span className="text-gray-300">↕</span>
+          )}
+        </div>
+      </th>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -1714,7 +1865,7 @@ export default function RecebimentoRecurso() {
         </button>
       </div>
 
-      <div className="p-4">
+      <div className="p-4 max-w-full">
         <div className="flex gap-2 mb-4 border-b">
           <button
             onClick={() => setShowGuiasList(false)}
@@ -1758,7 +1909,6 @@ export default function RecebimentoRecurso() {
                   </button>
                 </div>
 
-                {/* FILTROS PARA A ABA REGISTRAR RECEBIMENTO */}
                 <div className="flex flex-wrap items-center gap-2 mb-4 bg-gray-50 p-2 rounded-lg">
                   <div className="relative flex-1 min-w-[200px]">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
@@ -1972,7 +2122,7 @@ export default function RecebimentoRecurso() {
             </div>
           </div>
         ) : (
-          // ====== ABA CONCILIAÇÃO DE GUIAS ======
+          // ====== ABA CONCILIAÇÃO DE GUIAS - TABELA COM ITENS INDIVIDUAIS ======
           <div>
             {/* Stats Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 mb-4">
@@ -2075,101 +2225,94 @@ export default function RecebimentoRecurso() {
               </div>
             </div>
 
-            {/* Tabela de Guias */}
+            {/* Tabela de Itens das Guias (INDIVIDUAL) */}
             <div className="bg-white rounded-lg shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <table className="w-full text-sm">
                   <thead className="bg-gray-50 border-b">
                     <tr>
-                      <th className="w-10 py-3 px-3 text-center">
-                        <button onClick={handleSelectAll} className="p-1">
-                          {selectedGuias.size === filteredGuias.length && filteredGuias.length > 0 ? (
-                            <CheckSquare className="w-4 h-4 text-blue-600" />
-                          ) : (
-                            <Square className="w-4 h-4 text-gray-400" />
-                          )}
-                        </button>
-                      </th>
-                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Guia Prestador</th>
-                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Guia Operadora</th>
-                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Beneficiário</th>
-                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Senha</th>
-                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Carteira</th>
-                      <th className="text-left py-3 px-3 text-xs font-medium text-gray-500">Data Início</th>
-                      <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Informado</th>
-                      <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Conciliado</th>
-                      <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">Valor Glosa</th>
-                      <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Protocolo</th>
-                      <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Status</th>
-                      <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">Ações</th>
+                      <ThOrdenavel campo="numero_guia_prestador" className="w-40">Guia Prestador</ThOrdenavel>
+                      <ThOrdenavel campo="numero_guia_operadora" className="w-32">Guia Operadora</ThOrdenavel>
+                      <ThOrdenavel campo="sequencial_item" className="w-12 text-center">Seq</ThOrdenavel>
+                      <ThOrdenavel campo="codigo_procedimento" className="w-20">Cód. Proc</ThOrdenavel>
+                      <ThOrdenavel campo="descricao_procedimento" className="min-w-[200px]">Descrição</ThOrdenavel>
+                      <ThOrdenavel campo="nome_beneficiario" className="w-32">Beneficiário</ThOrdenavel>
+                      <ThOrdenavel campo="senha" className="w-20">Senha</ThOrdenavel>
+                      <ThOrdenavel campo="numero_carteira" className="w-24">Carteira</ThOrdenavel>
+                      <ThOrdenavel campo="data_inicio_fat" className="w-28">Data Início</ThOrdenavel>
+                      <ThOrdenavel campo="data_realizacao" className="w-28">Data Realização</ThOrdenavel>
+                      <ThOrdenavel campo="valor_informado_guia" className="text-right w-28">Valor Informado</ThOrdenavel>
+                      <ThOrdenavel campo="valor_pago_guia" className="text-right w-28">Valor Conciliado</ThOrdenavel>
+                      <ThOrdenavel campo="valor_glosa_guia" className="text-right w-28">Valor Glosa</ThOrdenavel>
+                      <ThOrdenavel campo="protocolo_recebimento" className="w-32">Protocolo</ThOrdenavel>
+                      <ThOrdenavel campo="status_conciliacao" className="text-center w-28">Status</ThOrdenavel>
+                      <th className="text-center py-3 px-3 text-xs font-medium text-gray-500 w-24">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {filteredGuias.length === 0 ? (
+                    {itensOrdenados.length === 0 ? (
                       <tr>
-                        <td colSpan={13} className="text-center py-8 text-gray-500">
-                          Nenhuma guia encontrada
+                        <td colSpan={16} className="text-center py-8 text-gray-500">
+                          Nenhum item encontrado
                         </td>
                       </tr>
                     ) : (
-                      filteredGuias.map((guia) => {
-                        const isConciliada = guia.status_conciliacao === 'conciliada' || guia.valor_pago_guia > 0
-                        const possuiRecurso = !!recursosInfo[guia.id]
-                        const quantidadeRecursos = recursosInfo[guia.id]?.quantidade_recursos || 0
-                        const temProtocolo = guia.protocolo_recebimento && guia.protocolo_recebimento.length > 0
-                        const recurso = possuiRecurso && recursosInfo[guia.id]?.recursos?.[0]
+                      itensOrdenados.map((item, index) => {
+                        const isConciliada = item.status_conciliacao === 'conciliada' || item.valor_pago_guia > 0
+                        const possuiRecurso = !!item.possui_recurso
+                        const quantidadeRecursos = item.recursos_info?.quantidade_recursos || 0
+                        const temProtocolo = item.protocolo_recebimento && item.protocolo_recebimento.length > 0
+                        const recurso = item.recursos_info?.recursos?.[0]
                         
                         return (
-                          <tr key={guia.id} className="hover:bg-gray-50">
-                            <td className="py-3 px-3 text-center">
-                              {!isConciliada && !possuiRecurso ? (
-                                <button onClick={() => handleSelectGuia(guia.id)} className="p-1">
-                                  {selectedGuias.has(guia.id) ? (
-                                    <CheckSquare className="w-4 h-4 text-blue-600" />
-                                  ) : (
-                                    <Square className="w-4 h-4 text-gray-400" />
-                                  )}
-                                </button>
-                              ) : (
-                                <div className="w-4" />
-                              )}
+                          <tr key={`${item.guiaId}_${index}`} className="hover:bg-gray-50">
+                            <td className="py-2 px-3 text-sm font-mono">{item.numero_guia_prestador || '-'}</td>
+                            <td className="py-2 px-3 text-sm">{item.numero_guia_operadora || '-'}</td>
+                            <td className="py-2 px-3 text-sm text-center">{item.sequencial_item || '-'}</td>
+                            <td className="py-2 px-3 text-sm font-mono">{item.codigo_procedimento || '-'}</td>
+                            <td className="py-2 px-3 text-sm max-w-[200px] truncate" title={item.descricao_procedimento}>
+                              {item.descricao_procedimento || '-'}
+                              <div className="text-[10px] text-gray-400">
+                                Tab: {item.codigo_tabela || '-'} | Grau: {item.grau_participacao || '-'} | Qtd: {item.quantidade || 1}
+                              </div>
                             </td>
-                            <td className="py-3 px-3 text-sm font-mono">{guia.numero_guia_prestador || '-'}</td>
-                            <td className="py-3 px-3 text-sm">{guia.numero_guia_operadora || '-'}</td>
-                            <td className="py-3 px-3 text-sm">{guia.nome_beneficiario || '-'}</td>
-                            <td className="py-3 px-3 text-sm">{guia.senha || '-'}</td>
-                            <td className="py-3 px-3 text-sm">{guia.numero_carteira || '-'}</td>
-                            <td className="py-3 px-3 text-sm">
-                              {guia.data_inicio_fat ? new Date(guia.data_inicio_fat).toLocaleDateString('pt-BR') : '-'}
+                            <td className="py-2 px-3 text-sm">{item.nome_beneficiario || '-'}</td>
+                            <td className="py-2 px-3 text-sm font-mono">{item.senha || '-'}</td>
+                            <td className="py-2 px-3 text-sm font-mono">{item.numero_carteira || '-'}</td>
+                            <td className="py-2 px-3 text-sm">
+                              {item.data_inicio_fat ? new Date(item.data_inicio_fat).toLocaleDateString('pt-BR') : '-'}
                             </td>
-                            <td className="py-3 px-3 text-sm text-right">
-                              R$ {(guia.valor_informado_guia || 0).toLocaleString('pt-BR')}
+                            <td className="py-2 px-3 text-sm">
+                              {item.data_realizacao ? new Date(item.data_realizacao).toLocaleDateString('pt-BR') : '-'}
                             </td>
-                            <td className="py-3 px-3 text-sm text-right">
-                              <span className={(guia.valor_pago_guia || 0) > 0 ? 'text-green-600 font-medium' : ''}>
-                                R$ {(guia.valor_pago_guia || 0).toLocaleString('pt-BR')}
+                            <td className="py-2 px-3 text-sm text-right">
+                              R$ {(item.valor_informado_guia || 0).toLocaleString('pt-BR')}
+                            </td>
+                            <td className="py-2 px-3 text-sm text-right">
+                              <span className={(item.valor_pago_guia || 0) > 0 ? 'text-green-600 font-medium' : ''}>
+                                R$ {(item.valor_pago_guia || 0).toLocaleString('pt-BR')}
                               </span>
                             </td>
-                            <td className="py-3 px-3 text-sm text-right">
-                              <span className={(guia.valor_glosa_guia || 0) > 0 ? 'text-red-600 font-medium' : ''}>
-                                R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR')}
+                            <td className="py-2 px-3 text-sm text-right">
+                              <span className={(item.valor_glosa_guia || 0) > 0 ? 'text-red-600 font-medium' : ''}>
+                                R$ {(item.valor_glosa_guia || 0).toLocaleString('pt-BR')}
                               </span>
                             </td>
-                            <td className="py-3 px-3 text-center">
+                            <td className="py-2 px-3 text-sm">
                               {temProtocolo ? (
-                                <div className="flex items-center justify-center gap-1">
-                                  <FileCheck className="w-3 h-3 text-green-600" />
-                                  <span className="text-xs font-mono text-gray-600 truncate max-w-[80px]" title={guia.protocolo_recebimento}>
-                                    {guia.protocolo_recebimento}
+                                <div className="flex items-center gap-1">
+                                  <FileCheck className="w-3 h-3 text-green-600 flex-shrink-0" />
+                                  <span className="text-xs font-mono text-gray-600 truncate max-w-[100px]" title={item.protocolo_recebimento}>
+                                    {item.protocolo_recebimento}
                                   </span>
                                 </div>
                               ) : (
                                 <span className="text-xs text-gray-400">-</span>
                               )}
                             </td>
-                            <td className="py-3 px-3 text-center">
+                            <td className="py-2 px-3 text-center">
                               {possuiRecurso && quantidadeRecursos > 1 ? (
-                                <Tooltip content={`${quantidadeRecursos} recursos | ${recursosInfo[guia.id]?.recursos?.map(r => r.justificativa || 'Sem justificativa').join(' | ')}`}>
+                                <Tooltip content={`${quantidadeRecursos} recursos | ${item.recursos_info?.recursos?.map(r => r.justificativa || 'Sem justificativa').join(' | ')}`}>
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200 cursor-help">
                                     <Scale className="w-3 h-3" />
                                     {quantidadeRecursos}x Recursos
@@ -2184,19 +2327,19 @@ export default function RecebimentoRecurso() {
                                 </Tooltip>
                               ) : (
                                 <StatusBadge 
-                                  status={guia.status_conciliacao} 
-                                  valorGlosa={guia.valor_glosa_guia}
-                                  valorPago={guia.valor_pago_guia}
+                                  status={item.status_conciliacao} 
+                                  valorGlosa={item.valor_glosa_guia}
+                                  valorPago={item.valor_pago_guia}
                                   possuiRecurso={possuiRecurso}
                                   quantidadeRecursos={quantidadeRecursos}
-                                  protocolo={guia.protocolo_recebimento}
+                                  protocolo={item.protocolo_recebimento}
                                 />
                               )}
                             </td>
-                            <td className="py-3 px-3 text-center">
+                            <td className="py-2 px-3 text-center">
                               <div className="flex items-center justify-center gap-1">
                                 <button
-                                  onClick={() => handleVisualizarGuia(guia)}
+                                  onClick={() => handleVisualizarGuia(item.guia_original)}
                                   className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition"
                                   title="Ver detalhes da guia"
                                 >
@@ -2205,19 +2348,19 @@ export default function RecebimentoRecurso() {
                                 {!isConciliada && (
                                   <button
                                     onClick={() => {
-                                      setGuiaSelecionada(guia)
+                                      setGuiaSelecionada(item.guia_original)
                                       setModalPagamentoOpen(true)
                                     }}
                                     className="p-1.5 text-green-600 hover:bg-green-50 rounded transition"
-                                    title={guia.valor_pago_guia > 0 ? "Editar conciliação" : "Registrar pagamento"}
+                                    title={item.valor_pago_guia > 0 ? "Editar conciliação" : "Registrar pagamento"}
                                   >
-                                    {guia.valor_pago_guia > 0 ? <Edit3 className="w-4 h-4" /> : <DollarSign className="w-4 h-4" />}
+                                    {item.valor_pago_guia > 0 ? <Edit3 className="w-4 h-4" /> : <DollarSign className="w-4 h-4" />}
                                   </button>
                                 )}
                                 {temProtocolo && (
                                   <button
                                     onClick={() => {
-                                      navigator.clipboard.writeText(guia.protocolo_recebimento)
+                                      navigator.clipboard.writeText(item.protocolo_recebimento)
                                       notify.success('Protocolo copiado!')
                                     }}
                                     className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition"
@@ -2233,10 +2376,10 @@ export default function RecebimentoRecurso() {
                       })
                     )}
                   </tbody>
-                  {filteredGuias.length > 0 && (
+                  {itensOrdenados.length > 0 && (
                     <tfoot className="bg-gray-50 border-t">
                       <tr>
-                        <td colSpan={7} className="py-2 px-3 text-right text-sm font-medium">Totais:</td>
+                        <td colSpan={10} className="py-2 px-3 text-right text-sm font-medium">Totais:</td>
                         <td className="py-2 px-3 text-right text-sm font-medium text-blue-600">
                           R$ {totalInformado.toLocaleString('pt-BR')}
                         </td>
