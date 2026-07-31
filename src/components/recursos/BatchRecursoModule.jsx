@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react'
-import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader, Download, Search, Hash, FileCheck } from 'lucide-react'
+import { CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, AlertCircle, Loader, Download, Search, Hash, FileCheck, Edit3, Clipboard, X, Save } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 
@@ -20,6 +20,103 @@ const gerarHashMD5 = (texto) => {
   return Math.abs(hash).toString(16).toUpperCase()
 }
 
+// =============================================
+// COMPONENTE: ModalEditarProtocolo
+// =============================================
+const ModalEditarProtocolo = ({ isOpen, onClose, onSave, guia, protocoloAtual }) => {
+  const [protocolo, setProtocolo] = useState('')
+  const [dataEnvio, setDataEnvio] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (isOpen) {
+      setProtocolo(protocoloAtual || '')
+      setDataEnvio(new Date().toISOString().split('T')[0])
+    }
+  }, [isOpen, protocoloAtual])
+
+  if (!isOpen) return null
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    if (!protocolo.trim()) {
+      notify.error('Informe o número do protocolo')
+      return
+    }
+
+    setSaving(true)
+    try {
+      await onSave(protocolo.trim(), dataEnvio)
+      onClose()
+    } catch (error) {
+      notify.error('Erro ao salvar protocolo: ' + error.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full">
+        <div className="p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50 flex justify-between items-center">
+          <div>
+            <h3 className="font-bold text-gray-900 flex items-center gap-2">
+              <FileCheck className="w-5 h-5 text-blue-600" />
+              Editar Protocolo
+            </h3>
+            <p className="text-sm text-gray-600">Guia: {guia || 'N/A'}</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-4 space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">
+              Número do Protocolo *
+            </label>
+            <input
+              type="text"
+              value={protocolo}
+              onChange={(e) => setProtocolo(e.target.value.toUpperCase())}
+              className="w-full px-3 py-2 border rounded-lg font-mono text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="Ex: PROTO-2024-001 ou 48753312"
+              autoFocus
+              required
+            />
+            <p className="text-xs text-gray-400 mt-1">
+              Informe o protocolo recebido da operadora após o envio do XML
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">
+              Data de Envio
+            </label>
+            <input
+              type="date"
+              value={dataEnvio}
+              onChange={(e) => setDataEnvio(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t">
+            <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">
+              Cancelar
+            </button>
+            <button type="submit" disabled={saving} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-2">
+              {saving ? <Loader className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Salvar Protocolo
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
 export default function BatchRecursoModule({ 
   glosas = [], 
   conciliacao = null, 
@@ -31,7 +128,7 @@ export default function BatchRecursoModule({
   const [selectedMap, setSelectedMap] = useState({})
   const [formById, setFormById] = useState({})
   const [massJustificativa, setMassJustificativa] = useState('')
-  const [protocoloGeral, setProtocoloGeral] = useState('') // PROTOCOLO ÚNICO
+  const [protocoloGeral, setProtocoloGeral] = useState('')
   const [expanded, setExpanded] = useState(true)
   const [guiasInfo, setGuiasInfo] = useState({})
   const [loadingGuias, setLoadingGuias] = useState(false)
@@ -39,6 +136,11 @@ export default function BatchRecursoModule({
   const [filterCodigoGlosa, setFilterCodigoGlosa] = useState('')
   const [guiasExpandidas, setGuiasExpandidas] = useState({})
   const [modoAplicacao, setModoAplicacao] = useState('selecionados')
+  
+  // Estados para modal de protocolo
+  const [modalProtocoloOpen, setModalProtocoloOpen] = useState(false)
+  const [guiaProtocolo, setGuiaProtocolo] = useState(null)
+  const [protocoloAtual, setProtocoloAtual] = useState('')
 
   // Buscar informações das guias
   useEffect(() => {
@@ -53,7 +155,7 @@ export default function BatchRecursoModule({
       try {
         const { data, error } = await supabase
           .from('guias_tiss')
-          .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens, nome_beneficiario, data_inicio_fat')
+          .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens, nome_beneficiario, data_inicio_fat, codigo_prestador_operadora')
           .in('id', guiasIds)
         
         if (error) throw error
@@ -79,10 +181,14 @@ export default function BatchRecursoModule({
             senha: guia.senha,
             beneficiario: guia.nome_beneficiario,
             dataInicio: guia.data_inicio_fat,
-            itens: itensArray
+            itens: itensArray,
+            codigoPrestador: guia.codigo_prestador_operadora
           }
         })
         setGuiasInfo(guiasMap)
+        
+        console.log('📊 Guias carregadas:', Object.keys(guiasMap).length)
+        
       } catch (error) {
         console.error('Erro ao buscar guias:', error)
       } finally {
@@ -122,16 +228,20 @@ export default function BatchRecursoModule({
   // LISTA DE ITENS INDIVIDUAIS
   const itensIndividuais = useMemo(() => {
     const itens = []
-    const glosasSemRecurso = glosas.filter(g => g.possui_recurso !== true)
-    
-    const glosasComRecurso = new Set()
+    const glosasComRecursoIds = new Set()
     recursosSalvos.forEach(r => {
-      if (r.glosa_id) glosasComRecurso.add(r.glosa_id)
+      if (r.glosa_id) glosasComRecursoIds.add(r.glosa_id)
     })
 
-    for (const glosa of glosasSemRecurso) {
-      if (glosasComRecurso.has(glosa.id)) continue
+    const glosasDisponiveis = glosas.filter(g => {
+      const temRecurso = glosasComRecursoIds.has(g.id)
+      const possuiRecursoFlag = g.possui_recurso === true
+      return !temRecurso && !possuiRecursoFlag
+    })
 
+    console.log('📊 Glosas disponíveis:', glosasDisponiveis.length)
+
+    for (const glosa of glosasDisponiveis) {
       const numeroGuia = getNumeroGuia(glosa)
       const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
       const senha = getSenhaGuia(glosa)
@@ -172,7 +282,8 @@ export default function BatchRecursoModule({
             descricao_glosa: glosa.descricao || '',
             valor_recursado: formById[idUnico]?.valor_recursado ?? valorGlosa,
             justificativa: formById[idUnico]?.justificativa || '',
-            selected: selectedMap[idUnico] || false
+            selected: selectedMap[idUnico] || false,
+            codigo_prestador: glosa.metadata?.codigo_prestador || guiaInfo?.codigoPrestador || ''
           })
         }
         continue
@@ -213,11 +324,13 @@ export default function BatchRecursoModule({
           descricao_glosa: glosa.descricao || '',
           valor_recursado: formById[idUnico]?.valor_recursado ?? valorGlosa,
           justificativa: formById[idUnico]?.justificativa || '',
-          selected: selectedMap[idUnico] || false
+          selected: selectedMap[idUnico] || false,
+          codigo_prestador: glosa.metadata?.codigo_prestador || guiaInfo?.codigoPrestador || ''
         })
       }
     }
     
+    console.log('📊 Itens individuais montados:', itens.length)
     return itens
   }, [glosas, guiasInfo, formById, selectedMap, recursosSalvos])
 
@@ -287,7 +400,59 @@ export default function BatchRecursoModule({
     return Array.from(codigos).sort()
   }, [itensIndividuais])
 
-  // Handlers
+  // =============================================
+  // HANDLERS DE PROTOCOLO
+  // =============================================
+  const handleAbrirModalProtocolo = (numeroGuia, protocoloExistente = '') => {
+    setGuiaProtocolo(numeroGuia)
+    setProtocoloAtual(protocoloExistente || '')
+    setModalProtocoloOpen(true)
+  }
+
+  const handleSalvarProtocoloGuia = async (protocolo, dataEnvio) => {
+    try {
+      // Buscar todos os recursos da guia
+      const recursosDaGuia = recursosSalvos.filter(r => 
+        r.metadata?.numero_guia_origem === guiaProtocolo ||
+        r.numeroGuia === guiaProtocolo
+      )
+
+      if (recursosDaGuia.length === 0) {
+        notify.warning(`Nenhum recurso encontrado para a guia ${guiaProtocolo}`)
+        return
+      }
+
+      // Atualizar todos os recursos da guia com o mesmo protocolo
+      const updates = recursosDaGuia.map(recurso => 
+        supabase
+          .from('recursos')
+          .update({
+            numero_protocolo: protocolo,
+            data_envio: dataEnvio || new Date().toISOString().split('T')[0]
+          })
+          .eq('id', recurso.id)
+      )
+
+      await Promise.all(updates)
+
+      // Atualizar também a conciliação com o protocolo
+      await supabase
+        .from('conciliacoes')
+        .update({ numero_protocolo: protocolo })
+        .eq('id', conciliacao?.id)
+
+      notify.success(`Protocolo ${protocolo} aplicado a ${recursosDaGuia.length} recurso(s) da guia ${guiaProtocolo}`)
+      
+      if (onRefresh) onRefresh()
+    } catch (error) {
+      console.error('Erro ao salvar protocolo:', error)
+      throw error
+    }
+  }
+
+  // =============================================
+  // HANDLERS PADRÃO
+  // =============================================
   const toggleSelecionarTodos = (checked) => {
     const next = { ...selectedMap }
     for (const item of itensFiltrados) {
@@ -314,7 +479,6 @@ export default function BatchRecursoModule({
     setGuiasExpandidas({})
   }
 
-  // Aplicar Justificativa em Massa
   const aplicarJustificativaEmMassa = () => {
     if (!massJustificativa.trim()) {
       notify.warning('Digite uma justificativa antes de aplicar')
@@ -344,7 +508,6 @@ export default function BatchRecursoModule({
     notify.success(`Justificativa aplicada a ${itensAlvo.length} item(ns)`)
   }
 
-  // ITENS SELECIONADOS (com protocolo único)
   const itensSelecionados = () => {
     const selecionados = []
     for (const item of itensIndividuais) {
@@ -363,7 +526,8 @@ export default function BatchRecursoModule({
             data_realizacao: item.data_realizacao,
             codigo_tabela: item.codigo_tabela,
             grau_participacao: item.grau_participacao,
-            codigo_glosa: item.codigo_glosa
+            codigo_glosa: item.codigo_glosa,
+            codigo_prestador: item.codigo_prestador
           })
         }
       }
@@ -379,7 +543,6 @@ export default function BatchRecursoModule({
       return
     }
 
-    // Verificar se o protocolo foi preenchido (obrigatório)
     if (!protocoloGeral.trim()) {
       notify.error('Informe o número do protocolo geral antes de registrar os recursos.')
       return
@@ -391,12 +554,10 @@ export default function BatchRecursoModule({
       if (!confirmar) return
     }
     
-    // Passa o protocolo único para o pai
     await onSubmit(selecionadas, null, protocoloGeral.trim())
     
     setSelectedMap({})
     setFormById({})
-    // NÃO LIMPA O PROTOCOLO para manter para próximos usos
     if (onRefresh) onRefresh()
   }
 
@@ -455,7 +616,6 @@ export default function BatchRecursoModule({
         </opcaoRecursoGuia>
       </recursoGuia>`).join('')
 
-    // Usar o protocolo geral no XML
     const protocoloXml = protocoloGeral || sequencial
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -717,7 +877,7 @@ export default function BatchRecursoModule({
           </div>
 
           {/* ============================================= */}
-          {/* GUIAS AGRUPADAS COM ITENS INDIVIDUAIS */}
+          {/* GUIAS AGRUPADAS COM ITENS INDIVIDUAIS E BOTÃO DE PROTOCOLO */}
           {/* ============================================= */}
           <div className="space-y-3">
             {Object.keys(guiasAgrupadas).length === 0 ? (
@@ -732,6 +892,14 @@ export default function BatchRecursoModule({
                 const totalRecursarGuia = guia.itens
                   .filter(i => selectedMap[i.id])
                   .reduce((sum, i) => sum + Number(formById[i.id]?.valor_recursado ?? i.valor ?? 0), 0)
+                
+                // Verificar se há recursos salvos para esta guia
+                const recursosDaGuia = recursosSalvos.filter(r => 
+                  r.metadata?.numero_guia_origem === numeroGuia ||
+                  r.numeroGuia === numeroGuia
+                )
+                const temProtocolo = recursosDaGuia.some(r => r.numero_protocolo)
+                const protocoloExistente = recursosDaGuia.find(r => r.numero_protocolo)?.numero_protocolo || ''
                 
                 return (
                   <div key={numeroGuia} className="border rounded-lg overflow-hidden bg-white shadow-sm">
@@ -760,6 +928,12 @@ export default function BatchRecursoModule({
                               Senha: {guia.senha}
                             </span>
                           )}
+                          {temProtocolo && (
+                            <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full flex items-center gap-1">
+                              <FileCheck className="w-3 h-3" />
+                              Protocolo: {protocoloExistente}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-4 text-xs text-gray-600">
                           {guia.beneficiario && (
@@ -781,146 +955,190 @@ export default function BatchRecursoModule({
                           <span className="font-mono text-red-600">
                             R$ {totalValorGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </span>
+                          {recursosDaGuia.length > 0 && (
+                            <span className="text-xs text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full">
+                              {recursosDaGuia.length} recurso(s)
+                            </span>
+                          )}
                         </div>
                       </div>
                     </button>
 
                     {isGuiaExpandida && (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                          <thead className="bg-gray-50 border-b">
-                            <tr>
-                              <th className="px-3 py-2 text-left w-10">
-                                <input 
-                                  type="checkbox" 
-                                  checked={guia.itens.length > 0 && guia.itens.every(item => selectedMap[item.id])}
-                                  onChange={(e) => {
-                                    const checked = e.target.checked
-                                    const next = { ...selectedMap }
-                                    for (const item of guia.itens) {
-                                      next[item.id] = checked
-                                    }
-                                    setSelectedMap(next)
-                                  }}
-                                  className="w-4 h-4 rounded border-gray-300"
-                                />
-                              </th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-12">Seq</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Cód. Proc</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Descrição</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-24">Data</th>
-                              <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase w-24">Valor Glosa</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-28">Cód. Glosa</th>
-                              <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase w-28">Valor Recursar</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase min-w-[200px]">Justificativa</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y">
-                            {guia.itens.map((item) => {
-                              const isSelected = !!selectedMap[item.id]
-                              const valorRecursado = formById[item.id]?.valor_recursado ?? item.valor ?? 0
-                              const justificativa = formById[item.id]?.justificativa ?? ''
-                              
-                              return (
-                                <tr 
-                                  key={item.id} 
-                                  className={`${isSelected ? 'bg-green-50/60' : 'hover:bg-gray-50'} transition`}
-                                >
-                                  <td className="px-3 py-2">
-                                    <input 
-                                      type="checkbox" 
-                                      checked={isSelected}
-                                      onChange={(e) => toggleSelecionarItem(item.id, e.target.checked)}
-                                      className="w-4 h-4 rounded border-gray-300"
-                                    />
-                                  </td>
-                                  <td className="px-3 py-2 text-center text-xs text-gray-500">
-                                    {item.sequencial_item}
-                                  </td>
-                                  <td className="px-3 py-2 text-xs font-mono text-gray-600">
-                                    {item.codigo_procedimento || '-'}
-                                  </td>
-                                  <td className="px-3 py-2 text-xs text-gray-700 max-w-[200px] truncate" title={item.descricao_procedimento}>
-                                    {item.descricao_procedimento || '-'}
-                                    <div className="text-[10px] text-gray-400">
-                                      Tab: {item.codigo_tabela} | Grau: {item.grau_participacao}
-                                    </div>
-                                  </td>
-                                  <td className="px-3 py-2 text-xs text-gray-500">
-                                    {formatarData(item.data_realizacao)}
-                                  </td>
-                                  <td className="px-3 py-2 text-right text-xs font-medium text-red-600">
-                                    R$ {item.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    {item.codigo_glosa && (
-                                      <span 
-                                        className="inline-flex items-center gap-1 text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded-full cursor-help"
-                                        title={item.descricao_glosa || `Código ${item.codigo_glosa}`}
-                                      >
-                                        <AlertCircle className="w-3 h-3" />
-                                        {item.codigo_glosa}
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    <input 
-                                      type="number" 
-                                      step="0.01" 
-                                      min="0" 
-                                      max={item.valor}
-                                      value={valorRecursado}
-                                      onChange={(e) => setFormById((prev) => ({ 
-                                        ...prev, 
-                                        [item.id]: { 
-                                          ...prev[item.id], 
-                                          valor_recursado: parseFloat(e.target.value) || 0 
-                                        } 
-                                      }))}
-                                      disabled={!isSelected}
-                                      className={`w-24 px-2 py-1 border rounded text-right text-sm font-medium focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${
-                                        !isSelected ? 'bg-gray-100 text-gray-400' : ''
-                                      }`}
-                                    />
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    <textarea 
-                                      value={justificativa}
-                                      onChange={(e) => setFormById((prev) => ({ 
-                                        ...prev, 
-                                        [item.id]: { 
-                                          ...prev[item.id], 
-                                          justificativa: e.target.value 
-                                        } 
-                                      }))}
-                                      disabled={!isSelected}
-                                      rows={2} 
-                                      className={`w-full px-2 py-1 border rounded text-xs resize-y focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${
-                                        !isSelected ? 'bg-gray-100 text-gray-400' : ''
-                                      }`}
-                                      placeholder="Justificativa do recurso..."
-                                    />
-                                  </td>
-                                </tr>
-                              )
-                            })}
-                          </tbody>
-                          <tfoot className="bg-gray-50 border-t">
-                            <tr>
-                              <td colSpan={5} className="px-3 py-2 text-right text-xs text-gray-500">
-                                Total da guia:
-                              </td>
-                              <td className="px-3 py-2 text-right text-xs font-bold text-red-600">
-                                R$ {totalValorGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                              </td>
-                              <td colSpan={2} className="px-3 py-2 text-right text-xs font-bold text-green-600">
-                                R$ {totalRecursarGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                              </td>
-                              <td></td>
-                            </tr>
-                          </tfoot>
-                        </table>
-                      </div>
+                      <>
+                        {/* Barra de ações da guia - BOTÃO DE PROTOCOLO */}
+                        <div className="px-4 py-2 bg-gray-50 border-b flex items-center justify-between flex-wrap gap-2">
+                          <div className="flex items-center gap-2 text-xs text-gray-500">
+                            <span>Total de itens: {guia.itens.length}</span>
+                            <span className="text-green-600">Selecionados: {itensSelecionadosNaGuia}</span>
+                            <span className="text-red-600">Valor: R$ {totalValorGuia.toFixed(2)}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {recursosDaGuia.length > 0 && (
+                              <button
+                                onClick={() => handleAbrirModalProtocolo(numeroGuia, protocoloExistente)}
+                                className="px-3 py-1 text-xs bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1"
+                              >
+                                <Clipboard className="w-3.5 h-3.5" />
+                                {temProtocolo ? 'Editar Protocolo' : 'Adicionar Protocolo'}
+                              </button>
+                            )}
+                            <button
+                              onClick={() => {
+                                const checked = guia.itens.every(item => selectedMap[item.id])
+                                const next = { ...selectedMap }
+                                for (const item of guia.itens) {
+                                  next[item.id] = !checked
+                                }
+                                setSelectedMap(next)
+                              }}
+                              className="px-3 py-1 text-xs border rounded-lg hover:bg-gray-50 flex items-center gap-1"
+                            >
+                              {guia.itens.every(item => selectedMap[item.id]) ? (
+                                <><Square className="w-3 h-3" /> Desmarcar todos</>
+                              ) : (
+                                <><CheckSquare className="w-3 h-3" /> Selecionar todos</>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-sm">
+                            <thead className="bg-gray-50 border-b">
+                              <tr>
+                                <th className="px-3 py-2 text-left w-10">
+                                  <input 
+                                    type="checkbox" 
+                                    checked={guia.itens.length > 0 && guia.itens.every(item => selectedMap[item.id])}
+                                    onChange={(e) => {
+                                      const checked = e.target.checked
+                                      const next = { ...selectedMap }
+                                      for (const item of guia.itens) {
+                                        next[item.id] = checked
+                                      }
+                                      setSelectedMap(next)
+                                    }}
+                                    className="w-4 h-4 rounded border-gray-300"
+                                  />
+                                </th>
+                                <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-12">Seq</th>
+                                <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Cód. Proc</th>
+                                <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Descrição</th>
+                                <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-24">Data</th>
+                                <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase w-24">Valor Glosa</th>
+                                <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-28">Cód. Glosa</th>
+                                <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase w-28">Valor Recursar</th>
+                                <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase min-w-[200px]">Justificativa</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y">
+                              {guia.itens.map((item) => {
+                                const isSelected = !!selectedMap[item.id]
+                                const valorRecursado = formById[item.id]?.valor_recursado ?? item.valor ?? 0
+                                const justificativa = formById[item.id]?.justificativa ?? ''
+                                
+                                return (
+                                  <tr 
+                                    key={item.id} 
+                                    className={`${isSelected ? 'bg-green-50/60' : 'hover:bg-gray-50'} transition`}
+                                  >
+                                    <td className="px-3 py-2">
+                                      <input 
+                                        type="checkbox" 
+                                        checked={isSelected}
+                                        onChange={(e) => toggleSelecionarItem(item.id, e.target.checked)}
+                                        className="w-4 h-4 rounded border-gray-300"
+                                      />
+                                    </td>
+                                    <td className="px-3 py-2 text-center text-xs text-gray-500">
+                                      {item.sequencial_item}
+                                    </td>
+                                    <td className="px-3 py-2 text-xs font-mono text-gray-600">
+                                      {item.codigo_procedimento || '-'}
+                                    </td>
+                                    <td className="px-3 py-2 text-xs text-gray-700 max-w-[200px] truncate" title={item.descricao_procedimento}>
+                                      {item.descricao_procedimento || '-'}
+                                      <div className="text-[10px] text-gray-400">
+                                        Tab: {item.codigo_tabela} | Grau: {item.grau_participacao}
+                                      </div>
+                                    </td>
+                                    <td className="px-3 py-2 text-xs text-gray-500">
+                                      {formatarData(item.data_realizacao)}
+                                    </td>
+                                    <td className="px-3 py-2 text-right text-xs font-medium text-red-600">
+                                      R$ {item.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                    </td>
+                                    <td className="px-3 py-2">
+                                      {item.codigo_glosa && (
+                                        <span 
+                                          className="inline-flex items-center gap-1 text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded-full cursor-help"
+                                          title={item.descricao_glosa || `Código ${item.codigo_glosa}`}
+                                        >
+                                          <AlertCircle className="w-3 h-3" />
+                                          {item.codigo_glosa}
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="px-3 py-2">
+                                      <input 
+                                        type="number" 
+                                        step="0.01" 
+                                        min="0" 
+                                        max={item.valor}
+                                        value={valorRecursado}
+                                        onChange={(e) => setFormById((prev) => ({ 
+                                          ...prev, 
+                                          [item.id]: { 
+                                            ...prev[item.id], 
+                                            valor_recursado: parseFloat(e.target.value) || 0 
+                                          } 
+                                        }))}
+                                        disabled={!isSelected}
+                                        className={`w-24 px-2 py-1 border rounded text-right text-sm font-medium focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${
+                                          !isSelected ? 'bg-gray-100 text-gray-400' : ''
+                                        }`}
+                                      />
+                                    </td>
+                                    <td className="px-3 py-2">
+                                      <textarea 
+                                        value={justificativa}
+                                        onChange={(e) => setFormById((prev) => ({ 
+                                          ...prev, 
+                                          [item.id]: { 
+                                            ...prev[item.id], 
+                                            justificativa: e.target.value 
+                                          } 
+                                        }))}
+                                        disabled={!isSelected}
+                                        rows={2} 
+                                        className={`w-full px-2 py-1 border rounded text-xs resize-y focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${
+                                          !isSelected ? 'bg-gray-100 text-gray-400' : ''
+                                        }`}
+                                        placeholder="Justificativa do recurso..."
+                                      />
+                                    </td>
+                                  </tr>
+                                )
+                              })}
+                            </tbody>
+                            <tfoot className="bg-gray-50 border-t">
+                              <tr>
+                                <td colSpan={5} className="px-3 py-2 text-right text-xs text-gray-500">
+                                  Total da guia:
+                                </td>
+                                <td className="px-3 py-2 text-right text-xs font-bold text-red-600">
+                                  R$ {totalValorGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </td>
+                                <td colSpan={2} className="px-3 py-2 text-right text-xs font-bold text-green-600">
+                                  R$ {totalRecursarGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </td>
+                                <td></td>
+                              </tr>
+                            </tfoot>
+                          </table>
+                        </div>
+                      </>
                     )}
                   </div>
                 )
@@ -947,6 +1165,11 @@ export default function BatchRecursoModule({
                 <div className="text-red-500 font-medium">
                   <AlertCircle className="w-3 h-3 inline mr-1" />
                   Protocolo obrigatório - preencha o campo acima
+                </div>
+              )}
+              {recursosSalvos.length > 0 && (
+                <div className="text-purple-600">
+                  📋 {recursosSalvos.length} recurso(s) salvos
                 </div>
               )}
             </div>
@@ -990,6 +1213,19 @@ export default function BatchRecursoModule({
           </div>
         </div>
       )}
+
+      {/* Modal de Edição de Protocolo */}
+      <ModalEditarProtocolo
+        isOpen={modalProtocoloOpen}
+        onClose={() => {
+          setModalProtocoloOpen(false)
+          setGuiaProtocolo(null)
+          setProtocoloAtual('')
+        }}
+        onSave={handleSalvarProtocoloGuia}
+        guia={guiaProtocolo}
+        protocoloAtual={protocoloAtual}
+      />
     </div>
   )
 }
