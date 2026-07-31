@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
@@ -174,7 +174,6 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
     if (!guia?.id) return
     
     try {
-      // Buscar recursos que tenham o numero_guia_origem igual ao número da guia (prestador ou operadora)
       const orConditions = [
         `metadata->>numero_guia_origem.eq.${guia.numero_guia_prestador}`,
         `metadata->>numero_guia_origem.eq.${guia.numero_guia_operadora}`
@@ -187,7 +186,6 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
         .or(orConditions)
         .order('created_at', { ascending: false })
       
-      // Filtrar por senha se disponível
       let recursosFiltrados = []
       if (recursosList && recursosList.length > 0) {
         recursosFiltrados = recursosList.filter(r => {
@@ -444,7 +442,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
 }
 
 // =============================================
-// COMPONENTE: ModalVisualizacaoGuia (COM ITENS INDIVIDUAIS)
+// COMPONENTE: ModalVisualizacaoGuia
 // =============================================
 const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
   const [activeTab, setActiveTab] = useState('principal')
@@ -499,7 +497,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
     try {
       const itens = []
       
-      // Buscar itens do campo 'itens' da guia
       if (guia.itens) {
         let itensArray = []
         if (typeof guia.itens === 'string') {
@@ -529,7 +526,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
         })
       }
       
-      // Fallback: buscar itens do metadata da glosa (se existir)
       if (itens.length === 0 && guia.metadata && guia.metadata.itens) {
         const itensArray = guia.metadata.itens
         itensArray.forEach((item, index) => {
@@ -759,7 +755,6 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                   <p>Nenhum procedimento encontrado para esta guia</p>
                 </div>
               ) : (
-                // ===== ITENS INDIVIDUAIS =====
                 itensGuia.map((item, idx) => (
                   <div key={item.id || idx} className="bg-white border rounded-lg p-4 hover:shadow-md transition-shadow">
                     <div className="flex items-start justify-between">
@@ -1150,7 +1145,7 @@ const StatCard = ({ label, value, icon: Icon, color }) => {
 }
 
 // =============================================
-// COMPONENTE PRINCIPAL
+// COMPONENTE PRINCIPAL - RecebimentoRecurso
 // =============================================
 export default function RecebimentoRecurso() {
   const { id } = useParams()
@@ -1185,6 +1180,26 @@ export default function RecebimentoRecurso() {
   })
 
   // =============================================
+  // CORREÇÃO: recursosFiltrados com useMemo
+  // =============================================
+  const recursosFiltrados = useMemo(() => {
+    let filtrados = recursos
+    if (recursoSearchTerm) {
+      const term = recursoSearchTerm.toLowerCase()
+      filtrados = filtrados.filter(r =>
+        (r.numero_guia || '').toLowerCase().includes(term) ||
+        (r.metadata?.numero_guia_origem || '').toLowerCase().includes(term) ||
+        (r.glosas?.descricao || '').toLowerCase().includes(term) ||
+        (r.numero_protocolo || '').toLowerCase().includes(term)
+      )
+    }
+    if (recursoStatusFilter !== 'todos') {
+      filtrados = filtrados.filter(r => r.status === recursoStatusFilter)
+    }
+    return filtrados
+  }, [recursos, recursoSearchTerm, recursoStatusFilter])
+
+  // =============================================
   // FUNÇÕES DE CARREGAMENTO
   // =============================================
   const carregarDados = async () => {
@@ -1197,7 +1212,6 @@ export default function RecebimentoRecurso() {
         .single()
       setConciliacao(conc)
   
-      // Buscar recursos com status aberto ou parcialmente_deferido
       const { data: rec } = await supabase
         .from('recursos')
         .select('*, glosas(descricao, valor, codigo_glosa)')
@@ -1206,7 +1220,6 @@ export default function RecebimentoRecurso() {
         .order('data_abertura', { ascending: false })
       
       const recursosEnriquecidos = await Promise.all((rec || []).map(async (recurso) => {
-        // Buscar a guia associada pelo metadata->numero_guia_origem
         if (recurso.metadata?.numero_guia_origem) {
           const { data: guia } = await supabase
             .from('guias_tiss')
