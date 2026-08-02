@@ -1040,13 +1040,13 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       const protocoloLote = getProtocoloLote(c)
       
       const valor = Number(c.valor_cobrado || 0)
-      const valorPagoBruto = Number(c.valor_pago || 0)
+      const valorPago = Number(c.valor_pago || 0)
       const valorGlosado = Number(c.valor_glosa || 0)
       const tributos = Number(c.valor_tributos || 0)
       
-      // O campo valor_pago registra o pagamento bruto informado no recebimento;
-      // os tributos ficam separados e só devem ser descontados para o líquido.
-      const valorPago = Math.max(0, valorPagoBruto - tributos)
+      // O campo valor_pago representa o líquido recebido; os tributos retidos
+      // compõem o pagamento bruto para não virarem saldo em aberto.
+      const valorPagoBruto = valorPago + tributos
       
       const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
       
