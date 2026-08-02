@@ -842,10 +842,10 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <KpiCard title="Tributos Retidos" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
         <KpiCard title="Valor c/ Desc. Tributos" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor líquido após desconto de tributos" />
         <KpiCard title="Glosado" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor glosado (não pago)" />
+        <KpiCard title="Valor Recursado" value={formatarMoedaSeguro(totaisFiltrados.valorRecursado)} icon={Scale} color="orange" tooltip="Valor total em recursos: deferido + indeferido + em aberto" />
         <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor deferido em recurso (a receber)" />
         <KpiCard title="Recurso Indeferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido)} icon={XCircle} color="red" tooltip="Valor indeferido em recurso (perdido)" />
         <KpiCard title="Recurso Em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoEmAberto)} icon={Clock} color="yellow" tooltip="Valor em recurso aguardando decisão" />
-        <KpiCard title="Total Recursos" value={totaisFiltrados.qtdRecursos || 0} icon={Scale} color="orange" tooltip="Quantidade total de recursos" />
         <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Valor ainda não recebido (após descontos)" />
       </div>
 
