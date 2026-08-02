@@ -742,7 +742,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   
   const linhasFiltradas = useMemo(() => {
     if (filtroStatus === 'todos') return linhas
-    if (filtroStatus === 'pagos') return linhas.filter(l => l.valorPago > 0)
+    if (filtroStatus === 'pagos') return linhas.filter(l => (Number(l.valorPagoBruto) || Number(l.valorPago) || 0) > 0)
     if (filtroStatus === 'abertos') return linhas.filter(l => l.valorAberto > 0)
     if (filtroStatus === 'glosados') return linhas.filter(l => l.valorGlosado > 0)
     if (filtroStatus === 'com_tributos') return linhas.filter(l => l.tributos > 0)
@@ -842,10 +842,10 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <KpiCard title="Tributos Retidos" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
         <KpiCard title="Valor c/ Desc. Tributos" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor líquido após desconto de tributos" />
         <KpiCard title="Glosado" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor glosado (não pago)" />
+        <KpiCard title="Valor Recursado" value={formatarMoedaSeguro(totaisFiltrados.valorRecursado)} icon={Scale} color="orange" tooltip="Valor total em recursos: deferido + indeferido + em aberto" />
         <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor deferido em recurso (a receber)" />
         <KpiCard title="Recurso Indeferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido)} icon={XCircle} color="red" tooltip="Valor indeferido em recurso (perdido)" />
         <KpiCard title="Recurso Em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoEmAberto)} icon={Clock} color="yellow" tooltip="Valor em recurso aguardando decisão" />
-        <KpiCard title="Total Recursos" value={totaisFiltrados.qtdRecursos || 0} icon={Scale} color="orange" tooltip="Quantidade total de recursos" />
         <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Valor ainda não recebido (após descontos)" />
       </div>
 
@@ -974,7 +974,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           </div>
           <div className="flex justify-between">
             <span className="text-gray-500">Valor Líquido Recebido</span>
-            <span className="font-bold text-emerald-600">{formatarMoedaSeguro((Number(totaisFiltrados.valorPago) || 0) - (Number(totaisFiltrados.tributos) || 0))}</span>
+            <span className="font-bold text-emerald-600">{formatarMoedaSeguro(totaisFiltrados.valorPago)}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-gray-500">Total Recursado</span>
@@ -1040,12 +1040,21 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       const protocoloLote = getProtocoloLote(c)
       
       const valor = Number(c.valor_cobrado || 0)
-      const valorPago = Number(c.valor_pago || 0)
+      const valorPagoInformado = Number(c.valor_pago || 0)
       const valorGlosado = Number(c.valor_glosa || 0)
       const tributos = Number(c.valor_tributos || 0)
+      const basePagavel = Math.max(0, valor - valorGlosado)
       
-      // 🔥 CORREÇÃO: Valor Pago Bruto = Valor Pago + Tributos
-      const valorPagoBruto = valorPago + tributos
+      // O pagamento bruto não pode ultrapassar a base pagável do lote.
+      // Quando valor_pago já cobre a base, ele é tratado como bruto; caso contrário,
+      // os tributos retidos são somados ao líquido informado para recompor o bruto.
+      const valorPagoBrutoCalculado = valorPagoInformado >= basePagavel
+        ? valorPagoInformado
+        : valorPagoInformado + tributos
+      const valorPagoBruto = basePagavel > 0
+        ? Math.min(valorPagoBrutoCalculado, basePagavel)
+        : valorPagoBrutoCalculado
+      const valorPago = Math.max(0, valorPagoBruto - tributos)
       
       const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
       
@@ -1079,7 +1088,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       })
       
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
-      const valorAberto = Math.max(0, valor - valorPago - valorGlosado - valorRecursoDeferido)
+      const valorAberto = Math.max(0, valor - valorPagoBruto - valorGlosado - valorRecursoDeferido)
       
       return {
         unidade: c.unidades?.nome || 'N/A',
