@@ -1040,13 +1040,21 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       const protocoloLote = getProtocoloLote(c)
       
       const valor = Number(c.valor_cobrado || 0)
-      const valorPago = Number(c.valor_pago || 0)
+      const valorPagoInformado = Number(c.valor_pago || 0)
       const valorGlosado = Number(c.valor_glosa || 0)
       const tributos = Number(c.valor_tributos || 0)
+      const basePagavel = Math.max(0, valor - valorGlosado)
       
-      // O campo valor_pago representa o líquido recebido; os tributos retidos
-      // compõem o pagamento bruto para não virarem saldo em aberto.
-      const valorPagoBruto = valorPago + tributos
+      // O pagamento bruto não pode ultrapassar a base pagável do lote.
+      // Quando valor_pago já cobre a base, ele é tratado como bruto; caso contrário,
+      // os tributos retidos são somados ao líquido informado para recompor o bruto.
+      const valorPagoBrutoCalculado = valorPagoInformado >= basePagavel
+        ? valorPagoInformado
+        : valorPagoInformado + tributos
+      const valorPagoBruto = basePagavel > 0
+        ? Math.min(valorPagoBrutoCalculado, basePagavel)
+        : valorPagoBrutoCalculado
+      const valorPago = Math.max(0, valorPagoBruto - tributos)
       
       const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
       
