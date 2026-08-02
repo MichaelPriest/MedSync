@@ -742,7 +742,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   
   const linhasFiltradas = useMemo(() => {
     if (filtroStatus === 'todos') return linhas
-    if (filtroStatus === 'pagos') return linhas.filter(l => l.valorPago > 0)
+    if (filtroStatus === 'pagos') return linhas.filter(l => (Number(l.valorPagoBruto) || Number(l.valorPago) || 0) > 0)
     if (filtroStatus === 'abertos') return linhas.filter(l => l.valorAberto > 0)
     if (filtroStatus === 'glosados') return linhas.filter(l => l.valorGlosado > 0)
     if (filtroStatus === 'com_tributos') return linhas.filter(l => l.tributos > 0)
@@ -974,7 +974,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           </div>
           <div className="flex justify-between">
             <span className="text-gray-500">Valor Líquido Recebido</span>
-            <span className="font-bold text-emerald-600">{formatarMoedaSeguro((Number(totaisFiltrados.valorPago) || 0) - (Number(totaisFiltrados.tributos) || 0))}</span>
+            <span className="font-bold text-emerald-600">{formatarMoedaSeguro(totaisFiltrados.valorPago)}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-gray-500">Total Recursado</span>
@@ -1040,12 +1040,13 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       const protocoloLote = getProtocoloLote(c)
       
       const valor = Number(c.valor_cobrado || 0)
-      const valorPago = Number(c.valor_pago || 0)
+      const valorPagoBruto = Number(c.valor_pago || 0)
       const valorGlosado = Number(c.valor_glosa || 0)
       const tributos = Number(c.valor_tributos || 0)
       
-      // 🔥 CORREÇÃO: Valor Pago Bruto = Valor Pago + Tributos
-      const valorPagoBruto = valorPago + tributos
+      // O campo valor_pago registra o pagamento bruto informado no recebimento;
+      // os tributos ficam separados e só devem ser descontados para o líquido.
+      const valorPago = Math.max(0, valorPagoBruto - tributos)
       
       const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
       
@@ -1079,7 +1080,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       })
       
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
-      const valorAberto = Math.max(0, valor - valorPago - valorGlosado - valorRecursoDeferido)
+      const valorAberto = Math.max(0, valor - valorPagoBruto - valorGlosado - valorRecursoDeferido)
       
       return {
         unidade: c.unidades?.nome || 'N/A',
