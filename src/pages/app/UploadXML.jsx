@@ -158,6 +158,28 @@ const extractDebitosCreditos = (parent) => getElementsByLocalName(parent, 'debit
   valor: parseMoney(getElementText(item, 'valorDbCr'))
 }))
 
+const extrairDadosGlosaGuia = (guia) => {
+  const motivos = [
+    ...getElementsByLocalName(guia, 'motivoGlosaGuia'),
+    ...getElementsByLocalName(guia, 'relacaoGlosa')
+  ]
+
+  const codigos = []
+  const descricoes = []
+
+  motivos.forEach((motivo) => {
+    const codigo = getElementText(motivo, 'codigoGlosa') || getElementText(motivo, 'tipoGlosa')
+    const descricao = getElementText(motivo, 'descricaoGlosa') || getElementText(motivo, 'motivoGlosa')
+    if (codigo) codigos.push(codigo)
+    if (descricao) descricoes.push(descricao)
+  })
+
+  return {
+    codigo: [...new Set(codigos)].join(', ') || 'N/A',
+    descricao: [...new Set(descricoes)].join('; ')
+  }
+}
+
 const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebitos, debitosCreditos }) => {
   const debitosCreditosTotal = debitosCreditos.reduce((sum, item) => sum + (item.valor || 0), 0)
   const valorTributos = Math.max(0, parseMoney(totalDebitos) - debitosCreditosTotal)
@@ -316,6 +338,48 @@ const salvarGlosa = async (glosaData, conciliacaoId) => {
     }
   } catch (error) {
     console.error(`Erro ao salvar glosa:`, error)
+  }
+}
+
+const salvarGlosaPagamento = async (glosaData) => {
+  try {
+    let query = supabase
+      .from('glosas')
+      .select('id')
+      .eq('conciliacao_id', glosaData.conciliacao_id)
+
+    if (glosaData.guia_tiss_id) {
+      query = query.eq('guia_tiss_id', glosaData.guia_tiss_id)
+    } else {
+      query = query.eq('codigo_glosa', glosaData.codigo_glosa)
+    }
+
+    const { data: existingGlosa, error: findError } = await query.maybeSingle()
+    if (findError) throw findError
+
+    if (existingGlosa) {
+      const { data, error } = await supabase
+        .from('glosas')
+        .update({ ...glosaData, updated_at: new Date().toISOString() })
+        .eq('id', existingGlosa.id)
+        .select()
+        .single()
+
+      if (error) throw error
+      return data
+    }
+
+    const { data, error } = await supabase
+      .from('glosas')
+      .insert([{ ...glosaData, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }])
+      .select()
+      .single()
+
+    if (error) throw error
+    return data
+  } catch (error) {
+    console.error('Erro ao salvar glosa do demonstrativo de pagamento:', error)
+    return null
   }
 }
 
@@ -734,6 +798,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
   
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento')
   const guiasSalvas = []
+  const glosasSalvas = []
   const debitosCreditos = []
   const conciliacoesProcessadas = {}
   let totalInformado = 0
@@ -822,6 +887,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
           const valorGlosaGuia = parseMoney(getElementText(guia, 'valorGlosaGuia'))
           const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador').trim()
           const numeroGuiaOperadora = getElementText(guia, 'numeroGuiaOperadora').trim()
+          const dadosGlosa = extrairDadosGlosaGuia(guia)
           const fatorRateioGuia = totalGuiasProtocolo > 0 ? (valorLiberadoGuia || valorProcessadoGuia) / totalGuiasProtocolo : 1 / guias.length
           const tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2))
           const tributosRateados = {
@@ -877,7 +943,41 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
           }
 
           const guiaSalva = await salvarGuia(guiaData, loteSistema.id)
-          if (guiaSalva) guiasSalvas.push(guiaSalva)
+          if (guiaSalva) {
+            guiasSalvas.push(guiaSalva)
+
+            if (valorGlosaGuia > 0) {
+              const glosaSalva = await salvarGlosaPagamento({
+                tenant_id: loteSistema.tenant_id,
+                conciliacao_id: loteSistema.id,
+                unidade_id: loteSistema.unidade_id,
+                convenio_id: loteSistema.convenio_id,
+                guia_tiss_id: guiaSalva.id,
+                codigo_glosa: String(dadosGlosa.codigo || 'N/A').substring(0, 50),
+                descricao: String(dadosGlosa.descricao || `Glosa na guia ${numeroGuiaPrestador}`).substring(0, 255),
+                motivo: String(dadosGlosa.descricao || '').substring(0, 500),
+                valor: valorGlosaGuia,
+                status: 'pendente',
+                data_identificacao: dataPagamento || dataEmissao || new Date().toISOString().split('T')[0],
+                possui_recurso: false,
+                metadata: {
+                  origem: 'upload_xml_demonstrativo_pagamento',
+                  numero_guia: numeroGuiaPrestador,
+                  numero_guia_operadora: numeroGuiaOperadora,
+                  numero_protocolo: numeroProtocolo,
+                  numero_lote: numeroLote,
+                  numero_demonstrativo: numeroDemonstrativo,
+                  data_pagamento: dataPagamento,
+                  valor_informado_guia: valorProcessadoGuia,
+                  valor_liberado_guia: valorLiberadoGuia,
+                  valor_glosa_guia: valorGlosaGuia,
+                  codigo_prestador_operadora: codigoPrestadorFinal
+                }
+              })
+
+              if (glosaSalva) glosasSalvas.push(glosaSalva)
+            }
+          }
         }
 
         const resumo = conciliacoesProcessadas[loteSistema.id] || {
@@ -910,11 +1010,11 @@ const processarDemonstrativoPagamento = async (xmlDoc, lotesPorProtocolo) => {
 
   return {
     guias: guiasSalvas,
-    glosas: [],
+    glosas: glosasSalvas,
     demonstrativos,
     totalDemonstrativos: demonstrativos.length,
     totalGuias: guiasSalvas.length,
-    totalGlosas: 0,
+    totalGlosas: glosasSalvas.length,
     valorTotalInformado: totalInformado,
     valorTotalGlosa: totalGlosa,
     valorTotalTributos: Number(totalTributos.toFixed(2)),
@@ -1358,7 +1458,7 @@ export default function UploadXML() {
               data_pagamento_realizada: item.dataPagamentoRealizada || conciliacaoLote.data_pagamento_realizada || null,
               protocolo: item.numeroProtocolo || conciliacaoLote.protocolo,
               codigo_prestador_operadora: item.codigoPrestador || codigoPrestador || conciliacaoLote.codigo_prestador_operadora || '',
-              status: item.totalGuias > 0 ? 'processada' : conciliacaoLote.status,
+              status: item.valorTotalGlosa > 0 ? 'pendente' : (item.totalGuias > 0 ? 'processada' : conciliacaoLote.status),
               updated_at: new Date().toISOString()
             })
             .eq('id', conciliacaoLote.id)
@@ -1385,7 +1485,7 @@ export default function UploadXML() {
             valor_tributos: resultado.valorTotalTributos || conciliacao.valor_tributos || 0,
             protocolo: resultado.numeroProtocolo || conciliacao.protocolo,
             codigo_prestador_operadora: resultado.codigoPrestador || codigoPrestador || conciliacao.codigo_prestador_operadora || '',
-            status: resultado.totalGuias > 0 ? 'processada' : conciliacao.status,
+            status: resultado.valorTotalGlosa > 0 ? 'pendente' : (resultado.totalGuias > 0 ? 'processada' : conciliacao.status),
             updated_at: new Date().toISOString()
           })
           .eq('id', id)
