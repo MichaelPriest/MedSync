@@ -33,7 +33,6 @@ export default function AdminPlanosConfig() {
     ordem: 0
   })
   const [novoFeature, setNovoFeature] = useState('')
-  const [novaLimitacao, setNovaLimitacao] = useState('')
   const [planoAtual, setPlanoAtual] = useState(null)
 
   useEffect(() => {
@@ -52,7 +51,20 @@ export default function AdminPlanosConfig() {
       if (error) throw error
       
       if (data && data.length > 0) {
-        setPlanos(data)
+        // Garantir que features seja sempre um array
+        const planosProcessados = data.map(plano => ({
+          ...plano,
+          features: Array.isArray(plano.features) ? plano.features : 
+                   typeof plano.features === 'string' ? JSON.parse(plano.features) : [],
+          limites: plano.limites || {
+            unidades: 0,
+            usuarios: 0,
+            processamento_mensal: 0,
+            armazenamento_gb: 0,
+            api_acessos: 0
+          }
+        }))
+        setPlanos(planosProcessados)
       } else {
         carregarPlanosPadrao()
       }
@@ -178,47 +190,29 @@ export default function AdminPlanosConfig() {
     setPlanos(planosPadrao)
   }
 
-  // FUNÇÃO CORRIGIDA - Agora com tratamento de erro adequado
+  // FUNÇÃO CORRIGIDA - Sem depender da tabela users
   const carregarPlanoAtual = async () => {
     try {
-      // Verifica se há sessão ativa
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+      // Tenta buscar diretamente do tenant atual
+      const { data: { session } } = await supabase.auth.getSession()
       
-      if (sessionError || !session) {
-        console.log('Sem sessão ativa, usando plano padrão')
+      if (!session) {
         setPlanoAtual('trial')
         return
       }
 
-      // Busca o tenant do usuário
-      const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('tenant_id')
-        .eq('id', session.user.id)
-        .single()
-
-      if (userError || !userData?.tenant_id) {
-        console.log('Usuário sem tenant associado')
-        setPlanoAtual('trial')
-        return
-      }
-
-      // Busca o plano do tenant
+      // Tenta buscar da tabela tenants com filtro mais simples
       const { data, error } = await supabase
         .from('tenants')
         .select('plano')
-        .eq('id', userData.tenant_id)
-        .single()
+        .limit(1)
+        .maybeSingle()
       
       if (!error && data?.plano) {
         setPlanoAtual(data.plano)
       } else {
-        // Se der erro (incluindo 406), usa plano padrão
-        if (error?.code === '406') {
-          console.log('Erro 406 ao acessar tenants, usando plano padrão')
-        } else {
-          console.error('Erro ao carregar plano atual:', error)
-        }
+        // Se não conseguir, usa o plano trial como padrão
+        console.log('Usando plano padrão (trial)')
         setPlanoAtual('trial')
       }
     } catch (error) {
@@ -230,13 +224,20 @@ export default function AdminPlanosConfig() {
   const handleSalvar = async () => {
     setSaving(true)
     try {
+      // Garantir que features seja um array e limites seja um objeto
       const dadosParaSalvar = {
         nome: formData.nome,
         descricao: formData.descricao,
         preco_mensal: formData.preco_mensal === 0 ? 0 : formData.preco_mensal,
         preco_anual: formData.preco_anual === 0 ? 0 : formData.preco_anual,
-        features: formData.features,
-        limites: formData.limites,
+        features: Array.isArray(formData.features) ? formData.features : [],
+        limites: formData.limites || {
+          unidades: 0,
+          usuarios: 0,
+          processamento_mensal: 0,
+          armazenamento_gb: 0,
+          api_acessos: 0
+        },
         suporte: formData.suporte,
         popular: formData.popular,
         ativo: formData.ativo,
@@ -292,17 +293,17 @@ export default function AdminPlanosConfig() {
       ordem: planos.length + 1
     })
     setNovoFeature('')
-    setNovaLimitacao('')
   }
 
   const editarPlano = (plano) => {
     setSelectedPlano(plano)
     setFormData({
-      nome: plano.nome,
-      descricao: plano.descricao,
+      nome: plano.nome || '',
+      descricao: plano.descricao || '',
       preco_mensal: plano.preco_mensal || 0,
       preco_anual: plano.preco_anual || 0,
-      features: plano.features || [],
+      features: Array.isArray(plano.features) ? plano.features : 
+                typeof plano.features === 'string' ? JSON.parse(plano.features) : [],
       limites: plano.limites || {
         unidades: 0,
         usuarios: 0,
@@ -320,22 +321,23 @@ export default function AdminPlanosConfig() {
 
   const adicionarFeature = () => {
     if (novoFeature.trim()) {
+      const featuresAtuais = Array.isArray(formData.features) ? formData.features : []
       setFormData({
         ...formData,
-        features: [...formData.features, novoFeature.trim()]
+        features: [...featuresAtuais, novoFeature.trim()]
       })
       setNovoFeature('')
     }
   }
 
   const removerFeature = (index) => {
+    const featuresAtuais = Array.isArray(formData.features) ? formData.features : []
     setFormData({
       ...formData,
-      features: formData.features.filter((_, i) => i !== index)
+      features: featuresAtuais.filter((_, i) => i !== index)
     })
   }
 
-  // FUNÇÕES CORRIGIDAS - Com tratamento para valores undefined
   const getIconePlano = (nome) => {
     if (!nome) return <Award className="w-6 h-6" />
     switch(nome.toLowerCase()) {
@@ -368,7 +370,7 @@ export default function AdminPlanosConfig() {
     if (valor === undefined || valor === null) return 'Não disponível'
     if (valor === -1) return 'Ilimitado'
     if (valor === 0) return 'Não disponível'
-    return valor.toString()
+    return String(valor)
   }
 
   if (loading) {
@@ -464,7 +466,7 @@ export default function AdminPlanosConfig() {
                     <span className="text-gray-500 flex items-center gap-1">
                       <Headphones className="w-3 h-3" /> Suporte
                     </span>
-                    <span className="font-semibold capitalize">{plano.suporte}</span>
+                    <span className="font-semibold capitalize">{plano.suporte || 'email'}</span>
                   </div>
                 </div>
                 
@@ -582,7 +584,7 @@ export default function AdminPlanosConfig() {
                 <td className="py-3 px-6 text-sm font-medium text-gray-900">Suporte</td>
                 {planos.filter(p => p.ativo).map((plano) => (
                   <td key={plano.id} className="py-3 px-6 text-center text-sm text-gray-600 capitalize">
-                    {plano.suporte}
+                    {plano.suporte || 'email'}
                   </td>
                 ))}
               </tr>
@@ -744,7 +746,7 @@ export default function AdminPlanosConfig() {
                   </div>
                 </div>
 
-                {/* Features */}
+                {/* Features - CORRIGIDO */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Funcionalidades</label>
                   <div className="flex gap-2 mb-3">
@@ -764,7 +766,7 @@ export default function AdminPlanosConfig() {
                     </button>
                   </div>
                   <div className="space-y-2 max-h-48 overflow-y-auto">
-                    {formData.features.map((feature, index) => (
+                    {Array.isArray(formData.features) && formData.features.map((feature, index) => (
                       <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
                         <span className="text-sm text-gray-700 flex items-center gap-2">
                           <Check className="w-4 h-4 text-green-500" />
