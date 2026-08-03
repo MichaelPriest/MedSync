@@ -1015,7 +1015,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
       console.log(`├──────────────────────────────────────────────────────────────────────────────┤`);
       for (const detalhe of detalhesLotes) {
         const status = detalhe.valorGlosa > 0 ? '⚠️ Glosa' : '✅ OK';
-        console.log(`│ ${detalhe.numeroLote.padEnd(7)} │ R$ ${detalhe.valorLiberado.toFixed(2).padEnd(13)} │ R$ ${detalhe.valorGlosa.toFixed(2).padEnd(8)} │ R$ ${detalhe.tributos.toFixed(2).padEnd(8)} │ ${detalhe.fatorRateio.padEnd(8)} │ ${detalhe.totalGuias.toString().padEnd(5)} │ ${status.padEnd(9)} │`);
+        console.log(`│ ${String(detalhe.numeroLote || '').padEnd(7)} │ R$ ${Number(detalhe.valorLiberado || 0).toFixed(2).padEnd(13)} │ R$ ${Number(detalhe.valorGlosa || 0).toFixed(2).padEnd(8)} │ R$ ${Number(detalhe.tributos || 0).toFixed(2).padEnd(8)} │ ${String(detalhe.fatorRateio || '').padEnd(8)} │ ${String(detalhe.totalGuias || 0).padEnd(5)} │ ${status.padEnd(9)} │`);
       }
       console.log(`└──────────────────────────────────────────────────────────────────────────────┘`);
     }
