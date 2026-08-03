@@ -178,18 +178,52 @@ export default function AdminPlanosConfig() {
     setPlanos(planosPadrao)
   }
 
+  // FUNÇÃO CORRIGIDA - Agora com tratamento de erro adequado
   const carregarPlanoAtual = async () => {
     try {
+      // Verifica se há sessão ativa
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+      
+      if (sessionError || !session) {
+        console.log('Sem sessão ativa, usando plano padrão')
+        setPlanoAtual('trial')
+        return
+      }
+
+      // Busca o tenant do usuário
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('tenant_id')
+        .eq('id', session.user.id)
+        .single()
+
+      if (userError || !userData?.tenant_id) {
+        console.log('Usuário sem tenant associado')
+        setPlanoAtual('trial')
+        return
+      }
+
+      // Busca o plano do tenant
       const { data, error } = await supabase
         .from('tenants')
         .select('plano')
+        .eq('id', userData.tenant_id)
         .single()
       
-      if (!error && data) {
+      if (!error && data?.plano) {
         setPlanoAtual(data.plano)
+      } else {
+        // Se der erro (incluindo 406), usa plano padrão
+        if (error?.code === '406') {
+          console.log('Erro 406 ao acessar tenants, usando plano padrão')
+        } else {
+          console.error('Erro ao carregar plano atual:', error)
+        }
+        setPlanoAtual('trial')
       }
     } catch (error) {
       console.error('Erro ao carregar plano atual:', error)
+      setPlanoAtual('trial')
     }
   }
 
@@ -301,8 +335,10 @@ export default function AdminPlanosConfig() {
     })
   }
 
+  // FUNÇÕES CORRIGIDAS - Com tratamento para valores undefined
   const getIconePlano = (nome) => {
-    switch(nome?.toLowerCase()) {
+    if (!nome) return <Award className="w-6 h-6" />
+    switch(nome.toLowerCase()) {
       case 'trial': return <Sparkles className="w-6 h-6" />
       case 'basic': return <CreditCard className="w-6 h-6" />
       case 'pro': return <Zap className="w-6 h-6" />
@@ -312,7 +348,8 @@ export default function AdminPlanosConfig() {
   }
 
   const getCorPlano = (nome) => {
-    switch(nome?.toLowerCase()) {
+    if (!nome) return 'from-indigo-500 to-indigo-600'
+    switch(nome.toLowerCase()) {
       case 'trial': return 'from-gray-500 to-gray-600'
       case 'basic': return 'from-blue-500 to-blue-600'
       case 'pro': return 'from-purple-500 to-purple-600'
@@ -322,12 +359,13 @@ export default function AdminPlanosConfig() {
   }
 
   const formatPreco = (valor) => {
-    if (valor === null) return 'Sob consulta'
+    if (valor === undefined || valor === null) return 'Sob consulta'
     if (valor === 0) return 'Grátis'
-    return `R$ ${valor.toLocaleString()}`
+    return `R$ ${Number(valor).toLocaleString()}`
   }
 
   const formatLimite = (valor) => {
+    if (valor === undefined || valor === null) return 'Não disponível'
     if (valor === -1) return 'Ilimitado'
     if (valor === 0) return 'Não disponível'
     return valor.toString()
@@ -373,90 +411,96 @@ export default function AdminPlanosConfig() {
 
       {/* Cards dos Planos */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {planos.map((plano) => (
-          <div
-            key={plano.id}
-            className={`bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 ${
-              !plano.ativo ? 'opacity-60' : ''
-            }`}
-          >
-            <div className={`bg-gradient-to-r ${getCorPlano(plano.nome)} p-5 text-white relative`}>
-              {plano.popular && (
-                <div className="absolute top-0 right-0 bg-amber-500 text-white px-3 py-1 text-xs font-medium rounded-bl-xl rounded-tr-xl">
-                  Mais Popular
+        {planos && planos.length > 0 ? (
+          planos.map((plano) => (
+            <div
+              key={plano.id}
+              className={`bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 ${
+                !plano.ativo ? 'opacity-60' : ''
+              }`}
+            >
+              <div className={`bg-gradient-to-r ${getCorPlano(plano.nome)} p-5 text-white relative`}>
+                {plano.popular && (
+                  <div className="absolute top-0 right-0 bg-amber-500 text-white px-3 py-1 text-xs font-medium rounded-bl-xl rounded-tr-xl">
+                    Mais Popular
+                  </div>
+                )}
+                <div className="flex items-center gap-3 mb-3">
+                  <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
+                    {getIconePlano(plano.nome)}
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold">{plano.nome}</h3>
+                    <p className="text-xs opacity-90">{plano.descricao}</p>
+                  </div>
                 </div>
-              )}
-              <div className="flex items-center gap-3 mb-3">
-                <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
-                  {getIconePlano(plano.nome)}
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold">{plano.nome}</h3>
-                  <p className="text-xs opacity-90">{plano.descricao}</p>
-                </div>
-              </div>
-              <div className="mt-4">
-                <span className="text-3xl font-bold">{formatPreco(plano.preco_mensal)}</span>
-                {plano.preco_mensal > 0 && <span className="text-sm opacity-90">/mês</span>}
-              </div>
-            </div>
-            
-            <div className="p-5">
-              <div className="space-y-2 mb-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-500 flex items-center gap-1">
-                    <Building2 className="w-3 h-3" /> Unidades
-                  </span>
-                  <span className="font-semibold">{formatLimite(plano.limites?.unidades)}</span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-500 flex items-center gap-1">
-                    <Users className="w-3 h-3" /> Usuários
-                  </span>
-                  <span className="font-semibold">{formatLimite(plano.limites?.usuarios)}</span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-500 flex items-center gap-1">
-                    <FileText className="w-3 h-3" /> Processamento
-                  </span>
-                  <span className="font-semibold">{formatLimite(plano.limites?.processamento_mensal)}/mês</span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-500 flex items-center gap-1">
-                    <Headphones className="w-3 h-3" /> Suporte
-                  </span>
-                  <span className="font-semibold capitalize">{plano.suporte}</span>
+                <div className="mt-4">
+                  <span className="text-3xl font-bold">{formatPreco(plano.preco_mensal)}</span>
+                  {plano.preco_mensal > 0 && <span className="text-sm opacity-90">/mês</span>}
                 </div>
               </div>
               
-              <div className="flex gap-2">
-                <button
-                  onClick={() => editarPlano(plano)}
-                  className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition text-sm"
-                >
-                  <Edit className="w-3 h-3" />
-                  Editar
-                </button>
-                <button
-                  onClick={async () => {
-                    const { error } = await supabase
-                      .from('planos_config')
-                      .update({ ativo: !plano.ativo })
-                      .eq('id', plano.id)
-                    if (!error) carregarPlanos()
-                  }}
-                  className={`px-3 py-2 rounded-xl transition text-sm ${
-                    plano.ativo 
-                      ? 'bg-green-100 text-green-700 hover:bg-green-200' 
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  {plano.ativo ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                </button>
+              <div className="p-5">
+                <div className="space-y-2 mb-4">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-gray-500 flex items-center gap-1">
+                      <Building2 className="w-3 h-3" /> Unidades
+                    </span>
+                    <span className="font-semibold">{formatLimite(plano.limites?.unidades)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-gray-500 flex items-center gap-1">
+                      <Users className="w-3 h-3" /> Usuários
+                    </span>
+                    <span className="font-semibold">{formatLimite(plano.limites?.usuarios)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-gray-500 flex items-center gap-1">
+                      <FileText className="w-3 h-3" /> Processamento
+                    </span>
+                    <span className="font-semibold">{formatLimite(plano.limites?.processamento_mensal)}/mês</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-gray-500 flex items-center gap-1">
+                      <Headphones className="w-3 h-3" /> Suporte
+                    </span>
+                    <span className="font-semibold capitalize">{plano.suporte}</span>
+                  </div>
+                </div>
+                
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => editarPlano(plano)}
+                    className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition text-sm"
+                  >
+                    <Edit className="w-3 h-3" />
+                    Editar
+                  </button>
+                  <button
+                    onClick={async () => {
+                      const { error } = await supabase
+                        .from('planos_config')
+                        .update({ ativo: !plano.ativo })
+                        .eq('id', plano.id)
+                      if (!error) carregarPlanos()
+                    }}
+                    className={`px-3 py-2 rounded-xl transition text-sm ${
+                      plano.ativo 
+                        ? 'bg-green-100 text-green-700 hover:bg-green-200' 
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    {plano.ativo ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                  </button>
+                </div>
               </div>
             </div>
+          ))
+        ) : (
+          <div className="col-span-full text-center py-12 bg-white rounded-2xl border border-gray-100">
+            <p className="text-gray-500">Nenhum plano configurado</p>
           </div>
-        ))}
+        )}
       </div>
 
       {/* Tabela de Comparação de Planos */}
