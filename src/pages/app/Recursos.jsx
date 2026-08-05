@@ -15,15 +15,17 @@ import {
   CheckSquare, Square, Unlock, Lock, Copy, FileCheck, FileWarning,
   Search, Info, AlertTriangle, Edit3, ClipboardList, ChevronUp, Menu,
   ArrowRight, Filter, Download, FileArchive, FileX, FileCheck2,
-  Clipboard, Scale, BarChart3, PieChart, Activity, Award, Percent,
+  Clipboard, Scale, BarChart3, PieChart as LucidePieChart, Activity, Award, Percent,
   Wallet, Layers, TrendingDown, XCircle, CheckCircle as CheckCircleIcon,
   Users
 } from 'lucide-react'
+
 import {
-  BarChart, Bar, PieChart, Pie, Cell,
+  BarChart, Bar, PieChart as RePieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
   Legend, ResponsiveContainer, ComposedChart, Line, AreaChart, Area
 } from 'recharts'
+
 import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
 import * as XLSX from 'xlsx'
