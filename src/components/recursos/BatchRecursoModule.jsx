@@ -3,7 +3,7 @@ import {
   CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, 
   AlertCircle, Loader, Download, Search, Hash, FileCheck, Edit3, 
   Clipboard, X, Save, CheckCircle, XCircle, Clock, Filter, 
-  Upload, ArrowRight, RefreshCw
+  Upload, ArrowRight, RefreshCw, FileSpreadsheet, ThumbsUp, ThumbsDown
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
@@ -28,7 +28,7 @@ const gerarHashMD5 = (texto) => {
 // =============================================
 // COMPONENTE: ModalInserirProtocolo
 // =============================================
-const ModalInserirProtocolo = ({ isOpen, onClose, onSave, guia, protocoloAtual, xmlEnviado }) => {
+const ModalInserirProtocolo = ({ isOpen, onClose, onSave, guia, protocoloAtual }) => {
   const [protocolo, setProtocolo] = useState('')
   const [dataRecebimento, setDataRecebimento] = useState('')
   const [saving, setSaving] = useState(false)
@@ -69,15 +69,9 @@ const ModalInserirProtocolo = ({ isOpen, onClose, onSave, guia, protocoloAtual, 
           <div>
             <h3 className="font-bold text-gray-900 flex items-center gap-2">
               <FileCheck className="w-5 h-5 text-blue-600" />
-              Inserir Protocolo da Operadora
+              {protocoloAtual ? 'Editar Protocolo' : 'Inserir Protocolo da Operadora'}
             </h3>
             <p className="text-sm text-gray-600">Guia: {guia || 'N/A'}</p>
-            {xmlEnviado && (
-              <span className="text-xs text-green-600 flex items-center gap-1 mt-1">
-                <CheckCircle className="w-3 h-3" />
-                XML já enviado para a operadora
-              </span>
-            )}
           </div>
           <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
             <X className="w-5 h-5" />
@@ -87,7 +81,9 @@ const ModalInserirProtocolo = ({ isOpen, onClose, onSave, guia, protocoloAtual, 
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           <div className="bg-blue-50 rounded-lg p-3 text-xs text-blue-700">
             <AlertCircle className="w-4 h-4 inline mr-1" />
-            Insira o número de protocolo que você recebeu da operadora após o envio do XML.
+            {protocoloAtual 
+              ? 'Edite o número de protocolo recebido da operadora.'
+              : 'Insira o número de protocolo que você recebeu da operadora após o envio do XML.'}
           </div>
 
           <div>
@@ -118,9 +114,6 @@ const ModalInserirProtocolo = ({ isOpen, onClose, onSave, guia, protocoloAtual, 
               onChange={(e) => setDataRecebimento(e.target.value)}
               className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />
-            <p className="text-xs text-gray-400 mt-1">
-              Data em que o protocolo foi recebido da operadora
-            </p>
           </div>
 
           <div>
@@ -142,137 +135,7 @@ const ModalInserirProtocolo = ({ isOpen, onClose, onSave, guia, protocoloAtual, 
             </button>
             <button type="submit" disabled={saving} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-2">
               {saving ? <Loader className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Salvar Protocolo
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  )
-}
-
-// =============================================
-// COMPONENTE: ModalInserirProtocoloMassa
-// =============================================
-const ModalInserirProtocoloMassa = ({ isOpen, onClose, onSave, guiasSelecionadas, totalRecursos }) => {
-  const [protocolo, setProtocolo] = useState('')
-  const [dataRecebimento, setDataRecebimento] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [observacao, setObservacao] = useState('')
-
-  useEffect(() => {
-    if (isOpen) {
-      setProtocolo('')
-      setDataRecebimento(new Date().toISOString().split('T')[0])
-      setObservacao('')
-    }
-  }, [isOpen])
-
-  if (!isOpen) return null
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (!protocolo.trim()) {
-      notify.error('Informe o número do protocolo recebido da operadora')
-      return
-    }
-
-    setSaving(true)
-    try {
-      await onSave(protocolo.trim(), dataRecebimento, observacao)
-      onClose()
-    } catch (error) {
-      notify.error('Erro ao salvar protocolo em massa: ' + error.message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full">
-        <div className="p-4 border-b bg-gradient-to-r from-purple-50 to-indigo-50 flex justify-between items-center">
-          <div>
-            <h3 className="font-bold text-gray-900 flex items-center gap-2">
-              <Hash className="w-5 h-5 text-purple-600" />
-              Inserir Protocolo em Massa
-            </h3>
-            <p className="text-sm text-gray-600">
-              {guiasSelecionadas.length} guia(s) selecionada(s) | {totalRecursos} recurso(s)
-            </p>
-          </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
-          <div className="bg-purple-50 rounded-lg p-3 text-xs text-purple-700">
-            <AlertCircle className="w-4 h-4 inline mr-1" />
-            Este protocolo será aplicado a todos os recursos das guias selecionadas após o envio do XML.
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              Número do Protocolo *
-            </label>
-            <input
-              type="text"
-              value={protocolo}
-              onChange={(e) => setProtocolo(e.target.value.toUpperCase())}
-              className="w-full px-3 py-2 border rounded-lg font-mono text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-              placeholder="Ex: PROTO-2024-001 ou 48753312"
-              autoFocus
-              required
-            />
-            <p className="text-xs text-gray-400 mt-1">
-              Protocolo gerado pela operadora após o envio do XML
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              Data de Recebimento
-            </label>
-            <input
-              type="date"
-              value={dataRecebimento}
-              onChange={(e) => setDataRecebimento(e.target.value)}
-              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              Observação (opcional)
-            </label>
-            <textarea
-              value={observacao}
-              onChange={(e) => setObservacao(e.target.value)}
-              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent resize-none"
-              rows={2}
-              placeholder="Observações sobre o envio do XML..."
-            />
-          </div>
-
-          <div className="bg-gray-50 rounded-lg p-3 text-xs text-gray-600">
-            <div className="flex justify-between">
-              <span>Guias:</span>
-              <span className="font-medium">{guiasSelecionadas.join(', ')}</span>
-            </div>
-            <div className="flex justify-between mt-1">
-              <span>Total de recursos:</span>
-              <span className="font-medium">{totalRecursos}</span>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2 border-t">
-            <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">
-              Cancelar
-            </button>
-            <button type="submit" disabled={saving} className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm flex items-center gap-2">
-              {saving ? <Loader className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-              Salvar Protocolo em Massa
+              {protocoloAtual ? 'Atualizar Protocolo' : 'Salvar Protocolo'}
             </button>
           </div>
         </form>
@@ -303,14 +166,12 @@ export default function BatchRecursoModule({
   
   // Estados para modal de protocolo
   const [modalProtocoloOpen, setModalProtocoloOpen] = useState(false)
-  const [modalProtocoloMassaOpen, setModalProtocoloMassaOpen] = useState(false)
   const [guiaProtocolo, setGuiaProtocolo] = useState(null)
   const [protocoloAtual, setProtocoloAtual] = useState('')
-  const [xmlEnviado, setXmlEnviado] = useState(false)
   
-  // Estado para aceite de glosa
+  // Estados para aceite de glosa (glosas que NÃO serão recursadas)
   const [aceiteMap, setAceiteMap] = useState({})
-  const [filtroStatusAceite, setFiltroStatusAceite] = useState('todos')
+  const [processandoAceite, setProcessandoAceite] = useState(false)
 
   // Buscar informações das guias
   useEffect(() => {
@@ -369,25 +230,22 @@ export default function BatchRecursoModule({
     buscarGuias()
   }, [glosas])
 
-  // Carregar status de aceite dos recursos salvos
+  // Carregar status de aceite das glosas
   useEffect(() => {
-    if (recursosSalvos.length > 0) {
+    if (glosas.length > 0) {
       const aceiteMapTemp = {}
-      recursosSalvos.forEach(r => {
-        const chave = r.id || r.glosa_id
-        if (chave) {
-          aceiteMapTemp[chave] = {
-            status: r.status_aceite || 'pendente',
-            data_aceite: r.data_aceite || null,
-            observacao: r.observacao_aceite || '',
-            protocolo: r.numero_protocolo || null,
-            data_protocolo: r.data_protocolo || null
+      glosas.forEach(g => {
+        if (g.status === 'aceito' || g.status === 'rejeitado') {
+          aceiteMapTemp[g.id] = {
+            status: g.status,
+            data_aceite: g.data_aceite || null,
+            observacao: g.observacao_aceite || ''
           }
         }
       })
       setAceiteMap(aceiteMapTemp)
     }
-  }, [recursosSalvos])
+  }, [glosas])
 
   const getNumeroGuia = (glosa) => {
     if (glosa?.metadata?.numero_guia) return glosa.metadata.numero_guia
@@ -415,21 +273,32 @@ export default function BatchRecursoModule({
     return ''
   }
 
-  // LISTA DE ITENS INDIVIDUAIS
+  // LISTA DE ITENS INDIVIDUAIS (apenas glosas pendentes que podem ser recursadas)
   const itensIndividuais = useMemo(() => {
     const itens = []
     const glosasComRecursoIds = new Set()
+    const glosasAceitasIds = new Set()
+    
     recursosSalvos.forEach(r => {
       if (r.glosa_id) glosasComRecursoIds.add(r.glosa_id)
     })
 
-    const glosasDisponiveis = glosas.filter(g => {
-      const temRecurso = glosasComRecursoIds.has(g.id)
-      const possuiRecursoFlag = g.possui_recurso === true
-      return !temRecurso && !possuiRecursoFlag
+    // Glosas que já foram aceitas/rejeitadas
+    Object.entries(aceiteMap).forEach(([id, data]) => {
+      if (data.status === 'aceito' || data.status === 'rejeitado') {
+        glosasAceitasIds.add(id)
+      }
     })
 
-    console.log('📊 Glosas disponíveis:', glosasDisponiveis.length)
+    // Glosas disponíveis: NÃO tem recurso E NÃO foram aceitas/rejeitadas
+    const glosasDisponiveis = glosas.filter(g => {
+      const temRecurso = glosasComRecursoIds.has(g.id)
+      const foiAceita = glosasAceitasIds.has(g.id)
+      const possuiRecursoFlag = g.possui_recurso === true
+      return !temRecurso && !foiAceita && !possuiRecursoFlag
+    })
+
+    console.log('📊 Glosas disponíveis para recurso:', glosasDisponiveis.length)
 
     for (const glosa of glosasDisponiveis) {
       const numeroGuia = getNumeroGuia(glosa)
@@ -522,7 +391,31 @@ export default function BatchRecursoModule({
     
     console.log('📊 Itens individuais montados:', itens.length)
     return itens
-  }, [glosas, guiasInfo, formById, selectedMap, recursosSalvos])
+  }, [glosas, guiasInfo, formById, selectedMap, recursosSalvos, aceiteMap])
+
+  // LISTA DE GLOSAS PARA ACEITE (que NÃO serão recursadas)
+  const glosasParaAceite = useMemo(() => {
+    const glosasComRecursoIds = new Set()
+    const glosasAceitasIds = new Set()
+    
+    recursosSalvos.forEach(r => {
+      if (r.glosa_id) glosasComRecursoIds.add(r.glosa_id)
+    })
+
+    Object.entries(aceiteMap).forEach(([id, data]) => {
+      if (data.status === 'aceito' || data.status === 'rejeitado') {
+        glosasAceitasIds.add(id)
+      }
+    })
+
+    // Glosas que podem ser aceitas: NÃO tem recurso E NÃO foram aceitas/rejeitadas
+    return glosas.filter(g => {
+      const temRecurso = glosasComRecursoIds.has(g.id)
+      const foiAceita = glosasAceitasIds.has(g.id)
+      const possuiRecursoFlag = g.possui_recurso === true
+      return !temRecurso && !foiAceita && !possuiRecursoFlag
+    })
+  }, [glosas, recursosSalvos, aceiteMap])
 
   // ITENS FILTRADOS
   const itensFiltrados = useMemo(() => {
@@ -600,23 +493,110 @@ export default function BatchRecursoModule({
     return Array.from(guiasSet)
   }, [recursosSalvos])
 
-  // Recursos que já tem protocolo
-  const recursosComProtocolo = useMemo(() => {
-    return recursosSalvos.filter(r => r.numero_protocolo)
-  }, [recursosSalvos])
-
   // Recursos sem protocolo
   const recursosSemProtocolo = useMemo(() => {
     return recursosSalvos.filter(r => !r.numero_protocolo)
   }, [recursosSalvos])
 
   // =============================================
-  // HANDLERS DE PROTOCOLO (PÓS-ENVIO DO XML)
+  // HANDLERS DE ACEITE (glosas que NÃO serão recursadas)
   // =============================================
-  const handleAbrirModalProtocolo = (numeroGuia, protocoloExistente = '', xmlJaEnviado = false) => {
+  const handleAceitarGlosa = async (glosaId, valor, descricao) => {
+    if (processandoAceite) return
+    
+    setProcessandoAceite(true)
+    try {
+      const hoje = new Date().toISOString()
+      
+      // Atualizar a glosa como aceita
+      const { error: glosaError } = await supabase
+        .from('glosas')
+        .update({
+          status: 'aceito',
+          valor_aceito: valor,
+          data_aceite: hoje,
+          observacao_aceite: 'Glosa aceita sem recurso'
+        })
+        .eq('id', glosaId)
+
+      if (glosaError) throw glosaError
+
+      // Atualizar a conciliação
+      await supabase
+        .from('conciliacoes')
+        .update({
+          valor_aceito: (conciliacao?.valor_aceito || 0) + valor
+        })
+        .eq('id', conciliacao?.id)
+
+      // Atualizar estado local
+      setAceiteMap(prev => ({
+        ...prev,
+        [glosaId]: {
+          status: 'aceito',
+          data_aceite: hoje,
+          observacao: 'Glosa aceita sem recurso'
+        }
+      }))
+
+      notify.success(`Glosa aceita no valor de R$ ${valor.toFixed(2)}`)
+      if (onRefresh) onRefresh()
+
+    } catch (error) {
+      console.error('Erro ao aceitar glosa:', error)
+      notify.error('Erro ao aceitar glosa: ' + error.message)
+    } finally {
+      setProcessandoAceite(false)
+    }
+  }
+
+  const handleRejeitarGlosa = async (glosaId, valor, descricao) => {
+    if (processandoAceite) return
+    
+    setProcessandoAceite(true)
+    try {
+      const hoje = new Date().toISOString()
+      
+      // Atualizar a glosa como rejeitada
+      const { error: glosaError } = await supabase
+        .from('glosas')
+        .update({
+          status: 'rejeitado',
+          valor_rejeitado: valor,
+          data_aceite: hoje,
+          observacao_aceite: 'Glosa rejeitada sem recurso'
+        })
+        .eq('id', glosaId)
+
+      if (glosaError) throw glosaError
+
+      // Atualizar estado local
+      setAceiteMap(prev => ({
+        ...prev,
+        [glosaId]: {
+          status: 'rejeitado',
+          data_aceite: hoje,
+          observacao: 'Glosa rejeitada sem recurso'
+        }
+      }))
+
+      notify.warning(`Glosa rejeitada no valor de R$ ${valor.toFixed(2)}`)
+      if (onRefresh) onRefresh()
+
+    } catch (error) {
+      console.error('Erro ao rejeitar glosa:', error)
+      notify.error('Erro ao rejeitar glosa: ' + error.message)
+    } finally {
+      setProcessandoAceite(false)
+    }
+  }
+
+  // =============================================
+  // HANDLERS DE PROTOCOLO (pós-envio do XML)
+  // =============================================
+  const handleAbrirModalProtocolo = (numeroGuia, protocoloExistente = '') => {
     setGuiaProtocolo(numeroGuia)
     setProtocoloAtual(protocoloExistente || '')
-    setXmlEnviado(xmlJaEnviado)
     setModalProtocoloOpen(true)
   }
 
@@ -663,190 +643,6 @@ export default function BatchRecursoModule({
     } catch (error) {
       console.error('Erro ao salvar protocolo:', error)
       throw error
-    }
-  }
-
-  // =============================================
-  // HANDLERS DE PROTOCOLO EM MASSA (PÓS-ENVIO DO XML)
-  // =============================================
-  const handleAbrirModalProtocoloMassa = () => {
-    const guiasSemProtocolo = guiasComRecursos.filter(guia => {
-      const recursosDaGuia = recursosSalvos.filter(r => 
-        r.metadata?.numero_guia_origem === guia || r.numeroGuia === guia
-      )
-      return recursosDaGuia.some(r => !r.numero_protocolo)
-    })
-
-    if (guiasSemProtocolo.length === 0) {
-      notify.success('Todas as guias já possuem protocolo!')
-      return
-    }
-
-    setGuiasSelecionadas(guiasSemProtocolo)
-    setModalProtocoloMassaOpen(true)
-  }
-
-  const [guiasSelecionadas, setGuiasSelecionadas] = useState([])
-
-  const handleSalvarProtocoloMassa = async (protocolo, dataRecebimento, observacao) => {
-    try {
-      let totalAtualizados = 0
-      const guiasAtualizadas = []
-
-      for (const numeroGuia of guiasSelecionadas) {
-        const recursosDaGuia = recursosSalvos.filter(r => 
-          r.metadata?.numero_guia_origem === numeroGuia ||
-          r.numeroGuia === numeroGuia
-        )
-
-        if (recursosDaGuia.length === 0) continue
-
-        // Verificar se algum recurso da guia já tem protocolo
-        const todosComProtocolo = recursosDaGuia.every(r => r.numero_protocolo)
-        if (todosComProtocolo) continue
-
-        const updates = recursosDaGuia.map(recurso => 
-          supabase
-            .from('recursos')
-            .update({
-              numero_protocolo: protocolo,
-              data_protocolo: dataRecebimento || new Date().toISOString().split('T')[0],
-              observacao_protocolo: observacao || null,
-              status: 'protocolado'
-            })
-            .eq('id', recurso.id)
-        )
-
-        await Promise.all(updates)
-        totalAtualizados += recursosDaGuia.length
-        guiasAtualizadas.push(numeroGuia)
-      }
-
-      // Atualizar a conciliação com o protocolo
-      await supabase
-        .from('conciliacoes')
-        .update({ 
-          numero_protocolo: protocolo,
-          data_protocolo: dataRecebimento || new Date().toISOString().split('T')[0]
-        })
-        .eq('id', conciliacao?.id)
-
-      notify.success(`Protocolo ${protocolo} aplicado a ${totalAtualizados} recurso(s) em ${guiasAtualizadas.length} guia(s)`)
-      
-      setGuiasSelecionadas([])
-      if (onRefresh) onRefresh()
-    } catch (error) {
-      console.error('Erro ao salvar protocolo em massa:', error)
-      throw error
-    }
-  }
-
-  // =============================================
-  // HANDLERS DE ACEITE DE GLOSA
-  // =============================================
-  const handleAceitarGlosa = async (recursoId, glosaId, valor) => {
-    try {
-      const hoje = new Date().toISOString()
-      
-      // Atualizar o recurso
-      const { error: recursoError } = await supabase
-        .from('recursos')
-        .update({
-          status: 'deferido',
-          valor_deferido: valor,
-          data_aceite: hoje,
-          status_aceite: 'aceito'
-        })
-        .eq('id', recursoId)
-
-      if (recursoError) throw recursoError
-
-      // Atualizar a glosa
-      if (glosaId) {
-        const { error: glosaError } = await supabase
-          .from('glosas')
-          .update({
-            status: 'aceito',
-            valor_aceito: valor
-          })
-          .eq('id', glosaId)
-
-        if (glosaError) throw glosaError
-      }
-
-      // Atualizar a conciliação
-      await supabase
-        .from('conciliacoes')
-        .update({
-          valor_aceito: (conciliacao?.valor_aceito || 0) + valor
-        })
-        .eq('id', conciliacao?.id)
-
-      // Atualizar estado local
-      setAceiteMap(prev => ({
-        ...prev,
-        [recursoId]: {
-          status: 'aceito',
-          data_aceite: hoje,
-          observacao: ''
-        }
-      }))
-
-      notify.success(`Glosa aceita no valor de R$ ${valor.toFixed(2)}`)
-      if (onRefresh) onRefresh()
-
-    } catch (error) {
-      console.error('Erro ao aceitar glosa:', error)
-      notify.error('Erro ao aceitar glosa: ' + error.message)
-    }
-  }
-
-  const handleRejeitarGlosa = async (recursoId, glosaId, valor) => {
-    try {
-      const hoje = new Date().toISOString()
-      
-      // Atualizar o recurso
-      const { error: recursoError } = await supabase
-        .from('recursos')
-        .update({
-          status: 'indeferido',
-          valor_indeferido: valor,
-          data_aceite: hoje,
-          status_aceite: 'rejeitado'
-        })
-        .eq('id', recursoId)
-
-      if (recursoError) throw recursoError
-
-      // Atualizar a glosa
-      if (glosaId) {
-        const { error: glosaError } = await supabase
-          .from('glosas')
-          .update({
-            status: 'rejeitado',
-            valor_rejeitado: valor
-          })
-          .eq('id', glosaId)
-
-        if (glosaError) throw glosaError
-      }
-
-      // Atualizar estado local
-      setAceiteMap(prev => ({
-        ...prev,
-        [recursoId]: {
-          status: 'rejeitado',
-          data_aceite: hoje,
-          observacao: ''
-        }
-      }))
-
-      notify.warning(`Glosa rejeitada no valor de R$ ${valor.toFixed(2)}`)
-      if (onRefresh) onRefresh()
-
-    } catch (error) {
-      console.error('Erro ao rejeitar glosa:', error)
-      notify.error('Erro ao rejeitar glosa: ' + error.message)
     }
   }
 
@@ -1077,51 +873,29 @@ export default function BatchRecursoModule({
     return new Date(data).toLocaleDateString('pt-BR')
   }
 
-  // Renderizar status de aceite
-  const renderStatusAceite = (recurso) => {
-    const aceite = aceiteMap[recurso.id] || aceiteMap[recurso.glosa_id] || { status: 'pendente' }
+  // Renderizar status da glosa (aceite/rejeição)
+  const renderStatusGlosa = (glosaId) => {
+    const aceite = aceiteMap[glosaId]
+    if (!aceite) return null
     
     switch (aceite.status) {
       case 'aceito':
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs">
             <CheckCircle className="w-3 h-3" />
-            Aceito
+            Aceita
           </span>
         )
       case 'rejeitado':
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs">
             <XCircle className="w-3 h-3" />
-            Rejeitado
+            Rejeitada
           </span>
         )
       default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs">
-            <Clock className="w-3 h-3" />
-            Pendente
-          </span>
-        )
+        return null
     }
-  }
-
-  // Renderizar status do protocolo
-  const renderStatusProtocolo = (recurso) => {
-    if (recurso.numero_protocolo) {
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs">
-          <FileCheck className="w-3 h-3" />
-          {recurso.numero_protocolo}
-        </span>
-      )
-    }
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs">
-        <AlertCircle className="w-3 h-3" />
-        Aguardando protocolo
-      </span>
-    )
   }
 
   if (loadingGuias) {
@@ -1137,18 +911,7 @@ export default function BatchRecursoModule({
   const totalItens = itensIndividuais.length
   const totalGuias = Object.keys(guiasAgrupadas).length
   const totalSemProtocolo = recursosSemProtocolo.length
-
-  if (totalItens === 0 && recursosSalvos.length === 0) {
-    return (
-      <div className="bg-white rounded-lg border mb-4 p-6 text-center">
-        <div className="flex flex-col items-center gap-2">
-          <FileText className="w-8 h-8 text-gray-300" />
-          <p className="text-sm text-gray-500">Nenhuma glosa disponível para recurso.</p>
-          <p className="text-xs text-gray-400">Todas as glosas já foram recursadas ou não há glosas pendentes.</p>
-        </div>
-      </div>
-    )
-  }
+  const totalGlosasParaAceite = glosasParaAceite.length
 
   return (
     <div className="bg-white rounded-lg border mb-4 overflow-hidden shadow-sm">
@@ -1160,23 +923,23 @@ export default function BatchRecursoModule({
         <div className="text-left">
           <h3 className="font-semibold text-gray-900 flex items-center gap-2">
             <FileText className="w-5 h-5 text-indigo-600" />
-            Recursos em Lote
+            Gerenciar Glosas
             <span className="ml-2 text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">
-              {totalGuias} guia(s) | {totalItens} itens
+              {totalItens} para recurso
             </span>
-            {hasRecursosSalvos && (
-              <span className="ml-2 text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">
-                {recursosSalvos.length} salvos
+            {totalGlosasParaAceite > 0 && (
+              <span className="ml-1 text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full">
+                {totalGlosasParaAceite} para aceite
               </span>
             )}
-            {totalSemProtocolo > 0 && (
-              <span className="ml-2 text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full">
-                {totalSemProtocolo} sem protocolo
+            {hasRecursosSalvos && (
+              <span className="ml-1 text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">
+                {recursosSalvos.length} recursados
               </span>
             )}
           </h3>
           <p className="text-xs text-gray-600 mt-0.5">
-            Selecione os itens, preencha a justificativa e o protocolo (obrigatório), e registre em lote.
+            Selecione as glosas para recursar (com justificativa) ou aceitar (sem justificativa)
           </p>
         </div>
         {expanded ? <ChevronDown className="w-5 h-5 text-gray-500" /> : <ChevronRight className="w-5 h-5 text-gray-500" />}
@@ -1185,34 +948,127 @@ export default function BatchRecursoModule({
       {expanded && (
         <div className="p-4 space-y-4">
           {/* ============================================= */}
-          {/* SEÇÃO DE RECURSOS SALVOS */}
+          {/* SEÇÃO: GLOSAS PARA ACEITE (sem justificativa) */}
+          {/* ============================================= */}
+          {totalGlosasParaAceite > 0 && (
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-medium text-yellow-700">
+                    ⚖️ Glosas para Aceite: {totalGlosasParaAceite}
+                  </span>
+                  <span className="text-xs text-yellow-600">
+                    Total: R$ {glosasParaAceite.reduce((s, g) => s + (g.valor || 0), 0).toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      if (!confirm(`Deseja aceitar todas as ${totalGlosasParaAceite} glosas sem justificativa?`)) return
+                      glosasParaAceite.forEach(g => {
+                        handleAceitarGlosa(g.id, g.valor || 0, g.descricao || '')
+                      })
+                    }}
+                    className="px-3 py-1.5 text-xs bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-1"
+                    disabled={processandoAceite}
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5" />
+                    Aceitar Todas
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (!confirm(`Deseja rejeitar todas as ${totalGlosasParaAceite} glosas sem justificativa?`)) return
+                      glosasParaAceite.forEach(g => {
+                        handleRejeitarGlosa(g.id, g.valor || 0, g.descricao || '')
+                      })
+                    }}
+                    className="px-3 py-1.5 text-xs bg-red-600 text-white rounded-lg hover:bg-red-700 flex items-center gap-1"
+                    disabled={processandoAceite}
+                  >
+                    <ThumbsDown className="w-3.5 h-3.5" />
+                    Rejeitar Todas
+                  </button>
+                </div>
+              </div>
+
+              {/* Lista de glosas para aceite */}
+              <div className="mt-2 max-h-48 overflow-y-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-yellow-100">
+                    <tr>
+                      <th className="px-2 py-1 text-left">Guia</th>
+                      <th className="px-2 py-1 text-left">Cód. Glosa</th>
+                      <th className="px-2 py-1 text-left">Descrição</th>
+                      <th className="px-2 py-1 text-right">Valor</th>
+                      <th className="px-2 py-1 text-center">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {glosasParaAceite.map((glosa) => {
+                      const numeroGuia = getNumeroGuia(glosa)
+                      return (
+                        <tr key={glosa.id} className="hover:bg-yellow-50">
+                          <td className="px-2 py-1 font-mono text-[10px]">
+                            {numeroGuia}
+                          </td>
+                          <td className="px-2 py-1 font-mono text-red-600">
+                            {glosa.codigo_glosa || '-'}
+                          </td>
+                          <td className="px-2 py-1 max-w-[200px] truncate">
+                            {glosa.descricao || '-'}
+                          </td>
+                          <td className="px-2 py-1 text-right font-medium">
+                            R$ {glosa.valor?.toFixed(2)}
+                          </td>
+                          <td className="px-2 py-1 text-center">
+                            <div className="flex items-center justify-center gap-1">
+                              <button
+                                onClick={() => handleAceitarGlosa(glosa.id, glosa.valor || 0, glosa.descricao || '')}
+                                className="px-2 py-0.5 text-[10px] bg-green-600 text-white rounded hover:bg-green-700 flex items-center gap-0.5"
+                                disabled={processandoAceite}
+                              >
+                                <CheckCircle className="w-3 h-3" />
+                                Aceitar
+                              </button>
+                              <button
+                                onClick={() => handleRejeitarGlosa(glosa.id, glosa.valor || 0, glosa.descricao || '')}
+                                className="px-2 py-0.5 text-[10px] bg-red-600 text-white rounded hover:bg-red-700 flex items-center gap-0.5"
+                                disabled={processandoAceite}
+                              >
+                                <XCircle className="w-3 h-3" />
+                                Rejeitar
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================= */}
+          {/* SEÇÃO: RECURSOS SALVOS */}
           {/* ============================================= */}
           {hasRecursosSalvos && (
             <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-purple-700">
-                    📋 Recursos Salvos: {recursosSalvos.length}
-                  </span>
-                  <span className="text-xs text-purple-600">
-                    Guias: {guiasComRecursos.length}
+                    📋 Recursos Registrados: {recursosSalvos.length}
                   </span>
                   <span className="text-xs text-purple-600">
                     Total: R$ {recursosSalvos.reduce((s, r) => s + (r.valor_solicitado || 0), 0).toFixed(2)}
                   </span>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {/* Botão para inserir protocolo em massa */}
                   {totalSemProtocolo > 0 && (
-                    <button
-                      onClick={handleAbrirModalProtocoloMassa}
-                      className="px-3 py-1.5 text-xs bg-purple-600 text-white rounded-lg hover:bg-purple-700 flex items-center gap-1"
-                    >
-                      <Hash className="w-3.5 h-3.5" />
-                      Inserir Protocolo em Massa ({totalSemProtocolo})
-                    </button>
+                    <span className="text-xs text-yellow-600">
+                      ⚠️ {totalSemProtocolo} sem protocolo
+                    </span>
                   )}
-                  {/* Botão para baixar XML */}
+                </div>
+                <div className="flex items-center gap-2">
                   <button
                     onClick={handleBaixarXml}
                     className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 flex items-center gap-1"
@@ -1220,7 +1076,6 @@ export default function BatchRecursoModule({
                     <Download className="w-3.5 h-3.5" />
                     Baixar XML
                   </button>
-                  {/* Botão para recarregar */}
                   <button
                     onClick={onRefresh}
                     className="px-3 py-1.5 text-xs bg-gray-600 text-white rounded-lg hover:bg-gray-700 flex items-center gap-1"
@@ -1240,7 +1095,7 @@ export default function BatchRecursoModule({
               </div>
               
               {/* Lista resumida dos recursos salvos */}
-              <div className="mt-2 max-h-60 overflow-y-auto">
+              <div className="mt-2 max-h-48 overflow-y-auto">
                 <table className="w-full text-xs">
                   <thead className="bg-purple-100">
                     <tr>
@@ -1248,22 +1103,17 @@ export default function BatchRecursoModule({
                       <th className="px-2 py-1 text-left">Procedimento</th>
                       <th className="px-2 py-1 text-right">Valor</th>
                       <th className="px-2 py-1 text-center">Protocolo</th>
-                      <th className="px-2 py-1 text-center">Status Aceite</th>
                       <th className="px-2 py-1 text-center">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
                     {recursosSalvos.map((recurso) => {
-                      const aceite = aceiteMap[recurso.id] || aceiteMap[recurso.glosa_id] || { status: 'pendente' }
-                      const isAceito = aceite.status === 'aceito'
-                      const isRejeitado = aceite.status === 'rejeitado'
-                      const isPendente = aceite.status === 'pendente'
                       const temProtocolo = recurso.numero_protocolo
                       const numeroGuia = recurso.metadata?.numero_guia_origem || recurso.numeroGuia || 'N/A'
                       
                       return (
                         <tr key={recurso.id} className="hover:bg-purple-50">
-                          <td className="px-2 py-1 font-mono">
+                          <td className="px-2 py-1 font-mono text-[10px]">
                             {numeroGuia}
                           </td>
                           <td className="px-2 py-1 max-w-[150px] truncate">
@@ -1285,66 +1135,13 @@ export default function BatchRecursoModule({
                             )}
                           </td>
                           <td className="px-2 py-1 text-center">
-                            {renderStatusAceite(recurso)}
-                          </td>
-                          <td className="px-2 py-1 text-center">
-                            <div className="flex items-center justify-center gap-1 flex-wrap">
-                              {/* Botão para inserir/editar protocolo */}
-                              <button
-                                onClick={() => handleAbrirModalProtocolo(
-                                  numeroGuia, 
-                                  recurso.numero_protocolo || '',
-                                  temProtocolo
-                                )}
-                                className="px-2 py-0.5 text-[10px] bg-blue-600 text-white rounded hover:bg-blue-700 flex items-center gap-0.5"
-                              >
-                                <Clipboard className="w-3 h-3" />
-                                {temProtocolo ? 'Editar' : 'Inserir Protocolo'}
-                              </button>
-                              
-                              {/* Botões de aceite/rejeição */}
-                              {isPendente && temProtocolo && (
-                                <>
-                                  <button
-                                    onClick={() => handleAceitarGlosa(
-                                      recurso.id, 
-                                      recurso.glosa_id, 
-                                      recurso.valor_solicitado || 0
-                                    )}
-                                    className="px-2 py-0.5 text-[10px] bg-green-600 text-white rounded hover:bg-green-700 flex items-center gap-0.5"
-                                  >
-                                    <CheckCircle className="w-3 h-3" />
-                                    Aceitar
-                                  </button>
-                                  <button
-                                    onClick={() => handleRejeitarGlosa(
-                                      recurso.id, 
-                                      recurso.glosa_id, 
-                                      recurso.valor_solicitado || 0
-                                    )}
-                                    className="px-2 py-0.5 text-[10px] bg-red-600 text-white rounded hover:bg-red-700 flex items-center gap-0.5"
-                                  >
-                                    <XCircle className="w-3 h-3" />
-                                    Rejeitar
-                                  </button>
-                                </>
-                              )}
-                              {isAceito && (
-                                <span className="text-[10px] text-green-600 font-medium">
-                                  Aceito em {formatarData(aceite.data_aceite)}
-                                </span>
-                              )}
-                              {isRejeitado && (
-                                <span className="text-[10px] text-red-600 font-medium">
-                                  Rejeitado em {formatarData(aceite.data_aceite)}
-                                </span>
-                              )}
-                              {isPendente && !temProtocolo && (
-                                <span className="text-[10px] text-gray-400">
-                                  Aguardando protocolo
-                                </span>
-                              )}
-                            </div>
+                            <button
+                              onClick={() => handleAbrirModalProtocolo(numeroGuia, recurso.numero_protocolo || '')}
+                              className="px-2 py-0.5 text-[10px] bg-blue-600 text-white rounded hover:bg-blue-700 flex items-center gap-0.5"
+                            >
+                              <Clipboard className="w-3 h-3" />
+                              {temProtocolo ? 'Editar Protocolo' : 'Inserir Protocolo'}
+                            </button>
                           </td>
                         </tr>
                       )
@@ -1356,7 +1153,7 @@ export default function BatchRecursoModule({
           )}
 
           {/* ============================================= */}
-          {/* SEÇÃO DE NOVOS RECURSOS (GLOSAS DISPONÍVEIS) */}
+          {/* SEÇÃO: GLOSAS PARA RECURSO (com justificativa) */}
           {/* ============================================= */}
           {totalItens > 0 && (
             <>
@@ -1523,14 +1320,6 @@ export default function BatchRecursoModule({
                       .filter(i => selectedMap[i.id])
                       .reduce((sum, i) => sum + Number(formById[i.id]?.valor_recursado ?? i.valor ?? 0), 0)
                     
-                    // Verificar se há recursos salvos para esta guia
-                    const recursosDaGuia = recursosSalvos.filter(r => 
-                      r.metadata?.numero_guia_origem === numeroGuia ||
-                      r.numeroGuia === numeroGuia
-                    )
-                    const temProtocolo = recursosDaGuia.some(r => r.numero_protocolo)
-                    const protocoloExistente = recursosDaGuia.find(r => r.numero_protocolo)?.numero_protocolo || ''
-                    
                     return (
                       <div key={numeroGuia} className="border rounded-lg overflow-hidden bg-white shadow-sm">
                         <button
@@ -1558,12 +1347,6 @@ export default function BatchRecursoModule({
                                   Senha: {guia.senha}
                                 </span>
                               )}
-                              {temProtocolo && (
-                                <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full flex items-center gap-1">
-                                  <FileCheck className="w-3 h-3" />
-                                  Protocolo: {protocoloExistente}
-                                </span>
-                              )}
                             </div>
                             <div className="flex items-center gap-4 text-xs text-gray-600">
                               {guia.beneficiario && (
@@ -1585,11 +1368,6 @@ export default function BatchRecursoModule({
                               <span className="font-mono text-red-600">
                                 R$ {totalValorGuia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </span>
-                              {recursosDaGuia.length > 0 && (
-                                <span className="text-xs text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full">
-                                  {recursosDaGuia.length} recurso(s)
-                                </span>
-                              )}
                             </div>
                           </div>
                         </button>
@@ -1602,38 +1380,23 @@ export default function BatchRecursoModule({
                                 <span className="text-green-600">Selecionados: {itensSelecionadosNaGuia}</span>
                                 <span className="text-red-600">Valor: R$ {totalValorGuia.toFixed(2)}</span>
                               </div>
-                              <div className="flex items-center gap-2">
-                                {recursosDaGuia.length > 0 && (
-                                  <button
-                                    onClick={() => handleAbrirModalProtocolo(
-                                      numeroGuia, 
-                                      protocoloExistente,
-                                      temProtocolo
-                                    )}
-                                    className="px-3 py-1 text-xs bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1"
-                                  >
-                                    <Clipboard className="w-3.5 h-3.5" />
-                                    {temProtocolo ? 'Editar Protocolo' : 'Inserir Protocolo'}
-                                  </button>
+                              <button
+                                onClick={() => {
+                                  const checked = guia.itens.every(item => selectedMap[item.id])
+                                  const next = { ...selectedMap }
+                                  for (const item of guia.itens) {
+                                    next[item.id] = !checked
+                                  }
+                                  setSelectedMap(next)
+                                }}
+                                className="px-3 py-1 text-xs border rounded-lg hover:bg-gray-50 flex items-center gap-1"
+                              >
+                                {guia.itens.every(item => selectedMap[item.id]) ? (
+                                  <><Square className="w-3 h-3" /> Desmarcar todos</>
+                                ) : (
+                                  <><CheckSquare className="w-3 h-3" /> Selecionar todos</>
                                 )}
-                                <button
-                                  onClick={() => {
-                                    const checked = guia.itens.every(item => selectedMap[item.id])
-                                    const next = { ...selectedMap }
-                                    for (const item of guia.itens) {
-                                      next[item.id] = !checked
-                                    }
-                                    setSelectedMap(next)
-                                  }}
-                                  className="px-3 py-1 text-xs border rounded-lg hover:bg-gray-50 flex items-center gap-1"
-                                >
-                                  {guia.itens.every(item => selectedMap[item.id]) ? (
-                                    <><Square className="w-3 h-3" /> Desmarcar todos</>
-                                  ) : (
-                                    <><CheckSquare className="w-3 h-3" /> Selecionar todos</>
-                                  )}
-                                </button>
-                              </div>
+                              </button>
                             </div>
 
                             <div className="overflow-x-auto">
@@ -1815,18 +1578,7 @@ export default function BatchRecursoModule({
 
               {/* Botões de Ação */}
               <div className="flex items-center justify-between gap-3 pt-2 border-t">
-                <div>
-                  {hasRecursosSalvos && (
-                    <button 
-                      type="button" 
-                      onClick={handleBaixarXml} 
-                      className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm flex items-center gap-2"
-                    >
-                      <Download className="w-4 h-4" />
-                      Baixar XML (Recursos Salvos)
-                    </button>
-                  )}
-                </div>
+                <div></div>
                 <div className="flex gap-2">
                   <button 
                     type="button" 
@@ -1844,31 +1596,17 @@ export default function BatchRecursoModule({
         </div>
       )}
 
-      {/* Modal de Inserção de Protocolo Individual */}
+      {/* Modal de Inserção de Protocolo */}
       <ModalInserirProtocolo
         isOpen={modalProtocoloOpen}
         onClose={() => {
           setModalProtocoloOpen(false)
           setGuiaProtocolo(null)
           setProtocoloAtual('')
-          setXmlEnviado(false)
         }}
         onSave={handleSalvarProtocoloGuia}
         guia={guiaProtocolo}
         protocoloAtual={protocoloAtual}
-        xmlEnviado={xmlEnviado}
-      />
-
-      {/* Modal de Inserção de Protocolo em Massa */}
-      <ModalInserirProtocoloMassa
-        isOpen={modalProtocoloMassaOpen}
-        onClose={() => {
-          setModalProtocoloMassaOpen(false)
-          setGuiasSelecionadas([])
-        }}
-        onSave={handleSalvarProtocoloMassa}
-        guiasSelecionadas={guiasSelecionadas}
-        totalRecursos={recursosSemProtocolo.length}
       />
     </div>
   )
