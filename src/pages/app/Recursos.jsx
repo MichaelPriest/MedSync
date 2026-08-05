@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 
 import {
-  BarChart, Bar, PieChart as RePieChart, Pie, Cell,
+  BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
   Legend, ResponsiveContainer, ComposedChart, Line, AreaChart, Area
 } from 'recharts'
