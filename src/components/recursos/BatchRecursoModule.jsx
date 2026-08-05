@@ -697,15 +697,17 @@ export default function BatchRecursoModule({
     if (onRefresh) onRefresh()
   }
 
-  // =============================================
-  // GERADOR DE XML - MANTIDO EXATAMENTE IGUAL AO ORIGINAL
-  // =============================================
-  const handleBaixarXml = async () => {
-    if (recursosSalvos.length === 0) {
-      notify.error('Nenhum recurso registrado para gerar o XML.')
-      return
-    }
-    
+// =============================================
+// GERADOR DE XML - VERSÃO MAIS SIMPLES E ESTÁVEL
+// =============================================
+const handleBaixarXml = () => {
+  if (recursosSalvos.length === 0) {
+    notify.error('Nenhum recurso registrado para gerar o XML.')
+    return
+  }
+  
+  try {
+    // Preparar dados
     const recursosData = recursosSalvos.map(recurso => ({
       numeroGuia: recurso.metadata?.numero_guia_origem || recurso.numeroGuia || '',
       senha: recurso.metadata?.senha || '',
@@ -726,94 +728,109 @@ export default function BatchRecursoModule({
       return
     }
     
+    // Dados do XML
     const agora = new Date()
     const data = agora.toISOString().slice(0, 10)
     const sequencial = String(Date.now()).slice(-8)
+    const hora = agora.toTimeString().slice(0, 8)
     
     const valorTotal = recursosData.reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
     const codigoPrestador = conciliacao?.unidades?.codigo_prestador || conciliacao?.convenios?.codigo_prestador || '0000000'
     const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
+    const nomeOperadora = conciliacao?.convenios?.nome || ''
     
-    const recursoGuiasXml = recursosData.map(item => `
-      <recursoGuia>
-        <numeroGuiaOrigem>${escapeXml(item.numeroGuia)}</numeroGuiaOrigem>
-        ${item.senha ? `<senha>${escapeXml(item.senha)}</senha>` : ''}
-        <opcaoRecursoGuia>
-          <itensGuia>
-            <sequencialItem>${escapeXml(item.sequencial)}</sequencialItem>
-            <dataInicio>${item.data_realizacao}</dataInicio>
-            <procRecurso>
-              <codigoTabela>${escapeXml(item.codigo_tabela || '00')}</codigoTabela>
-              <codigoProcedimento>${escapeXml(item.codigo_procedimento || '00000000')}</codigoProcedimento>
-              <descricaoProcedimento>${escapeXml(item.descricao_procedimento)}</descricaoProcedimento>
-            </procRecurso>
-            <grauParticipacao>${escapeXml(item.grau_participacao || '00')}</grauParticipacao>
-            <codGlosaItem>${escapeXml(item.codigo_glosa)}</codGlosaItem>
-            <valorRecursado>${item.valor_recursado.toFixed(2)}</valorRecursado>
-            <justificativaItem>${escapeXml(item.justificativa)}</justificativaItem>
-          </itensGuia>
-        </opcaoRecursoGuia>
-      </recursoGuia>`).join('')
+    // Construir XML manualmente para evitar problemas
+    let xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    xml += '<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">\n'
+    xml += '  <cabecalho>\n'
+    xml += '    <identificacaoTransacao>\n'
+    xml += '      <tipoTransacao>RECURSO_GLOSA</tipoTransacao>\n'
+    xml += '      <sequencialTransacao>' + escapeXml(sequencial) + '</sequencialTransacao>\n'
+    xml += '      <dataRegistroTransacao>' + data + '</dataRegistroTransacao>\n'
+    xml += '      <horaRegistroTransacao>' + hora + '</horaRegistroTransacao>\n'
+    xml += '    </identificacaoTransacao>\n'
+    xml += '    <origem>\n'
+    xml += '      <identificacaoPrestador>\n'
+    xml += '        <codigoPrestadorNaOperadora>' + escapeXml(codigoPrestador) + '</codigoPrestadorNaOperadora>\n'
+    xml += '      </identificacaoPrestador>\n'
+    xml += '    </origem>\n'
+    xml += '    <destino>\n'
+    xml += '      <registroANS>' + escapeXml(registroANS) + '</registroANS>\n'
+    xml += '    </destino>\n'
+    xml += '    <Padrao>4.02.00</Padrao>\n'
+    xml += '  </cabecalho>\n'
+    xml += '  <prestadorParaOperadora>\n'
+    xml += '    <recursoGlosa>\n'
+    xml += '      <guiaRecursoGlosa>\n'
+    xml += '        <registroANS>' + escapeXml(registroANS) + '</registroANS>\n'
+    xml += '        <numeroGuiaRecGlosaPrestador>' + escapeXml(sequencial) + '</numeroGuiaRecGlosaPrestador>\n'
+    xml += '        <nomeOperadora>' + escapeXml(nomeOperadora) + '</nomeOperadora>\n'
+    xml += '        <objetoRecurso>2</objetoRecurso>\n'
+    xml += '        <dadosContratado>\n'
+    xml += '          <codigoPrestadorNaOperadora>' + escapeXml(codigoPrestador) + '</codigoPrestadorNaOperadora>\n'
+    xml += '        </dadosContratado>\n'
+    xml += '        <numeroLote>' + escapeXml(sequencial) + '</numeroLote>\n'
+    xml += '        <numeroProtocolo>' + escapeXml(protocoloGeral || sequencial) + '</numeroProtocolo>\n'
+    xml += '        <opcaoRecurso>\n'
+    
+    // Adicionar cada recurso
+    for (var i = 0; i < recursosData.length; i++) {
+      var item = recursosData[i]
+      xml += '          <recursoGuia>\n'
+      xml += '            <numeroGuiaOrigem>' + escapeXml(item.numeroGuia) + '</numeroGuiaOrigem>\n'
+      if (item.senha) {
+        xml += '            <senha>' + escapeXml(item.senha) + '</senha>\n'
+      }
+      xml += '            <opcaoRecursoGuia>\n'
+      xml += '              <itensGuia>\n'
+      xml += '                <sequencialItem>' + escapeXml(item.sequencial) + '</sequencialItem>\n'
+      xml += '                <dataInicio>' + item.data_realizacao + '</dataInicio>\n'
+      xml += '                <procRecurso>\n'
+      xml += '                  <codigoTabela>' + escapeXml(item.codigo_tabela || '00') + '</codigoTabela>\n'
+      xml += '                  <codigoProcedimento>' + escapeXml(item.codigo_procedimento || '00000000') + '</codigoProcedimento>\n'
+      xml += '                  <descricaoProcedimento>' + escapeXml(item.descricao_procedimento) + '</descricaoProcedimento>\n'
+      xml += '                </procRecurso>\n'
+      xml += '                <grauParticipacao>' + escapeXml(item.grau_participacao || '00') + '</grauParticipacao>\n'
+      xml += '                <codGlosaItem>' + escapeXml(item.codigo_glosa) + '</codGlosaItem>\n'
+      xml += '                <valorRecursado>' + Number(item.valor_recursado).toFixed(2) + '</valorRecursado>\n'
+      xml += '                <justificativaItem>' + escapeXml(item.justificativa) + '</justificativaItem>\n'
+      xml += '              </itensGuia>\n'
+      xml += '            </opcaoRecursoGuia>\n'
+      xml += '          </recursoGuia>\n'
+    }
+    
+    xml += '        </opcaoRecurso>\n'
+    xml += '        <valorTotalRecursado>' + valorTotal + '</valorTotalRecursado>\n'
+    xml += '        <dataRecurso>' + data + '</dataRecurso>\n'
+    xml += '      </guiaRecursoGlosa>\n'
+    xml += '    </recursoGlosa>\n'
+    xml += '  </prestadorParaOperadora>\n'
+    xml += '  <epilogo>\n'
+    xml += '    <hash>' + gerarHashMD5(xml) + '</hash>\n'
+    xml += '  </epilogo>\n'
+    xml += '</mensagemTISS>'
 
-    const protocoloXml = protocoloGeral || sequencial
-
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">
-  <cabecalho>
-    <identificacaoTransacao>
-      <tipoTransacao>RECURSO_GLOSA</tipoTransacao>
-      <sequencialTransacao>${sequencial}</sequencialTransacao>
-      <dataRegistroTransacao>${data}</dataRegistroTransacao>
-      <horaRegistroTransacao>${new Date().toTimeString().slice(0, 8)}</horaRegistroTransacao>
-    </identificacaoTransacao>
-    <origem>
-      <identificacaoPrestador>
-        <codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</codigoPrestadorNaOperadora>
-      </identificacaoPrestador>
-    </origem>
-    <destino>
-      <registroANS>${escapeXml(registroANS)}</registroANS>
-    </destino>
-    <Padrao>4.02.00</Padrao>
-  </cabecalho>
-  <prestadorParaOperadora>
-    <recursoGlosa>
-      <guiaRecursoGlosa>
-        <registroANS>${escapeXml(registroANS)}</registroANS>
-        <numeroGuiaRecGlosaPrestador>${sequencial}</numeroGuiaRecGlosaPrestador>
-        <nomeOperadora>${escapeXml(conciliacao?.convenios?.nome || '')}</nomeOperadora>
-        <objetoRecurso>2</objetoRecurso>
-        <dadosContratado>
-          <codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</codigoPrestadorNaOperadora>
-        </dadosContratado>
-        <numeroLote>${sequencial}</numeroLote>
-        <numeroProtocolo>${escapeXml(protocoloXml)}</numeroProtocolo>
-        <opcaoRecurso>${recursoGuiasXml}
-        </opcaoRecurso>
-        <valorTotalRecursado>${valorTotal}</valorTotalRecursado>
-        <dataRecurso>${data}</dataRecurso>
-      </guiaRecursoGlosa>
-    </recursoGlosa>
-  </prestadorParaOperadora>
-  <epilogo>
-    <hash>${gerarHashMD5(xml)}</hash>
-  </epilogo>
-</mensagemTISS>`
-
-    const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
+    // Baixar o arquivo
+    var blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
+    var url = URL.createObjectURL(blob)
+    var link = document.createElement('a')
     link.href = url
-    link.download = `recurso_glosa_${recursosData.length}_itens_${data}.xml`
+    link.download = 'recurso_glosa_' + recursosData.length + '_itens_' + data + '.xml'
     document.body.appendChild(link)
     link.click()
-    setTimeout(() => {
+    
+    setTimeout(function() {
       document.body.removeChild(link)
       URL.revokeObjectURL(url)
-    }, 100)
+    }, 200)
     
-    notify.success(`XML gerado com ${recursosData.length} item(ns)`)
+    notify.success('XML gerado com ' + recursosData.length + ' item(ns)')
+    
+  } catch (error) {
+    console.error('Erro ao gerar XML:', error)
+    notify.error('Erro ao gerar XML: ' + (error.message || 'Erro desconhecido'))
   }
+}
 
   const formatarData = (data) => {
     if (!data) return '-'
