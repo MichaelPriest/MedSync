@@ -134,50 +134,127 @@ const getProtocoloLote = (conciliacao) => {
 }
 
 // =============================================
-// FUNÇÃO PARA EXTRAIR DATAS DE PAGAMENTO (PRIORIZANDO METADATA)
+// FUNÇÃO PARA EXTRAIR DATAS DE PAGAMENTO (PRIORIZANDO DEMONSTRATIVOS_PAGAMENTO)
 // =============================================
 const obterDatasPagamento = (conciliacao) => {
   const metadata = conciliacao?.metadata || {}
-  const datas = []
+  const datasSet = new Set()
 
-  // 1. Prioridade: metadata.pagamento_real_datas (array de strings)
+  // 1. PRIORIDADE MÁXIMA: demonstrativos_pagamento (cada um com data_pagamento)
+  if (metadata.demonstrativos_pagamento && Array.isArray(metadata.demonstrativos_pagamento)) {
+    metadata.demonstrativos_pagamento.forEach(demo => {
+      if (demo.data_pagamento) {
+        const partes = String(demo.data_pagamento).split(',').map(d => d.trim()).filter(d => d)
+        partes.forEach(p => datasSet.add(p))
+      }
+    })
+    if (datasSet.size > 0) return Array.from(datasSet)
+  }
+
+  // 2. metadata.pagamento_real_datas (array de strings)
   if (metadata.pagamento_real_datas && Array.isArray(metadata.pagamento_real_datas)) {
-    const arr = metadata.pagamento_real_datas.map(d => String(d).trim()).filter(d => d)
-    if (arr.length > 0) return arr
+    metadata.pagamento_real_datas.forEach(d => {
+      const str = String(d).trim()
+      if (str) datasSet.add(str)
+    })
+    if (datasSet.size > 0) return Array.from(datasSet)
   }
 
-  // 2. Segundo: metadata.historico_pagamentos (array com objetos {data, valor, ...})
+  // 3. metadata.historico_pagamentos (array com objetos {data, valor, ...})
   if (metadata.historico_pagamentos && Array.isArray(metadata.historico_pagamentos)) {
-    const arr = metadata.historico_pagamentos
-      .filter(item => item.data)
-      .map(item => String(item.data).trim())
-      .filter(d => d)
-    if (arr.length > 0) return arr
+    metadata.historico_pagamentos.forEach(item => {
+      if (item.data) {
+        const str = String(item.data).trim()
+        if (str) datasSet.add(str)
+      }
+    })
+    if (datasSet.size > 0) return Array.from(datasSet)
   }
 
-  // 3. Terceiro: data_pagamento_realizada (string com vírgulas)
+  // 4. data_pagamento_realizada (string com vírgulas)
   const dataString = conciliacao?.data_pagamento_realizada
   if (dataString && typeof dataString === 'string') {
-    const arr = dataString.split(',').map(d => d.trim()).filter(d => d)
-    if (arr.length > 0) return arr
+    const partes = dataString.split(',').map(d => d.trim()).filter(d => d)
+    partes.forEach(p => datasSet.add(p))
+    if (datasSet.size > 0) return Array.from(datasSet)
   }
 
-  // 4. Quarto: historico_pagamentos (campo direto, array)
+  // 5. historico_pagamentos (campo direto, array)
   if (conciliacao?.historico_pagamentos && Array.isArray(conciliacao.historico_pagamentos)) {
-    const arr = conciliacao.historico_pagamentos
-      .filter(item => item.data)
-      .map(item => String(item.data).trim())
-      .filter(d => d)
-    if (arr.length > 0) return arr
+    conciliacao.historico_pagamentos.forEach(item => {
+      if (item.data) {
+        const str = String(item.data).trim()
+        if (str) datasSet.add(str)
+      }
+    })
+    if (datasSet.size > 0) return Array.from(datasSet)
   }
 
-  // 5. Fallback: data_pagamento (se for uma data única)
+  // 6. Fallback: data_pagamento (se for uma data única)
   if (conciliacao?.data_pagamento) {
     const d = String(conciliacao.data_pagamento).trim()
     if (d && d !== '') return [d]
   }
 
   return []
+}
+
+// =============================================
+// FUNÇÃO PARA EXTRAIR VALOR TOTAL DE TRIBUTOS DOS DEMONSTRATIVOS
+// =============================================
+const obterTributosDemonstrativos = (metadata) => {
+  let totalTributos = 0
+  if (metadata?.demonstrativos_pagamento && Array.isArray(metadata.demonstrativos_pagamento)) {
+    metadata.demonstrativos_pagamento.forEach(demo => {
+      if (demo.debitos_creditos && Array.isArray(demo.debitos_creditos)) {
+        demo.debitos_creditos.forEach(dc => {
+          // Indicador "1" = débito (tributo retido)
+          if (dc.indicador === '1' && dc.valor) {
+            totalTributos += Number(dc.valor) || 0
+          }
+        })
+      }
+    })
+  }
+  return totalTributos
+}
+
+// =============================================
+// FUNÇÃO PARA EXTRAIR RECURSOS DO METADATA
+// =============================================
+const obterRecursosMetadata = (metadata) => {
+  const recursos = []
+  // Protocolos com tipo "recurso"
+  if (metadata?.protocolos && Array.isArray(metadata.protocolos)) {
+    metadata.protocolos.forEach(p => {
+      if (p.tipo === 'recurso' && p.numero) {
+        recursos.push({
+          numero: p.numero,
+          valor: Number(p.valor_glosa) || 0,
+          data: p.data_registro,
+          observacao: p.observacao || '',
+          status: 'aberto' // pode ser ajustado conforme status
+        })
+      }
+    })
+  }
+  // Guias recursadas (array de strings)
+  if (metadata?.guias_recursadas && Array.isArray(metadata.guias_recursadas)) {
+    metadata.guias_recursadas.forEach(guia => {
+      // Se já existe um recurso para essa guia, pode complementar
+      const existente = recursos.find(r => r.observacao.includes(guia))
+      if (!existente) {
+        recursos.push({
+          numero: guia,
+          valor: 0, // não temos valor individual
+          data: null,
+          observacao: `Guia recursada: ${guia}`,
+          status: 'aberto'
+        })
+      }
+    })
+  }
+  return recursos
 }
 
 // =============================================
@@ -1226,7 +1303,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// GERAR RELATÓRIO DE PAGAMENTOS - COM FILTRO POR MÚLTIPLAS DATAS E TRIBUTOS NF
+// GERAR RELATÓRIO DE PAGAMENTOS - ATUALIZADO PARA USAR DEMONSTRATIVOS E RECURSOS DO METADATA
 // =============================================
 const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
   try {
@@ -1256,7 +1333,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
     console.log(`📊 Gerando relatório de pagamentos para ${conciliacoes.length} conciliações`)
     
-    // Aplicar filtro de datas de recebimento (múltiplas datas)
+    // Aplicar filtro de datas de recebimento (múltiplas datas) usando obterDatasPagamento
     let conciliacoesFiltradas = conciliacoes
     if (filtros.dataRecebimentoInicio || filtros.dataRecebimentoFim) {
       const inicio = filtros.dataRecebimentoInicio ? new Date(filtros.dataRecebimentoInicio) : null
@@ -1298,29 +1375,41 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
     const TAXA_TRIBUTOS_NF = 0.0615
     
     const pagamentos = conciliacoesFiltradas.map(c => {
-      const qtdContas = c.metadata?.qtd_contas || c.qtd_guias || 0
+      const metadata = c.metadata || {}
+      const qtdContas = metadata.qtd_contas || c.qtd_guias || 0
       const notaFiscal = getNotaFiscalConciliacao(c)
       const protocoloLote = getProtocoloLote(c)
       
       const valor = Number(c.valor_cobrado || 0)
       const valorPagoInformado = Number(c.valor_pago || 0)
-      const valorGlosado = Number(c.valor_glosa || 0)
-      const tributos = Number(c.valor_tributos || 0)
+      // Usar valor_glosa do metadata se disponível, senão o da conciliação
+      const valorGlosado = Number(metadata.valor_glosa || c.valor_glosa || 0)
+      // Usar tributos do demonstrativo se disponível
+      const tributosDemonstrativos = obterTributosDemonstrativos(metadata)
+      const tributos = Number(c.valor_tributos || 0) || tributosDemonstrativos
       
       // Cálculo dos tributos NF (6,15% sobre o faturamento)
       const tributosNF = valor * TAXA_TRIBUTOS_NF
       
       const basePagavel = Math.max(0, valor - valorGlosado)
       
-      const valorPagoBrutoCalculado = valorPagoInformado >= basePagavel
-        ? valorPagoInformado
-        : valorPagoInformado + tributos
-      const valorPagoBruto = basePagavel > 0
-        ? Math.min(valorPagoBrutoCalculado, basePagavel)
-        : valorPagoBrutoCalculado
+      // O valor pago bruto é o informado, mas não pode ultrapassar a base pagável
+      const valorPagoBruto = Math.min(valorPagoInformado, basePagavel)
+      // Valor líquido após tributos e tributosNF
       const valorPago = Math.max(0, valorPagoBruto - tributos - tributosNF)
       
-      const recursosDaConciliacao = recursosPorConciliacao[c.id] || []
+      // Recursos: combinar os do banco com os do metadata
+      const recursosBanco = recursosPorConciliacao[c.id] || []
+      const recursosMetadata = obterRecursosMetadata(metadata)
+      
+      // Consolidar recursos: priorizar os do banco, mas adicionar os do metadata se não existirem
+      const recursosCombinados = [...recursosBanco]
+      recursosMetadata.forEach(rMeta => {
+        const existe = recursosCombinados.some(r => r.numero === rMeta.numero)
+        if (!existe) {
+          recursosCombinados.push(rMeta)
+        }
+      })
       
       let valorRecursoDeferido = 0
       let valorRecursoIndeferido = 0
@@ -1328,18 +1417,15 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       let qtdGuiasRecursadas = 0
       
       const guiasComRecurso = new Set()
-      recursosDaConciliacao.forEach(r => {
+      recursosCombinados.forEach(r => {
         if (r.guia_id) {
           guiasComRecurso.add(r.guia_id)
         }
         if (!r.guia_id) {
           qtdGuiasRecursadas += 1
         }
-      })
-      qtdGuiasRecursadas += guiasComRecurso.size
-      
-      recursosDaConciliacao.forEach(r => {
-        const solicitado = Number(r.valor_solicitado) || 0
+        // Se for do metadata, já está em aberto
+        const solicitado = Number(r.valor_solicitado) || Number(r.valor) || 0
         const deferido = Number(r.valor_deferido) || 0
         
         if (r.status === 'deferido' || r.status === 'parcialmente_deferido') {
@@ -1347,19 +1433,22 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         } else if (r.status === 'indeferido') {
           valorRecursoIndeferido += solicitado
         } else {
+          // Em aberto (inclui os do metadata)
           valorRecursoEmAberto += solicitado - deferido
         }
       })
+      qtdGuiasRecursadas += guiasComRecurso.size
       
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
       const valorAberto = Math.max(0, valor - valorPagoBruto - valorGlosado - valorRecursoDeferido)
       
-      // Obter datas de pagamento (priorizando metadata)
+      // Obter datas de pagamento (priorizando demonstrativos_pagamento)
       const datasPagamento = obterDatasPagamento(c)
       
       // Montar array de pagamentos por data com valores distribuídos
       let pagamentosPorDataItem = []
       if (datasPagamento.length > 0) {
+        // Se houver múltiplas datas, distribuir o valor pago igualmente entre elas
         const valorPorData = datasPagamento.length > 0 ? valorPago / datasPagamento.length : valorPago
         pagamentosPorDataItem = datasPagamento.map(data => ({
           data: data,
@@ -1393,10 +1482,10 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorRecursoIndeferido,
         valorRecursoEmAberto,
         valorAberto,
-        metadata: c.metadata || {},
+        metadata: metadata,
         status: c.status || 'pendente',
-        recursos: recursosDaConciliacao,
-        qtdRecursos: recursosDaConciliacao.length
+        recursos: recursosCombinados,
+        qtdRecursos: recursosCombinados.length
       }
     })
     
@@ -1434,6 +1523,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       qtdGuiasRecursadas: 0
     })
     
+    // Agrupamento por convênio
     const agrupadoMap = pagamentos.reduce((acc, p) => {
       const key = `${p.unidade}|${p.convenio}|${p.previsaoPagamento || 'sem_previsao'}`
       
@@ -1803,6 +1893,7 @@ const gerarRelatorioGuias = async (conciliacoes, tipo) => {
 // =============================================
 // RELATÓRIOS ADICIONAIS (FATURAMENTO, GLOSAS, RECURSOS, CONCILIAÇÃO, PRODUÇÃO, INADIMPLÊNCIA, DESEMPENHO)
 // =============================================
+// (Os relatórios adicionais permanecem os mesmos, apenas com a adição do seletor de colunas)
 
 const RelatorioFaturamentoDetalhado = ({ data, periodo }) => {
   const [colunasVisiveis, setColunasVisiveis] = useState({})
