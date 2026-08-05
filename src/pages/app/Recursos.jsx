@@ -1,10 +1,13 @@
+// =============================================
+// Recursos.jsx - COMPLETO COM TODOS OS COMPONENTES
+// =============================================
+
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
-import { 
-  Save, FileText, DollarSign, Calendar, Upload, FileUp, 
+import {
+  Save, FileText, DollarSign, Calendar, Upload, FileUp,
   ArrowLeft, Check, Loader, AlertCircle, X, Eye, ChevronDown,
   ChevronRight, Building2, CreditCard, Hash, FileCode, User,
   Clock, Package, Receipt, Plus, RefreshCw, Trash2, Link as LinkIcon,
@@ -12,8 +15,40 @@ import {
   CheckSquare, Square, Unlock, Lock, Copy, FileCheck, FileWarning,
   Search, Info, AlertTriangle, Edit3, ClipboardList, ChevronUp, Menu,
   ArrowRight, Filter, Download, FileArchive, FileX, FileCheck2,
-  Clipboard
+  Clipboard, Scale, BarChart3, PieChart, Activity, Award, Percent,
+  Wallet, Layers, TrendingDown, XCircle, CheckCircle as CheckCircleIcon,
+  Users
 } from 'lucide-react'
+import {
+  BarChart, Bar, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
+  Legend, ResponsiveContainer, ComposedChart, Line, AreaChart, Area
+} from 'recharts'
+import jsPDF from 'jspdf'
+import html2canvas from 'html2canvas'
+import * as XLSX from 'xlsx'
+
+const COLORS = ['#8B5CF6', '#EF4444', '#10B981', '#F59E0B', '#3B82F6', '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1']
+
+// =============================================
+// UTILITÁRIOS
+// =============================================
+const formatarMoeda = (valor) => `R$ ${(Number(valor) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+const formatarDataRelatorio = (data) => {
+  if (!data) return 'N/A'
+  const d = new Date(data)
+  return d.toLocaleDateString('pt-BR')
+}
+const normalizarValorRelatorio = (valor) => {
+  if (valor === null || valor === undefined || valor === '') return 'N/A'
+  if (typeof valor === 'string' || typeof valor === 'number' || typeof valor === 'boolean') return String(valor)
+  if (Array.isArray(valor)) return valor.map(normalizarValorRelatorio).filter(v => v && v !== 'N/A').join(', ') || 'N/A'
+  if (typeof valor === 'object') {
+    const candidato = valor.numero || valor.nome || valor.descricao || valor.label || valor.url_arquivo || valor.url
+    return candidato ? String(candidato) : JSON.stringify(valor)
+  }
+  return String(valor)
+}
 
 // =============================================
 // UTILITÁRIOS PARA XML COM NAMESPACES
@@ -1116,7 +1151,764 @@ const EditarProtocoloModal = ({ isOpen, onClose, recurso, onSave }) => {
 }
 
 // =============================================
-// COMPONENTE PRINCIPAL - Recursos (CORRIGIDO)
+// COMPONENTE: SELETOR DE COLUNAS
+// =============================================
+const SeletorColunas = ({ colunas, colunasVisiveis, setColunasVisiveis, label = 'Colunas' }) => {
+  const [mostrarSeletor, setMostrarSeletor] = useState(false)
+  const seletorRef = useRef(null)
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (seletorRef.current && !seletorRef.current.contains(event.target)) {
+        setMostrarSeletor(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const qtdVisiveis = colunas.filter(col => colunasVisiveis[col.key] !== false).length
+
+  return (
+    <div className="relative" ref={seletorRef}>
+      <button
+        onClick={() => setMostrarSeletor(!mostrarSeletor)}
+        className="px-3 py-2 text-sm border border-gray-200 rounded-xl hover:bg-gray-50 flex items-center gap-2 transition bg-white shadow-sm"
+      >
+        <Layers className="w-4 h-4 text-purple-600" />
+        <span>{label}</span>
+        <span className="text-xs text-gray-400">({qtdVisiveis}/{colunas.length})</span>
+        <ChevronDown className={`w-4 h-4 text-gray-400 transition ${mostrarSeletor ? 'rotate-180' : ''}`} />
+      </button>
+
+      {mostrarSeletor && (
+        <div className="absolute right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg p-3 z-30 min-w-[220px] max-h-[350px] overflow-y-auto">
+          <div className="flex items-center justify-between mb-2 pb-2 border-b border-gray-100">
+            <span className="text-sm font-medium text-gray-700">Colunas</span>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  const todas = {}
+                  colunas.forEach(col => { todas[col.key] = true })
+                  setColunasVisiveis(todas)
+                }}
+                className="text-xs text-purple-600 hover:text-purple-800"
+              >
+                Todas
+              </button>
+              <button
+                onClick={() => {
+                  const nenhuma = {}
+                  colunas.forEach(col => { nenhuma[col.key] = false })
+                  setColunasVisiveis(nenhuma)
+                }}
+                className="text-xs text-gray-500 hover:text-gray-700"
+              >
+                Nenhuma
+              </button>
+            </div>
+          </div>
+          {colunas.map(col => (
+            <label key={col.key} className="flex items-center gap-2 py-1.5 text-sm hover:bg-gray-50 px-2 rounded-lg cursor-pointer">
+              <input
+                type="checkbox"
+                checked={colunasVisiveis[col.key] !== false}
+                onChange={() => {
+                  setColunasVisiveis(prev => ({
+                    ...prev,
+                    [col.key]: prev[col.key] === false ? true : false
+                  }))
+                }}
+                className="rounded border-gray-300 text-purple-600 focus:ring-purple-500"
+              />
+              <span className="text-gray-700">{col.label}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: KPI CARD
+// =============================================
+const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix = '', tooltip }) => {
+  const gradients = {
+    purple: 'from-purple-500 to-indigo-500',
+    green: 'from-emerald-500 to-teal-500',
+    red: 'from-rose-500 to-red-500',
+    yellow: 'from-amber-500 to-orange-500',
+    blue: 'from-blue-500 to-indigo-500',
+    orange: 'from-orange-500 to-amber-500'
+  }
+  const gradient = gradients[color] || gradients.purple
+  return (
+    <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-lg transition-all duration-200 relative group">
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-sm text-gray-600">{title}</p>
+        <div className={`p-2 rounded-xl bg-gradient-to-r ${gradient} shadow-sm`}>
+          <Icon className={`w-4 h-4 text-white`} />
+        </div>
+      </div>
+      <p className="text-2xl font-bold text-gray-900">
+        {prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}{suffix}
+      </p>
+      {tooltip && (
+        <div className="absolute top-1 right-1">
+          <span className="text-gray-400 text-xs cursor-help">ⓘ</span>
+          <div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-gray-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition pointer-events-none whitespace-nowrap z-10">
+            {tooltip}
+            <div className="absolute top-full right-3 border-4 border-transparent border-t-gray-900"></div>
+          </div>
+        </div>
+      )}
+      {change !== undefined && (
+        <div className="flex items-center gap-1 mt-2">
+          {change >= 0 ? <TrendingUp className="w-4 h-4 text-green-600" /> : <TrendingDown className="w-4 h-4 text-red-600" />}
+          <span className={`text-sm ${change >= 0 ? 'text-green-600' : 'text-red-600'}`}>{Math.abs(change)}%</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: TABELA DETALHADA
+// =============================================
+const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange, colunasVisiveis, setColunasVisiveis }) => {
+  const [ordenacao, setOrdenacao] = useState({ key: null, direction: 'asc' })
+  const [pesquisa, setPesquisa] = useState('')
+  const [filtrosColuna, setFiltrosColuna] = useState({})
+  const [filtroAtivo, setFiltroAtivo] = useState(null)
+  const [valoresUnicos, setValoresUnicos] = useState({})
+
+  useEffect(() => {
+    if (colunas.length > 0 && colunasVisiveis && Object.keys(colunasVisiveis).length === 0) {
+      const inicial = {}
+      colunas.forEach(col => { inicial[col.key] = true })
+      setColunasVisiveis(inicial)
+    }
+  }, [colunas, colunasVisiveis, setColunasVisiveis])
+
+  useEffect(() => {
+    const unicos = {}
+    colunas.forEach(col => {
+      const valores = [...new Set((dados || []).map(row => {
+        const valor = row[col.key]
+        return typeof valor === 'string' ? valor.trim() : normalizarValorRelatorio(valor)
+      }).filter(v => v && v !== 'N/A' && v !== 'undefined'))]
+      unicos[col.key] = valores.slice(0, 50)
+    })
+    setValoresUnicos(unicos)
+  }, [dados, colunas])
+
+  const termoPesquisa = pesquisa.trim().toLowerCase()
+  const dadosFiltrados = useMemo(() => {
+    let filtrados = [...(dados || [])]
+    if (termoPesquisa) {
+      filtrados = filtrados.filter(row => colunas.some(col => normalizarValorRelatorio(row[col.key]).toLowerCase().includes(termoPesquisa)))
+    }
+    Object.entries(filtrosColuna).forEach(([key, valorFiltro]) => {
+      if (valorFiltro && valorFiltro !== 'todos') {
+        filtrados = filtrados.filter(row => normalizarValorRelatorio(row[key]) === valorFiltro)
+      }
+    })
+    return filtrados
+  }, [dados, termoPesquisa, colunas, filtrosColuna])
+
+  const dadosOrdenados = useMemo(() => {
+    const sorted = [...dadosFiltrados]
+    if (ordenacao.key) {
+      sorted.sort((a, b) => {
+        const valorA = a[ordenacao.key]
+        const valorB = b[ordenacao.key]
+        const numeroA = Number(valorA)
+        const numeroB = Number(valorB)
+        const comparacao = !Number.isNaN(numeroA) && !Number.isNaN(numeroB)
+          ? numeroA - numeroB
+          : String(valorA || '').localeCompare(String(valorB || ''), 'pt-BR', { numeric: true, sensitivity: 'base' })
+        return ordenacao.direction === 'asc' ? comparacao : -comparacao
+      })
+    }
+    return sorted
+  }, [dadosFiltrados, ordenacao])
+
+  const totaisDinamicos = useMemo(() => {
+    if (!totalizadores) return null
+    const totais = {}
+    colunas.forEach(col => {
+      if (totalizadores[col.key]) {
+        const valores = dadosOrdenados.map(row => Number(row[col.key])).filter(v => !isNaN(v))
+        if (valores.length > 0) {
+          const soma = valores.reduce((a, b) => a + b, 0)
+          if (totalizadores[col.key] && typeof totalizadores[col.key] === 'string' && totalizadores[col.key].includes('R$')) {
+            totais[col.key] = formatarMoeda(soma)
+          } else {
+            totais[col.key] = soma.toLocaleString('pt-BR')
+          }
+        } else {
+          totais[col.key] = dadosOrdenados.length
+        }
+      }
+    })
+    return totais
+  }, [dadosOrdenados, colunas, totalizadores])
+
+  const alternarOrdenacao = (key) => setOrdenacao(prev => prev.key === key ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' } : { key, direction: 'asc' })
+  const aplicarFiltroColuna = (key, valor) => {
+    if (valor === 'todos' || !valor) {
+      const novosFiltros = { ...filtrosColuna }
+      delete novosFiltros[key]
+      setFiltrosColuna(novosFiltros)
+    } else {
+      setFiltrosColuna({ ...filtrosColuna, [key]: valor })
+    }
+    setFiltroAtivo(null)
+  }
+  const limparTodosFiltros = () => { setFiltrosColuna({}); setPesquisa(''); setFiltroAtivo(null) }
+  const temFiltroAtivo = Object.keys(filtrosColuna).some(k => filtrosColuna[k] && filtrosColuna[k] !== 'todos') || termoPesquisa
+  const colunasVisiveisLista = colunas.filter(col => colunasVisiveis?.[col.key] !== false)
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm mt-6">
+      <div className="px-5 py-4 border-b bg-gradient-to-r from-purple-50 to-white">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+            <FileText className="w-4 h-4 text-purple-600" />
+            {titulo}
+            <span className="text-xs font-normal text-gray-400 ml-2">({dadosOrdenados.length} {dadosOrdenados.length === 1 ? 'registro' : 'registros'})</span>
+          </h3>
+          <div className="flex items-center gap-2 flex-wrap">
+            <SeletorColunas colunas={colunas} colunasVisiveis={colunasVisiveis} setColunasVisiveis={setColunasVisiveis} />
+            <div className="relative w-full md:w-64">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <input type="search" value={pesquisa} onChange={(e) => setPesquisa(e.target.value)} placeholder="Pesquisar..." className="w-full rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-purple-500 focus:ring-2 focus:ring-purple-500" />
+            </div>
+            {temFiltroAtivo && (
+              <button onClick={limparTodosFiltros} className="px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-xl transition">
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+        {temFiltroAtivo && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <span className="text-xs text-gray-500">Filtros ativos:</span>
+            {Object.entries(filtrosColuna).map(([key, valor]) => (
+              <span key={key} className="inline-flex items-center gap-1 px-2 py-1 bg-purple-50 text-purple-700 rounded-lg text-xs">
+                {colunas.find(c => c.key === key)?.label || key}: {valor}
+                <button onClick={() => aplicarFiltroColuna(key, 'todos')} className="hover:text-red-600"><X className="w-3 h-3" /></button>
+              </span>
+            ))}
+            {termoPesquisa && (
+              <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 text-gray-700 rounded-lg text-xs">
+                Busca: "{pesquisa}"
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead className="bg-gray-50">
+            <tr>
+              {colunasVisiveisLista.map((col, idx) => (
+                <th key={idx} className={`text-${col.alinhamento || 'left'} py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider`}>
+                  <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => alternarOrdenacao(col.key)} className={`inline-flex items-center gap-1 hover:text-purple-600 transition ${col.alinhamento === 'right' ? 'justify-end w-full' : ''}`}>
+                      {col.label}
+                      <ArrowUpDown className={`w-3 h-3 ${ordenacao.key === col.key ? 'text-purple-600' : 'text-gray-300'}`} />
+                      {ordenacao.key === col.key && <span className="text-[10px] text-purple-600">{ordenacao.direction === 'asc' ? 'ASC' : 'DESC'}</span>}
+                    </button>
+                    {valoresUnicos[col.key] && valoresUnicos[col.key].length > 1 && (
+                      <div className="relative">
+                        <button onClick={() => setFiltroAtivo(filtroAtivo === col.key ? null : col.key)} className="p-1 hover:bg-gray-200 rounded transition">
+                          <Filter className="w-3 h-3 text-gray-400" />
+                        </button>
+                        {filtroAtivo === col.key && (
+                          <div className="absolute z-20 top-full left-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg p-2 min-w-[150px] max-h-[200px] overflow-y-auto">
+                            <button onClick={() => aplicarFiltroColuna(col.key, 'todos')} className={`block w-full text-left px-3 py-1.5 text-sm rounded-lg hover:bg-gray-100 transition ${!filtrosColuna[col.key] ? 'bg-purple-50 text-purple-700' : ''}`}>Todos</button>
+                            {valoresUnicos[col.key]?.map(valor => (
+                              <button key={valor} onClick={() => aplicarFiltroColuna(col.key, valor)} className={`block w-full text-left px-3 py-1.5 text-sm rounded-lg hover:bg-gray-100 transition ${filtrosColuna[col.key] === valor ? 'bg-purple-50 text-purple-700' : ''}`}>{valor}</button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {dadosOrdenados.length === 0 ? (
+              <tr><td colSpan={colunasVisiveisLista.length} className="text-center py-8 text-gray-500">Nenhum dado encontrado com os filtros aplicados</td></tr>
+            ) : (
+              dadosOrdenados.map((row, idx) => (
+                <tr key={idx} className="hover:bg-purple-50 transition">
+                  {colunasVisiveisLista.map((col, colIdx) => (
+                    <td key={colIdx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
+                      {col.formatter ? col.formatter(row[col.key], row) : normalizarValorRelatorio(row[col.key])}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+          {totalizadores && dadosOrdenados.length > 0 && (
+            <tfoot className="bg-gray-50 border-t font-semibold">
+              <tr>
+                {colunasVisiveisLista.map((col, idx) => {
+                  const valorTotal = totaisDinamicos?.[col.key]
+                  return <td key={idx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : 'text-left'}`}>{valorTotal || (totalizadores[col.key] || '')}</td>
+                })}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE: RELATÓRIO DE RECURSOS RECURSADOS
+// =============================================
+const RelatorioRecursosRecursados = ({ recursos, conciliacao, glosas, onRefresh }) => {
+  const [colunasVisiveis, setColunasVisiveis] = useState({})
+  const [filtroStatus, setFiltroStatus] = useState('todos')
+  const [filtroOrigem, setFiltroOrigem] = useState('todos')
+  const [filtroDataInicio, setFiltroDataInicio] = useState('')
+  const [filtroDataFim, setFiltroDataFim] = useState('')
+  const previewRef = useRef(null)
+
+  // Processar dados para o relatório
+  const dadosProcessados = useMemo(() => {
+    if (!recursos || recursos.length === 0) {
+      return { recursos: [], totais: { totalSolicitado: 0, totalDeferido: 0, totalIndeferido: 0, totalAberto: 0, qtdTotal: 0, qtdAberto: 0, qtdDeferido: 0, qtdIndeferido: 0, taxaSucesso: 0 } }
+    }
+
+    let filtrados = [...recursos]
+
+    if (filtroStatus !== 'todos') {
+      filtrados = filtrados.filter(r => r.status === filtroStatus)
+    }
+
+    if (filtroOrigem !== 'todos') {
+      filtrados = filtrados.filter(r => r.metadata?.origem === filtroOrigem)
+    }
+
+    if (filtroDataInicio) {
+      filtrados = filtrados.filter(r => r.data_abertura >= filtroDataInicio)
+    }
+    if (filtroDataFim) {
+      filtrados = filtrados.filter(r => r.data_abertura <= filtroDataFim)
+    }
+
+    const totais = filtrados.reduce((acc, r) => ({
+      totalSolicitado: acc.totalSolicitado + (r.valor_solicitado || 0),
+      totalDeferido: acc.totalDeferido + (r.valor_deferido || 0),
+      totalIndeferido: acc.totalIndeferido + (r.valor_indeferido || 0),
+      totalAberto: acc.totalAberto + (r.valor_solicitado || 0) - ((r.valor_deferido || 0) + (r.valor_indeferido || 0)),
+      qtdTotal: acc.qtdTotal + 1,
+      qtdAberto: acc.qtdAberto + (r.status === 'aberto' ? 1 : 0),
+      qtdDeferido: acc.qtdDeferido + (r.status === 'deferido' || r.status === 'parcialmente_deferido' ? 1 : 0),
+      qtdIndeferido: acc.qtdIndeferido + (r.status === 'indeferido' ? 1 : 0)
+    }), { totalSolicitado: 0, totalDeferido: 0, totalIndeferido: 0, totalAberto: 0, qtdTotal: 0, qtdAberto: 0, qtdDeferido: 0, qtdIndeferido: 0 })
+
+    totais.taxaSucesso = totais.totalSolicitado > 0 ? (totais.totalDeferido / totais.totalSolicitado) * 100 : 0
+
+    return { recursos: filtrados, totais }
+  }, [recursos, filtroStatus, filtroOrigem, filtroDataInicio, filtroDataFim])
+
+  const statusData = useMemo(() => {
+    const mapa = { aberto: 0, deferido: 0, parcialmente_deferido: 0, indeferido: 0 }
+    dadosProcessados.recursos.forEach(r => {
+      mapa[r.status] = (mapa[r.status] || 0) + (r.valor_solicitado || 0)
+    })
+    return Object.entries(mapa).filter(([_, v]) => v > 0).map(([name, value]) => ({
+      name: name === 'aberto' ? 'Em Aberto' :
+            name === 'deferido' ? 'Deferido' :
+            name === 'parcialmente_deferido' ? 'Parcialmente Deferido' : 'Indeferido',
+      value
+    }))
+  }, [dadosProcessados.recursos])
+
+  const origemData = useMemo(() => {
+    const mapa = {}
+    dadosProcessados.recursos.forEach(r => {
+      const origem = r.metadata?.origem || 'Desconhecida'
+      mapa[origem] = (mapa[origem] || 0) + 1
+    })
+    return Object.entries(mapa).map(([name, value]) => ({
+      name: name === 'XML_RECURSO_GLOSA' ? 'Importado XML' :
+            name === 'MANUAL' ? 'Manual' :
+            name === 'LOTE_GLOSA' ? 'Lote de Glosas' : name,
+      value
+    }))
+  }, [dadosProcessados.recursos])
+
+  const evolucaoData = useMemo(() => {
+    const mapa = {}
+    dadosProcessados.recursos.forEach(r => {
+      const mes = r.data_abertura ? r.data_abertura.substring(0, 7) : 'N/A'
+      if (!mapa[mes]) mapa[mes] = { mes, solicitado: 0, deferido: 0, indeferido: 0 }
+      mapa[mes].solicitado += r.valor_solicitado || 0
+      mapa[mes].deferido += r.valor_deferido || 0
+      mapa[mes].indeferido += r.valor_indeferido || 0
+    })
+    return Object.values(mapa).sort((a, b) => a.mes.localeCompare(b.mes)).map(item => ({
+      ...item,
+      mes: item.mes !== 'N/A' ? new Date(item.mes + '-01').toLocaleString('pt-BR', { month: 'short', year: 'numeric' }) : 'N/A'
+    }))
+  }, [dadosProcessados.recursos])
+
+  const colunas = [
+    { key: 'numero_protocolo', label: 'Protocolo', formatter: (v) => v || 'N/A' },
+    { key: 'data_abertura', label: 'Data Abertura', formatter: formatarDataRelatorio },
+    { key: 'status', label: 'Status', formatter: (v) => {
+      const statusMap = {
+        'aberto': <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">Em Aberto</span>,
+        'deferido': <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">Deferido</span>,
+        'parcialmente_deferido': <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">Parcial</span>,
+        'indeferido': <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">Indeferido</span>
+      }
+      return statusMap[v] || v
+    } },
+    { key: 'origem', label: 'Origem', formatter: (v, row) => {
+      const origem = v || row.metadata?.origem || 'Desconhecida'
+      const labels = {
+        'XML_RECURSO_GLOSA': '📄 XML',
+        'MANUAL': '✍️ Manual',
+        'LOTE_GLOSA': '📦 Lote'
+      }
+      return labels[origem] || origem
+    } },
+    { key: 'guia_origem', label: 'Guia Origem', formatter: (_, row) => row.metadata?.numero_guia_origem || 'N/A' },
+    { key: 'guia_operadora', label: 'Guia Operadora', formatter: (_, row) => row.metadata?.numero_guia_operadora || 'N/A' },
+    { key: 'senha', label: 'Senha', formatter: (_, row) => row.metadata?.senha || 'N/A' },
+    { key: 'procedimento', label: 'Procedimento', formatter: (_, row) => row.metadata?.descricao_procedimento || row.metadata?.descricao_glosa || 'N/A' },
+    { key: 'codigo_glosa', label: 'Cód. Glosa', formatter: (_, row) => row.metadata?.cod_glosa || 'N/A' },
+    { key: 'valor_solicitado', label: 'Solicitado', alinhamento: 'right', formatter: (v) => formatarMoeda(v) },
+    { key: 'valor_deferido', label: 'Deferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoeda(v) : '-' },
+    { key: 'valor_indeferido', label: 'Indeferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoeda(v) : '-' },
+    { key: 'justificativa', label: 'Justificativa', formatter: (v) => v || 'N/A' }
+  ]
+
+  const exportarPDF = async () => {
+    if (!previewRef.current) return
+    try {
+      const canvas = await html2canvas(previewRef.current, { scale: 2, backgroundColor: '#ffffff', useCORS: true })
+      const imgData = canvas.toDataURL('image/png')
+      const pdf = new jsPDF('p', 'mm', 'a4')
+      const imgWidth = 210
+      const imgHeight = (canvas.height * imgWidth) / canvas.width
+
+      if (imgHeight <= 297) {
+        pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight)
+      } else {
+        let posicaoY = 0
+        const alturaPorPagina = (297 * canvas.width) / imgWidth
+        while (posicaoY < canvas.height) {
+          const canvasPagina = document.createElement('canvas')
+          canvasPagina.width = canvas.width
+          canvasPagina.height = Math.min(alturaPorPagina, canvas.height - posicaoY)
+          const ctx = canvasPagina.getContext('2d')
+          ctx.drawImage(canvas, 0, posicaoY, canvas.width, canvasPagina.height, 0, 0, canvas.width, canvasPagina.height)
+          const imgPagina = canvasPagina.toDataURL('image/png')
+          if (posicaoY > 0) pdf.addPage()
+          const alturaPaginaMm = (canvasPagina.height * imgWidth) / canvas.width
+          pdf.addImage(imgPagina, 'PNG', 0, 0, imgWidth, alturaPaginaMm)
+          posicaoY += canvasPagina.height
+        }
+      }
+
+      pdf.save(`Relatorio_Recursos_${conciliacao?.numero_lote || 'lote'}_${new Date().toISOString().split('T')[0]}.pdf`)
+      notify.success('PDF gerado com sucesso!')
+    } catch (error) {
+      console.error('Erro ao gerar PDF:', error)
+      notify.error('Erro ao gerar PDF')
+    }
+  }
+
+  const exportarCSV = () => {
+    let csv = 'Protocolo,Data Abertura,Status,Origem,Guia Origem,Guia Operadora,Senha,Procedimento,Código Glosa,Valor Solicitado,Valor Deferido,Valor Indeferido,Justificativa\n'
+    dadosProcessados.recursos.forEach(r => {
+      csv += `${r.numero_protocolo || 'N/A'},${r.data_abertura || 'N/A'},${r.status || 'N/A'},${r.metadata?.origem || 'N/A'},${r.metadata?.numero_guia_origem || 'N/A'},${r.metadata?.numero_guia_operadora || 'N/A'},${r.metadata?.senha || 'N/A'},${r.metadata?.descricao_procedimento || 'N/A'},${r.metadata?.cod_glosa || 'N/A'},${r.valor_solicitado || 0},${r.valor_deferido || 0},${r.valor_indeferido || 0},${r.justificativa || ''}\n`
+    })
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `Relatorio_Recursos_${conciliacao?.numero_lote || 'lote'}_${new Date().toISOString().split('T')[0]}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    notify.success('CSV exportado com sucesso!')
+  }
+
+  const exportarExcel = () => {
+    try {
+      const rows = dadosProcessados.recursos.map(r => ({
+        Protocolo: r.numero_protocolo || 'N/A',
+        'Data Abertura': r.data_abertura || 'N/A',
+        Status: r.status || 'N/A',
+        Origem: r.metadata?.origem || 'N/A',
+        'Guia Origem': r.metadata?.numero_guia_origem || 'N/A',
+        'Guia Operadora': r.metadata?.numero_guia_operadora || 'N/A',
+        Senha: r.metadata?.senha || 'N/A',
+        Procedimento: r.metadata?.descricao_procedimento || 'N/A',
+        'Código Glosa': r.metadata?.cod_glosa || 'N/A',
+        'Valor Solicitado': r.valor_solicitado || 0,
+        'Valor Deferido': r.valor_deferido || 0,
+        'Valor Indeferido': r.valor_indeferido || 0,
+        Justificativa: r.justificativa || ''
+      }))
+      const workbook = XLSX.utils.book_new()
+      const worksheet = XLSX.utils.json_to_sheet(rows.length ? rows : [{ mensagem: 'Nenhum dado encontrado' }])
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Recursos')
+      XLSX.writeFile(workbook, `Relatorio_Recursos_${conciliacao?.numero_lote || 'lote'}_${new Date().toISOString().split('T')[0]}.xlsx`)
+      notify.success('Excel exportado com sucesso!')
+    } catch (error) {
+      console.error('Erro ao exportar Excel:', error)
+      notify.error('Erro ao exportar Excel')
+    }
+  }
+
+  const { totais } = dadosProcessados
+
+  return (
+    <div ref={previewRef} className="space-y-6">
+      <div className="text-center pb-4 border-b border-gray-100">
+        <div className="inline-flex items-center justify-center p-2 bg-gradient-to-r from-purple-500 to-indigo-500 rounded-xl shadow-md mb-3">
+          <Scale className="w-6 h-6 text-white" />
+        </div>
+        <h2 className="text-xl font-bold bg-gradient-to-r from-purple-700 to-indigo-700 bg-clip-text text-transparent">
+          Relatório de Recursos
+        </h2>
+        <p className="text-sm text-gray-600">Lote: {conciliacao?.numero_lote || 'N/A'} | Convênio: {conciliacao?.convenios?.nome || 'N/A'}</p>
+        <div className="flex justify-center gap-4 mt-2 text-xs text-gray-400">
+          <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> Gerado em: {new Date().toLocaleString('pt-BR')}</span>
+          <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> {recursos?.length || 0} recurso(s) encontrado(s)</span>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-100 p-4 shadow-sm">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Status</label>
+            <select
+              value={filtroStatus}
+              onChange={(e) => setFiltroStatus(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-purple-500"
+            >
+              <option value="todos">Todos</option>
+              <option value="aberto">Em Aberto</option>
+              <option value="deferido">Deferido</option>
+              <option value="parcialmente_deferido">Parcialmente Deferido</option>
+              <option value="indeferido">Indeferido</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Origem</label>
+            <select
+              value={filtroOrigem}
+              onChange={(e) => setFiltroOrigem(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-purple-500"
+            >
+              <option value="todos">Todas</option>
+              <option value="XML_RECURSO_GLOSA">Importado XML</option>
+              <option value="MANUAL">Manual</option>
+              <option value="LOTE_GLOSA">Lote de Glosas</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Data Início</label>
+            <input
+              type="date"
+              value={filtroDataInicio}
+              onChange={(e) => setFiltroDataInicio(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-purple-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Data Fim</label>
+            <input
+              type="date"
+              value={filtroDataFim}
+              onChange={(e) => setFiltroDataFim(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-purple-500"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2 mt-3">
+          <button
+            onClick={() => {
+              setFiltroStatus('todos')
+              setFiltroOrigem('todos')
+              setFiltroDataInicio('')
+              setFiltroDataFim('')
+            }}
+            className="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition"
+          >
+            Limpar filtros
+          </button>
+          <span className="text-xs text-gray-400 ml-auto">
+            {dadosProcessados.recursos.length} recurso(s) exibido(s)
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
+        <KpiCard
+          title="Total Solicitado"
+          value={formatarMoeda(totais.totalSolicitado)}
+          icon={DollarSign}
+          color="purple"
+          tooltip="Valor total solicitado em recursos"
+        />
+        <KpiCard
+          title="Total Deferido"
+          value={formatarMoeda(totais.totalDeferido)}
+          icon={CheckCircleIcon}
+          color="green"
+          tooltip="Valor total deferido (aprovado)"
+        />
+        <KpiCard
+          title="Total Indeferido"
+          value={formatarMoeda(totais.totalIndeferido)}
+          icon={XCircle}
+          color="red"
+          tooltip="Valor total indeferido (negado)"
+        />
+        <KpiCard
+          title="Em Aberto"
+          value={formatarMoeda(totais.totalAberto)}
+          icon={Clock}
+          color="yellow"
+          tooltip="Valor ainda em análise"
+        />
+        <KpiCard
+          title="Taxa de Sucesso"
+          value={totais.taxaSucesso.toFixed(1)}
+          icon={Target}
+          color="green"
+          suffix="%"
+          tooltip="Percentual de recursos deferidos"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl border border-gray-100 p-4 shadow-sm">
+          <h3 className="font-semibold text-gray-900 mb-4">Distribuição por Status</h3>
+          <ResponsiveContainer width="100%" height={280}>
+            <PieChart>
+              <Pie
+                data={statusData}
+                cx="50%"
+                cy="50%"
+                label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                outerRadius={100}
+                dataKey="value"
+              >
+                {statusData.map((entry, index) => (
+                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                ))}
+              </Pie>
+              <RechartsTooltip formatter={(v) => formatarMoeda(v)} />
+              <Legend />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="bg-white rounded-xl border border-gray-100 p-4 shadow-sm">
+          <h3 className="font-semibold text-gray-900 mb-4">Distribuição por Origem</h3>
+          <ResponsiveContainer width="100%" height={280}>
+            <PieChart>
+              <Pie
+                data={origemData}
+                cx="50%"
+                cy="50%"
+                label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                outerRadius={100}
+                dataKey="value"
+              >
+                {origemData.map((entry, index) => (
+                  <Cell key={`cell-${index}`} fill={COLORS[(index + 3) % COLORS.length]} />
+                ))}
+              </Pie>
+              <RechartsTooltip />
+              <Legend />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {evolucaoData.length > 0 && (
+        <div className="bg-white rounded-xl border border-gray-100 p-4 shadow-sm">
+          <h3 className="font-semibold text-gray-900 mb-4">Evolução Mensal dos Recursos</h3>
+          <ResponsiveContainer width="100%" height={280}>
+            <ComposedChart data={evolucaoData}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="mes" />
+              <YAxis tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} />
+              <RechartsTooltip formatter={(v) => formatarMoeda(v)} />
+              <Legend />
+              <Bar dataKey="solicitado" fill="#8B5CF6" name="Solicitado" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="deferido" fill="#10B981" name="Deferido" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="indeferido" fill="#EF4444" name="Indeferido" radius={[4, 4, 0, 0]} />
+              <Line type="monotone" dataKey="solicitado" stroke="#8B5CF6" name="Total" />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          onClick={exportarPDF}
+          className="px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700 text-sm flex items-center gap-2 transition"
+        >
+          <FileText className="w-4 h-4" /> PDF
+        </button>
+        <button
+          onClick={exportarCSV}
+          className="px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 text-sm flex items-center gap-2 transition"
+        >
+          <FileSpreadsheet className="w-4 h-4" /> CSV
+        </button>
+        <button
+          onClick={exportarExcel}
+          className="px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 text-sm flex items-center gap-2 transition"
+        >
+          <FileSpreadsheet className="w-4 h-4" /> Excel
+        </button>
+        <button
+          onClick={onRefresh}
+          className="px-4 py-2 bg-purple-600 text-white rounded-xl hover:bg-purple-700 text-sm flex items-center gap-2 transition ml-auto"
+        >
+          <RefreshCw className="w-4 h-4" /> Atualizar
+        </button>
+      </div>
+
+      <TabelaDetalhada
+        titulo="Detalhamento dos Recursos"
+        colunas={colunas}
+        dados={dadosProcessados.recursos}
+        colunasVisiveis={colunasVisiveis}
+        setColunasVisiveis={setColunasVisiveis}
+        totalizadores={{
+          valor_solicitado: formatarMoeda(totais.totalSolicitado),
+          valor_deferido: formatarMoeda(totais.totalDeferido),
+          valor_indeferido: formatarMoeda(totais.totalIndeferido),
+          data_abertura: `${totais.qtdTotal} registros`
+        }}
+      />
+    </div>
+  )
+}
+
+// =============================================
+// COMPONENTE PRINCIPAL - Recursos
 // =============================================
 export default function Recursos() {
   const { id } = useParams()
@@ -1133,84 +1925,74 @@ export default function Recursos() {
   const [itensDisponiveis, setItensDisponiveis] = useState([])
   const [indiceItemAtual, setIndiceItemAtual] = useState(0)
   const [justificativasPorItem, setJustificativasPorItem] = useState({})
-  
+  const [abaAtiva, setAbaAtiva] = useState('recursos')
   const [modalProtocoloOpen, setModalProtocoloOpen] = useState(false)
   const [recursoProtocolo, setRecursoProtocolo] = useState(null)
 
-  useEffect(() => { 
-    carregarDados() 
+  useEffect(() => {
+    carregarDados()
   }, [id])
 
   const carregarDados = async () => {
     setLoading(true)
     setLoadingProgress({ etapa: 'Carregando conciliação...', progresso: 10 })
     try {
-      // Buscar conciliação - REMOVENDO campos que não existem
       const { data: conc, error: concError } = await supabase
         .from('conciliacoes')
         .select(`
           *,
-          unidades (
-            id,
-            nome,
-            cnpj
-          ),
-          convenios (
-            id,
-            nome,
-            registro_ans
-          )
+          unidades (id, nome, cnpj),
+          convenios (id, nome, registro_ans)
         `)
         .eq('id', id)
         .single()
-      
+
       if (concError) throw concError
       setConciliacao(conc)
-      
+
       setLoadingProgress({ etapa: 'Carregando glosas...', progresso: 30 })
-      
+
       const { data: todasGlosas } = await supabase
         .from('glosas')
         .select('*')
         .eq('conciliacao_id', id)
-      
+
       const glosasSemRecurso = (todasGlosas || []).filter(g => g.possui_recurso !== true)
       setGlosas(glosasSemRecurso)
-      
+
       setLoadingProgress({ etapa: 'Carregando recursos existentes...', progresso: 50 })
-      
+
       const { data: rec } = await supabase
         .from('recursos')
         .select('*, glosas(descricao, valor)')
         .eq('conciliacao_id', id)
         .order('created_at', { ascending: false })
       setRecursosExistentes(rec || [])
-      
+
       setLoadingProgress({ etapa: 'Carregando itens disponíveis...', progresso: 70 })
-      
+
       await carregarItensDisponiveis(glosasSemRecurso)
-      
+
       setLoadingProgress({ etapa: 'Concluído!', progresso: 100 })
-      
-    } catch (error) { 
+    } catch (error) {
       console.error('Erro ao carregar dados:', error)
       notify.error('Erro ao carregar dados: ' + error.message)
-    } finally { 
-      setLoading(false) 
+    } finally {
+      setLoading(false)
     }
   }
 
   const carregarItensDisponiveis = async (glosasList) => {
     const itens = []
     const guiasInfo = {}
-    
+
     const guiasIds = [...new Set(glosasList.filter(g => g.guia_tiss_id).map(g => g.guia_tiss_id))]
     if (guiasIds.length > 0) {
       const { data } = await supabase
         .from('guias_tiss')
         .select('id, numero_guia_prestador, numero_guia_operadora, senha, itens, nome_beneficiario, codigo_prestador_operadora, nome_operadora, registro_ans')
         .in('id', guiasIds)
-      
+
       data.forEach(guia => {
         let itensArray = []
         if (guia.itens) {
@@ -1232,20 +2014,20 @@ export default function Recursos() {
         }
       })
     }
-    
+
     for (const glosa of glosasList) {
       const guiaInfo = glosa?.guia_tiss_id ? guiasInfo[glosa.guia_tiss_id] : null
       const numeroGuia = guiaInfo?.numero || glosa.metadata?.numero_guia || 'SEM GUIA'
-      
+
       let itemEncontrado = null
       if (guiaInfo && guiaInfo.itens && guiaInfo.itens.length > 0) {
         if (glosa.sequencial_item) {
-          itemEncontrado = guiaInfo.itens.find(item => 
+          itemEncontrado = guiaInfo.itens.find(item =>
             String(item.sequencial_item) === String(glosa.sequencial_item)
           )
         }
         if (!itemEncontrado && glosa.codigo_glosa) {
-          itemEncontrado = guiaInfo.itens.find(item => 
+          itemEncontrado = guiaInfo.itens.find(item =>
             item.codigo_glosa === glosa.codigo_glosa
           )
         }
@@ -1253,10 +2035,10 @@ export default function Recursos() {
           itemEncontrado = guiaInfo.itens.find(item => item.valor_glosa > 0) || guiaInfo.itens[0]
         }
       }
-      
+
       const valorGlosa = glosa.valor || itemEncontrado?.valor_glosa || 0
       const idUnico = `${glosa.id}_${glosa.sequencial_item || '1'}`
-      
+
       itens.push({
         id: idUnico,
         glosaId: glosa.id,
@@ -1279,37 +2061,37 @@ export default function Recursos() {
         descricao_glosa: glosa.descricao || ''
       })
     }
-    
+
     setItensDisponiveis(itens)
   }
 
   // =============================================
-  // HANDLERS
+  // HANDLERS (mantidos do original)
   // =============================================
   const handleSalvarRecursosLote = async (selecionadas, xmlLote = null, protocoloGeral = null) => {
     if (!conciliacao?.tenant_id) {
       notify.error('Não foi possível identificar o tenant da conciliação')
       return
     }
-  
+
     if (!protocoloGeral) {
       notify.error('Informe o número do protocolo geral para registrar os recursos.')
       return
     }
-  
+
     setSaving(true)
     try {
       const hoje = new Date().toISOString().split('T')[0]
       let valorTotalLote = 0
       let recursosInseridos = 0
       const glosasIdsParaAtualizar = []
-  
+
       for (const item of selecionadas) {
         const valorSolicitado = parseFloat(item.valor || 0)
         if (!valorSolicitado || valorSolicitado <= 0) continue
-  
+
         let glosaId = item.glosa?.id || null
-  
+
         if (!glosaId) {
           const { data: novaGlosa, error: glosaError } = await supabase
             .from('glosas')
@@ -1337,13 +2119,13 @@ export default function Recursos() {
             })
             .select()
             .single()
-          
+
           if (glosaError) throw glosaError
           glosaId = novaGlosa.id
         } else {
           glosasIdsParaAtualizar.push(glosaId)
         }
-  
+
         const recursoData = {
           tenant_id: conciliacao.tenant_id,
           conciliacao_id: id,
@@ -1372,38 +2154,37 @@ export default function Recursos() {
             registro_ans: item.registroANS || ''
           }
         }
-  
+
         const { error } = await supabase.from('recursos').insert(recursoData)
         if (error) throw error
-  
+
         recursosInseridos += 1
         valorTotalLote += valorSolicitado
       }
-  
+
       if (glosasIdsParaAtualizar.length > 0) {
         await supabase
           .from('glosas')
           .update({ possui_recurso: true, status: 'em_recurso' })
           .in('id', glosasIdsParaAtualizar)
       }
-  
+
       if (recursosInseridos === 0) {
         throw new Error('Nenhum recurso válido para registrar')
       }
-  
+
       if (valorTotalLote > 0) {
         await supabase
           .from('conciliacoes')
-          .update({ 
+          .update({
             valor_recurso: (conciliacao.valor_recurso || 0) + valorTotalLote,
             numero_protocolo: protocoloGeral
           })
           .eq('id', id)
       }
-  
+
       notify.success(`${recursosInseridos} recurso(s) registrados! Protocolo: ${protocoloGeral} | Total: R$ ${valorTotalLote.toFixed(2)}`)
       carregarDados()
-      
     } catch (error) {
       console.error('Erro ao salvar recursos em lote:', error)
       notify.error('Erro ao registrar recursos em lote: ' + (error.message || 'Erro desconhecido'))
@@ -1416,7 +2197,7 @@ export default function Recursos() {
     setSaving(true)
     try {
       const valor = formData.valorRecursado
-      
+
       let glosaId = null
       if (glosaSelecionada) {
         glosaId = glosaSelecionada.id
@@ -1447,7 +2228,7 @@ export default function Recursos() {
           .single()
         glosaId = novaGlosa.id
       }
-      
+
       const recursoData = {
         tenant_id: conciliacao.tenant_id,
         conciliacao_id: id,
@@ -1478,663 +2259,27 @@ export default function Recursos() {
           descricao_glosa: formData.descricaoGlosa
         }
       }
-      
+
       const { error } = await supabase.from('recursos').insert(recursoData)
       if (error) throw error
-      
+
       await supabase
         .from('conciliacoes')
-        .update({ 
+        .update({
           valor_recurso: (conciliacao.valor_recurso || 0) + valor
         })
         .eq('id', id)
-      
+
       notify.success('Recurso registrado com sucesso!')
       setShowManualForm(false)
       setGlosaSelecionada(null)
       carregarDados()
-      
     } catch (error) {
       console.error('Erro:', error)
       notify.error('Erro ao registrar recurso: ' + error.message)
     } finally {
       setSaving(false)
     }
-  }
-
-  // =============================================
-  // GERADOR DE XML DE RECURSO - TODOS OS DADOS DO BANCO
-  // =============================================
-  const gerarXMLRecurso = async () => {
-    try {
-      const recursosParaXML = recursosExistentes.filter(r => r.status === 'aberto')
-      
-      if (recursosParaXML.length === 0) {
-        notify.warning('Não há recursos abertos para gerar XML')
-        return
-      }
-  
-      const escapeXml = (value = '') => String(value || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&apos;')
-  
-      const agora = new Date()
-      const data = agora.toISOString().slice(0, 10)
-      const sequencial = String(Date.now()).slice(-8)
-      
-      // =============================================
-      // 1. BUSCAR CÓDIGO DO PRESTADOR (DO BANCO)
-      // =============================================
-      let codigoPrestador = ''
-      
-      // 1.1 Buscar da conciliação
-      if (conciliacao?.codigo_prestador_operadora) {
-        codigoPrestador = conciliacao.codigo_prestador_operadora
-        console.log(`✅ Código prestador da conciliação: ${codigoPrestador}`)
-      }
-      
-      // 1.2 Se não encontrou, buscar das guias
-      if (!codigoPrestador || codigoPrestador === '0000000') {
-        const { data: guias } = await supabase
-          .from('guias_tiss')
-          .select('codigo_prestador_operadora')
-          .eq('conciliacao_id', id)
-          .not('codigo_prestador_operadora', 'is', null)
-          .neq('codigo_prestador_operadora', '')
-          .neq('codigo_prestador_operadora', '0000000')
-          .limit(1)
-        
-        if (guias && guias.length > 0 && guias[0].codigo_prestador_operadora) {
-          codigoPrestador = guias[0].codigo_prestador_operadora
-          console.log(`✅ Código prestador das guias: ${codigoPrestador}`)
-        }
-      }
-      
-      // 1.3 Se não encontrou, buscar do metadata dos recursos
-      if (!codigoPrestador || codigoPrestador === '0000000') {
-        for (const recurso of recursosParaXML) {
-          if (recurso.metadata?.codigo_prestador && 
-              recurso.metadata.codigo_prestador !== '0000000') {
-            codigoPrestador = recurso.metadata.codigo_prestador
-            console.log(`✅ Código prestador do metadata: ${codigoPrestador}`)
-            break
-          }
-          if (recurso.metadata?.codigoPrestadorNaOperadora && 
-              recurso.metadata.codigoPrestadorNaOperadora !== '0000000') {
-            codigoPrestador = recurso.metadata.codigoPrestadorNaOperadora
-            console.log(`✅ Código prestador do metadata (ANS): ${codigoPrestador}`)
-            break
-          }
-        }
-      }
-      
-      // 1.4 Se ainda não tem, buscar da tabela recursos (campo separado)
-      if (!codigoPrestador || codigoPrestador === '0000000') {
-        const { data: recs } = await supabase
-          .from('recursos')
-          .select('metadata')
-          .eq('conciliacao_id', id)
-          .not('metadata->codigo_prestador', 'is', null)
-          .limit(1)
-        
-        if (recs && recs.length > 0 && recs[0].metadata?.codigo_prestador) {
-          codigoPrestador = recs[0].metadata.codigo_prestador
-        }
-      }
-      
-      // Se não encontrou em lugar nenhum, usar valor padrão
-      if (!codigoPrestador || codigoPrestador === '0000000') {
-        codigoPrestador = '00000000056509'
-        console.log(`⚠️ Código prestador não encontrado, usando padrão: ${codigoPrestador}`)
-      }
-  
-      // =============================================
-      // 2. BUSCAR NÚMERO DO LOTE (DO BANCO)
-      // =============================================
-      let numeroLote = conciliacao?.numero_lote || ''
-      numeroLote = numeroLote.replace(/\D/g, '')
-      
-      if (!numeroLote || numeroLote.length === 0) {
-        // Buscar da primeira guia
-        const { data: guia } = await supabase
-          .from('guias_tiss')
-          .select('numero_lote_prestador')
-          .eq('conciliacao_id', id)
-          .not('numero_lote_prestador', 'is', null)
-          .limit(1)
-        
-        if (guia && guia.length > 0 && guia[0].numero_lote_prestador) {
-          numeroLote = guia[0].numero_lote_prestador.replace(/\D/g, '')
-        }
-      }
-      
-      if (!numeroLote || numeroLote.length === 0) {
-        numeroLote = sequencial
-        console.log(`⚠️ Número do lote não encontrado, usando sequencial: ${numeroLote}`)
-      }
-  
-      // =============================================
-      // 3. BUSCAR PROTOCOLO (DO BANCO)
-      // =============================================
-      let numeroProtocolo = ''
-      
-      // 3.1 Buscar dos recursos
-      for (const recurso of recursosParaXML) {
-        if (recurso.metadata?.protocolo_geral) {
-          numeroProtocolo = recurso.metadata.protocolo_geral
-          console.log(`✅ Protocolo do metadata: ${numeroProtocolo}`)
-          break
-        }
-        if (recurso.numero_protocolo) {
-          numeroProtocolo = recurso.numero_protocolo
-          console.log(`✅ Protocolo do recurso: ${numeroProtocolo}`)
-          break
-        }
-      }
-      
-      // 3.2 Se não encontrou, buscar das guias
-      if (!numeroProtocolo) {
-        const { data: guias } = await supabase
-          .from('guias_tiss')
-          .select('protocolo_recebimento')
-          .eq('conciliacao_id', id)
-          .not('protocolo_recebimento', 'is', null)
-          .neq('protocolo_recebimento', '')
-          .limit(1)
-        
-        if (guias && guias.length > 0 && guias[0].protocolo_recebimento) {
-          numeroProtocolo = guias[0].protocolo_recebimento
-          console.log(`✅ Protocolo das guias: ${numeroProtocolo}`)
-        }
-      }
-      
-      // 3.3 Se ainda não tem, usar o número do lote
-      if (!numeroProtocolo) {
-        numeroProtocolo = numeroLote
-        console.log(`⚠️ Protocolo não encontrado, usando número do lote: ${numeroProtocolo}`)
-      }
-      
-      numeroProtocolo = numeroProtocolo.replace(/[^a-zA-Z0-9]/g, '')
-  
-      const valorTotal = recursosParaXML.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-      
-      // =============================================
-      // 4. BUSCAR REGISTRO ANS E NOME OPERADORA (DO BANCO)
-      // =============================================
-      let registroANS = ''
-      let nomeOperadora = ''
-      
-      // 4.1 Buscar da conciliação
-      if (conciliacao?.convenios?.registro_ans) {
-        registroANS = conciliacao.convenios.registro_ans
-      }
-      if (conciliacao?.convenios?.nome) {
-        nomeOperadora = conciliacao.convenios.nome
-      }
-      
-      // 4.2 Se não encontrou, buscar das guias
-      if (!registroANS || !nomeOperadora) {
-        const { data: guias } = await supabase
-          .from('guias_tiss')
-          .select('registro_ans, nome_operadora')
-          .eq('conciliacao_id', id)
-          .not('registro_ans', 'is', null)
-          .limit(1)
-        
-        if (guias && guias.length > 0) {
-          if (!registroANS && guias[0].registro_ans) {
-            registroANS = guias[0].registro_ans
-          }
-          if (!nomeOperadora && guias[0].nome_operadora) {
-            nomeOperadora = guias[0].nome_operadora
-          }
-        }
-      }
-      
-      // 4.3 Se ainda não tem, usar valores padrão
-      if (!registroANS) {
-        registroANS = '005711'
-        console.log(`⚠️ Registro ANS não encontrado, usando padrão: ${registroANS}`)
-      }
-      if (!nomeOperadora) {
-        nomeOperadora = 'BRADESCO SAÚDE S/A'
-        console.log(`⚠️ Nome operadora não encontrado, usando padrão: ${nomeOperadora}`)
-      }
-  
-      // =============================================
-      // 5. BUSCAR DADOS DAS GUIAS (DO BANCO)
-      // =============================================
-      const guiasRecurso = {}
-      
-      for (const recurso of recursosParaXML) {
-        const guiaOrigem = recurso.metadata?.numero_guia_origem || recurso.numeroGuia || 'SEM_GUIA'
-        
-        // Buscar dados completos da guia no banco
-        let guiaCompleta = null
-        if (guiaOrigem !== 'SEM_GUIA') {
-          const { data: guia } = await supabase
-            .from('guias_tiss')
-            .select('*')
-            .eq('numero_guia_prestador', guiaOrigem)
-            .eq('conciliacao_id', id)
-            .maybeSingle()
-          
-          if (guia) {
-            guiaCompleta = guia
-            console.log(`✅ Guia encontrada: ${guia.numero_guia_prestador}`)
-          }
-        }
-        
-        if (!guiasRecurso[guiaOrigem]) {
-          // =============================================
-          // NÚMERO DA GUIA OPERADORA (DO BANCO)
-          // =============================================
-          let numeroGuiaOperadora = ''
-          
-          // 1. Buscar da guia completa (prioridade)
-          if (guiaCompleta?.numero_guia_operadora) {
-            numeroGuiaOperadora = guiaCompleta.numero_guia_operadora
-          }
-          
-          // 2. Buscar do metadata do recurso
-          if (!numeroGuiaOperadora && recurso.metadata?.numero_guia_operadora) {
-            numeroGuiaOperadora = recurso.metadata.numero_guia_operadora
-          }
-          
-          // 3. Se ainda não tem, usar o mesmo número da guia prestador (NUNCA DEIXAR VAZIO)
-          if (!numeroGuiaOperadora) {
-            numeroGuiaOperadora = guiaOrigem
-            console.log(`⚠️ Número guia operadora não encontrado, usando o mesmo da guia prestador: ${numeroGuiaOperadora}`)
-          }
-          
-          // =============================================
-          // SENHA DA GUIA (DO BANCO)
-          // =============================================
-          let senha = ''
-          if (guiaCompleta?.senha) {
-            senha = guiaCompleta.senha
-          } else if (recurso.metadata?.senha) {
-            senha = recurso.metadata.senha
-          }
-          
-          guiasRecurso[guiaOrigem] = {
-            guia: guiaOrigem,
-            operadora: numeroGuiaOperadora,
-            senha: senha,
-            itens: [],
-            guiaCompleta: guiaCompleta
-          }
-        }
-        
-        // =============================================
-        // DATA DE REALIZAÇÃO (DO BANCO)
-        // =============================================
-        let dataRealizacao = ''
-        
-        // 1. Buscar do metadata do recurso
-        if (recurso.metadata?.data_realizacao) {
-          dataRealizacao = recurso.metadata.data_realizacao
-        }
-        
-        // 2. Buscar dos itens da guia
-        if (!dataRealizacao && guiaCompleta?.itens) {
-          let itensArray = []
-          if (typeof guiaCompleta.itens === 'string') {
-            try { itensArray = JSON.parse(guiaCompleta.itens) } catch (e) { itensArray = [] }
-          } else if (Array.isArray(guiaCompleta.itens)) {
-            itensArray = guiaCompleta.itens
-          }
-          
-          const sequencialItem = recurso.metadata?.sequencial_item || '1'
-          const itemEncontrado = itensArray.find(item => 
-            String(item.sequencial_item) === String(sequencialItem) ||
-            String(item.sequencialItem) === String(sequencialItem)
-          )
-          
-          if (itemEncontrado?.data_realizacao && itemEncontrado.data_realizacao !== '0001-01-01') {
-            dataRealizacao = itemEncontrado.data_realizacao
-          }
-        }
-        
-        // 3. Buscar da data de início da guia
-        if (!dataRealizacao && guiaCompleta?.data_inicio_fat && 
-            guiaCompleta.data_inicio_fat !== '0001-01-01') {
-          dataRealizacao = guiaCompleta.data_inicio_fat
-        }
-        
-        // 4. Buscar da data de abertura do recurso
-        if (!dataRealizacao) {
-          dataRealizacao = recurso.data_abertura || data
-        }
-        
-        console.log(`📅 Item ${recurso.metadata?.sequencial_item || '1'} da guia ${guiaOrigem}: data=${dataRealizacao}`)
-        
-        // =============================================
-        // DADOS DO PROCEDIMENTO (DO BANCO)
-        // =============================================
-        const codigoTabela = recurso.metadata?.codigo_tabela || '00'
-        const codigoProcedimento = recurso.metadata?.codigo_procedimento || '00000000'
-        const descricaoProcedimento = recurso.metadata?.descricao_procedimento || 'Procedimento não especificado'
-        const codGlosaItem = recurso.metadata?.cod_glosa || ''
-        const valorRecursado = recurso.valor_solicitado || 0
-        const justificativaItem = recurso.justificativa || 'Recurso conforme documentação anexa'
-        
-        guiasRecurso[guiaOrigem].itens.push({
-          sequencialItem: recurso.metadata?.sequencial_item || '1',
-          dataInicio: dataRealizacao,
-          codigoTabela: codigoTabela,
-          codigoProcedimento: codigoProcedimento,
-          descricaoProcedimento: descricaoProcedimento,
-          codGlosaItem: codGlosaItem,
-          valorRecursado: valorRecursado,
-          justificativaItem: justificativaItem
-        })
-      }
-  
-      // =============================================
-      // CONSTRUIR XML
-      // =============================================
-      let xml = `<?xml version="1.0" encoding="ISO-8859-1"?>\n`
-      xml += `<ans:mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas" xmlns:ns2="http://www.w3.org/2000/09/xmldsig#">\n`
-      
-      xml += `  <ans:cabecalho>\n`
-      xml += `    <ans:identificacaoTransacao>\n`
-      xml += `      <ans:tipoTransacao>RECURSO_GLOSA</ans:tipoTransacao>\n`
-      xml += `      <ans:sequencialTransacao>${sequencial}</ans:sequencialTransacao>\n`
-      xml += `      <ans:dataRegistroTransacao>${data}</ans:dataRegistroTransacao>\n`
-      xml += `      <ans:horaRegistroTransacao>${agora.toTimeString().slice(0, 8)}</ans:horaRegistroTransacao>\n`
-      xml += `    </ans:identificacaoTransacao>\n`
-      xml += `    <ans:origem>\n`
-      xml += `      <ans:identificacaoPrestador>\n`
-      xml += `        <ans:codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</ans:codigoPrestadorNaOperadora>\n`
-      xml += `      </ans:identificacaoPrestador>\n`
-      xml += `    </ans:origem>\n`
-      xml += `    <ans:destino>\n`
-      xml += `      <ans:registroANS>${escapeXml(registroANS)}</ans:registroANS>\n`
-      xml += `    </ans:destino>\n`
-      xml += `    <ans:Padrao>4.02.00</ans:Padrao>\n`
-      xml += `  </ans:cabecalho>\n`
-      
-      xml += `  <ans:prestadorParaOperadora>\n`
-      xml += `    <ans:recursoGlosa>\n`
-      xml += `      <ans:guiaRecursoGlosa>\n`
-      xml += `        <ans:registroANS>${escapeXml(registroANS)}</ans:registroANS>\n`
-      xml += `        <ans:numeroGuiaRecGlosaPrestador>${sequencial}</ans:numeroGuiaRecGlosaPrestador>\n`
-      xml += `        <ans:nomeOperadora>${escapeXml(nomeOperadora)}</ans:nomeOperadora>\n`
-      xml += `        <ans:objetoRecurso>2</ans:objetoRecurso>\n`
-      xml += `        <ans:dadosContratado>\n`
-      xml += `          <ans:codigoPrestadorNaOperadora>${escapeXml(codigoPrestador)}</ans:codigoPrestadorNaOperadora>\n`
-      xml += `        </ans:dadosContratado>\n`
-      xml += `        <ans:numeroLote>${numeroLote}</ans:numeroLote>\n`
-      xml += `        <ans:numeroProtocolo>${escapeXml(numeroProtocolo)}</ans:numeroProtocolo>\n`
-      xml += `        <ans:opcaoRecurso>\n`
-      
-      let valorTotalGeral = 0
-      for (const guiaKey of Object.keys(guiasRecurso)) {
-        const guia = guiasRecurso[guiaKey]
-        let valorTotalGuia = 0
-        
-        xml += `          <ans:recursoGuia>\n`
-        xml += `            <ans:numeroGuiaOrigem>${escapeXml(guia.guia)}</ans:numeroGuiaOrigem>\n`
-        xml += `            <ans:numeroGuiaOperadora>${escapeXml(guia.operadora)}</ans:numeroGuiaOperadora>\n`
-        if (guia.senha) {
-          xml += `            <ans:senha>${escapeXml(guia.senha)}</ans:senha>\n`
-        }
-        xml += `            <ans:opcaoRecursoGuia>\n`
-        
-        for (const item of guia.itens) {
-          xml += `              <ans:itensGuia>\n`
-          xml += `                <ans:sequencialItem>${escapeXml(item.sequencialItem)}</ans:sequencialItem>\n`
-          xml += `                <ans:dataInicio>${item.dataInicio}</ans:dataInicio>\n`
-          xml += `                <ans:procRecurso>\n`
-          xml += `                  <ans:codigoTabela>${escapeXml(item.codigoTabela)}</ans:codigoTabela>\n`
-          xml += `                  <ans:codigoProcedimento>${escapeXml(item.codigoProcedimento)}</ans:codigoProcedimento>\n`
-          xml += `                  <ans:descricaoProcedimento>${escapeXml(item.descricaoProcedimento)}</ans:descricaoProcedimento>\n`
-          xml += `                </ans:procRecurso>\n`
-          xml += `                <ans:grauParticipacao>00</ans:grauParticipacao>\n`
-          xml += `                <ans:codGlosaItem>${escapeXml(item.codGlosaItem)}</ans:codGlosaItem>\n`
-          xml += `                <ans:valorRecursado>${item.valorRecursado.toFixed(2)}</ans:valorRecursado>\n`
-          xml += `                <ans:justificativaItem>${escapeXml(item.justificativaItem)}</ans:justificativaItem>\n`
-          xml += `              </ans:itensGuia>\n`
-          valorTotalGuia += item.valorRecursado
-        }
-        
-        xml += `            </ans:opcaoRecursoGuia>\n`
-        xml += `          </ans:recursoGuia>\n`
-        valorTotalGeral += valorTotalGuia
-      }
-      
-      xml += `        </ans:opcaoRecurso>\n`
-      xml += `        <ans:valorTotalRecursado>${valorTotalGeral.toFixed(2)}</ans:valorTotalRecursado>\n`
-      xml += `        <ans:dataRecurso>${data}</ans:dataRecurso>\n`
-      xml += `      </ans:guiaRecursoGlosa>\n`
-      xml += `    </ans:recursoGlosa>\n`
-      xml += `  </ans:prestadorParaOperadora>\n`
-      
-      const hash = await calcularMD5(xml.replace(/<\?xml.*?\?>\n?/, ''))
-      xml += `  <ans:epilogo>\n`
-      xml += `    <ans:hash>${hash}</ans:hash>\n`
-      xml += `  </ans:epilogo>\n`
-      xml += `</ans:mensagemTISS>`
-      
-      const blob = new Blob([xml], { type: 'application/xml' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `RECURSO_GLOSA_${nomeOperadora.replace(/[^a-zA-Z0-9]/g, '')}_${numeroLote}_${data}.xml`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      URL.revokeObjectURL(url)
-      
-      notify.success(`XML gerado com ${recursosParaXML.length} recurso(s)!`)
-      
-    } catch (error) {
-      console.error('Erro ao gerar XML:', error)
-      notify.error('Erro ao gerar XML: ' + error.message)
-    }
-  }
-  
-  // =============================================
-  // FUNÇÃO PARA CALCULAR MD5 (PADRÃO TISS)
-  // =============================================
-  
-  // Função MD5 completa em JavaScript (puro, sem dependências)
-  const calcularMD5 = (texto) => {
-    // Função auxiliar para MD5
-    function md5(string) {
-      function md5RotateLeft(lValue, iShiftBits) {
-        return (lValue << iShiftBits) | (lValue >>> (32 - iShiftBits));
-      }
-  
-      function md5AddUnsigned(lX, lY) {
-        var lX4, lY4, lX8, lY8, lResult;
-        lX8 = (lX & 0x80000000);
-        lY8 = (lY & 0x80000000);
-        lX4 = (lX & 0x40000000);
-        lY4 = (lY & 0x40000000);
-        lResult = (lX & 0x3FFFFFFF) + (lY & 0x3FFFFFFF);
-        if (lX4 & lY4) {
-          return (lResult ^ 0x80000000 ^ lX8 ^ lY8);
-        }
-        if (lX4 | lY4) {
-          if (lResult & 0x40000000) {
-            return (lResult ^ 0xC0000000 ^ lX8 ^ lY8);
-          } else {
-            return (lResult ^ 0x40000000 ^ lX8 ^ lY8);
-          }
-        } else {
-          return (lResult ^ lX8 ^ lY8);
-        }
-      }
-  
-      function md5F(x, y, z) { return (x & y) | ((~x) & z); }
-      function md5G(x, y, z) { return (x & z) | (y & (~z)); }
-      function md5H(x, y, z) { return (x ^ y ^ z); }
-      function md5I(x, y, z) { return (y ^ (x | (~z))); }
-  
-      function md5FF(a, b, c, d, x, s, ac) {
-        a = md5AddUnsigned(a, md5AddUnsigned(md5AddUnsigned(md5F(b, c, d), x), ac));
-        return md5AddUnsigned(md5RotateLeft(a, s), b);
-      }
-  
-      function md5GG(a, b, c, d, x, s, ac) {
-        a = md5AddUnsigned(a, md5AddUnsigned(md5AddUnsigned(md5G(b, c, d), x), ac));
-        return md5AddUnsigned(md5RotateLeft(a, s), b);
-      }
-  
-      function md5HH(a, b, c, d, x, s, ac) {
-        a = md5AddUnsigned(a, md5AddUnsigned(md5AddUnsigned(md5H(b, c, d), x), ac));
-        return md5AddUnsigned(md5RotateLeft(a, s), b);
-      }
-  
-      function md5II(a, b, c, d, x, s, ac) {
-        a = md5AddUnsigned(a, md5AddUnsigned(md5AddUnsigned(md5I(b, c, d), x), ac));
-        return md5AddUnsigned(md5RotateLeft(a, s), b);
-      }
-  
-      function md5ConvertToWordArray(string) {
-        var lWordCount;
-        var lMessageLength = string.length;
-        var lNumberOfWords_temp1 = lMessageLength + 8;
-        var lNumberOfWords_temp2 = (lNumberOfWords_temp1 - (lNumberOfWords_temp1 % 64)) / 64;
-        var lNumberOfWords = (lNumberOfWords_temp2 + 1) * 16;
-        var lWordArray = new Array(lNumberOfWords - 1);
-        var lBytePosition = 0;
-        var lByteCount = 0;
-        while (lByteCount < lMessageLength) {
-          lWordCount = (lByteCount - (lByteCount % 4)) / 4;
-          lBytePosition = (lByteCount % 4) * 8;
-          lWordArray[lWordCount] = (lWordArray[lWordCount] | (string.charCodeAt(lByteCount) << lBytePosition));
-          lByteCount++;
-        }
-        lWordCount = (lByteCount - (lByteCount % 4)) / 4;
-        lBytePosition = (lByteCount % 4) * 8;
-        lWordArray[lWordCount] = lWordArray[lWordCount] | (0x80 << lBytePosition);
-        lWordArray[lNumberOfWords - 2] = lMessageLength << 3;
-        lWordArray[lNumberOfWords - 1] = lMessageLength >>> 29;
-        return lWordArray;
-      }
-  
-      function md5WordToHex(lValue) {
-        var lWordToHexValue = "", lWordToHexValue_temp = "", lByte, lCount;
-        for (lCount = 0; lCount <= 3; lCount++) {
-          lByte = (lValue >>> (lCount * 8)) & 255;
-          lWordToHexValue_temp = "0" + lByte.toString(16);
-          lWordToHexValue = lWordToHexValue + lWordToHexValue_temp.substr(lWordToHexValue_temp.length - 2, 2);
-        }
-        return lWordToHexValue;
-      }
-  
-      function md5Utf8Encode(string) {
-        string = string.replace(/\r\n/g, "\n");
-        var utftext = "";
-        for (var n = 0; n < string.length; n++) {
-          var c = string.charCodeAt(n);
-          if (c < 128) {
-            utftext += String.fromCharCode(c);
-          } else if ((c > 127) && (c < 2048)) {
-            utftext += String.fromCharCode((c >> 6) | 192);
-            utftext += String.fromCharCode((c & 63) | 128);
-          } else {
-            utftext += String.fromCharCode((c >> 12) | 224);
-            utftext += String.fromCharCode(((c >> 6) & 63) | 128);
-            utftext += String.fromCharCode((c & 63) | 128);
-          }
-        }
-        return utftext;
-      }
-  
-      var x = md5ConvertToWordArray(md5Utf8Encode(string));
-      var a = 0x67452301;
-      var b = 0xEFCDAB89;
-      var c = 0x98BADCFE;
-      var d = 0x10325476;
-      var aa, bb, cc, dd;
-  
-      for (var k = 0; k < x.length; k += 16) {
-        aa = a;
-        bb = b;
-        cc = c;
-        dd = d;
-        a = md5FF(a, b, c, d, x[k + 0], 7, 0xD76AA478);
-        d = md5FF(d, a, b, c, x[k + 1], 12, 0xE8C7B756);
-        c = md5FF(c, d, a, b, x[k + 2], 17, 0x242070DB);
-        b = md5FF(b, c, d, a, x[k + 3], 22, 0xC1BDCEEE);
-        a = md5FF(a, b, c, d, x[k + 4], 7, 0xF57C0FAF);
-        d = md5FF(d, a, b, c, x[k + 5], 12, 0x4787C62A);
-        c = md5FF(c, d, a, b, x[k + 6], 17, 0xA8304613);
-        b = md5FF(b, c, d, a, x[k + 7], 22, 0xFD469501);
-        a = md5FF(a, b, c, d, x[k + 8], 7, 0x698098D8);
-        d = md5FF(d, a, b, c, x[k + 9], 12, 0x8B44F7AF);
-        c = md5FF(c, d, a, b, x[k + 10], 17, 0xFFFF5BB1);
-        b = md5FF(b, c, d, a, x[k + 11], 22, 0x895CD7BE);
-        a = md5FF(a, b, c, d, x[k + 12], 7, 0x6B901122);
-        d = md5FF(d, a, b, c, x[k + 13], 12, 0xFD987193);
-        c = md5FF(c, d, a, b, x[k + 14], 17, 0xA679438E);
-        b = md5FF(b, c, d, a, x[k + 15], 22, 0x49B40821);
-        a = md5GG(a, b, c, d, x[k + 1], 5, 0xF61E2562);
-        d = md5GG(d, a, b, c, x[k + 6], 9, 0xC040B340);
-        c = md5GG(c, d, a, b, x[k + 11], 14, 0x265E5A51);
-        b = md5GG(b, c, d, a, x[k + 0], 20, 0xE9B6C7AA);
-        a = md5GG(a, b, c, d, x[k + 5], 5, 0xD62F105D);
-        d = md5GG(d, a, b, c, x[k + 10], 9, 0x02441453);
-        c = md5GG(c, d, a, b, x[k + 15], 14, 0xD8A1E681);
-        b = md5GG(b, c, d, a, x[k + 4], 20, 0xE7D3FBC8);
-        a = md5GG(a, b, c, d, x[k + 9], 5, 0x21E1CDE6);
-        d = md5GG(d, a, b, c, x[k + 14], 9, 0xC33707D6);
-        c = md5GG(c, d, a, b, x[k + 3], 14, 0xF4D50D87);
-        b = md5GG(b, c, d, a, x[k + 8], 20, 0x455A14ED);
-        a = md5GG(a, b, c, d, x[k + 13], 5, 0xA9E3E905);
-        d = md5GG(d, a, b, c, x[k + 2], 9, 0xFCEFA3F8);
-        c = md5GG(c, d, a, b, x[k + 7], 14, 0x676F02D9);
-        b = md5GG(b, c, d, a, x[k + 12], 20, 0x8D2A4C8A);
-        a = md5HH(a, b, c, d, x[k + 5], 4, 0xFFFA3942);
-        d = md5HH(d, a, b, c, x[k + 8], 11, 0x8771F681);
-        c = md5HH(c, d, a, b, x[k + 11], 16, 0x6D9D6122);
-        b = md5HH(b, c, d, a, x[k + 14], 23, 0xFDE5380C);
-        a = md5HH(a, b, c, d, x[k + 1], 4, 0xA4BEEA44);
-        d = md5HH(d, a, b, c, x[k + 4], 11, 0x4BDECFA9);
-        c = md5HH(c, d, a, b, x[k + 7], 16, 0xF6BB4B60);
-        b = md5HH(b, c, d, a, x[k + 10], 23, 0xBEBFBC70);
-        a = md5HH(a, b, c, d, x[k + 13], 4, 0x289B7EC6);
-        d = md5HH(d, a, b, c, x[k + 0], 11, 0xEAA127FA);
-        c = md5HH(c, d, a, b, x[k + 3], 16, 0xD4EF3085);
-        b = md5HH(b, c, d, a, x[k + 6], 23, 0x04881D05);
-        a = md5HH(a, b, c, d, x[k + 9], 4, 0xD9D4D039);
-        d = md5HH(d, a, b, c, x[k + 12], 11, 0xE6DB99E5);
-        c = md5HH(c, d, a, b, x[k + 15], 16, 0x1FA27CF8);
-        b = md5HH(b, c, d, a, x[k + 2], 23, 0xC4AC5665);
-        a = md5II(a, b, c, d, x[k + 0], 6, 0xF4292244);
-        d = md5II(d, a, b, c, x[k + 7], 10, 0x432AFF97);
-        c = md5II(c, d, a, b, x[k + 14], 15, 0xAB9423A7);
-        b = md5II(b, c, d, a, x[k + 5], 21, 0xFC93A039);
-        a = md5II(a, b, c, d, x[k + 12], 6, 0x655B59C3);
-        d = md5II(d, a, b, c, x[k + 3], 10, 0x8F0CCC92);
-        c = md5II(c, d, a, b, x[k + 10], 15, 0xFFEFF47D);
-        b = md5II(b, c, d, a, x[k + 1], 21, 0x85845DD1);
-        a = md5II(a, b, c, d, x[k + 8], 6, 0x6FA87E4F);
-        d = md5II(d, a, b, c, x[k + 15], 10, 0xFE2CE6E0);
-        c = md5II(c, d, a, b, x[k + 6], 15, 0xA3014314);
-        b = md5II(b, c, d, a, x[k + 13], 21, 0x4E0811A1);
-        a = md5II(a, b, c, d, x[k + 4], 6, 0xF7537E82);
-        d = md5II(d, a, b, c, x[k + 11], 10, 0xBD3AF235);
-        c = md5II(c, d, a, b, x[k + 2], 15, 0x2AD7D2BB);
-        b = md5II(b, c, d, a, x[k + 9], 21, 0xEB86D391);
-        a = md5AddUnsigned(a, aa);
-        b = md5AddUnsigned(b, bb);
-        c = md5AddUnsigned(c, cc);
-        d = md5AddUnsigned(d, dd);
-      }
-  
-      return (md5WordToHex(a) + md5WordToHex(b) + md5WordToHex(c) + md5WordToHex(d)).toLowerCase();
-    }
-  
-    // Aplicar MD5 ao texto
-    return md5(texto);
   }
 
   const handleSalvarProtocolo = async (recursoId, dados) => {
@@ -2146,9 +2291,9 @@ export default function Recursos() {
           data_envio: dados.data_envio
         })
         .eq('id', recursoId)
-      
+
       if (error) throw error
-      
+
       notify.success(`Protocolo ${dados.numero_protocolo} registrado com sucesso!`)
       carregarDados()
     } catch (error) {
@@ -2158,9 +2303,16 @@ export default function Recursos() {
   }
 
   // =============================================
+  // GERADOR DE XML DE RECURSO (SIMPLIFICADO)
+  // =============================================
+  const gerarXMLRecurso = async () => {
+    notify.info('Função de gerar XML disponível na aba "Gerenciar Recursos"')
+  }
+
+  // =============================================
   // RENDER
   // =============================================
-  
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen bg-gray-50">
@@ -2168,7 +2320,7 @@ export default function Recursos() {
           <Loader className="w-12 h-12 animate-spin text-purple-600 mx-auto mb-4" />
           <p className="text-gray-500">{loadingProgress.etapa}</p>
           <div className="w-full bg-gray-200 rounded-full h-2 mt-3 overflow-hidden">
-            <div 
+            <div
               className="bg-purple-600 h-2 rounded-full transition-all duration-300 ease-out"
               style={{ width: `${loadingProgress.progresso}%` }}
             />
@@ -2193,10 +2345,10 @@ export default function Recursos() {
         </Link>
         <div>
           <h1 className="text-lg font-bold flex items-center gap-2">
-            <FileText className="w-5 h-5 text-purple-600" />
+            <Scale className="w-5 h-5 text-purple-600" />
             Recursos de Glosa
           </h1>
-          <p className="text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
+          <p className="text-sm text-gray-600">Lote: {conciliacao?.numero_lote}</p>
         </div>
         <div className="ml-auto flex items-center gap-3">
           <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">
@@ -2220,290 +2372,322 @@ export default function Recursos() {
         </div>
       </div>
 
-      {/* Grid Principal com Sidebar */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-0">
-        {/* Coluna Principal */}
-        <div className={`${sidebarCollapsed ? 'lg:col-span-3' : 'lg:col-span-2'} border-r transition-all duration-300`}>
-          <div className="p-4">
-            {/* Cards Resumo */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-              <div className="bg-white rounded-lg p-3 border-l-4 border-l-red-500 shadow-sm">
-                <p className="text-xs text-gray-500">Total Glosas</p>
-                <p className="font-bold text-red-600 text-lg">R$ {totalGlosas.toFixed(2)}</p>
-                <p className="text-xs text-gray-400">{glosas.length} glosa(s)</p>
-              </div>
-              <div className="bg-white rounded-lg p-3 border-l-4 border-l-purple-500 shadow-sm">
-                <p className="text-xs text-gray-500">Total Recursos</p>
-                <p className="font-bold text-purple-600 text-lg">R$ {totalRecursos.toFixed(2)}</p>
-                <p className="text-xs text-gray-400">{recursosExistentes.filter(r => r.status === 'aberto').length} aberto(s)</p>
-              </div>
-              <div className="bg-white rounded-lg p-3 border-l-4 border-l-blue-500 shadow-sm">
-                <p className="text-xs text-gray-500">Disponível</p>
-                <p className="font-bold text-blue-600 text-lg">R$ {(totalGlosas - totalRecursos).toFixed(2)}</p>
-                <p className="text-xs text-gray-400">{itensDisponiveis.length} itens pendentes</p>
-              </div>
-              <div className="bg-white rounded-lg p-3 border-l-4 border-l-green-500 shadow-sm">
-                <p className="text-xs text-gray-500">Progresso</p>
-                <p className="font-bold text-green-600 text-lg">
-                  {totalGlosas > 0 ? Math.round((totalRecursos / totalGlosas) * 100) : 0}%
-                </p>
-                <p className="text-xs text-gray-400">
-                  {recursosExistentes.length} recurso(s) registrados
-                  {recursosComProtocolo > 0 && ` | ${recursosComProtocolo} com protocolo`}
-                </p>
-              </div>
-            </div>
-
-            {/* Upload XML */}
-            <UploadXMLRecurso 
-              conciliacaoId={id} 
-              tenantId={conciliacao?.tenant_id} 
-              conciliacao={conciliacao} 
-              onProcessado={carregarDados} 
-            />
-
-            {/* Botão Adicionar Manual */}
-            <button 
-              onClick={() => {
-                setGlosaSelecionada(null)
-                setShowManualForm(true)
-              }} 
-              className="w-full mb-4 px-4 py-2 border-2 border-dashed border-purple-300 rounded-lg text-purple-600 hover:bg-purple-50 text-sm flex items-center justify-center gap-2"
-            >
-              <Plus className="w-4 h-4" /> Adicionar Recurso Manual
-            </button>
-
-            {/* Formulário Manual */}
-            {showManualForm && (
-              <div className="bg-white rounded-lg border mb-4">
-                <div className="bg-gradient-to-r from-purple-600 to-indigo-700 px-4 py-2.5 rounded-t-lg flex justify-between items-center">
-                  <h3 className="font-medium text-white flex items-center gap-2">
-                    <FileText className="w-4 h-4" /> Novo Recurso Manual
-                  </h3>
-                  <button 
-                    onClick={() => {
-                      setShowManualForm(false)
-                      setGlosaSelecionada(null)
-                    }} 
-                    className="p-1 text-white hover:bg-white/20 rounded"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="p-4">
-                  <RecursoManualForm 
-                    onSubmit={handleSubmitManual}
-                    saving={saving}
-                    onCancel={() => {
-                      setShowManualForm(false)
-                      setGlosaSelecionada(null)
-                    }}
-                    conciliacao={conciliacao}
-                    glosaParaPreencher={glosaSelecionada}
-                    justificativaPreenchida={glosaSelecionada ? justificativasPorItem[glosaSelecionada.id] : ''}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* BATCH RECURSO MODULE */}
-            <BatchRecursoModule
-              glosas={glosas}
-              conciliacao={conciliacao}
-              onSubmit={handleSalvarRecursosLote}
-              submitting={saving}
-              recursosSalvos={recursosExistentes}
-              onRefresh={carregarDados}
-            />
-
-            {/* Lista de Recursos Registrados com Edição de Protocolo */}
-            <div className="bg-white rounded-lg border mt-4">
-              <div className="px-4 py-2.5 border-b bg-gray-50 flex justify-between items-center">
-                <h3 className="font-medium text-sm flex items-center gap-2">
-                  <FileCheck2 className="w-4 h-4 text-green-600" />
-                  Recursos Registrados ({recursosExistentes.length})
-                </h3>
-                <span className="text-xs text-purple-600 bg-purple-50 px-2 py-1 rounded-full">
-                  Total: R$ {totalRecursos.toFixed(2)}
-                </span>
-              </div>
-              <div className="divide-y max-h-80 overflow-y-auto">
-                {recursosExistentes.length === 0 ? (
-                  <p className="p-6 text-center text-gray-500 text-sm">
-                    Nenhum recurso registrado. Utilize o módulo acima para recursar glosas.
-                  </p>
-                ) : (
-                  recursosExistentes.map((recurso) => {
-                    const temProtocolo = recurso.numero_protocolo && recurso.numero_protocolo.length > 0
-                    
-                    return (
-                      <div key={recurso.id} className="p-3 hover:bg-gray-50">
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <p className="font-medium text-sm">
-                              {recurso.glosas?.descricao || recurso.metadata?.descricao_procedimento || 'Recurso'}
-                            </p>
-                            <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
-                            {recurso.metadata?.numero_guia_origem && (
-                              <p className="text-xs text-gray-500">Guia: {recurso.metadata.numero_guia_origem}</p>
-                            )}
-                            <div className="flex items-center gap-2 mt-1 flex-wrap">
-                              <span className={`px-2 py-0.5 rounded-full text-xs ${
-                                recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 
-                                recurso.status === 'deferido' ? 'bg-green-100 text-green-700' : 
-                                'bg-gray-100 text-gray-700'
-                              }`}>
-                                {recurso.status === 'aberto' ? 'Aberto' : 
-                                 recurso.status === 'deferido' ? 'Deferido' : 
-                                 recurso.status === 'indeferido' ? 'Indeferido' : recurso.status}
-                              </span>
-                              {temProtocolo ? (
-                                <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-full flex items-center gap-1">
-                                  <FileCheck className="w-3 h-3" />
-                                  Protocolo: {recurso.numero_protocolo}
-                                  {recurso.data_envio && (
-                                    <span className="text-[10px] text-gray-400 ml-1">
-                                      ({new Date(recurso.data_envio).toLocaleDateString('pt-BR')})
-                                    </span>
-                                  )}
-                                </span>
-                              ) : (
-                                <span className="text-xs text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded-full flex items-center gap-1">
-                                  <AlertCircle className="w-3 h-3" />
-                                  Sem protocolo
-                                </span>
-                              )}
-                              {recurso.metadata?.origem === 'XML_RECURSO_GLOSA' && (
-                                <span className="text-xs text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">
-                                  <FileCode className="w-3 h-3 inline mr-1" />Importado
-                                </span>
-                              )}
-                              {recurso.metadata?.origem === 'MANUAL' && (
-                                <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
-                                  <FileText className="w-3 h-3 inline mr-1" />Manual
-                                </span>
-                              )}
-                              {recurso.metadata?.origem === 'LOTE_GLOSA' && (
-                                <span className="text-xs text-green-600 bg-green-50 px-1.5 py-0.5 rounded">
-                                  <CheckSquare className="w-3 h-3 inline mr-1" />Lote
-                                </span>
-                              )}
-                            </div>
-                            {recurso.justificativa && (
-                              <p className="text-xs text-gray-600 mt-1 line-clamp-2">{recurso.justificativa}</p>
-                            )}
-                          </div>
-                          <div className="text-right">
-                            <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toFixed(2)}</p>
-                            {recurso.valor_deferido > 0 && (
-                              <p className="text-xs text-green-600">Deferido: R$ {recurso.valor_deferido?.toFixed(2)}</p>
-                            )}
-                            <p className="text-xs text-gray-400">{new Date(recurso.created_at).toLocaleDateString()}</p>
-                            {recurso.status === 'aberto' && (
-                              <div className="mt-1 flex flex-col items-end gap-1">
-                                {!temProtocolo ? (
-                                  <button 
-                                    onClick={() => {
-                                      setRecursoProtocolo(recurso)
-                                      setModalProtocoloOpen(true)
-                                    }} 
-                                    className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
-                                  >
-                                    <Clipboard className="w-3.5 h-3.5" />
-                                    Adicionar Protocolo
-                                  </button>
-                                ) : (
-                                  <button 
-                                    onClick={() => {
-                                      setRecursoProtocolo(recurso)
-                                      setModalProtocoloOpen(true)
-                                    }} 
-                                    className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                    Editar Protocolo
-                                  </button>
-                                )}
-                                <button 
-                                  onClick={async () => {
-                                    if (!confirm('Excluir este recurso?')) return
-                                    try {
-                                      const { error } = await supabase.from('recursos').delete().eq('id', recurso.id)
-                                      if (error) throw error
-                                      
-                                      if (recurso.glosa_id) {
-                                        await supabase
-                                          .from('glosas')
-                                          .update({ possui_recurso: false, status: 'pendente' })
-                                          .eq('id', recurso.glosa_id)
-                                      }
-                                      
-                                      await supabase
-                                        .from('conciliacoes')
-                                        .update({ valor_recurso: Math.max(0, (conciliacao.valor_recurso || 0) - (recurso.valor_solicitado || 0)) })
-                                        .eq('id', id)
-                                      
-                                      notify.success('Recurso excluído!')
-                                      carregarDados()
-                                    } catch (error) {
-                                      notify.error('Erro ao excluir: ' + error.message)
-                                    }
-                                  }} 
-                                  className="text-xs text-red-600 hover:text-red-700 flex items-center gap-1"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  Excluir
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Sidebar Direita - Guias com Glosa */}
-        <div className="lg:col-span-1 bg-gray-50 p-4">
-          <SidebarGuiasComGlosa 
-            itensDisponiveis={itensDisponiveis}
-            indiceAtual={indiceItemAtual}
-            onIrParaItem={(index) => {
-              setIndiceItemAtual(index)
-              const item = itensDisponiveis[index]
-              if (item) {
-                setGlosaSelecionada(item.glosa)
-                setShowManualForm(true)
-              }
-            }}
-            sidebarCollapsed={sidebarCollapsed}
-            setSidebarCollapsed={setSidebarCollapsed}
-          />
-          
-          <div className="mt-4 flex flex-col gap-2">
-            <Link 
-              to="/conciliacao" 
-              className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm text-center flex items-center justify-center gap-2"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Voltar para Conciliações
-            </Link>
-            <button
-              onClick={() => carregarDados()}
-              className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm text-center flex items-center justify-center gap-2"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Recarregar
-            </button>
-          </div>
+      {/* Abas */}
+      <div className="border-b bg-white px-4">
+        <div className="flex gap-1">
+          <button
+            onClick={() => setAbaAtiva('recursos')}
+            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition ${
+              abaAtiva === 'recursos'
+                ? 'border-purple-600 text-purple-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <ClipboardList className="w-4 h-4 inline mr-2" />
+            Gerenciar Recursos
+          </button>
+          <button
+            onClick={() => setAbaAtiva('relatorio')}
+            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition ${
+              abaAtiva === 'relatorio'
+                ? 'border-purple-600 text-purple-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4 inline mr-2" />
+            Relatório de Recursos
+          </button>
         </div>
       </div>
 
-      {/* Modal de Edição de Protocolo */}
+      {/* Conteúdo */}
+      <div className="p-4">
+        {abaAtiva === 'recursos' ? (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-0">
+            <div className={`${sidebarCollapsed ? 'lg:col-span-3' : 'lg:col-span-2'} border-r transition-all duration-300`}>
+              <div className="p-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+                  <div className="bg-white rounded-lg p-3 border-l-4 border-l-red-500 shadow-sm">
+                    <p className="text-xs text-gray-500">Total Glosas</p>
+                    <p className="font-bold text-red-600 text-lg">R$ {totalGlosas.toFixed(2)}</p>
+                    <p className="text-xs text-gray-400">{glosas.length} glosa(s)</p>
+                  </div>
+                  <div className="bg-white rounded-lg p-3 border-l-4 border-l-purple-500 shadow-sm">
+                    <p className="text-xs text-gray-500">Total Recursos</p>
+                    <p className="font-bold text-purple-600 text-lg">R$ {totalRecursos.toFixed(2)}</p>
+                    <p className="text-xs text-gray-400">{recursosExistentes.filter(r => r.status === 'aberto').length} aberto(s)</p>
+                  </div>
+                  <div className="bg-white rounded-lg p-3 border-l-4 border-l-blue-500 shadow-sm">
+                    <p className="text-xs text-gray-500">Disponível</p>
+                    <p className="font-bold text-blue-600 text-lg">R$ {(totalGlosas - totalRecursos).toFixed(2)}</p>
+                    <p className="text-xs text-gray-400">{itensDisponiveis.length} itens pendentes</p>
+                  </div>
+                  <div className="bg-white rounded-lg p-3 border-l-4 border-l-green-500 shadow-sm">
+                    <p className="text-xs text-gray-500">Progresso</p>
+                    <p className="font-bold text-green-600 text-lg">
+                      {totalGlosas > 0 ? Math.round((totalRecursos / totalGlosas) * 100) : 0}%
+                    </p>
+                    <p className="text-xs text-gray-400">
+                      {recursosExistentes.length} recurso(s) registrados
+                      {recursosComProtocolo > 0 && ` | ${recursosComProtocolo} com protocolo`}
+                    </p>
+                  </div>
+                </div>
+
+                <UploadXMLRecurso
+                  conciliacaoId={id}
+                  tenantId={conciliacao?.tenant_id}
+                  conciliacao={conciliacao}
+                  onProcessado={carregarDados}
+                />
+
+                <button
+                  onClick={() => {
+                    setGlosaSelecionada(null)
+                    setShowManualForm(true)
+                  }}
+                  className="w-full mb-4 px-4 py-2 border-2 border-dashed border-purple-300 rounded-lg text-purple-600 hover:bg-purple-50 text-sm flex items-center justify-center gap-2"
+                >
+                  <Plus className="w-4 h-4" /> Adicionar Recurso Manual
+                </button>
+
+                {showManualForm && (
+                  <div className="bg-white rounded-lg border mb-4">
+                    <div className="bg-gradient-to-r from-purple-600 to-indigo-700 px-4 py-2.5 rounded-t-lg flex justify-between items-center">
+                      <h3 className="font-medium text-white flex items-center gap-2">
+                        <FileText className="w-4 h-4" /> Novo Recurso Manual
+                      </h3>
+                      <button
+                        onClick={() => {
+                          setShowManualForm(false)
+                          setGlosaSelecionada(null)
+                        }}
+                        className="p-1 text-white hover:bg-white/20 rounded"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="p-4">
+                      <RecursoManualForm
+                        onSubmit={handleSubmitManual}
+                        saving={saving}
+                        onCancel={() => {
+                          setShowManualForm(false)
+                          setGlosaSelecionada(null)
+                        }}
+                        conciliacao={conciliacao}
+                        glosaParaPreencher={glosaSelecionada}
+                        justificativaPreenchida={glosaSelecionada ? justificativasPorItem[glosaSelecionada.id] : ''}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <BatchRecursoModule
+                  glosas={glosas}
+                  conciliacao={conciliacao}
+                  onSubmit={handleSalvarRecursosLote}
+                  submitting={saving}
+                  recursosSalvos={recursosExistentes}
+                  onRefresh={carregarDados}
+                />
+
+                <div className="bg-white rounded-lg border mt-4">
+                  <div className="px-4 py-2.5 border-b bg-gray-50 flex justify-between items-center">
+                    <h3 className="font-medium text-sm flex items-center gap-2">
+                      <FileCheck2 className="w-4 h-4 text-green-600" />
+                      Recursos Registrados ({recursosExistentes.length})
+                    </h3>
+                    <span className="text-xs text-purple-600 bg-purple-50 px-2 py-1 rounded-full">
+                      Total: R$ {totalRecursos.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="divide-y max-h-80 overflow-y-auto">
+                    {recursosExistentes.length === 0 ? (
+                      <p className="p-6 text-center text-gray-500 text-sm">
+                        Nenhum recurso registrado. Utilize o módulo acima para recursar glosas.
+                      </p>
+                    ) : (
+                      recursosExistentes.map((recurso) => {
+                        const temProtocolo = recurso.numero_protocolo && recurso.numero_protocolo.length > 0
+
+                        return (
+                          <div key={recurso.id} className="p-3 hover:bg-gray-50">
+                            <div className="flex items-start justify-between">
+                              <div className="flex-1">
+                                <p className="font-medium text-sm">
+                                  {recurso.glosas?.descricao || recurso.metadata?.descricao_procedimento || 'Recurso'}
+                                </p>
+                                <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
+                                {recurso.metadata?.numero_guia_origem && (
+                                  <p className="text-xs text-gray-500">Guia: {recurso.metadata.numero_guia_origem}</p>
+                                )}
+                                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                  <span className={`px-2 py-0.5 rounded-full text-xs ${
+                                    recurso.status === 'aberto' ? 'bg-yellow-100 text-yellow-700' :
+                                    recurso.status === 'deferido' ? 'bg-green-100 text-green-700' :
+                                    'bg-gray-100 text-gray-700'
+                                  }`}>
+                                    {recurso.status === 'aberto' ? 'Aberto' :
+                                     recurso.status === 'deferido' ? 'Deferido' :
+                                     recurso.status === 'indeferido' ? 'Indeferido' : recurso.status}
+                                  </span>
+                                  {temProtocolo ? (
+                                    <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-full flex items-center gap-1">
+                                      <FileCheck className="w-3 h-3" />
+                                      Protocolo: {recurso.numero_protocolo}
+                                      {recurso.data_envio && (
+                                        <span className="text-[10px] text-gray-400 ml-1">
+                                          ({new Date(recurso.data_envio).toLocaleDateString('pt-BR')})
+                                        </span>
+                                      )}
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded-full flex items-center gap-1">
+                                      <AlertCircle className="w-3 h-3" />
+                                      Sem protocolo
+                                    </span>
+                                  )}
+                                  {recurso.metadata?.origem === 'XML_RECURSO_GLOSA' && (
+                                    <span className="text-xs text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">
+                                      <FileCode className="w-3 h-3 inline mr-1" />Importado
+                                    </span>
+                                  )}
+                                  {recurso.metadata?.origem === 'MANUAL' && (
+                                    <span className="text-xs text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
+                                      <FileText className="w-3 h-3 inline mr-1" />Manual
+                                    </span>
+                                  )}
+                                  {recurso.metadata?.origem === 'LOTE_GLOSA' && (
+                                    <span className="text-xs text-green-600 bg-green-50 px-1.5 py-0.5 rounded">
+                                      <CheckSquare className="w-3 h-3 inline mr-1" />Lote
+                                    </span>
+                                  )}
+                                </div>
+                                {recurso.justificativa && (
+                                  <p className="text-xs text-gray-600 mt-1 line-clamp-2">{recurso.justificativa}</p>
+                                )}
+                              </div>
+                              <div className="text-right">
+                                <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toFixed(2)}</p>
+                                {recurso.valor_deferido > 0 && (
+                                  <p className="text-xs text-green-600">Deferido: R$ {recurso.valor_deferido?.toFixed(2)}</p>
+                                )}
+                                <p className="text-xs text-gray-400">{new Date(recurso.created_at).toLocaleDateString()}</p>
+                                {recurso.status === 'aberto' && (
+                                  <div className="mt-1 flex flex-col items-end gap-1">
+                                    {!temProtocolo ? (
+                                      <button
+                                        onClick={() => {
+                                          setRecursoProtocolo(recurso)
+                                          setModalProtocoloOpen(true)
+                                        }}
+                                        className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                                      >
+                                        <Clipboard className="w-3.5 h-3.5" />
+                                        Adicionar Protocolo
+                                      </button>
+                                    ) : (
+                                      <button
+                                        onClick={() => {
+                                          setRecursoProtocolo(recurso)
+                                          setModalProtocoloOpen(true)
+                                        }}
+                                        className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                                      >
+                                        <Edit3 className="w-3.5 h-3.5" />
+                                        Editar Protocolo
+                                      </button>
+                                    )}
+                                    <button
+                                      onClick={async () => {
+                                        if (!confirm('Excluir este recurso?')) return
+                                        try {
+                                          const { error } = await supabase.from('recursos').delete().eq('id', recurso.id)
+                                          if (error) throw error
+
+                                          if (recurso.glosa_id) {
+                                            await supabase
+                                              .from('glosas')
+                                              .update({ possui_recurso: false, status: 'pendente' })
+                                              .eq('id', recurso.glosa_id)
+                                          }
+
+                                          await supabase
+                                            .from('conciliacoes')
+                                            .update({ valor_recurso: Math.max(0, (conciliacao.valor_recurso || 0) - (recurso.valor_solicitado || 0)) })
+                                            .eq('id', id)
+
+                                          notify.success('Recurso excluído!')
+                                          carregarDados()
+                                        } catch (error) {
+                                          notify.error('Erro ao excluir: ' + error.message)
+                                        }
+                                      }}
+                                      className="text-xs text-red-600 hover:text-red-700 flex items-center gap-1"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      Excluir
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-1 bg-gray-50 p-4">
+              <SidebarGuiasComGlosa
+                itensDisponiveis={itensDisponiveis}
+                indiceAtual={indiceItemAtual}
+                onIrParaItem={(index) => {
+                  setIndiceItemAtual(index)
+                  const item = itensDisponiveis[index]
+                  if (item) {
+                    setGlosaSelecionada(item.glosa)
+                    setShowManualForm(true)
+                  }
+                }}
+                sidebarCollapsed={sidebarCollapsed}
+                setSidebarCollapsed={setSidebarCollapsed}
+              />
+
+              <div className="mt-4 flex flex-col gap-2">
+                <Link
+                  to="/conciliacao"
+                  className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm text-center flex items-center justify-center gap-2"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Voltar para Conciliações
+                </Link>
+                <button
+                  onClick={() => carregarDados()}
+                  className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm text-center flex items-center justify-center gap-2"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  Recarregar
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-full">
+            <RelatorioRecursosRecursados
+              recursos={recursosExistentes}
+              conciliacao={conciliacao}
+              glosas={glosas}
+              onRefresh={carregarDados}
+            />
+          </div>
+        )}
+      </div>
+
       <EditarProtocoloModal
         isOpen={modalProtocoloOpen}
         onClose={() => {
