@@ -6,6 +6,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
+import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
 import {
   Save, FileText, DollarSign, Calendar, Upload, FileUp,
   ArrowLeft, Check, Loader, AlertCircle, X, Eye, ChevronDown,
