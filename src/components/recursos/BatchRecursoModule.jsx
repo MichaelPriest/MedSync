@@ -169,7 +169,7 @@ export default function BatchRecursoModule({
   const [guiaProtocolo, setGuiaProtocolo] = useState(null)
   const [protocoloAtual, setProtocoloAtual] = useState('')
   
-  // Estados para aceite de glosa (glosas que NÃO serão recursadas)
+  // Estados para aceite de glosa
   const [aceiteMap, setAceiteMap] = useState({})
   const [processandoAceite, setProcessandoAceite] = useState(false)
 
@@ -238,7 +238,6 @@ export default function BatchRecursoModule({
         if (g.status === 'aceito' || g.status === 'rejeitado') {
           aceiteMapTemp[g.id] = {
             status: g.status,
-            data_aceite: g.data_aceite || null,
             observacao: g.observacao_aceite || ''
           }
         }
@@ -508,14 +507,13 @@ export default function BatchRecursoModule({
     try {
       const hoje = new Date().toISOString()
       
-      // Atualizar a glosa como aceita
+      // Atualizar a glosa como aceita (sem usar data_aceite)
       const { error: glosaError } = await supabase
         .from('glosas')
         .update({
           status: 'aceito',
           valor_aceito: valor,
-          data_aceite: hoje,
-          observacao_aceite: 'Glosa aceita sem recurso'
+          observacao_aceite: `Glosa aceita sem recurso em ${new Date().toLocaleDateString('pt-BR')}`
         })
         .eq('id', glosaId)
 
@@ -534,8 +532,7 @@ export default function BatchRecursoModule({
         ...prev,
         [glosaId]: {
           status: 'aceito',
-          data_aceite: hoje,
-          observacao: 'Glosa aceita sem recurso'
+          observacao: `Glosa aceita sem recurso em ${new Date().toLocaleDateString('pt-BR')}`
         }
       }))
 
@@ -555,16 +552,13 @@ export default function BatchRecursoModule({
     
     setProcessandoAceite(true)
     try {
-      const hoje = new Date().toISOString()
-      
-      // Atualizar a glosa como rejeitada
+      // Atualizar a glosa como rejeitada (sem usar data_aceite)
       const { error: glosaError } = await supabase
         .from('glosas')
         .update({
           status: 'rejeitado',
           valor_rejeitado: valor,
-          data_aceite: hoje,
-          observacao_aceite: 'Glosa rejeitada sem recurso'
+          observacao_aceite: `Glosa rejeitada sem recurso em ${new Date().toLocaleDateString('pt-BR')}`
         })
         .eq('id', glosaId)
 
@@ -575,8 +569,7 @@ export default function BatchRecursoModule({
         ...prev,
         [glosaId]: {
           status: 'rejeitado',
-          data_aceite: hoje,
-          observacao: 'Glosa rejeitada sem recurso'
+          observacao: `Glosa rejeitada sem recurso em ${new Date().toLocaleDateString('pt-BR')}`
         }
       }))
 
@@ -757,41 +750,69 @@ export default function BatchRecursoModule({
     if (onRefresh) onRefresh()
   }
 
+  // =============================================
+  // GERADOR DE XML CORRIGIDO
+  // =============================================
   const handleBaixarXml = async () => {
     if (recursosSalvos.length === 0) {
       notify.error('Nenhum recurso registrado para gerar o XML.')
       return
     }
     
-    const recursosData = recursosSalvos.map(recurso => ({
-      numeroGuia: recurso.metadata?.numero_guia_origem || recurso.numeroGuia || '',
-      senha: recurso.metadata?.senha || '',
-      sequencial: recurso.metadata?.sequencial_item || '1',
-      codigo_procedimento: recurso.metadata?.codigo_procedimento || '',
-      descricao_procedimento: recurso.metadata?.descricao_procedimento || recurso.descricao || '',
-      data_realizacao: recurso.metadata?.data_realizacao || new Date().toISOString().split('T')[0],
-      codigo_glosa: recurso.codigo_glosa || recurso.metadata?.cod_glosa || '',
-      valor_recursado: recurso.valor_solicitado || recurso.valor || 0,
-      justificativa: recurso.justificativa || '',
-      codigo_tabela: recurso.metadata?.codigo_tabela || '00',
-      grau_participacao: recurso.metadata?.grau_participacao || '00',
-      protocolo: recurso.numero_protocolo || protocoloGeral || ''
-    }))
-    
-    if (recursosData.length === 0) {
-      notify.error('Dados dos recursos não encontrados.')
-      return
-    }
-    
-    const agora = new Date()
-    const data = agora.toISOString().slice(0, 10)
-    const sequencial = String(Date.now()).slice(-8)
-    
-    const valorTotal = recursosData.reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
-    const codigoPrestador = conciliacao?.unidades?.codigo_prestador || conciliacao?.convenios?.codigo_prestador || '0000000'
-    const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
-    
-    const recursoGuiasXml = recursosData.map(item => `
+    try {
+      // Buscar dados atualizados dos recursos com as guias
+      const recursosCompletos = []
+      
+      for (const recurso of recursosSalvos) {
+        // Buscar a guia relacionada
+        let numeroGuia = recurso.metadata?.numero_guia_origem || recurso.numeroGuia || ''
+        let senha = recurso.metadata?.senha || ''
+        let codigoPrestador = recurso.metadata?.codigo_prestador || ''
+        
+        // Se tiver glosa_id, buscar a glosa para mais informações
+        if (recurso.glosa_id) {
+          const { data: glosa } = await supabase
+            .from('glosas')
+            .select('*')
+            .eq('id', recurso.glosa_id)
+            .single()
+          
+          if (glosa) {
+            numeroGuia = glosa.metadata?.numero_guia || numeroGuia
+            senha = glosa.metadata?.senha || senha
+          }
+        }
+        
+        recursosCompletos.push({
+          numeroGuia: numeroGuia || 'SEM_GUIA',
+          senha: senha || '',
+          sequencial: recurso.metadata?.sequencial_item || '1',
+          codigo_procedimento: recurso.metadata?.codigo_procedimento || '',
+          descricao_procedimento: recurso.metadata?.descricao_procedimento || recurso.descricao || '',
+          data_realizacao: recurso.metadata?.data_realizacao || new Date().toISOString().split('T')[0],
+          codigo_glosa: recurso.codigo_glosa || recurso.metadata?.cod_glosa || '',
+          valor_recursado: recurso.valor_solicitado || recurso.valor || 0,
+          justificativa: recurso.justificativa || '',
+          codigo_tabela: recurso.metadata?.codigo_tabela || '00',
+          grau_participacao: recurso.metadata?.grau_participacao || '00',
+          protocolo: recurso.numero_protocolo || protocoloGeral || ''
+        })
+      }
+      
+      if (recursosCompletos.length === 0) {
+        notify.error('Dados dos recursos não encontrados.')
+        return
+      }
+      
+      const agora = new Date()
+      const data = agora.toISOString().slice(0, 10)
+      const sequencial = String(Date.now()).slice(-8)
+      
+      const valorTotal = recursosCompletos.reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
+      const codigoPrestador = conciliacao?.unidades?.codigo_prestador || conciliacao?.convenios?.codigo_prestador || '0000000'
+      const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
+      
+      const recursoGuiasXml = recursosCompletos.map(item => `
       <recursoGuia>
         <numeroGuiaOrigem>${escapeXml(item.numeroGuia)}</numeroGuiaOrigem>
         ${item.senha ? `<senha>${escapeXml(item.senha)}</senha>` : ''}
@@ -812,9 +833,9 @@ export default function BatchRecursoModule({
         </opcaoRecursoGuia>
       </recursoGuia>`).join('')
 
-    const protocoloXml = protocoloGeral || sequencial
+      const protocoloXml = protocoloGeral || sequencial
 
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">
   <cabecalho>
     <identificacaoTransacao>
@@ -857,15 +878,22 @@ export default function BatchRecursoModule({
   </epilogo>
 </mensagemTISS>`
 
-    const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `recurso_glosa_${recursosData.length}_itens_${data}.xml`
-    link.click()
-    URL.revokeObjectURL(url)
-    
-    notify.success(`XML gerado com ${recursosData.length} item(ns). Agora envie para a operadora e insira o protocolo recebido.`)
+      // Criar e baixar o arquivo
+      const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `recurso_glosa_${recursosCompletos.length}_itens_${data}.xml`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+      
+      notify.success(`XML gerado com ${recursosCompletos.length} item(ns). Agora envie para a operadora e insira o protocolo recebido.`)
+    } catch (error) {
+      console.error('Erro ao gerar XML:', error)
+      notify.error('Erro ao gerar XML: ' + error.message)
+    }
   }
 
   const formatarData = (data) => {
