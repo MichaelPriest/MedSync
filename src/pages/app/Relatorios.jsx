@@ -1,6 +1,6 @@
 // =============================================
 // RELATORIOS.jsx - VERSÃO COMPLETA ATUALIZADA
-// (Com seletor de colunas, tributos NF e leque de datas)
+// (Com seletor de colunas, tributos NF, leque de datas melhorado e filtro de recebimento por múltiplas datas)
 // =============================================
 
 import { useState, useEffect, useRef, useMemo } from 'react'
@@ -37,6 +37,10 @@ const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899'
 // UTILITÁRIOS
 // =============================================
 const formatarMoeda = (valor) => `R$ ${(Number(valor) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+const formatarMoedaSeguro = (valor) => {
+  const num = Number(valor) || 0
+  return `R$ ${num.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+}
 const normalizarDataRelatorio = (data) => {
   if (!data) return null
   const texto = String(data)
@@ -67,10 +71,6 @@ const normalizarValorRelatorio = (valor) => {
     return candidato ? String(candidato) : JSON.stringify(valor)
   }
   return String(valor)
-}
-const formatarMoedaSeguro = (valor) => {
-  const num = Number(valor) || 0
-  return `R$ ${num.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 }
 
 // =============================================
@@ -131,6 +131,53 @@ const getProtocoloLote = (conciliacao) => {
   }
   
   return 'N/A'
+}
+
+// =============================================
+// FUNÇÃO PARA EXTRAIR DATAS DE PAGAMENTO (PRIORIZANDO METADATA)
+// =============================================
+const obterDatasPagamento = (conciliacao) => {
+  const metadata = conciliacao?.metadata || {}
+  const datas = []
+
+  // 1. Prioridade: metadata.pagamento_real_datas (array de strings)
+  if (metadata.pagamento_real_datas && Array.isArray(metadata.pagamento_real_datas)) {
+    const arr = metadata.pagamento_real_datas.map(d => String(d).trim()).filter(d => d)
+    if (arr.length > 0) return arr
+  }
+
+  // 2. Segundo: metadata.historico_pagamentos (array com objetos {data, valor, ...})
+  if (metadata.historico_pagamentos && Array.isArray(metadata.historico_pagamentos)) {
+    const arr = metadata.historico_pagamentos
+      .filter(item => item.data)
+      .map(item => String(item.data).trim())
+      .filter(d => d)
+    if (arr.length > 0) return arr
+  }
+
+  // 3. Terceiro: data_pagamento_realizada (string com vírgulas)
+  const dataString = conciliacao?.data_pagamento_realizada
+  if (dataString && typeof dataString === 'string') {
+    const arr = dataString.split(',').map(d => d.trim()).filter(d => d)
+    if (arr.length > 0) return arr
+  }
+
+  // 4. Quarto: historico_pagamentos (campo direto, array)
+  if (conciliacao?.historico_pagamentos && Array.isArray(conciliacao.historico_pagamentos)) {
+    const arr = conciliacao.historico_pagamentos
+      .filter(item => item.data)
+      .map(item => String(item.data).trim())
+      .filter(d => d)
+    if (arr.length > 0) return arr
+  }
+
+  // 5. Fallback: data_pagamento (se for uma data única)
+  if (conciliacao?.data_pagamento) {
+    const d = String(conciliacao.data_pagamento).trim()
+    if (d && d !== '') return [d]
+  }
+
+  return []
 }
 
 // =============================================
@@ -281,7 +328,6 @@ const SeletorColunas = ({ colunas, colunasVisiveis, setColunasVisiveis, label = 
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  const todasSelecionadas = colunas.every(col => colunasVisiveis[col.key] !== false)
   const qtdVisiveis = colunas.filter(col => colunasVisiveis[col.key] !== false).length
 
   return (
@@ -591,7 +637,6 @@ const TabelaDetalhada = ({
 
   const temFiltroAtivo = Object.keys(filtrosColuna).some(k => filtrosColuna[k] && filtrosColuna[k] !== 'todos') || termoPesquisa
 
-  // Colunas visíveis para renderização
   const colunasVisiveisLista = colunas.filter(col => colunasVisiveis?.[col.key] !== false)
 
   return (
@@ -845,7 +890,7 @@ const FilterBar = ({
 }
 
 // =============================================
-// RELATÓRIO DE PAGAMENTOS - ATUALIZADO COM TRIBUTOS NF E LEQUE DE DATAS
+// RELATÓRIO DE PAGAMENTOS - COM LEQUE MELHORADO E FILTRO DE RECEBIMENTO POR MÚLTIPLAS DATAS
 // =============================================
 const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   const [agruparConvenio, setAgruparConvenio] = useState(false)
@@ -950,11 +995,15 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
                   {isExpanded ? '▲ Ocultar datas' : '▼ Ver por data'}
                 </button>
                 {isExpanded && row.pagamentosPorData && (
-                  <div className="mt-2 p-2 bg-gray-50 rounded-lg text-left text-xs">
+                  <div className="mt-2 p-3 bg-gray-50 rounded-lg text-left text-xs border border-gray-200">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-medium text-gray-700">Detalhamento por data de pagamento</span>
+                      <span className="text-gray-500">Total: {formatarMoedaSeguro(row.valorPago)}</span>
+                    </div>
                     <table className="w-full">
                       <thead>
                         <tr className="text-gray-500 border-b border-gray-200">
-                          <th className="text-left py-1">Data Pagamento</th>
+                          <th className="text-left py-1">Data</th>
                           <th className="text-right py-1">Valor Pago</th>
                         </tr>
                       </thead>
@@ -971,6 +1020,20 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
                         </tr>
                       </tbody>
                     </table>
+                    {/* Mini gráfico de barras para as datas */}
+                    {row.pagamentosPorData.length > 1 && (
+                      <div className="mt-3 h-16">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={row.pagamentosPorData.map(p => ({ data: formatarDataRelatorio(p.data), valor: Number(p.valor) }))}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                            <XAxis dataKey="data" tick={{ fontSize: 8 }} />
+                            <YAxis hide />
+                            <RechartsTooltip formatter={(v) => formatarMoedaSeguro(v)} />
+                            <Bar dataKey="valor" fill="#10B981" radius={[2, 2, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
                   </div>
                 )}
               </>
@@ -1163,9 +1226,9 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// GERAR RELATÓRIO DE PAGAMENTOS - CORRIGIDO COM TRIBUTOS NF E LEQUE DE DATAS
+// GERAR RELATÓRIO DE PAGAMENTOS - COM FILTRO POR MÚLTIPLAS DATAS E TRIBUTOS NF
 // =============================================
-const gerarRelatorioPagamentos = async (conciliacoes) => {
+const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
   try {
     if (!conciliacoes || conciliacoes.length === 0) {
       return { 
@@ -1193,7 +1256,27 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
 
     console.log(`📊 Gerando relatório de pagamentos para ${conciliacoes.length} conciliações`)
     
-    const idsConciliacoes = conciliacoes.map(c => c.id)
+    // Aplicar filtro de datas de recebimento (múltiplas datas)
+    let conciliacoesFiltradas = conciliacoes
+    if (filtros.dataRecebimentoInicio || filtros.dataRecebimentoFim) {
+      const inicio = filtros.dataRecebimentoInicio ? new Date(filtros.dataRecebimentoInicio) : null
+      const fim = filtros.dataRecebimentoFim ? new Date(filtros.dataRecebimentoFim) : null
+      
+      conciliacoesFiltradas = conciliacoes.filter(c => {
+        const datas = obterDatasPagamento(c)
+        if (datas.length === 0) return false
+        
+        return datas.some(dataStr => {
+          const data = normalizarDataRelatorio(dataStr)
+          if (!data) return false
+          if (inicio && data < inicio) return false
+          if (fim && data > fim) return false
+          return true
+        })
+      })
+    }
+    
+    const idsConciliacoes = conciliacoesFiltradas.map(c => c.id)
     let recursosPorConciliacao = {}
     
     if (idsConciliacoes.length > 0) {
@@ -1214,10 +1297,7 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
     // Constante para tributos NF
     const TAXA_TRIBUTOS_NF = 0.0615
     
-    // Agrupar pagamentos por data para o leque
-    const pagamentosPorData = {}
-    
-    const pagamentos = conciliacoes.map(c => {
+    const pagamentos = conciliacoesFiltradas.map(c => {
       const qtdContas = c.metadata?.qtd_contas || c.qtd_guias || 0
       const notaFiscal = getNotaFiscalConciliacao(c)
       const protocoloLote = getProtocoloLote(c)
@@ -1274,32 +1354,17 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
       const valorAberto = Math.max(0, valor - valorPagoBruto - valorGlosado - valorRecursoDeferido)
       
-      // Processar datas de pagamento para o leque
-      const dataPagamentoReal = c.data_pagamento_realizada
+      // Obter datas de pagamento (priorizando metadata)
+      const datasPagamento = obterDatasPagamento(c)
+      
+      // Montar array de pagamentos por data com valores distribuídos
       let pagamentosPorDataItem = []
-      
-      if (dataPagamentoReal) {
-        const datas = dataPagamentoReal.split(',').map(d => d.trim()).filter(d => d)
-        if (datas.length > 0) {
-          // Distribuir o valor pago entre as datas
-          const valorPorData = datas.length > 0 ? valorPago / datas.length : valorPago
-          pagamentosPorDataItem = datas.map(data => ({
-            data: data,
-            valor: valorPorData
-          }))
-        }
-      }
-      
-      // Armazenar para agrupamento global
-      if (dataPagamentoReal) {
-        const datas = dataPagamentoReal.split(',').map(d => d.trim()).filter(d => d)
-        datas.forEach(data => {
-          if (!pagamentosPorData[c.id]) pagamentosPorData[c.id] = []
-          pagamentosPorData[c.id].push({
-            data: data,
-            valor: pagamentosPorDataItem.find(p => p.data === data)?.valor || 0
-          })
-        })
+      if (datasPagamento.length > 0) {
+        const valorPorData = datasPagamento.length > 0 ? valorPago / datasPagamento.length : valorPago
+        pagamentosPorDataItem = datasPagamento.map(data => ({
+          data: data,
+          valor: valorPorData
+        }))
       }
       
       return {
@@ -1311,15 +1376,15 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
         qtdGuiasRecursadas: qtdGuiasRecursadas,
         valor,
         tributos,
-        tributosNF, // Novo campo
+        tributosNF,
         lote: c.numero_lote || 'N/A',
         protocoloLote: protocoloLote,
         link: `/conciliacao/detalhes/${c.id}`,
         lotes: [{ id: c.id, numero: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}` }],
         notaFiscal: notaFiscal,
         previsaoPagamento: c.data_pagamento,
-        pagamentoReal: c.data_pagamento_realizada,
-        pagamentosPorData: pagamentosPorDataItem, // Leque de datas
+        pagamentoReal: datasPagamento.join(', '),
+        pagamentosPorData: pagamentosPorDataItem,
         valorPago,
         valorPagoBruto,
         valorGlosado,
@@ -1414,7 +1479,6 @@ const gerarRelatorioPagamentos = async (conciliacoes) => {
       acc[key].valorAberto += p.valorAberto
       acc[key].qtdRecursos += p.qtdRecursos
       
-      // Agrupar pagamentos por data
       if (p.pagamentosPorData && p.pagamentosPorData.length > 0) {
         acc[key].pagamentosPorData = [...acc[key].pagamentosPorData, ...p.pagamentosPorData]
       }
@@ -2525,8 +2589,12 @@ export default function Relatorios() {
       if (periodo === 'personalizado' && dataInicio && dataFim) {
         queryConc = queryConc.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
       }
-      if (dataRecebimentoInicio) queryConc = queryConc.gte('data_pagamento_realizada', dataRecebimentoInicio)
-      if (dataRecebimentoFim) queryConc = queryConc.lte('data_pagamento_realizada', dataRecebimentoFim)
+      
+      // NOTA: O filtro por data de recebimento (múltiplas datas) será aplicado dentro de gerarRelatorioPagamentos
+      if (dataRecebimentoInicio || dataRecebimentoFim) {
+        // Apenas passamos os filtros para a função, a lógica será aplicada lá
+      }
+      
       if (notaFiscalFiltro && notaFiscalFiltro.trim()) {
         const notaFiscalNumero = notaFiscalFiltro.trim()
         queryConc = queryConc.or(`metadata->nota_fiscal.eq."${notaFiscalNumero}",nota_fiscal.eq."${notaFiscalNumero}",nota_fiscal_numero.eq."${notaFiscalNumero}",numero_nota_fiscal.eq."${notaFiscalNumero}"`)
@@ -2545,8 +2613,13 @@ export default function Relatorios() {
 
       let processedData = {}
 
+      // Se for pagamentos, passa os filtros de data de recebimento
       if (tipo === 'pagamentos') {
-        processedData = await gerarRelatorioPagamentos(conciliacoes)
+        const filtros = {
+          dataRecebimentoInicio: dataRecebimentoInicio || null,
+          dataRecebimentoFim: dataRecebimentoFim || null
+        }
+        processedData = await gerarRelatorioPagamentos(conciliacoes, filtros)
       } else if (tipo === 'guias_aberto') {
         processedData = await gerarRelatorioGuias(conciliacoes, 'guias_aberto')
       } else if (tipo === 'guias_pagas') {
