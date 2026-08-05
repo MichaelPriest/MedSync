@@ -1,5 +1,5 @@
 // =============================================
-// RELATORIOS.jsx - COMPLETO E CORRIGIDO
+// RELATORIOS.jsx - VERSÃO COMPLETA FINAL
 // =============================================
 
 import { useState, useEffect, useRef, useMemo } from 'react'
@@ -163,8 +163,6 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
 // COMPONENTES DE FILTRO E SELETOR
 // =============================================
 const MultiSelectFilter = ({ options, selectedValues, onChange, placeholder = 'Selecione...', label, searchPlaceholder = 'Buscar...', className = '' }) => {
-  // ... (implementação completa)
-  // (mantida igual à versão anterior)
   const [isOpen, setIsOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const dropdownRef = useRef(null)
@@ -598,6 +596,128 @@ const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, se
 }
 
 // =============================================
+// RELATÓRIO DE PAGAMENTOS POR DATA (SEM AGRUPAMENTO)
+// =============================================
+const RelatorioPagamentosPorData = ({ data, periodo }) => {
+  const [colunasVisiveis, setColunasVisiveis] = useState({})
+  const [filtroData, setFiltroData] = useState('')
+
+  const dadosTabela = useMemo(() => {
+    if (!data || !data.pagamentosPorData || data.pagamentosPorData.length === 0) return []
+    let filtrados = data.pagamentosPorData
+    if (filtroData) {
+      filtrados = filtrados.filter(item => item.data === filtroData)
+    }
+    return filtrados.map(item => ({
+      data: item.data,
+      unidade: item.unidade || 'N/A',
+      convenio: item.convenio || 'N/A',
+      lote: item.lote || 'N/A',
+      notaFiscal: item.notaFiscal || 'N/A',
+      valorBruto: item.valorBruto || 0,
+      tributos: item.valorTributos || 0,
+      valorLiquido: item.valorLiquido || 0,
+      qtdGuias: item.qtdGuias || 0
+    }))
+  }, [data, filtroData])
+
+  const totais = useMemo(() => {
+    return dadosTabela.reduce((acc, row) => ({
+      totalBruto: acc.totalBruto + row.valorBruto,
+      totalTributos: acc.totalTributos + row.tributos,
+      totalLiquido: acc.totalLiquido + row.valorLiquido,
+      totalGuias: acc.totalGuias + row.qtdGuias,
+      qtdRegistros: acc.qtdRegistros + 1
+    }), { totalBruto: 0, totalTributos: 0, totalLiquido: 0, totalGuias: 0, qtdRegistros: 0 })
+  }, [dadosTabela])
+
+  const chartData = useMemo(() => {
+    const mapa = {}
+    dadosTabela.forEach(row => {
+      const chave = row.data
+      if (!mapa[chave]) mapa[chave] = { data: chave, valor: 0, qtd: 0 }
+      mapa[chave].valor += row.valorLiquido
+      mapa[chave].qtd += 1
+    })
+    return Object.values(mapa).sort((a, b) => a.data.localeCompare(b.data)).map(item => ({
+      data: formatarDataRelatorio(item.data),
+      valor: item.valor,
+      qtd: item.qtd
+    }))
+  }, [dadosTabela])
+
+  const colunas = [
+    { key: 'data', label: 'Data', formatter: (v) => formatarDataRelatorio(v) },
+    { key: 'unidade', label: 'Unidade' },
+    { key: 'convenio', label: 'Convênio' },
+    { key: 'lote', label: 'Lote' },
+    { key: 'notaFiscal', label: 'Nota Fiscal' },
+    { key: 'valorBruto', label: 'Valor Bruto', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'tributos', label: 'Tributos', alinhamento: 'right', formatter: (v) => `- ${formatarMoedaSeguro(v)}` },
+    { key: 'valorLiquido', label: 'Valor Líquido', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'qtdGuias', label: 'Qtd Guias', alinhamento: 'center' }
+  ]
+
+  return (
+    <div>
+      <ReportHeader title="Pagamentos por Data" subtitle="Lista detalhada de todos os pagamentos com data, lote e nota fiscal" periodo={periodo} />
+
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
+        <KpiCard title="Total de Registros" value={totais.qtdRegistros} icon={FileText} color="blue" />
+        <KpiCard title="Valor Líquido Total" value={formatarMoedaSeguro(totais.totalLiquido)} icon={DollarSign} color="green" />
+        <KpiCard title="Valor Bruto Total" value={formatarMoedaSeguro(totais.totalBruto)} icon={CreditCard} color="blue" />
+        <KpiCard title="Total de Tributos" value={`- ${formatarMoedaSeguro(totais.totalTributos)}`} icon={Receipt} color="red" />
+        <KpiCard title="Total de Guias" value={totais.totalGuias} icon={FileText} color="purple" />
+      </div>
+
+      {chartData.length > 0 && (
+        <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
+          <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+            <TrendingUp className="w-5 h-5 text-blue-600" /> Evolução Diária dos Pagamentos
+          </h3>
+          <ResponsiveContainer width="100%" height={250}>
+            <ComposedChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="data" />
+              <YAxis yAxisId="left" tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} />
+              <YAxis yAxisId="right" orientation="right" />
+              <RechartsTooltip formatter={(v, name) => name === 'valor' ? formatarMoedaSeguro(v) : v} />
+              <Legend />
+              <Bar yAxisId="left" dataKey="valor" fill="#3B82F6" name="Valor Líquido" radius={[4, 4, 0, 0]} />
+              <Line yAxisId="right" type="monotone" dataKey="qtd" stroke="#10B981" name="Qtd Pagamentos" />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      <div className="mb-4 flex items-center gap-3 flex-wrap">
+        <label className="text-sm font-medium text-gray-700">Filtrar por data:</label>
+        <input type="date" value={filtroData} onChange={(e) => setFiltroData(e.target.value)} className="px-3 py-1.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500" />
+        {filtroData && (
+          <button onClick={() => setFiltroData('')} className="text-sm text-red-500 hover:text-red-700">Limpar</button>
+        )}
+        <span className="text-xs text-gray-500 ml-auto">{dadosTabela.length} registro(s) exibido(s)</span>
+      </div>
+
+      <TabelaDetalhada
+        titulo="Todos os Pagamentos"
+        colunas={colunas}
+        dados={dadosTabela}
+        colunasVisiveis={colunasVisiveis}
+        setColunasVisiveis={setColunasVisiveis}
+        totalizadores={{
+          valorBruto: formatarMoedaSeguro(totais.totalBruto),
+          tributos: `- ${formatarMoedaSeguro(totais.totalTributos)}`,
+          valorLiquido: formatarMoedaSeguro(totais.totalLiquido),
+          qtdGuias: totais.totalGuias,
+          data: `${totais.qtdRegistros} registros`
+        }}
+      />
+    </div>
+  )
+}
+
+// =============================================
 // RELATÓRIO DE PAGAMENTOS (DETALHADO)
 // =============================================
 const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
@@ -823,153 +943,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// RELATÓRIO DE PAGAMENTOS POR DATA (NOVO)
-// =============================================
-const RelatorioPagamentosPorData = ({ data, periodo }) => {
-  const [colunasVisiveis, setColunasVisiveis] = useState({})
-  const [dataExpandida, setDataExpandida] = useState(null)
-
-  const { resumoPorData, totalGeral, mediaPorData, maiorValor, dadosTabela } = useMemo(() => {
-    if (!data || !data.pagamentosPorData || data.pagamentosPorData.length === 0) {
-      return { resumoPorData: [], totalGeral: 0, mediaPorData: 0, maiorValor: 0, dadosTabela: [] }
-    }
-
-    const mapa = {}
-    data.pagamentosPorData.forEach(item => {
-      const chave = item.data
-      if (!mapa[chave]) {
-        mapa[chave] = { data: chave, totalLiquido: 0, totalBruto: 0, totalTributos: 0, qtdLotes: 0, qtdGuias: 0, convenios: new Set(), lotes: [] }
-      }
-      mapa[chave].totalLiquido += item.valorLiquido || 0
-      mapa[chave].totalBruto += item.valorBruto || 0
-      mapa[chave].totalTributos += item.valorTributos || 0
-      mapa[chave].qtdLotes += 1
-      mapa[chave].qtdGuias += item.qtdGuias || 0
-      if (item.convenio) mapa[chave].convenios.add(item.convenio)
-      mapa[chave].lotes.push({ numero: item.lote || 'N/A', convenio: item.convenio || 'N/A', valorLiquido: item.valorLiquido || 0, valorBruto: item.valorBruto || 0 })
-    })
-
-    const resumo = Object.values(mapa).sort((a, b) => a.data.localeCompare(b.data))
-    const totalGeral = resumo.reduce((acc, r) => acc + r.totalLiquido, 0)
-    const mediaPorData = resumo.length > 0 ? totalGeral / resumo.length : 0
-    const maiorValor = resumo.length > 0 ? Math.max(...resumo.map(r => r.totalLiquido)) : 0
-
-    const dadosTabela = resumo.map(r => ({
-      data: r.data,
-      valorTotal: r.totalLiquido,
-      valorBruto: r.totalBruto,
-      tributos: r.totalTributos,
-      qtdLotes: r.qtdLotes,
-      qtdGuias: r.qtdGuias,
-      convenios: Array.from(r.convenios).join(', '),
-      ticketMedio: r.qtdGuias > 0 ? r.totalLiquido / r.qtdGuias : 0,
-      _lotes: r.lotes
-    }))
-
-    return { resumoPorData: resumo, totalGeral, mediaPorData, maiorValor, dadosTabela }
-  }, [data])
-
-  const chartData = resumoPorData.map(item => ({ data: formatarDataRelatorio(item.data), valor: item.totalLiquido, qtdLotes: item.qtdLotes, qtdGuias: item.qtdGuias }))
-
-  const colunas = [
-    { key: 'data', label: 'Data', formatter: (v) => formatarDataRelatorio(v) },
-    { key: 'valorTotal', label: 'Valor Líquido', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
-    { key: 'valorBruto', label: 'Valor Bruto', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
-    { key: 'tributos', label: 'Tributos', alinhamento: 'right', formatter: (v) => `- ${formatarMoedaSeguro(v)}` },
-    { key: 'qtdLotes', label: 'Lotes', alinhamento: 'center' },
-    { key: 'qtdGuias', label: 'Guias', alinhamento: 'center' },
-    { key: 'convenios', label: 'Convênios' },
-    { key: 'ticketMedio', label: 'Ticket Médio', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) }
-  ]
-
-  return (
-    <div>
-      <ReportHeader title="Pagamentos por Data" subtitle="Consolidação diária dos recebimentos" periodo={periodo} />
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-        <KpiCard title="Total Recebido" value={formatarMoedaSeguro(totalGeral)} icon={DollarSign} color="green" />
-        <KpiCard title="Média por Data" value={formatarMoedaSeguro(mediaPorData)} icon={TrendingUp} color="blue" />
-        <KpiCard title="Maior Valor" value={formatarMoedaSeguro(maiorValor)} icon={Award} color="purple" />
-        <KpiCard title="Total de Datas" value={resumoPorData.length} icon={Calendar} color="orange" />
-      </div>
-      {chartData.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
-          <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2"><TrendingUp className="w-5 h-5 text-blue-600" /> Evolução Diária dos Pagamentos</h3>
-          <ResponsiveContainer width="100%" height={300}>
-            <ComposedChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="data" />
-              <YAxis yAxisId="left" tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} />
-              <YAxis yAxisId="right" orientation="right" />
-              <RechartsTooltip formatter={(v, name) => name === 'valor' ? formatarMoedaSeguro(v) : v} />
-              <Legend />
-              <Bar yAxisId="left" dataKey="valor" fill="#3B82F6" name="Valor Líquido" radius={[4, 4, 0, 0]} />
-              <Line yAxisId="right" type="monotone" dataKey="qtdLotes" stroke="#10B981" name="Qtd Lotes" />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
-      )}
-      <TabelaDetalhada
-        titulo="Detalhamento por Data"
-        colunas={colunas}
-        dados={dadosTabela}
-        colunasVisiveis={colunasVisiveis}
-        setColunasVisiveis={setColunasVisiveis}
-        onRowClick={(row) => {
-          const lotes = row._lotes || []
-          if (lotes.length > 0) {
-            setDataExpandida({
-              data: row.data,
-              lotes: lotes,
-              totalLiquido: lotes.reduce((acc, l) => acc + l.valorLiquido, 0),
-              totalBruto: lotes.reduce((acc, l) => acc + l.valorBruto, 0)
-            })
-          }
-        }}
-        totalizadores={{
-          valorTotal: formatarMoedaSeguro(totalGeral),
-          valorBruto: formatarMoedaSeguro(data?.totalBrutoGeral || 0),
-          tributos: `- ${formatarMoedaSeguro(data?.totalTributosGeral || 0)}`,
-          qtdLotes: resumoPorData.reduce((acc, r) => acc + r.qtdLotes, 0),
-          qtdGuias: resumoPorData.reduce((acc, r) => acc + r.qtdGuias, 0),
-          ticketMedio: resumoPorData.reduce((acc, r) => acc + r.qtdGuias, 0) > 0
-            ? formatarMoedaSeguro(totalGeral / resumoPorData.reduce((acc, r) => acc + r.qtdGuias, 0))
-            : 'R$ 0,00'
-        }}
-      />
-      {dataExpandida && (
-        <div className="mt-4 bg-gray-50 rounded-xl border border-gray-200 p-4">
-          <div className="flex justify-between items-center mb-3">
-            <h4 className="font-semibold text-gray-700">Lotes pagos em {formatarDataRelatorio(dataExpandida.data)}</h4>
-            <button onClick={() => setDataExpandida(null)} className="text-sm text-red-500 hover:text-red-700">Fechar</button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-100"><tr><th className="text-left py-2 px-3">Lote</th><th className="text-left py-2 px-3">Convênio</th><th className="text-right py-2 px-3">Valor Bruto</th><th className="text-right py-2 px-3">Valor Líquido</th></tr></thead>
-              <tbody>
-                {dataExpandida.lotes.map((lote, idx) => (
-                  <tr key={idx} className="border-t border-gray-100">
-                    <td className="py-2 px-3">{lote.numero}</td>
-                    <td className="py-2 px-3">{lote.convenio}</td>
-                    <td className="py-2 px-3 text-right">{formatarMoedaSeguro(lote.valorBruto)}</td>
-                    <td className="py-2 px-3 text-right font-medium text-emerald-600">{formatarMoedaSeguro(lote.valorLiquido)}</td>
-                  </tr>
-                ))}
-                <tr className="border-t border-gray-200 font-semibold">
-                  <td colSpan="2" className="py-2 px-3">Total</td>
-                  <td className="py-2 px-3 text-right">{formatarMoedaSeguro(dataExpandida.totalBruto)}</td>
-                  <td className="py-2 px-3 text-right text-emerald-700">{formatarMoedaSeguro(dataExpandida.totalLiquido)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// =============================================
-// GERAR RELATÓRIO DE PAGAMENTOS (CORRIGIDO)
+// GERAR RELATÓRIO DE PAGAMENTOS
 // =============================================
 const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
   try {
@@ -977,7 +951,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       return { pagamentos: [], agrupadoPorConvenio: [], totais: { valor: 0, valorPago: 0, valorPagoBruto: 0, valorGlosado: 0, valorRecursado: 0, valorRecursoDeferido: 0, valorRecursoIndeferido: 0, valorRecursoEmAberto: 0, valorAberto: 0, tributos: 0, tributosNF: 0, qtdGuias: 0, qtdLotes: 0, qtdRecursos: 0, qtdGuiasRecursadas: 0 } }
     }
 
-    // Aplicar filtro de data de recebimento
     let conciliacoesFiltradas = conciliacoes
     if (filtros.dataRecebimentoInicio || filtros.dataRecebimentoFim) {
       const inicio = filtros.dataRecebimentoInicio ? new Date(filtros.dataRecebimentoInicio) : null
@@ -1024,7 +997,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       const tributos = Number(c.valor_tributos || 0)
       const tributosNF = valor * TAXA_TRIBUTOS_NF
 
-      // Extrair pagamentos por demonstrativo
       const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo(metadata)
       let valorPago = 0
       let valorPagoBruto = 0
@@ -1041,7 +1013,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           })
         })
       } else {
-        // fallback: usa valor_pago informado
         valorPagoBruto = Math.min(valorPagoInformado, Math.max(0, valor - valorGlosado))
         valorPago = Math.max(0, valorPagoBruto - tributos - tributosNF)
         const datas = obterDatasPagamento(c)
@@ -1053,7 +1024,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         }
       }
 
-      // Recursos (banco + metadata)
       const recursosBanco = recursosPorConciliacao[c.id] || []
       const recursosMetadata = []
       if (metadata.protocolos && Array.isArray(metadata.protocolos)) {
@@ -1675,8 +1645,67 @@ const RelatorioDashboardExecutivo = ({ data, periodo }) => {
 // GERAR RELATÓRIO DE GUIAS (AUXILIAR)
 // =============================================
 const gerarRelatorioGuias = async (conciliacoes, tipo) => {
-  // mesma implementação anterior, mantida
-  // (omitida para brevidade, mas deve ser incluída)
+  try {
+    if (!conciliacoes || conciliacoes.length === 0) {
+      return { guias: [], totais: { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 } }
+    }
+    const idsConciliacoes = conciliacoes.map(c => c.id)
+    const { data: guias, error } = await supabase
+      .from('guias_tiss')
+      .select('*')
+      .in('conciliacao_id', idsConciliacoes)
+    if (error) {
+      console.error('❌ Erro ao buscar guias:', error)
+      return { guias: [], totais: { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 } }
+    }
+    const conciliacoesMap = conciliacoes.reduce((acc, c) => { acc[c.id] = c; return acc }, {})
+    let todasGuias = []
+    guias.forEach(g => {
+      const conciliacao = conciliacoesMap[g.conciliacao_id] || {}
+      const valor = Number(g.valor_informado_guia || g.valor || 0)
+      const valorPago = Number(g.valor_pago_guia || 0)
+      const valorGlosado = Number(g.valor_glosa_guia || 0)
+      const valorRecursado = Number(g.valor_recurso_deferido || 0)
+      const valorTributos = Number(g.valor_tributos || 0)
+      const dataPagamentoRealizada = g.data_pagamento_realizada || null
+      const valorAberto = Math.max(0, valor - valorPago - valorGlosado - valorRecursado - valorTributos)
+      todasGuias.push({
+        unidade: conciliacao.unidades?.nome || 'N/A',
+        convenio: conciliacao.convenios?.nome || 'N/A',
+        lote: conciliacao.numero_lote || 'N/A',
+        protocoloLote: getProtocoloLote(conciliacao),
+        link: `/conciliacao/detalhes/${conciliacao.id}`,
+        numeroGuia: g.numero_guia_prestador || g.numero_guia_operadora || 'N/A',
+        beneficiario: g.nome_beneficiario || 'N/A',
+        notaFiscal: getNotaFiscalConciliacao(conciliacao),
+        pagamentoReal: dataPagamentoRealizada,
+        dataPagamento: g.data_pagamento || dataPagamentoRealizada,
+        valor,
+        valorPago,
+        valorAberto,
+        valorGlosado,
+        valorRecursado,
+        valorTributos,
+        status: g.status_conciliacao || (valorPago > 0 ? 'paga' : 'pendente')
+      })
+    })
+    const guiasFiltradas = tipo === 'guias_pagas'
+      ? todasGuias.filter(g => g.valorPago > 0 || g.status === 'conciliada' || g.status === 'paga')
+      : todasGuias.filter(g => g.valorAberto > 0)
+    const totais = guiasFiltradas.reduce((a, g) => ({
+      qtdGuias: a.qtdGuias + 1,
+      valor: a.valor + g.valor,
+      valorPago: a.valorPago + g.valorPago,
+      valorGlosado: a.valorGlosado + g.valorGlosado,
+      valorRecursado: a.valorRecursado + g.valorRecursado,
+      valorAberto: a.valorAberto + g.valorAberto,
+      valorTributos: a.valorTributos + g.valorTributos
+    }), { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 })
+    return { guias: guiasFiltradas, totais }
+  } catch (error) {
+    console.error('❌ Erro ao gerar relatório de guias:', error)
+    return { guias: [], totais: { qtdGuias: 0, valor: 0, valorPago: 0, valorGlosado: 0, valorRecursado: 0, valorAberto: 0, valorTributos: 0 } }
+  }
 }
 
 // =============================================
@@ -1707,7 +1736,7 @@ export default function Relatorios() {
     { id: 'conciliacao', title: 'Relatório de Conciliação', description: 'Resumo das conciliações realizadas com valores e status', icon: CheckCircle, color: 'blue' },
     { id: 'producao', title: 'Relatório de Produção', description: 'Volume de guias processadas por unidade e período', icon: FileSpreadsheet, color: 'orange' },
     { id: 'pagamentos', title: 'Relatório de Pagamentos', description: 'Todos os pagamentos com opção de agrupar por convênio e previsão', icon: Wallet, color: 'green', badge: 'NOVO' },
-    { id: 'pagamentos_por_data', title: 'Pagamentos por Data', description: 'Consolidação de pagamentos agrupados por data de recebimento, com evolução diária', icon: Calendar, color: 'blue', badge: 'NOVO' },
+    { id: 'pagamentos_por_data', title: 'Pagamentos por Data', description: 'Lista detalhada de todos os pagamentos com data, lote e nota fiscal', icon: Calendar, color: 'blue', badge: 'NOVO' },
     { id: 'guias_aberto', title: 'Guias com Pagamento em Aberto', description: 'Guias em aberto por lote ou convênio com glosas, recursos e status', icon: ClipboardList, color: 'orange', badge: 'NOVO' },
     { id: 'guias_pagas', title: 'Guias Pagas', description: 'Guias pagas por lote, convênio, data de pagamento e status', icon: CheckCircle, color: 'green', badge: 'NOVO' },
     { id: 'inadimplencia', title: 'Relatório de Inadimplência', description: 'Pagamentos pendentes e atrasados por convênio', icon: Clock, color: 'red' },
@@ -1733,12 +1762,44 @@ export default function Relatorios() {
   const exportarPDF = async () => {
     if (!previewRef.current) return
     try {
-      const canvas = await html2canvas(previewRef.current, { scale: 2, backgroundColor: '#ffffff' })
+      const elemento = previewRef.current
+      const escala = 2
+      const canvas = await html2canvas(elemento, {
+        scale: escala,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        logging: false,
+        windowHeight: elemento.scrollHeight,
+        height: elemento.scrollHeight
+      })
+
       const imgData = canvas.toDataURL('image/png')
       const pdf = new jsPDF('p', 'mm', 'a4')
-      const imgWidth = 210
-      const imgHeight = (canvas.height * imgWidth) / canvas.width
-      pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight)
+      const pdfWidth = 210
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width
+
+      if (pdfHeight <= 297) {
+        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight)
+      } else {
+        const pageHeight = 297
+        let posicaoY = 0
+        const alturaPorPagina = (pageHeight * canvas.width) / pdfWidth
+
+        while (posicaoY < canvas.height) {
+          const canvasPagina = document.createElement('canvas')
+          canvasPagina.width = canvas.width
+          canvasPagina.height = Math.min(alturaPorPagina, canvas.height - posicaoY)
+          const ctx = canvasPagina.getContext('2d')
+          ctx.drawImage(canvas, 0, posicaoY, canvas.width, canvasPagina.height, 0, 0, canvas.width, canvasPagina.height)
+
+          const imgPagina = canvasPagina.toDataURL('image/png')
+          if (posicaoY > 0) pdf.addPage()
+          const alturaPaginaMm = (canvasPagina.height * pdfWidth) / canvas.width
+          pdf.addImage(imgPagina, 'PNG', 0, 0, pdfWidth, alturaPaginaMm)
+          posicaoY += canvasPagina.height
+        }
+      }
+
       pdf.save(`relatorio_${previewData?.tipo}_${new Date().toISOString().split('T')[0]}.pdf`)
       notify.success('PDF gerado com sucesso!')
     } catch (error) {
@@ -1760,20 +1821,9 @@ export default function Relatorios() {
         })
         break
       case 'pagamentos_por_data':
-        csv = 'Data,Valor Líquido,Valor Bruto,Tributos,Qtd Lotes,Qtd Guias,Convênios\n'
-        const agrupado = {}
+        csv = 'Data,Unidade,Convênio,Lote,Nota Fiscal,Valor Bruto,Tributos,Valor Líquido,Qtd Guias\n'
         data?.pagamentosPorData?.forEach(item => {
-          const chave = item.data
-          if (!agrupado[chave]) agrupado[chave] = { data: chave, valorLiquido: 0, valorBruto: 0, valorTributos: 0, qtdLotes: 0, qtdGuias: 0, convenios: new Set() }
-          agrupado[chave].valorLiquido += item.valorLiquido || 0
-          agrupado[chave].valorBruto += item.valorBruto || 0
-          agrupado[chave].valorTributos += item.valorTributos || 0
-          agrupado[chave].qtdLotes += 1
-          agrupado[chave].qtdGuias += item.qtdGuias || 0
-          if (item.convenio) agrupado[chave].convenios.add(item.convenio)
-        })
-        Object.values(agrupado).forEach(item => {
-          csv += `${item.data},${item.valorLiquido},${item.valorBruto},${item.valorTributos},${item.qtdLotes},${item.qtdGuias},"${Array.from(item.convenios).join(', ')}"\n`
+          csv += `${item.data},${item.unidade || 'N/A'},${item.convenio || 'N/A'},${item.lote || 'N/A'},${item.notaFiscal || 'N/A'},${item.valorBruto},${item.valorTributos},${item.valorLiquido},${item.qtdGuias || 0}\n`
         })
         break
       case 'guias_pagas':
@@ -2063,7 +2113,8 @@ export default function Relatorios() {
                 convenio: p.convenio,
                 lote: p.lote,
                 qtdGuias: p.qtdGuias,
-                unidade: p.unidade
+                unidade: p.unidade,
+                notaFiscal: p.notaFiscal || 'N/A'
               })
               totalBrutoGeral += item.valorBruto || 0
               totalTributosGeral += item.valorTributos || 0
@@ -2079,7 +2130,8 @@ export default function Relatorios() {
                 convenio: p.convenio,
                 lote: p.lote,
                 qtdGuias: p.qtdGuias,
-                unidade: p.unidade
+                unidade: p.unidade,
+                notaFiscal: p.notaFiscal || 'N/A'
               })
               totalBrutoGeral += p.valorPagoBruto || 0
               totalTributosGeral += (p.tributos || 0) + (p.tributosNF || 0)
