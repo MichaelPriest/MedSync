@@ -7,6 +7,8 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
+
+// ÍCONES DO LUCIDE-REACT - COMPLETO
 import {
   Save, FileText, DollarSign, Calendar, Upload, FileUp,
   ArrowLeft, Check, Loader, AlertCircle, X, Eye, ChevronDown,
@@ -18,15 +20,21 @@ import {
   ArrowRight, Filter, Download, FileArchive, FileX, FileCheck2,
   Clipboard, Scale, BarChart3, PieChart as LucidePieChart, Activity, Award, Percent,
   Wallet, Layers, TrendingDown, XCircle, CheckCircle as CheckCircleIcon,
-  Users
+  Users,
+  // ========== ADICIONAR ESTES ==========
+  FileSpreadsheet,   // Para exportação CSV/Excel
+  ArrowUpDown,       // Para ordenação na tabela
+  // ======================================
 } from 'lucide-react'
 
+// GRÁFICOS
 import {
   BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
   Legend, ResponsiveContainer, ComposedChart, Line, AreaChart, Area
 } from 'recharts'
 
+// EXPORTAÇÃO
 import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
 import * as XLSX from 'xlsx'
