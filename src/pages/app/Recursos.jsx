@@ -299,7 +299,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
       if (guiasEncontradasIds.length > 0) {
         const { data, error } = await supabase
           .from('glosas')
-          .select('id, guia_tiss_id, sequencial_item, codigo_glosa, possui_recurso')
+          .select('id, guia_tiss_id, codigo_glosa, possui_recurso, metadata')
           .eq('conciliacao_id', conciliacaoId)
           .in('guia_tiss_id', guiasEncontradasIds)
 
@@ -314,7 +314,8 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
           ? glosasDasGuias.filter((glosa) => glosa.guia_tiss_id === guiaEncontrada.id && !glosasIdsParaBaixa.has(glosa.id))
           : []
         const glosaEncontrada = glosasDaGuia.find((glosa) =>
-          recurso.sequencialItem && String(glosa.sequencial_item) === String(recurso.sequencialItem)
+          recurso.sequencialItem
+          && String(glosa.metadata?.sequencial_item || '') === String(recurso.sequencialItem)
         ) || glosasDaGuia.find((glosa) =>
           recurso.codGlosaItem && String(glosa.codigo_glosa) === String(recurso.codGlosaItem)
         ) || glosasDaGuia[0]
