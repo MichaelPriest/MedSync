@@ -16,6 +16,7 @@ import {
 
 const elementosXmlPorNome = (elemento, nome) => Array.from(elemento?.getElementsByTagNameNS?.('*', nome) || [])
 const textoXml = (elemento, nome) => elementosXmlPorNome(elemento, nome)[0]?.textContent?.trim() || ''
+const normalizarIdentificadorTiss = (valor) => String(valor || '').trim().replace(/^0+(?=\d)/, '')
 
 // =============================================
 // COMPONENTE: StatusBadge
@@ -1222,8 +1223,8 @@ export default function RecebimentoRecurso() {
 
       const guiasPorNumero = new Map()
       guias.forEach(guia => {
-        if (guia.numero_guia_prestador) guiasPorNumero.set(String(guia.numero_guia_prestador).trim(), guia)
-        if (guia.numero_guia_operadora) guiasPorNumero.set(String(guia.numero_guia_operadora).trim(), guia)
+        if (guia.numero_guia_prestador) guiasPorNumero.set(normalizarIdentificadorTiss(guia.numero_guia_prestador), guia)
+        if (guia.numero_guia_operadora) guiasPorNumero.set(normalizarIdentificadorTiss(guia.numero_guia_operadora), guia)
       })
 
       // A tela pode estar com dados antigos em cache. Consulta novamente as
@@ -1242,14 +1243,14 @@ export default function RecebimentoRecurso() {
       resultadosGuias.forEach(resultado => {
         if (resultado.error) throw resultado.error
         ;(resultado.data || []).forEach(guia => {
-          if (guia.numero_guia_prestador) guiasPorNumero.set(String(guia.numero_guia_prestador).trim(), guia)
-          if (guia.numero_guia_operadora) guiasPorNumero.set(String(guia.numero_guia_operadora).trim(), guia)
+          if (guia.numero_guia_prestador) guiasPorNumero.set(normalizarIdentificadorTiss(guia.numero_guia_prestador), guia)
+          if (guia.numero_guia_operadora) guiasPorNumero.set(normalizarIdentificadorTiss(guia.numero_guia_operadora), guia)
         })
       })
 
       const { data: recursosBanco, error: recursosBancoError } = await supabase
         .from('recursos')
-        .select('*, glosas(guia_tiss_id)')
+        .select('*, glosas(guia_tiss_id, metadata)')
         .eq('conciliacao_id', id)
       if (recursosBancoError) throw recursosBancoError
       const recursosDisponiveis = recursosBanco || []
@@ -1259,23 +1260,35 @@ export default function RecebimentoRecurso() {
       let naoEncontradas = 0
 
       for (const resposta of respostas) {
-        const guia = guiasPorNumero.get(resposta.numeroPrestador) || guiasPorNumero.get(resposta.numeroOperadora)
-        if (!guia) { naoEncontradas += 1; continue }
+        const numeroPrestadorResposta = normalizarIdentificadorTiss(resposta.numeroPrestador)
+        const numeroOperadoraResposta = normalizarIdentificadorTiss(resposta.numeroOperadora)
+        let guia = guiasPorNumero.get(numeroPrestadorResposta) || guiasPorNumero.get(numeroOperadoraResposta)
 
         const candidatos = recursosDisponiveis.filter(recurso => {
           if (recursosUtilizados.has(recurso.id)) return false
-          const numero = String(recurso.numero_guia || recurso.metadata?.numero_guia_origem || '').trim()
-          const numeroOperadora = String(recurso.metadata?.numero_guia_operadora || '').trim()
-          const procedimento = String(recurso.metadata?.codigo_procedimento || '')
-          const mesmaGuia = recurso.glosas?.guia_tiss_id === guia.id
-            || numero === resposta.numeroPrestador
-            || numero === resposta.numeroOperadora
-            || numeroOperadora === resposta.numeroOperadora
+          const numero = normalizarIdentificadorTiss(recurso.numero_guia || recurso.metadata?.numero_guia_origem)
+          const numeroOperadora = normalizarIdentificadorTiss(recurso.metadata?.numero_guia_operadora)
+          const numeroGlosa = normalizarIdentificadorTiss(recurso.glosas?.metadata?.numero_guia)
+          const procedimento = normalizarIdentificadorTiss(recurso.metadata?.codigo_procedimento)
+          const procedimentoResposta = normalizarIdentificadorTiss(resposta.codigoProcedimento)
+          const guiaIdRecurso = recurso.guia_tiss_id || recurso.glosas?.guia_tiss_id
+          const mesmaGuia = (guia && guiaIdRecurso === guia.id)
+            || numero === numeroPrestadorResposta
+            || numero === numeroOperadoraResposta
+            || numeroOperadora === numeroOperadoraResposta
+            || numeroGlosa === numeroPrestadorResposta
+            || numeroGlosa === numeroOperadoraResposta
           return mesmaGuia
-            && (!resposta.codigoProcedimento || !procedimento || procedimento === resposta.codigoProcedimento)
+            && (!procedimentoResposta || !procedimento || procedimento === procedimentoResposta)
         })
         const recurso = candidatos.find(item => item.status !== 'deferido' && item.status !== 'indeferido') || candidatos[0]
         if (!recurso) { naoEncontradas += 1; continue }
+        if (!guia) {
+          const guiaIdRecurso = recurso.guia_tiss_id || recurso.glosas?.guia_tiss_id
+          guia = guias.find(item => item.id === guiaIdRecurso)
+            || Array.from(guiasPorNumero.values()).find(item => item.id === guiaIdRecurso)
+        }
+        if (!guia) { naoEncontradas += 1; continue }
         recursosUtilizados.add(recurso.id)
 
         const status = resposta.valorAcatado >= resposta.valorRecursado
@@ -1283,13 +1296,14 @@ export default function RecebimentoRecurso() {
           : resposta.valorAcatado > 0 ? 'parcialmente_deferido' : 'indeferido'
         const { error: recursoError } = await supabase.from('recursos').update({
           valor_deferido: resposta.valorAcatado,
-          valor_indeferido: Math.max(0, resposta.valorRecursado - resposta.valorAcatado),
           status,
           data_resposta: dataResposta,
+          parecer: resposta.justificativaOperadora || null,
           metadata: {
             ...(recurso.metadata || {}),
             protocolo_resposta_recurso: protocoloResposta,
             justificativa_operadora: resposta.justificativaOperadora,
+            valor_indeferido: Math.max(0, resposta.valorRecursado - resposta.valorAcatado),
             origem_resposta: 'XML_RESPOSTA_RECURSO_GLOSA'
           }
         }).eq('id', recurso.id)
