@@ -783,7 +783,8 @@ const handleBaixarXml = async () => {
       justificativa: recurso.justificativa || '',
       codigo_tabela: recurso.metadata?.codigo_tabela || '00',
       grau_participacao: recurso.metadata?.grau_participacao || '00',
-      protocoloGlosa: recurso.glosas?.metadata?.protocolo || recurso.glosas?.metadata?.numero_protocolo || ''
+      protocoloGlosa: recurso.glosas?.metadata?.protocolo || recurso.glosas?.metadata?.numero_protocolo || '',
+      codigoPrestadorOperadora: recurso.glosas?.metadata?.codigo_prestador_operadora || ''
     }))
     
     if (recursosData.length === 0) {
@@ -815,16 +816,15 @@ const handleBaixarXml = async () => {
     const hora = agora.toTimeString().slice(0, 8)
     
     const valorTotal = recursosData.reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
-    const { data: associacao, error: associacaoError } = await supabase
-      .from('convenios_unidades')
-      .select('codigo_prestador')
-      .eq('convenio_id', conciliacao?.convenio_id)
-      .eq('unidade_id', conciliacao?.unidade_id)
-      .maybeSingle()
-
-    if (associacaoError) throw associacaoError
-    const codigoPrestador = associacao?.codigo_prestador?.trim()
-    if (!codigoPrestador) throw new Error('Cadastre o código do prestador para esta operadora e unidade antes de gerar o XML.')
+    const codigosPrestador = [...new Set(
+      recursosData.map(item => item.codigoPrestadorOperadora.trim()).filter(Boolean)
+    )]
+    if (codigosPrestador.length !== 1) {
+      throw new Error(codigosPrestador.length === 0
+        ? 'O código do prestador na operadora não foi encontrado nos metadados da glosa.'
+        : 'As glosas selecionadas possuem códigos de prestador na operadora diferentes.')
+    }
+    const codigoPrestador = codigosPrestador[0]
     const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
     const nomeOperadora = conciliacao?.convenios?.nome || ''
     const protocoloGlosa = protocolosGlosa[0]
