@@ -752,8 +752,8 @@ const handleBaixarXml = async () => {
   try {
     // Preparar dados
     const recursosData = recursosSalvos.map(recurso => ({
-      numeroGuia: recurso.metadata?.numero_guia_origem || recurso.glosas?.metadata?.numero_guia || recurso.numeroGuia || '',
-      numeroGuiaOperadora: recurso.metadata?.numero_guia_operadora || recurso.glosas?.metadata?.numero_guia_operadora || '',
+      numeroGuia: recurso.glosas?.guias_tiss?.numero_guia_prestador || recurso.metadata?.numero_guia_origem || recurso.glosas?.metadata?.numero_guia || recurso.numeroGuia || '',
+      numeroGuiaOperadora: recurso.glosas?.guias_tiss?.numero_guia_operadora || recurso.metadata?.numero_guia_operadora || recurso.glosas?.metadata?.numero_guia_operadora || '',
       senha: recurso.metadata?.senha || '',
       sequencial: recurso.metadata?.sequencial_item || '1',
       codigo_procedimento: recurso.metadata?.codigo_procedimento || '',
@@ -775,6 +775,11 @@ const handleBaixarXml = async () => {
     const semGuiaPrestador = recursosData.filter(item => !item.numeroGuia)
     if (semGuiaPrestador.length > 0) {
       throw new Error(`${semGuiaPrestador.length} recurso(s) sem o número da guia do prestador.`)
+    }
+
+    const semGuiaOperadora = recursosData.filter(item => !item.numeroGuiaOperadora)
+    if (semGuiaOperadora.length > 0) {
+      throw new Error(`${semGuiaOperadora.length} recurso(s) sem o número da guia da operadora no cadastro da guia.`)
     }
 
     const protocolosGlosa = [...new Set(recursosData.map(item => item.protocoloGlosa).filter(Boolean))]
@@ -844,9 +849,7 @@ const handleBaixarXml = async () => {
       var item = recursosData[i]
       xml += '          <recursoGuia>\n'
       xml += '            <numeroGuiaOrigem>' + escapeXml(item.numeroGuia) + '</numeroGuiaOrigem>\n'
-      if (item.numeroGuiaOperadora) {
-        xml += '            <numeroGuiaOperadora>' + escapeXml(item.numeroGuiaOperadora) + '</numeroGuiaOperadora>\n'
-      }
+      xml += '            <numeroGuiaOperadora>' + escapeXml(item.numeroGuiaOperadora) + '</numeroGuiaOperadora>\n'
       if (item.senha) {
         xml += '            <senha>' + escapeXml(item.senha) + '</senha>\n'
       }
