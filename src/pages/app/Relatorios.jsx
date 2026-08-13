@@ -143,7 +143,22 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
   if (!metadata?.demonstrativos_pagamento || !Array.isArray(metadata.demonstrativos_pagamento)) {
     return pagamentos
   }
+  const demonstrativosUnicos = new Map()
   metadata.demonstrativos_pagamento.forEach(demo => {
+    // Reprocessar o mesmo XML pode deixar entradas repetidas no metadata. A
+    // chave usa os dados financeiros do demonstrativo para que reimportações
+    // idênticas não dupliquem o valor pago bruto no relatório.
+    const chave = [
+      demo.arquivo || '',
+      demo.data_pagamento || '',
+      Number(demo.valor_informado) || 0,
+      Number(demo.valor_glosa) || 0,
+      Number(demo.valor_tributos) || 0
+    ].join('|')
+    demonstrativosUnicos.set(chave, demo)
+  })
+
+  demonstrativosUnicos.forEach(demo => {
     const valorInformado = Number(demo.valor_informado) || 0
     const valorGlosa = Number(demo.valor_glosa) || 0
     const valorTributos = Number(demo.valor_tributos) || 0
