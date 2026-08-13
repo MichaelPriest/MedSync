@@ -816,12 +816,27 @@ const handleBaixarXml = async () => {
     const hora = agora.toTimeString().slice(0, 8)
     
     const valorTotal = recursosData.reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
+    let codigoPrestadorCadastro = ''
+    if (recursosData.some(item => !item.codigoPrestadorOperadora.trim())) {
+      const { data: associacao, error: associacaoError } = await supabase
+        .from('convenios_unidades')
+        .select('codigo_prestador')
+        .eq('convenio_id', conciliacao?.convenio_id)
+        .eq('unidade_id', conciliacao?.unidade_id)
+        .maybeSingle()
+
+      if (associacaoError) throw associacaoError
+      codigoPrestadorCadastro = associacao?.codigo_prestador?.trim() || ''
+    }
+
     const codigosPrestador = [...new Set(
-      recursosData.map(item => item.codigoPrestadorOperadora.trim()).filter(Boolean)
+      recursosData
+        .map(item => item.codigoPrestadorOperadora.trim() || codigoPrestadorCadastro)
+        .filter(Boolean)
     )]
     if (codigosPrestador.length !== 1) {
       throw new Error(codigosPrestador.length === 0
-        ? 'O código do prestador na operadora não foi encontrado nos metadados da glosa.'
+        ? 'O código do prestador na operadora não foi encontrado nos metadados da glosa nem no cadastro da operadora para esta unidade.'
         : 'As glosas selecionadas possuem códigos de prestador na operadora diferentes.')
     }
     const codigoPrestador = codigosPrestador[0]
