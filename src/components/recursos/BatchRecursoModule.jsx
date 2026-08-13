@@ -611,35 +611,37 @@ export default function BatchRecursoModule({
     setModalProtocoloOpen(true)
   }
 
+  const handleAbrirProtocoloTodos = () => {
+    setGuiaProtocolo('__TODOS_RECURSOS__')
+    setProtocoloAtual('')
+    setModalProtocoloOpen(true)
+  }
+
   const handleSalvarProtocoloGuia = async (protocolo, dataEnvio) => {
     try {
-      const recursosDaGuia = recursosSalvos.filter(r => 
-        getGuiaVinculadaAoRecurso(r).numeroPrestador === guiaProtocolo
-      )
+      const atualizarTodos = guiaProtocolo === '__TODOS_RECURSOS__'
+      const recursosDaGuia = atualizarTodos
+        ? recursosSalvos
+        : recursosSalvos.filter(r => getGuiaVinculadaAoRecurso(r).numeroPrestador === guiaProtocolo)
 
       if (recursosDaGuia.length === 0) {
         notify.warning(`Nenhum recurso encontrado para a guia ${guiaProtocolo}`)
         return
       }
 
-      const updates = recursosDaGuia.map(recurso => 
-        supabase
-          .from('recursos')
-          .update({
-            numero_protocolo: protocolo,
-            data_envio: dataEnvio || new Date().toISOString().split('T')[0]
-          })
-          .eq('id', recurso.id)
-      )
+      const { error: protocoloError } = await supabase
+        .from('recursos')
+        .update({
+          numero_protocolo: protocolo,
+          data_envio: dataEnvio || new Date().toISOString().split('T')[0]
+        })
+        .in('id', recursosDaGuia.map(recurso => recurso.id))
 
-      await Promise.all(updates)
+      if (protocoloError) throw protocoloError
 
-      await supabase
-        .from('conciliacoes')
-        .update({ numero_protocolo: protocolo })
-        .eq('id', conciliacao?.id)
-
-      notify.success(`Protocolo ${protocolo} aplicado a ${recursosDaGuia.length} recurso(s) da guia ${guiaProtocolo}`)
+      notify.success(atualizarTodos
+        ? `Protocolo de recurso ${protocolo} aplicado a ${recursosDaGuia.length} recurso(s).`
+        : `Protocolo de recurso ${protocolo} aplicado a ${recursosDaGuia.length} recurso(s) da guia ${guiaProtocolo}.`)
       
       if (onRefresh) onRefresh()
     } catch (error) {
@@ -1127,6 +1129,13 @@ const handleBaixarXml = async () => {
                   >
                     <Download className="w-3.5 h-3.5" />
                     Baixar XML
+                  </button>
+                  <button
+                    onClick={handleAbrirProtocoloTodos}
+                    className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1"
+                  >
+                    <Clipboard className="w-3.5 h-3.5" />
+                    Informar protocolo de recurso
                   </button>
                   <button
                     onClick={onRefresh}
@@ -1693,7 +1702,7 @@ const handleBaixarXml = async () => {
           setProtocoloAtual('')
         }}
         onSave={handleSalvarProtocoloGuia}
-        guia={guiaProtocolo}
+        guia={guiaProtocolo === '__TODOS_RECURSOS__' ? 'Todas as guias recursadas' : guiaProtocolo}
         protocoloAtual={protocoloAtual}
       />
     </div>
