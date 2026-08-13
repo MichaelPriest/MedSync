@@ -2054,7 +2054,7 @@ export default function Recursos() {
 
       const { data: rec } = await supabase
         .from('recursos')
-        .select('*, glosas(descricao, valor)')
+        .select('*, glosas(descricao, valor, metadata)')
         .eq('conciliacao_id', id)
         .order('created_at', { ascending: false })
       setRecursosExistentes(rec || [])
