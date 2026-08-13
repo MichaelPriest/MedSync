@@ -143,17 +143,46 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
   if (!metadata?.demonstrativos_pagamento || !Array.isArray(metadata.demonstrativos_pagamento)) {
     return pagamentos
   }
+  const demonstrativosUnicos = new Map()
   metadata.demonstrativos_pagamento.forEach(demo => {
+    // Reprocessar o mesmo XML pode deixar entradas repetidas no metadata. A
+    // chave usa os dados financeiros do demonstrativo para que reimportações
+    // idênticas não dupliquem o valor pago bruto no relatório.
+    const chave = [
+      demo.arquivo || '',
+      demo.data_pagamento || '',
+      Number(demo.valor_informado) || 0,
+      Number(demo.valor_glosa) || 0,
+      Number(demo.valor_tributos) || 0
+    ].join('|')
+    demonstrativosUnicos.set(chave, demo)
+  })
+
+  demonstrativosUnicos.forEach(demo => {
     const valorInformado = Number(demo.valor_informado) || 0
     const valorGlosa = Number(demo.valor_glosa) || 0
     const valorTributos = Number(demo.valor_tributos) || 0
     const valorBruto = Math.max(0, valorInformado - valorGlosa)
     const valorLiquido = Math.max(0, valorBruto - valorTributos)
     if (valorLiquido === 0 && valorBruto === 0) return
-    const datas = demo.data_pagamento ? String(demo.data_pagamento).split(',').map(d => d.trim()).filter(d => d) : []
+    const datas = demo.data_pagamento
+      ? [...new Set(String(demo.data_pagamento).split(',').map(d => d.trim()).filter(d => d))]
+      : []
     if (datas.length === 0) return
+    // Um demonstrativo pode registrar mais de uma data de pagamento no mesmo
+    // campo. O valor pertence ao demonstrativo, não a cada data; portanto ele
+    // precisa ser rateado para não multiplicar o faturado nos relatórios.
+    const quantidadeDatas = datas.length
+    const valorBrutoPorData = valorBruto / quantidadeDatas
+    const valorLiquidoPorData = valorLiquido / quantidadeDatas
+    const valorTributosPorData = valorTributos / quantidadeDatas
     datas.forEach(data => {
-      pagamentos.push({ data, valorBruto, valorLiquido, valorTributos })
+      pagamentos.push({
+        data,
+        valorBruto: valorBrutoPorData,
+        valorLiquido: valorLiquidoPorData,
+        valorTributos: valorTributosPorData
+      })
     })
   })
   return pagamentos
