@@ -2600,6 +2600,15 @@ export default function Recursos() {
                     ) : (
                       recursosExistentes.map((recurso) => {
                         const temProtocolo = recurso.numero_protocolo && recurso.numero_protocolo.length > 0
+                        const guiaRelacionada = Array.isArray(recurso.glosas?.guias_tiss)
+                          ? recurso.glosas.guias_tiss[0]
+                          : recurso.glosas?.guias_tiss
+                        const numeroGuiaPrestador = guiaRelacionada?.numero_guia_prestador
+                          || recurso.metadata?.numero_guia_origem
+                          || recurso.glosas?.metadata?.numero_guia
+                        const numeroGuiaOperadora = guiaRelacionada?.numero_guia_operadora
+                          || recurso.metadata?.numero_guia_operadora
+                          || recurso.glosas?.metadata?.numero_guia_operadora
 
                         return (
                           <div key={recurso.id} className="p-3 hover:bg-gray-50">
@@ -2609,8 +2618,11 @@ export default function Recursos() {
                                   {recurso.glosas?.descricao || recurso.metadata?.descricao_procedimento || 'Recurso'}
                                 </p>
                                 <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
-                                {recurso.metadata?.numero_guia_origem && (
-                                  <p className="text-xs text-gray-500">Guia: {recurso.metadata.numero_guia_origem}</p>
+                                {numeroGuiaPrestador && (
+                                  <p className="text-xs text-gray-500">
+                                    Guia prestador: {numeroGuiaPrestador}
+                                    {numeroGuiaOperadora && ` | Guia operadora: ${numeroGuiaOperadora}`}
+                                  </p>
                                 )}
                                 <div className="flex items-center gap-2 mt-1 flex-wrap">
                                   <span className={`px-2 py-0.5 rounded-full text-xs ${

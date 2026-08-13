@@ -295,6 +295,24 @@ export default function BatchRecursoModule({
     return ''
   }
 
+  const getGuiaVinculadaAoRecurso = (recurso) => {
+    const guiaRelacionada = Array.isArray(recurso?.glosas?.guias_tiss)
+      ? recurso.glosas.guias_tiss[0]
+      : recurso?.glosas?.guias_tiss
+
+    return {
+      numeroPrestador: guiaRelacionada?.numero_guia_prestador
+        || recurso?.metadata?.numero_guia_origem
+        || recurso?.glosas?.metadata?.numero_guia
+        || recurso?.numeroGuia
+        || '',
+      numeroOperadora: guiaRelacionada?.numero_guia_operadora
+        || recurso?.metadata?.numero_guia_operadora
+        || recurso?.glosas?.metadata?.numero_guia_operadora
+        || ''
+    }
+  }
+
   // LISTA DE ITENS INDIVIDUAIS
   const itensIndividuais = useMemo(() => {
     const itens = []
@@ -596,8 +614,7 @@ export default function BatchRecursoModule({
   const handleSalvarProtocoloGuia = async (protocolo, dataEnvio) => {
     try {
       const recursosDaGuia = recursosSalvos.filter(r => 
-        r.metadata?.numero_guia_origem === guiaProtocolo ||
-        r.numeroGuia === guiaProtocolo
+        getGuiaVinculadaAoRecurso(r).numeroPrestador === guiaProtocolo
       )
 
       if (recursosDaGuia.length === 0) {
@@ -754,8 +771,8 @@ const handleBaixarXml = async () => {
   try {
     // Preparar dados
     const recursosData = recursosSalvos.map(recurso => ({
-      numeroGuia: recurso.glosas?.guias_tiss?.numero_guia_prestador || recurso.metadata?.numero_guia_origem || recurso.glosas?.metadata?.numero_guia || recurso.numeroGuia || '',
-      numeroGuiaOperadora: recurso.glosas?.guias_tiss?.numero_guia_operadora || recurso.metadata?.numero_guia_operadora || recurso.glosas?.metadata?.numero_guia_operadora || '',
+      numeroGuia: getGuiaVinculadaAoRecurso(recurso).numeroPrestador,
+      numeroGuiaOperadora: getGuiaVinculadaAoRecurso(recurso).numeroOperadora,
       senha: recurso.metadata?.senha || '',
       sequencial: recurso.metadata?.sequencial_item || '1',
       codigo_procedimento: recurso.metadata?.codigo_procedimento || '',
@@ -1127,12 +1144,16 @@ const handleBaixarXml = async () => {
                   <tbody className="divide-y">
                     {recursosSalvos.map((recurso) => {
                       const temProtocolo = recurso.numero_protocolo
-                      const numeroGuia = recurso.metadata?.numero_guia_origem || recurso.numeroGuia || 'N/A'
+                      const guiaVinculada = getGuiaVinculadaAoRecurso(recurso)
+                      const numeroGuia = guiaVinculada.numeroPrestador || 'N/A'
                       
                       return (
                         <tr key={recurso.id} className="hover:bg-purple-50">
                           <td className="px-2 py-1 font-mono text-[10px]">
-                            {numeroGuia}
+                            <div>{numeroGuia}</div>
+                            {guiaVinculada.numeroOperadora && (
+                              <div className="text-gray-500">Op: {guiaVinculada.numeroOperadora}</div>
+                            )}
                           </td>
                           <td className="px-2 py-1 max-w-[150px] truncate">
                             {recurso.metadata?.descricao_procedimento || recurso.descricao || '-'}
