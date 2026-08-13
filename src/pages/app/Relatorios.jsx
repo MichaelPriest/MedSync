@@ -150,10 +150,24 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
     const valorBruto = Math.max(0, valorInformado - valorGlosa)
     const valorLiquido = Math.max(0, valorBruto - valorTributos)
     if (valorLiquido === 0 && valorBruto === 0) return
-    const datas = demo.data_pagamento ? String(demo.data_pagamento).split(',').map(d => d.trim()).filter(d => d) : []
+    const datas = demo.data_pagamento
+      ? [...new Set(String(demo.data_pagamento).split(',').map(d => d.trim()).filter(d => d))]
+      : []
     if (datas.length === 0) return
+    // Um demonstrativo pode registrar mais de uma data de pagamento no mesmo
+    // campo. O valor pertence ao demonstrativo, não a cada data; portanto ele
+    // precisa ser rateado para não multiplicar o faturado nos relatórios.
+    const quantidadeDatas = datas.length
+    const valorBrutoPorData = valorBruto / quantidadeDatas
+    const valorLiquidoPorData = valorLiquido / quantidadeDatas
+    const valorTributosPorData = valorTributos / quantidadeDatas
     datas.forEach(data => {
-      pagamentos.push({ data, valorBruto, valorLiquido, valorTributos })
+      pagamentos.push({
+        data,
+        valorBruto: valorBrutoPorData,
+        valorLiquido: valorLiquidoPorData,
+        valorTributos: valorTributosPorData
+      })
     })
   })
   return pagamentos

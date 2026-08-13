@@ -15,15 +15,60 @@ const escapeXml = (value = '') => String(value || '')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&apos;')
 
-const gerarHashMD5 = (texto) => {
-  let hash = 0
-  for (let i = 0; i < texto.length; i++) {
-    const char = texto.charCodeAt(i)
-    hash = ((hash << 5) - hash) + char
-    hash = hash & hash
+// MD5 usado no epílogo TISS. O hash é calculado sobre a concatenação dos
+// valores das tags da mensagem (sem o próprio epílogo), e não sobre o XML
+// formatado com tags e espaços.
+const gerarHashMD5 = (valor) => {
+  const bytes = new TextEncoder().encode(valor)
+  const tamanho = (((bytes.length + 8) >>> 6) + 1) * 16
+  const palavras = new Uint32Array(tamanho)
+  bytes.forEach((byte, index) => { palavras[index >> 2] |= byte << ((index % 4) * 8) })
+  palavras[bytes.length >> 2] |= 0x80 << ((bytes.length % 4) * 8)
+  palavras[tamanho - 2] = bytes.length * 8
+
+  const rotacionar = (numero, casas) => (numero << casas) | (numero >>> (32 - casas))
+  const somar = (a, b) => (a + b) | 0
+  const shifts = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21]
+  const constantes = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) | 0)
+  let a0 = 0x67452301
+  let b0 = 0xefcdab89 | 0
+  let c0 = 0x98badcfe | 0
+  let d0 = 0x10325476
+
+  for (let bloco = 0; bloco < palavras.length; bloco += 16) {
+    let a = a0; let b = b0; let c = c0; let d = d0
+    for (let i = 0; i < 64; i++) {
+      let f; let indice
+      if (i < 16) { f = (b & c) | (~b & d); indice = i }
+      else if (i < 32) { f = (d & b) | (~d & c); indice = (5 * i + 1) % 16 }
+      else if (i < 48) { f = b ^ c ^ d; indice = (3 * i + 5) % 16 }
+      else { f = c ^ (b | ~d); indice = (7 * i) % 16 }
+      const anteriorD = d
+      d = c
+      c = b
+      const shift = shifts[(Math.floor(i / 16) * 4) + (i % 4)]
+      b = somar(b, rotacionar(somar(somar(a, f), somar(constantes[i], palavras[bloco + indice])), shift))
+      a = anteriorD
+    }
+    a0 = somar(a0, a); b0 = somar(b0, b); c0 = somar(c0, c); d0 = somar(d0, d)
   }
-  return Math.abs(hash).toString(16).toUpperCase()
+
+  return [a0, b0, c0, d0]
+    .map(numero => Array.from({ length: 4 }, (_, i) => ((numero >>> (i * 8)) & 0xff).toString(16).padStart(2, '0')).join(''))
+    .join('')
 }
+
+const gerarHashTiss = (xmlSemEpilogo) => {
+  const documento = new DOMParser().parseFromString(`${xmlSemEpilogo}</ans:mensagemTISS>`, 'application/xml')
+  if (documento.querySelector('parsererror')) throw new Error('Não foi possível calcular o hash do XML TISS.')
+  const conteudo = Array.from(documento.querySelectorAll('*'))
+    .filter(elemento => elemento.children.length === 0)
+    .map(elemento => elemento.textContent || '')
+    .join('')
+  return gerarHashMD5(conteudo)
+}
+
+const aplicarNamespaceAns = (xml) => xml.replace(/<(\/)?([A-Za-z][\w.-]*)(?=[\s>])/g, '<$1ans:$2')
 
 // =============================================
 // COMPONENTE: ModalEditarProtocolo
@@ -248,6 +293,24 @@ export default function BatchRecursoModule({
       return guiasInfo[glosa.guia_tiss_id].beneficiario
     }
     return ''
+  }
+
+  const getGuiaVinculadaAoRecurso = (recurso) => {
+    const guiaRelacionada = Array.isArray(recurso?.glosas?.guias_tiss)
+      ? recurso.glosas.guias_tiss[0]
+      : recurso?.glosas?.guias_tiss
+
+    return {
+      numeroPrestador: guiaRelacionada?.numero_guia_prestador
+        || recurso?.metadata?.numero_guia_origem
+        || recurso?.glosas?.metadata?.numero_guia
+        || recurso?.numeroGuia
+        || '',
+      numeroOperadora: guiaRelacionada?.numero_guia_operadora
+        || recurso?.metadata?.numero_guia_operadora
+        || recurso?.glosas?.metadata?.numero_guia_operadora
+        || ''
+    }
   }
 
   // LISTA DE ITENS INDIVIDUAIS
@@ -548,36 +611,37 @@ export default function BatchRecursoModule({
     setModalProtocoloOpen(true)
   }
 
+  const handleAbrirProtocoloTodos = () => {
+    setGuiaProtocolo('__TODOS_RECURSOS__')
+    setProtocoloAtual('')
+    setModalProtocoloOpen(true)
+  }
+
   const handleSalvarProtocoloGuia = async (protocolo, dataEnvio) => {
     try {
-      const recursosDaGuia = recursosSalvos.filter(r => 
-        r.metadata?.numero_guia_origem === guiaProtocolo ||
-        r.numeroGuia === guiaProtocolo
-      )
+      const atualizarTodos = guiaProtocolo === '__TODOS_RECURSOS__'
+      const recursosDaGuia = atualizarTodos
+        ? recursosSalvos
+        : recursosSalvos.filter(r => getGuiaVinculadaAoRecurso(r).numeroPrestador === guiaProtocolo)
 
       if (recursosDaGuia.length === 0) {
         notify.warning(`Nenhum recurso encontrado para a guia ${guiaProtocolo}`)
         return
       }
 
-      const updates = recursosDaGuia.map(recurso => 
-        supabase
-          .from('recursos')
-          .update({
-            numero_protocolo: protocolo,
-            data_envio: dataEnvio || new Date().toISOString().split('T')[0]
-          })
-          .eq('id', recurso.id)
-      )
+      const { error: protocoloError } = await supabase
+        .from('recursos')
+        .update({
+          numero_protocolo: protocolo,
+          data_envio: dataEnvio || new Date().toISOString().split('T')[0]
+        })
+        .in('id', recursosDaGuia.map(recurso => recurso.id))
 
-      await Promise.all(updates)
+      if (protocoloError) throw protocoloError
 
-      await supabase
-        .from('conciliacoes')
-        .update({ numero_protocolo: protocolo })
-        .eq('id', conciliacao?.id)
-
-      notify.success(`Protocolo ${protocolo} aplicado a ${recursosDaGuia.length} recurso(s) da guia ${guiaProtocolo}`)
+      notify.success(atualizarTodos
+        ? `Protocolo de recurso ${protocolo} aplicado a ${recursosDaGuia.length} recurso(s).`
+        : `Protocolo de recurso ${protocolo} aplicado a ${recursosDaGuia.length} recurso(s) da guia ${guiaProtocolo}.`)
       
       if (onRefresh) onRefresh()
     } catch (error) {
@@ -700,7 +764,7 @@ export default function BatchRecursoModule({
 // =============================================
 // GERADOR DE XML - VERSÃO MAIS SIMPLES E ESTÁVEL
 // =============================================
-const handleBaixarXml = () => {
+const handleBaixarXml = async () => {
   if (recursosSalvos.length === 0) {
     notify.error('Nenhum recurso registrado para gerar o XML.')
     return
@@ -709,7 +773,8 @@ const handleBaixarXml = () => {
   try {
     // Preparar dados
     const recursosData = recursosSalvos.map(recurso => ({
-      numeroGuia: recurso.metadata?.numero_guia_origem || recurso.numeroGuia || '',
+      numeroGuia: getGuiaVinculadaAoRecurso(recurso).numeroPrestador,
+      numeroGuiaOperadora: getGuiaVinculadaAoRecurso(recurso).numeroOperadora,
       senha: recurso.metadata?.senha || '',
       sequencial: recurso.metadata?.sequencial_item || '1',
       codigo_procedimento: recurso.metadata?.codigo_procedimento || '',
@@ -720,12 +785,30 @@ const handleBaixarXml = () => {
       justificativa: recurso.justificativa || '',
       codigo_tabela: recurso.metadata?.codigo_tabela || '00',
       grau_participacao: recurso.metadata?.grau_participacao || '00',
-      protocolo: recurso.numero_protocolo || protocoloGeral || ''
+      protocoloGlosa: recurso.glosas?.metadata?.protocolo || recurso.glosas?.metadata?.numero_protocolo || '',
+      codigoPrestadorOperadora: recurso.glosas?.metadata?.codigo_prestador_operadora || ''
     }))
     
     if (recursosData.length === 0) {
       notify.error('Dados dos recursos não encontrados.')
       return
+    }
+
+    const semGuiaPrestador = recursosData.filter(item => !item.numeroGuia)
+    if (semGuiaPrestador.length > 0) {
+      throw new Error(`${semGuiaPrestador.length} recurso(s) sem o número da guia do prestador.`)
+    }
+
+    const semGuiaOperadora = recursosData.filter(item => !item.numeroGuiaOperadora)
+    if (semGuiaOperadora.length > 0) {
+      throw new Error(`${semGuiaOperadora.length} recurso(s) sem o número da guia da operadora no cadastro da guia.`)
+    }
+
+    const protocolosGlosa = [...new Set(recursosData.map(item => item.protocoloGlosa).filter(Boolean))]
+    if (protocolosGlosa.length !== 1) {
+      throw new Error(protocolosGlosa.length === 0
+        ? 'O protocolo da glosa não foi encontrado.'
+        : 'Os recursos selecionados pertencem a protocolos de glosa diferentes.')
     }
     
     // Dados do XML
@@ -735,13 +818,37 @@ const handleBaixarXml = () => {
     const hora = agora.toTimeString().slice(0, 8)
     
     const valorTotal = recursosData.reduce((sum, i) => sum + (i.valor_recursado || 0), 0).toFixed(2)
-    const codigoPrestador = conciliacao?.unidades?.codigo_prestador || conciliacao?.convenios?.codigo_prestador || '0000000'
+    let codigoPrestadorCadastro = ''
+    if (recursosData.some(item => !item.codigoPrestadorOperadora.trim())) {
+      const { data: associacao, error: associacaoError } = await supabase
+        .from('convenios_unidades')
+        .select('codigo_prestador')
+        .eq('convenio_id', conciliacao?.convenio_id)
+        .eq('unidade_id', conciliacao?.unidade_id)
+        .maybeSingle()
+
+      if (associacaoError) throw associacaoError
+      codigoPrestadorCadastro = associacao?.codigo_prestador?.trim() || ''
+    }
+
+    const codigosPrestador = [...new Set(
+      recursosData
+        .map(item => item.codigoPrestadorOperadora.trim() || codigoPrestadorCadastro)
+        .filter(Boolean)
+    )]
+    if (codigosPrestador.length !== 1) {
+      throw new Error(codigosPrestador.length === 0
+        ? 'O código do prestador na operadora não foi encontrado nos metadados da glosa nem no cadastro da operadora para esta unidade.'
+        : 'As glosas selecionadas possuem códigos de prestador na operadora diferentes.')
+    }
+    const codigoPrestador = codigosPrestador[0]
     const registroANS = conciliacao?.convenios?.registro_ans || '0000000'
     const nomeOperadora = conciliacao?.convenios?.nome || ''
+    const protocoloGlosa = protocolosGlosa[0]
     
     // Construir XML manualmente para evitar problemas
     let xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
-    xml += '<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">\n'
+    xml += '<mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas">\n'
     xml += '  <cabecalho>\n'
     xml += '    <identificacaoTransacao>\n'
     xml += '      <tipoTransacao>RECURSO_GLOSA</tipoTransacao>\n'
@@ -770,7 +877,7 @@ const handleBaixarXml = () => {
     xml += '          <codigoPrestadorNaOperadora>' + escapeXml(codigoPrestador) + '</codigoPrestadorNaOperadora>\n'
     xml += '        </dadosContratado>\n'
     xml += '        <numeroLote>' + escapeXml(sequencial) + '</numeroLote>\n'
-    xml += '        <numeroProtocolo>' + escapeXml(protocoloGeral || sequencial) + '</numeroProtocolo>\n'
+    xml += '        <numeroProtocolo>' + escapeXml(protocoloGlosa) + '</numeroProtocolo>\n'
     xml += '        <opcaoRecurso>\n'
     
     // Adicionar cada recurso
@@ -778,6 +885,7 @@ const handleBaixarXml = () => {
       var item = recursosData[i]
       xml += '          <recursoGuia>\n'
       xml += '            <numeroGuiaOrigem>' + escapeXml(item.numeroGuia) + '</numeroGuiaOrigem>\n'
+      xml += '            <numeroGuiaOperadora>' + escapeXml(item.numeroGuiaOperadora) + '</numeroGuiaOperadora>\n'
       if (item.senha) {
         xml += '            <senha>' + escapeXml(item.senha) + '</senha>\n'
       }
@@ -805,10 +913,12 @@ const handleBaixarXml = () => {
     xml += '      </guiaRecursoGlosa>\n'
     xml += '    </recursoGlosa>\n'
     xml += '  </prestadorParaOperadora>\n'
-    xml += '  <epilogo>\n'
-    xml += '    <hash>' + gerarHashMD5(xml) + '</hash>\n'
-    xml += '  </epilogo>\n'
-    xml += '</mensagemTISS>'
+    xml = aplicarNamespaceAns(xml)
+    const hashTiss = gerarHashTiss(xml)
+    xml += '  <ans:epilogo>\n'
+    xml += '    <ans:hash>' + hashTiss + '</ans:hash>\n'
+    xml += '  </ans:epilogo>\n'
+    xml += '</ans:mensagemTISS>'
 
     // Baixar o arquivo
     var blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
@@ -1021,6 +1131,13 @@ const handleBaixarXml = () => {
                     Baixar XML
                   </button>
                   <button
+                    onClick={handleAbrirProtocoloTodos}
+                    className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1"
+                  >
+                    <Clipboard className="w-3.5 h-3.5" />
+                    Informar protocolo de recurso
+                  </button>
+                  <button
                     onClick={onRefresh}
                     className="px-3 py-1.5 text-xs bg-gray-600 text-white rounded-lg hover:bg-gray-700 flex items-center gap-1"
                   >
@@ -1051,12 +1168,16 @@ const handleBaixarXml = () => {
                   <tbody className="divide-y">
                     {recursosSalvos.map((recurso) => {
                       const temProtocolo = recurso.numero_protocolo
-                      const numeroGuia = recurso.metadata?.numero_guia_origem || recurso.numeroGuia || 'N/A'
+                      const guiaVinculada = getGuiaVinculadaAoRecurso(recurso)
+                      const numeroGuia = guiaVinculada.numeroPrestador || 'N/A'
                       
                       return (
                         <tr key={recurso.id} className="hover:bg-purple-50">
                           <td className="px-2 py-1 font-mono text-[10px]">
-                            {numeroGuia}
+                            <div>{numeroGuia}</div>
+                            {guiaVinculada.numeroOperadora && (
+                              <div className="text-gray-500">Op: {guiaVinculada.numeroOperadora}</div>
+                            )}
                           </td>
                           <td className="px-2 py-1 max-w-[150px] truncate">
                             {recurso.metadata?.descricao_procedimento || recurso.descricao || '-'}
@@ -1581,7 +1702,7 @@ const handleBaixarXml = () => {
           setProtocoloAtual('')
         }}
         onSave={handleSalvarProtocoloGuia}
-        guia={guiaProtocolo}
+        guia={guiaProtocolo === '__TODOS_RECURSOS__' ? 'Todas as guias recursadas' : guiaProtocolo}
         protocoloAtual={protocoloAtual}
       />
     </div>
