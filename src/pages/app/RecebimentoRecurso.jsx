@@ -1222,10 +1222,39 @@ export default function RecebimentoRecurso() {
 
       const guiasPorNumero = new Map()
       guias.forEach(guia => {
-        if (guia.numero_guia_prestador) guiasPorNumero.set(String(guia.numero_guia_prestador), guia)
-        if (guia.numero_guia_operadora) guiasPorNumero.set(String(guia.numero_guia_operadora), guia)
+        if (guia.numero_guia_prestador) guiasPorNumero.set(String(guia.numero_guia_prestador).trim(), guia)
+        if (guia.numero_guia_operadora) guiasPorNumero.set(String(guia.numero_guia_operadora).trim(), guia)
       })
+
+      // A tela pode estar com dados antigos em cache. Consulta novamente as
+      // guias citadas no XML para garantir que a associação seja feita pelos
+      // números persistidos no banco.
+      const numerosPrestador = [...new Set(respostas.map(item => item.numeroPrestador).filter(Boolean))]
+      const numerosOperadora = [...new Set(respostas.map(item => item.numeroOperadora).filter(Boolean))]
+      const consultasGuias = []
+      if (numerosPrestador.length > 0) {
+        consultasGuias.push(supabase.from('guias_tiss').select('*').eq('conciliacao_id', id).in('numero_guia_prestador', numerosPrestador))
+      }
+      if (numerosOperadora.length > 0) {
+        consultasGuias.push(supabase.from('guias_tiss').select('*').eq('conciliacao_id', id).in('numero_guia_operadora', numerosOperadora))
+      }
+      const resultadosGuias = await Promise.all(consultasGuias)
+      resultadosGuias.forEach(resultado => {
+        if (resultado.error) throw resultado.error
+        ;(resultado.data || []).forEach(guia => {
+          if (guia.numero_guia_prestador) guiasPorNumero.set(String(guia.numero_guia_prestador).trim(), guia)
+          if (guia.numero_guia_operadora) guiasPorNumero.set(String(guia.numero_guia_operadora).trim(), guia)
+        })
+      })
+
+      const { data: recursosBanco, error: recursosBancoError } = await supabase
+        .from('recursos')
+        .select('*, glosas(guia_tiss_id)')
+        .eq('conciliacao_id', id)
+      if (recursosBancoError) throw recursosBancoError
+      const recursosDisponiveis = recursosBanco || []
       const atualizacoesPorGuia = new Map()
+      const recursosUtilizados = new Set()
       let recursosAtualizados = 0
       let naoEncontradas = 0
 
@@ -1233,14 +1262,21 @@ export default function RecebimentoRecurso() {
         const guia = guiasPorNumero.get(resposta.numeroPrestador) || guiasPorNumero.get(resposta.numeroOperadora)
         if (!guia) { naoEncontradas += 1; continue }
 
-        const candidatos = recursos.filter(recurso => {
-          const numero = String(recurso.numero_guia || recurso.metadata?.numero_guia_origem || '')
+        const candidatos = recursosDisponiveis.filter(recurso => {
+          if (recursosUtilizados.has(recurso.id)) return false
+          const numero = String(recurso.numero_guia || recurso.metadata?.numero_guia_origem || '').trim()
+          const numeroOperadora = String(recurso.metadata?.numero_guia_operadora || '').trim()
           const procedimento = String(recurso.metadata?.codigo_procedimento || '')
-          return (numero === resposta.numeroPrestador || numero === resposta.numeroOperadora)
+          const mesmaGuia = recurso.glosas?.guia_tiss_id === guia.id
+            || numero === resposta.numeroPrestador
+            || numero === resposta.numeroOperadora
+            || numeroOperadora === resposta.numeroOperadora
+          return mesmaGuia
             && (!resposta.codigoProcedimento || !procedimento || procedimento === resposta.codigoProcedimento)
         })
         const recurso = candidatos.find(item => item.status !== 'deferido' && item.status !== 'indeferido') || candidatos[0]
         if (!recurso) { naoEncontradas += 1; continue }
+        recursosUtilizados.add(recurso.id)
 
         const status = resposta.valorAcatado >= resposta.valorRecursado
           ? 'deferido'
