@@ -1097,7 +1097,14 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       })
       qtdGuiasRecursadas += guiasComRecurso.size
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
-      const valorAberto = Math.max(0, valor - valorPagoBruto - valorGlosado - valorRecursoDeferido)
+      // O recurso deferido representa um novo pagamento da operadora e deve
+      // compor o total pago bruto. Limita-se ao valor faturado para evitar que
+      // reprocessamentos ou recursos duplicados ultrapassem o total do lote.
+      const valorPagoBrutoOriginal = valorPagoBruto
+      valorPagoBruto = Math.min(valor, valorPagoBrutoOriginal + valorRecursoDeferido)
+      const valorRecursoIncorporadoAoPago = valorPagoBruto - valorPagoBrutoOriginal
+      valorPago += valorRecursoIncorporadoAoPago
+      const valorAberto = Math.max(0, valor - valorPagoBruto - valorGlosado)
 
       const datasUnicas = [...new Set(pagamentosPorData.map(p => p.data))].sort()
       const pagamentoRealString = datasUnicas.join(', ')
