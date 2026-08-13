@@ -11,8 +11,11 @@ import {
   ClipboardList, Stethoscope, Pill, Thermometer, Scissors,
   Calendar as CalendarIcon, CreditCard as CreditCardIcon,
   Download, XCircle, Edit3, Scale, Info, Trash2, Plus,
-  FileCheck, Clipboard, MessageSquare, Layers, Grid3x3, LayoutGrid, ListChecks
+  FileCheck, Clipboard, MessageSquare, Layers, Grid3x3, LayoutGrid, ListChecks, Upload
 } from 'lucide-react'
+
+const elementosXmlPorNome = (elemento, nome) => Array.from(elemento?.getElementsByTagNameNS?.('*', nome) || [])
+const textoXml = (elemento, nome) => elementosXmlPorNome(elemento, nome)[0]?.textContent?.trim() || ''
 
 // =============================================
 // COMPONENTE: StatusBadge
@@ -1175,6 +1178,7 @@ export default function RecebimentoRecurso() {
   const [recursoSearchTerm, setRecursoSearchTerm] = useState('')
   const [recursoStatusFilter, setRecursoStatusFilter] = useState('todos')
   const [ordenacao, setOrdenacao] = useState({ campo: 'numero_guia_prestador', direcao: 'asc' })
+  const [importandoRespostaXml, setImportandoRespostaXml] = useState(false)
   
   // Cache
   const [dataCache, setDataCache] = useState({
@@ -1190,6 +1194,120 @@ export default function RecebimentoRecurso() {
     data_recebimento: new Date().toISOString().split('T')[0],
     observacoes: ''
   })
+
+  const handleImportarRespostaRecurso = async (event) => {
+    const arquivo = event.target.files?.[0]
+    event.target.value = ''
+    if (!arquivo) return
+
+    setImportandoRespostaXml(true)
+    try {
+      const documento = new DOMParser().parseFromString(await arquivo.text(), 'application/xml')
+      if (documento.querySelector('parsererror')) throw new Error('XML inválido ou mal formatado.')
+      if (textoXml(documento, 'tipoTransacao') !== 'RESPOSTA_RECURSO_GLOSA') {
+        throw new Error('O arquivo não é uma RESPOSTA_RECURSO_GLOSA.')
+      }
+
+      const protocoloResposta = textoXml(documento, 'numeroProtocolo')
+      const dataResposta = textoXml(documento, 'dataRegistroTransacao') || new Date().toISOString().split('T')[0]
+      const respostas = elementosXmlPorNome(documento, 'respostaGuiaItens').map(item => ({
+        numeroPrestador: textoXml(item, 'numeroGuiaPrestador'),
+        numeroOperadora: textoXml(item, 'numeroGuiaOperadora'),
+        codigoProcedimento: textoXml(item, 'codigoProcedimento'),
+        valorRecursado: Number(textoXml(item, 'valorRecursado')) || 0,
+        valorAcatado: Number(textoXml(item, 'valorAcatadado') || textoXml(item, 'valorAcatado')) || 0,
+        justificativaOperadora: textoXml(item, 'justificativaOperadora')
+      }))
+      if (respostas.length === 0) throw new Error('Nenhuma guia foi encontrada na resposta do recurso.')
+
+      const guiasPorNumero = new Map()
+      guias.forEach(guia => {
+        if (guia.numero_guia_prestador) guiasPorNumero.set(String(guia.numero_guia_prestador), guia)
+        if (guia.numero_guia_operadora) guiasPorNumero.set(String(guia.numero_guia_operadora), guia)
+      })
+      const atualizacoesPorGuia = new Map()
+      let recursosAtualizados = 0
+      let naoEncontradas = 0
+
+      for (const resposta of respostas) {
+        const guia = guiasPorNumero.get(resposta.numeroPrestador) || guiasPorNumero.get(resposta.numeroOperadora)
+        if (!guia) { naoEncontradas += 1; continue }
+
+        const candidatos = recursos.filter(recurso => {
+          const numero = String(recurso.numero_guia || recurso.metadata?.numero_guia_origem || '')
+          const procedimento = String(recurso.metadata?.codigo_procedimento || '')
+          return (numero === resposta.numeroPrestador || numero === resposta.numeroOperadora)
+            && (!resposta.codigoProcedimento || !procedimento || procedimento === resposta.codigoProcedimento)
+        })
+        const recurso = candidatos.find(item => item.status !== 'deferido' && item.status !== 'indeferido') || candidatos[0]
+        if (!recurso) { naoEncontradas += 1; continue }
+
+        const status = resposta.valorAcatado >= resposta.valorRecursado
+          ? 'deferido'
+          : resposta.valorAcatado > 0 ? 'parcialmente_deferido' : 'indeferido'
+        const { error: recursoError } = await supabase.from('recursos').update({
+          valor_deferido: resposta.valorAcatado,
+          valor_indeferido: Math.max(0, resposta.valorRecursado - resposta.valorAcatado),
+          status,
+          data_resposta: dataResposta,
+          metadata: {
+            ...(recurso.metadata || {}),
+            protocolo_resposta_recurso: protocoloResposta,
+            justificativa_operadora: resposta.justificativaOperadora,
+            origem_resposta: 'XML_RESPOSTA_RECURSO_GLOSA'
+          }
+        }).eq('id', recurso.id)
+        if (recursoError) throw recursoError
+
+        const acumulado = atualizacoesPorGuia.get(guia.id) || { guia, valorAcatado: 0 }
+        acumulado.valorAcatado += resposta.valorAcatado
+        atualizacoesPorGuia.set(guia.id, acumulado)
+        recursosAtualizados += 1
+      }
+
+      for (const { guia, valorAcatado } of atualizacoesPorGuia.values()) {
+        const valorInformadoGuia = Number(guia.valor_informado_guia) || 0
+        const pagoComRecurso = (Number(guia.valor_pago_guia) || 0) + valorAcatado
+        const novoPago = valorInformadoGuia > 0 ? Math.min(valorInformadoGuia, pagoComRecurso) : pagoComRecurso
+        const novaGlosa = Math.max(0, (Number(guia.valor_glosa_guia) || 0) - valorAcatado)
+        const { error: guiaError } = await supabase.from('guias_tiss').update({
+          valor_pago_guia: novoPago,
+          valor_glosa_guia: novaGlosa,
+          status_conciliacao: novaGlosa === 0 ? 'conciliada' : 'conciliada_parcial',
+          protocolo_recebimento: protocoloResposta,
+          data_protocolo_recebimento: dataResposta,
+          tipo_protocolo_recebimento: 'resposta_recurso',
+          updated_at: new Date()
+        }).eq('id', guia.id)
+        if (guiaError) throw guiaError
+      }
+
+      const { data: guiasAtualizadas, error: totaisError } = await supabase
+        .from('guias_tiss')
+        .select('valor_pago_guia, valor_glosa_guia, valor_informado_guia')
+        .eq('conciliacao_id', id)
+      if (totaisError) throw totaisError
+      const totalPagoAtualizado = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_pago_guia) || 0), 0)
+      const totalGlosaAtualizado = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_glosa_guia) || 0), 0)
+      const totalCobradoAtualizado = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_informado_guia) || 0), 0)
+      const { error: conciliacaoError } = await supabase.from('conciliacoes').update({
+        valor_pago: totalPagoAtualizado,
+        valor_glosa: totalGlosaAtualizado,
+        status: totalCobradoAtualizado > 0 && totalPagoAtualizado >= totalCobradoAtualizado
+          ? 'conciliada' : totalGlosaAtualizado > 0 ? 'processada' : 'pendente',
+        updated_at: new Date()
+      }).eq('id', id)
+      if (conciliacaoError) throw conciliacaoError
+      setDataCache({ guias: null, recursos: null, recursosInfo: null, lastUpdate: null })
+      await carregarDados(true)
+      notify.success(`${recursosAtualizados} item(ns) de recurso importado(s); ${atualizacoesPorGuia.size} guia(s) atualizada(s).${naoEncontradas ? ` ${naoEncontradas} item(ns) não localizado(s).` : ''}`)
+    } catch (error) {
+      console.error('Erro ao importar resposta de recurso:', error)
+      notify.error(`Erro ao importar XML: ${error.message}`)
+    } finally {
+      setImportandoRespostaXml(false)
+    }
+  }
 
   // =============================================
   // FUNÇÃO PARA EXTRAIR ITENS DA GUIA
@@ -1971,6 +2089,17 @@ export default function RecebimentoRecurso() {
           </h1>
           <p className="text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
         </div>
+        <label className={`px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${importandoRespostaXml ? 'bg-gray-100 text-gray-400 cursor-wait' : 'bg-purple-600 text-white hover:bg-purple-700 cursor-pointer'}`}>
+          {importandoRespostaXml ? <Loader className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+          {importandoRespostaXml ? 'Importando...' : 'Importar resposta XML'}
+          <input
+            type="file"
+            accept=".xml,text/xml,application/xml"
+            onChange={handleImportarRespostaRecurso}
+            disabled={importandoRespostaXml}
+            className="hidden"
+          />
+        </label>
         <button 
           onClick={() => carregarDados(true)} 
           className="p-2 hover:bg-gray-100 rounded-lg transition" 
