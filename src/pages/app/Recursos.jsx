@@ -263,12 +263,69 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
     try {
       let recursosInseridos = 0
       let valorTotal = 0
+      const guiasIdsParaBaixa = new Set()
+      const glosasIdsParaBaixa = new Set()
+
+      // Relaciona os números informados no XML às guias da conciliação. Além de
+      // manter a rastreabilidade do recurso, isso permite retirar imediatamente da
+      // fila de pendências as guias que já estão sendo enviadas à operadora.
+      const { data: guiasDaConciliacao, error: guiasError } = await supabase
+        .from('guias_tiss')
+        .select('id, numero_guia_prestador, numero_guia_operadora')
+        .eq('conciliacao_id', conciliacaoId)
+
+      if (guiasError) throw guiasError
+
+      const normalizarNumeroGuia = (numero) => String(numero || '').trim()
+      const guiasPorNumero = new Map()
+
+      for (const guia of guiasDaConciliacao || []) {
+        const numeros = [guia.numero_guia_prestador, guia.numero_guia_operadora]
+        for (const numero of numeros) {
+          const numeroNormalizado = normalizarNumeroGuia(numero)
+          if (numeroNormalizado) guiasPorNumero.set(numeroNormalizado, guia)
+        }
+      }
+
+      const guiasEncontradasIds = [...new Set(
+        preview.recursos
+          .map((recurso) => guiasPorNumero.get(normalizarNumeroGuia(recurso.numeroGuiaOrigem))
+            || guiasPorNumero.get(normalizarNumeroGuia(recurso.numeroGuiaOperadora)))
+          .filter(Boolean)
+          .map((guia) => guia.id)
+      )]
+
+      let glosasDasGuias = []
+      if (guiasEncontradasIds.length > 0) {
+        const { data, error } = await supabase
+          .from('glosas')
+          .select('id, guia_tiss_id, sequencial_item, codigo_glosa, possui_recurso')
+          .eq('conciliacao_id', conciliacaoId)
+          .in('guia_tiss_id', guiasEncontradasIds)
+
+        if (error) throw error
+        glosasDasGuias = data || []
+      }
 
       for (const recurso of preview.recursos) {
+        const guiaEncontrada = guiasPorNumero.get(normalizarNumeroGuia(recurso.numeroGuiaOrigem))
+          || guiasPorNumero.get(normalizarNumeroGuia(recurso.numeroGuiaOperadora))
+        const glosasDaGuia = guiaEncontrada
+          ? glosasDasGuias.filter((glosa) => glosa.guia_tiss_id === guiaEncontrada.id && !glosasIdsParaBaixa.has(glosa.id))
+          : []
+        const glosaEncontrada = glosasDaGuia.find((glosa) =>
+          recurso.sequencialItem && String(glosa.sequencial_item) === String(recurso.sequencialItem)
+        ) || glosasDaGuia.find((glosa) =>
+          recurso.codGlosaItem && String(glosa.codigo_glosa) === String(recurso.codGlosaItem)
+        ) || glosasDaGuia[0]
+
+        if (guiaEncontrada) guiasIdsParaBaixa.add(guiaEncontrada.id)
+        if (glosaEncontrada) glosasIdsParaBaixa.add(glosaEncontrada.id)
+
         const recursoData = {
           tenant_id: tenantId,
           conciliacao_id: conciliacaoId,
-          glosa_id: null,
+          glosa_id: glosaEncontrada?.id || null,
           unidade_id: conciliacao?.unidade_id,
           numero_protocolo: recurso.numeroProtocolo || preview.numeroProtocolo,
           data_abertura: recurso.dataInicio || preview.dataRecurso || new Date().toISOString().split('T')[0],
@@ -299,6 +356,24 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
         valorTotal += recurso.valorRecursado
       }
 
+      if (glosasIdsParaBaixa.size > 0) {
+        const { error } = await supabase
+          .from('glosas')
+          .update({ possui_recurso: true, status: 'em_recurso' })
+          .in('id', [...glosasIdsParaBaixa])
+
+        if (error) throw error
+      }
+
+      if (guiasIdsParaBaixa.size > 0) {
+        const { error } = await supabase
+          .from('guias_tiss')
+          .update({ status_conciliacao: 'em_recurso' })
+          .in('id', [...guiasIdsParaBaixa])
+
+        if (error) throw error
+      }
+
       if (valorTotal > 0) {
         await supabase
           .from('conciliacoes')
@@ -306,7 +381,10 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
           .eq('id', conciliacaoId)
       }
 
-      notify.success(`${recursosInseridos} recurso(s) importado(s)! Total: R$ ${valorTotal.toFixed(2)}`)
+      const resumoBaixa = guiasIdsParaBaixa.size > 0
+        ? ` ${guiasIdsParaBaixa.size} guia(s) marcada(s) como em recurso.`
+        : ' Nenhuma guia correspondente foi encontrada nesta conciliação.'
+      notify.success(`${recursosInseridos} recurso(s) importado(s)! Total: R$ ${valorTotal.toFixed(2)}.${resumoBaixa}`)
       
       setShowPreview(false)
       setPreview(null)
