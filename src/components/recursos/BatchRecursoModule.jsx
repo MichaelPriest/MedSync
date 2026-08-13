@@ -59,7 +59,7 @@ const gerarHashMD5 = (valor) => {
 }
 
 const gerarHashTiss = (xmlSemEpilogo) => {
-  const documento = new DOMParser().parseFromString(`${xmlSemEpilogo}</mensagemTISS>`, 'application/xml')
+  const documento = new DOMParser().parseFromString(`${xmlSemEpilogo}</ans:mensagemTISS>`, 'application/xml')
   if (documento.querySelector('parsererror')) throw new Error('Não foi possível calcular o hash do XML TISS.')
   const conteudo = Array.from(documento.querySelectorAll('*'))
     .filter(elemento => elemento.children.length === 0)
@@ -67,6 +67,8 @@ const gerarHashTiss = (xmlSemEpilogo) => {
     .join('')
   return gerarHashMD5(conteudo)
 }
+
+const aplicarNamespaceAns = (xml) => xml.replace(/<(\/)?([A-Za-z][\w.-]*)(?=[\s>])/g, '<$1ans:$2')
 
 // =============================================
 // COMPONENTE: ModalEditarProtocolo
@@ -812,7 +814,7 @@ const handleBaixarXml = async () => {
     
     // Construir XML manualmente para evitar problemas
     let xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
-    xml += '<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas">\n'
+    xml += '<mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas">\n'
     xml += '  <cabecalho>\n'
     xml += '    <identificacaoTransacao>\n'
     xml += '      <tipoTransacao>RECURSO_GLOSA</tipoTransacao>\n'
@@ -877,11 +879,12 @@ const handleBaixarXml = async () => {
     xml += '      </guiaRecursoGlosa>\n'
     xml += '    </recursoGlosa>\n'
     xml += '  </prestadorParaOperadora>\n'
+    xml = aplicarNamespaceAns(xml)
     const hashTiss = gerarHashTiss(xml)
-    xml += '  <epilogo>\n'
-    xml += '    <hash>' + hashTiss + '</hash>\n'
-    xml += '  </epilogo>\n'
-    xml += '</mensagemTISS>'
+    xml += '  <ans:epilogo>\n'
+    xml += '    <ans:hash>' + hashTiss + '</ans:hash>\n'
+    xml += '  </ans:epilogo>\n'
+    xml += '</ans:mensagemTISS>'
 
     // Baixar o arquivo
     var blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
