@@ -2052,12 +2052,44 @@ export default function Recursos() {
 
       setLoadingProgress({ etapa: 'Carregando recursos existentes...', progresso: 50 })
 
-      const { data: rec } = await supabase
+      // Mantém a consulta de recursos independente da relação entre glosas e
+      // guias. O relacionamento aninhado fazia toda a consulta retornar vazia em
+      // bancos onde o PostgREST não encontra essa relação automaticamente.
+      const { data: rec, error: recursosError } = await supabase
         .from('recursos')
-        .select('*, glosas(descricao, valor, metadata, guia_tiss_id, guias_tiss(numero_guia_prestador, numero_guia_operadora))')
+        .select('*, glosas(descricao, valor, metadata, guia_tiss_id)')
         .eq('conciliacao_id', id)
         .order('created_at', { ascending: false })
-      setRecursosExistentes(rec || [])
+
+      if (recursosError) throw recursosError
+
+      const recursosCarregados = rec || []
+      const guiasIdsDosRecursos = [...new Set(
+        recursosCarregados.map(recurso => recurso.glosas?.guia_tiss_id).filter(Boolean)
+      )]
+      const guiasDosRecursos = new Map()
+
+      if (guiasIdsDosRecursos.length > 0) {
+        const { data: guiasRelacionadas, error: guiasRelacionadasError } = await supabase
+          .from('guias_tiss')
+          .select('id, numero_guia_prestador, numero_guia_operadora')
+          .in('id', guiasIdsDosRecursos)
+
+        if (guiasRelacionadasError) throw guiasRelacionadasError
+        ;(guiasRelacionadas || []).forEach(guia => guiasDosRecursos.set(guia.id, guia))
+      }
+
+      const recursosComGuias = recursosCarregados.map(recurso => ({
+        ...recurso,
+        glosas: recurso.glosas
+          ? {
+              ...recurso.glosas,
+              guias_tiss: guiasDosRecursos.get(recurso.glosas.guia_tiss_id) || null
+            }
+          : null
+      }))
+
+      setRecursosExistentes(recursosComGuias)
 
       setLoadingProgress({ etapa: 'Carregando itens disponíveis...', progresso: 70 })
 
