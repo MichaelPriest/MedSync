@@ -1432,6 +1432,7 @@ export default function RecebimentoRecurso() {
           quantidade_recursos: recursosFiltrados.length,
           valor_solicitado_total: valorTotalSolicitado,
           valor_deferido_total: valorTotalDeferido,
+          protocolo_recurso: recursosFiltrados.find(r => r.numero_protocolo)?.numero_protocolo || '',
           recursos: recursosFiltrados,
           status: recursosFiltrados.some(r => r.status === 'deferido') ? 'deferido' :
                   recursosFiltrados.some(r => r.status === 'parcialmente_deferido') ? 'parcialmente_deferido' : 'aberto'
@@ -1456,7 +1457,8 @@ export default function RecebimentoRecurso() {
         (g.senha || '').toLowerCase().includes(term) ||
         (g.numero_carteira || '').toLowerCase().includes(term) ||
         (g.nome_beneficiario || '').toLowerCase().includes(term) ||
-        (g.protocolo_recebimento || '').toLowerCase().includes(term)
+        (g.protocolo_recebimento || '').toLowerCase().includes(term) ||
+        (recursosInfo[g.id]?.protocolo_recurso || '').toLowerCase().includes(term)
       )
     }
     
@@ -2356,7 +2358,7 @@ export default function RecebimentoRecurso() {
                       <ThOrdenavel campo="data_realizacao" className="w-28">Data Realização</ThOrdenavel>
                       <ThOrdenavel campo="valor_informado_item" className="text-right w-28">Valor Item</ThOrdenavel>
                       <ThOrdenavel campo="valor_glosa_item" className="text-right w-28">Valor Glosa</ThOrdenavel>
-                      <ThOrdenavel campo="protocolo_recebimento" className="w-32">Protocolo</ThOrdenavel>
+                      <ThOrdenavel campo="protocolo_recebimento" className="w-40">Protocolos</ThOrdenavel>
                       <ThOrdenavel campo="status_conciliacao" className="text-center w-28">Status</ThOrdenavel>
                       <th className="text-center py-3 px-3 text-xs font-medium text-gray-500 w-24">Ações</th>
                     </tr>
@@ -2374,6 +2376,7 @@ export default function RecebimentoRecurso() {
                         const possuiRecurso = !!item.possui_recurso
                         const quantidadeRecursos = item.recursos_info?.quantidade_recursos || 0
                         const temProtocolo = item.protocolo_recebimento && item.protocolo_recebimento.length > 0
+                        const protocoloRecurso = item.recursos_info?.protocolo_recurso
                         const recurso = item.recursos_info?.recursos?.[0]
                         
                         return (
@@ -2408,12 +2411,22 @@ export default function RecebimentoRecurso() {
                               </span>
                             </td>
                             <td className="py-2 px-3 text-sm">
-                              {temProtocolo ? (
-                                <div className="flex items-center gap-1">
-                                  <FileCheck className="w-3 h-3 text-green-600 flex-shrink-0" />
-                                  <span className="text-xs font-mono text-gray-600 truncate max-w-[100px]" title={item.protocolo_recebimento}>
-                                    {item.protocolo_recebimento}
-                                  </span>
+                              {protocoloRecurso || temProtocolo ? (
+                                <div className="space-y-1">
+                                  {protocoloRecurso && (
+                                    <div className="flex items-center gap-1" title={protocoloRecurso}>
+                                      <Scale className="w-3 h-3 text-purple-600 flex-shrink-0" />
+                                      <span className="text-[10px] text-purple-600">Recurso:</span>
+                                      <span className="text-xs font-mono text-purple-700 truncate max-w-[100px]">{protocoloRecurso}</span>
+                                    </div>
+                                  )}
+                                  {temProtocolo && (
+                                    <div className="flex items-center gap-1" title={item.protocolo_recebimento}>
+                                      <FileCheck className="w-3 h-3 text-green-600 flex-shrink-0" />
+                                      <span className="text-[10px] text-green-600">Receb.:</span>
+                                      <span className="text-xs font-mono text-gray-600 truncate max-w-[100px]">{item.protocolo_recebimento}</span>
+                                    </div>
+                                  )}
                                 </div>
                               ) : (
                                 <span className="text-xs text-gray-400">-</span>
