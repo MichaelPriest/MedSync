@@ -1419,7 +1419,12 @@ export default function RecebimentoRecurso() {
     return itens.map((item, index) => {
       const valor = Number(item.valor || item.valor_glosa || guia.valor_informado_guia || 0)
       const valorGlosa = Number(item.valor_glosa || guia.valor_glosa_guia || 0)
-      const valorPago = Number(item.valor_pago || guia.valor_pago_guia || 0)
+      // Não replica valor_pago_guia em cada item: em guias com dois ou mais
+      // procedimentos isso multiplicava o total pago. Sem pagamento por item,
+      // a base paga é o valor do item que não ficou glosado.
+      const valorPago = item.valor_pago !== undefined && item.valor_pago !== null
+        ? Number(item.valor_pago) || 0
+        : Math.max(0, valor - valorGlosa)
       const codigoGlosa = item.codigo_glosa || guia.codigo_glosa || ''
       const descricaoGlosa = item.descricao_glosa || item.descricao || guia.descricao_glosa || guia.descricao || ''
       const codigoProcedimento = item.codigo_procedimento || guia.codigo_procedimento || ''
@@ -1660,6 +1665,25 @@ export default function RecebimentoRecurso() {
     for (const guia of filteredGuias) {
       const itensDaGuia = extrairItensDaGuia(guia)
       for (const item of itensDaGuia) {
+        const recursosDaGuia = recursosInfo[guia.id]?.recursos || []
+        const codigoItem = normalizarIdentificadorTiss(item.codigo_procedimento)
+        const sequencialItem = String(item.sequencial_item || '')
+        const recursosDoItem = recursosDaGuia.filter(recurso => {
+          const codigoRecurso = normalizarIdentificadorTiss(recurso.metadata?.codigo_procedimento)
+          const sequencialRecurso = String(recurso.metadata?.sequencial_item || '')
+          if (codigoItem && codigoRecurso) return codigoItem === codigoRecurso
+          if (sequencialItem && sequencialRecurso) return sequencialItem === sequencialRecurso
+          return recursosDaGuia.length === 1
+        })
+        const valorDeferidoItem = recursosDoItem.reduce((soma, recurso) => soma + (Number(recurso.valor_deferido) || 0), 0)
+        const valorIndeferidoItem = recursosDoItem.reduce((soma, recurso) => {
+          const indeferidoMetadata = Number(recurso.metadata?.valor_indeferido)
+          if (Number.isFinite(indeferidoMetadata)) return soma + indeferidoMetadata
+          if (recurso.status === 'indeferido' || recurso.status === 'parcialmente_deferido') {
+            return soma + Math.max(0, (Number(recurso.valor_solicitado) || 0) - (Number(recurso.valor_deferido) || 0))
+          }
+          return soma
+        }, 0)
         itens.push({
           ...item,
           guiaId: guia.id,
@@ -1671,7 +1695,9 @@ export default function RecebimentoRecurso() {
           data_inicio_fat: guia.data_inicio_fat || '',
           valor_informado_item: item.valor || 0,
           valor_glosa_item: item.valor_glosa || 0,
-          valor_pago_item: item.valor_pago || 0,
+          valor_deferido_item: valorDeferidoItem,
+          valor_indeferido_item: valorIndeferidoItem,
+          valor_pago_item: (item.valor_pago || 0) + valorDeferidoItem,
           protocolo_recebimento: guia.protocolo_recebimento || '',
           status_conciliacao: guia.status_conciliacao || 'pendente',
           possui_recurso: !!recursosInfo[guia.id],
@@ -1695,7 +1721,7 @@ export default function RecebimentoRecurso() {
       let valA = a[campo] ?? ''
       let valB = b[campo] ?? ''
       
-      if (['valor', 'valor_glosa', 'valor_informado_item', 'valor_glosa_item', 'valor_pago_item', 'quantidade'].includes(campo)) {
+      if (['valor', 'valor_glosa', 'valor_informado_item', 'valor_glosa_item', 'valor_deferido_item', 'valor_indeferido_item', 'valor_pago_item', 'quantidade'].includes(campo)) {
         valA = Number(valA) || 0
         valB = Number(valB) || 0
         return (valA - valB) * mult
@@ -2021,7 +2047,7 @@ export default function RecebimentoRecurso() {
   }
 
   const handleExportGuias = () => {
-    const headers = ['Guia Prestador', 'Guia Operadora', 'Seq', 'Cód. Procedimento', 'Descrição', 'Beneficiário', 'Senha', 'Carteira', 'Data Início', 'Data Realização', 'Valor Item', 'Valor Glosa', 'Protocolo', 'Status']
+    const headers = ['Guia Prestador', 'Guia Operadora', 'Seq', 'Cód. Procedimento', 'Descrição', 'Beneficiário', 'Senha', 'Carteira', 'Data Início', 'Data Realização', 'Valor Item', 'Valor Glosa', 'Valor Deferido', 'Valor Indeferido', 'Valor Pago', 'Protocolo', 'Status']
     const rows = itensOrdenados.map(item => [
       item.numero_guia_prestador || '',
       item.numero_guia_operadora || '',
@@ -2035,6 +2061,9 @@ export default function RecebimentoRecurso() {
       item.data_realizacao ? new Date(item.data_realizacao).toLocaleDateString('pt-BR') : '',
       ((item.valor_informado_item || 0).toFixed(2)),
       ((item.valor_glosa_item || 0).toFixed(2)),
+      ((item.valor_deferido_item || 0).toFixed(2)),
+      ((item.valor_indeferido_item || 0).toFixed(2)),
+      ((item.valor_pago_item || 0).toFixed(2)),
       item.protocolo_recebimento || '',
       item.status_conciliacao || ((item.valor_glosa_item || 0) > 0 ? 'com_glosa' : 'pendente')
     ])
@@ -2124,6 +2153,8 @@ export default function RecebimentoRecurso() {
   // Totais baseados nos valores INDIVIDUAIS dos itens
   const totalInformado = itensOrdenados.reduce((sum, item) => sum + (item.valor_informado_item || 0), 0)
   const totalGlosa = itensOrdenados.reduce((sum, item) => sum + (item.valor_glosa_item || 0), 0)
+  const totalDeferido = itensOrdenados.reduce((sum, item) => sum + (item.valor_deferido_item || 0), 0)
+  const totalIndeferido = itensOrdenados.reduce((sum, item) => sum + (item.valor_indeferido_item || 0), 0)
   const totalPago = itensOrdenados.reduce((sum, item) => sum + (item.valor_pago_item || 0), 0)
 
   return (
@@ -2432,7 +2463,7 @@ export default function RecebimentoRecurso() {
 
             {/* Resumo Financeiro */}
             <div className="bg-gray-50 rounded-lg p-3 mb-4">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                 <div>
                   <p className="text-xs text-gray-500">Total Valor Itens</p>
                   <p className="text-lg font-bold text-blue-600">R$ {totalInformado.toLocaleString('pt-BR')}</p>
@@ -2440,6 +2471,14 @@ export default function RecebimentoRecurso() {
                 <div>
                   <p className="text-xs text-gray-500">Total Glosa Itens</p>
                   <p className="text-lg font-bold text-red-600">R$ {totalGlosa.toLocaleString('pt-BR')}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Total Deferido</p>
+                  <p className="text-lg font-bold text-emerald-600">R$ {totalDeferido.toLocaleString('pt-BR')}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Total Indeferido</p>
+                  <p className="text-lg font-bold text-orange-600">R$ {totalIndeferido.toLocaleString('pt-BR')}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Total Pago Itens</p>
@@ -2537,6 +2576,9 @@ export default function RecebimentoRecurso() {
                       <ThOrdenavel campo="data_realizacao" className="w-28">Data Realização</ThOrdenavel>
                       <ThOrdenavel campo="valor_informado_item" className="text-right w-28">Valor Item</ThOrdenavel>
                       <ThOrdenavel campo="valor_glosa_item" className="text-right w-28">Valor Glosa</ThOrdenavel>
+                      <ThOrdenavel campo="valor_deferido_item" className="text-right w-28">Deferido</ThOrdenavel>
+                      <ThOrdenavel campo="valor_indeferido_item" className="text-right w-28">Indeferido</ThOrdenavel>
+                      <ThOrdenavel campo="valor_pago_item" className="text-right w-28">Valor Pago</ThOrdenavel>
                       <ThOrdenavel campo="protocolo_recebimento" className="w-40">Protocolos</ThOrdenavel>
                       <ThOrdenavel campo="status_conciliacao" className="text-center w-28">Status</ThOrdenavel>
                       <th className="text-center py-3 px-3 text-xs font-medium text-gray-500 w-24">Ações</th>
@@ -2545,7 +2587,7 @@ export default function RecebimentoRecurso() {
                   <tbody className="divide-y">
                     {itensOrdenados.length === 0 ? (
                       <tr>
-                        <td colSpan={15} className="text-center py-8 text-gray-500">
+                        <td colSpan={18} className="text-center py-8 text-gray-500">
                           Nenhum item encontrado
                         </td>
                       </tr>
@@ -2588,6 +2630,15 @@ export default function RecebimentoRecurso() {
                               <span className={(item.valor_glosa_item || 0) > 0 ? 'text-red-600 font-medium' : 'text-gray-400'}>
                                 R$ {(item.valor_glosa_item || 0).toLocaleString('pt-BR')}
                               </span>
+                            </td>
+                            <td className="py-2 px-3 text-sm text-right font-medium text-emerald-600">
+                              R$ {(item.valor_deferido_item || 0).toLocaleString('pt-BR')}
+                            </td>
+                            <td className="py-2 px-3 text-sm text-right font-medium text-orange-600">
+                              R$ {(item.valor_indeferido_item || 0).toLocaleString('pt-BR')}
+                            </td>
+                            <td className="py-2 px-3 text-sm text-right font-medium text-green-700">
+                              R$ {(item.valor_pago_item || 0).toLocaleString('pt-BR')}
                             </td>
                             <td className="py-2 px-3 text-sm">
                               {protocoloRecurso || temProtocolo ? (
