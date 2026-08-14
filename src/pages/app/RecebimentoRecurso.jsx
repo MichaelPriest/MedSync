@@ -11,7 +11,7 @@ import {
   ClipboardList, Stethoscope, Pill, Thermometer, Scissors,
   Calendar as CalendarIcon, CreditCard as CreditCardIcon,
   Download, XCircle, Edit3, Scale, Info, Trash2, Plus,
-  FileCheck, Clipboard, MessageSquare, Layers, Grid3x3, LayoutGrid, ListChecks, Upload
+  FileCheck, Clipboard, MessageSquare, Layers, Grid3x3, LayoutGrid, ListChecks, Upload, Printer
 } from 'lucide-react'
 
 const elementosXmlPorNome = (elemento, nome) => Array.from(elemento?.getElementsByTagNameNS?.('*', nome) || [])
@@ -599,6 +599,37 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
     return `R$ ${(valor || 0).toLocaleString('pt-BR')}`
   }
 
+  const outrasDespesas = (() => {
+    const origem = guia.outras_despesas || guia.metadata?.outras_despesas || []
+    if (Array.isArray(origem)) return origem
+    if (typeof origem === 'string') {
+      try { return JSON.parse(origem) } catch (e) { return [] }
+    }
+    return []
+  })()
+  const somarDespesas = (tipos) => outrasDespesas.reduce((total, despesa) => {
+    const tipo = String(despesa.tipo || despesa.categoria || despesa.codigo || '').toLowerCase()
+    return tipos.some(item => tipo.includes(item)) ? total + (Number(despesa.valor || despesa.valor_total) || 0) : total
+  }, 0)
+  const resumoDespesas = {
+    procedimentos: Number(guia.valor_procedimentos) || itensGuia.reduce((total, item) => total + (Number(item.valor) || 0), 0),
+    diarias: Number(guia.valor_diarias || guia.metadata?.valor_diarias) || somarDespesas(['diaria']),
+    taxas: Number(guia.valor_taxas_alugueis || guia.metadata?.valor_taxas_alugueis) || somarDespesas(['taxa', 'aluguel']),
+    materiais: Number(guia.valor_materiais || guia.metadata?.valor_materiais) || somarDespesas(['material']),
+    medicamentos: Number(guia.valor_medicamentos || guia.metadata?.valor_medicamentos) || somarDespesas(['medicamento']),
+    opme: Number(guia.valor_opme || guia.metadata?.valor_opme) || somarDespesas(['opme', 'ortese', 'prótese', 'protese'])
+  }
+
+  const imprimirGuia = () => {
+    const escapar = (valor) => String(valor ?? '').replace(/[&<>"']/g, caractere => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[caractere])
+    const linhasProcedimentos = itensGuia.map(item => `<tr><td>${escapar(item.sequencial_item)}</td><td>${escapar(item.codigo_procedimento)}</td><td>${escapar(item.descricao_procedimento)}</td><td>${escapar(formatarDate(item.data_realizacao))}</td><td class="valor">${escapar(formatarValor(item.valor))}</td><td class="valor">${escapar(formatarValor(item.valor_glosa))}</td></tr>`).join('')
+    const linhasRecursos = recursosDaGuia.map(recurso => `<tr><td>${escapar(recurso.numero_protocolo || '-')}</td><td>${escapar(recurso.status)}</td><td class="valor">${escapar(formatarValor(recurso.valor_solicitado))}</td><td class="valor">${escapar(formatarValor(recurso.valor_deferido))}</td><td>${escapar(recurso.parecer || '-')}</td></tr>`).join('')
+    const janela = window.open('', '_blank', 'width=1000,height=800')
+    if (!janela) { notify.error('Permita pop-ups para imprimir a guia.'); return }
+    janela.document.write(`<!doctype html><html><head><title>Guia ${escapar(guia.numero_guia_prestador || guia.numero_guia_operadora)}</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;color:#111;font-size:12px}h1{font-size:20px;margin:0}h2{font-size:14px;border-bottom:1px solid #bbb;padding-bottom:4px;margin-top:20px}.cabecalho{display:flex;justify-content:space-between;margin-bottom:20px}.grade{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.campo{border:1px solid #ddd;padding:8px}.rotulo{font-size:10px;color:#666}.valor{font-weight:bold;text-align:right}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px;text-align:left}th{background:#f3f4f6}.rodape{margin-top:24px;font-size:10px;color:#666;text-align:center}@media print{button{display:none}}</style></head><body><div class="cabecalho"><div><h1>Visualização da Guia</h1><div>MedSync • Documento para conferência</div></div><div>Impresso em ${escapar(new Date().toLocaleString('pt-BR'))}</div></div><h2>Identificação</h2><div class="grade"><div class="campo"><div class="rotulo">Guia prestador</div>${escapar(guia.numero_guia_prestador || '-')}</div><div class="campo"><div class="rotulo">Guia operadora</div>${escapar(guia.numero_guia_operadora || '-')}</div><div class="campo"><div class="rotulo">Beneficiário</div>${escapar(guia.nome_beneficiario || '-')}</div><div class="campo"><div class="rotulo">Senha</div>${escapar(guia.senha || '-')}</div><div class="campo"><div class="rotulo">Carteira</div>${escapar(guia.numero_carteira || '-')}</div><div class="campo"><div class="rotulo">Status</div>${escapar(guia.status_conciliacao || '-')}</div></div><h2>Valores</h2><div class="grade"><div class="campo"><div class="rotulo">Informado</div>${escapar(formatarValor(guia.valor_informado_guia))}</div><div class="campo"><div class="rotulo">Pago</div>${escapar(formatarValor(guia.valor_pago_guia))}</div><div class="campo"><div class="rotulo">Glosa</div>${escapar(formatarValor(guia.valor_glosa_guia))}</div></div><h2>Procedimentos</h2><table><thead><tr><th>Seq.</th><th>Código</th><th>Descrição</th><th>Data</th><th>Valor</th><th>Glosa</th></tr></thead><tbody>${linhasProcedimentos || '<tr><td colspan="6">Nenhum procedimento</td></tr>'}</tbody></table><h2>Recursos</h2><table><thead><tr><th>Protocolo</th><th>Status</th><th>Solicitado</th><th>Deferido</th><th>Parecer</th></tr></thead><tbody>${linhasRecursos || '<tr><td colspan="5">Nenhum recurso</td></tr>'}</tbody></table><div class="rodape">Documento gerado pelo MedSync</div><script>window.onload=()=>{window.print()}<\/script></body></html>`)
+    janela.document.close()
+  }
+
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col">
@@ -612,9 +643,12 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
               {guia.tipo_guia || 'Guia'} | {guia.numero_guia_prestador || guia.numero_guia_operadora}
             </p>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={imprimirGuia} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-1.5">
+              <Printer className="w-4 h-4" /> Imprimir guia
+            </button>
+            <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded"><X className="w-5 h-5" /></button>
+          </div>
         </div>
 
         <div className="flex gap-2 px-4 pt-3 border-b bg-gray-50 shrink-0 overflow-x-auto">
@@ -980,41 +1014,41 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <p className="text-xs text-gray-500">Procedimentos</p>
-                    <p className="font-bold">{formatarValor(guia.valor_procedimentos)}</p>
+                    <p className="font-bold">{formatarValor(resumoDespesas.procedimentos)}</p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500">Diárias</p>
-                    <p className="font-bold">{formatarValor(guia.valor_diarias)}</p>
+                    <p className="font-bold">{formatarValor(resumoDespesas.diarias)}</p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500">Taxas/Aluguéis</p>
-                    <p className="font-bold">{formatarValor(guia.valor_taxas_alugueis)}</p>
+                    <p className="font-bold">{formatarValor(resumoDespesas.taxas)}</p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500">Materiais</p>
-                    <p className="font-bold">{formatarValor(guia.valor_materiais)}</p>
+                    <p className="font-bold">{formatarValor(resumoDespesas.materiais)}</p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500">Medicamentos</p>
-                    <p className="font-bold">{formatarValor(guia.valor_medicamentos)}</p>
+                    <p className="font-bold">{formatarValor(resumoDespesas.medicamentos)}</p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500">OPME</p>
-                    <p className="font-bold">{formatarValor(guia.valor_opme)}</p>
+                    <p className="font-bold">{formatarValor(resumoDespesas.opme)}</p>
                   </div>
                 </div>
               </div>
-              {(guia.outras_despesas || []).length > 0 && (
+              {outrasDespesas.length > 0 && (
                 <div>
                   <h4 className="font-medium text-sm mb-2 text-gray-700">Outras Despesas</h4>
-                  {(guia.outras_despesas || []).map((desp, idx) => (
+                  {outrasDespesas.map((desp, idx) => (
                     <div key={idx} className="bg-white border rounded-lg p-3 mb-2">
                       <div className="flex justify-between">
                         <div>
                           <p className="font-medium text-sm">{desp.descricao}</p>
                           <p className="text-xs text-gray-500">Código: {desp.codigo}</p>
                         </div>
-                        <p className="font-bold text-purple-600">{formatarValor(desp.valor)}</p>
+                        <p className="font-bold text-purple-600">{formatarValor(Number(desp.valor || desp.valor_total) || 0)}</p>
                       </div>
                     </div>
                   ))}
@@ -1742,8 +1776,15 @@ export default function RecebimentoRecurso() {
   // =============================================
   // RECURSOS FILTRADOS (MEMOIZADO)
   // =============================================
+  const recursosAbertos = useMemo(() => recursos.filter(recurso => {
+    const saldo = (Number(recurso.valor_solicitado) || 0) - (Number(recurso.valor_deferido) || 0)
+    return saldo > 0.009 && ['aberto', 'em_analise', 'parcialmente_deferido'].includes(recurso.status || 'aberto')
+  }), [recursos])
+
   const recursosFiltrados = useMemo(() => {
-    let filtrados = recursos
+    // Registrar recebimento somente para recursos que ainda possuem saldo e
+    // continuam em aberto/análise. Deferidos e indeferidos são apenas histórico.
+    let filtrados = recursosAbertos
     if (recursoSearchTerm) {
       const term = recursoSearchTerm.toLowerCase()
       filtrados = filtrados.filter(r =>
@@ -1757,7 +1798,7 @@ export default function RecebimentoRecurso() {
       filtrados = filtrados.filter(r => r.status === recursoStatusFilter)
     }
     return filtrados
-  }, [recursos, recursoSearchTerm, recursoStatusFilter])
+  }, [recursosAbertos, recursoSearchTerm, recursoStatusFilter])
 
   // =============================================
   // FUNÇÕES DE AÇÃO (mantidas do original)
@@ -1957,7 +1998,7 @@ export default function RecebimentoRecurso() {
       setSaving(true)
       try {
         let totalProcessado = 0
-        for (const recurso of recursos) {
+        for (const recurso of recursosAbertos) {
           const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
           if (valorPendente > 0) {
             await supabase
@@ -1973,7 +2014,7 @@ export default function RecebimentoRecurso() {
             totalProcessado += valorPendente
           }
         }
-        notify.success(`${recursos.length} recurso(s) processado(s)! Total: R$ ${totalProcessado.toLocaleString('pt-BR')}`)
+        notify.success(`${recursosAbertos.length} recurso(s) processado(s)! Total: R$ ${totalProcessado.toLocaleString('pt-BR')}`)
         navigate('/conciliacao')
       } catch (error) {
         console.error('Erro ao salvar:', error)
@@ -2270,7 +2311,7 @@ export default function RecebimentoRecurso() {
                       required
                     >
                       <option value="">Selecione um recurso</option>
-                      <option value="all">✅ TODOS OS RECURSOS ({recursos.length})</option>
+                      <option value="all">✅ TODOS OS RECURSOS EM ABERTO ({recursosAbertos.length})</option>
                       {recursosFiltrados.map((recurso) => {
                         const valorPendente = (recurso.valor_solicitado || 0) - (recurso.valor_deferido || 0)
                         const numeroGuia = recurso.numero_guia || recurso.metadata?.numero_guia_origem || 'SEM GUIA'
@@ -2340,7 +2381,7 @@ export default function RecebimentoRecurso() {
                   {formData.recurso_id === 'all' && (
                     <div className="bg-blue-50 rounded-lg p-3 border border-blue-200">
                       <p className="text-sm font-medium text-blue-800">
-                        Você selecionou TODOS os recursos ({recursos.length} recursos)
+                        Você selecionou TODOS os recursos em aberto ({recursosAbertos.length} recursos)
                       </p>
                       <p className="text-xs text-blue-600 mt-1">
                         Todos os recursos serão marcados como deferidos integralmente.
