@@ -250,12 +250,12 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose, onGenerat
                       <td className="border p-2">{glosa.motivo || '-'}</td>
                       <td className="border p-2 text-right text-red-600">R$ {(glosa.valor || 0).toLocaleString('pt-BR')}</td>
                       <td className="border p-2 text-center">
-                        <span className={`px-2 py-0.5 rounded-full text-xs ${glosa.status === 'deferida' ? 'bg-green-100 text-green-700' : glosa.status === 'em_recurso' ? 'bg-blue-100 text-blue-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                          {glosa.status === 'deferida' ? 'Aceita' : glosa.status === 'em_recurso' ? 'Em Recurso' : 'Pendente'}
+                        <span className={`px-2 py-0.5 rounded-full text-xs ${['aceito', 'aceita', 'deferida'].includes(glosa.status) ? 'bg-green-100 text-green-700' : glosa.status === 'em_recurso' ? 'bg-blue-100 text-blue-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                          {['aceito', 'aceita', 'deferida'].includes(glosa.status) ? 'Aceita' : glosa.status === 'em_recurso' ? 'Em Recurso' : 'Pendente'}
                         </span>
                       </td>
                       <td className="border p-2 text-center">
-                        {glosa.status === 'em_recurso' || glosa.possui_recurso ? <span className="text-blue-600 text-xs">✓ Recurso</span> : glosa.status === 'deferida' ? <span className="text-green-600 text-xs">Glosa Aceita</span> : <span className="text-orange-600 text-xs">Aguardando</span>}
+                        {glosa.status === 'em_recurso' || glosa.possui_recurso ? <span className="text-blue-600 text-xs">✓ Recurso</span> : ['aceito', 'aceita', 'deferida'].includes(glosa.status) ? <span className="text-green-600 text-xs">Glosa Aceita</span> : <span className="text-orange-600 text-xs">Aguardando</span>}
                       </td>
                     </tr>
                   ))}
@@ -409,10 +409,10 @@ export default function ResumoConciliacao() {
           count: glosasList.length, 
           valor: totalGlosaReal, 
           pendentes: glosasList.filter(g => g.status === 'pendente').length, 
-          deferidas: glosasList.filter(g => g.status === 'deferida').length, 
+          deferidas: glosasList.filter(g => ['aceito', 'aceita', 'deferida'].includes(g.status)).length,
           emRecurso: glosasList.filter(g => g.status === 'em_recurso').length, 
-          aceitas: glosasList.filter(g => g.status === 'deferida' || g.status === 'aceita').length, 
-          parciais: glosasList.filter(g => g.status === 'parcial' || (g.valor > 0 && g.status !== 'deferida')).length 
+          aceitas: glosasList.filter(g => ['aceito', 'aceita', 'deferida'].includes(g.status)).length,
+          parciais: glosasList.filter(g => g.status === 'parcial').length
         },
         recursos: { 
           count: recursosList.length, 
@@ -581,7 +581,7 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
       <div className="p-4">
         <div className="max-w-7xl mx-auto">
           {/* Cards de Valores Principais */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3 mb-4">
             <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-4 border border-blue-200">
               <div className="flex items-center gap-2 mb-2"><DollarSign className="w-5 h-5 text-blue-600" /><span className="text-sm font-medium text-gray-700">Valor Cobrado</span></div>
               <p className="text-2xl font-bold text-gray-900">R$ {conciliacao?.valor_cobrado?.toLocaleString('pt-BR') || '0,00'}</p>
@@ -598,6 +598,12 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
               <div className="flex items-center gap-2 mb-2"><AlertCircle className="w-5 h-5 text-red-600" /><span className="text-sm font-medium text-gray-700">Valor Glosa</span></div>
               <p className="text-2xl font-bold text-red-600">R$ {stats.glosas.valor.toLocaleString('pt-BR')}</p>
               <div className="flex items-center gap-1 mt-1"><p className="text-xs text-red-500">Taxa: {taxaGlosa}%</p><Tooltip content="Percentual do valor cobrado que foi glosado"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
+            </div>
+
+            <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border border-orange-200">
+              <div className="flex items-center gap-2 mb-2"><CheckCircle className="w-5 h-5 text-orange-600" /><span className="text-sm font-medium text-gray-700">Glosa Aceita</span></div>
+              <p className="text-2xl font-bold text-orange-600">R$ {(Number(conciliacao?.valor_glosa_aceito) || 0).toLocaleString('pt-BR')}</p>
+              <p className="text-xs text-gray-500 mt-1">Aceita sem recurso</p>
             </div>
           
             <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-4 border border-purple-200">

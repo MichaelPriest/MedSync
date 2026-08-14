@@ -40,7 +40,7 @@ begin
        select sum(public.valor_aceito_glosa_numerico(glosa.valor_aceito))
          from public.glosas glosa
         where glosa.guia_tiss_id = guia.id
-          and glosa.status = 'aceito'
+          and glosa.status in ('aceito', 'aceita', 'deferida')
      ), 0)
    where guia.conciliacao_id = p_conciliacao_id;
 
@@ -49,7 +49,7 @@ begin
        select sum(public.valor_aceito_glosa_numerico(glosa.valor_aceito))
          from public.glosas glosa
         where glosa.conciliacao_id = conciliacao.id
-          and glosa.status = 'aceito'
+          and glosa.status in ('aceito', 'aceita', 'deferida')
      ), 0)
    where conciliacao.id = p_conciliacao_id;
 end;
