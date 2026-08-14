@@ -528,25 +528,17 @@ export default function BatchRecursoModule({
     
     setProcessandoAceite(true)
     try {
-      const hoje = new Date().toISOString()
-      
       const { error: glosaError } = await supabase
         .from('glosas')
         .update({
           status: 'aceito',
           valor_aceito: valor,
+          data_aceite: new Date().toISOString().split('T')[0],
           observacao_aceite: `Glosa aceita sem recurso em ${new Date().toLocaleDateString('pt-BR')}`
         })
         .eq('id', glosaId)
 
       if (glosaError) throw glosaError
-
-      await supabase
-        .from('conciliacoes')
-        .update({
-          valor_aceito: (conciliacao?.valor_aceito || 0) + valor
-        })
-        .eq('id', conciliacao?.id)
 
       setAceiteMap(prev => ({
         ...prev,
@@ -576,7 +568,8 @@ export default function BatchRecursoModule({
         .from('glosas')
         .update({
           status: 'rejeitado',
-          valor_rejeitado: valor,
+          valor_aceito: null,
+          data_aceite: null,
           observacao_aceite: `Glosa rejeitada sem recurso em ${new Date().toLocaleDateString('pt-BR')}`
         })
         .eq('id', glosaId)
