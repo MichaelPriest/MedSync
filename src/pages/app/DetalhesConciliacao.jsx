@@ -860,6 +860,7 @@ export default function DetalhesConciliacao() {
         'Valor Cobrado': conciliacao.valor_cobrado || 0,
         'Valor Pago (bruto)': conciliacao.valor_pago || 0,
         'Valor Glosa': totalGlosas,
+        'Valor Glosa Aceito': totalGlosasAceitas,
         'Valor Tributos': conciliacao.valor_tributos || 0,
         'Valor Recurso Solicitado': totalRecursos,
         'Valor Recurso Deferido': totalRecursosDeferidos,
@@ -936,6 +937,7 @@ const exportToExcel = async () => {
       'Base para Pagamento': valorBasePago,
       'Valor Pago (bruto)': conciliacao.valor_pago || 0,
       'Valor Glosa': totalGlosas,
+      'Valor Glosa Aceito': totalGlosasAceitas,
       'Valor Tributos': conciliacao.valor_tributos || 0,
       'Valor Recurso Solicitado': totalRecursos,
       'Valor Recurso Deferido': totalRecursosDeferidos,
@@ -963,6 +965,7 @@ const exportToExcel = async () => {
       'Descrição': g.descricao || 'N/A',
       'Motivo': g.motivo || 'N/A',
       'Valor': g.valor || 0,
+      'Valor Aceito': Number(g.valor_aceito) || 0,
       'Status': g.status || 'N/A'
     }))
     const wsGlosas = XLSX.utils.json_to_sheet(dadosGlosas)
@@ -984,6 +987,7 @@ const exportToExcel = async () => {
       'Valor Informado': g.valor_informado_guia || 0,
       'Valor Pago': g.valor_pago_guia || 0,
       'Valor Glosa': g.valor_glosa_guia || 0,
+      'Valor Glosa Aceito': Number(g.valor_glosa_aceito) || 0,
       'Valor Tributos': g.valor_tributos || 0,
       'Status': g.status_conciliacao || 'N/A'
     }))
@@ -1255,6 +1259,7 @@ const exportToPDF = () => {
   // MÉTRICAS - CORRIGIDAS COM RECURSOS
   // =============================================
   const totalGlosas = conciliacao?.valor_glosa || 0
+  const totalGlosasAceitas = Number(conciliacao?.valor_glosa_aceito) || 0
   const totalTributos = conciliacao?.valor_tributos || 0
   const valorCobrado = conciliacao?.valor_cobrado || 0
   const valorPago = conciliacao?.valor_pago || 0
@@ -1427,6 +1432,13 @@ const exportToPDF = () => {
             color="red" 
             subtitle={`${taxaGlosa.toFixed(1)}% do cobrado`}
             tooltip="Valor glosado (não pago pela operadora)" 
+          />
+          <InfoCard
+            title="Glosa Aceita"
+            value={`R$ ${totalGlosasAceitas.toLocaleString('pt-BR')}`}
+            icon={CheckCircle}
+            color="orange"
+            tooltip="Parcela da glosa aceita pelo prestador sem apresentação de recurso"
           />
           <InfoCard 
             title="Tributos Retidos" 

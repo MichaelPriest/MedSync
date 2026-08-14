@@ -865,6 +865,9 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           glosaPorItem += valorGlosaItem
         }
       }
+
+      const valorGlosaDesteItem = glosasItem.reduce((total, glosa) => total + (Number(glosa.valor_glosa) || 0), 0)
+      const codigosGlosaDesteItem = glosasItem.map(glosa => glosa.codigo_glosa).filter(Boolean)
       
       itensProcessados.push({
         sequencial_item: sequencialItem,
@@ -877,9 +880,9 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
         valor_informado: valorInformado,
         valor_processado: valorProcessado,
         valor_liberado: valorLiberado,
-        valor_glosa: glosaPorItem,
+        valor_glosa: valorGlosaDesteItem,
         glosas: glosasItem,
-        codigos_glosa: codigosGlosaPorItem.join(', ')
+        codigos_glosa: codigosGlosaDesteItem.join(', ')
       })
     }
     
@@ -2245,6 +2248,11 @@ export default function Glosas() {
                             )}
                           </div>
                           <p className="text-xs text-gray-600 mt-1">Valor: R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
+                          {Number(glosa.valor_aceito) > 0 && (
+                            <p className="text-xs font-medium text-emerald-600 mt-1">
+                              Valor aceito: R$ {Number(glosa.valor_aceito).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </p>
+                          )}
                           {glosa.motivo && glosa.motivo !== glosa.descricao && (
                             <p className="text-xs text-gray-500 mt-1">Obs: {glosa.motivo}</p>
                           )}
@@ -2259,6 +2267,11 @@ export default function Glosas() {
                         </div>
                         <div className="text-right">
                           <p className="font-bold text-red-600">R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
+                          {Number(glosa.valor_aceito) > 0 && (
+                            <p className="text-xs font-semibold text-emerald-600">
+                              Aceito: R$ {Number(glosa.valor_aceito).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </p>
+                          )}
                           <button 
                             onClick={() => handleRemoverGlosa(glosa.id, glosa.valor)} 
                             className="text-xs text-red-500 hover:text-red-700 mt-1"
