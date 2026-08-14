@@ -1271,6 +1271,7 @@ export default function GuiasConciliacao() {
       const updateData = {
         updated_at: new Date(),
         valor_pago_guia: valorPago,
+        valor_pago_sem_recurso: Math.max(0, valorPago - (Number(guia.valor_recurso_deferido) || 0)),
         status_conciliacao: novoStatus,
         data_pagamento: valorPago > 0 ? new Date().toISOString().split('T')[0] : null
       }
@@ -1403,6 +1404,7 @@ export default function GuiasConciliacao() {
           .from('guias_tiss')
           .update({
             valor_pago_guia: valorPago,
+            valor_pago_sem_recurso: Math.max(0, valorPago - (Number(guia.valor_recurso_deferido) || 0)),
             status_conciliacao: status,
             data_pagamento: valorPago > 0 ? new Date().toISOString().split('T')[0] : null,
             updated_at: new Date()
@@ -1424,7 +1426,7 @@ export default function GuiasConciliacao() {
   }
 
   const handleExport = () => {
-    const headers = ['Guia Prestador', 'Guia Operadora', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Pago', 'Valor Glosa Original', 'Valor Glosa Atual', 'Valor Líquido', 'Saldo Pendente', 'Valor Recurso Deferido', 'Status Recurso', 'Status']
+    const headers = ['Guia Prestador', 'Guia Operadora', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Pago', 'Valor Glosa Original', 'Valor Glosa Atual', 'Valor Glosa Aceito', 'Valor Líquido', 'Saldo Pendente', 'Valor Recurso Deferido', 'Status Recurso', 'Status']
     const rows = filteredGuias.map(g => {
       const valorInformado = Number(g.valor_informado_guia) || 0
       const valorGlosa = Number(g.valor_glosa_guia) || 0
@@ -1442,6 +1444,7 @@ export default function GuiasConciliacao() {
         ((valorPago).toFixed(2)),
         ((g.valor_glosa_original || 0).toFixed(2)),
         ((valorGlosa).toFixed(2)),
+        ((Number(g.valor_glosa_aceito) || 0).toFixed(2)),
         ((valorLiquido).toFixed(2)),
         ((saldoPendente).toFixed(2)),
         ((g.valor_recurso_deferido || 0).toFixed(2)),
@@ -1598,6 +1601,7 @@ export default function GuiasConciliacao() {
                   <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">💰 Informado</th>
                   <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">✅ Pago</th>
                   <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">⚠️ Glosa</th>
+                  <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">✅ Glosa Aceita</th>
                   <th className="text-right py-3 px-3 text-xs font-medium text-gray-500">💵 Líquido</th>
                   <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">📊 Status</th>
                   <th className="text-center py-3 px-3 text-xs font-medium text-gray-500">⚡ Ações</th>
@@ -1606,7 +1610,7 @@ export default function GuiasConciliacao() {
               <tbody className="divide-y">
                 {filteredGuias.length === 0 ? (
                   <tr>
-                    <td colSpan="12" className="text-center py-8 text-gray-500">
+                    <td colSpan="13" className="text-center py-8 text-gray-500">
                       <FileText className="w-12 h-12 mx-auto mb-2 text-gray-300" />
                       Nenhuma guia encontrada
                     </td>
@@ -1648,6 +1652,9 @@ export default function GuiasConciliacao() {
                           <span className={valorGlosa > 0 ? 'text-red-600 font-medium' : 'text-green-600'}>
                             R$ {valorGlosa.toLocaleString('pt-BR')}
                           </span>
+                        </td>
+                        <td className="py-3 px-3 text-sm text-right font-medium text-orange-600">
+                          R$ {(Number(guia.valor_glosa_aceito) || 0).toLocaleString('pt-BR')}
                         </td>
                         <td className="py-3 px-3 text-sm text-right font-medium text-blue-600">
                           R$ {valorLiquido.toLocaleString('pt-BR')}

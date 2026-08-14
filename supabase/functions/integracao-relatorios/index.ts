@@ -65,7 +65,10 @@ Deno.serve(async (req: Request) => {
       const valor = numero(guia.valor_informado_guia || guia.valor_cobrado);
       const valorPago = numero(guia.valor_pago_guia);
       const valorGlosado = numero(guia.valor_glosa_guia);
+      const valorGlosaAceito = numero(guia.valor_glosa_aceito);
       const valorRecursado = numero(guia.valor_recurso_deferido);
+      const valorRecursoIndeferido = numero(guia.valor_recurso_indeferido);
+      const valorRecursoEmAberto = numero(guia.valor_recurso_em_aberto);
       return {
         unidade: conciliacao.unidades?.nome || null,
         convenio: conciliacao.convenios?.nome || null,
@@ -78,7 +81,10 @@ Deno.serve(async (req: Request) => {
         valor_pago: valorPago,
         valor_aberto: valorAberto(valor, valorPago, valorGlosado, valorRecursado),
         valor_glosado: valorGlosado,
+        valor_glosa_aceito: valorGlosaAceito,
         valor_recursado: valorRecursado,
+        valor_recurso_indeferido: valorRecursoIndeferido,
+        valor_recurso_em_aberto: valorRecursoEmAberto,
         status: guia.status_conciliacao || (valorPago > 0 ? 'paga' : 'pendente'),
       };
     });
@@ -88,7 +94,11 @@ Deno.serve(async (req: Request) => {
       const valor = numero(conciliacao.valor_cobrado);
       const valorPago = numero(conciliacao.valor_pago) || guiasLote.reduce((sum, guia) => sum + numero(guia.valor_pago_guia), 0);
       const valorGlosado = numero(conciliacao.valor_glosa) || guiasLote.reduce((sum, guia) => sum + numero(guia.valor_glosa_guia), 0);
+      const valorGlosaAceito = numero(conciliacao.valor_glosa_aceito) || guiasLote.reduce((sum, guia) => sum + numero(guia.valor_glosa_aceito), 0);
       const valorRecursado = numero(conciliacao.valor_recurso);
+      const valorRecursoDeferido = numero(conciliacao.valor_recurso_deferido);
+      const valorRecursoIndeferido = numero(conciliacao.valor_recurso_indeferido);
+      const valorRecursoEmAberto = numero(conciliacao.valor_recurso_em_aberto);
       return {
         unidade: conciliacao.unidades?.nome || null,
         convenio: conciliacao.convenios?.nome || null,
@@ -99,7 +109,11 @@ Deno.serve(async (req: Request) => {
         valor,
         valor_pago: valorPago,
         valor_glosado: valorGlosado,
+        valor_glosa_aceito: valorGlosaAceito,
         valor_recursado: valorRecursado,
+        valor_recurso_deferido: valorRecursoDeferido,
+        valor_recurso_indeferido: valorRecursoIndeferido,
+        valor_recurso_em_aberto: valorRecursoEmAberto,
         valor_aberto: valorAberto(valor, valorPago, valorGlosado, valorRecursado),
         previsao_pagamento: conciliacao.data_pagamento || null,
         pagamentos_reais: [...new Set(guiasLote.map((guia) => dataPagamentoGuia(guia, conciliacao)).filter(Boolean))],

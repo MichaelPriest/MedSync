@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { isStatusGlosaAceita } from '../../utils/financeiro'
 import { 
   FileText, Search, Eye, ChevronLeft, Calendar, 
   Building2, CreditCard, Download, Filter, ChevronDown,
@@ -664,6 +665,10 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
             <p className="text-xs text-gray-500">Valor Glosa</p>
             <p className="text-xl font-bold text-red-600">R$ {(conciliacao?.valor_glosa || 0).toLocaleString('pt-BR')}</p>
           </div>
+          <div className="text-center p-3 bg-orange-50 rounded">
+            <p className="text-xs text-gray-500">Glosa Aceita</p>
+            <p className="text-xl font-bold text-orange-600">R$ {(Number(conciliacao?.valor_glosa_aceito) || 0).toLocaleString('pt-BR')}</p>
+          </div>
           <div className="text-center p-3 bg-purple-50 rounded">
             <p className="text-xs text-gray-500">Valor Recurso</p>
             <p className="text-xl font-bold text-purple-600">R$ {(conciliacao?.valor_recurso || 0).toLocaleString('pt-BR')}</p>
@@ -758,16 +763,16 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose }) => {
                     <td className="border p-2 text-right text-red-600">R$ {(glosa.valor || 0).toLocaleString('pt-BR')}</td>
                     <td className="border p-2 text-center">
                       <span className={`px-2 py-0.5 rounded-full text-xs ${
-                        glosa.status === 'deferida' ? 'bg-green-100 text-green-700' :
+                        isStatusGlosaAceita(glosa.status) ? 'bg-green-100 text-green-700' :
                         glosa.status === 'em_recurso' ? 'bg-blue-100 text-blue-700' : 'bg-yellow-100 text-yellow-700'
                       }`}>
-                        {glosa.status === 'deferida' ? 'Aceita' : glosa.status === 'em_recurso' ? 'Em Recurso' : 'Pendente'}
+                        {isStatusGlosaAceita(glosa.status) ? 'Aceita' : glosa.status === 'em_recurso' ? 'Em Recurso' : 'Pendente'}
                       </span>
                     </td>
                     <td className="border p-2 text-center">
                       {glosa.status === 'em_recurso' || glosa.possui_recurso ? (
                         <span className="text-blue-600 text-xs">✓ Recurso</span>
-                      ) : glosa.status === 'deferida' ? (
+                      ) : isStatusGlosaAceita(glosa.status) ? (
                         <span className="text-green-600 text-xs">Glosa Aceita</span>
                       ) : (
                         <span className="text-orange-600 text-xs">Aguardando</span>
@@ -1029,6 +1034,7 @@ export default function ListarConciliacoes() {
         .from('guias_tiss')
         .update({
           valor_pago_guia: novoValorPago,
+          valor_pago_sem_recurso: Math.max(0, novoValorPago - (Number(guia.valor_recurso_deferido) || 0)),
           status_conciliacao: estaPaga ? 'conciliada' : 'pendente',
           data_pagamento: new Date().toISOString().split('T')[0],
           updated_at: new Date(),
@@ -1277,6 +1283,7 @@ export default function ListarConciliacoes() {
                     <th className="text-right py-2.5 px-3 text-xs font-medium text-gray-500">Valor Informado</th>
                     <th className="text-right py-2.5 px-3 text-xs font-medium text-gray-500">Valor Pago</th>
                     <th className="text-right py-2.5 px-3 text-xs font-medium text-gray-500">Valor Glosa</th>
+                    <th className="text-right py-2.5 px-3 text-xs font-medium text-gray-500">Glosa Aceita</th>
                     <th className="text-center py-2.5 px-3 text-xs font-medium text-gray-500">% Pago</th>
                     <th className="text-center py-2.5 px-3 text-xs font-medium text-gray-500">Status</th>
                     <th className="text-center py-2.5 px-3 text-xs font-medium text-gray-500">Ações</th>
@@ -1285,7 +1292,7 @@ export default function ListarConciliacoes() {
                 <tbody className="divide-y">
                   {filteredGuias.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="text-center py-8 text-gray-500">Nenhuma guia encontrada</td>
+                      <td colSpan={12} className="text-center py-8 text-gray-500">Nenhuma guia encontrada</td>
                     </tr>
                   ) : (
                     filteredGuias.map((guia) => {
@@ -1315,6 +1322,9 @@ export default function ListarConciliacoes() {
                             <span className={guia.valor_glosa_guia > 0 ? 'text-red-600 font-medium' : ''}>
                               R$ {(guia.valor_glosa_guia || 0).toLocaleString('pt-BR')}
                             </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-sm text-right font-medium text-orange-600">
+                            R$ {(Number(guia.valor_glosa_aceito) || 0).toLocaleString('pt-BR')}
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <span className={`font-medium ${percentualPago >= 100 ? 'text-green-600' : percentualPago > 0 ? 'text-orange-600' : 'text-gray-500'}`}>

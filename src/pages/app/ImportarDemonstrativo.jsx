@@ -934,7 +934,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
             valor_processado_guia: valorProcessadoFinal,
             valor_liberado_guia: valorLiberadoFinal,
             valor_glosa_guia: valorGlosaFinal, // 🔥 VALOR EXATO DO XML
+            valor_glosa_original: valorGlosaFinal,
             valor_pago_guia: valorLiberadoFinal,
+            valor_pago_sem_recurso: valorLiberadoFinal,
             valor_tributos: tributosGuia,
             status_conciliacao: statusConciliacao,
             status_utilizacao: 'utilizado',

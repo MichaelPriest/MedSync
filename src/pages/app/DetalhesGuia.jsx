@@ -712,6 +712,7 @@ export default function DetalhesGuia() {
         .from('guias_tiss')
         .update({
           valor_pago_guia: valorPago,
+          valor_pago_sem_recurso: Math.max(0, valorPago - (Number(guia?.valor_recurso_deferido) || 0)),
           status_conciliacao: 'conciliada',
           data_pagamento: new Date().toISOString().split('T')[0],
           updated_at: new Date()
