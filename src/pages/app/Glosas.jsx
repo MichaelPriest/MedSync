@@ -865,6 +865,9 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           glosaPorItem += valorGlosaItem
         }
       }
+
+      const valorGlosaDesteItem = glosasItem.reduce((total, glosa) => total + (Number(glosa.valor_glosa) || 0), 0)
+      const codigosGlosaDesteItem = glosasItem.map(glosa => glosa.codigo_glosa).filter(Boolean)
       
       itensProcessados.push({
         sequencial_item: sequencialItem,
@@ -877,9 +880,9 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
         valor_informado: valorInformado,
         valor_processado: valorProcessado,
         valor_liberado: valorLiberado,
-        valor_glosa: glosaPorItem,
+        valor_glosa: valorGlosaDesteItem,
         glosas: glosasItem,
-        codigos_glosa: codigosGlosaPorItem.join(', ')
+        codigos_glosa: codigosGlosaDesteItem.join(', ')
       })
     }
     
