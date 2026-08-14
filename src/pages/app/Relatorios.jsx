@@ -1096,15 +1096,21 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         else valorRecursoEmAberto += solicitado - deferido
       })
       qtdGuiasRecursadas += guiasComRecurso.size
+      // As colunas consolidadas passam a ser a fonte oficial depois que a
+      // resposta do recurso é importada. Mantém o cálculo pelos recursos como
+      // fallback para conciliações antigas, anteriores à migration.
+      const deferidoConsolidado = Number(c.valor_recurso_deferido) || 0
+      const indeferidoConsolidado = Number(c.valor_recurso_indeferido) || 0
+      if (deferidoConsolidado > 0 || indeferidoConsolidado > 0) {
+        valorRecursoDeferido = deferidoConsolidado
+        valorRecursoIndeferido = indeferidoConsolidado
+      }
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
-      // Após importar a resposta do recurso, valor_glosa já representa somente
-      // a glosa mantida. Portanto o bruto devido é faturado menos essa glosa.
-      // Somar valorRecursoDeferido novamente duplicava o recebimento (ex.:
-      // 1.120 deferidos + valores já refletidos nas guias = 1.440).
+      // O demonstrativo representa o pagamento original. O deferimento do
+      // recurso é um pagamento posterior e deve ser somado ao bruto original.
       const valorPagoBrutoOriginal = valorPagoBruto
-      const brutoAposRespostaRecurso = Math.max(0, valor - valorGlosado)
       valorPagoBruto = valorRecursoDeferido > 0
-        ? Math.min(valor, Math.max(valorPagoBrutoOriginal, brutoAposRespostaRecurso))
+        ? Math.min(valor, valorPagoBrutoOriginal + valorRecursoDeferido)
         : valorPagoBrutoOriginal
       const valorRecursoIncorporadoAoPago = valorPagoBruto - valorPagoBrutoOriginal
       valorPago += valorRecursoIncorporadoAoPago
