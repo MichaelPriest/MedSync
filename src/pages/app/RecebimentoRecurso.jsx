@@ -234,11 +234,13 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
         setPossuiRecurso(true)
         const valorTotalSolicitado = recursosFiltrados.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
         const valorTotalDeferido = recursosFiltrados.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+        const valorTotalIndeferido = recursosFiltrados.reduce((sum, r) => sum + (Number(r.metadata?.valor_indeferido) || 0), 0)
         
         setRecursoInfo({
           ...recursosFiltrados[0],
           valor_solicitado_total: valorTotalSolicitado,
           valor_deferido_total: valorTotalDeferido,
+          valor_indeferido_total: valorTotalIndeferido,
           quantidade_recursos: recursosFiltrados.length,
           recursos: recursosFiltrados
         })
@@ -785,6 +787,14 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
                   <div>
                     <p className="text-xs text-gray-500">Valor Glosa</p>
                     <p className="font-bold text-red-600">{formatarValor(guia.valor_glosa_guia)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Recurso Deferido</p>
+                    <p className="font-bold text-emerald-600">{formatarValor(guia.valor_recurso_deferido)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Recurso Indeferido</p>
+                    <p className="font-bold text-orange-600">{formatarValor(guia.valor_recurso_indeferido)}</p>
                   </div>
                 </div>
               </div>
@@ -1343,13 +1353,14 @@ export default function RecebimentoRecurso() {
         }).eq('id', recurso.id)
         if (recursoError) throw recursoError
 
-        const acumulado = atualizacoesPorGuia.get(guia.id) || { guia, valorAcatado: 0 }
+        const acumulado = atualizacoesPorGuia.get(guia.id) || { guia, valorAcatado: 0, valorIndeferido: 0 }
         acumulado.valorAcatado += resposta.valorAcatado
+        acumulado.valorIndeferido += Math.max(0, resposta.valorRecursado - resposta.valorAcatado)
         atualizacoesPorGuia.set(guia.id, acumulado)
         recursosAtualizados += 1
       }
 
-      for (const { guia, valorAcatado } of atualizacoesPorGuia.values()) {
+      for (const { guia, valorAcatado, valorIndeferido } of atualizacoesPorGuia.values()) {
         const valorInformadoGuia = Number(guia.valor_informado_guia) || 0
         const pagoComRecurso = (Number(guia.valor_pago_guia) || 0) + valorAcatado
         const novoPago = valorInformadoGuia > 0 ? Math.min(valorInformadoGuia, pagoComRecurso) : pagoComRecurso
@@ -1357,6 +1368,8 @@ export default function RecebimentoRecurso() {
         const { error: guiaError } = await supabase.from('guias_tiss').update({
           valor_pago_guia: novoPago,
           valor_glosa_guia: novaGlosa,
+          valor_recurso_deferido: valorAcatado,
+          valor_recurso_indeferido: valorIndeferido,
           status_conciliacao: novaGlosa === 0 ? 'conciliada' : 'conciliada_parcial',
           protocolo_recebimento: protocoloResposta,
           data_protocolo_recebimento: dataResposta,
@@ -1368,15 +1381,19 @@ export default function RecebimentoRecurso() {
 
       const { data: guiasAtualizadas, error: totaisError } = await supabase
         .from('guias_tiss')
-        .select('valor_pago_guia, valor_glosa_guia, valor_informado_guia')
+        .select('valor_pago_guia, valor_glosa_guia, valor_informado_guia, valor_recurso_deferido, valor_recurso_indeferido')
         .eq('conciliacao_id', id)
       if (totaisError) throw totaisError
       const totalPagoAtualizado = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_pago_guia) || 0), 0)
       const totalGlosaAtualizado = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_glosa_guia) || 0), 0)
       const totalCobradoAtualizado = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_informado_guia) || 0), 0)
+      const totalRecursoDeferido = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_recurso_deferido) || 0), 0)
+      const totalRecursoIndeferido = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_recurso_indeferido) || 0), 0)
       const { error: conciliacaoError } = await supabase.from('conciliacoes').update({
         valor_pago: totalPagoAtualizado,
         valor_glosa: totalGlosaAtualizado,
+        valor_recurso_deferido: totalRecursoDeferido,
+        valor_recurso_indeferido: totalRecursoIndeferido,
         status: totalCobradoAtualizado > 0 && totalPagoAtualizado >= totalCobradoAtualizado
           ? 'conciliada' : totalGlosaAtualizado > 0 ? 'processada' : 'pendente',
         updated_at: new Date()
@@ -1633,12 +1650,14 @@ export default function RecebimentoRecurso() {
       if (recursosFiltrados.length > 0) {
         const valorTotalSolicitado = recursosFiltrados.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
         const valorTotalDeferido = recursosFiltrados.reduce((sum, r) => sum + (r.valor_deferido || 0), 0)
+        const valorTotalIndeferido = recursosFiltrados.reduce((sum, r) => sum + (Number(r.metadata?.valor_indeferido) || 0), 0)
         
         recursosMap[guia.id] = {
           id: guia.id,
           quantidade_recursos: recursosFiltrados.length,
           valor_solicitado_total: valorTotalSolicitado,
           valor_deferido_total: valorTotalDeferido,
+          valor_indeferido_total: valorTotalIndeferido,
           protocolo_recurso: recursosFiltrados.find(r => r.numero_protocolo)?.numero_protocolo || '',
           recursos: recursosFiltrados,
           status: recursosFiltrados.some(r => r.status === 'deferido') ? 'deferido' :
@@ -1837,6 +1856,8 @@ export default function RecebimentoRecurso() {
       const totalPago = guiasData.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
       const totalGlosa = guiasData.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
       const totalCobrado = guiasData.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
+      const totalRecursoDeferido = guiasData.reduce((sum, g) => sum + (g.valor_recurso_deferido || 0), 0)
+      const totalRecursoIndeferido = guiasData.reduce((sum, g) => sum + (g.valor_recurso_indeferido || 0), 0)
       
       let statusConciliacao = 'pendente'
       if (totalPago >= totalCobrado && totalCobrado > 0) {
@@ -1850,6 +1871,8 @@ export default function RecebimentoRecurso() {
         .update({
           valor_pago: totalPago,
           valor_glosa: totalGlosa,
+          valor_recurso_deferido: totalRecursoDeferido,
+          valor_recurso_indeferido: totalRecursoIndeferido,
           status: statusConciliacao,
           updated_at: new Date()
         })
@@ -1873,8 +1896,8 @@ export default function RecebimentoRecurso() {
       let novaValorGlosa = valorGlosa
       let statusFinal = 'pendente'
       
-      if (possuiRecurso && recursoInfo?.status === 'deferido' && recursoInfo?.valor_deferido > 0) {
-        novaValorGlosa = Math.max(0, valorGlosa - recursoInfo.valor_deferido)
+      if (possuiRecurso && recursoInfo?.status === 'deferido' && recursoInfo?.valor_deferido_total > 0) {
+        novaValorGlosa = Math.max(0, valorGlosa - recursoInfo.valor_deferido_total)
         novoValorPagoGuia = valorInformado - novaValorGlosa
         statusFinal = 'conciliada'
       } else if (novoValorPagoGuia >= valorLiquido && valorLiquido > 0) {
@@ -1890,6 +1913,8 @@ export default function RecebimentoRecurso() {
         .update({
           valor_pago_guia: novoValorPagoGuia,
           valor_glosa_guia: novaValorGlosa,
+          valor_recurso_deferido: recursoInfo?.valor_deferido_total || 0,
+          valor_recurso_indeferido: recursoInfo?.valor_indeferido_total || 0,
           status_conciliacao: statusFinal,
           data_pagamento: novoValorPagoGuia > 0 ? new Date().toISOString().split('T')[0] : null,
           protocolo_recebimento: protocoloData?.protocolo || null,
