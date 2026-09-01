@@ -1088,7 +1088,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
 }
 
 // =============================================
-// GERAR RELATÓRIO DE PAGAMENTOS
+// GERAR RELATÓRIO DE PAGAMENTOS - CORRIGIDO
 // =============================================
 const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
   try {
@@ -1148,9 +1148,15 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       let valorPagoBruto = 0
       const pagamentosPorData = []
       
+      // 🔥 CORREÇÃO: Corrigir o bloco if/else
       if (pagamentosPorDemonstrativo.length > 0) {
         // 🔥 CORREÇÃO: Cada demonstrativo tem seu valor TOTAL
         // Não ratear entre datas - cada data recebe o valor TOTAL do demonstrativo
+        const brutoDemonstrativos = pagamentosPorDemonstrativo.reduce((total, item) => total + item.valorBruto, 0)
+        const limitePagoBruto = Math.max(0, valor - valorGlosado)
+        const brutoReal = Math.min(brutoDemonstrativos, limitePagoBruto)
+        const fatorCorrecao = brutoDemonstrativos > 0 ? brutoReal / brutoDemonstrativos : 0
+        
         pagamentosPorDemonstrativo.forEach(item => {
           const valorBrutoCorrigido = item.valorBruto * fatorCorrecao
           const valorTributosCorrigido = item.valorTributos * fatorCorrecao
@@ -1181,8 +1187,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             })
           }
         })
-      }
-
+        
         valorPagoBruto = brutoReal
       } else {
         valorPagoBruto = Math.min(valorPagoInformado, Math.max(0, valor - valorGlosado))
