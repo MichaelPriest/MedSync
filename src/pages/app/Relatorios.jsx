@@ -1,5 +1,5 @@
 // =============================================
-// RELATORIOS.jsx - VERSÃO COMPLETA FINAL
+// RELATORIOS.jsx - VERSÃO CORRIGIDA
 // =============================================
 
 import { useState, useEffect, useRef, useMemo } from 'react'
@@ -138,16 +138,18 @@ const obterDatasPagamento = (conciliacao) => {
   return []
 }
 
+// =============================================
+// 🔥 FUNÇÃO CORRIGIDA: extrairPagamentosPorDemonstrativo
+// =============================================
 const extrairPagamentosPorDemonstrativo = (metadata) => {
   const pagamentos = []
   if (!metadata?.demonstrativos_pagamento || !Array.isArray(metadata.demonstrativos_pagamento)) {
     return pagamentos
   }
+
+  // 🔥 CORREÇÃO: Agrupar por demonstrativo usando chave única
   const demonstrativosUnicos = new Map()
   metadata.demonstrativos_pagamento.forEach(demo => {
-    // Reprocessar o mesmo XML pode deixar entradas repetidas no metadata. A
-    // chave usa os dados financeiros do demonstrativo para que reimportações
-    // idênticas não dupliquem o valor pago bruto no relatório.
     const chave = [
       demo.arquivo || '',
       demo.data_pagamento || '',
@@ -155,36 +157,46 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
       Number(demo.valor_glosa) || 0,
       Number(demo.valor_tributos) || 0
     ].join('|')
-    demonstrativosUnicos.set(chave, demo)
+    
+    if (!demonstrativosUnicos.has(chave)) {
+      demonstrativosUnicos.set(chave, {
+        ...demo,
+        data_pagamento_original: demo.data_pagamento || ''
+      })
+    }
   })
 
+  // Processar cada demonstrativo único
   demonstrativosUnicos.forEach(demo => {
     const valorInformado = Number(demo.valor_informado) || 0
     const valorGlosa = Number(demo.valor_glosa) || 0
     const valorTributos = Number(demo.valor_tributos) || 0
     const valorBruto = Math.max(0, valorInformado - valorGlosa)
     const valorLiquido = Math.max(0, valorBruto - valorTributos)
+
     if (valorLiquido === 0 && valorBruto === 0) return
-    const datas = demo.data_pagamento
-      ? [...new Set(String(demo.data_pagamento).split(',').map(d => d.trim()).filter(d => d))]
-      : []
+
+    // 🔥 CORREÇÃO: Preservar a string de datas ORIGINAL
+    const datasString = demo.data_pagamento_original || demo.data_pagamento || ''
+    const datas = datasString ? [...new Set(datasString.split(',').map(d => d.trim()).filter(d => d))] : []
+
     if (datas.length === 0) return
-    // Um demonstrativo pode registrar mais de uma data de pagamento no mesmo
-    // campo. O valor pertence ao demonstrativo, não a cada data; portanto ele
-    // precisa ser rateado para não multiplicar o faturado nos relatórios.
-    const quantidadeDatas = datas.length
-    const valorBrutoPorData = valorBruto / quantidadeDatas
-    const valorLiquidoPorData = valorLiquido / quantidadeDatas
-    const valorTributosPorData = valorTributos / quantidadeDatas
-    datas.forEach(data => {
-      pagamentos.push({
-        data,
-        valorBruto: valorBrutoPorData,
-        valorLiquido: valorLiquidoPorData,
-        valorTributos: valorTributosPorData
-      })
+
+    // 🔥 CORREÇÃO: Criar UMA ÚNICA entrada com todas as datas
+    pagamentos.push({
+      data: datasString, // String original com todas as datas
+      datas: datas, // Array de datas para referência
+      valorBruto: valorBruto,
+      valorLiquido: valorLiquido,
+      valorTributos: valorTributos,
+      arquivo: demo.arquivo || '',
+      numeroDemonstrativo: demo.numero_demonstrativo || '',
+      qtd_contas_original: demo.qtd_contas_original || 0,
+      // 🔥 Preservar o status calculado
+      status_calculado: demo.status_calculado || ''
     })
   })
+
   return pagamentos
 }
 
@@ -625,31 +637,78 @@ const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, se
 }
 
 // =============================================
-// RELATÓRIO DE PAGAMENTOS POR DATA (SEM AGRUPAMENTO)
+// 🔥 RELATÓRIO DE PAGAMENTOS POR DATA - CORRIGIDO
 // =============================================
 const RelatorioPagamentosPorData = ({ data, periodo }) => {
   const [colunasVisiveis, setColunasVisiveis] = useState({})
   const [filtroData, setFiltroData] = useState('')
 
+  // 🔥 CORREÇÃO: Processar dados para tabela - UMA LINHA POR LOTE
   const dadosTabela = useMemo(() => {
     if (!data || !data.pagamentosPorData || data.pagamentosPorData.length === 0) return []
-    let filtrados = data.pagamentosPorData
+    
+    // 🔥 Agrupar por lote + demonstrativo para eliminar duplicatas
+    const mapaPorLote = new Map()
+    
+    data.pagamentosPorData.forEach(item => {
+      // Criar chave única baseada no lote + valor bruto + demonstrativo
+      const chave = `${item.lote || item.numeroDemonstrativo || 'N/A'}|${item.valorBruto || 0}|${item.numeroDemonstrativo || ''}`
+      
+      if (!mapaPorLote.has(chave)) {
+        mapaPorLote.set(chave, {
+          data: item.data || '',
+          datas: item.datas || [],
+          unidade: item.unidade || 'N/A',
+          convenio: item.convenio || 'N/A',
+          lote: item.lote || 'N/A',
+          numeroDemonstrativo: item.numeroDemonstrativo || 'N/A',
+          notaFiscal: item.notaFiscal || 'N/A',
+          valorBruto: item.valorBruto || 0,
+          tributos: item.valorTributos || 0,
+          valorLiquido: item.valorLiquido || 0,
+          qtdGuias: item.qtdGuias || 0,
+          qtdDatas: (item.datas || []).length,
+          arquivo: item.arquivo || '',
+          status: item.status_calculado || ''
+        })
+      } else {
+        // Se já existe, mesclar informações (acumular guias se necessário)
+        const existente = mapaPorLote.get(chave)
+        existente.qtdGuias = Math.max(existente.qtdGuias, item.qtdGuias || 0)
+        // Manter a string de datas mais completa
+        if (item.data && item.data.length > existente.data.length) {
+          existente.data = item.data
+        }
+        // Mesclar arrays de datas
+        if (item.datas && item.datas.length > 0) {
+          const datasSet = new Set([...existente.datas, ...item.datas])
+          existente.datas = Array.from(datasSet)
+          existente.qtdDatas = existente.datas.length
+        }
+      }
+    })
+
+    // Converter para array e aplicar filtro de data
+    let resultados = Array.from(mapaPorLote.values())
+    
+    // 🔥 Filtrar por data específica (se selecionada)
     if (filtroData) {
-      filtrados = filtrados.filter(item => item.data === filtroData)
+      resultados = resultados.filter(item => {
+        return item.datas.some(d => d === filtroData)
+      })
     }
-    return filtrados.map(item => ({
-      data: item.data,
-      unidade: item.unidade || 'N/A',
-      convenio: item.convenio || 'N/A',
-      lote: item.lote || 'N/A',
-      notaFiscal: item.notaFiscal || 'N/A',
-      valorBruto: item.valorBruto || 0,
-      tributos: item.valorTributos || 0,
-      valorLiquido: item.valorLiquido || 0,
-      qtdGuias: item.qtdGuias || 0
+
+    // Formatar para exibição
+    return resultados.map(item => ({
+      ...item,
+      dataExibicao: item.datas && item.datas.length > 0
+        ? item.datas.map(d => formatarDataRelatorio(d)).join(' | ')
+        : formatarDataRelatorio(item.data),
+      qtdDatas: item.datas ? item.datas.length : 0
     }))
   }, [data, filtroData])
 
+  // 🔥 Calcular totais
   const totais = useMemo(() => {
     return dadosTabela.reduce((acc, row) => ({
       totalBruto: acc.totalBruto + row.valorBruto,
@@ -660,39 +719,78 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     }), { totalBruto: 0, totalTributos: 0, totalLiquido: 0, totalGuias: 0, qtdRegistros: 0 })
   }, [dadosTabela])
 
+  // 🔥 Dados para gráfico (agregado por data)
   const chartData = useMemo(() => {
     const mapa = {}
     dadosTabela.forEach(row => {
-      const chave = row.data
-      if (!mapa[chave]) mapa[chave] = { data: chave, valor: 0, qtd: 0 }
-      mapa[chave].valor += row.valorLiquido
-      mapa[chave].qtd += 1
+      row.datas.forEach(data => {
+        if (!mapa[data]) mapa[data] = { data, valor: 0, qtd: 0 }
+        // Para gráfico, ratear o valor entre as datas
+        const qtdDatas = row.datas.length
+        mapa[data].valor += row.valorLiquido / qtdDatas
+        mapa[data].qtd += 1 / qtdDatas
+      })
     })
-    return Object.values(mapa).sort((a, b) => a.data.localeCompare(b.data)).map(item => ({
-      data: formatarDataRelatorio(item.data),
-      valor: item.valor,
-      qtd: item.qtd
-    }))
+    return Object.values(mapa)
+      .sort((a, b) => a.data.localeCompare(b.data))
+      .map(item => ({
+        data: formatarDataRelatorio(item.data),
+        valor: item.valor,
+        qtd: Math.round(item.qtd)
+      }))
+  }, [dadosTabela])
+
+  // 🔥 Obter lista única de datas para o filtro
+  const datasDisponiveis = useMemo(() => {
+    const datasSet = new Set()
+    dadosTabela.forEach(row => {
+      row.datas.forEach(d => datasSet.add(d))
+    })
+    return Array.from(datasSet).sort()
   }, [dadosTabela])
 
   const colunas = [
-    { key: 'data', label: 'Data', formatter: (v) => formatarDataRelatorio(v) },
+    { key: 'dataExibicao', label: 'Data(s) Pagamento', formatter: (v, row) => (
+      <div>
+        <span className="font-medium">{v}</span>
+        {row.qtdDatas > 1 && (
+          <span className="ml-2 text-xs text-gray-400">({row.qtdDatas} datas)</span>
+        )}
+      </div>
+    ) },
     { key: 'unidade', label: 'Unidade' },
     { key: 'convenio', label: 'Convênio' },
     { key: 'lote', label: 'Lote' },
+    { key: 'numeroDemonstrativo', label: 'Nº Demonstrativo' },
     { key: 'notaFiscal', label: 'Nota Fiscal' },
     { key: 'valorBruto', label: 'Valor Bruto', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
     { key: 'tributos', label: 'Tributos', alinhamento: 'right', formatter: (v) => `- ${formatarMoedaSeguro(v)}` },
     { key: 'valorLiquido', label: 'Valor Líquido', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
-    { key: 'qtdGuias', label: 'Qtd Guias', alinhamento: 'center' }
+    { key: 'qtdGuias', label: 'Qtd Guias', alinhamento: 'center' },
+    { key: 'status', label: 'Status', alinhamento: 'center', formatter: (v) => {
+      const statusMap = {
+        'conciliada': { label: '✅ Conciliada', class: 'bg-green-100 text-green-700' },
+        'conciliada_com_glosa': { label: '⚠️ Conciliada c/ Glosa', class: 'bg-yellow-100 text-yellow-700' },
+        'processada': { label: '📋 Processada', class: 'bg-blue-100 text-blue-700' },
+        'pendente': { label: '⏳ Pendente', class: 'bg-gray-100 text-gray-700' },
+        'com_glosa': { label: '❌ Com Glosa', class: 'bg-red-100 text-red-700' },
+        'parcial': { label: '🔄 Parcial', class: 'bg-orange-100 text-orange-700' }
+      }
+      const info = statusMap[v] || { label: v || 'N/A', class: 'bg-gray-100 text-gray-700' }
+      return <span className={`px-2 py-1 rounded-full text-xs font-medium ${info.class}`}>{info.label}</span>
+    }}
   ]
 
   return (
     <div>
-      <ReportHeader title="Pagamentos por Data" subtitle="Lista detalhada de todos os pagamentos com data, lote e nota fiscal" periodo={periodo} />
+      <ReportHeader 
+        title="Pagamentos por Data" 
+        subtitle="Lista detalhada de todos os pagamentos por lote, demonstrativo e data(s) de pagamento" 
+        periodo={periodo} 
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
-        <KpiCard title="Total de Registros" value={totais.qtdRegistros} icon={FileText} color="blue" />
+        <KpiCard title="Total de Registros" value={totais.qtdRegistros} icon={FileText} color="blue" tooltip="Total de lotes/demonstrativos" />
         <KpiCard title="Valor Líquido Total" value={formatarMoedaSeguro(totais.totalLiquido)} icon={DollarSign} color="green" />
         <KpiCard title="Valor Bruto Total" value={formatarMoedaSeguro(totais.totalBruto)} icon={CreditCard} color="blue" />
         <KpiCard title="Total de Tributos" value={`- ${formatarMoedaSeguro(totais.totalTributos)}`} icon={Receipt} color="red" />
@@ -720,16 +818,27 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       )}
 
       <div className="mb-4 flex items-center gap-3 flex-wrap">
-        <label className="text-sm font-medium text-gray-700">Filtrar por data:</label>
-        <input type="date" value={filtroData} onChange={(e) => setFiltroData(e.target.value)} className="px-3 py-1.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500" />
+        <label className="text-sm font-medium text-gray-700">Filtrar por data específica:</label>
+        <select 
+          value={filtroData} 
+          onChange={(e) => setFiltroData(e.target.value)} 
+          className="px-3 py-1.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 bg-white"
+        >
+          <option value="">Todas as datas</option>
+          {datasDisponiveis.map(data => (
+            <option key={data} value={data}>{formatarDataRelatorio(data)}</option>
+          ))}
+        </select>
         {filtroData && (
-          <button onClick={() => setFiltroData('')} className="text-sm text-red-500 hover:text-red-700">Limpar</button>
+          <button onClick={() => setFiltroData('')} className="text-sm text-red-500 hover:text-red-700 font-medium">
+            Limpar
+          </button>
         )}
-        <span className="text-xs text-gray-500 ml-auto">{dadosTabela.length} registro(s) exibido(s)</span>
+        <span className="text-xs text-gray-500 ml-auto">{dadosTabela.length} lote(s) exibido(s)</span>
       </div>
 
       <TabelaDetalhada
-        titulo="Todos os Pagamentos"
+        titulo="Pagamentos por Lote e Demonstrativo"
         colunas={colunas}
         dados={dadosTabela}
         colunasVisiveis={colunasVisiveis}
@@ -739,7 +848,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           tributos: `- ${formatarMoedaSeguro(totais.totalTributos)}`,
           valorLiquido: formatarMoedaSeguro(totais.totalLiquido),
           qtdGuias: totais.totalGuias,
-          data: `${totais.qtdRegistros} registros`
+          dataExibicao: `${totais.qtdRegistros} lotes`
         }}
       />
     </div>
@@ -1034,7 +1143,9 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       let valorPago = 0
       let valorPagoBruto = 0
       const pagamentosPorData = []
+      
       if (pagamentosPorDemonstrativo.length > 0) {
+        // 🔥 CORREÇÃO: Usar os dados do demonstrativo de forma agregada
         const brutoDemonstrativos = pagamentosPorDemonstrativo.reduce((total, item) => total + item.valorBruto, 0)
         const limitePagoBruto = Math.max(0, valor - valorGlosado)
         const brutoReal = Math.min(brutoDemonstrativos, limitePagoBruto)
@@ -1046,17 +1157,18 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           const valorLiquidoCorrigido = Math.max(0, valorBrutoCorrigido - valorTributosCorrigido)
           valorPago += valorLiquidoCorrigido
           valorPagoBruto += valorBrutoCorrigido
+          
+          // 🔥 CORREÇÃO: Manter a string de datas original
           pagamentosPorData.push({
-            data: item.data,
+            data: item.data, // String com todas as datas
+            datas: item.datas || [],
             valorLiquido: valorLiquidoCorrigido,
             valorBruto: valorBrutoCorrigido,
-            valorTributos: valorTributosCorrigido
+            valorTributos: valorTributosCorrigido,
+            numeroDemonstrativo: item.numeroDemonstrativo || ''
           })
         })
 
-        // Mesmo que o metadata contenha reimportações com nomes ou valores
-        // ligeiramente diferentes, o pagamento bruto do lote nunca pode superar
-        // o faturado menos a glosa. Isso evita totais 2x/3x no relatório.
         valorPagoBruto = brutoReal
       } else {
         valorPagoBruto = Math.min(valorPagoInformado, Math.max(0, valor - valorGlosado))
@@ -1064,8 +1176,12 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         const datas = obterDatasPagamento(c)
         if (datas.length > 0) {
           const valorPorData = datas.length > 0 ? valorPago / datas.length : valorPago
-          datas.forEach(data => {
-            pagamentosPorData.push({ data, valorLiquido: valorPorData, valorBruto: valorPorData + (tributos + tributosNF) / datas.length, valorTributos: (tributos + tributosNF) / datas.length })
+          pagamentosPorData.push({
+            data: datas.join(', '),
+            datas: datas,
+            valorLiquido: valorPago,
+            valorBruto: valorPagoBruto,
+            valorTributos: tributos + tributosNF
           })
         }
       }
@@ -1100,9 +1216,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         else valorRecursoEmAberto += solicitado - deferido
       })
       qtdGuiasRecursadas += guiasComRecurso.size
-      // As colunas consolidadas passam a ser a fonte oficial depois que a
-      // resposta do recurso é importada. Mantém o cálculo pelos recursos como
-      // fallback para conciliações antigas, anteriores à migration.
+      
       const deferidoConsolidado = Number(c.valor_recurso_deferido) || 0
       const indeferidoConsolidado = Number(c.valor_recurso_indeferido) || 0
       if (deferidoConsolidado > 0 || indeferidoConsolidado > 0) {
@@ -1110,8 +1224,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorRecursoIndeferido = indeferidoConsolidado
       }
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
-      // O demonstrativo representa o pagamento original. O deferimento do
-      // recurso é um pagamento posterior e deve ser somado ao bruto original.
       const valorPagoBrutoOriginal = valorPagoBruto
       valorPagoBruto = valorRecursoDeferido > 0
         ? Math.min(valor, valorPagoBrutoOriginal + valorRecursoDeferido)
@@ -1120,7 +1232,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valorPago += valorRecursoIncorporadoAoPago
       const valorAberto = Math.max(0, valor - valorPagoBruto - valorGlosado)
 
-      const datasUnicas = [...new Set(pagamentosPorData.map(p => p.data))].sort()
+      const datasUnicas = [...new Set(pagamentosPorData.flatMap(p => p.datas || []))].sort()
       const pagamentoRealString = datasUnicas.join(', ')
 
       return {
@@ -1804,7 +1916,7 @@ export default function Relatorios() {
     { id: 'conciliacao', title: 'Relatório de Conciliação', description: 'Resumo das conciliações realizadas com valores e status', icon: CheckCircle, color: 'blue' },
     { id: 'producao', title: 'Relatório de Produção', description: 'Volume de guias processadas por unidade e período', icon: FileSpreadsheet, color: 'orange' },
     { id: 'pagamentos', title: 'Relatório de Pagamentos', description: 'Todos os pagamentos com opção de agrupar por convênio e previsão', icon: Wallet, color: 'green', badge: 'NOVO' },
-    { id: 'pagamentos_por_data', title: 'Pagamentos por Data', description: 'Lista detalhada de todos os pagamentos com data, lote e nota fiscal', icon: Calendar, color: 'blue', badge: 'NOVO' },
+    { id: 'pagamentos_por_data', title: 'Pagamentos por Data', description: 'Lista detalhada de todos os pagamentos por lote e demonstrativo', icon: Calendar, color: 'blue', badge: 'NOVO' },
     { id: 'guias_aberto', title: 'Guias com Pagamento em Aberto', description: 'Guias em aberto por lote ou convênio com glosas, recursos e status', icon: ClipboardList, color: 'orange', badge: 'NOVO' },
     { id: 'guias_pagas', title: 'Guias Pagas', description: 'Guias pagas por lote, convênio, data de pagamento e status', icon: CheckCircle, color: 'green', badge: 'NOVO' },
     { id: 'inadimplencia', title: 'Relatório de Inadimplência', description: 'Pagamentos pendentes e atrasados por convênio', icon: Clock, color: 'red' },
@@ -1889,9 +2001,12 @@ export default function Relatorios() {
         })
         break
       case 'pagamentos_por_data':
-        csv = 'Data,Unidade,Convênio,Lote,Nota Fiscal,Valor Bruto,Tributos,Valor Líquido,Qtd Guias\n'
+        csv = 'Data(s) Pagamento,Unidade,Convênio,Lote,Nº Demonstrativo,Nota Fiscal,Valor Bruto,Tributos,Valor Líquido,Qtd Guias,Status\n'
         data?.pagamentosPorData?.forEach(item => {
-          csv += `${item.data},${item.unidade || 'N/A'},${item.convenio || 'N/A'},${item.lote || 'N/A'},${item.notaFiscal || 'N/A'},${item.valorBruto},${item.valorTributos},${item.valorLiquido},${item.qtdGuias || 0}\n`
+          const dataExibicao = item.datas?.length > 0 
+            ? item.datas.map(d => formatarDataRelatorio(d)).join(' | ')
+            : formatarDataRelatorio(item.data)
+          csv += `${dataExibicao},${item.unidade || 'N/A'},${item.convenio || 'N/A'},${item.lote || 'N/A'},${item.numeroDemonstrativo || 'N/A'},${item.notaFiscal || 'N/A'},${item.valorBruto},${item.valorTributos},${item.valorLiquido},${item.qtdGuias || 0},${item.status || ''}\n`
         })
         break
       case 'guias_pagas':
@@ -2168,45 +2283,65 @@ export default function Relatorios() {
         processedData = await gerarRelatorioPagamentos(conciliacoes, filtros)
       } else if (tipo === 'pagamentos_por_data') {
         const relatorioPagamentos = await gerarRelatorioPagamentos(conciliacoes, { dataRecebimentoInicio: dataRecebimentoInicio || null, dataRecebimentoFim: dataRecebimentoFim || null })
-        const pagamentosPorData = []
-        let totalBrutoGeral = 0, totalTributosGeral = 0
+        
+        // 🔥 CORREÇÃO: Processar pagamentos por data - AGRUPAR POR LOTE
+        const mapaPorLote = new Map()
+        
         relatorioPagamentos.pagamentos.forEach(p => {
           if (p.pagamentosPorData && p.pagamentosPorData.length > 0) {
             p.pagamentosPorData.forEach(item => {
-              pagamentosPorData.push({
-                data: item.data,
-                valorLiquido: item.valorLiquido || 0,
-                valorBruto: item.valorBruto || 0,
-                valorTributos: item.valorTributos || 0,
-                convenio: p.convenio,
-                lote: p.lote,
-                qtdGuias: p.qtdGuias,
-                unidade: p.unidade,
-                notaFiscal: p.notaFiscal || 'N/A'
-              })
-              totalBrutoGeral += item.valorBruto || 0
-              totalTributosGeral += item.valorTributos || 0
+              const chave = `${p.lote || 'N/A'}|${item.numeroDemonstrativo || ''}|${item.valorBruto || 0}`
+              if (!mapaPorLote.has(chave)) {
+                mapaPorLote.set(chave, {
+                  data: item.data || '',
+                  datas: item.datas || [],
+                  unidade: p.unidade || 'N/A',
+                  convenio: p.convenio || 'N/A',
+                  lote: p.lote || 'N/A',
+                  numeroDemonstrativo: item.numeroDemonstrativo || '',
+                  notaFiscal: p.notaFiscal || 'N/A',
+                  valorBruto: item.valorBruto || 0,
+                  valorTributos: item.valorTributos || 0,
+                  valorLiquido: item.valorLiquido || 0,
+                  qtdGuias: p.qtdGuias || 0,
+                  status: p.status || '',
+                  arquivo: item.arquivo || ''
+                })
+              } else {
+                const existente = mapaPorLote.get(chave)
+                // Mesclar datas
+                if (item.datas && item.datas.length > 0) {
+                  const datasSet = new Set([...existente.datas, ...item.datas])
+                  existente.datas = Array.from(datasSet)
+                }
+                existente.qtdGuias = Math.max(existente.qtdGuias, p.qtdGuias || 0)
+              }
             })
           } else if (p.pagamentoReal) {
             const datas = p.pagamentoReal.split(',').map(d => d.trim()).filter(d => d)
-            datas.forEach(data => {
-              pagamentosPorData.push({
-                data: data,
-                valorLiquido: p.valorPago || 0,
+            const chave = `${p.lote || 'N/A'}|${p.valorPagoBruto || 0}`
+            if (!mapaPorLote.has(chave)) {
+              mapaPorLote.set(chave, {
+                data: datas.join(', '),
+                datas: datas,
+                unidade: p.unidade || 'N/A',
+                convenio: p.convenio || 'N/A',
+                lote: p.lote || 'N/A',
+                numeroDemonstrativo: '',
+                notaFiscal: p.notaFiscal || 'N/A',
                 valorBruto: p.valorPagoBruto || 0,
                 valorTributos: (p.tributos || 0) + (p.tributosNF || 0),
-                convenio: p.convenio,
-                lote: p.lote,
-                qtdGuias: p.qtdGuias,
-                unidade: p.unidade,
-                notaFiscal: p.notaFiscal || 'N/A'
+                valorLiquido: p.valorPago || 0,
+                qtdGuias: p.qtdGuias || 0,
+                status: p.status || ''
               })
-              totalBrutoGeral += p.valorPagoBruto || 0
-              totalTributosGeral += (p.tributos || 0) + (p.tributosNF || 0)
-            })
+            }
           }
         })
-        processedData = { pagamentosPorData, totalBrutoGeral, totalTributosGeral }
+        
+        processedData = { 
+          pagamentosPorData: Array.from(mapaPorLote.values())
+        }
       } else if (tipo === 'guias_aberto') {
         processedData = await gerarRelatorioGuias(conciliacoes, 'guias_aberto')
       } else if (tipo === 'guias_pagas') {
