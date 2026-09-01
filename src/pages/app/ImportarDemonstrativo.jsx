@@ -829,7 +829,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
 };
 
 // =============================================
-// PROCESSAR DEMONSTRATIVO_PAGAMENTO
+// 🔥 FUNÇÃO CORRIGIDA: processarDemonstrativoPagamento
 // =============================================
 const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, setArquivoProgress) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
@@ -883,6 +883,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
   addLog(`   🏢 ${conveniosExistentes?.length || 0} convênios encontrados`);
 
+  // 🔥 CORREÇÃO: Processar cada demonstrativo como uma unidade independente
   for (const demonstrativo of demonstrativos) {
     const cabecalho = demonstrativo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo');
     const registroANS = getElementText(cabecalho, 'registroANS');
@@ -895,6 +896,21 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
     const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');
     const convenioExistente = conveniosPorCnpj[cnpjLimpo];
+
+    // 🔥 CORREÇÃO: Pegar a data de pagamento do demonstrativo (NÃO concatenar)
+    const pagamentosPorDataDemo = getElementsByLocalName(demonstrativo, 'pagamentosPorData');
+    let dataPagamentoDemonstrativo = '';
+    for (const pagamentoPorData of pagamentosPorDataDemo) {
+      const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
+      const dataPagamento = getElementText(dadosPagamento, 'dataPagamento');
+      if (dataPagamento) {
+        // 🔥 Usar a primeira data encontrada (cada demonstrativo tem UMA data)
+        dataPagamentoDemonstrativo = dataPagamento.split(',')[0].trim();
+        break;
+      }
+    }
+
+    addLog(`      📅 Data Pagamento do Demonstrativo: ${dataPagamentoDemonstrativo || 'N/A'}`);
 
     const totaisBrutos = demonstrativo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo');
     const totaisLiquidosDemo = demonstrativo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo');
@@ -919,19 +935,14 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     totalTributos += tributosDemo.valor_total_tributos;
     totalGlosa += valorGlosaBruto;
 
-    const pagamentosPorData = getElementsByLocalName(demonstrativo, 'pagamentosPorData');
-
-    for (const pagamentoPorData of pagamentosPorData) {
+    for (const pagamentoPorData of pagamentosPorDataDemo) {
       const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
-      const dataPagamento = getElementText(dadosPagamento, 'dataPagamento');
       const dadosBancarios = {
         forma_pagamento: getElementText(dadosPagamento, 'formaPagamento'),
         banco: getElementText(dadosPagamento, 'banco'),
         agencia: getElementText(dadosPagamento, 'agencia'),
         conta: getElementText(dadosPagamento, 'nrContaCheque')
       };
-
-      addLog(`      📅 Data Pagamento: ${dataPagamento}`);
 
       const dadosResumo = pagamentoPorData.querySelector('*|dadosResumo, ans\\:dadosResumo');
       const totaisBrutosPorData = dadosResumo ? dadosResumo.querySelector('*|totaisBrutosPorData, ans\\:totaisBrutosPorData') : null;
@@ -1093,7 +1104,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
             valor_tributos: tributosGuia,
             status_conciliacao: statusConciliacao,
             status_utilizacao: 'utilizado',
-            data_utilizacao: dataPagamento,
+            data_utilizacao: dataPagamentoDemonstrativo,
             status_recurso: 'pendente',
             demonstrativo_pagamento: {
               dados_bancarios: dadosBancarios,
@@ -1110,7 +1121,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           const guiaSalva = await salvarGuia(
             guiaData, 
             'DEMONSTRATIVO_PAGAMENTO', 
-            dataPagamento, 
+            dataPagamentoDemonstrativo, 
             `Pagamento: R$ ${valorLiberadoFinal.toFixed(2)} (Glosa: R$ ${valorGlosaFinal.toFixed(2)}, Tributos: R$ ${tributosGuia.toFixed(2)})`
           );
           
@@ -1151,14 +1162,13 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         resumo.valorTotalTributos = Number((resumo.valorTotalTributos + tributosProtocolo).toFixed(2));
         resumo.observacoes.push(observacaoLote);
         
-        if (dataPagamento) {
-          const datasExistentes = resumo.dataPagamentoRealizada 
-            ? resumo.dataPagamentoRealizada.split(',').map(d => d.trim()).filter(d => d)
-            : [];
-          if (!datasExistentes.includes(dataPagamento)) {
-            datasExistentes.push(dataPagamento);
-          }
-          resumo.dataPagamentoRealizada = datasExistentes.join(', ');
+        // 🔥 CORREÇÃO: USAR A DATA DO DEMONSTRATIVO, NÃO CONCATENAR
+        // Cada demonstrativo tem UMA data de pagamento
+        // Se já existe uma data, NÃO CONCATENAR (usar a data do demonstrativo)
+        if (dataPagamentoDemonstrativo) {
+          // 🔥 Se já existe data, usar a data do demonstrativo (sobrescrever)
+          // Isso garante que cada demonstrativo mantenha sua própria data
+          resumo.dataPagamentoRealizada = dataPagamentoDemonstrativo;
         }
         
         conciliacoesProcessadas[conciliacao.id] = resumo;
@@ -1228,6 +1238,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       metadata.demonstrativos_pagamento = [];
     }
     
+    // 🔥 CORREÇÃO: Cada demonstrativo é adicionado com SUA PRÓPRIA DATA
+    // Não concatenar datas de múltiplos demonstrativos
     metadata.demonstrativos_pagamento.push({
       arquivo: fileName,
       data_processamento: new Date().toISOString(),
@@ -1237,22 +1249,15 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       valor_glosa: valorTotalGlosa,
       valor_tributos: valorTotalTributos,
       debitos_creditos: debitosCreditos,
-      data_pagamento: dataPagamentoRealizada,
+      data_pagamento: dataPagamentoRealizada, // 🔥 DATA ÚNICA do demonstrativo
       status_calculado: statusFinal
     });
 
-    let dataPagamentoRealizadaFinal = conciliacao.data_pagamento_realizada || '';
-    if (dataPagamentoRealizada) {
-      const datasExistentes = dataPagamentoRealizadaFinal 
-        ? dataPagamentoRealizadaFinal.split(',').map(d => d.trim()).filter(d => d)
-        : [];
-      const novasDatas = dataPagamentoRealizada.split(',').map(d => d.trim()).filter(d => d);
-      for (const data of novasDatas) {
-        if (!datasExistentes.includes(data)) {
-          datasExistentes.push(data);
-        }
-      }
-      dataPagamentoRealizadaFinal = datasExistentes.join(', ');
+    // 🔥 CORREÇÃO: data_pagamento_realizada deve ser a data do demonstrativo
+    // Se já existir uma data e for diferente, manter a do demonstrativo (mais recente)
+    let dataPagamentoRealizadaFinal = dataPagamentoRealizada;
+    if (!dataPagamentoRealizadaFinal) {
+      dataPagamentoRealizadaFinal = conciliacao.data_pagamento_realizada || '';
     }
 
     let observacoesExistentes = conciliacao.observacoes || '';
@@ -1281,7 +1286,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const historicoExistente = conciliacao.historico_pagamentos || [];
     historicoExistente.push({
       data_processamento: now,
-      data_pagamento: dataPagamentoRealizada,
+      data_pagamento: dataPagamentoRealizadaFinal,
       valor_pago: valorPagoCalculado,
       valor_glosa: valorTotalGlosa,
       valor_tributos: valorTotalTributos,
@@ -2333,6 +2338,10 @@ export default function ImportarDemonstrativo() {
                       <li className="flex items-center gap-2">
                         <Check className="w-4 h-4 text-emerald-500" />
                         <span className="font-semibold text-amber-600">Preservação garantida:</span> valor_cobrado, qtd_contas e data_pagamento não são alterados
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-emerald-500" />
+                        <span className="font-semibold text-sky-600">NOVO:</span> Cada demonstrativo mantém sua própria data de pagamento (sem concatenação)
                       </li>
                     </ul>
                   </div>
