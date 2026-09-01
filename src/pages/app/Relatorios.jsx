@@ -139,7 +139,7 @@ const obterDatasPagamento = (conciliacao) => {
 }
 
 // =============================================
-// 🔥 FUNÇÃO CORRIGIDA: extrairPagamentosPorDemonstrativo
+// FUNÇÃO CORRIGIDA: extrairPagamentosPorDemonstrativo
 // =============================================
 const extrairPagamentosPorDemonstrativo = (metadata) => {
   const pagamentos = []
@@ -147,15 +147,16 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
     return pagamentos
   }
 
-  // 🔥 CORREÇÃO: Agrupar por demonstrativo usando chave única
+  // 🔥 CORREÇÃO: Agrupar por demonstrativo para evitar duplicatas
   const demonstrativosUnicos = new Map()
   metadata.demonstrativos_pagamento.forEach(demo => {
     const chave = [
       demo.arquivo || '',
-      demo.data_pagamento || '',
       Number(demo.valor_informado) || 0,
       Number(demo.valor_glosa) || 0,
-      Number(demo.valor_tributos) || 0
+      Number(demo.valor_tributos) || 0,
+      demo.numero_demonstrativo || '',
+      demo.data_pagamento || ''
     ].join('|')
     
     if (!demonstrativosUnicos.has(chave)) {
@@ -176,23 +177,22 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
 
     if (valorLiquido === 0 && valorBruto === 0) return
 
-    // 🔥 CORREÇÃO: Preservar a string de datas ORIGINAL
+    // 🔥 CORREÇÃO: Preservar TODAS as datas individualmente
     const datasString = demo.data_pagamento_original || demo.data_pagamento || ''
-    const datas = datasString ? [...new Set(datasString.split(',').map(d => d.trim()).filter(d => d))] : []
+    const datas = datasString ? datasString.split(',').map(d => d.trim()).filter(d => d) : []
 
     if (datas.length === 0) return
 
-    // 🔥 CORREÇÃO: Criar UMA ÚNICA entrada com todas as datas
+    // 🔥 CORREÇÃO: Criar UMA entrada com todas as datas
     pagamentos.push({
-      data: datasString, // String original com todas as datas
-      datas: datas, // Array de datas para referência
+      data: datasString,
+      datas: datas, // Array com todas as datas individuais
       valorBruto: valorBruto,
       valorLiquido: valorLiquido,
       valorTributos: valorTributos,
       arquivo: demo.arquivo || '',
       numeroDemonstrativo: demo.numero_demonstrativo || '',
       qtd_contas_original: demo.qtd_contas_original || 0,
-      // 🔥 Preservar o status calculado
       status_calculado: demo.status_calculado || ''
     })
   })
@@ -637,127 +637,122 @@ const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, se
 }
 
 // =============================================
-// 🔥 RELATÓRIO DE PAGAMENTOS POR DATA - CORRIGIDO
+// RELATÓRIO DE PAGAMENTOS POR DATA - CORRIGIDO
 // =============================================
 const RelatorioPagamentosPorData = ({ data, periodo }) => {
   const [colunasVisiveis, setColunasVisiveis] = useState({})
   const [filtroData, setFiltroData] = useState('')
 
-  // 🔥 CORREÇÃO: Processar dados para tabela - UMA LINHA POR LOTE
+  // 🔥 CORREÇÃO: Processar dados - UMA LINHA POR DATA DE PAGAMENTO
   const dadosTabela = useMemo(() => {
     if (!data || !data.pagamentosPorData || data.pagamentosPorData.length === 0) return []
     
-    // 🔥 Agrupar por lote + demonstrativo para eliminar duplicatas
-    const mapaPorLote = new Map()
+    // 🔥 Usar um Set para evitar duplicatas (data + lote + demonstrativo)
+    const chavesUnicas = new Set()
+    const resultados = []
     
     data.pagamentosPorData.forEach(item => {
-      // Criar chave única baseada no lote + valor bruto + demonstrativo
-      const chave = `${item.lote || item.numeroDemonstrativo || 'N/A'}|${item.valorBruto || 0}|${item.numeroDemonstrativo || ''}`
+      // Se o item tem múltiplas datas, criar uma linha para cada data
+      const datas = item.datas && item.datas.length > 0 ? item.datas : [item.data]
       
-      if (!mapaPorLote.has(chave)) {
-        mapaPorLote.set(chave, {
-          data: item.data || '',
-          datas: item.datas || [],
-          unidade: item.unidade || 'N/A',
-          convenio: item.convenio || 'N/A',
-          lote: item.lote || 'N/A',
-          numeroDemonstrativo: item.numeroDemonstrativo || 'N/A',
-          notaFiscal: item.notaFiscal || 'N/A',
-          valorBruto: item.valorBruto || 0,
-          tributos: item.valorTributos || 0,
-          valorLiquido: item.valorLiquido || 0,
-          qtdGuias: item.qtdGuias || 0,
-          qtdDatas: (item.datas || []).length,
-          arquivo: item.arquivo || '',
-          status: item.status_calculado || ''
-        })
-      } else {
-        // Se já existe, mesclar informações (acumular guias se necessário)
-        const existente = mapaPorLote.get(chave)
-        existente.qtdGuias = Math.max(existente.qtdGuias, item.qtdGuias || 0)
-        // Manter a string de datas mais completa
-        if (item.data && item.data.length > existente.data.length) {
-          existente.data = item.data
+      datas.forEach(data => {
+        if (!data) return
+        
+        // Criar chave única: data + lote + demonstrativo + valor
+        const chave = `${data}|${item.lote || 'N/A'}|${item.numeroDemonstrativo || ''}|${item.valorBruto || 0}`
+        
+        if (!chavesUnicas.has(chave)) {
+          chavesUnicas.add(chave)
+          
+          // 🔥 Ratear o valor entre as datas
+          const qtdDatas = datas.length
+          const valorBrutoPorData = (item.valorBruto || 0) / qtdDatas
+          const valorTributosPorData = (item.valorTributos || 0) / qtdDatas
+          const valorLiquidoPorData = (item.valorLiquido || 0) / qtdDatas
+          
+          resultados.push({
+            data: data,
+            dataFormatada: formatarDataRelatorio(data),
+            unidade: item.unidade || 'N/A',
+            convenio: item.convenio || 'N/A',
+            lote: item.lote || 'N/A',
+            numeroDemonstrativo: item.numeroDemonstrativo || '',
+            notaFiscal: item.notaFiscal || 'N/A',
+            valorBruto: valorBrutoPorData,
+            tributos: valorTributosPorData,
+            valorLiquido: valorLiquidoPorData,
+            qtdGuias: Math.round((item.qtdGuias || 0) / qtdDatas),
+            status: item.status || '',
+            qtdDatas: qtdDatas,
+            // 🔥 Preservar informações originais
+            valorBrutoOriginal: item.valorBruto || 0,
+            valorLiquidoOriginal: item.valorLiquido || 0,
+            dataOriginal: item.data || ''
+          })
         }
-        // Mesclar arrays de datas
-        if (item.datas && item.datas.length > 0) {
-          const datasSet = new Set([...existente.datas, ...item.datas])
-          existente.datas = Array.from(datasSet)
-          existente.qtdDatas = existente.datas.length
-        }
-      }
-    })
-
-    // Converter para array e aplicar filtro de data
-    let resultados = Array.from(mapaPorLote.values())
-    
-    // 🔥 Filtrar por data específica (se selecionada)
-    if (filtroData) {
-      resultados = resultados.filter(item => {
-        return item.datas.some(d => d === filtroData)
       })
-    }
+    })
+    
+    // Ordenar por data
+    return resultados.sort((a, b) => a.data.localeCompare(b.data))
+  }, [data])
 
-    // Formatar para exibição
-    return resultados.map(item => ({
-      ...item,
-      dataExibicao: item.datas && item.datas.length > 0
-        ? item.datas.map(d => formatarDataRelatorio(d)).join(' | ')
-        : formatarDataRelatorio(item.data),
-      qtdDatas: item.datas ? item.datas.length : 0
-    }))
-  }, [data, filtroData])
+  // 🔥 Filtrar por data específica
+  const dadosFiltrados = useMemo(() => {
+    if (!filtroData) return dadosTabela
+    return dadosTabela.filter(item => item.data === filtroData)
+  }, [dadosTabela, filtroData])
 
   // 🔥 Calcular totais
   const totais = useMemo(() => {
-    return dadosTabela.reduce((acc, row) => ({
+    return dadosFiltrados.reduce((acc, row) => ({
       totalBruto: acc.totalBruto + row.valorBruto,
       totalTributos: acc.totalTributos + row.tributos,
       totalLiquido: acc.totalLiquido + row.valorLiquido,
       totalGuias: acc.totalGuias + row.qtdGuias,
       qtdRegistros: acc.qtdRegistros + 1
     }), { totalBruto: 0, totalTributos: 0, totalLiquido: 0, totalGuias: 0, qtdRegistros: 0 })
-  }, [dadosTabela])
+  }, [dadosFiltrados])
 
   // 🔥 Dados para gráfico (agregado por data)
   const chartData = useMemo(() => {
     const mapa = {}
-    dadosTabela.forEach(row => {
-      row.datas.forEach(data => {
-        if (!mapa[data]) mapa[data] = { data, valor: 0, qtd: 0 }
-        // Para gráfico, ratear o valor entre as datas
-        const qtdDatas = row.datas.length
-        mapa[data].valor += row.valorLiquido / qtdDatas
-        mapa[data].qtd += 1 / qtdDatas
-      })
+    dadosFiltrados.forEach(row => {
+      if (!mapa[row.data]) mapa[row.data] = { data: row.data, valor: 0, qtd: 0 }
+      mapa[row.data].valor += row.valorLiquido
+      mapa[row.data].qtd += 1
     })
     return Object.values(mapa)
       .sort((a, b) => a.data.localeCompare(b.data))
       .map(item => ({
         data: formatarDataRelatorio(item.data),
         valor: item.valor,
-        qtd: Math.round(item.qtd)
+        qtd: item.qtd
       }))
-  }, [dadosTabela])
+  }, [dadosFiltrados])
 
   // 🔥 Obter lista única de datas para o filtro
   const datasDisponiveis = useMemo(() => {
     const datasSet = new Set()
     dadosTabela.forEach(row => {
-      row.datas.forEach(d => datasSet.add(d))
+      if (row.data) datasSet.add(row.data)
     })
     return Array.from(datasSet).sort()
   }, [dadosTabela])
 
   const colunas = [
-    { key: 'dataExibicao', label: 'Data(s) Pagamento', formatter: (v, row) => (
-      <div>
-        <span className="font-medium">{v}</span>
-        {row.qtdDatas > 1 && (
-          <span className="ml-2 text-xs text-gray-400">({row.qtdDatas} datas)</span>
-        )}
-      </div>
-    ) },
+    { 
+      key: 'dataFormatada', 
+      label: 'Data Pagamento', 
+      formatter: (v, row) => (
+        <div>
+          <span className="font-medium">{v}</span>
+          {row.qtdDatas > 1 && (
+            <span className="ml-2 text-xs text-gray-400">(rateado entre {row.qtdDatas} datas)</span>
+          )}
+        </div>
+      ) 
+    },
     { key: 'unidade', label: 'Unidade' },
     { key: 'convenio', label: 'Convênio' },
     { key: 'lote', label: 'Lote' },
@@ -785,12 +780,12 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     <div>
       <ReportHeader 
         title="Pagamentos por Data" 
-        subtitle="Lista detalhada de todos os pagamentos por lote, demonstrativo e data(s) de pagamento" 
+        subtitle="Lista detalhada de todos os pagamentos por data, lote e demonstrativo" 
         periodo={periodo} 
       />
 
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
-        <KpiCard title="Total de Registros" value={totais.qtdRegistros} icon={FileText} color="blue" tooltip="Total de lotes/demonstrativos" />
+        <KpiCard title="Total de Registros" value={totais.qtdRegistros} icon={FileText} color="blue" tooltip="Total de linhas (uma por data de pagamento)" />
         <KpiCard title="Valor Líquido Total" value={formatarMoedaSeguro(totais.totalLiquido)} icon={DollarSign} color="green" />
         <KpiCard title="Valor Bruto Total" value={formatarMoedaSeguro(totais.totalBruto)} icon={CreditCard} color="blue" />
         <KpiCard title="Total de Tributos" value={`- ${formatarMoedaSeguro(totais.totalTributos)}`} icon={Receipt} color="red" />
@@ -818,7 +813,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       )}
 
       <div className="mb-4 flex items-center gap-3 flex-wrap">
-        <label className="text-sm font-medium text-gray-700">Filtrar por data específica:</label>
+        <label className="text-sm font-medium text-gray-700">Filtrar por data:</label>
         <select 
           value={filtroData} 
           onChange={(e) => setFiltroData(e.target.value)} 
@@ -834,13 +829,13 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
             Limpar
           </button>
         )}
-        <span className="text-xs text-gray-500 ml-auto">{dadosTabela.length} lote(s) exibido(s)</span>
+        <span className="text-xs text-gray-500 ml-auto">{dadosFiltrados.length} registro(s) exibido(s)</span>
       </div>
 
       <TabelaDetalhada
-        titulo="Pagamentos por Lote e Demonstrativo"
+        titulo="Pagamentos por Data"
         colunas={colunas}
-        dados={dadosTabela}
+        dados={dadosFiltrados}
         colunasVisiveis={colunasVisiveis}
         setColunasVisiveis={setColunasVisiveis}
         totalizadores={{
@@ -848,7 +843,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           tributos: `- ${formatarMoedaSeguro(totais.totalTributos)}`,
           valorLiquido: formatarMoedaSeguro(totais.totalLiquido),
           qtdGuias: totais.totalGuias,
-          dataExibicao: `${totais.qtdRegistros} lotes`
+          dataFormatada: `${totais.qtdRegistros} registros`
         }}
       />
     </div>
