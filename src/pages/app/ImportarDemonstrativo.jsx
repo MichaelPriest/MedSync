@@ -350,7 +350,7 @@ const formatarData = (dataString) => {
 };
 
 // =============================================
-// FUNÇÃO PARA PARSEAR XML (PREVIEW COMPLETO)
+// FUNÇÃO PARA PARSEAR XML (PREVIEW COMPLETO) - CORRIGIDA
 // =============================================
 const parseXMLCompleto = (xmlText) => {
   const parser = new DOMParser();
@@ -361,11 +361,46 @@ const parseXMLCompleto = (xmlText) => {
     throw new Error('Erro ao parsear XML: ' + parseError.textContent);
   }
   
+  // 🔥 CORREÇÃO: Função auxiliar para buscar elementos com namespace
+  const findElement = (parent, tagName) => {
+    if (!parent) return null;
+    // Tenta diferentes formas de encontrar o elemento
+    let el = parent.querySelector(`ans\\:${tagName}`);
+    if (el) return el;
+    el = parent.querySelector(`${tagName}`);
+    if (el) return el;
+    el = parent.querySelector(`*|${tagName}`);
+    return el;
+  };
+  
+  const findAllElements = (parent, tagName) => {
+    if (!parent) return [];
+    const result = [];
+    // Busca por todos os elementos com o nome local correto
+    const all = parent.getElementsByTagName('*');
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
+      const localName = el.localName || el.tagName;
+      if (localName === tagName) {
+        result.push(el);
+      }
+    }
+    return result;
+  };
+  
+  const getText = (element, tagName) => {
+    if (!element) return '';
+    const el = findElement(element, tagName);
+    return el ? el.textContent || '' : '';
+  };
+  
   let tipoTransacao = '';
   const allElements = xmlDoc.getElementsByTagName('*');
   for (let i = 0; i < allElements.length; i++) {
-    if (allElements[i].localName === 'tipoTransacao' || allElements[i].tagName === 'tipoTransacao') {
-      tipoTransacao = allElements[i].textContent;
+    const el = allElements[i];
+    const localName = el.localName || el.tagName;
+    if (localName === 'tipoTransacao') {
+      tipoTransacao = el.textContent || '';
       break;
     }
   }
@@ -399,7 +434,8 @@ const parseXMLCompleto = (xmlText) => {
   };
   
   if (tipoTransacao === 'DEMONSTRATIVO_PAGAMENTO') {
-    const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
+    // 🔥 CORREÇÃO: Buscar demonstrativos
+    const demonstrativos = findAllElements(xmlDoc, 'demonstrativoPagamento');
     let totalInformado = 0;
     let totalGlosa = 0;
     let totalTributos = 0;
@@ -409,22 +445,26 @@ const parseXMLCompleto = (xmlText) => {
     let todosDebitosCreditos = [];
 
     for (const demo of demonstrativos) {
-      const cabecalho = demo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo');
-      const registroANS = getElementText(cabecalho, 'registroANS');
-      const numeroDemonstrativo = getElementText(cabecalho, 'numeroDemonstrativo');
-      const nomeOperadora = getElementText(cabecalho, 'nomeOperadora');
-      const cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ');
-      const dataEmissao = getElementText(cabecalho, 'dataEmissao');
+      // 🔥 CORREÇÃO: Buscar cabecalho
+      const cabecalho = findElement(demo, 'cabecalhoDemonstrativo');
+      const registroANS = getText(cabecalho, 'registroANS');
+      const numeroDemonstrativo = getText(cabecalho, 'numeroDemonstrativo');
+      const nomeOperadora = getText(cabecalho, 'nomeOperadora');
+      const cnpjOperadora = getText(cabecalho, 'numeroCNPJ');
+      const dataEmissao = getText(cabecalho, 'dataEmissao');
 
-      const totaisBrutos = demo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo');
-      const totaisLiquidosDemo = demo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo');
+      // 🔥 CORREÇÃO: Buscar totais
+      const totaisBrutos = findElement(demo, 'totaisBrutosDemonstrativo');
+      const totaisLiquidosDemo = findElement(demo, 'totaisLiquidosDemonstrativo');
       
-      let valorInformadoBruto = parseMoney(getElementText(totaisBrutos, 'valorInformadoBruto'));
-      const valorLiberadoBruto = parseMoney(getElementText(totaisBrutos, 'valorLiberadoBruto'));
-      const valorLiberadoLiquido = parseMoney(getElementText(totaisLiquidosDemo, 'valorLiberadoDemonstrativo'));
-      const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidosDemo, 'totalDebitosDemonstrativo'));
+      let valorInformadoBruto = parseMoney(getText(totaisBrutos, 'valorInformadoBruto'));
+      const valorLiberadoBruto = parseMoney(getText(totaisBrutos, 'valorLiberadoBruto'));
+      const valorLiberadoLiquido = parseMoney(getText(totaisLiquidosDemo, 'valorLiberadoDemonstrativo'));
+      const totalDebitosDemonstrativo = parseMoney(getText(totaisLiquidosDemo, 'totalDebitosDemonstrativo'));
       
-      const debitosDemo = extractDebitosCreditos(demo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demo);
+      // 🔥 CORREÇÃO: Buscar débitos do demonstrativo
+      const totaisDemo = findElement(demo, 'totaisDemonstrativo');
+      const debitosDemo = extractDebitosCreditos(totaisDemo || demo);
       todosDebitosCreditos.push(...debitosDemo);
       
       const tributos = calcularTributos({
@@ -434,18 +474,20 @@ const parseXMLCompleto = (xmlText) => {
         debitosCreditos: debitosDemo
       });
 
-      const pagamentosPorData = getElementsByLocalName(demo, 'pagamentosPorData');
+      // 🔥 CORREÇÃO: Buscar pagamentosPorData
+      const pagamentosPorData = findAllElements(demo, 'pagamentosPorData');
       let lotesDoDemonstrativo = [];
       let valorGlosaProtocolosDemonstrativo = 0;
       let dadosBancarios = {};
       
       for (const pagamentoPorData of pagamentosPorData) {
-        const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
-        const dataPagamento = getElementText(dadosPagamento, 'dataPagamento');
-        const formaPagamento = getElementText(dadosPagamento, 'formaPagamento');
-        const banco = getElementText(dadosPagamento, 'banco');
-        const agencia = getElementText(dadosPagamento, 'agencia');
-        const conta = getElementText(dadosPagamento, 'nrContaCheque');
+        // 🔥 CORREÇÃO: Buscar dadosPagamento
+        const dadosPagamento = findElement(pagamentoPorData, 'dadosPagamento');
+        const dataPagamento = getText(dadosPagamento, 'dataPagamento');
+        const formaPagamento = getText(dadosPagamento, 'formaPagamento');
+        const banco = getText(dadosPagamento, 'banco');
+        const agencia = getText(dadosPagamento, 'agencia');
+        const conta = getText(dadosPagamento, 'nrContaCheque');
         
         dadosBancarios = {
           dataPagamento,
@@ -455,48 +497,44 @@ const parseXMLCompleto = (xmlText) => {
           conta
         };
 
-        const dadosResumo = pagamentoPorData.querySelector('*|dadosResumo, ans\\:dadosResumo');
-        const totaisBrutosPorData = dadosResumo ? dadosResumo.querySelector('*|totaisBrutosPorData, ans\\:totaisBrutosPorData') : null;
-        const totaisLiquidosPorData = pagamentoPorData.querySelector('*|totaisLiquidosPorData, ans\\:totaisLiquidosPorData');
+        // 🔥 CORREÇÃO: Buscar dadosResumo
+        const dadosResumo = findElement(pagamentoPorData, 'dadosResumo');
+        const totaisBrutosPorData = dadosResumo ? findElement(dadosResumo, 'totaisBrutosPorData') : null;
         
-        const debitosPorDataElement = pagamentoPorData.querySelector('*|debitosCreditosPorData, ans\\:debitosCreditosPorData');
+        // 🔥 CORREÇÃO: Buscar débitos por data
+        const debitosPorDataElement = findElement(pagamentoPorData, 'debitosCreditosPorData');
         const debitosPorData = debitosPorDataElement ? extractDebitosCreditos(debitosPorDataElement) : [];
         
-        const tributosPorData = calcularTributos({
-          valorLiberadoBruto: parseMoney(getElementText(totaisBrutosPorData, 'totaLiberadoPorData') || getElementText(totaisBrutosPorData, 'totalLiberadoPorData')),
-          valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidosPorData, 'liquidoPorData')),
-          totalDebitos: parseMoney(getElementText(totaisLiquidosPorData, 'totalDebitosPorData')),
-          debitosCreditos: debitosPorData
-        });
-
-        const protocolos = dadosResumo ? getElementsByLocalName(dadosResumo, 'relacaoProtocolos') : [];
+        // 🔥 CORREÇÃO: Buscar protocolos dentro de dadosResumo
+        const protocolos = dadosResumo ? findAllElements(dadosResumo, 'relacaoProtocolos') : [];
         
         for (const protocolo of protocolos) {
-          const numeroProtocolo = getElementText(protocolo, 'numeroProtocolo');
-          const numeroLote = getElementText(protocolo, 'numeroLote');
-          const dataProtocolo = getElementText(protocolo, 'dataProtocolo');
+          const numeroProtocolo = getText(protocolo, 'numeroProtocolo');
+          const numeroLote = getText(protocolo, 'numeroLote');
+          const dataProtocolo = getText(protocolo, 'dataProtocolo');
           
-          const valorInformadoLote = parseMoney(getElementText(protocolo, 'valorInformado'));
-          const valorLiberadoLote = parseMoney(getElementText(protocolo, 'valorLiberado'));
-          const valorGlosaLote = parseMoney(getElementText(protocolo, 'valorGlosa'));
+          const valorInformadoLote = parseMoney(getText(protocolo, 'valorInformado'));
+          const valorLiberadoLote = parseMoney(getText(protocolo, 'valorLiberado'));
+          const valorGlosaLote = parseMoney(getText(protocolo, 'valorGlosa'));
           
           totalInformado += valorInformadoLote;
           totalGlosa += valorGlosaLote;
           totalLiberado += valorLiberadoLote;
           valorGlosaProtocolosDemonstrativo += valorGlosaLote;
           
-          const guiasDoLote = getElementsByLocalName(protocolo, 'guiasDoLote');
+          // 🔥 CORREÇÃO: Buscar guias do lote
+          const guiasDoLote = findAllElements(protocolo, 'guiasDoLote');
           const guiasLote = guiasDoLote.map((guiaEl) => ({
-            numeroGuiaPrestador: getElementText(guiaEl, 'numeroGuiaPrestador').trim(),
-            numeroGuiaOperadora: getElementText(guiaEl, 'numeroGuiaOperadora').trim(),
-            senha: getElementText(guiaEl, 'senha'),
-            valorInformado: parseMoney(getElementText(guiaEl, 'valorInformado')),
-            valorProcessado: parseMoney(getElementText(guiaEl, 'valorProcessadoGuia')),
-            valorLiberado: parseMoney(getElementText(guiaEl, 'valorLiberadoGuia')),
-            valorGlosa: parseMoney(getElementText(guiaEl, 'valorGlosaGuia')),
-            tipoPagamento: getElementText(guiaEl, 'tipoPagamento'),
-            situacaoGuia: getElementText(guiaEl, 'situacaoGuia'),
-            dataRealizacao: getElementText(guiaEl, 'dataRealizacao')
+            numeroGuiaPrestador: getText(guiaEl, 'numeroGuiaPrestador').trim(),
+            numeroGuiaOperadora: getText(guiaEl, 'numeroGuiaOperadora').trim(),
+            senha: getText(guiaEl, 'senha'),
+            valorInformado: parseMoney(getText(guiaEl, 'valorInformado')),
+            valorProcessado: parseMoney(getText(guiaEl, 'valorProcessadoGuia')),
+            valorLiberado: parseMoney(getText(guiaEl, 'valorLiberadoGuia')),
+            valorGlosa: parseMoney(getText(guiaEl, 'valorGlosaGuia')),
+            tipoPagamento: getText(guiaEl, 'tipoPagamento'),
+            situacaoGuia: getText(guiaEl, 'situacaoGuia'),
+            dataRealizacao: getText(guiaEl, 'dataRealizacao')
           }));
 
           const loteInfo = {
@@ -535,14 +573,11 @@ const parseXMLCompleto = (xmlText) => {
         }
       }
 
+      // 🔥 CORREÇÃO: Se não encontrou valor informado, usar a soma dos lotes
       if (valorInformadoBruto === 0 && totalInformado > 0) {
         valorInformadoBruto = totalInformado;
       }
       
-      if (lotesDoDemonstrativo.length > 0) {
-        valorGlosaBruto = valorGlosaProtocolosDemonstrativo;
-      }
-
       totalInformado = valorInformadoBruto || totalInformado;
       totalTributos += tributos.valor_total_tributos;
 
@@ -554,7 +589,7 @@ const parseXMLCompleto = (xmlText) => {
         dataEmissao,
         valorInformado: valorInformadoBruto,
         valorLiberado: valorLiberadoBruto,
-        valorGlosa: parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto')),
+        valorGlosa: parseMoney(getText(totaisBrutos, 'valorGlosaBruto')),
         valorTributos: tributos.valor_total_tributos,
         totalDebitos: totalDebitosDemonstrativo,
         valorLiquido: valorLiberadoLiquido,
@@ -594,9 +629,20 @@ const parseXMLCompleto = (xmlText) => {
       valorLiquido: Number((totalInformado - totalGlosa - totalTributos).toFixed(2))
     };
     
-    const primeiroProtocolo = getElementsByLocalName(xmlDoc, 'relacaoProtocolos')[0];
-    dados.numeroProtocolo = getElementText(primeiroProtocolo, 'numeroProtocolo');
-    dados.numeroLote = getElementText(primeiroProtocolo, 'numeroLote');
+    // 🔥 CORREÇÃO: Buscar primeiro protocolo
+    const allProtos = findAllElements(xmlDoc, 'relacaoProtocolos');
+    if (allProtos.length > 0) {
+      dados.numeroProtocolo = getText(allProtos[0], 'numeroProtocolo');
+      dados.numeroLote = getText(allProtos[0], 'numeroLote');
+    }
+    
+    console.log('📊 Preview - Totais calculados:');
+    console.log(`   Total Informado: R$ ${dados.valorTotal}`);
+    console.log(`   Total Glosa: R$ ${dados.valorTotalGlosa}`);
+    console.log(`   Total Tributos: R$ ${dados.valorTotalTributos}`);
+    console.log(`   Total Líquido: R$ ${dados.valorTotalLiquido}`);
+    console.log(`   Total Lotes: ${dados.totalLotes}`);
+    console.log(`   Total Guias: ${dados.totalGuias}`);
   }
   
   return dados;
