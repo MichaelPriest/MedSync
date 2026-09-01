@@ -13,7 +13,7 @@ import {
   Building2, CreditCard, Receipt, DollarSign, Calendar,
   TrendingUp, TrendingDown, Activity, Clock, Zap,
   Database, Server, Users, Coins, Banknote, ArrowRight,
-  Circle, CircleCheck, CircleAlert, CircleX,
+  Circle, CircleCheck, CircleAlert, XCircle,
   Gauge, PieChart, Timer, RefreshCw
 } from 'lucide-react';
 
@@ -136,7 +136,7 @@ const ProgressoProcessamento = ({ progress, logs, arquivos, arquivoStatus }) => 
               bgColor = 'bg-emerald-50';
               textColor = 'text-emerald-700';
             } else if (status === 'erro') {
-              icon = <CircleX className="w-4 h-4 text-rose-500" />;
+              icon = <XCircle className="w-4 h-4 text-rose-500" />;
               bgColor = 'bg-rose-50';
               textColor = 'text-rose-700';
             }
@@ -196,7 +196,7 @@ const ProcessandoArquivo = ({ arquivo, progresso, status }) => {
   const icones = {
     processando: <Loader className="w-5 h-5 text-sky-500 animate-spin" />,
     sucesso: <CheckCircle className="w-5 h-5 text-emerald-500" />,
-    erro: <CircleX className="w-5 h-5 text-rose-500" />,
+    erro: <XCircle className="w-5 h-5 text-rose-500" />,
     pendente: <Circle className="w-5 h-5 text-gray-300" />
   };
 
@@ -249,7 +249,7 @@ const ProcessandoArquivo = ({ arquivo, progresso, status }) => {
         )}
         {status === 'erro' && (
           <div className="text-rose-500">
-            <CircleX className="w-6 h-6" />
+            <XCircle className="w-6 h-6" />
           </div>
         )}
       </div>
@@ -2209,7 +2209,7 @@ export default function ImportarDemonstrativo() {
                             ) : status === 'sucesso' ? (
                               <CheckCircle className="w-5 h-5 text-emerald-500 flex-shrink-0 animate-fadeIn" />
                             ) : status === 'erro' ? (
-                              <CircleX className="w-5 h-5 text-rose-500 flex-shrink-0 animate-fadeIn" />
+                              <XCircle className="w-5 h-5 text-rose-500 flex-shrink-0 animate-fadeIn" />
                             ) : (
                               <File className="w-5 h-5 text-gray-400 flex-shrink-0" />
                             )}
@@ -2251,7 +2251,7 @@ export default function ImportarDemonstrativo() {
                           )}
                           {status === 'erro' && (
                             <div className="text-rose-500 animate-fadeIn">
-                              <CircleX className="w-6 h-6" />
+                              <XCircle className="w-6 h-6" />
                             </div>
                           )}
                           {!status && (
