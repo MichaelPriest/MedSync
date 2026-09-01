@@ -13,7 +13,7 @@ import {
   Building2, CreditCard, Receipt, DollarSign, Calendar,
   TrendingUp, TrendingDown, Activity, Clock, Zap,
   Database, Server, Users, Coins, Banknote, ArrowRight,
-  Circle, CircleCheckBig, CircleAlert, CircleX,
+  Circle, CircleCheck, CircleAlert, CircleX,
   Gauge, PieChart, Timer, RefreshCw
 } from 'lucide-react';
 
@@ -132,7 +132,7 @@ const ProgressoProcessamento = ({ progress, logs, arquivos, arquivoStatus }) => 
               bgColor = 'bg-sky-50';
               textColor = 'text-sky-700';
             } else if (status === 'sucesso') {
-              icon = <CircleCheckBig className="w-4 h-4 text-emerald-500" />;
+              icon = <CheckCircle className="w-4 h-4 text-emerald-500" />;
               bgColor = 'bg-emerald-50';
               textColor = 'text-emerald-700';
             } else if (status === 'erro') {
@@ -195,7 +195,7 @@ const ProcessandoArquivo = ({ arquivo, progresso, status }) => {
 
   const icones = {
     processando: <Loader className="w-5 h-5 text-sky-500 animate-spin" />,
-    sucesso: <CircleCheckBig className="w-5 h-5 text-emerald-500" />,
+    sucesso: <CheckCircle className="w-5 h-5 text-emerald-500" />,
     erro: <CircleX className="w-5 h-5 text-rose-500" />,
     pendente: <Circle className="w-5 h-5 text-gray-300" />
   };
@@ -244,7 +244,7 @@ const ProcessandoArquivo = ({ arquivo, progresso, status }) => {
         )}
         {status === 'sucesso' && (
           <div className="text-emerald-500">
-            <CircleCheckBig className="w-6 h-6" />
+            <CheckCircle className="w-6 h-6" />
           </div>
         )}
         {status === 'erro' && (
@@ -1878,7 +1878,6 @@ export default function ImportarDemonstrativo() {
       setProcessLogs(prev => [...prev, { message, type, timestamp: new Date().toLocaleTimeString() }]);
     };
     
-    // Função para atualizar progresso de arquivo individual
     const updateArquivoProgress = (nome, progresso) => {
       setArquivoProgress(prev => ({ ...prev, [nome]: Math.min(100, progresso) }));
     };
@@ -1967,7 +1966,6 @@ export default function ImportarDemonstrativo() {
             arquivo.name,
             (msg, type = 'info') => {
               addLog(`   ${msg}`, type);
-              // Atualizar progresso baseado nos logs
               const progressoAtual = Math.min(90, 30 + (parseFloat(msg.match(/\d+/)?.[0] || 0) / 10));
               updateArquivoProgress(arquivo.name, progressoAtual);
             },
@@ -2192,7 +2190,7 @@ export default function ImportarDemonstrativo() {
                             {status === 'processando' ? (
                               <Loader className="w-5 h-5 text-sky-500 animate-spin flex-shrink-0" />
                             ) : status === 'sucesso' ? (
-                              <CircleCheckBig className="w-5 h-5 text-emerald-500 flex-shrink-0 animate-fadeIn" />
+                              <CheckCircle className="w-5 h-5 text-emerald-500 flex-shrink-0 animate-fadeIn" />
                             ) : status === 'erro' ? (
                               <CircleX className="w-5 h-5 text-rose-500 flex-shrink-0 animate-fadeIn" />
                             ) : (
@@ -2231,7 +2229,7 @@ export default function ImportarDemonstrativo() {
                           )}
                           {status === 'sucesso' && (
                             <div className="text-emerald-500 animate-fadeIn">
-                              <CircleCheckBig className="w-6 h-6" />
+                              <CheckCircle className="w-6 h-6" />
                             </div>
                           )}
                           {status === 'erro' && (
