@@ -10,8 +10,252 @@ import {
   Layers, FolderOpen, FolderSync, Trash2, File,
   FileCheck, FileWarning, ChevronDown, ChevronRight,
   Eye as EyeIcon, EyeOff,
-  Building2, CreditCard, Receipt, DollarSign, Calendar
+  Building2, CreditCard, Receipt, DollarSign, Calendar,
+  TrendingUp, TrendingDown, Activity, Clock, Zap,
+  Database, Server, Users, Coins, Banknote, ArrowRight,
+  Circle, CircleCheckBig, CircleAlert, CircleX,
+  Gauge, PieChart, Timer, RefreshCw
 } from 'lucide-react';
+
+// =============================================
+// COMPONENTE: StatusCard - Animado
+// =============================================
+const StatusCard = ({ icon: Icon, label, value, subValue, color, loading, pulse }) => {
+  return (
+    <div className={`bg-white rounded-xl p-4 border ${color} shadow-sm transition-all duration-300 hover:shadow-md ${pulse ? 'animate-pulse' : ''}`}>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className={`p-2 rounded-lg ${color.replace('border', 'bg').replace('-200', '-50')}`}>
+            <Icon className={`w-5 h-5 ${color.replace('border', 'text').replace('-200', '-600')}`} />
+          </div>
+          <div>
+            <p className="text-xs text-gray-500 font-medium">{label}</p>
+            <div className="flex items-center gap-2">
+              {loading ? (
+                <div className="w-20 h-6 bg-gray-200 rounded animate-pulse"></div>
+              ) : (
+                <p className="text-xl font-bold text-gray-900">{value}</p>
+              )}
+              {subValue && !loading && (
+                <span className="text-xs text-gray-400">{subValue}</span>
+              )}
+            </div>
+          </div>
+        </div>
+        {loading && (
+          <div className="animate-spin">
+            <Loader className="w-4 h-4 text-sky-500" />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// =============================================
+// COMPONENTE: ProgressoProcessamento - Animado
+// =============================================
+const ProgressoProcessamento = ({ progress, logs, arquivos, arquivoStatus }) => {
+  const logsEndRef = useRef(null);
+  
+  useEffect(() => {
+    if (logsEndRef.current) {
+      logsEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [logs]);
+
+  const totalArquivos = arquivos.length;
+  const processados = Object.values(arquivoStatus).filter(s => s === 'sucesso' || s === 'erro').length;
+  const emProcesso = Object.values(arquivoStatus).filter(s => s === 'processando').length;
+  const comErro = Object.values(arquivoStatus).filter(s => s === 'erro').length;
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden animate-fadeIn">
+      {/* Header */}
+      <div className="px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-sky-50 to-indigo-50">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <div className="absolute inset-0 bg-sky-400 rounded-full blur-md opacity-50 animate-pulse"></div>
+              <div className="relative p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-md">
+                <Zap className="w-5 h-5 text-white" />
+              </div>
+            </div>
+            <div>
+              <h3 className="font-semibold text-gray-900">Processamento em Andamento</h3>
+              <p className="text-sm text-gray-500">Aguarde enquanto os arquivos são processados</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-medium text-sky-600">{Math.round(progress)}%</span>
+            <div className="w-32 h-2 bg-gray-200 rounded-full overflow-hidden">
+              <div 
+                className="h-full bg-gradient-to-r from-sky-500 to-indigo-500 rounded-full transition-all duration-500 ease-out"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Stats */}
+      <div className="p-4 grid grid-cols-4 gap-3 border-b border-gray-100">
+        <div className="text-center">
+          <p className="text-2xl font-bold text-gray-900">{totalArquivos}</p>
+          <p className="text-xs text-gray-500">Total</p>
+        </div>
+        <div className="text-center">
+          <p className="text-2xl font-bold text-emerald-600">{processados}</p>
+          <p className="text-xs text-gray-500">Processados</p>
+        </div>
+        <div className="text-center">
+          <p className="text-2xl font-bold text-sky-600">{emProcesso}</p>
+          <p className="text-xs text-gray-500">Em andamento</p>
+        </div>
+        <div className="text-center">
+          <p className="text-2xl font-bold text-rose-600">{comErro}</p>
+          <p className="text-xs text-gray-500">Erros</p>
+        </div>
+      </div>
+
+      {/* Arquivos em processamento */}
+      <div className="p-4 border-b border-gray-100 max-h-32 overflow-y-auto">
+        <div className="flex flex-wrap gap-2">
+          {arquivos.map((arquivo, index) => {
+            const status = arquivoStatus[arquivo.name];
+            let icon = <Circle className="w-4 h-4 text-gray-300" />;
+            let bgColor = 'bg-gray-50';
+            let textColor = 'text-gray-500';
+            
+            if (status === 'processando') {
+              icon = <Loader className="w-4 h-4 text-sky-500 animate-spin" />;
+              bgColor = 'bg-sky-50';
+              textColor = 'text-sky-700';
+            } else if (status === 'sucesso') {
+              icon = <CircleCheckBig className="w-4 h-4 text-emerald-500" />;
+              bgColor = 'bg-emerald-50';
+              textColor = 'text-emerald-700';
+            } else if (status === 'erro') {
+              icon = <CircleX className="w-4 h-4 text-rose-500" />;
+              bgColor = 'bg-rose-50';
+              textColor = 'text-rose-700';
+            }
+            
+            return (
+              <div 
+                key={index}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${bgColor} ${textColor} text-sm transition-all duration-300 ${status === 'processando' ? 'animate-pulse' : ''}`}
+              >
+                {icon}
+                <span className="max-w-[100px] truncate">{arquivo.name}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Logs em tempo real */}
+      <div className="p-4 bg-gray-900 rounded-b-2xl max-h-60 overflow-y-auto font-mono text-xs">
+        {logs.length === 0 ? (
+          <div className="text-gray-500 flex items-center gap-2">
+            <Activity className="w-4 h-4 animate-pulse" />
+            Aguardando início do processamento...
+          </div>
+        ) : (
+          logs.map((log, idx) => (
+            <div 
+              key={idx} 
+              className={`py-0.5 flex items-start gap-2 animate-fadeIn ${
+                log.type === 'error' ? 'text-rose-400' : 
+                log.type === 'warning' ? 'text-amber-400' : 
+                'text-emerald-400'
+              }`}
+            >
+              <span className="text-gray-600 whitespace-nowrap">[{log.timestamp}]</span>
+              <span className="break-all">{log.message}</span>
+            </div>
+          ))
+        )}
+        <div ref={logsEndRef} />
+      </div>
+    </div>
+  );
+};
+
+// =============================================
+// COMPONENTE: ProcessandoArquivo - Animado
+// =============================================
+const ProcessandoArquivo = ({ arquivo, progresso, status }) => {
+  const cores = {
+    processando: 'border-sky-200 bg-sky-50',
+    sucesso: 'border-emerald-200 bg-emerald-50',
+    erro: 'border-rose-200 bg-rose-50',
+    pendente: 'border-gray-200 bg-gray-50'
+  };
+
+  const icones = {
+    processando: <Loader className="w-5 h-5 text-sky-500 animate-spin" />,
+    sucesso: <CircleCheckBig className="w-5 h-5 text-emerald-500" />,
+    erro: <CircleX className="w-5 h-5 text-rose-500" />,
+    pendente: <Circle className="w-5 h-5 text-gray-300" />
+  };
+
+  const progressos = {
+    processando: 'animate-pulse',
+    sucesso: '',
+    erro: '',
+    pendente: ''
+  };
+
+  return (
+    <div className={`border rounded-xl p-4 transition-all duration-500 ${cores[status] || cores.pendente} ${progressos[status]}`}>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          {icones[status] || icones.pendente}
+          <div className="flex-1 min-w-0">
+            <p className="font-medium text-gray-900 truncate">{arquivo.name}</p>
+            <div className="flex items-center gap-4 mt-1">
+              <span className="text-xs text-gray-500">{(arquivo.size / 1024).toFixed(1)} KB</span>
+              {status === 'processando' && (
+                <span className="text-xs text-sky-600 font-medium flex items-center gap-1">
+                  <Activity className="w-3 h-3 animate-pulse" />
+                  Processando...
+                </span>
+              )}
+              {status === 'sucesso' && (
+                <span className="text-xs text-emerald-600 font-medium">✅ Concluído</span>
+              )}
+              {status === 'erro' && (
+                <span className="text-xs text-rose-600 font-medium">❌ Erro</span>
+              )}
+            </div>
+          </div>
+        </div>
+        {status === 'processando' && (
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-sky-600">{progresso}%</span>
+            <div className="w-20 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+              <div 
+                className="h-full bg-gradient-to-r from-sky-500 to-indigo-500 rounded-full transition-all duration-500"
+                style={{ width: `${progresso}%` }}
+              />
+            </div>
+          </div>
+        )}
+        {status === 'sucesso' && (
+          <div className="text-emerald-500">
+            <CircleCheckBig className="w-6 h-6" />
+          </div>
+        )}
+        {status === 'erro' && (
+          <div className="text-rose-500">
+            <CircleX className="w-6 h-6" />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
 
 // =============================================
 // FUNÇÕES AUXILIARES
@@ -68,26 +312,14 @@ const extractDebitosCreditos = (parent) =>
   }));
 
 // =============================================
-// FUNÇÃO CALCULAR TRIBUTOS - CORRIGIDA
+// FUNÇÃO CALCULAR TRIBUTOS
 // =============================================
 const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebitos, debitosCreditos }) => {
-  // SOMA TODOS OS DÉBITOS/CRÉDITOS
   const debitosCreditosTotal = debitosCreditos.reduce((sum, item) => sum + (item.valor || 0), 0);
-  
-  // CALCULAR TRIBUTOS: TOTAL DE DÉBITOS - DÉBITOS/CRÉDITOS DISCRIMINADOS
   const valorTributos = Math.max(0, parseMoney(totalDebitos) - debitosCreditosTotal);
-  
-  // SE NÃO CONSEGUIU CALCULAR PELOS DÉBITOS, USAR DIFERENÇA ENTRE BRUTO E LÍQUIDO
   const valorRetido = valorTributos > 0 
     ? valorTributos 
     : Math.max(0, parseMoney(valorLiberadoBruto) - parseMoney(valorLiberadoLiquido) - debitosCreditosTotal);
-
-  console.log(`   📊 Cálculo de Tributos:`);
-  console.log(`      Total Débitos: R$ ${parseMoney(totalDebitos).toFixed(2)}`);
-  console.log(`      Débitos/Créditos discriminados: R$ ${debitosCreditosTotal.toFixed(2)}`);
-  console.log(`      Valor Liberado Bruto: R$ ${parseMoney(valorLiberadoBruto).toFixed(2)}`);
-  console.log(`      Valor Liberado Líquido: R$ ${parseMoney(valorLiberadoLiquido).toFixed(2)}`);
-  console.log(`      Tributos calculados: R$ ${Number(valorRetido.toFixed(2))}`);
 
   return {
     valor_total_tributos: Number(valorRetido.toFixed(2)),
@@ -118,7 +350,7 @@ const formatarData = (dataString) => {
 };
 
 // =============================================
-// FUNÇÃO PARA PARSEAR XML (PREVIEW COMPLETO) - CORRIGIDA
+// FUNÇÃO PARA PARSEAR XML (PREVIEW COMPLETO)
 // =============================================
 const parseXMLCompleto = (xmlText) => {
   const parser = new DOMParser();
@@ -184,7 +416,6 @@ const parseXMLCompleto = (xmlText) => {
       const cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ');
       const dataEmissao = getElementText(cabecalho, 'dataEmissao');
 
-      // 🔥 CORREÇÃO: Ler totais do demonstrativo do lugar correto
       const totaisBrutos = demo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo');
       const totaisLiquidosDemo = demo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo');
       
@@ -193,7 +424,6 @@ const parseXMLCompleto = (xmlText) => {
       const valorLiberadoLiquido = parseMoney(getElementText(totaisLiquidosDemo, 'valorLiberadoDemonstrativo'));
       const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidosDemo, 'totalDebitosDemonstrativo'));
       
-      // 🔥 CORREÇÃO: Ler débitos do demonstrativo do lugar correto
       const debitosDemo = extractDebitosCreditos(demo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demo);
       todosDebitosCreditos.push(...debitosDemo);
       
@@ -225,12 +455,10 @@ const parseXMLCompleto = (xmlText) => {
           conta
         };
 
-        // 🔥 CORREÇÃO: Buscar dadosResumo que contém os protocolos
         const dadosResumo = pagamentoPorData.querySelector('*|dadosResumo, ans\\:dadosResumo');
         const totaisBrutosPorData = dadosResumo ? dadosResumo.querySelector('*|totaisBrutosPorData, ans\\:totaisBrutosPorData') : null;
         const totaisLiquidosPorData = pagamentoPorData.querySelector('*|totaisLiquidosPorData, ans\\:totaisLiquidosPorData');
         
-        // 🔥 CORREÇÃO: Buscar débitos por data fora de dadosResumo
         const debitosPorDataElement = pagamentoPorData.querySelector('*|debitosCreditosPorData, ans\\:debitosCreditosPorData');
         const debitosPorData = debitosPorDataElement ? extractDebitosCreditos(debitosPorDataElement) : [];
         
@@ -241,7 +469,6 @@ const parseXMLCompleto = (xmlText) => {
           debitosCreditos: debitosPorData
         });
 
-        // 🔥 CORREÇÃO: Buscar protocolos dentro de dadosResumo
         const protocolos = dadosResumo ? getElementsByLocalName(dadosResumo, 'relacaoProtocolos') : [];
         
         for (const protocolo of protocolos) {
@@ -308,7 +535,6 @@ const parseXMLCompleto = (xmlText) => {
         }
       }
 
-      // Usar o valor informado bruto do demonstrativo se disponível
       if (valorInformadoBruto === 0 && totalInformado > 0) {
         valorInformadoBruto = totalInformado;
       }
@@ -371,21 +597,13 @@ const parseXMLCompleto = (xmlText) => {
     const primeiroProtocolo = getElementsByLocalName(xmlDoc, 'relacaoProtocolos')[0];
     dados.numeroProtocolo = getElementText(primeiroProtocolo, 'numeroProtocolo');
     dados.numeroLote = getElementText(primeiroProtocolo, 'numeroLote');
-    
-    console.log('📊 Preview - Totais calculados:');
-    console.log(`   Total Informado: R$ ${dados.valorTotal}`);
-    console.log(`   Total Glosa: R$ ${dados.valorTotalGlosa}`);
-    console.log(`   Total Tributos: R$ ${dados.valorTotalTributos}`);
-    console.log(`   Total Líquido: R$ ${dados.valorTotalLiquido}`);
-    console.log(`   Total Lotes: ${dados.totalLotes}`);
-    console.log(`   Total Guias: ${dados.totalGuias}`);
   }
   
   return dados;
 };
 
 // =============================================
-// FUNÇÃO SALVAR GUIA - NUNCA ALTERA data_pagamento
+// FUNÇÃO SALVAR GUIA
 // =============================================
 const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagamentoReal = null, observacaoAdicional = null) => {
   try {
@@ -406,7 +624,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
     const observacoesAlteracoes = [];
     
     const valorTributos = Number(guiaData.valor_tributos) || 0;
-    console.log(`   💰 Tributo a ser salvo: R$ ${valorTributos.toFixed(2)}`);
     
     if (existingGuia) {
       let updateData = {
@@ -426,9 +643,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       }
       
       updateData.valor_tributos = valorTributos;
-      console.log(`   💰 Tributo atualizado para R$ ${valorTributos.toFixed(2)}`);
-
-      // NUNCA ALTERAR data_pagamento (PREVISÃO INICIAL)
 
       if (dataPagamentoReal) {
         const dataFormatada = typeof dataPagamentoReal === 'string' 
@@ -538,10 +752,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       
       updateData.metadata = metadataAtualizada;
 
-      console.log(`   📝 Atualizando guia: ${guiaData.numero_guia_prestador}`);
-      console.log(`      data_pagamento (PREVISÃO): ${existingGuia.data_pagamento} (🔒 NÃO ALTERADA)`);
-      console.log(`      data_pagamento_realizada: ${updateData.data_pagamento_realizada || 'N/A'}`);
-
       const { data, error } = await supabase
         .from('guias_tiss')
         .update(updateData)
@@ -553,7 +763,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         return null;
       }
       result = data?.[0];
-      console.log(`   ✅ Guia atualizada: ${guiaData.numero_guia_prestador}`);
       
     } else {
       const historicoInicial = [];
@@ -616,9 +825,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         guiaParaInserir.data_pagamento = guiaData.data_pagamento;
       }
 
-      console.log(`   📝 Inserindo guia: ${guiaData.numero_guia_prestador}`);
-      console.log(`      data_pagamento: ${guiaParaInserir.data_pagamento || 'N/A'}`);
-
       const { data, error } = await supabase
         .from('guias_tiss')
         .insert([guiaParaInserir])
@@ -629,7 +835,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         return null;
       }
       result = data?.[0];
-      console.log(`   ✅ Guia inserida: ${guiaData.numero_guia_prestador}`);
     }
     
     return result;
@@ -640,9 +845,9 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
 };
 
 // =============================================
-// PROCESSAR DEMONSTRATIVO_PAGAMENTO - CORRIGIDO
+// PROCESSAR DEMONSTRATIVO_PAGAMENTO
 // =============================================
-const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
+const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, setArquivoProgress) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
   const guiasSalvas = [];
   const debitosCreditos = [];
@@ -655,7 +860,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
   let primeiroProtocolo = '';
   let primeiroLote = '';
 
-  // Buscar conciliações
+  addLog(`   🔍 Buscando conciliações...`);
+  
   const { data: todasConciliacoes, error: concError } = await supabase
     .from('conciliacoes')
     .select('id, tenant_id, unidade_id, convenio_id, numero_lote, protocolo, valor_cobrado, valor_glosa, valor_tributos, status, metadata, data_pagamento_realizada, observacoes')
@@ -666,7 +872,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
     throw new Error('Erro ao buscar conciliações: ' + concError.message);
   }
 
-  console.log(`📊 Total de conciliações encontradas: ${todasConciliacoes?.length || 0}`);
+  addLog(`   📊 ${todasConciliacoes?.length || 0} conciliações encontradas`);
 
   const conciliacoesPorProtocolo = {};
   for (const conc of todasConciliacoes || []) {
@@ -675,7 +881,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
     }
   }
 
-  console.log(`📋 Conciliações mapeadas por protocolo: ${Object.keys(conciliacoesPorProtocolo).length}`);
+  addLog(`   📋 ${Object.keys(conciliacoesPorProtocolo).length} protocolos mapeados`);
 
   const { data: conveniosExistentes, error: convError } = await supabase
     .from('convenios')
@@ -691,7 +897,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
     }
   }
 
-  console.log(`📊 Processando ${demonstrativos.length} demonstrativo(s) de pagamento - ${fileName}`);
+  addLog(`   🏢 ${conveniosExistentes?.length || 0} convênios encontrados`);
 
   for (const demonstrativo of demonstrativos) {
     const cabecalho = demonstrativo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo');
@@ -701,10 +907,11 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
     const cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ');
     const dataEmissao = getElementText(cabecalho, 'dataEmissao');
 
+    addLog(`   📄 Demonstrativo ${numeroDemonstrativo} - ${nomeOperadora}`);
+
     const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');
     const convenioExistente = conveniosPorCnpj[cnpjLimpo];
 
-    // 🔥 CORREÇÃO: Ler totais do demonstrativo do lugar correto
     const totaisBrutos = demonstrativo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo');
     const totaisLiquidosDemo = demonstrativo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo');
     
@@ -714,7 +921,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
     const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidosDemo, 'totalDebitosDemonstrativo'));
     const valorGlosaBruto = parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'));
     
-    // 🔥 CORREÇÃO: Ler débitos do demonstrativo do lugar correto
     const debitosDemo = extractDebitosCreditos(demonstrativo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demonstrativo);
     debitosCreditos.push(...debitosDemo);
     
@@ -741,28 +947,26 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
         conta: getElementText(dadosPagamento, 'nrContaCheque')
       };
 
-      // 🔥 CORREÇÃO: Buscar dadosResumo que contém os protocolos
+      addLog(`      📅 Data Pagamento: ${dataPagamento}`);
+
       const dadosResumo = pagamentoPorData.querySelector('*|dadosResumo, ans\\:dadosResumo');
       const totaisBrutosPorData = dadosResumo ? dadosResumo.querySelector('*|totaisBrutosPorData, ans\\:totaisBrutosPorData') : null;
       const totaisLiquidosPorData = pagamentoPorData.querySelector('*|totaisLiquidosPorData, ans\\:totaisLiquidosPorData');
       
-      // 🔥 CORREÇÃO: Buscar débitos por data fora de dadosResumo
       const debitosPorDataElement = pagamentoPorData.querySelector('*|debitosCreditosPorData, ans\\:debitosCreditosPorData');
       const debitosPorData = debitosPorDataElement ? extractDebitosCreditos(debitosPorDataElement) : [];
       
-      // 🔥 CORREÇÃO: Calcular tributos por data de pagamento
       const tributosPorData = calcularTributos({
         valorLiberadoBruto: parseMoney(getElementText(totaisBrutosPorData, 'totaLiberadoPorData') || getElementText(totaisBrutosPorData, 'totalLiberadoPorData')),
         valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidosPorData, 'liquidoPorData')),
         totalDebitos: parseMoney(getElementText(totaisLiquidosPorData, 'totalDebitosPorData')),
         debitosCreditos: debitosPorData
       });
-      
-      console.log(`   📊 Tributos por Data de Pagamento (${dataPagamento}): R$ ${tributosPorData.valor_total_tributos.toFixed(2)}`);
 
-      // 🔥 CORREÇÃO: Buscar protocolos dentro de dadosResumo
       const protocolos = dadosResumo ? getElementsByLocalName(dadosResumo, 'relacaoProtocolos') : [];
       
+      addLog(`         📦 ${protocolos.length} protocolos encontrados`);
+
       const protocolosComValores = protocolos.map((protocolo) => {
         const numeroProtocolo = getElementText(protocolo, 'numeroProtocolo');
         const valorLiberadoProtocolo = parseMoney(getElementText(protocolo, 'valorLiberado'));
@@ -780,7 +984,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
       });
       
       const totalBaseRateioData = protocolosComValores.reduce((sum, item) => sum + item.valorBaseRateio, 0);
-      console.log(`   📊 Total Base Rateio Data: R$ ${totalBaseRateioData.toFixed(2)}`);
 
       const detalhesLotes = [];
 
@@ -792,7 +995,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
         const numeroLote = conciliacao?.numero_lote || numeroLoteXml;
         
         if (!conciliacao) {
-          console.warn(`⚠️ Lote ${numeroLote} (Protocolo: ${numeroProtocolo}) não encontrado`);
+          addLog(`         ⚠️ Lote ${numeroLote} (Protocolo: ${numeroProtocolo}) não encontrado`, 'warning');
           continue;
         }
 
@@ -802,10 +1005,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
         const fatorRateioProtocolo = totalBaseRateioData > 0 ? valorBaseRateio / totalBaseRateioData : 1 / protocolosComValores.length;
         const tributosProtocolo = Number((tributosPorData.valor_total_tributos * fatorRateioProtocolo).toFixed(2));
         
-        console.log(`   📋 Lote ${numeroLote}:`);
-        console.log(`      Base Rateio: R$ ${valorBaseRateio.toFixed(2)}`);
-        console.log(`      Fator Rateio: ${(fatorRateioProtocolo * 100).toFixed(2)}%`);
-        console.log(`      Tributos: R$ ${tributosProtocolo.toFixed(2)}`);
+        addLog(`         📋 Lote ${numeroLote} - Tributos: R$ ${tributosProtocolo.toFixed(2)}`);
 
         let guias = [];
         
@@ -841,14 +1041,10 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
         });
         
         const totalBaseRateioGuia = guiasComValores.reduce((sum, item) => sum + item.valorBaseRateioGuia, 0);
-        console.log(`      Total Base Rateio Guias: R$ ${totalBaseRateioGuia.toFixed(2)}`);
-
-        const detalhesTributosGuias = [];
 
         for (const guiaInfo of guiasComValores) {
           const { guia, valorBaseRateioGuia, valorLiberadoGuia, valorProcessadoGuia } = guiaInfo;
           
-          // LER VALORES DIRETAMENTE DO XML
           const valorInformadoGuia = parseMoney(getElementText(guia, 'valorInformado'));
           const valorProcessadoGuiaXml = parseMoney(getElementText(guia, 'valorProcessadoGuia'));
           const valorLiberadoGuiaXml = parseMoney(getElementText(guia, 'valorLiberadoGuia'));
@@ -861,49 +1057,31 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
           
           if (!numeroGuiaPrestador) continue;
 
-          // VALORES: USAR O QUE VEIO DO XML
           let valorInformadoFinal = valorInformadoGuia;
           let valorProcessadoFinal = valorProcessadoGuiaXml || valorLiberadoGuiaXml || valorInformadoGuia;
           let valorLiberadoFinal = valorLiberadoGuiaXml || valorProcessadoGuiaXml || valorInformadoGuia;
-          
-          // A GLOSA É EXATAMENTE O QUE VEIO NO CAMPO valorGlosaGuia
           let valorGlosaFinal = valorGlosaGuiaXml;
 
-          // SE NÃO VEIO VALOR INFORMADO, USAR O PROCESSADO
           if (valorInformadoFinal === 0) {
             valorInformadoFinal = valorProcessadoFinal || valorLiberadoFinal;
           }
 
-          // SE NÃO VEIO VALOR LIBERADO, USAR O PROCESSADO
           if (valorLiberadoFinal === 0) {
             valorLiberadoFinal = valorProcessadoFinal || valorInformadoFinal;
           }
 
-          // SE NÃO VEIO VALOR PROCESSADO, USAR O LIBERADO
           if (valorProcessadoFinal === 0) {
             valorProcessadoFinal = valorLiberadoFinal || valorInformadoFinal;
           }
 
-          console.log(`      Guia: ${numeroGuiaPrestador}`);
-          console.log(`         Informado: R$ ${valorInformadoFinal.toFixed(2)} (veio do XML: ${valorInformadoGuia > 0 ? 'SIM' : 'NÃO'})`);
-          console.log(`         Processado: R$ ${valorProcessadoFinal.toFixed(2)} (veio do XML: ${valorProcessadoGuiaXml > 0 ? 'SIM' : 'NÃO'})`);
-          console.log(`         Liberado: R$ ${valorLiberadoFinal.toFixed(2)} (veio do XML: ${valorLiberadoGuiaXml > 0 ? 'SIM' : 'NÃO'})`);
-          console.log(`         Glosa: R$ ${valorGlosaFinal.toFixed(2)} (veio do XML: ${valorGlosaGuiaXml > 0 ? 'SIM' : 'NÃO'})`);
-
-          // CALCULAR TRIBUTOS DA GUIA (rateio proporcional)
           const fatorRateioGuia = totalBaseRateioGuia > 0 ? valorBaseRateioGuia / totalBaseRateioGuia : 1 / guias.length;
           
           let tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2));
           
-          // SE O TRIBUTO DA GUIA É 0 MAS O TOTAL É > 0, DISTRIBUIR IGUALMENTE
           if (tributosGuia === 0 && tributosProtocolo > 0) {
             tributosGuia = Number((tributosProtocolo / guias.length).toFixed(2));
-            console.log(`      ⚠️ Tributo rateado igualmente: R$ ${tributosGuia.toFixed(2)}`);
           }
-          
-          console.log(`      Tributo da guia: R$ ${tributosGuia.toFixed(2)}`);
 
-          // STATUS BASEADO APENAS NA GLOSA QUE VEIO DO XML
           let statusConciliacao = 'pendente';
           if (valorGlosaFinal > 0 && valorLiberadoFinal < valorInformadoFinal) {
             statusConciliacao = 'com_glosa';
@@ -913,7 +1091,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
             statusConciliacao = 'conciliada';
           }
 
-          // MONTAR DADOS DA GUIA
           const guiaData = {
             tenant_id: tenantId,
             conciliacao_id: conciliacao.id,
@@ -1009,20 +1186,12 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
         
         conciliacoesProcessadas[conciliacao.id] = resumo;
       }
-
-      console.log(`\n📊 RESUMO DOS LOTES COM TRIBUTOS:`);
-      console.log(`┌──────────────────────────────────────────────────────────────────────────────┐`);
-      console.log(`│ Lote    │ Valor Liberado │ Glosa    │ Tributos │ Fator    │ Guias │ Status   │`);
-      console.log(`├──────────────────────────────────────────────────────────────────────────────┤`);
-      for (const detalhe of detalhesLotes) {
-        const status = detalhe.valorGlosa > 0 ? '⚠️ Glosa' : '✅ OK';
-        console.log(`│ ${String(detalhe.numeroLote || '').padEnd(7)} │ R$ ${Number(detalhe.valorLiberado || 0).toFixed(2).padEnd(13)} │ R$ ${Number(detalhe.valorGlosa || 0).toFixed(2).padEnd(8)} │ R$ ${Number(detalhe.tributos || 0).toFixed(2).padEnd(8)} │ ${String(detalhe.fatorRateio || '').padEnd(8)} │ ${String(detalhe.totalGuias || 0).padEnd(5)} │ ${status.padEnd(9)} │`);
-      }
-      console.log(`└──────────────────────────────────────────────────────────────────────────────┘`);
     }
   }
 
-  // ATUALIZAR CONCILIAÇÕES - COM VERIFICAÇÃO DE STATUS
+  // ATUALIZAR CONCILIAÇÕES
+  addLog(`   🔄 Atualizando ${Object.keys(conciliacoesProcessadas).length} conciliações...`);
+  
   for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
     const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, debitosCreditos, observacoes } = resumo;
     
@@ -1030,7 +1199,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
     const qtdContasOriginal = conciliacao.metadata?.qtd_contas || 0;
     const valorPagoCalculado = Math.max(0, valorCobradoOriginal - valorTotalGlosa - valorTotalTributos);
 
-    // VERIFICAR TODAS AS GUIAS DO LOTE PARA DEFINIR STATUS
     const { data: todasGuiasLote, error: guiasError } = await supabase
       .from('guias_tiss')
       .select('id, valor_pago_guia, valor_liberado_guia, valor_glosa_guia, valor_informado_guia, status_conciliacao')
@@ -1076,15 +1244,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
         }
       }
 
-      console.log(`   📊 Status calculado para ${conciliacao.numero_lote}:`);
-      console.log(`      Total guias: ${todasGuiasLote.length}`);
-      console.log(`      Guias não pagas: ${guiasNaoPagas.length}`);
-      console.log(`      Guias com glosa: ${guiasComGlosa.length}`);
-      console.log(`      Guias parciais: ${guiasParciais.length}`);
-      console.log(`      Status: ${statusFinal}`);
+      addLog(`      📊 Lote ${conciliacao.numero_lote}: status ${statusFinal} (${todasGuiasLote.length} guias)`);
     }
 
-    // ACUMULAR METADATA
     const metadata = conciliacao.metadata || {};
     if (!metadata.demonstrativos_pagamento) {
       metadata.demonstrativos_pagamento = [];
@@ -1103,7 +1265,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
       status_calculado: statusFinal
     });
 
-    // ACUMULAR DATAS DE PAGAMENTO
     let dataPagamentoRealizadaFinal = conciliacao.data_pagamento_realizada || '';
     if (dataPagamentoRealizada) {
       const datasExistentes = dataPagamentoRealizadaFinal 
@@ -1118,7 +1279,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
       dataPagamentoRealizadaFinal = datasExistentes.join(', ');
     }
 
-    // GERAR OBSERVAÇÃO DA CONCILIAÇÃO
     let observacoesExistentes = conciliacao.observacoes || '';
     const now = new Date().toISOString();
     
@@ -1142,7 +1302,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
       ? `${observacoesExistentes}\n\n${observacoesConciliacao}` 
       : observacoesConciliacao;
 
-    // ACUMULAR HISTÓRICO DE PAGAMENTOS
     const historicoExistente = conciliacao.historico_pagamentos || [];
     historicoExistente.push({
       data_processamento: now,
@@ -1156,7 +1315,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
       status: statusFinal
     });
 
-    // ATUALIZAR CONCILIAÇÃO
     await supabase
       .from('conciliacoes')
       .update({
@@ -1171,24 +1329,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName) => {
         updated_at: now
       })
       .eq('id', conciliacaoId);
-    
-    console.log(`   ✅ Conciliação ${conciliacao.numero_lote} atualizada:`);
-    console.log(`      qtd_contas (metadata): ${qtdContasOriginal} (🔒 NÃO ALTERADO)`);
-    console.log(`      Guias pagas: ${totalGuias}`);
-    console.log(`      valor_cobrado: R$ ${valorCobradoOriginal} (🔒 NÃO ALTERADO)`);
-    console.log(`      valor_pago: R$ ${valorPagoCalculado}`);
-    console.log(`      valor_glosa: R$ ${valorTotalGlosa}`);
-    console.log(`      valor_tributos: R$ ${valorTotalTributos}`);
-    console.log(`      status: ${statusFinal}`);
   }
 
-  console.log(`\n📊 RESUMO FINAL:`);
-  console.log(`   Demonstrativos: ${demonstrativos.length}`);
-  console.log(`   Lotes processados: ${totalLotesProcessados}`);
-  console.log(`   Guias salvas: ${guiasSalvas.length}`);
-  console.log(`   Total Informado: R$ ${totalInformado.toFixed(2)}`);
-  console.log(`   Total Glosa: R$ ${totalGlosa.toFixed(2)}`);
-  console.log(`   Total Tributos: R$ ${totalTributos.toFixed(2)}`);
+  addLog(`   ✅ Processamento concluído: ${guiasSalvas.length} guias salvas`);
 
   return {
     guias: guiasSalvas,
@@ -1617,6 +1760,7 @@ export default function ImportarDemonstrativo() {
   const [processingError, setProcessingError] = useState(null);
   const [processLogs, setProcessLogs] = useState([]);
   const [arquivoStatus, setArquivoStatus] = useState({});
+  const [arquivoProgress, setArquivoProgress] = useState({});
 
   useEffect(() => {
     const carregarPreviews = async () => {
@@ -1727,10 +1871,16 @@ export default function ImportarDemonstrativo() {
     setProcessingError(null);
     setProcessLogs([]);
     setArquivoStatus({});
+    setArquivoProgress({});
     
     const addLog = (message, type = 'info') => {
       console.log(message);
       setProcessLogs(prev => [...prev, { message, type, timestamp: new Date().toLocaleTimeString() }]);
+    };
+    
+    // Função para atualizar progresso de arquivo individual
+    const updateArquivoProgress = (nome, progresso) => {
+      setArquivoProgress(prev => ({ ...prev, [nome]: Math.min(100, progresso) }));
     };
     
     try {
@@ -1779,13 +1929,16 @@ export default function ImportarDemonstrativo() {
         const progressoBase = (i / arquivos.length) * 100;
         
         setArquivoStatus(prev => ({ ...prev, [arquivo.name]: 'processando' }));
+        updateArquivoProgress(arquivo.name, 0);
         addLog(`\n📄 Processando arquivo ${i + 1}/${arquivos.length}: ${arquivo.name}`);
         
         try {
           const xmlText = await arquivo.text();
+          updateArquivoProgress(arquivo.name, 10);
           
           const parser = new DOMParser();
           const xmlDoc = parser.parseFromString(normalizeXmlText(xmlText), 'text/xml');
+          updateArquivoProgress(arquivo.name, 20);
           
           const parseError = xmlDoc.querySelector('parsererror');
           if (parseError) {
@@ -1805,8 +1958,23 @@ export default function ImportarDemonstrativo() {
             throw new Error(`Tipo de transação inválido: ${tipoTransacao}. Esperado: DEMONSTRATIVO_PAGAMENTO`);
           }
           
+          updateArquivoProgress(arquivo.name, 30);
           addLog(`   📋 Tipo: ${tipoTransacao}`);
-          const resultado = await processarDemonstrativoPagamento(xmlDoc, tenantId, arquivo.name);
+          
+          const resultado = await processarDemonstrativoPagamento(
+            xmlDoc, 
+            tenantId, 
+            arquivo.name,
+            (msg, type = 'info') => {
+              addLog(`   ${msg}`, type);
+              // Atualizar progresso baseado nos logs
+              const progressoAtual = Math.min(90, 30 + (parseFloat(msg.match(/\d+/)?.[0] || 0) / 10));
+              updateArquivoProgress(arquivo.name, progressoAtual);
+            },
+            (progresso) => updateArquivoProgress(arquivo.name, progresso)
+          );
+          
+          updateArquivoProgress(arquivo.name, 95);
           
           totalDemonstrativos += resultado.totalDemonstrativos;
           totalLotes += resultado.totalLotes;
@@ -1818,6 +1986,7 @@ export default function ImportarDemonstrativo() {
           arquivosProcessados++;
           
           setArquivoStatus(prev => ({ ...prev, [arquivo.name]: 'sucesso' }));
+          updateArquivoProgress(arquivo.name, 100);
           addLog(`   ✅ ${resultado.totalGuias} guias em ${resultado.totalLotes} lotes processados`);
           
           const fileName = `${tenantId}/xmls/${Date.now()}_${arquivo.name}`;
@@ -1846,6 +2015,7 @@ export default function ImportarDemonstrativo() {
         } catch (error) {
           console.error(`❌ Erro ao processar ${arquivo.name}:`, error);
           setArquivoStatus(prev => ({ ...prev, [arquivo.name]: 'erro' }));
+          updateArquivoProgress(arquivo.name, 100);
           arquivosComErro++;
           addLog(`   ❌ ERRO: ${error.message}`, 'error');
         }
@@ -1958,7 +2128,7 @@ export default function ImportarDemonstrativo() {
                 onDragOver={handleDragOver}
               >
                 {uploaded ? (
-                  <div className="text-emerald-600">
+                  <div className="text-emerald-600 animate-fadeIn">
                     <CheckCircle className="w-20 h-20 mx-auto mb-4 text-emerald-500" />
                     <p className="font-semibold text-xl">Processamento concluído!</p>
                     <p className="text-sm mt-1">
@@ -1997,6 +2167,7 @@ export default function ImportarDemonstrativo() {
                 )}
               </div>
 
+              {/* ARQUIVOS SELECIONADOS COM ANIMAÇÃO */}
               {arquivos.length > 0 && !uploaded && (
                 <div>
                   <h3 className="font-medium text-gray-700 mb-3 flex items-center gap-2 text-lg">
@@ -2006,31 +2177,68 @@ export default function ImportarDemonstrativo() {
                   <div className="space-y-2 max-h-80 overflow-y-auto">
                     {arquivos.map((arquivo, index) => {
                       const status = arquivoStatus[arquivo.name];
+                      const progresso = arquivoProgress[arquivo.name] || 0;
                       return (
-                        <div key={index} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-100 hover:bg-gray-100 transition">
+                        <div 
+                          key={index} 
+                          className={`flex items-center justify-between p-4 rounded-lg border transition-all duration-500 ${
+                            status === 'processando' ? 'border-sky-200 bg-sky-50/50 animate-pulse' :
+                            status === 'sucesso' ? 'border-emerald-200 bg-emerald-50/50' :
+                            status === 'erro' ? 'border-rose-200 bg-rose-50/50' :
+                            'bg-gray-50 border-gray-100 hover:bg-gray-100'
+                          }`}
+                        >
                           <div className="flex items-center gap-4 flex-1 min-w-0">
                             {status === 'processando' ? (
                               <Loader className="w-5 h-5 text-sky-500 animate-spin flex-shrink-0" />
                             ) : status === 'sucesso' ? (
-                              <FileCheck className="w-5 h-5 text-emerald-500 flex-shrink-0" />
+                              <CircleCheckBig className="w-5 h-5 text-emerald-500 flex-shrink-0 animate-fadeIn" />
                             ) : status === 'erro' ? (
-                              <FileWarning className="w-5 h-5 text-rose-500 flex-shrink-0" />
+                              <CircleX className="w-5 h-5 text-rose-500 flex-shrink-0 animate-fadeIn" />
                             ) : (
                               <File className="w-5 h-5 text-gray-400 flex-shrink-0" />
                             )}
                             <div className="flex-1 min-w-0">
                               <p className="text-sm font-medium text-gray-700 truncate">{arquivo.name}</p>
-                              <p className="text-xs text-gray-400">
-                                {(arquivo.size / 1024).toFixed(1)} KB • {arquivo.type || 'XML'}
-                              </p>
+                              <div className="flex items-center gap-4 mt-1">
+                                <span className="text-xs text-gray-400">
+                                  {(arquivo.size / 1024).toFixed(1)} KB
+                                </span>
+                                {status === 'processando' && (
+                                  <span className="text-xs text-sky-600 font-medium flex items-center gap-1">
+                                    <Activity className="w-3 h-3 animate-pulse" />
+                                    Processando {progresso}%
+                                  </span>
+                                )}
+                                {status === 'sucesso' && (
+                                  <span className="text-xs text-emerald-600 font-medium">✅ Concluído</span>
+                                )}
+                                {status === 'erro' && (
+                                  <span className="text-xs text-rose-600 font-medium">❌ Erro</span>
+                                )}
+                              </div>
                             </div>
-                            {status === 'sucesso' && (
-                              <span className="text-xs text-emerald-600 font-medium">Processado</span>
-                            )}
-                            {status === 'erro' && (
-                              <span className="text-xs text-rose-600 font-medium">Erro</span>
-                            )}
                           </div>
+                          {status === 'processando' && (
+                            <div className="flex items-center gap-2">
+                              <div className="w-24 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                                <div 
+                                  className="h-full bg-gradient-to-r from-sky-500 to-indigo-500 rounded-full transition-all duration-500 ease-out"
+                                  style={{ width: `${progresso}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                          {status === 'sucesso' && (
+                            <div className="text-emerald-500 animate-fadeIn">
+                              <CircleCheckBig className="w-6 h-6" />
+                            </div>
+                          )}
+                          {status === 'erro' && (
+                            <div className="text-rose-500 animate-fadeIn">
+                              <CircleX className="w-6 h-6" />
+                            </div>
+                          )}
                           {!status && (
                             <button
                               onClick={() => removerArquivo(index)}
@@ -2046,7 +2254,17 @@ export default function ImportarDemonstrativo() {
                 </div>
               )}
 
-              {showPreview && arquivos.length > 0 && !uploaded && (
+              {/* PROCESSAMENTO EM ANDAMENTO - ANIMADO */}
+              {saving && !uploaded && (
+                <ProgressoProcessamento 
+                  progress={uploadProgress}
+                  logs={processLogs}
+                  arquivos={arquivos}
+                  arquivoStatus={arquivoStatus}
+                />
+              )}
+
+              {showPreview && arquivos.length > 0 && !uploaded && !saving && (
                 <div>
                   <button
                     onClick={() => setShowPreview(!showPreview)}
@@ -2057,7 +2275,7 @@ export default function ImportarDemonstrativo() {
                   </button>
                   
                   {showPreview && (
-                    <div className="mt-3">
+                    <div className="mt-3 animate-fadeIn">
                       <PreviewGeral
                         arquivos={arquivos}
                         arquivosPreview={arquivosPreview}
@@ -2069,25 +2287,31 @@ export default function ImportarDemonstrativo() {
                 </div>
               )}
 
-              {uploadProgress > 0 && uploadProgress < 100 && (
+              {uploadProgress > 0 && uploadProgress < 100 && !saving && (
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-600">Processando arquivos...</span>
+                    <span className="text-gray-600 flex items-center gap-2">
+                      <Activity className="w-4 h-4 text-sky-500 animate-pulse" />
+                      Processando arquivos...
+                    </span>
                     <span className="font-medium text-sky-600">{Math.round(uploadProgress)}%</span>
                   </div>
-                  <div className="w-full bg-gray-100 rounded-full h-3">
+                  <div className="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
                     <div 
-                      className="bg-gradient-to-r from-sky-500 to-indigo-500 h-3 rounded-full transition-all duration-300"
+                      className="bg-gradient-to-r from-sky-500 to-indigo-500 h-3 rounded-full transition-all duration-500 ease-out"
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
                 </div>
               )}
 
-              {processLogs.length > 0 && (
+              {processLogs.length > 0 && !saving && (
                 <div className="bg-gray-900 rounded-xl p-4 font-mono text-xs overflow-auto max-h-80">
                   {processLogs.map((log, idx) => (
-                    <div key={idx} className={`${log.type === 'error' ? 'text-red-400' : 'text-green-400'} mb-1`}>
+                    <div 
+                      key={idx} 
+                      className={`${log.type === 'error' ? 'text-rose-400' : log.type === 'warning' ? 'text-amber-400' : 'text-emerald-400'} mb-1 animate-fadeIn`}
+                    >
                       <span className="text-gray-500">[{log.timestamp}]</span> {log.message}
                     </div>
                   ))}
@@ -2095,7 +2319,7 @@ export default function ImportarDemonstrativo() {
               )}
 
               {processingError && (
-                <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm flex items-start gap-3">
+                <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm flex items-start gap-3 animate-fadeIn">
                   <AlertCircle className="w-5 h-5 mt-0.5 flex-shrink-0" />
                   <span>{processingError}</span>
                 </div>
@@ -2170,7 +2394,7 @@ export default function ImportarDemonstrativo() {
           </div>
 
           {uploaded && processStats.totalGuias > 0 && (
-            <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden animate-fadeIn">
               <div className="px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white">
                 <h3 className="font-semibold text-gray-900 flex items-center gap-2 text-lg">
                   <BarChart3 className="w-6 h-6 text-emerald-600" />
@@ -2179,27 +2403,27 @@ export default function ImportarDemonstrativo() {
               </div>
               <div className="p-6">
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                  <div className="bg-sky-50 rounded-xl p-5 text-center border border-sky-100">
+                  <div className="bg-sky-50 rounded-xl p-5 text-center border border-sky-100 hover:shadow-md transition-all duration-300 hover:scale-105">
                     <FolderSync className="w-8 h-8 text-sky-600 mx-auto mb-2" />
                     <p className="text-3xl font-bold text-sky-700">{processStats.arquivosProcessados}</p>
                     <p className="text-sm text-gray-600">Arquivos Processados</p>
                   </div>
-                  <div className="bg-indigo-50 rounded-xl p-5 text-center border border-indigo-100">
+                  <div className="bg-indigo-50 rounded-xl p-5 text-center border border-indigo-100 hover:shadow-md transition-all duration-300 hover:scale-105">
                     <Layers className="w-8 h-8 text-indigo-600 mx-auto mb-2" />
                     <p className="text-3xl font-bold text-indigo-700">{processStats.totalDemonstrativos}</p>
                     <p className="text-sm text-gray-600">Demonstrativos</p>
                   </div>
-                  <div className="bg-purple-50 rounded-xl p-5 text-center border border-purple-100">
+                  <div className="bg-purple-50 rounded-xl p-5 text-center border border-purple-100 hover:shadow-md transition-all duration-300 hover:scale-105">
                     <Hash className="w-8 h-8 text-purple-600 mx-auto mb-2" />
                     <p className="text-3xl font-bold text-purple-700">{processStats.totalLotes}</p>
                     <p className="text-sm text-gray-600">Lotes Processados</p>
                   </div>
-                  <div className="bg-emerald-50 rounded-xl p-5 text-center border border-emerald-100">
+                  <div className="bg-emerald-50 rounded-xl p-5 text-center border border-emerald-100 hover:shadow-md transition-all duration-300 hover:scale-105">
                     <FileText className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
                     <p className="text-3xl font-bold text-emerald-700">{processStats.totalGuias}</p>
                     <p className="text-sm text-gray-600">Guias Processadas</p>
                   </div>
-                  <div className="bg-amber-50 rounded-xl p-5 text-center border border-amber-100">
+                  <div className="bg-amber-50 rounded-xl p-5 text-center border border-amber-100 hover:shadow-md transition-all duration-300 hover:scale-105">
                     <DollarSign className="w-8 h-8 text-amber-600 mx-auto mb-2" />
                     <p className="text-2xl font-bold text-amber-700">R$ {processStats.valorTotalLiquido.toFixed(2)}</p>
                     <p className="text-sm text-gray-600">Valor Líquido</p>
@@ -2230,7 +2454,7 @@ export default function ImportarDemonstrativo() {
                 </div>
                 
                 {processStats.arquivosComErro > 0 && (
-                  <div className="mt-4 p-4 bg-red-50 rounded-lg border border-red-200 text-center">
+                  <div className="mt-4 p-4 bg-red-50 rounded-lg border border-red-200 text-center animate-fadeIn">
                     <p className="text-sm text-red-700">
                       ⚠️ {processStats.arquivosComErro} arquivo(s) com erro. Verifique os logs.
                     </p>
@@ -2244,12 +2468,31 @@ export default function ImportarDemonstrativo() {
 
       <style>{`
         @keyframes fadeIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
+          from { 
+            opacity: 0; 
+            transform: translateY(10px);
+          }
+          to { 
+            opacity: 1; 
+            transform: translateY(0);
+          }
         }
         
         .animate-fadeIn {
-          animation: fadeIn 0.2s ease-out;
+          animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes pulse {
+          0%, 100% {
+            opacity: 1;
+          }
+          50% {
+            opacity: 0.5;
+          }
+        }
+        
+        .animate-pulse {
+          animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
         }
       `}</style>
     </div>
