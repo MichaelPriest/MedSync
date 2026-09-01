@@ -702,6 +702,248 @@ const parseXMLCompleto = (xmlText) => {
 };
 
 // =============================================
+// FUNÇÃO SALVAR GUIA - MOVIDA PARA ANTES DE processarDemonstrativoPagamento
+// =============================================
+const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagamentoReal = null, observacaoAdicional = null) => {
+  try {
+    const { data: existingGuia, error: findError } = await supabase
+      .from('guias_tiss')
+      .select('*')
+      .eq('numero_guia_prestador', guiaData.numero_guia_prestador)
+      .eq('conciliacao_id', guiaData.conciliacao_id)
+      .maybeSingle();
+    
+    if (findError) {
+      console.error(`Erro ao buscar guia:`, findError);
+      return null;
+    }
+    
+    let result;
+    const now = new Date().toISOString();
+    const observacoesAlteracoes = [];
+    
+    const valorTributos = Number(guiaData.valor_tributos) || 0;
+    
+    if (existingGuia) {
+      let updateData = {
+        updated_at: now
+      };
+      
+      if (guiaData.valor_liberado_guia !== undefined) {
+        updateData.valor_liberado_guia = Number(guiaData.valor_liberado_guia) || 0;
+      }
+      
+      if (guiaData.valor_pago_guia !== undefined) {
+        updateData.valor_pago_guia = Number(guiaData.valor_pago_guia) || 0;
+      }
+      
+      if (guiaData.valor_glosa_guia !== undefined) {
+        updateData.valor_glosa_guia = Number(guiaData.valor_glosa_guia) || 0;
+      }
+      
+      updateData.valor_tributos = valorTributos;
+
+      if (dataPagamentoReal) {
+        const dataFormatada = typeof dataPagamentoReal === 'string' 
+          ? dataPagamentoReal.split('T')[0] 
+          : dataPagamentoReal;
+        
+        let datasExistentes = [];
+        if (existingGuia.data_pagamento_realizada) {
+          datasExistentes = existingGuia.data_pagamento_realizada
+            .split(',')
+            .map(d => d.trim())
+            .filter(d => d);
+        }
+        
+        if (!datasExistentes.includes(dataFormatada)) {
+          datasExistentes.push(dataFormatada);
+          observacoesAlteracoes.push(`data_pagamento_realizada: +${dataFormatada}`);
+        }
+        
+        datasExistentes.sort();
+        updateData.data_pagamento_realizada = datasExistentes.join(', ');
+      }
+
+      const historicoExistente = existingGuia.historico_pagamentos || [];
+      const novoHistorico = {
+        data_pagamento: dataPagamentoReal,
+        valor_liberado: Number(guiaData.valor_liberado_guia) || existingGuia.valor_liberado_guia || 0,
+        valor_glosa: Number(guiaData.valor_glosa_guia) || existingGuia.valor_glosa_guia || 0,
+        valor_pago: Number(guiaData.valor_pago_guia) || existingGuia.valor_pago_guia || 0,
+        valor_tributos: valorTributos,
+        numero_demonstrativo: guiaData.numero_demonstrativo || null,
+        numero_protocolo: guiaData.numero_protocolo || null,
+        data_processamento: now,
+        observacao: observacaoAdicional || null
+      };
+      
+      historicoExistente.push(novoHistorico);
+      updateData.historico_pagamentos = historicoExistente;
+
+      if (observacaoAdicional || observacoesAlteracoes.length > 0) {
+        const observacoesExistentes = existingGuia.observacoes || '';
+        let novaObservacao = `[${now}] DEMONSTRATIVO ${guiaData.numero_demonstrativo || 'N/A'}`;
+        
+        if (observacaoAdicional) {
+          novaObservacao += ` - ${observacaoAdicional}`;
+        }
+        
+        if (valorTributos > 0) {
+          novaObservacao += `\n   Tributo: R$ ${valorTributos.toFixed(2)}`;
+        }
+        
+        if (observacoesAlteracoes.length > 0) {
+          novaObservacao += `\n   Alterações: ${observacoesAlteracoes.join('; ')}`;
+        }
+        
+        updateData.observacoes = observacoesExistentes 
+          ? `${observacoesExistentes}\n${novaObservacao}` 
+          : novaObservacao;
+      }
+
+      const valorInformado = existingGuia.valor_informado_guia || guiaData.valor_informado_guia || 0;
+      const valorLiberado = updateData.valor_liberado_guia || existingGuia.valor_liberado_guia || 0;
+      const valorGlosa = updateData.valor_glosa_guia || existingGuia.valor_glosa_guia || 0;
+      
+      let statusNovo = 'pendente';
+      if (valorGlosa > 0 && valorLiberado < valorInformado) {
+        statusNovo = 'com_glosa';
+      } else if (valorLiberado > 0 && valorLiberado < valorInformado) {
+        statusNovo = 'parcial';
+      } else if (valorLiberado >= valorInformado && valorInformado > 0) {
+        statusNovo = 'conciliada';
+      }
+      
+      if (statusNovo !== existingGuia.status_conciliacao) {
+        updateData.status_conciliacao = statusNovo;
+        observacoesAlteracoes.push(`status: ${existingGuia.status_conciliacao} → ${statusNovo}`);
+      }
+
+      const metadataExistente = existingGuia.metadata || {};
+      const metadataAtualizada = { ...metadataExistente };
+      
+      if (!metadataAtualizada.historico_demonstrativos) {
+        metadataAtualizada.historico_demonstrativos = [];
+      }
+      
+      metadataAtualizada.historico_demonstrativos.push({
+        data: now,
+        etapa: etapa,
+        data_pagamento: dataPagamentoReal,
+        valor_liberado: Number(updateData.valor_liberado_guia) || existingGuia.valor_liberado_guia || 0,
+        valor_glosa: Number(updateData.valor_glosa_guia) || existingGuia.valor_glosa_guia || 0,
+        valor_pago: Number(updateData.valor_pago_guia) || existingGuia.valor_pago_guia || 0,
+        valor_tributos: valorTributos,
+        numero_demonstrativo: guiaData.numero_demonstrativo || null,
+        numero_protocolo: guiaData.numero_protocolo || null
+      });
+      
+      metadataAtualizada.ultimo_demonstrativo = {
+        data: now,
+        etapa: etapa,
+        data_pagamento: dataPagamentoReal,
+        valor_liberado: Number(updateData.valor_liberado_guia) || existingGuia.valor_liberado_guia || 0,
+        valor_glosa: Number(updateData.valor_glosa_guia) || existingGuia.valor_glosa_guia || 0,
+        valor_pago: Number(updateData.valor_pago_guia) || existingGuia.valor_pago_guia || 0,
+        valor_tributos: valorTributos
+      };
+      
+      updateData.metadata = metadataAtualizada;
+
+      const { data, error } = await supabase
+        .from('guias_tiss')
+        .update(updateData)
+        .eq('id', existingGuia.id)
+        .select();
+      
+      if (error) {
+        console.error(`Erro ao atualizar guia:`, error);
+        return null;
+      }
+      result = data?.[0];
+      
+    } else {
+      const historicoInicial = [];
+      let observacaoInicial = `[${now}] Guia criada a partir do demonstrativo ${guiaData.numero_demonstrativo || 'N/A'}`;
+      
+      if (dataPagamentoReal) {
+        historicoInicial.push({
+          data_pagamento: dataPagamentoReal,
+          valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
+          valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
+          valor_pago: Number(guiaData.valor_pago_guia) || 0,
+          valor_tributos: valorTributos,
+          numero_demonstrativo: guiaData.numero_demonstrativo || null,
+          numero_protocolo: guiaData.numero_protocolo || null,
+          data_processamento: now,
+          observacao: observacaoAdicional || null
+        });
+        
+        observacaoInicial += `\n   Data pagamento: ${dataPagamentoReal}`;
+        observacaoInicial += `\n   Valor liberado: R$ ${(Number(guiaData.valor_liberado_guia) || 0).toFixed(2)}`;
+        observacaoInicial += `\n   Valor glosa: R$ ${(Number(guiaData.valor_glosa_guia) || 0).toFixed(2)}`;
+        observacaoInicial += `\n   Valor tributos: R$ ${valorTributos.toFixed(2)}`;
+      }
+
+      const guiaParaInserir = {
+        ...guiaData,
+        valor_tributos: valorTributos,
+        data_pagamento_realizada: dataPagamentoReal || null,
+        historico_pagamentos: historicoInicial,
+        created_at: now,
+        updated_at: now,
+        observacoes: observacaoInicial,
+        metadata: {
+          historico_demonstrativos: [
+            {
+              data: now,
+              etapa: etapa,
+              data_pagamento: dataPagamentoReal,
+              valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
+              valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
+              valor_pago: Number(guiaData.valor_pago_guia) || 0,
+              valor_tributos: valorTributos,
+              numero_demonstrativo: guiaData.numero_demonstrativo || null,
+              numero_protocolo: guiaData.numero_protocolo || null
+            }
+          ],
+          ultimo_demonstrativo: {
+            data: now,
+            etapa: etapa,
+            data_pagamento: dataPagamentoReal,
+            valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
+            valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
+            valor_pago: Number(guiaData.valor_pago_guia) || 0,
+            valor_tributos: valorTributos
+          }
+        }
+      };
+
+      if (guiaData.data_pagamento) {
+        guiaParaInserir.data_pagamento = guiaData.data_pagamento;
+      }
+
+      const { data, error } = await supabase
+        .from('guias_tiss')
+        .insert([guiaParaInserir])
+        .select();
+      
+      if (error) {
+        console.error(`Erro ao inserir guia:`, error);
+        return null;
+      }
+      result = data?.[0];
+    }
+    
+    return result;
+  } catch (error) {
+    console.error(`❌ Erro ao salvar guia:`, error);
+    return null;
+  }
+};
+
+// =============================================
 // PROCESSAR DEMONSTRATIVO_PAGAMENTO - CORRIGIDO
 // =============================================
 const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, setArquivoProgress) => {
