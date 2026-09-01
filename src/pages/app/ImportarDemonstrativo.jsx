@@ -303,13 +303,52 @@ const normalizeXmlText = (xmlText) => {
   return text.slice(0, firstClose + closeTag.length);
 };
 
-const extractDebitosCreditos = (parent) => 
-  getElementsByLocalName(parent, 'debitosCreditos').map((item) => ({
-    indicador: getElementText(item, 'indicador'),
-    tipo_debito_credito: getElementText(item, 'tipoDebitoCredito'),
-    descricao: getElementText(item, 'descricaoDbCr'),
-    valor: parseMoney(getElementText(item, 'valorDbCr'))
-  }));
+// =============================================
+// 🔥 FUNÇÃO extractDebitosCreditos - VERSÃO ÚNICA
+// =============================================
+const extractDebitosCreditos = (parent) => {
+  if (!parent) return [];
+  
+  // Buscar elementos debitosCreditos com e sem namespace
+  const items = [];
+  let elements = parent.getElementsByTagName('ans:debitosCreditos');
+  for (let i = 0; i < elements.length; i++) {
+    items.push(elements[i]);
+  }
+  elements = parent.getElementsByTagName('debitosCreditos');
+  for (let i = 0; i < elements.length; i++) {
+    if (!items.includes(elements[i])) {
+      items.push(elements[i]);
+    }
+  }
+  
+  return items.map((item) => {
+    // Buscar campos dentro do item
+    const getField = (tag) => {
+      let el = item.querySelector(`ans\\:${tag}`);
+      if (!el) el = item.querySelector(tag);
+      return el ? (el.textContent || '').trim() : '';
+    };
+    
+    const indicador = getField('indicador');
+    const tipoDebitoCredito = getField('tipoDebitoCredito');
+    const descricao = getField('descricaoDbCr');
+    const valor = parseMoney(getField('valorDbCr'));
+    
+    // Converter indicador: 1 = Débito, 2 = Crédito
+    let indicadorConvertido = '';
+    if (indicador === '1') indicadorConvertido = 'D';
+    else if (indicador === '2') indicadorConvertido = 'C';
+    else indicadorConvertido = indicador;
+    
+    return {
+      indicador: indicadorConvertido,
+      tipo_debito_credito: tipoDebitoCredito,
+      descricao: descricao,
+      valor: valor
+    };
+  });
+};
 
 // =============================================
 // FUNÇÃO CALCULAR TRIBUTOS
@@ -350,7 +389,7 @@ const formatarData = (dataString) => {
 };
 
 // =============================================
-// FUNÇÃO PARA PARSEAR XML (PREVIEW COMPLETO) - VERSÃO CORRIGIDA
+// FUNÇÃO PARA PARSEAR XML (PREVIEW COMPLETO)
 // =============================================
 const parseXMLCompleto = (xmlText) => {
   const parser = new DOMParser();
@@ -535,15 +574,23 @@ const parseXMLCompleto = (xmlText) => {
             const numeroGuiaPrestador = getTextContent(guiaEl, 'numeroGuiaPrestador').trim();
             if (!numeroGuiaPrestador) continue;
             
+            const valorInformadoGuia = parseMoney(getTextContent(guiaEl, 'valorInformado'));
+            const valorProcessadoGuia = parseMoney(getTextContent(guiaEl, 'valorProcessadoGuia'));
+            const valorLiberadoGuia = parseMoney(getTextContent(guiaEl, 'valorLiberadoGuia'));
+            const valorGlosaGuia = parseMoney(getTextContent(guiaEl, 'valorGlosaGuia'));
+            
+            // 🔥 Se valorInformado for 0, usar valorProcessado ou valorLiberado
+            const valorInformadoFinal = valorInformadoGuia || valorProcessadoGuia || valorLiberadoGuia || 0;
+            
             const guia = {
               numeroGuiaPrestador: numeroGuiaPrestador,
               numeroGuiaOperadora: getTextContent(guiaEl, 'numeroGuiaOperadora').trim(),
               senha: getTextContent(guiaEl, 'senha'),
               tipoPagamento: getTextContent(guiaEl, 'tipoPagamento'),
-              valorInformado: parseMoney(getTextContent(guiaEl, 'valorInformado')),
-              valorProcessado: parseMoney(getTextContent(guiaEl, 'valorProcessadoGuia')),
-              valorLiberado: parseMoney(getTextContent(guiaEl, 'valorLiberadoGuia')),
-              valorGlosa: parseMoney(getTextContent(guiaEl, 'valorGlosaGuia')),
+              valorInformado: valorInformadoFinal,
+              valorProcessado: valorProcessadoGuia,
+              valorLiberado: valorLiberadoGuia,
+              valorGlosa: valorGlosaGuia,
               dataRealizacao: getTextContent(guiaEl, 'dataRealizacao'),
               situacaoGuia: getTextContent(guiaEl, 'situacaoGuia'),
               numeroLote: numeroLote,
@@ -575,7 +622,7 @@ const parseXMLCompleto = (xmlText) => {
           totalLotes++;
         }
         
-        // 🔥 Buscar débitos por data
+        // 🔥 Buscar débitos por data usando a função extractDebitosCreditos
         const debitosPorData = getElementByTagNameLocal(pagamentoPorData, 'debitosCreditosPorData');
         if (debitosPorData) {
           const debitos = extractDebitosCreditos(debitosPorData);
@@ -641,7 +688,7 @@ const parseXMLCompleto = (xmlText) => {
       });
     }
     
-    console.log('\n📊 RESUMO FINAL (CORRIGIDO):');
+    console.log('\n📊 RESUMO FINAL:');
     console.log(`   Total Informado (soma dos lotes): R$ ${totalInformadoLotes.toFixed(2)}`);
     console.log(`   Total Liberado (soma dos lotes): R$ ${totalLiberadoLotes.toFixed(2)}`);
     console.log(`   Total Glosa (soma dos lotes): R$ ${totalGlosaLotes.toFixed(2)}`);
@@ -652,48 +699,6 @@ const parseXMLCompleto = (xmlText) => {
   }
   
   return dados;
-};
-
-// =============================================
-// FUNÇÃO AUXILIAR: Extractor de Débitos/Créditos
-// =============================================
-const extractDebitosCreditos = (parent) => {
-  const items = [];
-  if (!parent) return items;
-  
-  const debitosElements = [];
-  let elements = parent.getElementsByTagName('ans:debitosCreditos');
-  for (let i = 0; i < elements.length; i++) {
-    debitosElements.push(elements[i]);
-  }
-  elements = parent.getElementsByTagName('debitosCreditos');
-  for (let i = 0; i < elements.length; i++) {
-    if (!debitosElements.includes(elements[i])) {
-      debitosElements.push(elements[i]);
-    }
-  }
-  
-  for (const item of debitosElements) {
-    const indicador = getTextContent(item, 'indicador') || '';
-    const tipoDebitoCredito = getTextContent(item, 'tipoDebitoCredito') || '';
-    const descricao = getTextContent(item, 'descricaoDbCr') || '';
-    const valor = parseMoney(getTextContent(item, 'valorDbCr'));
-    
-    // Converter indicador: 1 = Débito, 2 = Crédito
-    let indicadorConvertido = '';
-    if (indicador === '1') indicadorConvertido = 'D';
-    else if (indicador === '2') indicadorConvertido = 'C';
-    else indicadorConvertido = indicador;
-    
-    items.push({
-      indicador: indicadorConvertido,
-      tipo_debito_credito: tipoDebitoCredito,
-      descricao: descricao,
-      valor: valor
-    });
-  }
-  
-  return items;
 };
 
 // =============================================
