@@ -845,7 +845,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
 };
 
 // =============================================
-// PROCESSAR DEMONSTRATIVO_PAGAMENTO
+// PROCESSAR DEMONSTRATIVO_PAGAMENTO - CORRIGIDO
 // =============================================
 const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, setArquivoProgress) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
@@ -912,6 +912,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');
     const convenioExistente = conveniosPorCnpj[cnpjLimpo];
 
+    // 🔥 CORREÇÃO: Ler totais do demonstrativo
     const totaisBrutos = demonstrativo.querySelector('*|totaisBrutosDemonstrativo, ans\\:totaisBrutosDemonstrativo');
     const totaisLiquidosDemo = demonstrativo.querySelector('*|totaisLiquidosDemonstrativo, ans\\:totaisLiquidosDemonstrativo');
     
@@ -921,6 +922,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidosDemo, 'totalDebitosDemonstrativo'));
     const valorGlosaBruto = parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'));
     
+    // 🔥 CORREÇÃO: Ler débitos do demonstrativo
     const debitosDemo = extractDebitosCreditos(demonstrativo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demonstrativo);
     debitosCreditos.push(...debitosDemo);
     
@@ -931,6 +933,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       debitosCreditos: debitosDemo
     });
 
+    // 🔥 CORREÇÃO: Usar os totais do demonstrativo, não a soma dos lotes
     totalInformado += valorInformadoBruto;
     totalTributos += tributosDemo.valor_total_tributos;
     totalGlosa += valorGlosaBruto;
@@ -1016,39 +1019,43 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           const relacaoGuias = getElementsByLocalName(protocolo, 'relacaoGuias');
           if (relacaoGuias.length > 0) {
             guias = relacaoGuias;
-          } else {
-            const allElements = protocolo.getElementsByTagName('*');
-            for (let i = 0; i < allElements.length; i++) {
-              const el = allElements[i];
-              const localName = el.localName || el.tagName;
-              if (localName === 'numeroGuiaPrestador' || localName === 'ans:numeroGuiaPrestador') {
-                const pai = el.parentElement;
-                if (pai && !guias.includes(pai)) {
-                  guias.push(pai);
-                }
-              }
-            }
           }
         }
 
         totalLotesProcessados++;
 
         const guiasComValores = guias.map((guia) => {
-          const valorLiberadoGuia = parseMoney(getElementText(guia, 'valorLiberadoGuia'));
+          // 🔥 CORREÇÃO: Ler valores corretamente
+          const valorInformadoGuia = parseMoney(getElementText(guia, 'valorInformado'));
           const valorProcessadoGuia = parseMoney(getElementText(guia, 'valorProcessadoGuia'));
-          const valorBaseRateioGuia = valorLiberadoGuia || valorProcessadoGuia || 0;
-          return { guia, valorBaseRateioGuia, valorLiberadoGuia, valorProcessadoGuia };
+          const valorLiberadoGuia = parseMoney(getElementText(guia, 'valorLiberadoGuia'));
+          const valorGlosaGuia = parseMoney(getElementText(guia, 'valorGlosaGuia'));
+          
+          // 🔥 CORREÇÃO: Se valorInformado for 0, usar valorProcessado ou valorLiberado
+          const valorInformadoFinal = valorInformadoGuia || valorProcessadoGuia || valorLiberadoGuia || 0;
+          
+          return { 
+            guia, 
+            valorInformadoGuia: valorInformadoFinal,
+            valorProcessadoGuia, 
+            valorLiberadoGuia,
+            valorGlosaGuia,
+            // Base para rateio (usar o liberado ou processado)
+            valorBaseRateioGuia: valorLiberadoGuia || valorProcessadoGuia || valorInformadoFinal || 0
+          };
         });
         
         const totalBaseRateioGuia = guiasComValores.reduce((sum, item) => sum + item.valorBaseRateioGuia, 0);
 
         for (const guiaInfo of guiasComValores) {
-          const { guia, valorBaseRateioGuia, valorLiberadoGuia, valorProcessadoGuia } = guiaInfo;
-          
-          const valorInformadoGuia = parseMoney(getElementText(guia, 'valorInformado'));
-          const valorProcessadoGuiaXml = parseMoney(getElementText(guia, 'valorProcessadoGuia'));
-          const valorLiberadoGuiaXml = parseMoney(getElementText(guia, 'valorLiberadoGuia'));
-          const valorGlosaGuiaXml = parseMoney(getElementText(guia, 'valorGlosaGuia'));
+          const { 
+            guia, 
+            valorBaseRateioGuia, 
+            valorInformadoGuia,
+            valorProcessadoGuia,
+            valorLiberadoGuia,
+            valorGlosaGuia
+          } = guiaInfo;
           
           const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador').trim();
           const numeroGuiaOperadora = getElementText(guia, 'numeroGuiaOperadora').trim();
@@ -1057,23 +1064,28 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           
           if (!numeroGuiaPrestador) continue;
 
+          // 🔥 CORREÇÃO: Usar os valores lidos diretamente
           let valorInformadoFinal = valorInformadoGuia;
-          let valorProcessadoFinal = valorProcessadoGuiaXml || valorLiberadoGuiaXml || valorInformadoGuia;
-          let valorLiberadoFinal = valorLiberadoGuiaXml || valorProcessadoGuiaXml || valorInformadoGuia;
-          let valorGlosaFinal = valorGlosaGuiaXml;
+          let valorLiberadoFinal = valorLiberadoGuia;
+          let valorProcessadoFinal = valorProcessadoGuia || valorLiberadoGuia || valorInformadoGuia;
+          let valorGlosaFinal = valorGlosaGuia;
 
+          // 🔥 CORREÇÃO: Garantir que valorInformado não seja 0
           if (valorInformadoFinal === 0) {
-            valorInformadoFinal = valorProcessadoFinal || valorLiberadoFinal;
+            valorInformadoFinal = valorLiberadoFinal || valorProcessadoFinal || 1; // Fallback para 1 se tudo for 0
           }
 
+          // Se liberado for 0, usar processado
           if (valorLiberadoFinal === 0) {
             valorLiberadoFinal = valorProcessadoFinal || valorInformadoFinal;
           }
 
+          // Se processado for 0, usar liberado
           if (valorProcessadoFinal === 0) {
             valorProcessadoFinal = valorLiberadoFinal || valorInformadoFinal;
           }
 
+          // 🔥 CORREÇÃO: Calcular tributos da guia
           const fatorRateioGuia = totalBaseRateioGuia > 0 ? valorBaseRateioGuia / totalBaseRateioGuia : 1 / guias.length;
           
           let tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2));
@@ -1082,14 +1094,18 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
             tributosGuia = Number((tributosProtocolo / guias.length).toFixed(2));
           }
 
+          // 🔥 CORREÇÃO: Status baseado nos valores
           let statusConciliacao = 'pendente';
-          if (valorGlosaFinal > 0 && valorLiberadoFinal < valorInformadoFinal) {
+          if (valorGlosaFinal > 0) {
             statusConciliacao = 'com_glosa';
-          } else if (valorLiberadoFinal < valorInformadoFinal && valorInformadoFinal > 0 && valorGlosaFinal === 0) {
+          } else if (valorLiberadoFinal > 0 && valorLiberadoFinal < valorInformadoFinal) {
             statusConciliacao = 'parcial';
-          } else if (valorLiberadoFinal >= valorInformadoFinal && valorInformadoFinal > 0) {
+          } else if (valorLiberadoFinal >= valorInformadoFinal) {
             statusConciliacao = 'conciliada';
           }
+
+          // 🔥 CORREÇÃO: Valor pago é o liberado
+          const valorPagoFinal = valorLiberadoFinal;
 
           const guiaData = {
             tenant_id: tenantId,
@@ -1112,7 +1128,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
             valor_processado_guia: valorProcessadoFinal,
             valor_liberado_guia: valorLiberadoFinal,
             valor_glosa_guia: valorGlosaFinal,
-            valor_pago_guia: valorLiberadoFinal,
+            valor_pago_guia: valorPagoFinal,
             valor_tributos: tributosGuia,
             status_conciliacao: statusConciliacao,
             status_utilizacao: 'utilizado',
@@ -1199,6 +1215,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const qtdContasOriginal = conciliacao.metadata?.qtd_contas || 0;
     const valorPagoCalculado = Math.max(0, valorCobradoOriginal - valorTotalGlosa - valorTotalTributos);
 
+    // VERIFICAR TODAS AS GUIAS DO LOTE PARA DEFINIR STATUS
     const { data: todasGuiasLote, error: guiasError } = await supabase
       .from('guias_tiss')
       .select('id, valor_pago_guia, valor_liberado_guia, valor_glosa_guia, valor_informado_guia, status_conciliacao')
