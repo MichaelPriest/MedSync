@@ -631,7 +631,8 @@ const parseXMLCompleto = (xmlText) => {
 };
 
 // =============================================
-// FUNÇÃO SALVAR GUIA - DEFINIDA ANTES DE processarDemonstrativoPagamento
+// FUNÇÃO CORRIGIDA: salvarGuia
+// NÃO ACUMULA valores - SUBSTITUI completamente
 // =============================================
 const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagamentoReal = null, observacaoAdicional = null) => {
   try {
@@ -649,49 +650,36 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
     
     let result;
     const now = new Date().toISOString();
-    const observacoesAlteracoes = [];
     const valorTributos = Number(guiaData.valor_tributos) || 0;
     
     if (existingGuia) {
-      let updateData = { updated_at: now };
-      
-      if (guiaData.valor_liberado_guia !== undefined) {
-        updateData.valor_liberado_guia = Number(guiaData.valor_liberado_guia) || 0;
-      }
-      if (guiaData.valor_pago_guia !== undefined) {
-        updateData.valor_pago_guia = Number(guiaData.valor_pago_guia) || 0;
-      }
-      if (guiaData.valor_glosa_guia !== undefined) {
-        updateData.valor_glosa_guia = Number(guiaData.valor_glosa_guia) || 0;
-      }
-      updateData.valor_tributos = valorTributos;
+      // 🔥 CORREÇÃO: SUBSTITUIR valores, NÃO ACUMULAR
+      let updateData = { 
+        updated_at: now,
+        // 🔥 SEMPRE SUBSTITUIR (não somar)
+        valor_liberado_guia: Number(guiaData.valor_liberado_guia) || 0,
+        valor_pago_guia: Number(guiaData.valor_pago_guia) || 0,
+        valor_glosa_guia: Number(guiaData.valor_glosa_guia) || 0,
+        valor_tributos: valorTributos,
+        valor_processado_guia: Number(guiaData.valor_processado_guia) || 0,
+      };
 
+      // 🔥 Data de pagamento: SUBSTITUIR, não concatenar
       if (dataPagamentoReal) {
         const dataFormatada = typeof dataPagamentoReal === 'string' 
           ? dataPagamentoReal.split('T')[0] 
           : dataPagamentoReal;
-        
-        let datasExistentes = [];
-        if (existingGuia.data_pagamento_realizada) {
-          datasExistentes = existingGuia.data_pagamento_realizada
-            .split(',')
-            .map(d => d.trim())
-            .filter(d => d);
-        }
-        if (!datasExistentes.includes(dataFormatada)) {
-          datasExistentes.push(dataFormatada);
-          observacoesAlteracoes.push(`data_pagamento_realizada: +${dataFormatada}`);
-        }
-        datasExistentes.sort();
-        updateData.data_pagamento_realizada = datasExistentes.join(', ');
+        updateData.data_pagamento_realizada = dataFormatada;
+        updateData.data_utilizacao = dataFormatada;
       }
 
+      // 🔥 Histórico: ADICIONAR AO HISTÓRICO (preserva o rastro, mas NÃO afeta os valores atuais)
       const historicoExistente = existingGuia.historico_pagamentos || [];
       historicoExistente.push({
         data_pagamento: dataPagamentoReal,
-        valor_liberado: Number(guiaData.valor_liberado_guia) || existingGuia.valor_liberado_guia || 0,
-        valor_glosa: Number(guiaData.valor_glosa_guia) || existingGuia.valor_glosa_guia || 0,
-        valor_pago: Number(guiaData.valor_pago_guia) || existingGuia.valor_pago_guia || 0,
+        valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
+        valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
+        valor_pago: Number(guiaData.valor_pago_guia) || 0,
         valor_tributos: valorTributos,
         numero_demonstrativo: guiaData.numero_demonstrativo || null,
         numero_protocolo: guiaData.numero_protocolo || null,
@@ -700,45 +688,59 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       });
       updateData.historico_pagamentos = historicoExistente;
 
-      if (observacaoAdicional || observacoesAlteracoes.length > 0) {
-        const observacoesExistentes = existingGuia.observacoes || '';
-        let novaObservacao = `[${now}] DEMONSTRATIVO ${guiaData.numero_demonstrativo || 'N/A'}`;
-        if (observacaoAdicional) novaObservacao += ` - ${observacaoAdicional}`;
-        if (valorTributos > 0) novaObservacao += `\n   Tributo: R$ ${valorTributos.toFixed(2)}`;
-        if (observacoesAlteracoes.length > 0) novaObservacao += `\n   Alterações: ${observacoesAlteracoes.join('; ')}`;
-        updateData.observacoes = observacoesExistentes ? `${observacoesExistentes}\n${novaObservacao}` : novaObservacao;
-      }
+      // 🔥 Observações: ADICIONAR ao histórico (preserva rastro)
+      const observacoesExistentes = existingGuia.observacoes || '';
+      let novaObservacao = `[${now}] DEMONSTRATIVO ${guiaData.numero_demonstrativo || 'N/A'}`;
+      if (observacaoAdicional) novaObservacao += ` - ${observacaoAdicional}`;
+      if (valorTributos > 0) novaObservacao += `\n   Tributo: R$ ${valorTributos.toFixed(2)}`;
+      if (dataPagamentoReal) novaObservacao += `\n   Data pagamento: ${dataPagamentoReal}`;
+      updateData.observacoes = observacoesExistentes ? `${observacoesExistentes}\n${novaObservacao}` : novaObservacao;
 
+      // 🔥 Status: RECALCULAR sempre
       const valorInformado = existingGuia.valor_informado_guia || guiaData.valor_informado_guia || 0;
-      const valorLiberado = updateData.valor_liberado_guia || existingGuia.valor_liberado_guia || 0;
-      const valorGlosa = updateData.valor_glosa_guia || existingGuia.valor_glosa_guia || 0;
+      const valorLiberado = updateData.valor_liberado_guia || 0;
+      const valorGlosa = updateData.valor_glosa_guia || 0;
       
       let statusNovo = 'pendente';
       if (valorGlosa > 0 && valorLiberado < valorInformado) statusNovo = 'com_glosa';
       else if (valorLiberado > 0 && valorLiberado < valorInformado) statusNovo = 'parcial';
       else if (valorLiberado >= valorInformado && valorInformado > 0) statusNovo = 'conciliada';
-      
-      if (statusNovo !== existingGuia.status_conciliacao) {
-        updateData.status_conciliacao = statusNovo;
-        observacoesAlteracoes.push(`status: ${existingGuia.status_conciliacao} → ${statusNovo}`);
-      }
+      updateData.status_conciliacao = statusNovo;
 
+      // 🔥 Metadata: ATUALIZAR histórico, NÃO acumular demonstrativos duplicados
       const metadataAtualizada = { ...(existingGuia.metadata || {}) };
       if (!metadataAtualizada.historico_demonstrativos) metadataAtualizada.historico_demonstrativos = [];
-      metadataAtualizada.historico_demonstrativos.push({
-        data: now, etapa, data_pagamento: dataPagamentoReal,
-        valor_liberado: Number(updateData.valor_liberado_guia) || existingGuia.valor_liberado_guia || 0,
-        valor_glosa: Number(updateData.valor_glosa_guia) || existingGuia.valor_glosa_guia || 0,
-        valor_pago: Number(updateData.valor_pago_guia) || existingGuia.valor_pago_guia || 0,
-        valor_tributos: valorTributos,
-        numero_demonstrativo: guiaData.numero_demonstrativo || null,
-        numero_protocolo: guiaData.numero_protocolo || null
-      });
+      
+      // 🔥 Verificar se já existe um demonstrativo com o mesmo número para evitar duplicatas
+      const demonstrativoExistente = metadataAtualizada.historico_demonstrativos.find(
+        d => d.numero_demonstrativo === guiaData.numero_demonstrativo
+      );
+      
+      if (!demonstrativoExistente) {
+        metadataAtualizada.historico_demonstrativos.push({
+          data: now, etapa, data_pagamento: dataPagamentoReal,
+          valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
+          valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
+          valor_pago: Number(guiaData.valor_pago_guia) || 0,
+          valor_tributos: valorTributos,
+          numero_demonstrativo: guiaData.numero_demonstrativo || null,
+          numero_protocolo: guiaData.numero_protocolo || null
+        });
+      } else {
+        // 🔥 Se já existe, ATUALIZAR em vez de duplicar
+        demonstrativoExistente.data = now;
+        demonstrativoExistente.valor_liberado = Number(guiaData.valor_liberado_guia) || 0;
+        demonstrativoExistente.valor_glosa = Number(guiaData.valor_glosa_guia) || 0;
+        demonstrativoExistente.valor_pago = Number(guiaData.valor_pago_guia) || 0;
+        demonstrativoExistente.valor_tributos = valorTributos;
+        demonstrativoExistente.data_pagamento = dataPagamentoReal;
+      }
+      
       metadataAtualizada.ultimo_demonstrativo = {
         data: now, etapa, data_pagamento: dataPagamentoReal,
-        valor_liberado: Number(updateData.valor_liberado_guia) || existingGuia.valor_liberado_guia || 0,
-        valor_glosa: Number(updateData.valor_glosa_guia) || existingGuia.valor_glosa_guia || 0,
-        valor_pago: Number(updateData.valor_pago_guia) || existingGuia.valor_pago_guia || 0,
+        valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
+        valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
+        valor_pago: Number(guiaData.valor_pago_guia) || 0,
         valor_tributos: valorTributos
       };
       updateData.metadata = metadataAtualizada;
@@ -756,6 +758,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       result = data?.[0];
       
     } else {
+      // 🔥 INSERIR NOVA GUIA (sem histórico)
       const historicoInicial = [];
       let observacaoInicial = `[${now}] Guia criada a partir do demonstrativo ${guiaData.numero_demonstrativo || 'N/A'}`;
       
@@ -781,6 +784,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         ...guiaData,
         valor_tributos: valorTributos,
         data_pagamento_realizada: dataPagamentoReal || null,
+        data_utilizacao: dataPagamentoReal || null,
         historico_pagamentos: historicoInicial,
         created_at: now,
         updated_at: now,
@@ -829,8 +833,8 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
 };
 
 // =============================================
-// 🔥 FUNÇÃO CORRIGIDA: processarDemonstrativoPagamento
-// Cada demonstrativo mantém sua própria data - NÃO CONSOLIDA
+// FUNÇÃO CORRIGIDA: processarDemonstrativoPagamento
+// NÃO ACUMULA valores - SUBSTITUI completamente
 // =============================================
 const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, setArquivoProgress) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
@@ -884,8 +888,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
   addLog(`   🏢 ${conveniosExistentes?.length || 0} convênios encontrados`);
 
-  // 🔥 CORREÇÃO: Processar cada demonstrativo INDEPENDENTEMENTE
-  // Cada demonstrativo mantém sua própria data - NÃO CONSOLIDAR
+  // 🔥 Processar cada demonstrativo INDEPENDENTEMENTE
   for (const demonstrativo of demonstrativos) {
     const cabecalho = demonstrativo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo');
     const registroANS = getElementText(cabecalho, 'registroANS');
@@ -899,14 +902,13 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');
     const convenioExistente = conveniosPorCnpj[cnpjLimpo];
 
-    // 🔥 CORREÇÃO: Pegar a data de pagamento do demonstrativo (UMA ÚNICA DATA)
+    // 🔥 Data de pagamento do demonstrativo (UMA ÚNICA DATA)
     const pagamentosPorDataDemo = getElementsByLocalName(demonstrativo, 'pagamentosPorData');
     let dataPagamentoDemonstrativo = '';
     for (const pagamentoPorData of pagamentosPorDataDemo) {
       const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
       const dataPagamento = getElementText(dadosPagamento, 'dataPagamento');
       if (dataPagamento) {
-        // 🔥 Usar a data do demonstrativo (cada demonstrativo tem UMA data)
         dataPagamentoDemonstrativo = dataPagamento.split(',')[0].trim();
         break;
       }
@@ -1146,8 +1148,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           observacao: observacaoLote
         });
 
-        // 🔥 CORREÇÃO: Cada demonstrativo é processado INDEPENDENTEMENTE
-        // NÃO CONSOLIDAR dados de múltiplos demonstrativos
+        // 🔥 CORREÇÃO: Processar cada demonstrativo INDEPENDENTEMENTE
         const resumo = conciliacoesProcessadas[conciliacao.id] || {
           conciliacao,
           numeroProtocolo,
@@ -1156,20 +1157,17 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           valorTotalInformado: 0,
           valorTotalGlosa: 0,
           valorTotalTributos: 0,
-          dataPagamentoRealizada: dataPagamentoDemonstrativo, // 🔥 DATA DO DEMONSTRATIVO ATUAL
+          dataPagamentoRealizada: dataPagamentoDemonstrativo,
           debitosCreditos: debitosPorData,
           observacoes: []
         };
         
-        // 🔥 Acumular valores apenas para o mesmo demonstrativo
         resumo.totalGuias += guias.length;
         resumo.valorTotalInformado += parseMoney(getElementText(protocolo, 'valorInformado'));
         resumo.valorTotalGlosa += valorGlosaProtocolo;
         resumo.valorTotalTributos = Number((resumo.valorTotalTributos + tributosProtocolo).toFixed(2));
         resumo.observacoes.push(observacaoLote);
         
-        // 🔥 CORREÇÃO: MANTER A DATA DO DEMONSTRATIVO ATUAL
-        // Se já existe uma data e é diferente, sobrescrever com a data do demonstrativo atual
         if (dataPagamentoDemonstrativo) {
           resumo.dataPagamentoRealizada = dataPagamentoDemonstrativo;
         }
@@ -1181,11 +1179,14 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
   addLog(`   🔄 Atualizando ${Object.keys(conciliacoesProcessadas).length} conciliações...`);
   
+  // 🔥 CORREÇÃO: Atualizar conciliações SUBSTITUINDO em vez de ACUMULAR
   for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
     const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, debitosCreditos, observacoes } = resumo;
     
     const valorCobradoOriginal = conciliacao.valor_cobrado || 0;
     const qtdContasOriginal = conciliacao.metadata?.qtd_contas || 0;
+    
+    // 🔥 CALCULAR VALOR PAGO CORRETO (NÃO ACUMULAR)
     const valorPagoCalculado = Math.max(0, valorCobradoOriginal - valorTotalGlosa - valorTotalTributos);
 
     const { data: todasGuiasLote, error: guiasError } = await supabase
@@ -1241,34 +1242,48 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       metadata.demonstrativos_pagamento = [];
     }
     
-    // 🔥 CORREÇÃO: Cada demonstrativo é adicionado com SUA PRÓPRIA DATA
-    // NÃO CONCATENAR datas de múltiplos demonstrativos
-    metadata.demonstrativos_pagamento.push({
-      arquivo: fileName,
-      data_processamento: new Date().toISOString(),
-      total_guias: totalGuias,
-      qtd_contas_original: qtdContasOriginal,
-      valor_informado: valorTotalInformado,
-      valor_glosa: valorTotalGlosa,
-      valor_tributos: valorTotalTributos,
-      debitos_creditos: debitosCreditos,
-      data_pagamento: dataPagamentoRealizada, // 🔥 DATA ÚNICA do demonstrativo
-      status_calculado: statusFinal
-    });
+    // 🔥 Verificar se o demonstrativo já existe para evitar duplicatas
+    const demonstrativoExistente = metadata.demonstrativos_pagamento.find(
+      d => d.arquivo === fileName
+    );
+    
+    if (!demonstrativoExistente) {
+      metadata.demonstrativos_pagamento.push({
+        arquivo: fileName,
+        data_processamento: new Date().toISOString(),
+        total_guias: totalGuias,
+        qtd_contas_original: qtdContasOriginal,
+        valor_informado: valorTotalInformado,
+        valor_glosa: valorTotalGlosa,
+        valor_tributos: valorTotalTributos,
+        debitos_creditos: debitosCreditos,
+        data_pagamento: dataPagamentoRealizada,
+        status_calculado: statusFinal
+      });
+    } else {
+      // 🔥 Se já existe, ATUALIZAR em vez de duplicar
+      demonstrativoExistente.data_processamento = new Date().toISOString();
+      demonstrativoExistente.total_guias = totalGuias;
+      demonstrativoExistente.valor_informado = valorTotalInformado;
+      demonstrativoExistente.valor_glosa = valorTotalGlosa;
+      demonstrativoExistente.valor_tributos = valorTotalTributos;
+      demonstrativoExistente.debitos_creditos = debitosCreditos;
+      demonstrativoExistente.data_pagamento = dataPagamentoRealizada;
+      demonstrativoExistente.status_calculado = statusFinal;
+    }
 
-    // 🔥 CORREÇÃO: data_pagamento_realizada deve ser a data do demonstrativo
-    // NÃO CONCATENAR com outras datas
     const dataPagamentoRealizadaFinal = dataPagamentoRealizada;
 
     let observacoesExistentes = conciliacao.observacoes || '';
     const now = new Date().toISOString();
     
+    // 🔥 Observações: ADICIONAR ao histórico (não remover)
     const alteracoesConciliacao = [
       `valor_cobrado: R$ ${valorCobradoOriginal.toFixed(2)} (🔒 NÃO ALTERADO)`,
       `qtd_contas: ${qtdContasOriginal} (🔒 NÃO ALTERADO)`,
-      `valor_pago: R$ ${valorPagoCalculado.toFixed(2)} (de R$ ${(conciliacao.valor_pago || 0).toFixed(2)})`,
-      `valor_glosa: R$ ${valorTotalGlosa.toFixed(2)} (de R$ ${(conciliacao.valor_glosa || 0).toFixed(2)})`,
-      `valor_tributos: R$ ${valorTotalTributos.toFixed(2)} (de R$ ${(conciliacao.valor_tributos || 0).toFixed(2)})`,
+      `valor_pago: R$ ${valorPagoCalculado.toFixed(2)}`,
+      `valor_glosa: R$ ${valorTotalGlosa.toFixed(2)}`,
+      `valor_tributos: R$ ${valorTotalTributos.toFixed(2)}`,
       `data_pagamento_realizada: ${dataPagamentoRealizadaFinal || 'N/A'}`,
       `total_guias_processadas: ${totalGuias}`,
       `status: ${conciliacao.status} → ${statusFinal}`
@@ -1296,12 +1311,13 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       status: statusFinal
     });
 
+    // 🔥 CORREÇÃO: ATUALIZAR (SUBSTITUIR) em vez de ACUMULAR
     await supabase
       .from('conciliacoes')
       .update({
-        valor_pago: valorPagoCalculado,
-        valor_glosa: valorTotalGlosa,
-        valor_tributos: valorTotalTributos,
+        valor_pago: valorPagoCalculado,  // 🔥 VALOR CORRETO (NÃO ACUMULADO)
+        valor_glosa: valorTotalGlosa,    // 🔥 VALOR CORRETO (NÃO ACUMULADO)
+        valor_tributos: valorTotalTributos, // 🔥 VALOR CORRETO (NÃO ACUMULADO)
         data_pagamento_realizada: dataPagamentoRealizadaFinal || null,
         historico_pagamentos: historicoExistente,
         observacoes: observacoesFinal,
