@@ -1,5 +1,6 @@
 // =============================================
 // RELATORIOS.jsx - VERSÃO CORRIGIDA COM VALORES REAIS POR DATA
+// Adicionado: Tributos NF (6,15%) e duas colunas de valor líquido
 // =============================================
 
 import { useState, useEffect, useRef, useMemo } from 'react'
@@ -70,6 +71,13 @@ const normalizarValorRelatorio = (valor) => {
     return candidato ? String(candidato) : JSON.stringify(valor)
   }
   return String(valor)
+}
+
+// =============================================
+// FUNÇÃO: calcularTributoNF (6,15% fixo)
+// =============================================
+const calcularTributoNF = (valorBruto) => {
+  return Number((Number(valorBruto || 0) * 0.0615).toFixed(2))
 }
 
 // =============================================
@@ -145,24 +153,19 @@ const obterDatasPagamento = (conciliacao) => {
 const extrairPagamentosPorDemonstrativo = (metadata) => {
   const pagamentos = []
   
-  // Validação inicial
   if (!metadata || typeof metadata !== 'object') {
     return pagamentos
   }
 
-  // Verifica se existe a propriedade demonstrativos_pagamento
   if (!metadata.demonstrativos_pagamento || !Array.isArray(metadata.demonstrativos_pagamento)) {
     return pagamentos
   }
 
-  // 🔥 PASSO 1: Agrupar demonstrativos para evitar duplicatas de importação
   const demonstrativosUnicos = new Map()
   
-  metadata.demonstrativos_pagamento.forEach((demo, index) => {
-    // Garantir que demo é um objeto
+  metadata.demonstrativos_pagamento.forEach((demo) => {
     if (!demo || typeof demo !== 'object') return
 
-    // Criar chave única baseada nos campos importantes
     const chave = [
       demo.arquivo || '',
       Number(demo.valor_informado) || 0,
@@ -173,66 +176,50 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
       demo.total_guias || 0
     ].join('|')
     
-    // Se a chave já existe, ignora (evita duplicatas)
     if (!demonstrativosUnicos.has(chave)) {
       demonstrativosUnicos.set(chave, {
         ...demo,
-        // Preservar a string original de datas
         data_pagamento_original: demo.data_pagamento || '',
-        // Garantir que total_guias seja numérico
         total_guias: Number(demo.total_guias) || 0,
-        // Garantir que valor_informado seja numérico
         valor_informado: Number(demo.valor_informado) || 0,
-        // Garantir que valor_glosa seja numérico
         valor_glosa: Number(demo.valor_glosa) || 0,
-        // Garantir que valor_tributos seja numérico
         valor_tributos: Number(demo.valor_tributos) || 0
       })
     }
   })
 
-  // 🔥 PASSO 2: Processar cada demonstrativo único
   demonstrativosUnicos.forEach((demo) => {
-    // Extrair valores
     const valorInformado = demo.valor_informado || 0
     const valorGlosa = demo.valor_glosa || 0
     const valorTributos = demo.valor_tributos || 0
     
-    // Calcular bruto e líquido
     const valorBruto = Math.max(0, valorInformado - valorGlosa)
     const valorLiquido = Math.max(0, valorBruto - valorTributos)
 
-    // Se não há valor a pagar, ignorar
     if (valorLiquido === 0 && valorBruto === 0) {
       return
     }
 
-    // 🔥 PASSO 3: Extrair TODAS as datas de pagamento
     const datasString = demo.data_pagamento_original || demo.data_pagamento || ''
     const datas = datasString 
       ? datasString.split(',').map(d => d.trim()).filter(d => d && d.length > 0) 
       : []
 
-    // Se não há datas, ignorar
     if (datas.length === 0) {
       return
     }
 
-    // 🔥 PASSO 4: Ratear os valores entre as datas
     const quantidadeDatas = datas.length
     const valorBrutoPorData = Number((valorBruto / quantidadeDatas).toFixed(2))
     const valorLiquidoPorData = Number((valorLiquido / quantidadeDatas).toFixed(2))
     const valorTributosPorData = Number((valorTributos / quantidadeDatas).toFixed(2))
 
-    // 🔥 PASSO 5: Criar UMA entrada para CADA data
     datas.forEach((data, index) => {
-      // Para a última data, ajustar para evitar erro de arredondamento
       let brutoFinal = valorBrutoPorData
       let liquidoFinal = valorLiquidoPorData
       let tributosFinal = valorTributosPorData
 
       if (index === quantidadeDatas - 1) {
-        // Última data: ajustar para que a soma total seja exata
         const somaBrutoAnterior = valorBrutoPorData * (quantidadeDatas - 1)
         const somaLiquidoAnterior = valorLiquidoPorData * (quantidadeDatas - 1)
         const somaTributosAnterior = valorTributosPorData * (quantidadeDatas - 1)
@@ -244,7 +231,7 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
 
       pagamentos.push({
         data: data.trim(),
-        datas: [data.trim()], // Cada entrada tem apenas UMA data
+        datas: [data.trim()],
         valorBruto: brutoFinal,
         valorLiquido: liquidoFinal,
         valorTributos: tributosFinal,
@@ -252,7 +239,6 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
         numeroDemonstrativo: demo.numero_demonstrativo || '',
         qtd_contas_original: demo.qtd_contas_original || demo.total_guias || 0,
         status_calculado: demo.status_calculado || '',
-        // Campos adicionais úteis
         valorInformado: valorInformado,
         valorGlosa: valorGlosa,
         totalGuias: demo.total_guias || 0,
@@ -261,7 +247,6 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
     })
   })
 
-  // 🔥 PASSO 6: Ordenar por data
   pagamentos.sort((a, b) => {
     if (a.data < b.data) return -1
     if (a.data > b.data) return 1
@@ -278,6 +263,7 @@ const MultiSelectFilter = ({ options, selectedValues, onChange, placeholder = 'S
   const [isOpen, setIsOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const dropdownRef = useRef(null)
+  
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) setIsOpen(false)
@@ -285,24 +271,30 @@ const MultiSelectFilter = ({ options, selectedValues, onChange, placeholder = 'S
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
+  
   const filteredOptions = useMemo(() => {
     if (!searchTerm.trim()) return options
     const term = searchTerm.trim().toLowerCase()
     return options.filter(opt => opt.label.toLowerCase().includes(term) || opt.value.toLowerCase().includes(term))
   }, [options, searchTerm])
+  
   const sortedOptions = useMemo(() => {
     return [...filteredOptions].sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
   }, [filteredOptions])
+  
   const toggleOption = (value) => {
     if (selectedValues.includes(value)) onChange(selectedValues.filter(v => v !== value))
     else onChange([...selectedValues, value])
   }
+  
   const selectAll = () => {
     const allValues = options.map(opt => opt.value)
     if (selectedValues.length === allValues.length) onChange([])
     else onChange(allValues)
   }
+  
   const isAllSelected = options.length > 0 && selectedValues.length === options.length
+  
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
       {label && <label className="block text-xs font-medium text-gray-700 mb-1">{label}</label>}
@@ -345,6 +337,7 @@ const MultiSelectFilter = ({ options, selectedValues, onChange, placeholder = 'S
 const SeletorColunas = ({ colunas, colunasVisiveis, setColunasVisiveis, label = 'Colunas' }) => {
   const [mostrarSeletor, setMostrarSeletor] = useState(false)
   const seletorRef = useRef(null)
+  
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (seletorRef.current && !seletorRef.current.contains(event.target)) setMostrarSeletor(false)
@@ -352,7 +345,9 @@ const SeletorColunas = ({ colunas, colunasVisiveis, setColunasVisiveis, label = 
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
+  
   const qtdVisiveis = colunas.filter(col => colunasVisiveis[col.key] !== false).length
+  
   return (
     <div className="relative" ref={seletorRef}>
       <button onClick={() => setMostrarSeletor(!mostrarSeletor)} className="px-3 py-2 text-sm border border-gray-200 rounded-xl hover:bg-gray-50 flex items-center gap-2 transition bg-white shadow-sm">
@@ -404,6 +399,7 @@ const StatCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix
   const statusColors = { normal: 'bg-white border-gray-100', warning: 'bg-yellow-50 border-yellow-200', danger: 'bg-red-50 border-red-200', success: 'bg-green-50 border-green-200' }
   const gradients = { blue: 'from-blue-500 to-indigo-500', green: 'from-emerald-500 to-teal-500', red: 'from-rose-500 to-red-500', yellow: 'from-amber-500 to-orange-500', purple: 'from-purple-500 to-indigo-500', orange: 'from-orange-500 to-amber-500' }
   const gradient = gradients[color] || gradients.blue
+  
   return (
     <div className={`rounded-xl border p-4 hover:shadow-lg transition-all duration-200 ${statusColors[status]}`}>
       <div className="flex items-center justify-between mb-2">
@@ -439,6 +435,7 @@ const ReportHeader = ({ title, subtitle, periodo }) => (
 const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix = '', tooltip }) => {
   const gradients = { blue: 'from-blue-500 to-indigo-500', green: 'from-emerald-500 to-teal-500', red: 'from-rose-500 to-red-500', yellow: 'from-amber-500 to-orange-500', purple: 'from-purple-500 to-indigo-500', orange: 'from-orange-500 to-amber-500' }
   const gradient = gradients[color] || gradients.blue
+  
   return (
     <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-lg transition-all duration-200 relative group">
       <div className="flex items-center justify-between mb-2">
@@ -681,6 +678,7 @@ const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, se
   const periodoOptions = [{ value: 'mes', label: '📅 Este mês' }, { value: 'trimestre', label: '📊 Este trimestre' }, { value: 'semestre', label: '📈 Este semestre' }, { value: 'ano', label: '🎯 Este ano' }, { value: 'personalizado', label: '⚙️ Personalizado' }]
   const unidadeOptions = useMemo(() => (unidades || []).map(u => ({ value: u.id, label: `🏥 ${u.nome}` })), [unidades])
   const convenioOptions = useMemo(() => (convenios || []).map(c => ({ value: c.id, label: `🏥 ${c.nome}` })), [convenios])
+  
   return (
     <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
       <div className="flex items-center gap-2 mb-4"><Filter className="w-4 h-4 text-blue-600" /><h2 className="font-medium text-gray-900">Filtros</h2></div>
@@ -709,7 +707,7 @@ const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, se
 
 // =============================================
 // COMPONENTE CORRIGIDO: RelatorioPagamentosPorData
-// Exibe uma linha por data de pagamento com valores rateados
+// Com Tributos NF (6,15%) e duas colunas de valor líquido
 // =============================================
 const RelatorioPagamentosPorData = ({ data, periodo }) => {
   const [colunasVisiveis, setColunasVisiveis] = useState({})
@@ -723,18 +721,22 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       return []
     }
 
-    // 🔥 Mapa para evitar duplicatas (mesmo lote + mesma data + mesmo demonstrativo)
+    // 🔥 Mapa para evitar duplicatas
     const chavesUnicas = new Map()
 
     data.pagamentosPorData.forEach(item => {
-      // 🔥 Garantir que temos uma data
       const dataPrincipal = item.data
       if (!dataPrincipal) return
 
-      // 🔥 Criar chave única: data + lote + número do demonstrativo
       const chave = `${dataPrincipal}|${item.lote || 'N/A'}|${item.numeroDemonstrativo || ''}`
 
       if (!chavesUnicas.has(chave)) {
+        const valorBruto = Number(item.valorBruto) || 0
+        const tributosOperadora = Number(item.valorTributos) || 0
+        const tributosNF = calcularTributoNF(valorBruto)
+        const valorLiquidoOperadora = Math.max(0, valorBruto - tributosOperadora)
+        const valorLiquidoNF = Math.max(0, valorBruto - tributosNF)
+
         chavesUnicas.set(chave, {
           data: dataPrincipal,
           dataFormatada: formatarDataRelatorio(dataPrincipal),
@@ -743,61 +745,49 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           lote: item.lote || 'N/A',
           numeroDemonstrativo: item.numeroDemonstrativo || '',
           notaFiscal: item.notaFiscal || 'N/A',
-          // 🔥 VALOR REAL PAGO NESTA DATA (já rateado pela função extrairPagamentosPorDemonstrativo)
-          valorBruto: Number(item.valorBruto) || 0,
-          tributos: Number(item.valorTributos) || 0,
-          valorLiquido: Number(item.valorLiquido) || 0,
+          valorBruto: valorBruto,
+          tributosOperadora: tributosOperadora,
+          tributosNF: tributosNF,
+          valorLiquidoOperadora: valorLiquidoOperadora,
+          valorLiquidoNF: valorLiquidoNF,
           qtdGuias: Number(item.qtdGuias) || 0,
           status: item.status || '',
-          // Manter a lista de datas original para referência
           todasDatas: item.datas || [dataPrincipal],
           qtdDatas: (item.datas || []).length
         })
       } else {
-        // 🔥 Se já existe, apenas atualizar com mais informações
         const existente = chavesUnicas.get(chave)
-        // Mesclar informações
         if ((item.qtdGuias || 0) > (existente.qtdGuias || 0)) {
           existente.qtdGuias = item.qtdGuias
         }
         if (item.status && !existente.status) {
           existente.status = item.status
         }
-        // Somar valores se necessário (caso de múltiplos demonstrativos na mesma data)
         if (item.valorBruto) {
-          existente.valorBruto += Number(item.valorBruto)
-        }
-        if (item.valorTributos) {
-          existente.tributos += Number(item.valorTributos)
-        }
-        if (item.valorLiquido) {
-          existente.valorLiquido += Number(item.valorLiquido)
+          const novoBruto = existente.valorBruto + Number(item.valorBruto)
+          existente.valorBruto = novoBruto
+          existente.tributosNF = calcularTributoNF(novoBruto)
+          existente.tributosOperadora += Number(item.valorTributos) || 0
+          existente.valorLiquidoOperadora = Math.max(0, existente.valorBruto - existente.tributosOperadora)
+          existente.valorLiquidoNF = Math.max(0, existente.valorBruto - existente.tributosNF)
         }
       }
     })
 
-    // 🔥 Converter para array e ordenar por data
-    const resultados = Array.from(chavesUnicas.values())
+    return Array.from(chavesUnicas.values())
       .sort((a, b) => a.data.localeCompare(b.data))
-
-    return resultados
   }, [data])
 
   // 🔥 PASSO 2: Aplicar filtros
   const dadosFiltrados = useMemo(() => {
     let filtrados = dadosTabela
 
-    // Filtro por data específica
     if (filtroData) {
       filtrados = filtrados.filter(item => item.data === filtroData)
     }
-
-    // Filtro por convênio
     if (filtroConvenio) {
       filtrados = filtrados.filter(item => item.convenio === filtroConvenio)
     }
-
-    // Filtro por unidade
     if (filtroUnidade) {
       filtrados = filtrados.filter(item => item.unidade === filtroUnidade)
     }
@@ -805,18 +795,22 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     return filtrados
   }, [dadosTabela, filtroData, filtroConvenio, filtroUnidade])
 
-  // 🔥 PASSO 3: Calcular totais (SOMA DOS VALORES REAIS)
+  // 🔥 PASSO 3: Calcular totais
   const totais = useMemo(() => {
     return dadosFiltrados.reduce((acc, row) => ({
       totalBruto: acc.totalBruto + row.valorBruto,
-      totalTributos: acc.totalTributos + row.tributos,
-      totalLiquido: acc.totalLiquido + row.valorLiquido,
+      totalTributosOperadora: acc.totalTributosOperadora + row.tributosOperadora,
+      totalTributosNF: acc.totalTributosNF + row.tributosNF,
+      totalLiquidoOperadora: acc.totalLiquidoOperadora + row.valorLiquidoOperadora,
+      totalLiquidoNF: acc.totalLiquidoNF + row.valorLiquidoNF,
       totalGuias: acc.totalGuias + row.qtdGuias,
       qtdRegistros: acc.qtdRegistros + 1
     }), {
       totalBruto: 0,
-      totalTributos: 0,
-      totalLiquido: 0,
+      totalTributosOperadora: 0,
+      totalTributosNF: 0,
+      totalLiquidoOperadora: 0,
+      totalLiquidoNF: 0,
       totalGuias: 0,
       qtdRegistros: 0
     })
@@ -829,24 +823,30 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       if (!mapa[row.data]) {
         mapa[row.data] = {
           data: row.data,
-          valor: 0,
-          qtd: 0,
           bruto: 0,
-          tributos: 0
+          tributosOperadora: 0,
+          tributosNF: 0,
+          liquidoOperadora: 0,
+          liquidoNF: 0,
+          qtd: 0
         }
       }
-      mapa[row.data].valor += row.valorLiquido
       mapa[row.data].bruto += row.valorBruto
-      mapa[row.data].tributos += row.tributos
+      mapa[row.data].tributosOperadora += row.tributosOperadora
+      mapa[row.data].tributosNF += row.tributosNF
+      mapa[row.data].liquidoOperadora += row.valorLiquidoOperadora
+      mapa[row.data].liquidoNF += row.valorLiquidoNF
       mapa[row.data].qtd += 1
     })
     return Object.values(mapa)
       .sort((a, b) => a.data.localeCompare(b.data))
       .map(item => ({
         data: formatarDataRelatorio(item.data),
-        valor: item.valor,
         bruto: item.bruto,
-        tributos: item.tributos,
+        tributosOperadora: item.tributosOperadora,
+        tributosNF: item.tributosNF,
+        liquidoOperadora: item.liquidoOperadora,
+        liquidoNF: item.liquidoNF,
         qtd: item.qtd
       }))
   }, [dadosFiltrados])
@@ -899,19 +899,32 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     { key: 'notaFiscal', label: 'Nota Fiscal' },
     {
       key: 'valorBruto',
-      label: 'Valor Bruto (Informado - Glosa)',
+      label: 'Valor Bruto',
       alinhamento: 'right',
       formatter: (v) => formatarMoedaSeguro(v)
     },
     {
-      key: 'tributos',
-      label: 'Tributos Retidos',
+      key: 'tributosOperadora',
+      label: 'Tributos Operadora',
       alinhamento: 'right',
       formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : 'R$ 0,00'
     },
     {
-      key: 'valorLiquido',
-      label: 'Valor Líquido Pago',
+      key: 'tributosNF',
+      label: 'Tributos NF (6,15%)',
+      alinhamento: 'right',
+      formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : 'R$ 0,00'
+    },
+    {
+      key: 'valorLiquidoOperadora',
+      label: 'Valor Líquido (c/ Tributos Operadora)',
+      alinhamento: 'right',
+      formatter: (v) => formatarMoedaSeguro(v),
+      className: 'text-blue-600 font-bold'
+    },
+    {
+      key: 'valorLiquidoNF',
+      label: 'Valor Líquido (c/ Tributos NF)',
       alinhamento: 'right',
       formatter: (v) => formatarMoedaSeguro(v),
       className: 'text-emerald-600 font-bold'
@@ -950,7 +963,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       />
 
       {/* Cards de resumo */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-7 gap-4 mb-6">
         <KpiCard
           title="Total de Pagamentos"
           value={totais.qtdRegistros}
@@ -959,22 +972,34 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           tooltip="Total de linhas (uma por data de pagamento)"
         />
         <KpiCard
-          title="Valor Líquido Pago"
-          value={formatarMoedaSeguro(totais.totalLiquido)}
-          icon={DollarSign}
-          color="green"
-        />
-        <KpiCard
           title="Valor Bruto"
           value={formatarMoedaSeguro(totais.totalBruto)}
-          icon={CreditCard}
+          icon={DollarSign}
           color="blue"
         />
         <KpiCard
-          title="Total de Tributos"
-          value={`- ${formatarMoedaSeguro(totais.totalTributos)}`}
+          title="Tributos Operadora"
+          value={`- ${formatarMoedaSeguro(totais.totalTributosOperadora)}`}
           icon={Receipt}
           color="red"
+        />
+        <KpiCard
+          title="Tributos NF (6,15%)"
+          value={`- ${formatarMoedaSeguro(totais.totalTributosNF)}`}
+          icon={FileText}
+          color="orange"
+        />
+        <KpiCard
+          title="Líquido (Operadora)"
+          value={formatarMoedaSeguro(totais.totalLiquidoOperadora)}
+          icon={Wallet}
+          color="blue"
+        />
+        <KpiCard
+          title="Líquido (NF)"
+          value={formatarMoedaSeguro(totais.totalLiquidoNF)}
+          icon={Wallet}
+          color="green"
         />
         <KpiCard
           title="Total de Guias"
@@ -999,15 +1024,20 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
               <YAxis yAxisId="right" orientation="right" />
               <RechartsTooltip
                 formatter={(v, name) => {
-                  if (name === 'valor' || name === 'bruto') return formatarMoedaSeguro(v)
-                  if (name === 'tributos') return `- ${formatarMoedaSeguro(v)}`
+                  if (name === 'bruto') return `Bruto: ${formatarMoedaSeguro(v)}`
+                  if (name === 'liquidoOperadora') return `Líquido Operadora: ${formatarMoedaSeguro(v)}`
+                  if (name === 'liquidoNF') return `Líquido NF: ${formatarMoedaSeguro(v)}`
+                  if (name === 'tributosOperadora') return `Tributos Operadora: - ${formatarMoedaSeguro(v)}`
+                  if (name === 'tributosNF') return `Tributos NF: - ${formatarMoedaSeguro(v)}`
                   return v
                 }}
               />
               <Legend />
-              <Bar yAxisId="left" dataKey="bruto" fill="#3B82F6" name="Valor Bruto" radius={[4, 4, 0, 0]} />
-              <Bar yAxisId="left" dataKey="valor" fill="#10B981" name="Valor Líquido" radius={[4, 4, 0, 0]} />
-              <Bar yAxisId="left" dataKey="tributos" fill="#EF4444" name="Tributos" radius={[4, 4, 0, 0]} />
+              <Bar yAxisId="left" dataKey="bruto" fill="#93C5FD" name="Valor Bruto" radius={[4, 4, 0, 0]} />
+              <Bar yAxisId="left" dataKey="tributosOperadora" fill="#EF4444" name="Tributos Operadora" radius={[4, 4, 0, 0]} />
+              <Bar yAxisId="left" dataKey="tributosNF" fill="#F59E0B" name="Tributos NF (6,15%)" radius={[4, 4, 0, 0]} />
+              <Bar yAxisId="left" dataKey="liquidoOperadora" fill="#3B82F6" name="Líquido Operadora" radius={[4, 4, 0, 0]} />
+              <Bar yAxisId="left" dataKey="liquidoNF" fill="#10B981" name="Líquido NF" radius={[4, 4, 0, 0]} />
               <Line yAxisId="right" type="monotone" dataKey="qtd" stroke="#8B5CF6" name="Qtd Pagamentos" />
             </ComposedChart>
           </ResponsiveContainer>
@@ -1078,8 +1108,10 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
         setColunasVisiveis={setColunasVisiveis}
         totalizadores={{
           valorBruto: formatarMoedaSeguro(totais.totalBruto),
-          tributos: `- ${formatarMoedaSeguro(totais.totalTributos)}`,
-          valorLiquido: formatarMoedaSeguro(totais.totalLiquido),
+          tributosOperadora: `- ${formatarMoedaSeguro(totais.totalTributosOperadora)}`,
+          tributosNF: `- ${formatarMoedaSeguro(totais.totalTributosNF)}`,
+          valorLiquidoOperadora: formatarMoedaSeguro(totais.totalLiquidoOperadora),
+          valorLiquidoNF: formatarMoedaSeguro(totais.totalLiquidoNF),
           qtdGuias: totais.totalGuias,
           dataFormatada: `${totais.qtdRegistros} pagamentos`
         }}
@@ -1087,16 +1119,24 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
 
       {/* Rodapé com resumo adicional */}
       <div className="mt-4 p-4 bg-gradient-to-r from-gray-50 to-gray-100 rounded-xl border border-gray-200">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
           <div>
             <p className="text-xs text-gray-500">Total de Datas</p>
             <p className="text-lg font-bold text-gray-900">{chartData.length}</p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">Ticket Médio por Data</p>
-            <p className="text-lg font-bold text-gray-900">
+            <p className="text-xs text-gray-500">Ticket Médio por Data (Operadora)</p>
+            <p className="text-lg font-bold text-blue-600">
               {chartData.length > 0
-                ? formatarMoedaSeguro(totais.totalLiquido / chartData.length)
+                ? formatarMoedaSeguro(totais.totalLiquidoOperadora / chartData.length)
+                : 'R$ 0,00'}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Ticket Médio por Data (NF)</p>
+            <p className="text-lg font-bold text-emerald-600">
+              {chartData.length > 0
+                ? formatarMoedaSeguro(totais.totalLiquidoNF / chartData.length)
                 : 'R$ 0,00'}
             </p>
           </div>
@@ -1112,7 +1152,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
             <p className="text-xs text-gray-500">Eficiência de Pagamento</p>
             <p className="text-lg font-bold text-emerald-600">
               {totais.totalBruto > 0
-                ? ((totais.totalLiquido / totais.totalBruto) * 100).toFixed(1) + '%'
+                ? ((totais.totalLiquidoNF / totais.totalBruto) * 100).toFixed(1) + '%'
                 : '0%'}
             </p>
           </div>
@@ -1356,7 +1396,6 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
 // =============================================
 const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
   try {
-    // Validação inicial
     if (!conciliacoes || conciliacoes.length === 0) {
       return {
         pagamentos: [],
@@ -1381,14 +1420,12 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       }
     }
 
-    // 🔥 PASSO 1: Aplicar filtros de data de recebimento
     let conciliacoesFiltradas = conciliacoes
     if (filtros.dataRecebimentoInicio || filtros.dataRecebimentoFim) {
       const inicio = filtros.dataRecebimentoInicio ? new Date(filtros.dataRecebimentoInicio) : null
       const fim = filtros.dataRecebimentoFim ? new Date(filtros.dataRecebimentoFim) : null
       
       conciliacoesFiltradas = conciliacoes.filter(c => {
-        // Obter datas de pagamento do demonstrativo
         const datas = obterDatasPagamento(c)
         if (datas.length === 0) return false
         
@@ -1402,7 +1439,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       })
     }
 
-    // 🔥 PASSO 2: Buscar recursos associados
     const idsConciliacoes = conciliacoesFiltradas.map(c => c.id)
     let recursosPorConciliacao = {}
     if (idsConciliacoes.length > 0) {
@@ -1421,53 +1457,43 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
     const TAXA_TRIBUTOS_NF = 0.0615
 
-    // 🔥 PASSO 3: Processar cada conciliação
     const pagamentos = conciliacoesFiltradas.map(c => {
       const metadata = c.metadata || {}
       const qtdContas = metadata.qtd_contas || c.qtd_guias || 0
       const notaFiscal = getNotaFiscalConciliacao(c)
       const protocoloLote = getProtocoloLote(c)
       
-      // Valores base
       const valor = Number(c.valor_cobrado || 0)
       const valorPagoInformado = Number(c.valor_pago || 0)
       const valorGlosado = Number(metadata.valor_glosa || c.valor_glosa || 0)
       const valorGlosaAceito = Number(c.valor_glosa_aceito) || 0
       const tributos = Number(c.valor_tributos || 0)
-      const tributosNF = valor * TAXA_TRIBUTOS_NF
+      const tributosNF = Number((valor * TAXA_TRIBUTOS_NF).toFixed(2))
 
-      // 🔥 PASSO 4: Extrair pagamentos dos demonstrativos (JÁ RATEADOS)
       const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo(metadata)
       let valorPago = 0
       let valorPagoBruto = 0
       const pagamentosPorData = []
 
       if (pagamentosPorDemonstrativo.length > 0) {
-        // Calcular bruto total dos demonstrativos
         const brutoDemonstrativos = pagamentosPorDemonstrativo.reduce((total, item) => total + item.valorBruto, 0)
         const limitePagoBruto = Math.max(0, valor - valorGlosado)
         const brutoReal = Math.min(brutoDemonstrativos, limitePagoBruto)
         const fatorCorrecao = brutoDemonstrativos > 0 ? brutoReal / brutoDemonstrativos : 0
 
-        // 🔥 Processar cada demonstrativo (já rateado por data)
         pagamentosPorDemonstrativo.forEach(item => {
           const valorBrutoCorrigido = Number((item.valorBruto * fatorCorrecao).toFixed(2))
           const valorTributosCorrigido = Number((item.valorTributos * fatorCorrecao).toFixed(2))
           const valorLiquidoCorrigido = Math.max(0, valorBrutoCorrigido - valorTributosCorrigido)
 
-          // Acumular valores
           valorPago += valorLiquidoCorrigido
           valorPagoBruto += valorBrutoCorrigido
 
-          // 🔥 Cada item já tem UMA data (rateado corretamente)
-          // Verificar se já existe entrada para esta data (evitar duplicação)
           const dataExistente = pagamentosPorData.find(p => p.data === item.data)
           if (dataExistente) {
-            // Se já existe, somar os valores (não duplicar)
             dataExistente.valorLiquido += valorLiquidoCorrigido
             dataExistente.valorBruto += valorBrutoCorrigido
             dataExistente.valorTributos += valorTributosCorrigido
-            // Acumular números de demonstrativo
             if (item.numeroDemonstrativo && !dataExistente.numeroDemonstrativo.includes(item.numeroDemonstrativo)) {
               dataExistente.numeroDemonstrativo = dataExistente.numeroDemonstrativo 
                 ? `${dataExistente.numeroDemonstrativo}, ${item.numeroDemonstrativo}` 
@@ -1487,13 +1513,11 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
         valorPagoBruto = brutoReal
       } else {
-        // Fallback: usar dados diretos da conciliação
         valorPagoBruto = Math.min(valorPagoInformado, Math.max(0, valor - valorGlosado))
         valorPago = Math.max(0, valorPagoBruto - tributos - tributosNF)
         
         const datas = obterDatasPagamento(c)
         if (datas.length > 0) {
-          // Ratear o valor entre as datas
           const valorPorData = Number((valorPago / datas.length).toFixed(2))
           const valorBrutoPorData = Number((valorPagoBruto / datas.length).toFixed(2))
           const valorTributosPorData = Number(((tributos + tributosNF) / datas.length).toFixed(2))
@@ -1503,7 +1527,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             let brutoFinal = valorBrutoPorData
             let tributosFinal = valorTributosPorData
 
-            // Ajustar última data para evitar erro de arredondamento
             if (index === datas.length - 1) {
               const somaBrutoAnterior = valorBrutoPorData * (datas.length - 1)
               const somaLiquidoAnterior = valorPorData * (datas.length - 1)
@@ -1524,7 +1547,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         }
       }
 
-      // 🔥 PASSO 5: Processar recursos
       const recursosBanco = recursosPorConciliacao[c.id] || []
       const recursosMetadata = []
       
@@ -1582,7 +1604,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
       qtdGuiasRecursadas += guiasComRecurso.size
 
-      // Usar valores consolidados se disponíveis
       const deferidoConsolidado = Number(c.valor_recurso_deferido) || 0
       const indeferidoConsolidado = Number(c.valor_recurso_indeferido) || 0
       if (deferidoConsolidado > 0 || indeferidoConsolidado > 0) {
@@ -1592,7 +1613,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
       
-      // 🔥 PASSO 6: Ajustar valores com recursos deferidos
       const valorPagoBrutoOriginal = valorPagoBruto
       if (valorRecursoDeferido > 0) {
         valorPagoBruto = Math.min(valor, valorPagoBrutoOriginal + valorRecursoDeferido)
@@ -1602,7 +1622,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
       const valorAberto = Math.max(0, valor - valorPagoBruto - valorGlosado)
 
-      // 🔥 PASSO 7: Montar objeto de retorno
       const datasUnicas = [...new Set(pagamentosPorData.flatMap(p => p.datas || []))].sort()
       const pagamentoRealString = datasUnicas.join(', ')
 
@@ -1640,7 +1659,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       }
     })
 
-    // 🔥 PASSO 8: Calcular totais
     const totais = pagamentos.reduce((a, p) => ({
       valor: a.valor + p.valor,
       valorPago: a.valorPago + p.valorPago,
@@ -1677,7 +1695,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       qtdGuiasRecursadas: 0
     })
 
-    // 🔥 PASSO 9: Agrupar por convênio
     const agrupadoMap = pagamentos.reduce((acc, p) => {
       const key = `${p.unidade}|${p.convenio}|${p.previsaoPagamento || 'sem_previsao'}`
       
@@ -1711,7 +1728,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
       const item = acc[key]
       
-      // Acumular valores
       item.qtdGuias += p.qtdGuias
       item.qtdGuiasRecursadas += p.qtdGuiasRecursadas
       item.valor += p.valor
@@ -1728,7 +1744,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       item.valorAberto += p.valorAberto
       item.qtdRecursos += p.qtdRecursos
 
-      // Acumular listas
       if (p.pagamentosPorData && p.pagamentosPorData.length > 0) {
         item.pagamentosPorData = [...item.pagamentosPorData, ...p.pagamentosPorData]
       }
@@ -2467,9 +2482,9 @@ export default function Relatorios() {
         })
         break
       case 'pagamentos_por_data':
-        csv = 'Data,Unidade,Convênio,Lote,Nota Fiscal,Valor Bruto,Tributos,Valor Líquido,Qtd Guias\n'
+        csv = 'Data,Unidade,Convênio,Lote,Nota Fiscal,Valor Bruto,Tributos Operadora,Tributos NF (6,15%),Valor Líquido (Operadora),Valor Líquido (NF),Qtd Guias\n'
         data?.pagamentosPorData?.forEach(item => {
-          csv += `${item.data},${item.unidade || 'N/A'},${item.convenio || 'N/A'},${item.lote || 'N/A'},${item.notaFiscal || 'N/A'},${item.valorBruto},${item.valorTributos},${item.valorLiquido},${item.qtdGuias || 0}\n`
+          csv += `${item.data},${item.unidade || 'N/A'},${item.convenio || 'N/A'},${item.lote || 'N/A'},${item.notaFiscal || 'N/A'},${item.valorBruto},${item.tributosOperadora},${item.tributosNF},${item.valorLiquidoOperadora},${item.valorLiquidoNF},${item.qtdGuias || 0}\n`
         })
         break
       case 'guias_pagas':
@@ -2747,44 +2762,68 @@ export default function Relatorios() {
       } else if (tipo === 'pagamentos_por_data') {
         const relatorioPagamentos = await gerarRelatorioPagamentos(conciliacoes, { dataRecebimentoInicio: dataRecebimentoInicio || null, dataRecebimentoFim: dataRecebimentoFim || null })
         const pagamentosPorData = []
-        let totalBrutoGeral = 0, totalTributosGeral = 0
+        let totalBrutoGeral = 0, totalTributosOperadoraGeral = 0, totalTributosNFGeral = 0
         relatorioPagamentos.pagamentos.forEach(p => {
           if (p.pagamentosPorData && p.pagamentosPorData.length > 0) {
             p.pagamentosPorData.forEach(item => {
+              const valorBruto = Number(item.valorBruto) || 0
+              const tributosOperadora = Number(item.valorTributos) || 0
+              const tributosNF = calcularTributoNF(valorBruto)
+              const valorLiquidoOperadora = Math.max(0, valorBruto - tributosOperadora)
+              const valorLiquidoNF = Math.max(0, valorBruto - tributosNF)
+              
               pagamentosPorData.push({
                 data: item.data,
                 valorLiquido: item.valorLiquido || 0,
-                valorBruto: item.valorBruto || 0,
+                valorBruto: valorBruto,
                 valorTributos: item.valorTributos || 0,
+                tributosOperadora: tributosOperadora,
+                tributosNF: tributosNF,
+                valorLiquidoOperadora: valorLiquidoOperadora,
+                valorLiquidoNF: valorLiquidoNF,
                 convenio: p.convenio,
                 lote: p.lote,
                 qtdGuias: p.qtdGuias,
                 unidade: p.unidade,
-                notaFiscal: p.notaFiscal || 'N/A'
+                notaFiscal: p.notaFiscal || 'N/A',
+                numeroDemonstrativo: item.numeroDemonstrativo || ''
               })
-              totalBrutoGeral += item.valorBruto || 0
-              totalTributosGeral += item.valorTributos || 0
+              totalBrutoGeral += valorBruto
+              totalTributosOperadoraGeral += tributosOperadora
+              totalTributosNFGeral += tributosNF
             })
           } else if (p.pagamentoReal) {
             const datas = p.pagamentoReal.split(',').map(d => d.trim()).filter(d => d)
             datas.forEach(data => {
+              const valorBruto = p.valorPagoBruto || 0
+              const tributosOperadora = p.tributos || 0
+              const tributosNF = calcularTributoNF(valorBruto)
+              const valorLiquidoOperadora = Math.max(0, valorBruto - tributosOperadora)
+              const valorLiquidoNF = Math.max(0, valorBruto - tributosNF)
+              
               pagamentosPorData.push({
                 data: data,
                 valorLiquido: p.valorPago || 0,
-                valorBruto: p.valorPagoBruto || 0,
-                valorTributos: (p.tributos || 0) + (p.tributosNF || 0),
+                valorBruto: valorBruto,
+                valorTributos: tributosOperadora,
+                tributosOperadora: tributosOperadora,
+                tributosNF: tributosNF,
+                valorLiquidoOperadora: valorLiquidoOperadora,
+                valorLiquidoNF: valorLiquidoNF,
                 convenio: p.convenio,
                 lote: p.lote,
                 qtdGuias: p.qtdGuias,
                 unidade: p.unidade,
-                notaFiscal: p.notaFiscal || 'N/A'
+                notaFiscal: p.notaFiscal || 'N/A',
+                numeroDemonstrativo: ''
               })
-              totalBrutoGeral += p.valorPagoBruto || 0
-              totalTributosGeral += (p.tributos || 0) + (p.tributosNF || 0)
+              totalBrutoGeral += valorBruto
+              totalTributosOperadoraGeral += tributosOperadora
+              totalTributosNFGeral += tributosNF
             })
           }
         })
-        processedData = { pagamentosPorData, totalBrutoGeral, totalTributosGeral }
+        processedData = { pagamentosPorData, totalBrutoGeral, totalTributosOperadoraGeral, totalTributosNFGeral }
       } else if (tipo === 'guias_aberto') {
         processedData = await gerarRelatorioGuias(conciliacoes, 'guias_aberto')
       } else if (tipo === 'guias_pagas') {
