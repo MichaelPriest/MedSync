@@ -344,22 +344,48 @@ const extractDebitosCreditos = (parent) => {
 };
 
 // =============================================
-// FUNÇÃO CALCULAR TRIBUTOS
+// FUNÇÃO CORRIGIDA: calcularTributos
 // =============================================
-const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebitos, debitosCreditos }) => {
-  const debitosCreditosTotal = debitosCreditos.reduce((sum, item) => sum + (item.valor || 0), 0);
-  const valorTributos = Math.max(0, parseMoney(totalDebitos) - debitosCreditosTotal);
-  const valorRetido = valorTributos > 0 
-    ? valorTributos 
-    : Math.max(0, parseMoney(valorLiberadoBruto) - parseMoney(valorLiberadoLiquido) - debitosCreditosTotal);
+const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebitos, debitosCreditos, valorInformado = 0 }) => {
+  // 🔥 TIPOS DE TRIBUTOS
+  const TIPOS_TRIBUTOS = ['01', '02', '03', '04', '05', '06']; // IRRF, ISS, INSS, PIS, COFINS, CSLL
+  
+  // 🔥 Filtrar apenas débitos que são tributos
+  const tributos = debitosCreditos.filter(item => {
+    const indicador = item.indicador || '';
+    const tipo = item.tipo_debito_credito || '';
+    return (indicador === 'D' || indicador === '1' || indicador === 'debito') && 
+           TIPOS_TRIBUTOS.includes(tipo);
+  });
+  
+  // 🔥 Calcular total de tributos
+  let valorTributos = tributos.reduce((sum, item) => sum + (item.valor || 0), 0);
+  
+  // 🔥 Se não encontrou tributos, calcular como 6.15% do valor informado
+  if (valorTributos === 0 && valorInformado > 0) {
+    valorTributos = Number((valorInformado * 0.0615).toFixed(2));
+  }
+  
+  // 🔥 Fallback: usar diferença entre bruto e líquido
+  if (valorTributos === 0 && valorLiberadoBruto > 0 && valorLiberadoLiquido > 0) {
+    const diff = Math.max(0, Number(valorLiberadoBruto) - Number(valorLiberadoLiquido));
+    if (diff > 0) {
+      valorTributos = Number(diff.toFixed(2));
+    }
+  }
 
   return {
-    valor_total_tributos: Number(valorRetido.toFixed(2)),
+    valor_total_tributos: Number(valorTributos.toFixed(2)),
     total_debitos: parseMoney(totalDebitos),
-    total_debitos_creditos: Number(debitosCreditosTotal.toFixed(2)),
-    observacao: valorRetido > 0
-      ? `Tributos/retencoes: R$ ${valorRetido.toFixed(2)}`
-      : 'Nenhum tributo/retencao identificado.'
+    total_debitos_creditos: Number(debitosCreditos.reduce((sum, item) => sum + (item.valor || 0), 0).toFixed(2)),
+    observacao: valorTributos > 0
+      ? `Tributos/retencoes: R$ ${valorTributos.toFixed(2)}`
+      : 'Nenhum tributo/retencao identificado.',
+    tributos_detalhados: tributos.map(t => ({
+      tipo: t.tipo_debito_credito,
+      descricao: t.descricao || '',
+      valor: t.valor || 0
+    }))
   };
 };
 
@@ -632,7 +658,6 @@ const parseXMLCompleto = (xmlText) => {
 
 // =============================================
 // FUNÇÃO CORRIGIDA: salvarGuia
-// NÃO ACUMULA valores - SUBSTITUI completamente
 // =============================================
 const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagamentoReal = null, observacaoAdicional = null) => {
   try {
@@ -653,10 +678,8 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
     const valorTributos = Number(guiaData.valor_tributos) || 0;
     
     if (existingGuia) {
-      // 🔥 CORREÇÃO: SUBSTITUIR valores, NÃO ACUMULAR
       let updateData = { 
         updated_at: now,
-        // 🔥 SEMPRE SUBSTITUIR (não somar)
         valor_liberado_guia: Number(guiaData.valor_liberado_guia) || 0,
         valor_pago_guia: Number(guiaData.valor_pago_guia) || 0,
         valor_glosa_guia: Number(guiaData.valor_glosa_guia) || 0,
@@ -664,7 +687,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         valor_processado_guia: Number(guiaData.valor_processado_guia) || 0,
       };
 
-      // 🔥 Data de pagamento: SUBSTITUIR, não concatenar
       if (dataPagamentoReal) {
         const dataFormatada = typeof dataPagamentoReal === 'string' 
           ? dataPagamentoReal.split('T')[0] 
@@ -673,7 +695,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         updateData.data_utilizacao = dataFormatada;
       }
 
-      // 🔥 Histórico: ADICIONAR AO HISTÓRICO (preserva o rastro, mas NÃO afeta os valores atuais)
       const historicoExistente = existingGuia.historico_pagamentos || [];
       historicoExistente.push({
         data_pagamento: dataPagamentoReal,
@@ -688,7 +709,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       });
       updateData.historico_pagamentos = historicoExistente;
 
-      // 🔥 Observações: ADICIONAR ao histórico (preserva rastro)
       const observacoesExistentes = existingGuia.observacoes || '';
       let novaObservacao = `[${now}] DEMONSTRATIVO ${guiaData.numero_demonstrativo || 'N/A'}`;
       if (observacaoAdicional) novaObservacao += ` - ${observacaoAdicional}`;
@@ -696,7 +716,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       if (dataPagamentoReal) novaObservacao += `\n   Data pagamento: ${dataPagamentoReal}`;
       updateData.observacoes = observacoesExistentes ? `${observacoesExistentes}\n${novaObservacao}` : novaObservacao;
 
-      // 🔥 Status: RECALCULAR sempre
       const valorInformado = existingGuia.valor_informado_guia || guiaData.valor_informado_guia || 0;
       const valorLiberado = updateData.valor_liberado_guia || 0;
       const valorGlosa = updateData.valor_glosa_guia || 0;
@@ -707,11 +726,9 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       else if (valorLiberado >= valorInformado && valorInformado > 0) statusNovo = 'conciliada';
       updateData.status_conciliacao = statusNovo;
 
-      // 🔥 Metadata: ATUALIZAR histórico, NÃO acumular demonstrativos duplicados
       const metadataAtualizada = { ...(existingGuia.metadata || {}) };
       if (!metadataAtualizada.historico_demonstrativos) metadataAtualizada.historico_demonstrativos = [];
       
-      // 🔥 Verificar se já existe um demonstrativo com o mesmo número para evitar duplicatas
       const demonstrativoExistente = metadataAtualizada.historico_demonstrativos.find(
         d => d.numero_demonstrativo === guiaData.numero_demonstrativo
       );
@@ -727,7 +744,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
           numero_protocolo: guiaData.numero_protocolo || null
         });
       } else {
-        // 🔥 Se já existe, ATUALIZAR em vez de duplicar
         demonstrativoExistente.data = now;
         demonstrativoExistente.valor_liberado = Number(guiaData.valor_liberado_guia) || 0;
         demonstrativoExistente.valor_glosa = Number(guiaData.valor_glosa_guia) || 0;
@@ -758,7 +774,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       result = data?.[0];
       
     } else {
-      // 🔥 INSERIR NOVA GUIA (sem histórico)
       const historicoInicial = [];
       let observacaoInicial = `[${now}] Guia criada a partir do demonstrativo ${guiaData.numero_demonstrativo || 'N/A'}`;
       
@@ -834,7 +849,6 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
 
 // =============================================
 // FUNÇÃO CORRIGIDA: processarDemonstrativoPagamento
-// NÃO ACUMULA valores - SUBSTITUI completamente
 // =============================================
 const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLog, setArquivoProgress) => {
   const demonstrativos = getElementsByLocalName(xmlDoc, 'demonstrativoPagamento');
@@ -888,7 +902,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
   addLog(`   🏢 ${conveniosExistentes?.length || 0} convênios encontrados`);
 
-  // 🔥 Processar cada demonstrativo INDEPENDENTEMENTE
   for (const demonstrativo of demonstrativos) {
     const cabecalho = demonstrativo.querySelector('*|cabecalhoDemonstrativo, ans\\:cabecalhoDemonstrativo');
     const registroANS = getElementText(cabecalho, 'registroANS');
@@ -902,7 +915,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');
     const convenioExistente = conveniosPorCnpj[cnpjLimpo];
 
-    // 🔥 Data de pagamento do demonstrativo (UMA ÚNICA DATA)
     const pagamentosPorDataDemo = getElementsByLocalName(demonstrativo, 'pagamentosPorData');
     let dataPagamentoDemonstrativo = '';
     for (const pagamentoPorData of pagamentosPorDataDemo) {
@@ -928,11 +940,13 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const debitosDemo = extractDebitosCreditos(demonstrativo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demonstrativo);
     debitosCreditos.push(...debitosDemo);
     
+    // 🔥 CÁLCULO DE TRIBUTOS CORRIGIDO (passa valorInformado)
     const tributosDemo = calcularTributos({
       valorLiberadoBruto,
       valorLiberadoLiquido,
       totalDebitos: totalDebitosDemonstrativo,
-      debitosCreditos: debitosDemo
+      debitosCreditos: debitosDemo,
+      valorInformado: valorInformadoBruto
     });
 
     totalInformado += valorInformadoBruto;
@@ -955,11 +969,13 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       const debitosPorDataElement = pagamentoPorData.querySelector('*|debitosCreditosPorData, ans\\:debitosCreditosPorData');
       const debitosPorData = debitosPorDataElement ? extractDebitosCreditos(debitosPorDataElement) : [];
       
+      // 🔥 CÁLCULO DE TRIBUTOS POR DATA CORRIGIDO
       const tributosPorData = calcularTributos({
         valorLiberadoBruto: parseMoney(getElementText(totaisBrutosPorData, 'totaLiberadoPorData') || getElementText(totaisBrutosPorData, 'totalLiberadoPorData')),
         valorLiberadoLiquido: parseMoney(getElementText(totaisLiquidosPorData, 'liquidoPorData')),
         totalDebitos: parseMoney(getElementText(totaisLiquidosPorData, 'totalDebitosPorData')),
-        debitosCreditos: debitosPorData
+        debitosCreditos: debitosPorData,
+        valorInformado: parseMoney(getElementText(totaisBrutosPorData, 'totalInformadoPorData'))
       });
 
       const protocolos = dadosResumo ? getElementsByLocalName(dadosResumo, 'relacaoProtocolos') : [];
@@ -1071,6 +1087,10 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           if (tributosGuia === 0 && tributosProtocolo > 0) {
             tributosGuia = Number((tributosProtocolo / guias.length).toFixed(2));
           }
+          // 🔥 FALLBACK: calcular 6.15% do valor informado
+          if (tributosGuia === 0 && valorInformadoFinal > 0) {
+            tributosGuia = Number((valorInformadoFinal * 0.0615).toFixed(2));
+          }
 
           let statusConciliacao = 'pendente';
           if (valorGlosaFinal > 0) {
@@ -1148,7 +1168,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           observacao: observacaoLote
         });
 
-        // 🔥 CORREÇÃO: Processar cada demonstrativo INDEPENDENTEMENTE
         const resumo = conciliacoesProcessadas[conciliacao.id] || {
           conciliacao,
           numeroProtocolo,
@@ -1179,14 +1198,12 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
   addLog(`   🔄 Atualizando ${Object.keys(conciliacoesProcessadas).length} conciliações...`);
   
-  // 🔥 CORREÇÃO: Atualizar conciliações SUBSTITUINDO em vez de ACUMULAR
   for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
     const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, debitosCreditos, observacoes } = resumo;
     
     const valorCobradoOriginal = conciliacao.valor_cobrado || 0;
     const qtdContasOriginal = conciliacao.metadata?.qtd_contas || 0;
     
-    // 🔥 CALCULAR VALOR PAGO CORRETO (NÃO ACUMULAR)
     const valorPagoCalculado = Math.max(0, valorCobradoOriginal - valorTotalGlosa - valorTotalTributos);
 
     const { data: todasGuiasLote, error: guiasError } = await supabase
@@ -1242,7 +1259,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       metadata.demonstrativos_pagamento = [];
     }
     
-    // 🔥 Verificar se o demonstrativo já existe para evitar duplicatas
     const demonstrativoExistente = metadata.demonstrativos_pagamento.find(
       d => d.arquivo === fileName
     );
@@ -1261,7 +1277,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         status_calculado: statusFinal
       });
     } else {
-      // 🔥 Se já existe, ATUALIZAR em vez de duplicar
       demonstrativoExistente.data_processamento = new Date().toISOString();
       demonstrativoExistente.total_guias = totalGuias;
       demonstrativoExistente.valor_informado = valorTotalInformado;
@@ -1277,7 +1292,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     let observacoesExistentes = conciliacao.observacoes || '';
     const now = new Date().toISOString();
     
-    // 🔥 Observações: ADICIONAR ao histórico (não remover)
     const alteracoesConciliacao = [
       `valor_cobrado: R$ ${valorCobradoOriginal.toFixed(2)} (🔒 NÃO ALTERADO)`,
       `qtd_contas: ${qtdContasOriginal} (🔒 NÃO ALTERADO)`,
@@ -1311,13 +1325,13 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       status: statusFinal
     });
 
-    // 🔥 CORREÇÃO: ATUALIZAR (SUBSTITUIR) em vez de ACUMULAR
+    // 🔥 ATUALIZAR (SUBSTITUIR) em vez de ACUMULAR
     await supabase
       .from('conciliacoes')
       .update({
-        valor_pago: valorPagoCalculado,  // 🔥 VALOR CORRETO (NÃO ACUMULADO)
-        valor_glosa: valorTotalGlosa,    // 🔥 VALOR CORRETO (NÃO ACUMULADO)
-        valor_tributos: valorTotalTributos, // 🔥 VALOR CORRETO (NÃO ACUMULADO)
+        valor_pago: valorPagoCalculado,
+        valor_glosa: valorTotalGlosa,
+        valor_tributos: valorTotalTributos > 0 ? valorTotalTributos : Number((valorCobradoOriginal * 0.0615).toFixed(2)),
         data_pagamento_realizada: dataPagamentoRealizadaFinal || null,
         historico_pagamentos: historicoExistente,
         observacoes: observacoesFinal,
@@ -1385,7 +1399,6 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
 
       {expanded && (
         <div className="p-4 border-t border-gray-100 bg-gray-50">
-          {/* Dados do Demonstrativo */}
           <div className="bg-white rounded-lg p-4 mb-4 border border-gray-200">
             <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
               <Building2 className="w-4 h-4 text-sky-600" />
@@ -1427,7 +1440,6 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
             </div>
           </div>
 
-          {/* Dados Bancários */}
           {dados.dadosBancarios && dados.dadosBancarios.banco && (
             <div className="bg-white rounded-lg p-4 mb-4 border border-gray-200">
               <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
@@ -1459,7 +1471,6 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
             </div>
           )}
 
-          {/* Resumo Financeiro */}
           <div className="bg-white rounded-lg p-4 mb-4 border border-gray-200">
             <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
               <DollarSign className="w-4 h-4 text-amber-600" />
@@ -1489,7 +1500,6 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
             </div>
           </div>
 
-          {/* Lotes */}
           {hasLotes && (
             <div className="bg-white rounded-lg p-4 mb-4 border border-gray-200">
               <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
@@ -1534,7 +1544,6 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
             </div>
           )}
 
-          {/* Guias */}
           {hasGuias && (
             <div className="bg-white rounded-lg p-4 mb-4 border border-gray-200">
               <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
@@ -1600,7 +1609,6 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
             </div>
           )}
 
-          {/* Débitos e Créditos */}
           {hasDebitos && (
             <div className="bg-white rounded-lg p-4 border border-gray-200">
               <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
