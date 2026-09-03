@@ -745,6 +745,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           lote: item.lote || 'N/A',
           numeroDemonstrativo: item.numeroDemonstrativo || '',
           notaFiscal: item.notaFiscal || 'N/A',
+          valorApresentado: Number(item.valorApresentado) || 0,
           valorBruto: valorBruto,
           tributosOperadora: tributosOperadora,
           tributosNF: tributosNF,
@@ -763,6 +764,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
         if (item.status && !existente.status) {
           existente.status = item.status
         }
+        existente.valorApresentado += Number(item.valorApresentado) || 0
         if (item.valorBruto) {
           const novoBruto = existente.valorBruto + Number(item.valorBruto)
           existente.valorBruto = novoBruto
@@ -897,6 +899,13 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     { key: 'lote', label: 'Lote' },
     { key: 'numeroDemonstrativo', label: 'Nº Demonstrativo' },
     { key: 'notaFiscal', label: 'Nota Fiscal' },
+    {
+      key: 'valorApresentado',
+      label: 'Valor Apresentado',
+      alinhamento: 'right',
+      formatter: (v) => formatarMoedaSeguro(v),
+      className: 'font-semibold text-gray-900'
+    },
     {
       key: 'valorBruto',
       label: 'Valor Bruto',
@@ -2482,9 +2491,9 @@ export default function Relatorios() {
         })
         break
       case 'pagamentos_por_data':
-        csv = 'Data,Unidade,Convênio,Lote,Nota Fiscal,Valor Bruto,Tributos Operadora,Tributos NF (6,15%),Valor Líquido (Operadora),Valor Líquido (NF),Qtd Guias\n'
+        csv = 'Data,Unidade,Convênio,Lote,Nota Fiscal,Valor Apresentado,Valor Bruto,Tributos Operadora,Tributos NF (6,15%),Valor Líquido (Operadora),Valor Líquido (NF),Qtd Guias\n'
         data?.pagamentosPorData?.forEach(item => {
-          csv += `${item.data},${item.unidade || 'N/A'},${item.convenio || 'N/A'},${item.lote || 'N/A'},${item.notaFiscal || 'N/A'},${item.valorBruto},${item.tributosOperadora},${item.tributosNF},${item.valorLiquidoOperadora},${item.valorLiquidoNF},${item.qtdGuias || 0}\n`
+          csv += `${item.data},${item.unidade || 'N/A'},${item.convenio || 'N/A'},${item.lote || 'N/A'},${item.notaFiscal || 'N/A'},${item.valorApresentado || 0},${item.valorBruto},${item.tributosOperadora},${item.tributosNF},${item.valorLiquidoOperadora},${item.valorLiquidoNF},${item.qtdGuias || 0}\n`
         })
         break
       case 'guias_pagas':
@@ -2786,6 +2795,7 @@ export default function Relatorios() {
                 qtdGuias: p.qtdGuias,
                 unidade: p.unidade,
                 notaFiscal: p.notaFiscal || 'N/A',
+                valorApresentado: Number(p.valor) || 0,
                 numeroDemonstrativo: item.numeroDemonstrativo || ''
               })
               totalBrutoGeral += valorBruto
@@ -2815,6 +2825,7 @@ export default function Relatorios() {
                 qtdGuias: p.qtdGuias,
                 unidade: p.unidade,
                 notaFiscal: p.notaFiscal || 'N/A',
+                valorApresentado: Number(p.valor) || 0,
                 numeroDemonstrativo: ''
               })
               totalBrutoGeral += valorBruto
