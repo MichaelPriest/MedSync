@@ -1,4 +1,4 @@
-// =============================================
+// = ============================================
 // RELATORIOS.jsx - VERSÃO CORRIGIDA COM VALORES REAIS POR DATA
 // Adicionado: Tributos NF (6,15%) e duas colunas de valor líquido
 // =============================================
