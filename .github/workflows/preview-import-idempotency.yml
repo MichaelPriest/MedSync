@@ -1,0 +1,41 @@
+name: Preview Import Idempotency Patch
+
+on:
+  push:
+    branches:
+      - preview/system-hardening-2026-09
+    paths:
+      - scripts/apply_import_idempotency_patch.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: preview/system-hardening-2026-09
+
+      - name: Apply guarded codemod
+        run: python scripts/apply_import_idempotency_patch.py
+
+      - name: Validate patch shape
+        run: |
+          git diff --check
+          node --check src/utils/tissPagamento.js
+
+      - name: Commit source changes
+        run: |
+          if git diff --quiet -- src/utils/tissPagamento.js src/pages/app/ImportarDemonstrativo.jsx; then
+            echo "No source changes to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/utils/tissPagamento.js src/pages/app/ImportarDemonstrativo.jsx
+          git commit -m "fix(import): update duplicate payment movements with history"
+          git push origin HEAD:preview/system-hardening-2026-09
