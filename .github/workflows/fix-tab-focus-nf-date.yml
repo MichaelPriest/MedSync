@@ -1,0 +1,134 @@
+name: Fix Tab Focus And NF Date
+on:
+  push:
+    branches: [preview/system-hardening-2026-09]
+    paths:
+      - '.github/workflows/fix-tab-focus-nf-date.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: preview/system-hardening-2026-09
+      - name: Apply guarded fixes
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          def replace_required(text, old, new, label, count=1):
+              actual = text.count(old)
+              if actual < count:
+                  raise SystemExit(f'{label}: expected at least {count}, found {actual}')
+              return text.replace(old, new, count)
+
+          # 1) Auth: SIGNED_IN pode ser emitido para uma sessão já existente.
+          # Não desmontar a rota atual quando o usuário só volta para a aba.
+          auth = Path('src/contexts/AuthContext.jsx')
+          s = auth.read_text()
+          s = replace_required(
+              s,
+              "  const profileRequestRef = useRef(0)\n",
+              "  const profileRequestRef = useRef(0)\n  const activeUserIdRef = useRef(null)\n  const profileReadyUserIdRef = useRef(null)\n",
+              'auth refs'
+          )
+          s = replace_required(
+              s,
+              "  const clearAuthState = useCallback(() => {\n    profileRequestRef.current += 1\n    setUser(null)",
+              "  const clearAuthState = useCallback(() => {\n    profileRequestRef.current += 1\n    activeUserIdRef.current = null\n    profileReadyUserIdRef.current = null\n    setUser(null)",
+              'auth clear refs'
+          )
+          s = replace_required(
+              s,
+              "      const cached = getCachedProfile(userId)\n      if (cached) setProfile(cached)",
+              "      const cached = getCachedProfile(userId)\n      if (cached) {\n        profileReadyUserIdRef.current = userId\n        setProfile(cached)\n      }",
+              'auth cached profile'
+          )
+          s = replace_required(
+              s,
+              "        localStorage.removeItem(PROFILE_CACHE_KEY)\n        setProfile(null)\n        setProfileError('Seu usuário ainda não possui um perfil de acesso configurado.')",
+              "        localStorage.removeItem(PROFILE_CACHE_KEY)\n        profileReadyUserIdRef.current = null\n        setProfile(null)\n        setProfileError('Seu usuário ainda não possui um perfil de acesso configurado.')",
+              'auth missing profile'
+          )
+          s = replace_required(
+              s,
+              "      setProfile(data)\n      setProfileError(null)",
+              "      profileReadyUserIdRef.current = userId\n      setProfile(data)\n      setProfileError(null)",
+              'auth ready profile'
+          )
+          s = replace_required(
+              s,
+              "        if (session?.user) {\n          setUser(session.user)\n          await loadProfile(session.user.id)",
+              "        if (session?.user) {\n          activeUserIdRef.current = session.user.id\n          setUser(session.user)\n          await loadProfile(session.user.id)",
+              'auth initialize ref'
+          )
+          old = """      setUser(session.user)\n\n      // Refresh de token não altera tenant/role/profile e não deve provocar\n      // novo loading global nem nova consulta de profile.\n      if (event === 'TOKEN_REFRESHED') return\n\n      if (['SIGNED_IN', 'USER_UPDATED', 'INITIAL_SESSION'].includes(event)) {\n        setLoading(true)\n        scheduleProfileLoad(session.user, event === 'SIGNED_IN')\n      }"""
+          new = """      const nextUserId = session.user.id\n      const sameUser = activeUserIdRef.current === nextUserId\n      activeUserIdRef.current = nextUserId\n      setUser(session.user)\n\n      // TOKEN_REFRESHED e SIGNED_IN da mesma sessão não devem desmontar a rota.\n      // O Supabase pode confirmar novamente uma sessão já autenticada quando a aba\n      // volta ao foco; nesse caso preservamos a página e todo o estado local.\n      if (event === 'TOKEN_REFRESHED') return\n      if (['SIGNED_IN', 'INITIAL_SESSION'].includes(event) && sameUser && profileReadyUserIdRef.current === nextUserId) {\n        return\n      }\n\n      if (['SIGNED_IN', 'USER_UPDATED', 'INITIAL_SESSION'].includes(event)) {\n        setLoading(true)\n        scheduleProfileLoad(session.user, event === 'SIGNED_IN')\n      }"""
+          s = replace_required(s, old, new, 'auth focus signed in')
+          auth.write_text(s)
+
+          # 2) NF: centraliza a leitura da data em todos os formatos históricos.
+          util = Path('src/utils/tissPagamento.js')
+          s = util.read_text()
+          old = """export const obterDataEmissaoNotaFiscal = (conciliacao) => {\n  const metadata = conciliacao?.metadata || {}\n  const nota = metadata?.nota_fiscal || conciliacao?.nota_fiscal || null\n  if (nota && typeof nota === 'object') {\n    return nota.data_emissao || nota.dataEmissao || nota.emissao || null\n  }\n  return metadata?.nota_fiscal_data || conciliacao?.nota_fiscal_data || null\n}"""
+          new = """export const obterDataEmissaoNotaFiscal = (conciliacao) => {\n  const metadata = conciliacao?.metadata || {}\n  const notas = [metadata?.nota_fiscal, metadata?.notaFiscal, conciliacao?.nota_fiscal]\n    .flatMap((nota) => Array.isArray(nota) ? nota : [nota])\n    .filter(Boolean)\n\n  for (const nota of notas) {\n    if (nota && typeof nota === 'object') {\n      const data = nota.data_emissao || nota.dataEmissao || nota.emissao || nota.data_emissao_nf || nota.dataEmissaoNotaFiscal || nota.data\n      if (data && String(data).trim()) return String(data).trim()\n    }\n  }\n\n  const candidatos = [\n    metadata?.nota_fiscal_data,\n    metadata?.data_emissao_nota_fiscal,\n    metadata?.data_emissao_nf,\n    metadata?.nf_data_emissao,\n    conciliacao?.nota_fiscal_data,\n    conciliacao?.data_emissao_nota_fiscal,\n    conciliacao?.data_emissao_nf\n  ]\n  const encontrado = candidatos.find((valor) => valor && String(valor).trim())\n  return encontrado ? String(encontrado).trim() : null\n}"""
+          s = replace_required(s, old, new, 'NF emission helper')
+          util.write_text(s)
+
+          # 3) A tela de anexar NF deve reabrir mostrando a data realmente salva.
+          upload = Path('src/pages/app/UploadNotaFiscal.jsx')
+          s = upload.read_text()
+          old = """      setConciliacao({ ...conc, unidades: unidade, convenios: convenio })\n      \n      const hoje = new Date().toISOString().split('T')[0]\n      setFormData(prev => ({\n        ...prev,\n        data_emissao: hoje,\n        nome_intermediario: convenio?.nome || '',\n        cnpj_intermediario: convenio?.cnpj || ''\n      }))"""
+          new = """      setConciliacao({ ...conc, unidades: unidade, convenios: convenio })\n\n      const hoje = new Date().toISOString().split('T')[0]\n      const notaFiscalExistente = conc?.metadata?.nota_fiscal || null\n      const notaFiscalObjeto = notaFiscalExistente && typeof notaFiscalExistente === 'object' && !Array.isArray(notaFiscalExistente)\n        ? notaFiscalExistente\n        : {}\n      const numeroNotaExistente = typeof notaFiscalExistente === 'string'\n        ? notaFiscalExistente\n        : (notaFiscalObjeto.numero || '')\n      const dataEmissaoExistente = notaFiscalObjeto.data_emissao || notaFiscalObjeto.dataEmissao ||\n        conc?.metadata?.nota_fiscal_data || conc?.metadata?.data_emissao_nota_fiscal || null\n\n      setFormData(prev => ({\n        ...prev,\n        nota_fiscal: numeroNotaExistente || prev.nota_fiscal,\n        codigo_verificacao: notaFiscalObjeto.codigo_verificacao || prev.codigo_verificacao,\n        data_emissao: dataEmissaoExistente || prev.data_emissao || hoje,\n        hora_emissao: notaFiscalObjeto.hora_emissao || prev.hora_emissao,\n        valor_total: notaFiscalObjeto.valor_total ?? prev.valor_total,\n        vencimento: notaFiscalObjeto.vencimento || prev.vencimento,\n        discriminacao: notaFiscalObjeto.discriminacao || prev.discriminacao,\n        nome_intermediario: notaFiscalObjeto.intermediario?.nome || convenio?.nome || '',\n        cnpj_intermediario: notaFiscalObjeto.intermediario?.cnpj || convenio?.cnpj || ''\n      }))"""
+          s = replace_required(s, old, new, 'upload NF hydrate saved date')
+          upload.write_text(s)
+
+          # 4) Relatórios: exibe a emissão também em Relatório de Pagamentos e preserva no agrupamento.
+          rel = Path('src/pages/app/Relatorios.jsx')
+          s = rel.read_text()
+          s = replace_required(
+              s,
+              "    { key: 'notaFiscal', label: 'Nota fiscal' },\n    { key: 'valorPagoBruto', label: 'Valor Pago Bruto', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },",
+              "    { key: 'notaFiscal', label: 'Nota fiscal' },\n    { key: 'dataEmissaoNotaFiscal', label: 'Data Emissão Nota Fiscal', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },\n    { key: 'valorPagoBruto', label: 'Valor Pago Bruto', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },",
+              'payments NF date column'
+          )
+          s = replace_required(
+              s,
+              "          notasFiscais: [],\n          pagamentosReais: [],",
+              "          notasFiscais: [],\n          datasEmissaoNotaFiscal: [],\n          pagamentosReais: [],",
+              'group NF date array'
+          )
+          old = """      if (p.notaFiscal && p.notaFiscal !== 'N/A') {\n        item.notasFiscais.push(p.notaFiscal)\n        item.notaFiscal = [...new Set(item.notasFiscais)].join(', ')\n      }\n      \n      if (p.pagamentoReal && p.pagamentoReal !== 'N/A') {"""
+          new = """      if (p.notaFiscal && p.notaFiscal !== 'N/A') {\n        item.notasFiscais.push(p.notaFiscal)\n        item.notaFiscal = [...new Set(item.notasFiscais)].join(', ')\n      }\n\n      if (p.dataEmissaoNotaFiscal) {\n        item.datasEmissaoNotaFiscal.push(p.dataEmissaoNotaFiscal)\n        item.dataEmissaoNotaFiscal = [...new Set(item.datasEmissaoNotaFiscal)].join(', ')\n      }\n      \n      if (p.pagamentoReal && p.pagamentoReal !== 'N/A') {"""
+          s = replace_required(s, old, new, 'group NF emission preservation')
+          rel.write_text(s)
+
+          # 5) Teste de compatibilidade para datas antigas/alternativas.
+          tests = Path('tests/tissPagamento.test.mjs')
+          s = tests.read_text()
+          anchor = """test('data de emissão da nota fiscal é extraída do metadata importado', () => {\n  assert.equal(obterDataEmissaoNotaFiscal({\n    metadata: { nota_fiscal: { numero: '113', data_emissao: '2026-08-20' } }\n  }), '2026-08-20')\n})\n"""
+          extra = anchor + """\ntest('data de emissão da nota fiscal aceita formatos históricos alternativos', () => {\n  assert.equal(obterDataEmissaoNotaFiscal({\n    metadata: { data_emissao_nota_fiscal: '2026-07-15', nota_fiscal: '113' }\n  }), '2026-07-15')\n  assert.equal(obterDataEmissaoNotaFiscal({\n    metadata: { notaFiscal: { numero: '114', dataEmissao: '2026-07-16' } }\n  }), '2026-07-16')\n})\n"""
+          s = replace_required(s, anchor, extra, 'NF date tests')
+          tests.write_text(s)
+
+          # 6) Inclui os arquivos tocados no lint bloqueante do Preview.
+          quality = Path('.github/workflows/quality.yml')
+          s = quality.read_text()
+          s = replace_required(
+              s,
+              "          src/pages/app/Relatorios.jsx\n          src/pages/app/ImportarDemonstrativo.jsx",
+              "          src/pages/app/Relatorios.jsx\n          src/pages/app/UploadNotaFiscal.jsx\n          src/pages/app/ImportarDemonstrativo.jsx\n          src/contexts/AuthContext.jsx",
+              'quality critical files'
+          )
+          quality.write_text(s)
+          PY
+      - name: Commit fixes
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add src/contexts/AuthContext.jsx src/utils/tissPagamento.js src/pages/app/UploadNotaFiscal.jsx src/pages/app/Relatorios.jsx tests/tissPagamento.test.mjs .github/workflows/quality.yml
+          git diff --cached --quiet && exit 0
+          git commit -m 'fix(app): preserve tab state and NF emission date'
+          git push origin HEAD:preview/system-hardening-2026-09
