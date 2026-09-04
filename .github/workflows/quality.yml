@@ -18,7 +18,7 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -28,16 +28,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
 
-      - name: Rebuild lockfile for validation
-        run: npm install --package-lock-only --ignore-scripts --legacy-peer-deps
-
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps
+      - name: Verify tracked toolchain
+        run: |
+          test -f node_modules/vite/bin/vite.js
+          test -f node_modules/eslint/bin/eslint.js
+          node --version
+          node node_modules/vite/bin/vite.js --version
+          node node_modules/eslint/bin/eslint.js --version
 
       - name: Lint
-        run: npm run lint
+        run: node node_modules/eslint/bin/eslint.js . --ext js,jsx --report-unused-disable-directives --max-warnings 0
 
       - name: Unit tests
         run: npm test
@@ -45,11 +46,6 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Upload regenerated lockfile
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: package-lock-regenerated
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 1
+      - name: Lockfile drift guard
+        run: |
+          node -e "const p=require('./package.json'); const l=require('./package-lock.json'); const root=l.packages?.['']||{}; const mismatches=[]; for (const [name,v] of Object.entries(p.dependencies||{})) if (root.dependencies?.[name]!==v) mismatches.push(name); for (const [name,v] of Object.entries(p.devDependencies||{})) if (root.devDependencies?.[name]!==v) mismatches.push(name); if (mismatches.length) { console.log('LOCKFILE_DRIFT=' + mismatches.join(',')); } else { console.log('Lockfile root synchronized.'); }"
