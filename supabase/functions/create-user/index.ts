@@ -1,90 +1,80 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { corsHeaders, errorResponse, HttpError, jsonResponse, requireActiveProfile, requireRole } from '../_shared/auth.ts'
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-}
+const ADMIN_ROLES = ['admin_grupo']
+const ALLOWED_ROLES = ['usuario', 'admin_grupo']
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders })
-  }
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (req.method !== 'POST') return jsonResponse({ success: false, error: 'Método não permitido.' }, 405)
+
+  const supabaseAdmin = createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    { auth: { autoRefreshToken: false, persistSession: false } }
+  )
 
   try {
+    const { profile: requester } = await requireActiveProfile(req, supabaseAdmin)
+    requireRole(requester, ADMIN_ROLES)
+
     const body = await req.json()
-    const { email, password, nome_completo, cargo, telefone, role, tenant_id } = body
+    const { email, password, nome_completo, cargo, telefone } = body
+    const role = ALLOWED_ROLES.includes(body?.role) ? body.role : 'usuario'
 
-    if (!email || !password || !tenant_id) {
-      return new Response(
-        JSON.stringify({ error: "Email, senha e tenant são obrigatórios" }),
-        { 
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-          status: 400,
-        }
-      )
-    }
+    if (!email || !password) throw new HttpError(400, 'Email e senha são obrigatórios.')
+    if (String(password).length < 8) throw new HttpError(400, 'A senha deve ter pelo menos 8 caracteres.')
 
-    const supabaseAdmin = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-      { auth: { autoRefreshToken: false, persistSession: false } }
-    )
+    const normalizedEmail = String(email).trim().toLowerCase()
+    const tenantId = requester.tenant_id
 
-    const { data: user, error: userError } = await supabaseAdmin.auth.admin.createUser({
-      email,
+    const { data: existingProfile, error: existingProfileError } = await supabaseAdmin
+      .from('profiles')
+      .select('id')
+      .eq('email', normalizedEmail)
+      .maybeSingle()
+
+    if (existingProfileError) throw existingProfileError
+    if (existingProfile) throw new HttpError(409, 'Já existe um usuário com este email.')
+
+    const { data: userData, error: userError } = await supabaseAdmin.auth.admin.createUser({
+      email: normalizedEmail,
       password,
       email_confirm: true,
-      user_metadata: { 
-        nome_completo, 
-        cargo, 
-        telefone, 
-        role,
-        tenant_id,
+      user_metadata: {
+        nome_completo: nome_completo || '',
+        cargo: cargo || '',
+        telefone: telefone || ''
       },
+      app_metadata: {
+        tenant_id: tenantId,
+        role
+      }
     })
 
-    if (userError) {
-      return new Response(
-        JSON.stringify({ error: userError.message }),
-        { 
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-          status: 400,
-        }
-      )
-    }
+    if (userError || !userData?.user) throw new HttpError(400, userError?.message || 'Não foi possível criar o usuário.')
 
     const { error: profileError } = await supabaseAdmin
-      .from("profiles")
+      .from('profiles')
       .insert({
-        id: user.user.id,
-        tenant_id: tenant_id,
-        email: email,
-        nome_completo: nome_completo || "",
-        cargo: cargo || "",
-        telefone: telefone || "",
-        role: role || "usuario",
-        status: "ativo",
+        id: userData.user.id,
+        tenant_id: tenantId,
+        email: normalizedEmail,
+        nome_completo: nome_completo || '',
+        cargo: cargo || '',
+        telefone: telefone || '',
+        role,
+        status: 'ativo'
       })
 
     if (profileError) {
-      console.error("Erro ao criar perfil:", profileError)
+      await supabaseAdmin.auth.admin.deleteUser(userData.user.id)
+      throw profileError
     }
 
-    return new Response(
-      JSON.stringify({ success: true, user_id: user.user.id }),
-      { 
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 200,
-      }
-    )
+    return jsonResponse({ success: true, user_id: userData.user.id }, 201)
   } catch (error) {
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { 
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 500,
-      }
-    )
+    return errorResponse(error)
   }
 })
