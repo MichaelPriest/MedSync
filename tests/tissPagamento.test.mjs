@@ -36,7 +36,7 @@ test('pagamento de recurso prioriza guia/lote mesmo com protocolo diferente do f
   })
 
   assert.equal(resultado.conciliacao?.id, 'c250')
-  assert.equal(resultado.criterio, 'guia_recurso')
+  assert.equal(resultado.criterio, 'lote_convenio_guia')
 })
 
 test('produção médica prioriza protocolo de faturamento', () => {

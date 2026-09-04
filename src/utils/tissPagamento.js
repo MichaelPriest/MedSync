@@ -317,17 +317,21 @@ export const localizarConciliacaoPagamentoTiss = ({
       if (confirmado) return { conciliacao: confirmado, criterio: 'lote_convenio_prestador_guia', tipo }
     }
 
-    // Se há código cadastrado para os candidatos, mas nenhum bateu com o XML,
-    // não aceitamos apenas lote+convênio: isso evita vincular o pagamento à unidade errada.
-    if (prestador.comCadastro.length === 0) {
-      const loteConvenioUnico = unico(porLoteConvenio)
-      if (loteConvenioUnico) {
-        const confirmacaoGuia = intersectarCandidatos([loteConvenioUnico], porGuia)
-        return {
-          conciliacao: loteConvenioUnico,
-          criterio: confirmacaoGuia.length === 1 ? 'lote_convenio_guia' : 'lote_convenio_sem_codigo_prestador',
-          tipo
-        }
+    // Convênio + lote é suficiente quando identifica uma única conciliação.
+    // O código do prestador continua sendo usado para validar/desempatar quando há
+    // múltiplas unidades; se o alias ainda não estiver cadastrado, mantemos o vínculo
+    // único e sinalizamos a divergência para auditoria em vez de perder o pagamento.
+    const loteConvenioUnico = unico(porLoteConvenio)
+    if (loteConvenioUnico) {
+      const confirmacaoGuia = intersectarCandidatos([loteConvenioUnico], porGuia)
+      const codigoDivergente = prestador.comCadastro.length > 0 && prestador.compativeis.length === 0
+      return {
+        conciliacao: loteConvenioUnico,
+        criterio: codigoDivergente
+          ? (confirmacaoGuia.length === 1 ? 'lote_convenio_guia_codigo_divergente' : 'lote_convenio_unico_codigo_nao_cadastrado')
+          : (confirmacaoGuia.length === 1 ? 'lote_convenio_guia' : 'lote_convenio_sem_codigo_prestador'),
+        tipo,
+        alerta: codigoDivergente ? 'codigo_prestador_divergente' : null
       }
     }
 

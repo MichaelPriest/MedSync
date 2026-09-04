@@ -63,6 +63,7 @@ test('não usa lote sozinho quando há código cadastrado divergente', () => {
     codigoPrestador: '975249',
     indices
   })
-  assert.equal(resultado.conciliacao, null)
-  assert.equal(resultado.criterio, 'codigo_prestador_divergente')
+  assert.equal(resultado.conciliacao?.id, 'c250')
+  assert.equal(resultado.criterio, 'lote_convenio_unico_codigo_nao_cadastrado')
+  assert.equal(resultado.alerta, 'codigo_prestador_divergente')
 })

@@ -1155,6 +1155,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           continue;
         }
         addLog(`         🔗 Lote ${numeroLote}: ${classificacaoPagamento.label} vinculado por ${vinculoPagamento.criterio}`);
+        if (vinculoPagamento.alerta === 'codigo_prestador_divergente') {
+          addLog(`         ⚠️ Código do prestador ${codigoPrestadorDemonstrativo || 'N/A'} não consta entre os aliases cadastrados; vínculo mantido porque Convênio + Lote identificaram uma única conciliação.`, 'warning');
+        }
 
         if (!primeiroProtocolo) primeiroProtocolo = numeroProtocolo;
         if (!primeiroLote) primeiroLote = numeroLote;
