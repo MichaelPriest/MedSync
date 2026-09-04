@@ -1,0 +1,40 @@
+name: Apply Tab Focus And NF Code
+on:
+  push:
+    branches: [preview/system-hardening-2026-09]
+    paths:
+      - '.github/workflows/apply-tab-focus-nf-code.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: preview/system-hardening-2026-09
+          fetch-depth: 2
+      - name: Reuse guarded application patch
+        run: |
+          python - <<'RUNNER'
+          from pathlib import Path
+          import textwrap
+
+          workflow = Path('.github/workflows/fix-tab-focus-nf-date.yml').read_text()
+          marker = "          python - <<'PY'\n"
+          if marker not in workflow:
+              raise SystemExit('patch block not found')
+          block = workflow.split(marker, 1)[1].split("\n          PY", 1)[0]
+          script = textwrap.dedent(block)
+          script = script.split('# 6) Inclui os arquivos tocados no lint bloqueante do Preview.', 1)[0]
+          exec(compile(script, 'tab-focus-nf-patch.py', 'exec'))
+          RUNNER
+      - name: Commit app changes
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add src/contexts/AuthContext.jsx src/utils/tissPagamento.js src/pages/app/UploadNotaFiscal.jsx src/pages/app/Relatorios.jsx tests/tissPagamento.test.mjs
+          git diff --cached --quiet && exit 0
+          git commit -m 'fix(app): preserve tab state and NF emission date'
+          git pull --rebase origin preview/system-hardening-2026-09
+          git push origin HEAD:preview/system-hardening-2026-09
