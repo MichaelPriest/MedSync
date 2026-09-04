@@ -6,6 +6,7 @@ on:
       - preview/system-hardening-2026-09
     paths:
       - scripts/apply_import_idempotency_patch.py
+      - .github/workflows/preview-import-idempotency.yml
   workflow_dispatch:
 
 permissions:
