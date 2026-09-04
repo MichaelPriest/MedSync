@@ -71,46 +71,180 @@ export const calcularStatusDemonstrativo = ({ valorInformado = 0, valorLiberado 
   return 'pendente'
 }
 
-export const chaveDemonstrativo = ({
-  numero_demonstrativo,
-  numeroDemonstrativo,
-  arquivo,
-  numero_protocolo,
-  numeroProtocolo,
-  numero_lote,
-  numeroLote,
-  data_pagamento,
-  dataPagamento,
-} = {}) => [
-  extrairNumeroDemonstrativo({ numero_demonstrativo, numeroDemonstrativo, arquivo }),
-  String(numero_protocolo || numeroProtocolo || '').trim(),
-  String(numero_lote || numeroLote || '').trim(),
-  String(data_pagamento || dataPagamento || '').trim(),
-].join('|')
+const normalizarLoteMovimento = (valor) => {
+  const texto = String(valor ?? '').trim()
+  if (!texto) return ''
+  const sufixo = texto.match(/(\d+)\s*$/)?.[1]
+  return String(sufixo || texto).replace(/^0+(?=\d)/, '')
+}
+
+const obterTipoPagamentoMovimento = (item = {}) => {
+  const direto = String(item?.tipo_pagamento_tiss || item?.tipoPagamentoTiss || '').trim()
+  if (direto) return direto
+  const tipos = Array.isArray(item?.tipos_pagamento_tiss)
+    ? item.tipos_pagamento_tiss.map((tipo) => String(tipo).trim()).filter(Boolean).sort()
+    : []
+  return tipos.join(',')
+}
+
+const obterGuiasMovimento = (item = {}) => {
+  const fontes = [
+    item?.guias_movimento,
+    item?.guiasMovimento,
+    item?.numeros_guias,
+    item?.numerosGuias
+  ]
+  const valores = fontes.find(Array.isArray) || []
+  return [...new Set(valores.map((valor) => String(valor || '').trim()).filter(Boolean))].sort()
+}
+
+export const chaveMovimentoBaseDemonstrativo = (item = {}) => {
+  const lote = normalizarLoteMovimento(item?.numero_lote || item?.numeroLote)
+  const data = String(item?.data_pagamento || item?.dataPagamento || '').trim()
+  const tipo = obterTipoPagamentoMovimento(item)
+
+  if (lote && data && tipo) return `MOV|${lote}|${data}|${tipo}`
+  return ''
+}
+
+export const chaveDemonstrativo = (item = {}) => {
+  const baseMovimento = chaveMovimentoBaseDemonstrativo(item)
+  if (baseMovimento) {
+    const guias = obterGuiasMovimento(item)
+    return guias.length ? `${baseMovimento}|G:${guias.join(',')}` : baseMovimento
+  }
+
+  return [
+    'DOC',
+    extrairNumeroDemonstrativo(item),
+    String(item?.numero_protocolo || item?.numeroProtocolo || '').trim(),
+    normalizarLoteMovimento(item?.numero_lote || item?.numeroLote),
+    String(item?.data_pagamento || item?.dataPagamento || '').trim(),
+  ].join('|')
+}
+
+export const mesmoMovimentoDemonstrativo = (a = {}, b = {}) => {
+  const baseA = chaveMovimentoBaseDemonstrativo(a)
+  const baseB = chaveMovimentoBaseDemonstrativo(b)
+
+  if (baseA && baseB) {
+    if (baseA !== baseB) return false
+    const guiasA = obterGuiasMovimento(a)
+    const guiasB = obterGuiasMovimento(b)
+    // Registros legados não tinham lista de guias. Quando uma das versões ainda
+    // não possui esse detalhe, a chave lote/data/tipo permite migrar sem duplicar.
+    if (!guiasA.length || !guiasB.length) return true
+    return guiasA.join('|') === guiasB.join('|')
+  }
+
+  return chaveDemonstrativo(a) === chaveDemonstrativo(b)
+}
+
+const limparCamposControle = (item = {}) => {
+  const {
+    historico_versoes: _historicoVersoes,
+    qtd_importacoes: _qtdImportacoes,
+    primeira_importacao_em: _primeiraImportacao,
+    ultima_importacao_em: _ultimaImportacao,
+    ...snapshot
+  } = item || {}
+  return snapshot
+}
+
+const chaveVersao = (item = {}) => JSON.stringify({
+  numero_demonstrativo: extrairNumeroDemonstrativo(item),
+  arquivo: String(item?.arquivo || ''),
+  data_emissao: String(item?.data_emissao || item?.dataEmissao || ''),
+  data_pagamento: String(item?.data_pagamento || item?.dataPagamento || ''),
+  numero_protocolo: String(item?.numero_protocolo || item?.numeroProtocolo || ''),
+  valor_informado: arredondarTiss(parseMoneyTiss(item?.valor_informado ?? item?.valorApresentado)),
+  valor_liberado: arredondarTiss(parseMoneyTiss(item?.valor_liberado ?? item?.valorLiberado ?? item?.valor_pago)),
+  valor_glosa: arredondarTiss(parseMoneyTiss(item?.valor_glosa ?? item?.valorGlosa)),
+  valor_tributos: arredondarTiss(parseMoneyTiss(item?.valor_tributos ?? item?.tributosOperadora))
+})
+
+const adicionarVersaoUnica = (historico = [], item = {}) => {
+  const snapshot = limparCamposControle(item)
+  const chave = chaveVersao(snapshot)
+  const resultado = Array.isArray(historico) ? [...historico] : []
+  if (!resultado.some((versao) => chaveVersao(versao) === chave)) resultado.push(snapshot)
+  return resultado
+}
+
+const timestampFonte = (item = {}) => {
+  const valor = item?.data_emissao || item?.dataEmissao || ''
+  if (!valor) return null
+  const timestamp = Date.parse(String(valor).includes('T') ? String(valor) : `${valor}T00:00:00`)
+  return Number.isFinite(timestamp) ? timestamp : null
+}
+
+const deveSubstituirAtual = (atual = {}, novo = {}) => {
+  const atualTs = timestampFonte(atual)
+  const novoTs = timestampFonte(novo)
+  if (atualTs !== null && novoTs !== null) return novoTs >= atualTs
+  if (novoTs !== null) return true
+  if (atualTs !== null) return false
+  return true
+}
 
 export const upsertDemonstrativo = (lista = [], demonstrativo = {}) => {
-  const chaveNova = chaveDemonstrativo(demonstrativo)
   const resultado = Array.isArray(lista) ? [...lista] : []
-  const indice = resultado.findIndex((item) => chaveDemonstrativo(item) === chaveNova)
-
   const normalizado = {
     ...demonstrativo,
     numero_demonstrativo: extrairNumeroDemonstrativo(demonstrativo),
   }
+  const indice = resultado.findIndex((item) => mesmoMovimentoDemonstrativo(item, normalizado))
+  const processadoEm = normalizado.data_processamento || normalizado.updated_at || null
 
-  if (indice >= 0) resultado[indice] = { ...resultado[indice], ...normalizado }
-  else resultado.push(normalizado)
+  if (indice < 0) {
+    resultado.push({
+      ...normalizado,
+      historico_versoes: [],
+      qtd_importacoes: 1,
+      primeira_importacao_em: processadoEm,
+      ultima_importacao_em: processadoEm
+    })
+    return resultado
+  }
+
+  const atual = resultado[indice] || {}
+  let historicoVersoes = Array.isArray(atual.historico_versoes) ? [...atual.historico_versoes] : []
+  const mesmaVersao = chaveVersao(atual) === chaveVersao(normalizado)
+
+  if (!mesmaVersao) {
+    historicoVersoes = adicionarVersaoUnica(historicoVersoes, atual)
+    if (!deveSubstituirAtual(atual, normalizado)) {
+      historicoVersoes = adicionarVersaoUnica(historicoVersoes, normalizado)
+    }
+  }
+
+  const corrente = deveSubstituirAtual(atual, normalizado)
+    ? { ...atual, ...normalizado }
+    : { ...atual }
+
+  resultado[indice] = {
+    ...corrente,
+    historico_versoes: historicoVersoes,
+    qtd_importacoes: Math.max(1, Number(atual.qtd_importacoes || 1)) + 1,
+    primeira_importacao_em: atual.primeira_importacao_em || atual.data_processamento || processadoEm,
+    ultima_importacao_em: processadoEm || atual.ultima_importacao_em || atual.data_processamento || null
+  }
 
   return resultado
 }
 
 export const somarDemonstrativosUnicos = (lista = []) => {
-  const unicos = new Map()
+  const unicos = []
   for (const item of Array.isArray(lista) ? lista : []) {
-    unicos.set(chaveDemonstrativo(item), item)
+    const indice = unicos.findIndex((existente) => mesmoMovimentoDemonstrativo(existente, item))
+    if (indice >= 0) {
+      if (deveSubstituirAtual(unicos[indice], item)) unicos[indice] = item
+    } else {
+      unicos.push(item)
+    }
   }
 
-  return [...unicos.values()].reduce((total, item) => {
+  return unicos.reduce((total, item) => {
     total.valorApresentado += parseMoneyTiss(item.valor_informado ?? item.valorApresentado)
     total.valorGlosa += parseMoneyTiss(item.valor_glosa ?? item.valorGlosa)
     total.tributosOperadora += parseMoneyTiss(item.valor_tributos ?? item.tributosOperadora)
