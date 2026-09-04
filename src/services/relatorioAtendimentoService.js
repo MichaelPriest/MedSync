@@ -1,6 +1,19 @@
 import { obterChaveBeneficiario } from '../utils/tissPagamento'
 
 const num = (valor) => Number(valor) || 0
+const PAGE_SIZE = 1000
+
+const buscarTodasPaginas = async (criarQuery) => {
+  const linhas = []
+  for (let inicio = 0; ; inicio += PAGE_SIZE) {
+    const { data, error } = await criarQuery().range(inicio, inicio + PAGE_SIZE - 1)
+    if (error) throw error
+    const pagina = data || []
+    linhas.push(...pagina)
+    if (pagina.length < PAGE_SIZE) break
+  }
+  return linhas
+}
 
 const dataAtendimentoGuia = (guia) => (
   guia?.data_realizacao ||
@@ -14,19 +27,20 @@ const dataAtendimentoGuia = (guia) => (
 export const gerarRelatorioAtendimentosBeneficiario = async (supabase, tenantId) => {
   if (!tenantId) return { atendimentos: [], beneficiarios: [], totais: { beneficiarios: 0, atendimentos: 0 } }
 
-  const [{ data: guias, error: guiasError }, { data: conciliacoes, error: concError }] = await Promise.all([
-    supabase
+  // Histórico longitudinal não pode depender do limite padrão de 1000 registros do PostgREST.
+  // Todas as páginas do tenant são carregadas antes da consolidação por carteira.
+  const [guias, conciliacoes] = await Promise.all([
+    buscarTodasPaginas(() => supabase
       .from('guias_tiss')
       .select('*')
-      .eq('tenant_id', tenantId),
-    supabase
+      .eq('tenant_id', tenantId)
+      .order('id', { ascending: true })),
+    buscarTodasPaginas(() => supabase
       .from('conciliacoes')
       .select('id, numero_lote, protocolo, unidade_id, convenio_id, metadata, unidades(id,nome), convenios(id,nome)')
       .eq('tenant_id', tenantId)
+      .order('id', { ascending: true }))
   ])
-
-  if (guiasError) throw guiasError
-  if (concError) throw concError
 
   const conciliacoesMap = new Map((conciliacoes || []).map(item => [String(item.id), item]))
 
