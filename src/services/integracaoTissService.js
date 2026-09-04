@@ -1,109 +1,75 @@
 import { supabase } from '../lib/supabase/client'
 
+const invoke = async (body) => {
+  const { data, error } = await supabase.functions.invoke('integracao-convenio', { body })
+  if (error) throw error
+  if (data?.success === false) throw new Error(data.error || 'Falha na integração TISS.')
+  return data?.data ?? data
+}
+
 class IntegracaoTissService {
-  constructor() {
-    this.configCache = new Map()
+  async obterConfiguracao(convenioId) {
+    return invoke({ acao: 'obter_configuracao', convenio_id: convenioId })
   }
 
-  async getConfig(convenioId) {
-    if (this.configCache.has(convenioId)) {
-      return this.configCache.get(convenioId)
-    }
-
-    const { data, error } = await supabase
-      .from('convenios_integracao')
-      .select('*')
-      .eq('convenio_id', convenioId)
-      .single()
-
-    if (error) throw new Error(`Configuração não encontrada: ${error.message}`)
-    
-    this.configCache.set(convenioId, data)
-    return data
+  async salvarConfiguracao(convenioId, config) {
+    return invoke({ acao: 'salvar_configuracao', convenio_id: convenioId, config })
   }
 
-  getUrl(config, tipo) {
-    const urls = {
-      'lote_guias': config.url_lote_guias || '/tissLoteGuias.asmx',
-      'status_protocolo': config.url_status_protocolo || '/tissSolicitacaoStatusProtocolo.asmx',
-      'status_autorizacao': config.url_status_autorizacao || '/tissSolicitacaoStatusAutorizacao.asmx',
-      'elegibilidade': config.url_verifica_elegibilidade || '/tissVerificaElegibilidade.asmx',
-      'recurso_glosa': config.url_recurso_glosa || '/tissRecursoGlosa.asmx'
-    }
-    
-    const path = urls[tipo]
-    return `${config.url_base.replace(/\/$/, '')}${path}`
+  async testarConexao(convenioId) {
+    return invoke({ acao: 'testar_conexao', convenio_id: convenioId })
   }
 
+  // Credenciais e endpoints são resolvidos exclusivamente no servidor.
   async enviarLoteGuias(conciliacaoId, convenioId, xmlContent) {
-    const config = await this.getConfig(convenioId)
-    const url = this.getUrl(config, 'lote_guias')
-    
-    const { data, error } = await supabase.functions.invoke('integracao-convenio', {
-      body: {
-        acao: 'enviar_lote',
-        conciliacao_id: conciliacaoId,
-        convenio_id: convenioId,
-        url: url,
-        auth_type: config.auth_type,
-        login: config.login,
-        senha: config.senha,
-        api_key: config.api_key,
-        xml_content: xmlContent,
-        versao: config.versao_padrao,
-        cnpj_prestador: config.cnpj_prestador,
-        registro_ans: config.registro_ans_prestador
-      }
+    return invoke({
+      acao: 'enviar_lote',
+      conciliacao_id: conciliacaoId,
+      convenio_id: convenioId,
+      xml_content: xmlContent,
     })
-    
-    if (error) throw error
-    return data
   }
 
   async consultarStatusProtocolo(convenioId, numeroProtocolo) {
-    const config = await this.getConfig(convenioId)
-    const url = this.getUrl(config, 'status_protocolo')
-    
-    const { data, error } = await supabase.functions.invoke('integracao-convenio', {
-      body: {
-        acao: 'consultar_status_protocolo',
-        convenio_id: convenioId,
-        url: url,
-        auth_type: config.auth_type,
-        login: config.login,
-        senha: config.senha,
-        numero_protocolo: numeroProtocolo,
-        versao: config.versao_padrao,
-        cnpj_prestador: config.cnpj_prestador,
-        registro_ans: config.registro_ans_prestador
-      }
+    return invoke({
+      acao: 'consultar_status_protocolo',
+      convenio_id: convenioId,
+      numero_protocolo: numeroProtocolo,
     })
-    
-    if (error) throw error
-    return data
+  }
+
+  async consultarStatusAutorizacao(convenioId, numeroGuiaPrestador, registroAns) {
+    return invoke({
+      acao: 'consultar_status_autorizacao',
+      convenio_id: convenioId,
+      numero_guia_prestador: numeroGuiaPrestador,
+      registro_ans: registroAns,
+    })
   }
 
   async verificarElegibilidade(convenioId, numeroCarteira) {
-    const config = await this.getConfig(convenioId)
-    const url = this.getUrl(config, 'elegibilidade')
-    
-    const { data, error } = await supabase.functions.invoke('integracao-convenio', {
-      body: {
-        acao: 'verificar_elegibilidade',
-        convenio_id: convenioId,
-        url: url,
-        auth_type: config.auth_type,
-        login: config.login,
-        senha: config.senha,
-        numero_carteira: numeroCarteira,
-        versao: config.versao_padrao,
-        cnpj_prestador: config.cnpj_prestador,
-        registro_ans: config.registro_ans_prestador
-      }
+    return invoke({
+      acao: 'verificar_elegibilidade',
+      convenio_id: convenioId,
+      numero_carteira: numeroCarteira,
     })
-    
-    if (error) throw error
-    return data
+  }
+
+  async enviarRecursoGlosa(conciliacaoId, convenioId, xmlContent) {
+    return invoke({
+      acao: 'enviar_recurso_glosa',
+      conciliacao_id: conciliacaoId,
+      convenio_id: convenioId,
+      xml_content: xmlContent,
+    })
+  }
+
+  async consultarStatusRecurso(convenioId, numeroProtocolo) {
+    return invoke({
+      acao: 'consultar_status_recurso',
+      convenio_id: convenioId,
+      numero_protocolo: numeroProtocolo,
+    })
   }
 }
 
