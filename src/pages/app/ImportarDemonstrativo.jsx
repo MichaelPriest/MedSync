@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase/client';
 import { calcularStatusDemonstrativo, extrairNumeroDemonstrativo, somarDemonstrativosUnicos, upsertDemonstrativo } from '../../utils/demonstrativoFinanceiro';
+import { calcularEstadoGuiaAposPagamentoRecurso, classificarTipoPagamentoTiss, criarIndicesPagamentoTiss, localizarConciliacaoPagamentoTiss } from '../../utils/tissPagamento';
 import { toast } from 'react-hot-toast';
 import {
   Upload, FileCode, X, CheckCircle, ArrowLeft,
@@ -677,6 +678,8 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
     let result;
     const now = new Date().toISOString();
     const valorTributos = Number(guiaData.valor_tributos) || 0;
+    const tipoPagamentoTiss = String(guiaData.situacao_guia || '').trim();
+    let estadoPagamentoRecurso = null;
     
     if (existingGuia) {
       let updateData = { 
@@ -687,6 +690,22 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         valor_tributos: valorTributos,
         valor_processado_guia: Number(guiaData.valor_processado_guia) || 0,
       };
+
+      if (tipoPagamentoTiss === '2') {
+        estadoPagamentoRecurso = calcularEstadoGuiaAposPagamentoRecurso(existingGuia, {
+          numero_demonstrativo: guiaData.numero_demonstrativo,
+          numero_protocolo: guiaData.numero_protocolo,
+          numero_guia_prestador: guiaData.numero_guia_prestador,
+          data_pagamento: dataPagamentoReal,
+          valor_pago: Number(guiaData.valor_pago_guia) || Number(guiaData.valor_liberado_guia) || 0,
+          valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
+          valor_informado_guia: Number(guiaData.valor_informado_guia) || 0
+        });
+        updateData.valor_pago_guia = estadoPagamentoRecurso.valorPagoGuia;
+        updateData.valor_liberado_guia = estadoPagamentoRecurso.valorLiberadoGuia;
+        updateData.valor_glosa_guia = estadoPagamentoRecurso.valorGlosaGuia;
+        updateData.valor_recurso_deferido = estadoPagamentoRecurso.valorRecursoDeferido;
+      }
 
       if (dataPagamentoReal) {
         const dataFormatada = typeof dataPagamentoReal === 'string' 
@@ -728,6 +747,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       updateData.status_conciliacao = statusNovo;
 
       const metadataAtualizada = { ...(existingGuia.metadata || {}) };
+      if (estadoPagamentoRecurso) metadataAtualizada.pagamentos_recurso = estadoPagamentoRecurso.pagamentosRecurso;
       if (!metadataAtualizada.historico_demonstrativos) metadataAtualizada.historico_demonstrativos = [];
       
       const demonstrativoExistente = metadataAtualizada.historico_demonstrativos.find(
@@ -787,6 +807,7 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
           valor_tributos: valorTributos,
           numero_demonstrativo: guiaData.numero_demonstrativo || null,
           numero_protocolo: guiaData.numero_protocolo || null,
+          tipo_pagamento_tiss: tipoPagamentoTiss || null,
           data_processamento: now,
           observacao: observacaoAdicional || null
         });
@@ -880,12 +901,22 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
   const conciliacoesPorProtocolo = {};
   for (const conc of todasConciliacoes || []) {
-    if (conc.protocolo) {
-      conciliacoesPorProtocolo[conc.protocolo] = conc;
-    }
+    if (conc.protocolo) conciliacoesPorProtocolo[conc.protocolo] = conc;
   }
 
-  addLog(`   📋 ${Object.keys(conciliacoesPorProtocolo).length} protocolos mapeados`);
+  const conciliacaoIds = (todasConciliacoes || []).map(item => item.id).filter(Boolean);
+  let guiasIndice = [];
+  if (conciliacaoIds.length > 0) {
+    const { data: guiasMapeamento, error: guiasMapeamentoError } = await supabase
+      .from('guias_tiss')
+      .select('id, conciliacao_id, numero_guia_prestador, numero_guia_operadora, numero_carteira')
+      .in('conciliacao_id', conciliacaoIds);
+    if (guiasMapeamentoError) throw guiasMapeamentoError;
+    guiasIndice = guiasMapeamento || [];
+  }
+  const indicesPagamentoTiss = criarIndicesPagamentoTiss(todasConciliacoes || [], guiasIndice);
+
+  addLog(`   📋 ${Object.keys(conciliacoesPorProtocolo).length} protocolos de faturamento mapeados | ${guiasIndice.length} guias indexadas`);
 
   const { data: conveniosExistentes, error: convError } = await supabase
     .from('convenios')
@@ -1006,14 +1037,29 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       for (const protocoloInfo of protocolosComValores) {
         const { protocolo, numeroProtocolo, valorBaseRateio, valorLiberadoProtocolo, valorProcessadoProtocolo, valorGlosaProtocolo } = protocoloInfo;
         
-        const conciliacao = conciliacoesPorProtocolo[numeroProtocolo];
         const numeroLoteXml = getElementText(protocolo, 'numeroLote');
+        const guiasXmlVinculo = getElementsByLocalName(protocolo, 'guiasDoLote');
+        const tiposPagamento = [...new Set(guiasXmlVinculo.map(guia => getElementText(guia, 'tipoPagamento')).filter(Boolean))];
+        const tipoPagamentoProtocolo = tiposPagamento.length === 1 ? tiposPagamento[0] : (tiposPagamento.includes('2') ? '2' : tiposPagamento[0] || '');
+        const vinculoPagamento = localizarConciliacaoPagamentoTiss({
+          tipoPagamento: tipoPagamentoProtocolo,
+          numeroProtocolo,
+          numeroLote: numeroLoteXml,
+          guias: guiasXmlVinculo.map(guia => ({
+            numeroGuiaPrestador: getElementText(guia, 'numeroGuiaPrestador'),
+            numeroGuiaOperadora: getElementText(guia, 'numeroGuiaOperadora')
+          })),
+          indices: indicesPagamentoTiss
+        });
+        const conciliacao = vinculoPagamento.conciliacao;
         const numeroLote = conciliacao?.numero_lote || numeroLoteXml;
-        
+        const classificacaoPagamento = classificarTipoPagamentoTiss(tipoPagamentoProtocolo);
+
         if (!conciliacao) {
-          addLog(`         ⚠️ Lote ${numeroLote} (Protocolo: ${numeroProtocolo}) não encontrado`, 'warning');
+          addLog(`         ⚠️ Lote ${numeroLote} | Protocolo demonstrativo ${numeroProtocolo} | ${classificacaoPagamento.label}: conciliação não encontrada (${vinculoPagamento.criterio})`, 'warning');
           continue;
         }
+        addLog(`         🔗 Lote ${numeroLote}: ${classificacaoPagamento.label} vinculado por ${vinculoPagamento.criterio}`);
 
         if (!primeiroProtocolo) primeiroProtocolo = numeroProtocolo;
         if (!primeiroLote) primeiroLote = numeroLote;
@@ -1209,7 +1255,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
     const { data: todasGuiasLote, error: guiasError } = await supabase
       .from('guias_tiss')
-      .select('id, valor_pago_guia, valor_liberado_guia, valor_glosa_guia, valor_informado_guia, status_conciliacao')
+      .select('id, valor_pago_guia, valor_liberado_guia, valor_glosa_guia, valor_informado_guia, status_conciliacao, valor_recurso_deferido, valor_recurso_indeferido')
       .eq('conciliacao_id', conciliacaoId);
 
     let statusFinal = 'processada';
@@ -1223,6 +1269,10 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         const valorLiberado = Number(g.valor_liberado_guia) || 0;
         return valorPago <= 0 && valorLiberado <= 0;
       });
+
+      const totalGlosaGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_glosa_guia) || 0), 0).toFixed(2));
+      const totalRecursoDeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_deferido) || 0), 0).toFixed(2));
+      const totalRecursoIndeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_indeferido) || 0), 0).toFixed(2));
 
       const guiasComGlosa = todasGuiasLote.filter(g => {
         const valorGlosa = Number(g.valor_glosa_guia) || 0;
@@ -1321,7 +1371,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       .from('conciliacoes')
       .update({
         valor_pago: valorPagoCalculado,
-        valor_glosa: valorTotalGlosa,
+        valor_glosa: typeof totalGlosaGuias === 'number' ? totalGlosaGuias : valorTotalGlosa,
+        valor_recurso_deferido: typeof totalRecursoDeferidoGuias === 'number' ? totalRecursoDeferidoGuias : (Number(conciliacao.valor_recurso_deferido) || 0),
+        valor_recurso_indeferido: typeof totalRecursoIndeferidoGuias === 'number' ? totalRecursoIndeferidoGuias : (Number(conciliacao.valor_recurso_indeferido) || 0),
         valor_tributos: valorTotalTributos,
         data_pagamento_realizada: dataPagamentoRealizadaFinal || null,
         historico_pagamentos: historicoExistente,

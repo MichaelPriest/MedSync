@@ -31,6 +31,9 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
 import { extrairNumeroDemonstrativo } from '../../utils/demonstrativoFinanceiro'
+import { calcularSaldoReceber, dataDentroPeriodo, obterDataEmissaoNotaFiscal } from '../../utils/tissPagamento'
+import { gerarRelatorioAtendimentosBeneficiario } from '../../services/relatorioAtendimentoService'
+import RelatorioAtendimentosBeneficiario from '../../components/relatorios/RelatorioAtendimentosBeneficiario'
 import { agruparPendenciasPorConvenio, calcularDiasAtraso, calcularPerformanceConvenio, calcularProjecaoMensal, calcularScoreFinanceiro, calcularValorEmAberto, gerarAlertasFinanceiros, obterDataVencimento } from '../../utils/financeMetrics'
 
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1']
@@ -903,6 +906,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     { key: 'lote', label: 'Lote' },
     { key: 'numeroDemonstrativo', label: 'Nº Demonstrativo' },
     { key: 'notaFiscal', label: 'Nota Fiscal' },
+    { key: 'dataEmissaoNotaFiscal', label: 'Data Emissão Nota Fiscal', formatter: (v) => formatarDataRelatorio(v) },
     {
       key: 'valorApresentado',
       label: 'Valor Apresentado',
@@ -1444,8 +1448,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
     let conciliacoesFiltradas = conciliacoes
     if (filtros.dataRecebimentoInicio || filtros.dataRecebimentoFim) {
-      const inicio = filtros.dataRecebimentoInicio ? new Date(filtros.dataRecebimentoInicio) : null
-      const fim = filtros.dataRecebimentoFim ? new Date(filtros.dataRecebimentoFim) : null
+      const inicio = filtros.dataRecebimentoInicio ? normalizarDataRelatorio(filtros.dataRecebimentoInicio) : null
+      const fim = filtros.dataRecebimentoFim ? normalizarDataRelatorio(filtros.dataRecebimentoFim) : null
       
       conciliacoesFiltradas = conciliacoes.filter(c => {
         const datas = obterDatasPagamento(c)
@@ -1635,14 +1639,14 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
       
-      const valorPagoBrutoOriginal = valorPagoBruto
-      if (valorRecursoDeferido > 0) {
-        valorPagoBruto = Math.min(valor, valorPagoBrutoOriginal + valorRecursoDeferido)
-        const valorRecursoIncorporadoAoPago = valorPagoBruto - valorPagoBrutoOriginal
-        valorPago += valorRecursoIncorporadoAoPago
-      }
-
-      const valorAberto = Math.max(0, valor - valorPagoBruto - valorGlosado)
+      // Deferimento de recurso não é sinônimo de pagamento. O valor só entra
+      // em valorPagoBruto quando houver pagamento efetivamente importado/registrado.
+      const valorAberto = calcularSaldoReceber({
+        valorApresentado: valor,
+        valorPagoBruto,
+        valorGlosaAceita,
+        valorRecursado
+      })
 
       const datasUnicas = [...new Set(pagamentosPorData.flatMap(p => p.datas || []))].sort()
       const pagamentoRealString = datasUnicas.join(', ')
@@ -1662,6 +1666,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         link: `/conciliacao/detalhes/${c.id}`,
         lotes: [{ id: c.id, numero: c.numero_lote || 'N/A', link: `/conciliacao/detalhes/${c.id}` }],
         notaFiscal,
+        dataEmissaoNotaFiscal: obterDataEmissaoNotaFiscal(c),
         previsaoPagamento: c.data_pagamento,
         pagamentoReal: pagamentoRealString,
         pagamentosPorData,
@@ -2235,6 +2240,7 @@ const RelatorioGuiasPagas = ({ data, periodo }) => {
     { key: 'numeroGuia', label: 'Guia' },
     { key: 'beneficiario', label: 'Beneficiário' },
     { key: 'notaFiscal', label: 'NF' },
+    { key: 'dataEmissaoNotaFiscal', label: 'Data Emissão NF', formatter: (v) => formatarDataRelatorio(v) },
     { key: 'pagamentoReal', label: 'Data(s) Pagamento Real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
     { key: 'valor', label: 'Valor Faturado', alinhamento: 'right', formatter: formatarMoeda },
     { key: 'valorPago', label: 'Valor Pago (bruto)', alinhamento: 'right', formatter: formatarMoeda },
@@ -2420,6 +2426,7 @@ export default function Relatorios() {
     { id: 'producao', title: 'Relatório de Produção', description: 'Volume de guias processadas por unidade e período', icon: FileSpreadsheet, color: 'orange' },
     { id: 'pagamentos', title: 'Relatório de Pagamentos', description: 'Todos os pagamentos com opção de agrupar por convênio e previsão', icon: Wallet, color: 'green', badge: 'NOVO' },
     { id: 'pagamentos_por_data', title: 'Pagamentos por Data', description: 'Lista detalhada de todos os pagamentos com data, lote e nota fiscal', icon: Calendar, color: 'blue', badge: 'NOVO' },
+    { id: 'atendimentos_beneficiario', title: 'Atendimentos por Beneficiário', description: 'Histórico longitudinal completo do beneficiário usando a carteira como chave', icon: Users, color: 'indigo', badge: 'NOVO' },
     { id: 'guias_aberto', title: 'Guias com Pagamento em Aberto', description: 'Guias em aberto por lote ou convênio com glosas, recursos e status', icon: ClipboardList, color: 'orange', badge: 'NOVO' },
     { id: 'guias_pagas', title: 'Guias Pagas', description: 'Guias pagas por lote, convênio, data de pagamento e status', icon: CheckCircle, color: 'green', badge: 'NOVO' },
     { id: 'inadimplencia', title: 'Relatório de Inadimplência', description: 'Pagamentos pendentes e atrasados por convênio', icon: Clock, color: 'red' },
@@ -2561,6 +2568,7 @@ export default function Relatorios() {
     switch (tipo) {
       case 'pagamentos': return data?.pagamentos || []
       case 'pagamentos_por_data': return data?.pagamentosPorData || []
+      case 'atendimentos_beneficiario': return data?.atendimentos || []
       case 'guias_aberto': case 'guias_pagas': return data?.guias || []
       case 'glosas': return data?.listaGlosas || []
       case 'recursos': return data?.listaRecursos || []
@@ -2635,8 +2643,12 @@ export default function Relatorios() {
       if (unidadesSelecionadas.length > 0) query = query.in('unidade_id', unidadesSelecionadas)
       if (conveniosSelecionados.length > 0) query = query.in('convenio_id', conveniosSelecionados)
       if (periodo === 'personalizado' && dataInicio && dataFim) query = query.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
-      if (dataRecebimentoInicio) query = query.gte('data_pagamento_realizada', dataRecebimentoInicio)
-      if (dataRecebimentoFim) query = query.lte('data_pagamento_realizada', dataRecebimentoFim)
+      // data_pagamento_realizada pode conter múltiplas datas. Para os relatórios
+      // de pagamento, o filtro é aplicado nas datas normalizadas após expandir os demonstrativos.
+      if (!['pagamentos', 'pagamentos_por_data'].includes(tipo)) {
+        if (dataRecebimentoInicio) query = query.gte('data_pagamento_realizada', dataRecebimentoInicio)
+        if (dataRecebimentoFim) query = query.lte('data_pagamento_realizada', dataRecebimentoFim)
+      }
       if (notaFiscalFiltro && notaFiscalFiltro.trim()) {
         const notaFiscalNumero = notaFiscalFiltro.trim()
         query = query.or(`metadata->nota_fiscal.eq."${notaFiscalNumero}",nota_fiscal.eq."${notaFiscalNumero}",nota_fiscal_numero.eq."${notaFiscalNumero}",numero_nota_fiscal.eq."${notaFiscalNumero}"`)
@@ -2830,6 +2842,7 @@ export default function Relatorios() {
                 qtdGuias: p.qtdGuias,
                 unidade: p.unidade,
                 notaFiscal: p.notaFiscal || 'N/A',
+                dataEmissaoNotaFiscal: p.dataEmissaoNotaFiscal || null,
                 valorApresentado: Number(item.valorInformado ?? item.valorApresentado ?? p.valor ?? 0),
                 valorGlosado: Number(item.valorGlosa ?? item.valorGlosado ?? 0),
                 numeroDemonstrativo: item.numeroDemonstrativo || '',
@@ -2862,6 +2875,7 @@ export default function Relatorios() {
                 qtdGuias: p.qtdGuias,
                 unidade: p.unidade,
                 notaFiscal: p.notaFiscal || 'N/A',
+                dataEmissaoNotaFiscal: p.dataEmissaoNotaFiscal || null,
                 valorApresentado: Number(p.valor) || 0,
                 valorGlosado: Number(p.valorGlosado) || 0,
                 numeroDemonstrativo: '',
@@ -2873,7 +2887,19 @@ export default function Relatorios() {
             })
           }
         })
-        processedData = { pagamentosPorData, totalBrutoGeral, totalTributosOperadoraGeral, totalTributosNFGeral }
+        const pagamentosPorDataFiltrados = pagamentosPorData.filter(item => {
+          if (!dataRecebimentoInicio && !dataRecebimentoFim) return true
+          return dataDentroPeriodo(item.data, dataRecebimentoInicio || null, dataRecebimentoFim || null)
+        })
+        const totaisPeriodo = pagamentosPorDataFiltrados.reduce((acc, item) => {
+          acc.totalBrutoGeral += Number(item.valorBruto) || 0
+          acc.totalTributosOperadoraGeral += Number(item.tributosOperadora ?? item.valorTributos) || 0
+          acc.totalTributosNFGeral += Number(item.tributosNF) || 0
+          return acc
+        }, { totalBrutoGeral: 0, totalTributosOperadoraGeral: 0, totalTributosNFGeral: 0 })
+        processedData = { pagamentosPorData: pagamentosPorDataFiltrados, ...totaisPeriodo }
+      } else if (tipo === 'atendimentos_beneficiario') {
+        processedData = await gerarRelatorioAtendimentosBeneficiario(supabase, tenantId)
       } else if (tipo === 'guias_aberto') {
         processedData = await gerarRelatorioGuias(conciliacoes, 'guias_aberto')
       } else if (tipo === 'guias_pagas') {
@@ -3072,6 +3098,7 @@ export default function Relatorios() {
       case 'producao': return <RelatorioProducaoDetalhado data={previewData.data} periodo={periodoTexto} />
       case 'pagamentos': return <RelatorioPagamentosDetalhado data={previewData.data} periodo={periodoTexto} />
       case 'pagamentos_por_data': return <RelatorioPagamentosPorData data={previewData.data} periodo={periodoTexto} />
+      case 'atendimentos_beneficiario': return <RelatorioAtendimentosBeneficiario data={previewData.data} />
       case 'guias_aberto': return <RelatorioGuiasEmAberto data={previewData.data} periodo={periodoTexto} />
       case 'guias_pagas': return <RelatorioGuiasPagas data={previewData.data} periodo={periodoTexto} />
       case 'inadimplencia': return <RelatorioInadimplenciaDetalhado data={previewData.data} periodo={periodoTexto} />
