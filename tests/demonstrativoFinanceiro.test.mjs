@@ -6,6 +6,7 @@ import {
   calcularTributosOperadora,
   chaveDemonstrativo,
   extrairNumeroDemonstrativo,
+  mesmoMovimentoDemonstrativo,
   parseMoneyTiss,
   somarDemonstrativosUnicos,
   upsertDemonstrativo
@@ -42,40 +43,115 @@ test('demonstrativo 100% glosado continua sendo uma conciliação com glosa', ()
   assert.equal(calcularStatusDemonstrativo({ valorInformado: 160, valorLiberado: 0, valorGlosa: 160 }), 'conciliada_com_glosa')
 })
 
-test('upsert é idempotente por demonstrativo, protocolo, lote e data', () => {
-  const base = upsertDemonstrativo([], {
-    arquivo: '005711_519030904.xml',
-    numero_protocolo: 'PROTO-1',
-    numero_lote: '57',
-    data_pagamento: '2026-08-24',
-    valor_informado: 100,
+test('reimportar o mesmo movimento com outro número de demonstrativo atualiza sem duplicar', () => {
+  const primeira = upsertDemonstrativo([], {
+    arquivo: '005711_519606930.xml',
+    numero_demonstrativo: '519606930',
+    numero_protocolo: '740016322696',
+    numero_lote: 'AMB/250',
+    data_pagamento: '2026-07-10',
+    data_emissao: '2026-08-20',
+    tipo_pagamento_tiss: '2',
+    guias_movimento: ['1617365470'],
+    valor_informado: 300,
+    valor_liberado: 300,
+    valor_glosa: 0,
+    valor_tributos: 18.45,
+    data_processamento: '2026-08-20T10:00:00Z'
   })
 
-  const atualizado = upsertDemonstrativo(base, {
-    arquivo: 'renomeado_519030904.xml',
-    numero_protocolo: 'PROTO-1',
-    numero_lote: '57',
-    data_pagamento: '2026-08-24',
-    valor_informado: 120,
+  const atualizado = upsertDemonstrativo(primeira, {
+    arquivo: '005711_519624997.xml',
+    numero_demonstrativo: '519624997',
+    numero_protocolo: '740016322696',
+    numero_lote: '250',
+    data_pagamento: '2026-07-10',
+    data_emissao: '2026-09-04',
+    tipo_pagamento_tiss: '2',
+    guias_movimento: ['1617365470'],
+    valor_informado: 300,
+    valor_liberado: 300,
+    valor_glosa: 0,
+    valor_tributos: 18.45,
+    data_processamento: '2026-09-04T13:37:54Z'
   })
 
   assert.equal(atualizado.length, 1)
-  assert.equal(atualizado[0].numero_demonstrativo, '519030904')
-  assert.equal(atualizado[0].valor_informado, 120)
+  assert.equal(atualizado[0].numero_demonstrativo, '519624997')
+  assert.equal(atualizado[0].qtd_importacoes, 2)
+  assert.equal(atualizado[0].historico_versoes.length, 1)
+  assert.equal(atualizado[0].historico_versoes[0].numero_demonstrativo, '519606930')
 })
 
-test('não duplica valores de demonstrativos reimportados', () => {
+test('reimportar exatamente o mesmo demonstrativo não cria versão histórica duplicada', () => {
+  const movimento = {
+    arquivo: '005711_519624997.xml',
+    numero_demonstrativo: '519624997',
+    numero_lote: '250',
+    data_pagamento: '2026-07-10',
+    data_emissao: '2026-09-04',
+    tipo_pagamento_tiss: '2',
+    guias_movimento: ['1617365470'],
+    valor_liberado: 300,
+    data_processamento: '2026-09-04T13:37:54Z'
+  }
+  const primeira = upsertDemonstrativo([], movimento)
+  const segunda = upsertDemonstrativo(primeira, { ...movimento, data_processamento: '2026-09-04T14:00:00Z' })
+
+  assert.equal(segunda.length, 1)
+  assert.equal(segunda[0].historico_versoes.length, 0)
+  assert.equal(segunda[0].qtd_importacoes, 2)
+})
+
+test('correção de valores do mesmo movimento substitui o atual e preserva a versão anterior', () => {
+  const primeira = upsertDemonstrativo([], {
+    numero_demonstrativo: '100', numero_lote: '250', data_pagamento: '2026-07-10',
+    data_emissao: '2026-09-04', tipo_pagamento_tiss: '2', guias_movimento: ['G1'], valor_liberado: 300
+  })
+  const segunda = upsertDemonstrativo(primeira, {
+    numero_demonstrativo: '100', numero_lote: '250', data_pagamento: '2026-07-10',
+    data_emissao: '2026-09-04', tipo_pagamento_tiss: '2', guias_movimento: ['G1'], valor_liberado: 280
+  })
+
+  assert.equal(segunda.length, 1)
+  assert.equal(segunda[0].valor_liberado, 280)
+  assert.equal(segunda[0].historico_versoes.length, 1)
+  assert.equal(segunda[0].historico_versoes[0].valor_liberado, 300)
+})
+
+test('demonstrativo mais antigo importado depois não regride o movimento atual', () => {
+  const atual = upsertDemonstrativo([], {
+    numero_demonstrativo: '519624997', numero_lote: '250', data_pagamento: '2026-07-10',
+    data_emissao: '2026-09-04', tipo_pagamento_tiss: '2', guias_movimento: ['G1'], valor_liberado: 300
+  })
+  const depois = upsertDemonstrativo(atual, {
+    numero_demonstrativo: '519606930', numero_lote: '250', data_pagamento: '2026-07-10',
+    data_emissao: '2026-08-20', tipo_pagamento_tiss: '2', guias_movimento: ['G1'], valor_liberado: 300
+  })
+
+  assert.equal(depois.length, 1)
+  assert.equal(depois[0].numero_demonstrativo, '519624997')
+  assert.equal(depois[0].historico_versoes.some(v => v.numero_demonstrativo === '519606930'), true)
+})
+
+test('movimentos diferentes na mesma data não são mesclados quando as guias diferem', () => {
+  const a = { numero_lote: '250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', guias_movimento: ['G1'] }
+  const b = { numero_lote: '250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', guias_movimento: ['G2'] }
+  assert.equal(mesmoMovimentoDemonstrativo(a, b), false)
+})
+
+test('não duplica valores de reemissões do mesmo movimento', () => {
   const lista = [
-    { numero_demonstrativo: '1', numero_protocolo: 'P', numero_lote: 'L', data_pagamento: '2026-08-01', valor_informado: 100, valor_glosa: 10 },
-    { numero_demonstrativo: '1', numero_protocolo: 'P', numero_lote: 'L', data_pagamento: '2026-08-01', valor_informado: 100, valor_glosa: 10 },
-    { numero_demonstrativo: '2', numero_protocolo: 'P', numero_lote: 'L', data_pagamento: '2026-08-02', valor_informado: 50, valor_glosa: 50 },
+    { numero_demonstrativo: '519606930', numero_lote: '250', data_pagamento: '2026-07-10', data_emissao: '2026-08-20', tipo_pagamento_tiss: '2', guias_movimento: ['G1'], valor_informado: 300, valor_liberado: 300, valor_glosa: 0 },
+    { numero_demonstrativo: '519624997', numero_lote: '250', data_pagamento: '2026-07-10', data_emissao: '2026-09-04', tipo_pagamento_tiss: '2', guias_movimento: ['G1'], valor_informado: 300, valor_liberado: 300, valor_glosa: 0 },
+    { numero_demonstrativo: '519624942', numero_lote: '332', data_pagamento: '2026-07-10', data_emissao: '2026-09-04', tipo_pagamento_tiss: '2', guias_movimento: ['G2'], valor_informado: 160, valor_liberado: 160, valor_glosa: 0 }
   ]
 
   assert.deepEqual(somarDemonstrativosUnicos(lista), {
-    valorApresentado: 150,
-    valorGlosa: 60,
+    valorApresentado: 460,
+    valorGlosa: 0,
     tributosOperadora: 0,
-    valorLiberado: 0,
+    valorLiberado: 460,
   })
 })
 
@@ -84,8 +160,8 @@ test('parse monetário aceita formato TISS e brasileiro', () => {
   assert.equal(parseMoneyTiss('1.234,56'), 1234.56)
 })
 
-test('chave permanece estável quando arquivo muda mas número explícito é o mesmo', () => {
-  const a = chaveDemonstrativo({ numero_demonstrativo: '10', arquivo: 'a.xml', numero_protocolo: 'P', numero_lote: 'L', data_pagamento: '2026-08-01' })
-  const b = chaveDemonstrativo({ numero_demonstrativo: '10', arquivo: 'b.xml', numero_protocolo: 'P', numero_lote: 'L', data_pagamento: '2026-08-01' })
+test('chave do movimento é estável quando muda apenas o número do demonstrativo', () => {
+  const a = chaveDemonstrativo({ numero_demonstrativo: '519606930', numero_lote: 'AMB/250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', guias_movimento: ['G1'] })
+  const b = chaveDemonstrativo({ numero_demonstrativo: '519624997', numero_lote: '250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', guias_movimento: ['G1'] })
   assert.equal(a, b)
 })
