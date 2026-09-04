@@ -5,6 +5,7 @@ import {
   calcularTotaisDebitosCreditos,
   calcularTributosOperadora,
   chaveDemonstrativo,
+  deduplicarDemonstrativos,
   extrairNumeroDemonstrativo,
   mesmoMovimentoDemonstrativo,
   parseMoneyTiss,
@@ -138,6 +139,41 @@ test('movimentos diferentes na mesma data não são mesclados quando as guias di
   const a = { numero_lote: '250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', guias_movimento: ['G1'] }
   const b = { numero_lote: '250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', guias_movimento: ['G2'] }
   assert.equal(mesmoMovimentoDemonstrativo(a, b), false)
+})
+
+test('histórico legado sem tipo/guias é reconhecido por lote + data + protocolo', () => {
+  const antigo = {
+    arquivo: '005711_513437697.xml',
+    numero_protocolo: '340227618392',
+    numero_lote: 'AMB/467',
+    data_pagamento: '2026-07-01',
+    data_emissao: '2026-08-01',
+    valor_liberado: 800
+  }
+  const novo = {
+    arquivo: '01-07-2026-56509.xml',
+    numero_demonstrativo: '519629692',
+    numero_protocolo: '340227618392',
+    numero_lote: '467',
+    data_pagamento: '2026-07-01',
+    data_emissao: '2026-09-04',
+    tipo_pagamento_tiss: '1',
+    guias_movimento: ['1721260663'],
+    valor_liberado: 160
+  }
+
+  assert.equal(mesmoMovimentoDemonstrativo(antigo, novo), true)
+  const unicos = deduplicarDemonstrativos([antigo, novo])
+  assert.equal(unicos.length, 1)
+  assert.equal(extrairNumeroDemonstrativo(unicos[0]), '519629692')
+  assert.equal(unicos[0].valor_liberado, 160)
+})
+
+test('mesmo lote e data com protocolos diferentes continuam movimentos distintos', () => {
+  const a = { arquivo: '005711_100.xml', numero_lote: '467', data_pagamento: '2026-07-01', numero_protocolo: 'PROTO-1', valor_liberado: 160 }
+  const b = { arquivo: '005711_101.xml', numero_lote: '467', data_pagamento: '2026-07-01', numero_protocolo: 'PROTO-2', valor_liberado: 160 }
+  assert.equal(mesmoMovimentoDemonstrativo(a, b), false)
+  assert.equal(deduplicarDemonstrativos([a, b]).length, 2)
 })
 
 test('não duplica valores de reemissões do mesmo movimento', () => {
