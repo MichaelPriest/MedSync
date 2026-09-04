@@ -6,6 +6,7 @@ on:
       - preview/system-hardening-2026-09
     paths:
       - scripts/apply-preview-real-metrics.mjs
+      - scripts/run-preview-real-metrics.mjs
       - .github/workflows/apply-preview-real-metrics.yml
 
 permissions:
@@ -21,7 +22,7 @@ jobs:
         with:
           ref: preview/system-hardening-2026-09
           fetch-depth: 0
-      - run: node scripts/apply-preview-real-metrics.mjs
+      - run: node scripts/run-preview-real-metrics.mjs
       - run: git diff --check
       - name: Commit metrics patch
         shell: bash
