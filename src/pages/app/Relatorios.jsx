@@ -28,8 +28,9 @@ import {
   Cell, AreaChart, Area, ComposedChart, RadarChart, Radar, PolarGrid, PolarAngleAxis
 } from 'recharts'
 import jsPDF from 'jspdf'
-import html2canvas from 'html2canvas'
+import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
+import { extrairNumeroDemonstrativo } from '../../utils/demonstrativoFinanceiro'
 
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1']
 
@@ -196,10 +197,6 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
     const valorBruto = Math.max(0, valorInformado - valorGlosa)
     const valorLiquido = Math.max(0, valorBruto - valorTributos)
 
-    if (valorLiquido === 0 && valorBruto === 0) {
-      return
-    }
-
     const datasString = demo.data_pagamento_original || demo.data_pagamento || ''
     const datas = datasString 
       ? datasString.split(',').map(d => d.trim()).filter(d => d && d.length > 0) 
@@ -236,7 +233,7 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
         valorLiquido: liquidoFinal,
         valorTributos: tributosFinal,
         arquivo: demo.arquivo || '',
-        numeroDemonstrativo: demo.numero_demonstrativo || '',
+        numeroDemonstrativo: extrairNumeroDemonstrativo(demo),
         qtd_contas_original: demo.qtd_contas_original || demo.total_guias || 0,
         status_calculado: demo.status_calculado || '',
         valorInformado: valorInformado,
@@ -746,6 +743,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           numeroDemonstrativo: item.numeroDemonstrativo || '',
           notaFiscal: item.notaFiscal || 'N/A',
           valorApresentado: Number(item.valorApresentado) || 0,
+          valorGlosado: Number(item.valorGlosado) || 0,
           valorBruto: valorBruto,
           tributosOperadora: tributosOperadora,
           tributosNF: tributosNF,
@@ -765,6 +763,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           existente.status = item.status
         }
         existente.valorApresentado += Number(item.valorApresentado) || 0
+        existente.valorGlosado += Number(item.valorGlosado) || 0
         if (item.valorBruto) {
           const novoBruto = existente.valorBruto + Number(item.valorBruto)
           existente.valorBruto = novoBruto
@@ -800,6 +799,8 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
   // 🔥 PASSO 3: Calcular totais
   const totais = useMemo(() => {
     return dadosFiltrados.reduce((acc, row) => ({
+      totalApresentado: acc.totalApresentado + row.valorApresentado,
+      totalGlosado: acc.totalGlosado + row.valorGlosado,
       totalBruto: acc.totalBruto + row.valorBruto,
       totalTributosOperadora: acc.totalTributosOperadora + row.tributosOperadora,
       totalTributosNF: acc.totalTributosNF + row.tributosNF,
@@ -808,6 +809,8 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       totalGuias: acc.totalGuias + row.qtdGuias,
       qtdRegistros: acc.qtdRegistros + 1
     }), {
+      totalApresentado: 0,
+      totalGlosado: 0,
       totalBruto: 0,
       totalTributosOperadora: 0,
       totalTributosNF: 0,
@@ -905,6 +908,13 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       alinhamento: 'right',
       formatter: (v) => formatarMoedaSeguro(v),
       className: 'font-semibold text-gray-900'
+    },
+    {
+      key: 'valorGlosado',
+      label: 'Valor Glosado',
+      alinhamento: 'right',
+      formatter: (v) => formatarMoedaSeguro(v),
+      className: 'font-semibold text-red-600'
     },
     {
       key: 'valorBruto',
@@ -1116,6 +1126,8 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
         colunasVisiveis={colunasVisiveis}
         setColunasVisiveis={setColunasVisiveis}
         totalizadores={{
+          valorApresentado: formatarMoedaSeguro(totais.totalApresentado),
+          valorGlosado: formatarMoedaSeguro(totais.totalGlosado),
           valorBruto: formatarMoedaSeguro(totais.totalBruto),
           tributosOperadora: `- ${formatarMoedaSeguro(totais.totalTributosOperadora)}`,
           tributosNF: `- ${formatarMoedaSeguro(totais.totalTributosNF)}`,
@@ -2429,49 +2441,88 @@ export default function Relatorios() {
     return opcoes[periodo] || 'Período selecionado'
   }
 
-  const exportarPDF = async () => {
-    if (!previewRef.current) return
+  const obterTabelasRelatorio = () => {
+    if (!previewRef.current) return []
+    return Array.from(previewRef.current.querySelectorAll('table')).map((table, index) => {
+      const headerRow = table.tHead?.rows?.[0]
+      const headers = headerRow ? Array.from(headerRow.cells).map((th) => {
+        const button = th.querySelector('button')
+        const primeiroTexto = button ? Array.from(button.childNodes).find((node) => node.nodeType === Node.TEXT_NODE)?.textContent : null
+        return String(primeiroTexto || th.innerText || th.textContent || '').trim().replace(/\s+/g, ' ')
+      }) : []
+      const rows = Array.from(table.tBodies || []).flatMap((tbody) => Array.from(tbody.rows).map((tr) => Array.from(tr.cells).map((td) => String(td.innerText || td.textContent || '').trim().replace(/\s+/g, ' '))))
+      const footers = table.tFoot ? Array.from(table.tFoot.rows).map((tr) => Array.from(tr.cells).map((td) => String(td.innerText || td.textContent || '').trim().replace(/\s+/g, ' '))) : []
+      return { index, headers, rows, footers }
+    }).filter((table) => table.headers.length > 0)
+  }
+
+  const csvCell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`
+
+  const obterLogoRelatorio = async () => {
+    const logoUrl = tenantAtual?.configuracoes?.logo_url || localStorage.getItem('tenant_logo') || ''
+    if (!logoUrl) return null
     try {
-      const elemento = previewRef.current
-      const escala = 2
-      const canvas = await html2canvas(elemento, {
-        scale: escala,
-        backgroundColor: '#ffffff',
-        useCORS: true,
-        logging: false,
-        windowHeight: elemento.scrollHeight,
-        height: elemento.scrollHeight
+      const response = await fetch(logoUrl)
+      if (!response.ok) return null
+      const blob = await response.blob()
+      return await new Promise((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve({ dataUrl: reader.result, format: blob.type.includes('png') ? 'PNG' : 'JPEG' })
+        reader.onerror = () => resolve(null)
+        reader.readAsDataURL(blob)
       })
+    } catch { return null }
+  }
 
-      const imgData = canvas.toDataURL('image/png')
-      const pdf = new jsPDF('p', 'mm', 'a4')
-      const pdfWidth = 210
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width
-
-      if (pdfHeight <= 297) {
-        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight)
-      } else {
-        const pageHeight = 297
-        let posicaoY = 0
-        const alturaPorPagina = (pageHeight * canvas.width) / pdfWidth
-
-        while (posicaoY < canvas.height) {
-          const canvasPagina = document.createElement('canvas')
-          canvasPagina.width = canvas.width
-          canvasPagina.height = Math.min(alturaPorPagina, canvas.height - posicaoY)
-          const ctx = canvasPagina.getContext('2d')
-          ctx.drawImage(canvas, 0, posicaoY, canvas.width, canvasPagina.height, 0, 0, canvas.width, canvasPagina.height)
-
-          const imgPagina = canvasPagina.toDataURL('image/png')
-          if (posicaoY > 0) pdf.addPage()
-          const alturaPaginaMm = (canvasPagina.height * pdfWidth) / canvas.width
-          pdf.addImage(imgPagina, 'PNG', 0, 0, pdfWidth, alturaPaginaMm)
-          posicaoY += canvasPagina.height
-        }
+  const exportarPDF = async () => {
+    if (!previewData) return
+    try {
+      const tabelas = obterTabelasRelatorio()
+      const maiorNumeroColunas = Math.max(1, ...tabelas.map((t) => t.headers.length))
+      const orientation = maiorNumeroColunas > 8 ? 'landscape' : 'portrait'
+      const pdf = new jsPDF({ orientation, unit: 'mm', format: 'a4' })
+      const pageWidth = pdf.internal.pageSize.getWidth()
+      const titulo = relatorios.find((r) => r.id === previewData.tipo)?.title || 'Relatório MedSync'
+      const logo = await obterLogoRelatorio()
+      let titleX = 14
+      if (logo?.dataUrl) {
+        try { pdf.addImage(logo.dataUrl, logo.format, 14, 10, 22, 14); titleX = 40 } catch { titleX = 14 }
       }
+      pdf.setFontSize(16)
+      pdf.text('MedSync', titleX, 16)
+      pdf.setFontSize(12)
+      pdf.text(titulo, titleX, 23)
+      pdf.setFontSize(8)
+      pdf.text(`Período: ${getPeriodoTexto()}`, 14, 31)
+      pdf.text(`Gerado em: ${new Date().toLocaleString('pt-BR')}`, pageWidth - 14, 31, { align: 'right' })
 
-      pdf.save(`relatorio_${previewData?.tipo}_${new Date().toISOString().split('T')[0]}.pdf`)
-      notify.success('PDF gerado com sucesso!')
+      let startY = 37
+      if (tabelas.length === 0) {
+        pdf.setFontSize(10)
+        pdf.text('Nenhuma tabela disponível para exportação.', 14, startY)
+      }
+      tabelas.forEach((tabela, index) => {
+        if (index > 0) { pdf.addPage(); startY = 18 }
+        autoTable(pdf, {
+          startY,
+          head: [tabela.headers],
+          body: tabela.rows,
+          foot: tabela.footers,
+          theme: 'grid',
+          styles: { fontSize: maiorNumeroColunas > 12 ? 5.5 : 7, cellPadding: 1.4, overflow: 'linebreak' },
+          headStyles: { fontStyle: 'bold' },
+          margin: { left: 8, right: 8, bottom: 12 },
+          showHead: 'everyPage',
+          didDrawPage: () => {
+            const current = pdf.internal.getNumberOfPages()
+            pdf.setFontSize(7)
+            pdf.text(`MedSync • ${titulo}`, 8, pdf.internal.pageSize.getHeight() - 5)
+            pdf.text(`Página ${current}`, pdf.internal.pageSize.getWidth() - 8, pdf.internal.pageSize.getHeight() - 5, { align: 'right' })
+          }
+        })
+      })
+      pdf.save(`relatorio_${previewData.tipo}_${new Date().toISOString().split('T')[0]}.pdf`)
+      notify.success('PDF estruturado gerado com sucesso!')
     } catch (error) {
       console.error('Erro ao gerar PDF:', error)
       notify.error('Erro ao gerar PDF')
@@ -2480,84 +2531,27 @@ export default function Relatorios() {
 
   const exportarCSV = () => {
     if (!previewData) return
-    let csv = ''
-    const { tipo, data } = previewData
-
-    switch (tipo) {
-      case 'pagamentos':
-        csv = 'Unidade,Competência,Convênio,Lote,Qtd Guias,Valor Faturado,Protocolo Lote,Previsão Pagamento,Nota Fiscal,Valor Pago Bruto,Data(s) Pagamento Real,Tributos Retidos,Tributos NF (6,15%),Valor c/ Desc. Tributos,Valor Glosado,Glosa Aceita,Valor Recursado,Qtd Guias Recursadas,Recurso Deferido,Recurso Indeferido,Recurso Em Aberto,Saldo a Receber\n'
-        data?.pagamentos?.forEach(item => {
-          csv += `${item.unidade},${item.competencia},${item.convenio},${item.lote},${item.qtdGuias},${item.valor},${item.protocoloLote || 'N/A'},${item.previsaoPagamento},${item.notaFiscal},${item.valorPagoBruto},${item.pagamentoReal},${-item.tributos},${-item.tributosNF},${item.valorPago},${item.valorGlosado},${item.valorGlosaAceito},${item.valorRecursado},${item.qtdGuiasRecursadas},${item.valorRecursoDeferido},${item.valorRecursoIndeferido},${item.valorRecursoEmAberto},${item.valorAberto}\n`
-        })
-        break
-      case 'pagamentos_por_data':
-        csv = 'Data,Unidade,Convênio,Lote,Nota Fiscal,Valor Apresentado,Valor Bruto,Tributos Operadora,Tributos NF (6,15%),Valor Líquido (Operadora),Valor Líquido (NF),Qtd Guias\n'
-        data?.pagamentosPorData?.forEach(item => {
-          csv += `${item.data},${item.unidade || 'N/A'},${item.convenio || 'N/A'},${item.lote || 'N/A'},${item.notaFiscal || 'N/A'},${item.valorApresentado || 0},${item.valorBruto},${item.tributosOperadora},${item.tributosNF},${item.valorLiquidoOperadora},${item.valorLiquidoNF},${item.qtdGuias || 0}\n`
-        })
-        break
-      case 'guias_pagas':
-        csv = 'Unidade,Convênio,Lote,Protocolo Lote,Guia,Beneficiário,NF,Data(s) Pagamento Real,Valor Faturado,Valor Pago (bruto),Glosado,Recursado,Tributos Retidos,Valor Líquido,Status\n'
-        data?.guias?.forEach(item => {
-          const valorLiquido = (item.valorPago || 0) - (item.valorTributos || 0)
-          csv += `${item.unidade},${item.convenio},${item.lote},${item.protocoloLote || 'N/A'},${item.numeroGuia},${item.beneficiario},${item.notaFiscal},${item.pagamentoReal},${item.valor},${item.valorPago},${item.valorGlosado},${item.valorRecursado},${-item.valorTributos},${valorLiquido},${item.status}\n`
-        })
-        break
-      case 'guias_aberto':
-        csv = 'Unidade,Convênio,Lote,Protocolo Lote,Guia,Beneficiário,NF,Valor Guia,Pago,Saldo a Receber,Glosado,Recursado,Tributos Retidos,Status\n'
-        data?.guias?.forEach(item => {
-          csv += `${item.unidade},${item.convenio},${item.lote},${item.protocoloLote || 'N/A'},${item.numeroGuia},${item.beneficiario},${item.notaFiscal},${item.valor},${item.valorPago},${item.valorAberto},${item.valorGlosado},${item.valorRecursado},${-item.valorTributos},${item.status}\n`
-        })
-        break
-      case 'faturamento':
-        csv = 'Mês,Valor\n'
-        data?.evolucaoMensal?.forEach(item => { csv += `${item.mes},${item.valor}\n` })
-        break
-      case 'glosas':
-        csv = 'Data,Unidade,Convênio,Código,Descrição,NF,Valor,Valor Aceito,Status\n'
-        data?.listaGlosas?.forEach(item => { csv += `${item.data},${item.unidade},${item.convenio},${item.codigo},${item.descricao},${item.notaFiscal || ''},${item.valor},${item.valorAceito},${item.status}\n` })
-        break
-      case 'recursos':
-        csv = 'Data Abertura,Unidade,Protocolo,Valor Solicitado,Valor Deferido,Status\n'
-        data?.listaRecursos?.forEach(item => { csv += `${item.dataAbertura},${item.unidade},${item.protocolo},${item.valorSolicitado},${item.valorDeferido},${item.status}\n` })
-        break
-      case 'conciliacao':
-        csv = 'Data,Unidade,Convênio,Pré-Nota,Cobrado,Pago,Glosa,Status\n'
-        data?.listaConciliacoes?.forEach(item => { csv += `${item.data},${item.unidade},${item.convenio},${item.numeroLote},${item.valorCobrado},${item.valorPago},${item.valorGlosa},${item.status}\n` })
-        break
-      case 'producao':
-        csv = 'Unidade,Quantidade,Percentual\n'
-        data?.detalhesUnidades?.forEach(item => { csv += `${item.unidade},${item.quantidade},${item.percentual}%\n` })
-        break
-      case 'inadimplencia':
-        csv = 'Convênio,Valor Pendente,Dias em Atraso,Situação\n'
-        data?.detalhesPendencias?.forEach(item => { csv += `${item.convenio},${item.valorPendente},${item.diasAtraso},${item.status}\n` })
-        break
-      case 'desempenho_convenio':
-        csv = 'Posição,Convênio,Faturamento,Ticket Médio,Taxa Glosa,Performance\n'
-        data?.rankingConvenios?.forEach((item, i) => { csv += `${i+1},${item.nome},${item.faturamento},${item.ticketMedio},${item.taxaGlosa}%,${item.performance}%\n` })
-        break
-      case 'financeiro':
-        csv = 'Indicador,Valor\n'
-        csv += `Faturamento Total,${data?.faturamento?.total || 0}\n`
-        csv += `Recebido,${data?.faturamento?.recebido || 0}\n`
-        csv += `Pendente,${data?.faturamento?.pendente || 0}\n`
-        csv += `Tributos,${data?.faturamento?.tributos || 0}\n`
-        csv += `Taxa de Glosa,${data?.glosas?.taxa || 0}%\n`
-        break
-      default:
-        csv = 'Indicador,Valor\n'
-        Object.entries(data || {}).forEach(([key, val]) => { csv += `${key},${typeof val === 'object' ? JSON.stringify(val) : val}\n` })
+    const tabelas = obterTabelasRelatorio()
+    let linhas = []
+    if (tabelas.length) {
+      tabelas.forEach((tabela, index) => {
+        if (index > 0) linhas.push([])
+        linhas.push(tabela.headers, ...tabela.rows, ...tabela.footers)
+      })
+    } else {
+      const dados = getDadosExportacao()
+      const headers = [...new Set(dados.flatMap((item) => Object.keys(item || {})))]
+      linhas = [headers, ...dados.map((item) => headers.map((h) => normalizarValorRelatorio(item?.[h])))]
     }
-
-    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+    const csv = '\ufeff' + linhas.map((row) => row.map(csvCell).join(';')).join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `relatorio_${tipo}_${new Date().toISOString().split('T')[0]}.csv`
+    a.download = `relatorio_${previewData.tipo}_${new Date().toISOString().split('T')[0]}.csv`
     a.click()
     URL.revokeObjectURL(url)
-    notify.success('CSV exportado com sucesso!')
+    notify.success('CSV exportado com a mesma ordem da tela!')
   }
 
   const getDadosExportacao = () => {
@@ -2581,16 +2575,37 @@ export default function Relatorios() {
   const exportarExcel = () => {
     if (!previewData) return
     try {
-      const rows = getDadosExportacao()
       const workbook = XLSX.utils.book_new()
-      const worksheet = XLSX.utils.json_to_sheet(rows.length ? rows : [{ mensagem: 'Nenhum dado encontrado' }])
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Relatório')
+      const tabelas = obterTabelasRelatorio()
+      if (tabelas.length) {
+        tabelas.forEach((tabela, index) => {
+          const aoa = [tabela.headers, ...tabela.rows, ...tabela.footers]
+          const worksheet = XLSX.utils.aoa_to_sheet(aoa)
+          XLSX.utils.book_append_sheet(workbook, worksheet, `Relatório ${index + 1}`.slice(0, 31))
+        })
+      } else {
+        const dados = getDadosExportacao()
+        const headers = [...new Set(dados.flatMap((item) => Object.keys(item || {})))]
+        const aoa = [headers, ...dados.map((item) => headers.map((h) => normalizarValorRelatorio(item?.[h])))]
+        XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(aoa), 'Relatório')
+      }
       XLSX.writeFile(workbook, `relatorio_${previewData.tipo}_${new Date().toISOString().split('T')[0]}.xlsx`)
-      notify.success('Excel exportado com sucesso!')
+      notify.success('Excel exportado com a mesma ordem da tela!')
     } catch (error) {
       console.error('Erro ao exportar Excel:', error)
       notify.error('Erro ao exportar Excel')
     }
+  }
+
+  const imprimirRelatorio = () => {
+    if (!previewRef.current) return
+    const janela = window.open('', '_blank', 'noopener,noreferrer')
+    if (!janela) { notify.error('Permita pop-ups para imprimir o relatório.'); return }
+    const logoUrl = tenantAtual?.configuracoes?.logo_url || localStorage.getItem('tenant_logo') || ''
+    janela.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Relatório MedSync</title><style>body{font-family:Arial,sans-serif;color:#111;padding:20px}header{display:flex;align-items:center;gap:16px;margin-bottom:18px}header img{max-height:48px;max-width:150px}table{width:100%;border-collapse:collapse;font-size:9px;margin:12px 0}th,td{border:1px solid #bbb;padding:4px;text-align:left}th{background:#f2f2f2}@page{size:landscape;margin:10mm}.no-print{display:none!important}</style></head><body><header>${logoUrl ? `<img src="${logoUrl}" alt="Logo">` : ''}<div><strong>MedSync</strong><br>${relatorios.find((r) => r.id === previewData?.tipo)?.title || 'Relatório'}<br><small>${getPeriodoTexto()}</small></div></header>${previewRef.current.innerHTML}</body></html>`)
+    janela.document.close()
+    janela.focus()
+    setTimeout(() => janela.print(), 250)
   }
 
   const exportarJSON = () => {
@@ -2795,8 +2810,10 @@ export default function Relatorios() {
                 qtdGuias: p.qtdGuias,
                 unidade: p.unidade,
                 notaFiscal: p.notaFiscal || 'N/A',
-                valorApresentado: Number(p.valor) || 0,
-                numeroDemonstrativo: item.numeroDemonstrativo || ''
+                valorApresentado: Number(item.valorInformado ?? item.valorApresentado ?? p.valor ?? 0),
+                valorGlosado: Number(item.valorGlosa ?? item.valorGlosado ?? 0),
+                numeroDemonstrativo: item.numeroDemonstrativo || '',
+                status: item.status_calculado || p.status || 'N/A'
               })
               totalBrutoGeral += valorBruto
               totalTributosOperadoraGeral += tributosOperadora
@@ -2826,7 +2843,9 @@ export default function Relatorios() {
                 unidade: p.unidade,
                 notaFiscal: p.notaFiscal || 'N/A',
                 valorApresentado: Number(p.valor) || 0,
-                numeroDemonstrativo: ''
+                valorGlosado: Number(p.valorGlosado) || 0,
+                numeroDemonstrativo: '',
+                status: p.status || 'N/A'
               })
               totalBrutoGeral += valorBruto
               totalTributosOperadoraGeral += tributosOperadora
@@ -3107,6 +3126,7 @@ export default function Relatorios() {
                   <CustomTooltip content="Exportar CSV"><button onClick={exportarCSV} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-green-600" /> CSV</button></CustomTooltip>
                   <CustomTooltip content="Exportar Excel"><button onClick={exportarExcel} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-emerald-600" /> Excel</button></CustomTooltip>
                   <CustomTooltip content="Exportar JSON"><button onClick={exportarJSON} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><Download className="w-4 h-4 text-blue-600" /> JSON</button></CustomTooltip>
+                  <CustomTooltip content="Imprimir"><button onClick={imprimirRelatorio} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><Printer className="w-4 h-4 text-gray-600" /> Imprimir</button></CustomTooltip>
                   <CustomTooltip content="Exportar PDF"><button onClick={exportarPDF} className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl hover:from-red-600 hover:to-red-700 text-sm transition shadow-sm"><FileText className="w-4 h-4" /> PDF</button></CustomTooltip>
                   <CustomTooltip content="Fechar pré-visualização"><button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-gray-100 rounded-lg transition"><X className="w-4 h-4 text-gray-500" /></button></CustomTooltip>
                 </div>
