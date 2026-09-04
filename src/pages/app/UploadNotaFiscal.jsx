@@ -245,13 +245,29 @@ export default function UploadNotaFiscal() {
       }
       
       setConciliacao({ ...conc, unidades: unidade, convenios: convenio })
-      
+
       const hoje = new Date().toISOString().split('T')[0]
+      const notaFiscalExistente = conc?.metadata?.nota_fiscal || null
+      const notaFiscalObjeto = notaFiscalExistente && typeof notaFiscalExistente === 'object' && !Array.isArray(notaFiscalExistente)
+        ? notaFiscalExistente
+        : {}
+      const numeroNotaExistente = typeof notaFiscalExistente === 'string'
+        ? notaFiscalExistente
+        : (notaFiscalObjeto.numero || '')
+      const dataEmissaoExistente = notaFiscalObjeto.data_emissao || notaFiscalObjeto.dataEmissao ||
+        conc?.metadata?.nota_fiscal_data || conc?.metadata?.data_emissao_nota_fiscal || null
+
       setFormData(prev => ({
         ...prev,
-        data_emissao: hoje,
-        nome_intermediario: convenio?.nome || '',
-        cnpj_intermediario: convenio?.cnpj || ''
+        nota_fiscal: numeroNotaExistente || prev.nota_fiscal,
+        codigo_verificacao: notaFiscalObjeto.codigo_verificacao || prev.codigo_verificacao,
+        data_emissao: dataEmissaoExistente || prev.data_emissao || hoje,
+        hora_emissao: notaFiscalObjeto.hora_emissao || prev.hora_emissao,
+        valor_total: notaFiscalObjeto.valor_total ?? prev.valor_total,
+        vencimento: notaFiscalObjeto.vencimento || prev.vencimento,
+        discriminacao: notaFiscalObjeto.discriminacao || prev.discriminacao,
+        nome_intermediario: notaFiscalObjeto.intermediario?.nome || convenio?.nome || '',
+        cnpj_intermediario: notaFiscalObjeto.intermediario?.cnpj || convenio?.cnpj || ''
       }))
       
     } catch (error) {

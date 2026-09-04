@@ -36,9 +36,13 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [profileError, setProfileError] = useState(null)
   const profileRequestRef = useRef(0)
+  const activeUserIdRef = useRef(null)
+  const profileReadyUserIdRef = useRef(null)
 
   const clearAuthState = useCallback(() => {
     profileRequestRef.current += 1
+    activeUserIdRef.current = null
+    profileReadyUserIdRef.current = null
     setUser(null)
     setProfile(null)
     setProfileError(null)
@@ -60,7 +64,10 @@ export function AuthProvider({ children }) {
 
     if (useCache) {
       const cached = getCachedProfile(userId)
-      if (cached) setProfile(cached)
+      if (cached) {
+        profileReadyUserIdRef.current = userId
+        setProfile(cached)
+      }
     }
 
     try {
@@ -83,11 +90,13 @@ export function AuthProvider({ children }) {
       // criada no servidor (trigger/RPC/Edge Function), nunca pelo navegador.
       if (!data) {
         localStorage.removeItem(PROFILE_CACHE_KEY)
+        profileReadyUserIdRef.current = null
         setProfile(null)
         setProfileError('Seu usuário ainda não possui um perfil de acesso configurado.')
         return null
       }
 
+      profileReadyUserIdRef.current = userId
       setProfile(data)
       setProfileError(null)
       localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data))
@@ -128,6 +137,7 @@ export function AuthProvider({ children }) {
         if (!isMounted) return
 
         if (session?.user) {
+          activeUserIdRef.current = session.user.id
           setUser(session.user)
           await loadProfile(session.user.id)
         } else {
@@ -154,11 +164,18 @@ export function AuthProvider({ children }) {
         return
       }
 
+      const nextUserId = session.user.id
+      const sameUser = activeUserIdRef.current === nextUserId
+      activeUserIdRef.current = nextUserId
       setUser(session.user)
 
-      // Refresh de token não altera tenant/role/profile e não deve provocar
-      // novo loading global nem nova consulta de profile.
+      // TOKEN_REFRESHED e SIGNED_IN da mesma sessão não devem desmontar a rota.
+      // O Supabase pode confirmar novamente uma sessão já autenticada quando a aba
+      // volta ao foco; nesse caso preservamos a página e todo o estado local.
       if (event === 'TOKEN_REFRESHED') return
+      if (['SIGNED_IN', 'INITIAL_SESSION'].includes(event) && sameUser && profileReadyUserIdRef.current === nextUserId) {
+        return
+      }
 
       if (['SIGNED_IN', 'USER_UPDATED', 'INITIAL_SESSION'].includes(event)) {
         setLoading(true)

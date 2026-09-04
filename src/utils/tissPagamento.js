@@ -48,11 +48,28 @@ export const classificarTipoPagamentoTiss = (tipo) => {
 
 export const obterDataEmissaoNotaFiscal = (conciliacao) => {
   const metadata = conciliacao?.metadata || {}
-  const nota = metadata?.nota_fiscal || conciliacao?.nota_fiscal || null
-  if (nota && typeof nota === 'object') {
-    return nota.data_emissao || nota.dataEmissao || nota.emissao || null
+  const notas = [metadata?.nota_fiscal, metadata?.notaFiscal, conciliacao?.nota_fiscal]
+    .flatMap((nota) => Array.isArray(nota) ? nota : [nota])
+    .filter(Boolean)
+
+  for (const nota of notas) {
+    if (nota && typeof nota === 'object') {
+      const data = nota.data_emissao || nota.dataEmissao || nota.emissao || nota.data_emissao_nf || nota.dataEmissaoNotaFiscal || nota.data
+      if (data && String(data).trim()) return String(data).trim()
+    }
   }
-  return metadata?.nota_fiscal_data || conciliacao?.nota_fiscal_data || null
+
+  const candidatos = [
+    metadata?.nota_fiscal_data,
+    metadata?.data_emissao_nota_fiscal,
+    metadata?.data_emissao_nf,
+    metadata?.nf_data_emissao,
+    conciliacao?.nota_fiscal_data,
+    conciliacao?.data_emissao_nota_fiscal,
+    conciliacao?.data_emissao_nf
+  ]
+  const encontrado = candidatos.find((valor) => valor && String(valor).trim())
+  return encontrado ? String(encontrado).trim() : null
 }
 
 export const normalizarDataISO = (valor) => {

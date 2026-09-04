@@ -1306,6 +1306,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     { key: 'protocoloLote', label: 'Protocolo Lote', formatter: (v) => v && v !== 'N/A' ? <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded">{v}</span> : 'N/A' },
     { key: 'previsaoPagamento', label: 'Previsão pagamento', formatter: formatarDataRelatorio },
     { key: 'notaFiscal', label: 'Nota fiscal' },
+    { key: 'dataEmissaoNotaFiscal', label: 'Data Emissão Nota Fiscal', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
     { key: 'valorPagoBruto', label: 'Valor Pago Bruto', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
     { key: 'pagamentoReal', label: 'Data(s) Pagamento Real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
     { key: 'tributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
@@ -1742,6 +1743,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           link: '',
           lotes: [],
           notasFiscais: [],
+          datasEmissaoNotaFiscal: [],
           pagamentosReais: [],
           protocolosLote: [],
           qtdGuias: 0,
@@ -1801,6 +1803,11 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       if (p.notaFiscal && p.notaFiscal !== 'N/A') {
         item.notasFiscais.push(p.notaFiscal)
         item.notaFiscal = [...new Set(item.notasFiscais)].join(', ')
+      }
+
+      if (p.dataEmissaoNotaFiscal) {
+        item.datasEmissaoNotaFiscal.push(p.dataEmissaoNotaFiscal)
+        item.dataEmissaoNotaFiscal = [...new Set(item.datasEmissaoNotaFiscal)].join(', ')
       }
       
       if (p.pagamentoReal && p.pagamentoReal !== 'N/A') {

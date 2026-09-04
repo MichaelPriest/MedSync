@@ -87,6 +87,15 @@ test('data de emissão da nota fiscal é extraída do metadata importado', () =>
   }), '2026-08-20')
 })
 
+test('data de emissão da nota fiscal aceita formatos históricos alternativos', () => {
+  assert.equal(obterDataEmissaoNotaFiscal({
+    metadata: { data_emissao_nota_fiscal: '2026-07-15', nota_fiscal: '113' }
+  }), '2026-07-15')
+  assert.equal(obterDataEmissaoNotaFiscal({
+    metadata: { notaFiscal: { numero: '114', dataEmissao: '2026-07-16' } }
+  }), '2026-07-16')
+})
+
 test('filtro por período rejeita pagamento fora da janela', () => {
   assert.equal(dataDentroPeriodo('2026-07-10', '2026-07-01', '2026-07-31'), true)
   assert.equal(dataDentroPeriodo('2026-06-30', '2026-07-01', '2026-07-31'), false)
