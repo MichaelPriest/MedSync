@@ -731,6 +731,9 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         : [];
       const novoHistoricoPagamento = {
         data_pagamento: dataPagamentoReal,
+        data_emissao: guiaData.data_emissao || null,
+        numero_lote: guiaData.numero_lote || null,
+        guias_movimento: [guiaData.numero_guia_prestador].filter(Boolean),
         valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
         valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
         valor_pago: Number(guiaData.valor_pago_guia) || 0,
@@ -738,18 +741,16 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         numero_demonstrativo: guiaData.numero_demonstrativo || null,
         numero_protocolo: guiaData.numero_protocolo || null,
         tipo_pagamento_tiss: tipoPagamentoTiss || null,
+        arquivo: guiaData.demonstrativo_pagamento?.arquivo || null,
         data_processamento: now,
         observacao: observacaoAdicional || null
       };
-      const indiceHistorico = historicoExistente.findIndex(item =>
-        String(item?.numero_demonstrativo || '') === String(novoHistoricoPagamento.numero_demonstrativo || '') &&
-        String(item?.numero_protocolo || '') === String(novoHistoricoPagamento.numero_protocolo || '') &&
-        String(item?.data_pagamento || '') === String(novoHistoricoPagamento.data_pagamento || '') &&
-        String(item?.tipo_pagamento_tiss || '') === String(novoHistoricoPagamento.tipo_pagamento_tiss || '')
+      // Um movimento corrente por guia. Reimportações/reemissões são atualizadas
+      // e versões anteriores ficam aninhadas em historico_versoes.
+      updateData.historico_pagamentos = upsertDemonstrativo(
+        historicoExistente,
+        novoHistoricoPagamento
       );
-      if (indiceHistorico >= 0) historicoExistente[indiceHistorico] = { ...historicoExistente[indiceHistorico], ...novoHistoricoPagamento };
-      else historicoExistente.push(novoHistoricoPagamento);
-      updateData.historico_pagamentos = historicoExistente;
 
       const observacoesExistentes = existingGuia.observacoes || '';
       let novaObservacao = `[${now}] DEMONSTRATIVO ${guiaData.numero_demonstrativo || 'N/A'}`;
@@ -1486,6 +1487,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const historicoAtual = {
       data_processamento: now,
       data_pagamento: dataPagamentoRealizadaFinal,
+      data_emissao: dataEmissaoDemonstrativo || null,
+      guias_movimento: Array.isArray(guiasMovimento) ? guiasMovimento : [],
       valor_pago: Number(valorTotalLiberado || 0),
       valor_pago_total_conciliacao: valorPagoCalculado,
       valor_glosa: valorTotalGlosa,
@@ -1500,14 +1503,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       tipos_pagamento_tiss: Array.isArray(tiposPagamentoTiss) ? tiposPagamentoTiss : [],
       status: statusFinal
     };
-    const indiceHistorico = historicoExistente.findIndex(item =>
-      String(item?.numero_demonstrativo || '') === String(historicoAtual.numero_demonstrativo || '') &&
-      String(item?.numero_protocolo || '') === String(historicoAtual.numero_protocolo || '') &&
-      String(item?.numero_lote || '') === String(historicoAtual.numero_lote || '') &&
-      String(item?.data_pagamento || '') === String(historicoAtual.data_pagamento || '')
-    );
-    if (indiceHistorico >= 0) historicoExistente[indiceHistorico] = { ...historicoExistente[indiceHistorico], ...historicoAtual };
-    else historicoExistente.push(historicoAtual);
+    const historicoAtualizado = upsertDemonstrativo(historicoExistente, historicoAtual);
 
     // 🔥 ATUALIZAR (SUBSTITUIR) em vez de ACUMULAR
     await supabase
@@ -1519,7 +1515,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         valor_recurso_indeferido: totalRecursoIndeferidoGuias !== null ? totalRecursoIndeferidoGuias : (Number(conciliacao.valor_recurso_indeferido) || 0),
         valor_tributos: Number(metadata.totais_demonstrativos?.tributosOperadora || valorTotalTributos || 0),
         data_pagamento_realizada: dataPagamentoRealizadaFinal || null,
-        historico_pagamentos: historicoExistente,
+        historico_pagamentos: historicoAtualizado,
         observacoes: observacoesFinal,
         status: statusFinal,
         metadata,
