@@ -13,75 +13,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: preview/system-hardening-2026-09
-      - name: Apply guarded fixes
+      - name: Match registered insurer by CNPJ or ANS
         run: |
           python - <<'PY'
           from pathlib import Path
-
-          def replace_required(text, old, new, label, count=1):
-              actual = text.count(old)
-              if actual < count:
-                  raise SystemExit(f'{label}: expected at least {count}, found {actual}')
-              return text.replace(old, new, count)
-
-          # Relatórios: corrige ReferenceErrors que impedem Pagamentos/Pagamentos por Data.
-          rel = Path('src/pages/app/Relatorios.jsx')
-          s = rel.read_text()
-          s = replace_required(
-              s,
-              '''        valorPagoRecurso,\n        valorGlosaAceita,\n        valorRecursado''',
-              '''        valorPagoRecurso,\n        valorGlosaAceita: valorGlosaAceito,\n        valorRecursado''',
-              'saldo pagamentos'
-          )
-          s = replace_required(
-              s,
-              '''      // data_pagamento_realizada pode conter múltiplas datas. Para os relatórios\n      // de pagamento, o filtro é aplicado nas datas normalizadas após expandir os demonstrativos.\n      if (!['pagamentos', 'pagamentos_por_data'].includes(tipo)) {\n        if (dataRecebimentoInicio) query = query.gte('data_pagamento_realizada', dataRecebimentoInicio)\n        if (dataRecebimentoFim) query = query.lte('data_pagamento_realizada', dataRecebimentoFim)\n      }''',
-              '''      // No dashboard financeiro não existe variável de tipo de relatório neste escopo.\n      // Quando informado, o período de recebimento é aplicado diretamente à consulta financeira.\n      if (dataRecebimentoInicio) query = query.gte('data_pagamento_realizada', dataRecebimentoInicio)\n      if (dataRecebimentoFim) query = query.lte('data_pagamento_realizada', dataRecebimentoFim)''',
-              'tipo fora de escopo'
-          )
-          rel.write_text(s)
-
-          # Importador: deixa de carregar apenas as primeiras 1000 guias e passa a buscar
-          # somente as guias presentes no XML + associações convênio/unidade/prestador.
-          imp = Path('src/pages/app/ImportarDemonstrativo.jsx')
-          s = imp.read_text()
-          old = '''  const conciliacaoIds = (todasConciliacoes || []).map(item => item.id).filter(Boolean);\n  let guiasIndice = [];\n  if (conciliacaoIds.length > 0) {\n    const { data: guiasMapeamento, error: guiasMapeamentoError } = await supabase\n      .from('guias_tiss')\n      .select('id, conciliacao_id, numero_guia_prestador, numero_guia_operadora, numero_carteira')\n      .in('conciliacao_id', conciliacaoIds);\n    if (guiasMapeamentoError) throw guiasMapeamentoError;\n    guiasIndice = guiasMapeamento || [];\n  }\n  const indicesPagamentoTiss = criarIndicesPagamentoTiss(todasConciliacoes || [], guiasIndice);\n\n  addLog(`   📋 ${Object.keys(conciliacoesPorProtocolo).length} protocolos de faturamento mapeados | ${guiasIndice.length} guias indexadas`);'''
-          new = '''  const numerosGuiaPrestadorXml = [...new Set(\n    getElementsByLocalName(xmlDoc, 'numeroGuiaPrestador')\n      .map(el => String(el?.textContent || '').trim())\n      .filter(Boolean)\n  )];\n  const numerosGuiaOperadoraXml = [...new Set(\n    getElementsByLocalName(xmlDoc, 'numeroGuiaOperadora')\n      .map(el => String(el?.textContent || '').trim())\n      .filter(Boolean)\n  )];\n\n  const guiasIndiceMap = new Map();\n  const carregarGuiasIndice = async (campo, valores) => {\n    const unicos = [...new Set(valores.filter(Boolean))];\n    for (let inicio = 0; inicio < unicos.length; inicio += 100) {\n      const loteValores = unicos.slice(inicio, inicio + 100);\n      const { data, error } = await supabase\n        .from('guias_tiss')\n        .select('id, conciliacao_id, numero_guia_prestador, numero_guia_operadora, numero_carteira')\n        .eq('tenant_id', tenantId)\n        .in(campo, loteValores);\n      if (error) throw error;\n      (data || []).forEach(guia => guiasIndiceMap.set(String(guia.id), guia));\n    }\n  };\n\n  await carregarGuiasIndice('numero_guia_prestador', numerosGuiaPrestadorXml);\n  await carregarGuiasIndice('numero_guia_operadora', numerosGuiaOperadoraXml);\n  const guiasIndice = [...guiasIndiceMap.values()];\n\n  let associacoesPrestador = [];\n  const { data: associacoesData, error: associacoesError } = await supabase\n    .from('convenios_unidades')\n    .select('convenio_id, unidade_id, codigo_prestador')\n    .eq('tenant_id', tenantId);\n  if (associacoesError) {\n    addLog(`   ⚠️ Não foi possível carregar códigos de prestador por convênio/unidade: ${associacoesError.message}`, 'warning');\n  } else {\n    associacoesPrestador = associacoesData || [];\n  }\n\n  const indicesPagamentoTiss = criarIndicesPagamentoTiss(\n    todasConciliacoes || [],\n    guiasIndice,\n    associacoesPrestador\n  );\n\n  addLog(`   📋 ${Object.keys(conciliacoesPorProtocolo).length} protocolos mapeados | ${guiasIndice.length} guias do XML indexadas | ${associacoesPrestador.length} associações prestador/convênio`);'''
-          s = replace_required(s, old, new, 'índice direcionado de guias')
-
-          old = '''    const nomeOperadora = getElementText(cabecalho, 'nomeOperadora');\n    const cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ');\n    const dataEmissao = getElementText(cabecalho, 'dataEmissao');\n\n    addLog(`   📄 Demonstrativo ${numeroDemonstrativo} - ${nomeOperadora}`);'''
-          new = '''    const nomeOperadora = getElementText(cabecalho, 'nomeOperadora');\n    const cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ');\n    const dataEmissao = getElementText(cabecalho, 'dataEmissao');\n    const dadosPrestadorDemonstrativo = getElementsByLocalName(demonstrativo, 'dadosPrestador')[0] || null;\n    const codigoPrestadorDemonstrativo = getElementText(dadosPrestadorDemonstrativo, 'codigoPrestadorNaOperadora');\n\n    addLog(`   📄 Demonstrativo ${numeroDemonstrativo} - ${nomeOperadora}`);\n    if (codigoPrestadorDemonstrativo) addLog(`      🏥 Código do prestador no XML: ${codigoPrestadorDemonstrativo}`);'''
-          s = replace_required(s, old, new, 'código prestador demonstrativo')
-
-          old = '''          numeroProtocolo,\n          numeroLote: numeroLoteXml,\n          guias: guiasXmlVinculo.map(guia => ({'''
-          new = '''          numeroProtocolo,\n          numeroLote: numeroLoteXml,\n          convenioId: convenioExistente?.id || null,\n          codigoPrestador: codigoPrestadorDemonstrativo || null,\n          guias: guiasXmlVinculo.map(guia => ({'''
-          s = replace_required(s, old, new, 'parâmetros do localizador')
-
-          old = '''    totalInformado += valorInformadoBruto;\n    totalTributos += tributosDemo.valor_total_tributos;\n    totalGlosa += valorGlosaBruto;'''
-          new = '''    const tiposPagamentoDemonstrativo = [...new Set(\n      getElementsByLocalName(demonstrativo, 'tipoPagamento')\n        .map(el => String(el?.textContent || '').trim())\n        .filter(Boolean)\n    )];\n    const somentePagamentoRecurso = tiposPagamentoDemonstrativo.length > 0 && tiposPagamentoDemonstrativo.every(tipo => tipo === '2');\n    const protocolosDemonstrativo = getElementsByLocalName(demonstrativo, 'relacaoProtocolos');\n    const valorInformadoOperacional = somentePagamentoRecurso\n      ? protocolosDemonstrativo.reduce((soma, protocolo) => soma + (\n          parseMoney(getElementText(protocolo, 'valorInformado')) ||\n          parseMoney(getElementText(protocolo, 'valorProcessado')) ||\n          parseMoney(getElementText(protocolo, 'valorLiberado')) || 0\n        ), 0)\n      : valorInformadoBruto;\n    const valorGlosaOperacional = somentePagamentoRecurso\n      ? protocolosDemonstrativo.reduce((soma, protocolo) => soma + parseMoney(getElementText(protocolo, 'valorGlosa')), 0)\n      : valorGlosaBruto;\n\n    totalInformado += valorInformadoOperacional;\n    totalTributos += tributosDemo.valor_total_tributos;\n    totalGlosa += valorGlosaOperacional;'''
-          s = replace_required(s, old, new, 'totais de recurso')
-
-          # Grava o código que originou o vínculo para auditoria.
-          old = '''            demonstrativo_pagamento: {\n              tipo_pagamento_tiss: tipoPagamento,\n              dados_bancarios: dadosBancarios,'''
-          new = '''            demonstrativo_pagamento: {\n              tipo_pagamento_tiss: tipoPagamento,\n              codigo_prestador_operadora: codigoPrestadorDemonstrativo || null,\n              dados_bancarios: dadosBancarios,'''
-          s = replace_required(s, old, new, 'metadata código prestador')
-          imp.write_text(s)
-
-          # Cadastro de convênio: o campo existente passa a aceitar aliases separados por vírgula.
-          conv = Path('src/pages/app/Convenios.jsx')
-          s = conv.read_text()
-          s = s.replace('Código do Prestador', 'Código(s) do Prestador')
-          s = s.replace('Código do prestador para esta unidade', 'Aceita múltiplos códigos separados por vírgula para esta unidade')
-          s = s.replace('Código Prestador</th>', 'Códigos Prestador</th>')
-          s = s.replace('placeholder="Código do prestador"', 'placeholder="Ex.: 56509, 975249"')
-          s = s.replace('Código: {unidade.codigo_prestador}', 'Códigos: {unidade.codigo_prestador}')
-          conv.write_text(s)
+          p = Path('src/pages/app/ImportarDemonstrativo.jsx')
+          s = p.read_text()
+          old = '''  const { data: conveniosExistentes, error: convError } = await supabase\n    .from('convenios')\n    .select('id, nome, cnpj, codigo_ans')\n    .eq('tenant_id', tenantId);\n\n  if (convError) throw new Error('Erro ao buscar convênios: ' + convError.message);\n\n  const conveniosPorCnpj = {};\n  for (const conv of conveniosExistentes || []) {\n    if (conv.cnpj) {\n      conveniosPorCnpj[conv.cnpj.replace(/[^0-9]/g, '')] = conv;\n    }\n  }'''
+          new = '''  const { data: conveniosExistentes, error: convError } = await supabase\n    .from('convenios')\n    .select('id, nome, cnpj, codigo_ans, registro_ans')\n    .eq('tenant_id', tenantId);\n\n  if (convError) throw new Error('Erro ao buscar convênios: ' + convError.message);\n\n  const normalizarCodigoAns = (valor) => String(valor || '').replace(/[^0-9]/g, '').replace(/^0+(?=\\d)/, '');\n  const conveniosPorCnpj = {};\n  const conveniosPorAns = {};\n  for (const conv of conveniosExistentes || []) {\n    if (conv.cnpj) conveniosPorCnpj[conv.cnpj.replace(/[^0-9]/g, '')] = conv;\n    [conv.registro_ans, conv.codigo_ans].filter(Boolean).forEach(codigo => {\n      const normalizado = normalizarCodigoAns(codigo);\n      if (normalizado) conveniosPorAns[normalizado] = conv;\n    });\n  }'''
+          if old not in s:
+              raise SystemExit('âncora de convênios não encontrada')
+          s = s.replace(old, new, 1)
+          old = '''    const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');\n    const convenioExistente = conveniosPorCnpj[cnpjLimpo];'''
+          new = '''    const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');\n    const registroAnsNormalizado = normalizarCodigoAns(registroANS);\n    const convenioExistente = conveniosPorCnpj[cnpjLimpo] || conveniosPorAns[registroAnsNormalizado] || null;\n    if (convenioExistente) {\n      addLog(`      🏢 Convênio cadastrado localizado: ${convenioExistente.nome}`);\n    } else {\n      addLog(`      ⚠️ Convênio não localizado por CNPJ ${cnpjOperadora || 'N/A'} nem ANS ${registroANS || 'N/A'}`, 'warning');\n    }'''
+          if old not in s:
+              raise SystemExit('âncora de identificação do convênio não encontrada')
+          p.write_text(s.replace(old, new, 1))
           PY
-      - name: Commit fixes
+      - name: Commit
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add src/pages/app/Relatorios.jsx src/pages/app/ImportarDemonstrativo.jsx src/pages/app/Convenios.jsx
+          git add src/pages/app/ImportarDemonstrativo.jsx
           git diff --cached --quiet && exit 0
-          git commit -m 'fix(tiss): locate resource payments by lot insurer and provider'
+          git commit -m 'fix(tiss): resolve insurer by CNPJ or ANS registration'
           git push origin HEAD:preview/system-hardening-2026-09
