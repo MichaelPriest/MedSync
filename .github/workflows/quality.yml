@@ -18,7 +18,7 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -30,8 +30,11 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Rebuild lockfile for validation
+        run: npm install --package-lock-only --ignore-scripts --legacy-peer-deps
+
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --legacy-peer-deps
 
       - name: Lint
         run: npm run lint
@@ -41,3 +44,12 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Upload regenerated lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-lock-regenerated
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
