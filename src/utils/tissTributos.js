@@ -1,0 +1,57 @@
+const CODIGOS_TRIBUTOS_OPERADORA = new Set(['01', '02', '03', '04', '05', '06'])
+
+const normalizarNumero = (valor) => {
+  const numero = Number(valor)
+  return Number.isFinite(numero) ? numero : 0
+}
+
+const arredondarCentavos = (valor) => Number(normalizarNumero(valor).toFixed(2))
+
+export const calcularTributosOperadora = (debitosCreditos = []) => {
+  const detalhamento = {}
+  let total = 0
+
+  for (const item of Array.isArray(debitosCreditos) ? debitosCreditos : []) {
+    const indicador = String(item?.indicador || '').trim().toUpperCase()
+    const tipo = String(item?.tipo_debito_credito || item?.tipoDebitoCredito || '').trim()
+    if (!['D', '1', 'DEBITO', 'DÉBITO'].includes(indicador)) continue
+    if (!CODIGOS_TRIBUTOS_OPERADORA.has(tipo)) continue
+
+    const valor = Math.max(0, normalizarNumero(item?.valor))
+    detalhamento[tipo] = arredondarCentavos((detalhamento[tipo] || 0) + valor)
+    total += valor
+  }
+
+  return {
+    total: arredondarCentavos(total),
+    detalhamento,
+    fonte: 'xml_debitos_creditos'
+  }
+}
+
+export const ratearValorEmCentavos = (total, bases = []) => {
+  const totalCentavos = Math.round(Math.max(0, normalizarNumero(total)) * 100)
+  const valoresBase = (Array.isArray(bases) ? bases : []).map(valor => Math.max(0, normalizarNumero(valor)))
+  if (valoresBase.length === 0) return []
+  if (totalCentavos === 0) return valoresBase.map(() => 0)
+
+  const somaBases = valoresBase.reduce((soma, valor) => soma + valor, 0)
+  const pesos = somaBases > 0 ? valoresBase.map(valor => valor / somaBases) : valoresBase.map(() => 1 / valoresBase.length)
+  const exatos = pesos.map(peso => totalCentavos * peso)
+  const centavos = exatos.map(valor => Math.floor(valor))
+  let restante = totalCentavos - centavos.reduce((soma, valor) => soma + valor, 0)
+
+  const ordem = exatos
+    .map((valor, indice) => ({ indice, fracao: valor - Math.floor(valor) }))
+    .sort((a, b) => b.fracao - a.fracao || a.indice - b.indice)
+
+  for (let i = 0; i < restante; i += 1) {
+    centavos[ordem[i % ordem.length].indice] += 1
+  }
+
+  return centavos.map(valor => Number((valor / 100).toFixed(2)))
+}
+
+export const somarValoresMonetarios = (valores = []) => arredondarCentavos(
+  (Array.isArray(valores) ? valores : []).reduce((soma, valor) => soma + normalizarNumero(valor), 0)
+)
