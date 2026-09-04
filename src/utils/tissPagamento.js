@@ -49,18 +49,74 @@ export const dataDentroPeriodo = (valor, inicio, fim) => {
   return true
 }
 
+const ehPagamentoRecurso = (item = {}) => {
+  const tipo = String(item?.tipo_pagamento_tiss || item?.tipoPagamentoTiss || '').trim()
+  if (tipo === TIPO_PAGAMENTO_TISS.RECURSO_GLOSA) return true
+  const tipos = Array.isArray(item?.tipos_pagamento_tiss) ? item.tipos_pagamento_tiss.map(String) : []
+  return tipos.includes(TIPO_PAGAMENTO_TISS.RECURSO_GLOSA)
+}
+
+export const obterValorPagoRecursoConciliacao = (conciliacao = {}) => {
+  const demonstrativos = Array.isArray(conciliacao?.metadata?.demonstrativos_pagamento)
+    ? conciliacao.metadata.demonstrativos_pagamento
+    : []
+
+  const demonstrativosRecurso = demonstrativos.filter(ehPagamentoRecurso)
+  if (demonstrativosRecurso.length > 0) {
+    const unicos = new Map()
+    for (const item of demonstrativosRecurso) {
+      const chave = [
+        item?.numero_demonstrativo || item?.arquivo || '',
+        item?.numero_protocolo || '',
+        item?.numero_lote || '',
+        item?.data_pagamento || ''
+      ].join('|')
+      unicos.set(chave, item)
+    }
+    return [...unicos.values()].reduce(
+      (soma, item) => soma + Math.max(0, Number(item?.valor_liberado ?? item?.valor_pago ?? 0) || 0),
+      0
+    )
+  }
+
+  const historico = Array.isArray(conciliacao?.historico_pagamentos)
+    ? conciliacao.historico_pagamentos
+    : []
+  const unicos = new Map()
+  for (const item of historico.filter(ehPagamentoRecurso)) {
+    const chave = [
+      item?.numero_demonstrativo || item?.arquivo || '',
+      item?.numero_protocolo || '',
+      item?.numero_lote || '',
+      item?.data_pagamento || ''
+    ].join('|')
+    unicos.set(chave, item)
+  }
+  return [...unicos.values()].reduce(
+    (soma, item) => soma + Math.max(0, Number(item?.valor_pago ?? item?.valor_liberado ?? 0) || 0),
+    0
+  )
+}
+
 export const calcularSaldoReceber = ({
   valorApresentado = 0,
   valorPagoBruto = 0,
+  valorPagoRecurso = 0,
   valorGlosaAceita = 0,
   valorRecursado = 0
-} = {}) => Math.max(
-  0,
-  Number(valorApresentado || 0)
-    - Number(valorPagoBruto || 0)
-    - Number(valorGlosaAceita || 0)
-    - Number(valorRecursado || 0)
-)
+} = {}) => {
+  const pagoTotal = Math.max(0, Number(valorPagoBruto || 0))
+  const pagoRecurso = Math.min(pagoTotal, Math.max(0, Number(valorPagoRecurso || 0)))
+  const pagoProducao = Math.max(0, pagoTotal - pagoRecurso)
+
+  return Math.max(
+    0,
+    Number(valorApresentado || 0)
+      - pagoProducao
+      - Number(valorGlosaAceita || 0)
+      - Number(valorRecursado || 0)
+  )
+}
 
 const adicionarMapa = (mapa, chave, conciliacao) => {
   const normalizada = normalizarIdentificadorTiss(chave)
