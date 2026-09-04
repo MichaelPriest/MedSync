@@ -1,8 +1,9 @@
-import { createContext, useContext, useCallback, useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase/client'
 
 const AuthContext = createContext({})
 const PROFILE_CACHE_KEY = 'user_profile'
+const AUTH_TIMEOUT_MS = 12000
 
 export function useAuth() {
   return useContext(AuthContext)
@@ -20,11 +21,30 @@ const getCachedProfile = (userId) => {
   }
 }
 
+const withTimeout = (promise, ms, message) => {
+  let timeoutId
+  const timeout = new Promise((_, reject) => {
+    timeoutId = window.setTimeout(() => reject(new Error(message)), ms)
+  })
+
+  return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timeoutId))
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
   const [profileError, setProfileError] = useState(null)
+  const profileRequestRef = useRef(0)
+
+  const clearAuthState = useCallback(() => {
+    profileRequestRef.current += 1
+    setUser(null)
+    setProfile(null)
+    setProfileError(null)
+    setLoading(false)
+    localStorage.removeItem(PROFILE_CACHE_KEY)
+  }, [])
 
   const loadProfile = useCallback(async (userId, { useCache = true } = {}) => {
     if (!userId) {
@@ -34,18 +54,29 @@ export function AuthProvider({ children }) {
       return null
     }
 
+    const requestId = ++profileRequestRef.current
+    setLoading(true)
+    setProfileError(null)
+
     if (useCache) {
       const cached = getCachedProfile(userId)
       if (cached) setProfile(cached)
     }
 
     try {
-      const { data, error } = await supabase
+      const query = supabase
         .from('profiles')
         .select('*')
         .eq('id', userId)
         .maybeSingle()
 
+      const { data, error } = await withTimeout(
+        query,
+        AUTH_TIMEOUT_MS,
+        'Tempo excedido ao validar o perfil de acesso.'
+      )
+
+      if (requestId !== profileRequestRef.current) return null
       if (error) throw error
 
       // A associação usuário/tenant/role é uma decisão de segurança e deve ser
@@ -62,20 +93,37 @@ export function AuthProvider({ children }) {
       localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data))
       return data
     } catch (error) {
+      if (requestId !== profileRequestRef.current) return null
       console.error('Erro ao carregar perfil:', error)
-      setProfileError('Não foi possível validar seu perfil de acesso.')
+      setProfile(null)
+      setProfileError(error?.message || 'Não foi possível validar seu perfil de acesso.')
       return null
     } finally {
-      setLoading(false)
+      if (requestId === profileRequestRef.current) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
     let isMounted = true
 
+    const scheduleProfileLoad = (sessionUser, useCache) => {
+      // Não executa queries do Supabase dentro do callback síncrono de
+      // onAuthStateChange. Isso evita deadlock da fila interna do Auth.
+      window.setTimeout(() => {
+        if (!isMounted || !sessionUser?.id) return
+        void loadProfile(sessionUser.id, { useCache })
+      }, 0)
+    }
+
     const initializeAuth = async () => {
       try {
-        const { data: { session }, error } = await supabase.auth.getSession()
+        const sessionPromise = supabase.auth.getSession()
+        const { data: { session }, error } = await withTimeout(
+          sessionPromise,
+          AUTH_TIMEOUT_MS,
+          'Tempo excedido ao restaurar a sessão.'
+        )
+
         if (error) throw error
         if (!isMounted) return
 
@@ -83,59 +131,64 @@ export function AuthProvider({ children }) {
           setUser(session.user)
           await loadProfile(session.user.id)
         } else {
-          setUser(null)
-          setProfile(null)
-          setLoading(false)
+          clearAuthState()
         }
       } catch (error) {
         console.error('Erro ao inicializar autenticação:', error)
         if (isMounted) {
           setUser(null)
           setProfile(null)
+          setProfileError(error?.message || 'Não foi possível restaurar sua sessão.')
           setLoading(false)
         }
       }
     }
 
-    initializeAuth()
+    void initializeAuth()
 
-    const { data: listener } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!isMounted) return
 
       if (event === 'SIGNED_OUT' || !session?.user) {
-        setUser(null)
-        setProfile(null)
-        setProfileError(null)
-        setLoading(false)
-        localStorage.removeItem(PROFILE_CACHE_KEY)
+        clearAuthState()
         return
       }
 
-      if (['SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED', 'INITIAL_SESSION'].includes(event)) {
-        setUser(session.user)
-        await loadProfile(session.user.id, { useCache: event === 'SIGNED_IN' })
+      setUser(session.user)
+
+      // Refresh de token não altera tenant/role/profile e não deve provocar
+      // novo loading global nem nova consulta de profile.
+      if (event === 'TOKEN_REFRESHED') return
+
+      if (['SIGNED_IN', 'USER_UPDATED', 'INITIAL_SESSION'].includes(event)) {
+        setLoading(true)
+        scheduleProfileLoad(session.user, event === 'SIGNED_IN')
       }
     })
 
     return () => {
       isMounted = false
+      profileRequestRef.current += 1
       listener?.subscription?.unsubscribe()
     }
-  }, [loadProfile])
+  }, [clearAuthState, loadProfile])
 
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     setProfileError(null)
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-    return { data, error }
-  }
+    return withTimeout(
+      supabase.auth.signInWithPassword({ email, password }),
+      AUTH_TIMEOUT_MS,
+      'Tempo excedido ao autenticar. Tente novamente.'
+    )
+  }, [])
 
   const logout = useCallback(async () => {
     try {
-      await supabase.auth.signOut()
+      await withTimeout(supabase.auth.signOut(), AUTH_TIMEOUT_MS, 'Tempo excedido ao sair da conta.')
+    } catch (error) {
+      console.warn('Falha ao encerrar sessão remotamente:', error)
     } finally {
-      setUser(null)
-      setProfile(null)
-      setProfileError(null)
+      clearAuthState()
 
       const keysToRemove = [
         PROFILE_CACHE_KEY,
@@ -150,7 +203,7 @@ export function AuthProvider({ children }) {
 
       keysToRemove.forEach((key) => localStorage.removeItem(key))
     }
-  }, [])
+  }, [clearAuthState])
 
   const refreshProfile = useCallback(async () => {
     if (!user?.id) return null
@@ -167,7 +220,7 @@ export function AuthProvider({ children }) {
     // Compatibilidade com componentes antigos que ainda usam signOut.
     signOut: logout,
     refreshProfile
-  }), [user, profile, loading, profileError, logout, refreshProfile])
+  }), [user, profile, loading, profileError, login, logout, refreshProfile])
 
   return (
     <AuthContext.Provider value={value}>
