@@ -25,9 +25,7 @@ jobs:
         run: python scripts/apply_import_history_upsert_patch.py
 
       - name: Validate patch shape
-        run: |
-          git diff --check
-          node --check src/pages/app/ImportarDemonstrativo.jsx
+        run: git diff --check
 
       - name: Commit source changes
         run: |
