@@ -40,9 +40,13 @@ jobs:
           src/pages/app/ImportarDemonstrativo.jsx
           src/pages/app/Convenios.jsx
           src/contexts/AuthContext.jsx
+          src/utils/demonstrativoFinanceiro.js
           src/utils/tissPagamento.js
+          src/utils/tissTributos.js
+          tests/demonstrativoFinanceiro.test.mjs
           tests/tissPagamento.test.mjs
           tests/tissPagamentoLocator.test.mjs
+          tests/tissTributos.test.mjs
           --report-unused-disable-directives
           --rule 'no-unused-vars: off'
           --rule 'no-useless-escape: off'
