@@ -1200,7 +1200,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
   addLog(`   🔄 Atualizando ${Object.keys(conciliacoesProcessadas).length} conciliações...`);
   
   for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
-    const { conciliacao, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, numeroDemonstrativo, debitosCreditos, observacoes } = resumo;
+    const { conciliacao, numeroProtocolo, numeroLote, totalGuias, valorTotalInformado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, numeroDemonstrativo, debitosCreditos, observacoes } = resumo;
     
     const valorCobradoOriginal = conciliacao.valor_cobrado || 0;
     const qtdContasOriginal = conciliacao.metadata?.qtd_contas || 0;
