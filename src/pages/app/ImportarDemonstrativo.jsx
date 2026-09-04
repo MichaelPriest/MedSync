@@ -1259,6 +1259,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       .eq('conciliacao_id', conciliacaoId);
 
     let statusFinal = 'processada';
+    let totalGlosaGuias = null;
+    let totalRecursoDeferidoGuias = null;
+    let totalRecursoIndeferidoGuias = null;
 
     if (guiasError) {
       console.error(`Erro ao buscar guias do lote ${conciliacao.numero_lote}:`, guiasError);
@@ -1270,9 +1273,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         return valorPago <= 0 && valorLiberado <= 0;
       });
 
-      const totalGlosaGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_glosa_guia) || 0), 0).toFixed(2));
-      const totalRecursoDeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_deferido) || 0), 0).toFixed(2));
-      const totalRecursoIndeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_indeferido) || 0), 0).toFixed(2));
+      totalGlosaGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_glosa_guia) || 0), 0).toFixed(2));
+      totalRecursoDeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_deferido) || 0), 0).toFixed(2));
+      totalRecursoIndeferidoGuias = Number(todasGuiasLote.reduce((sum, guia) => sum + (Number(guia.valor_recurso_indeferido) || 0), 0).toFixed(2));
 
       const guiasComGlosa = todasGuiasLote.filter(g => {
         const valorGlosa = Number(g.valor_glosa_guia) || 0;
@@ -1371,9 +1374,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       .from('conciliacoes')
       .update({
         valor_pago: valorPagoCalculado,
-        valor_glosa: typeof totalGlosaGuias === 'number' ? totalGlosaGuias : valorTotalGlosa,
-        valor_recurso_deferido: typeof totalRecursoDeferidoGuias === 'number' ? totalRecursoDeferidoGuias : (Number(conciliacao.valor_recurso_deferido) || 0),
-        valor_recurso_indeferido: typeof totalRecursoIndeferidoGuias === 'number' ? totalRecursoIndeferidoGuias : (Number(conciliacao.valor_recurso_indeferido) || 0),
+        valor_glosa: totalGlosaGuias !== null ? totalGlosaGuias : valorTotalGlosa,
+        valor_recurso_deferido: totalRecursoDeferidoGuias !== null ? totalRecursoDeferidoGuias : (Number(conciliacao.valor_recurso_deferido) || 0),
+        valor_recurso_indeferido: totalRecursoIndeferidoGuias !== null ? totalRecursoIndeferidoGuias : (Number(conciliacao.valor_recurso_indeferido) || 0),
         valor_tributos: valorTotalTributos,
         data_pagamento_realizada: dataPagamentoRealizadaFinal || null,
         historico_pagamentos: historicoExistente,
