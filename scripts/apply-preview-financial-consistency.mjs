@@ -12,6 +12,14 @@ const replaceOnce = (source, oldValue, newValue, label) => {
   return source.replace(oldValue, newValue)
 }
 
+const replaceFirstAfter = (source, anchor, oldValue, newValue, label) => {
+  const anchorIndex = source.indexOf(anchor)
+  if (anchorIndex < 0) throw new Error(`${label}: âncora não encontrada`)
+  const targetIndex = source.indexOf(oldValue, anchorIndex)
+  if (targetIndex < 0) throw new Error(`${label}: alvo não encontrado após a âncora`)
+  return source.slice(0, targetIndex) + newValue + source.slice(targetIndex + oldValue.length)
+}
+
 relatorios = replaceOnce(
   relatorios,
   "import { extrairNumeroDemonstrativo } from '../../utils/demonstrativoFinanceiro'",
@@ -35,8 +43,9 @@ relatorios = replaceOnce(
   'propagar totalGuias do demonstrativo'
 )
 
-relatorios = replaceOnce(
+relatorios = replaceFirstAfter(
   relatorios,
+  'p.pagamentosPorData.forEach(item => {',
   '                qtdGuias: p.qtdGuias,\n                unidade: p.unidade,',
   '                qtdGuias: Number(item.totalGuias) || p.qtdGuias,\n                unidade: p.unidade,',
   'Qtd Guias por demonstrativo'
