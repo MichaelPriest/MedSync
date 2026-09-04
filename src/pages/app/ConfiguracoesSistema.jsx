@@ -995,88 +995,6 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
   )
 }
 
-// Redimensionar e otimizar imagem antes de converter para Base64
-const resizeAndOptimizeImage = (file, maxWidth = 300, maxHeight = 300, quality = 0.7) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.readAsDataURL(file)
-    reader.onload = (event) => {
-      const img = new Image()
-      img.src = event.target.result
-      img.onload = () => {
-        const canvas = document.createElement('canvas')
-        let width = img.width
-        let height = img.height
-        
-        if (width > height) {
-          if (width > maxWidth) {
-            height = (height * maxWidth) / width
-            width = maxWidth
-          }
-        } else {
-          if (height > maxHeight) {
-            width = (width * maxHeight) / height
-            height = maxHeight
-          }
-        }
-        
-        canvas.width = width
-        canvas.height = height
-        const ctx = canvas.getContext('2d')
-        ctx.drawImage(img, 0, 0, width, height)
-        
-        const base64 = canvas.toDataURL('image/jpeg', quality)
-        resolve(base64)
-      }
-      img.onerror = reject
-    }
-    reader.onerror = reject
-  })
-}
-
-// Substituir a função convertToBase64 por esta:
-const handleAvatarUpload = async (e) => {
-  const file = e.target.files[0]
-  if (!file) return
-  
-  if (!file.type.startsWith('image/')) {
-    alert('Selecione uma imagem válida')
-    return
-  }
-  
-  if (file.size > 2 * 1024 * 1024) {
-    alert('A imagem deve ter no máximo 2MB')
-    return
-  }
-  
-  setUploadingAvatar(true)
-  
-  try {
-    // Redimensionar e otimizar a imagem
-    const base64 = await resizeAndOptimizeImage(file, 200, 200, 0.8)
-    
-    setAvatar(base64)
-    
-    const { error: updateError } = await supabase
-      .from('profiles')
-      .update({ 
-        avatar_url: base64,
-        updated_at: new Date()
-      })
-      .eq('id', profile.id)
-    
-    if (updateError) throw updateError
-    
-    setShowSuccess('Foto de perfil atualizada com sucesso!')
-    
-  } catch (error) {
-    console.error('Erro ao fazer upload:', error)
-    alert('Erro ao enviar foto: ' + error.message)
-  } finally {
-    setUploadingAvatar(false)
-  }
-}
-
 // =============================================
 // COMPONENTE: Usuarios Tab (ATUALIZADO)
 // =============================================
@@ -1098,6 +1016,13 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
   })
   const [senha, setSenha] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+
+  const invokeAdminUser = async (functionName, body) => {
+    const { data, error } = await supabase.functions.invoke(functionName, { body })
+    if (error) throw error
+    if (!data?.success) throw new Error(data?.error || `Falha ao executar ${functionName}.`)
+    return data
+  }
 
   useEffect(() => {
     carregarUsuarios()
@@ -1125,52 +1050,40 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
   const handleSalvar = async (e) => {
     e.preventDefault()
     setLoading(true)
-  
+
     try {
       if (editando) {
-        // Editar usuário existente
-        const { error } = await supabase
-          .from('profiles')
-          .update({
-            nome_completo: formData.nome_completo,
-            cargo: formData.cargo,
-            telefone: formData.telefone,
-            role: formData.role,
-            status: formData.status,
-            updated_at: new Date()
-          })
-          .eq('id', editando)
-  
-        if (error) throw error
-        setShowSuccess('Usuário atualizado com sucesso!')
+        await invokeAdminUser('update-user', {
+          user_id: editando,
+          nome_completo: formData.nome_completo,
+          cargo: formData.cargo,
+          telefone: formData.telefone,
+          role: formData.role,
+          status: formData.status
+        })
+        setShowSuccess('Usuário atualizado com segurança!')
       } else {
-        // Criar novo usuário com signUp (funciona com o trigger)
-        const { data, error: signUpError } = await supabase.auth.signUp({
+        const resultado = await invokeAdminUser('create-user', {
           email: formData.email,
           password: senha,
-          options: {
-            data: {
-              nome_completo: formData.nome_completo,
-              cargo: formData.cargo,
-              telefone: formData.telefone,
-              role: formData.role,
-              tenant_id: tenant?.id
-            }
-          }
+          nome_completo: formData.nome_completo,
+          cargo: formData.cargo,
+          telefone: formData.telefone,
+          role: formData.role
         })
-  
-        if (signUpError) throw signUpError
-        
-        setShowSuccess('Usuário criado! Um email de confirmação foi enviado.')
+        if (formData.status === 'inativo' && resultado?.user_id) {
+          await invokeAdminUser('update-user', { user_id: resultado.user_id, status: 'inativo' })
+        }
+        setShowSuccess('Usuário criado com segurança!')
       }
-  
+
       setShowModal(false)
       setEditando(null)
       resetForm()
-      carregarUsuarios()
+      await carregarUsuarios()
     } catch (error) {
       console.error('Erro ao salvar usuário:', error)
-      alert('Erro ao salvar usuário: ' + error.message)
+      alert('Erro ao salvar usuário: ' + (error?.message || 'Falha desconhecida'))
     } finally {
       setLoading(false)
     }
@@ -1202,43 +1115,26 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
   }
 
   const handleExcluir = async (id) => {
-    if (confirm('Tem certeza que deseja excluir este usuário?')) {
-      try {
-        // Excluir via Edge Function
-        const response = await fetch('/api/delete-user', {
-          method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ user_id: id })
-        })
-
-        if (!response.ok) {
-          const result = await response.json()
-          throw new Error(result.error)
-        }
-
-        setShowSuccess('Usuário excluído com sucesso!')
-        carregarUsuarios()
-      } catch (error) {
-        console.error('Erro ao excluir usuário:', error)
-        alert('Erro ao excluir usuário: ' + error.message)
-      }
+    if (!confirm('Tem certeza que deseja excluir este usuário?')) return
+    try {
+      await invokeAdminUser('delete-user', { user_id: id })
+      setShowSuccess('Usuário excluído com segurança!')
+      await carregarUsuarios()
+    } catch (error) {
+      console.error('Erro ao excluir usuário:', error)
+      alert('Erro ao excluir usuário: ' + (error?.message || 'Falha desconhecida'))
     }
   }
 
   const handleAlterarStatus = async (id, statusAtual) => {
     const novoStatus = statusAtual === 'ativo' ? 'inativo' : 'ativo'
     try {
-      await supabase
-        .from('profiles')
-        .update({ status: novoStatus, updated_at: new Date() })
-        .eq('id', id)
-      setShowSuccess(`Usuário ${novoStatus === 'ativo' ? 'ativado' : 'inativado'} com sucesso!`)
-      carregarUsuarios()
+      await invokeAdminUser('update-user', { user_id: id, status: novoStatus })
+      setShowSuccess(`Usuário ${novoStatus === 'ativo' ? 'ativado' : 'inativado'} com segurança!`)
+      await carregarUsuarios()
     } catch (error) {
       console.error('Erro ao alterar status:', error)
-      alert('Erro ao alterar status do usuário')
+      alert('Erro ao alterar status do usuário: ' + (error?.message || 'Falha desconhecida'))
     }
   }
 
@@ -1469,7 +1365,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
                 <div>
                   <label className="block text-sm font-medium mb-1">Senha *</label>
                   <div className="relative">
-                    <input type={showPassword ? "text" : "password"} className="w-full px-3 py-2 border rounded-lg" value={senha} onChange={(e) => setSenha(e.target.value)} required />
+                    <input type={showPassword ? "text" : "password"} minLength={8} autoComplete="new-password" className="w-full px-3 py-2 border rounded-lg" value={senha} onChange={(e) => setSenha(e.target.value)} required />
                     <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 transform -translate-y-1/2">
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
