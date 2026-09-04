@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './AuthContext'
 import { supabase } from '../lib/supabase/client'
 
@@ -12,71 +12,109 @@ export function TenantProvider({ children }) {
   const { profile, loading: authLoading } = useAuth()
   const [tenantAtual, setTenantAtual] = useState(null)
   const [unidades, setUnidades] = useState([])
-  const [unidadeAtual, setUnidadeAtual] = useState(null)
+  const [unidadeAtual, setUnidadeAtualState] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [loaded, setLoaded] = useState(false)
+  const [loadedTenantId, setLoadedTenantId] = useState(null)
 
-  useEffect(() => {
-    // Se já carregou ou auth está carregando, não faz nada
-    if (loaded || authLoading || !profile?.tenant_id) return
+  const clearTenantState = useCallback(() => {
+    setTenantAtual(null)
+    setUnidades([])
+    setUnidadeAtualState(null)
+    setLoadedTenantId(null)
+    localStorage.removeItem('unidadeAtual')
+  }, [])
 
-    const loadData = async () => {
-      setLoading(true)
-      try {
-        // Carregar tenant
-        const { data: tenant } = await supabase
-          .from('tenants')
-          .select('*')
-          .eq('id', profile.tenant_id)
-          .single()
+  const carregarTenant = useCallback(async (tenantId) => {
+    if (!tenantId) {
+      clearTenantState()
+      setLoading(false)
+      return
+    }
 
-        if (tenant) {
-          setTenantAtual(tenant)
-        }
+    setLoading(true)
 
-        // Carregar unidades
-        const { data: unidadesList } = await supabase
+    try {
+      const [{ data: tenant, error: tenantError }, { data: unidadesList, error: unidadesError }] = await Promise.all([
+        supabase.from('tenants').select('*').eq('id', tenantId).single(),
+        supabase
           .from('unidades')
           .select('*')
-          .eq('tenant_id', profile.tenant_id)
+          .eq('tenant_id', tenantId)
           .eq('status', 'ativo')
           .order('nome')
+      ])
 
-        setUnidades(unidadesList || [])
+      if (tenantError) throw tenantError
+      if (unidadesError) throw unidadesError
 
-        // Recuperar unidade salva
-        const savedUnidadeId = localStorage.getItem('unidadeAtual')
-        if (savedUnidadeId && unidadesList?.length > 0) {
-          const saved = unidadesList.find(u => u.id === savedUnidadeId)
-          if (saved) setUnidadeAtual(saved)
-        }
+      setTenantAtual(tenant || null)
+      setUnidades(unidadesList || [])
 
-        setLoaded(true)
-      } catch (error) {
-        console.error('Erro ao carregar tenant:', error)
-      } finally {
-        setLoading(false)
-      }
+      const savedUnidadeId = localStorage.getItem('unidadeAtual')
+      const unidadeSalva = savedUnidadeId
+        ? (unidadesList || []).find((unidade) => String(unidade.id) === String(savedUnidadeId))
+        : null
+
+      setUnidadeAtualState(unidadeSalva || null)
+      if (!unidadeSalva) localStorage.removeItem('unidadeAtual')
+      setLoadedTenantId(tenantId)
+    } catch (error) {
+      console.error('Erro ao carregar tenant:', error)
+      setTenantAtual(null)
+      setUnidades([])
+      setUnidadeAtualState(null)
+      setLoadedTenantId(null)
+    } finally {
+      setLoading(false)
+    }
+  }, [clearTenantState])
+
+  useEffect(() => {
+    if (authLoading) return
+
+    const tenantId = profile?.tenant_id || null
+
+    if (!tenantId) {
+      clearTenantState()
+      setLoading(false)
+      return
     }
 
-    loadData()
-  }, [profile, authLoading, loaded])
+    if (loadedTenantId !== tenantId) {
+      carregarTenant(tenantId)
+    }
+  }, [profile?.tenant_id, authLoading, loadedTenantId, carregarTenant, clearTenantState])
 
-  const setUnidadeAtualHandler = (unidadeId) => {
-    if (unidadeId === null) {
-      setUnidadeAtual(null)
+  const setUnidadeAtual = useCallback((unidadeId) => {
+    if (unidadeId === null || unidadeId === undefined || unidadeId === '') {
+      setUnidadeAtualState(null)
       localStorage.removeItem('unidadeAtual')
-    } else {
-      const unidade = unidades.find(u => u.id === unidadeId)
-      if (unidade) {
-        setUnidadeAtual(unidade)
-        localStorage.setItem('unidadeAtual', unidade.id)
-      }
+      return
     }
-  }
+
+    const unidade = unidades.find((item) => String(item.id) === String(unidadeId))
+    if (!unidade) return
+
+    setUnidadeAtualState(unidade)
+    localStorage.setItem('unidadeAtual', String(unidade.id))
+  }, [unidades])
+
+  const refreshTenant = useCallback(async () => {
+    if (!profile?.tenant_id) return
+    await carregarTenant(profile.tenant_id)
+  }, [profile?.tenant_id, carregarTenant])
+
+  const value = useMemo(() => ({
+    tenantAtual,
+    unidades,
+    unidadeAtual,
+    loading,
+    setUnidadeAtual,
+    refreshTenant
+  }), [tenantAtual, unidades, unidadeAtual, loading, setUnidadeAtual, refreshTenant])
 
   return (
-    <TenantContext.Provider value={{ tenantAtual, unidades, unidadeAtual, loading, setUnidadeAtual: setUnidadeAtualHandler }}>
+    <TenantContext.Provider value={value}>
       {children}
     </TenantContext.Provider>
   )
