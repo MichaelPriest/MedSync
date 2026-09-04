@@ -8,7 +8,8 @@ import {
   criarIndicesPagamentoTiss,
   dataDentroPeriodo,
   localizarConciliacaoPagamentoTiss,
-  obterDataEmissaoNotaFiscal
+  obterDataEmissaoNotaFiscal,
+  obterValorPagoRecursoConciliacao
 } from '../src/utils/tissPagamento.js'
 
 test('TISS tipoPagamento 1 é produção médica e 2 é recurso de glosa', () => {
@@ -55,6 +56,29 @@ test('saldo a receber usa explicitamente glosa aceita e valor recursado', () => 
     valorGlosaAceita: 100,
     valorRecursado: 150
   }), 50)
+})
+
+test('saldo não subtrai duas vezes pagamento efetivo de recurso', () => {
+  assert.equal(calcularSaldoReceber({
+    valorApresentado: 1200,
+    valorPagoBruto: 850,
+    valorPagoRecurso: 150,
+    valorGlosaAceita: 100,
+    valorRecursado: 300
+  }), 100)
+})
+
+test('valor pago em recurso é deduplicado por demonstrativo/protocolo/lote/data', () => {
+  const conciliacao = {
+    metadata: {
+      demonstrativos_pagamento: [
+        { numero_demonstrativo: '519606930', numero_protocolo: '740016322696', numero_lote: '250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', valor_liberado: 150 },
+        { numero_demonstrativo: '519606930', numero_protocolo: '740016322696', numero_lote: '250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', valor_liberado: 150 },
+        { numero_demonstrativo: '519606931', numero_protocolo: 'P-FAT', numero_lote: '251', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '1', valor_liberado: 500 }
+      ]
+    }
+  }
+  assert.equal(obterValorPagoRecursoConciliacao(conciliacao), 150)
 })
 
 test('data de emissão da nota fiscal é extraída do metadata importado', () => {
