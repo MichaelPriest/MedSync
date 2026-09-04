@@ -188,7 +188,10 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
         total_guias: Number(demo.total_guias) || 0,
         valor_informado: Number(demo.valor_informado) || 0,
         valor_glosa: Number(demo.valor_glosa) || 0,
-        valor_tributos: Number(demo.valor_tributos) || 0
+        valor_tributos: Number(demo.valor_tributos) || 0,
+        valor_liberado: demo.valor_liberado === null || demo.valor_liberado === undefined || demo.valor_liberado === ''
+          ? null
+          : (Number(demo.valor_liberado) || 0)
       })
     }
   })
@@ -197,8 +200,13 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
     const valorInformado = demo.valor_informado || 0
     const valorGlosa = demo.valor_glosa || 0
     const valorTributos = demo.valor_tributos || 0
-    
-    const valorBruto = Math.max(0, valorInformado - valorGlosa)
+    const possuiValorLiberado = demo.valor_liberado !== null && demo.valor_liberado !== undefined && demo.valor_liberado !== ''
+
+    // No Demonstrativo de Pagamento, o bruto efetivamente pago é valorLiberado.
+    // valorInformado - glosa fica apenas como fallback para registros legados.
+    const valorBruto = possuiValorLiberado
+      ? Math.max(0, Number(demo.valor_liberado) || 0)
+      : Math.max(0, valorInformado - valorGlosa)
     const valorLiquido = Math.max(0, valorBruto - valorTributos)
 
     const datasString = demo.data_pagamento_original || demo.data_pagamento || ''
@@ -1503,27 +1511,22 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       const pagamentosPorData = []
 
       if (pagamentosPorDemonstrativo.length > 0) {
-        const brutoDemonstrativos = pagamentosPorDemonstrativo.reduce((total, item) => total + item.valorBruto, 0)
-        const limitePagoBruto = Math.max(0, valor - valorGlosado)
-        const brutoReal = Math.min(brutoDemonstrativos, limitePagoBruto)
-        const fatorCorrecao = brutoDemonstrativos > 0 ? brutoReal / brutoDemonstrativos : 0
-
         pagamentosPorDemonstrativo.forEach(item => {
-          const valorBrutoCorrigido = Number((item.valorBruto * fatorCorrecao).toFixed(2))
-          const valorTributosCorrigido = Number((item.valorTributos * fatorCorrecao).toFixed(2))
-          const valorLiquidoCorrigido = Math.max(0, valorBrutoCorrigido - valorTributosCorrigido)
+          // O Demonstrativo TISS é a fonte financeira. Não reduzir proporcionalmente
+          // valores/tributos para caber no valor da conciliação.
+          const valorBrutoXml = Number(item.valorBruto) || 0
+          const valorTributosXml = Number(item.valorTributos) || 0
+          const valorLiquidoXml = Math.max(0, valorBrutoXml - valorTributosXml)
 
-          valorPago += valorLiquidoCorrigido
-          valorPagoBruto += valorBrutoCorrigido
+          valorPago += valorLiquidoXml
+          valorPagoBruto += valorBrutoXml
 
-          // Cada demonstrativo permanece uma linha independente. Agrupar apenas por data
-          // fazia demonstrativos distintos perderem Valor Apresentado, Glosa e Status.
           pagamentosPorData.push({
             data: item.data,
             datas: [item.data],
-            valorLiquido: valorLiquidoCorrigido,
-            valorBruto: valorBrutoCorrigido,
-            valorTributos: valorTributosCorrigido,
+            valorLiquido: valorLiquidoXml,
+            valorBruto: valorBrutoXml,
+            valorTributos: valorTributosXml,
             numeroDemonstrativo: item.numeroDemonstrativo || '',
             valorInformado: Number(item.valorInformado) || 0,
             valorGlosa: Number(item.valorGlosa) || 0,
@@ -1531,17 +1534,17 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             arquivo: item.arquivo || ''
           })
         })
-
-        valorPagoBruto = brutoReal
       } else {
         valorPagoBruto = Math.min(valorPagoInformado, Math.max(0, valor - valorGlosado))
-        valorPago = Math.max(0, valorPagoBruto - tributos - tributosNF)
+        // Líquido da operadora desconta apenas retenções reais da operadora.
+        // Tributos NF (6,15%) são um cenário comparativo do relatório.
+        valorPago = Math.max(0, valorPagoBruto - tributos)
         
         const datas = obterDatasPagamento(c)
         if (datas.length > 0) {
           const valorPorData = Number((valorPago / datas.length).toFixed(2))
           const valorBrutoPorData = Number((valorPagoBruto / datas.length).toFixed(2))
-          const valorTributosPorData = Number(((tributos + tributosNF) / datas.length).toFixed(2))
+          const valorTributosPorData = Number((tributos / datas.length).toFixed(2))
           
           datas.forEach((data, index) => {
             let liquidoFinal = valorPorData
@@ -1554,7 +1557,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
               const somaTributosAnterior = valorTributosPorData * (datas.length - 1)
               brutoFinal = Number((valorPagoBruto - somaBrutoAnterior).toFixed(2))
               liquidoFinal = Number((valorPago - somaLiquidoAnterior).toFixed(2))
-              tributosFinal = Number(((tributos + tributosNF) - somaTributosAnterior).toFixed(2))
+              tributosFinal = Number((tributos - somaTributosAnterior).toFixed(2))
             }
 
             pagamentosPorData.push({

@@ -348,7 +348,7 @@ const extractDebitosCreditos = (parent) => {
 // =============================================
 // FUNÇÃO CORRIGIDA: calcularTributos
 // =============================================
-const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebitos, debitosCreditos, valorInformado = 0 }) => {
+const calcularTributos = ({ totalDebitos, debitosCreditos }) => {
   // 🔥 TIPOS DE TRIBUTOS
   const TIPOS_TRIBUTOS = ['01', '02', '03', '04', '05', '06']; // IRRF, ISS, INSS, PIS, COFINS, CSLL
   
@@ -363,18 +363,9 @@ const calcularTributos = ({ valorLiberadoBruto, valorLiberadoLiquido, totalDebit
   // 🔥 Calcular total de tributos
   let valorTributos = tributos.reduce((sum, item) => sum + (item.valor || 0), 0);
   
-  // 🔥 Se não encontrou tributos, calcular como 6.15% do valor informado
-  if (valorTributos === 0 && valorInformado > 0) {
-    valorTributos = Number((valorInformado * 0.0615).toFixed(2));
-  }
-  
-  // 🔥 Fallback: usar diferença entre bruto e líquido
-  if (valorTributos === 0 && valorLiberadoBruto > 0 && valorLiberadoLiquido > 0) {
-    const diff = Math.max(0, Number(valorLiberadoBruto) - Number(valorLiberadoLiquido));
-    if (diff > 0) {
-      valorTributos = Number(diff.toFixed(2));
-    }
-  }
+  // Tributos da operadora são fonte TISS: somente débitos tributários explícitos
+  // (IRRF, ISS, INSS, PIS, COFINS e CSLL). Nunca estimar 6,15% aqui e nunca
+  // inferir pela diferença bruto x líquido, pois ela pode conter outros débitos.
 
   return {
     valor_total_tributos: Number(valorTributos.toFixed(2)),
