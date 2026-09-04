@@ -1,0 +1,161 @@
+export const TIPO_PAGAMENTO_TISS = Object.freeze({
+  PRODUCAO_MEDICA: '1',
+  RECURSO_GLOSA: '2'
+})
+
+export const normalizarIdentificadorTiss = (valor) => String(valor ?? '')
+  .trim()
+  .replace(/^0+(?=\d)/, '')
+
+export const classificarTipoPagamentoTiss = (tipo) => {
+  const codigo = String(tipo ?? '').trim()
+  if (codigo === TIPO_PAGAMENTO_TISS.PRODUCAO_MEDICA) {
+    return { codigo, chave: 'producao_medica', label: 'Produção Médica', ehRecurso: false }
+  }
+  if (codigo === TIPO_PAGAMENTO_TISS.RECURSO_GLOSA) {
+    return { codigo, chave: 'recurso_glosa', label: 'Recurso de Glosa', ehRecurso: true }
+  }
+  return { codigo, chave: 'desconhecido', label: 'Não identificado', ehRecurso: false }
+}
+
+export const obterDataEmissaoNotaFiscal = (conciliacao) => {
+  const metadata = conciliacao?.metadata || {}
+  const nota = metadata?.nota_fiscal || conciliacao?.nota_fiscal || null
+  if (nota && typeof nota === 'object') {
+    return nota.data_emissao || nota.dataEmissao || nota.emissao || null
+  }
+  return metadata?.nota_fiscal_data || conciliacao?.nota_fiscal_data || null
+}
+
+export const normalizarDataISO = (valor) => {
+  if (!valor) return null
+  const texto = String(valor).trim()
+  if (!texto) return null
+  const data = new Date(texto.includes('T') ? texto : `${texto}T00:00:00`)
+  return Number.isNaN(data.getTime()) ? null : data
+}
+
+export const dataDentroPeriodo = (valor, inicio, fim) => {
+  const data = normalizarDataISO(valor)
+  if (!data) return false
+  const dataInicio = normalizarDataISO(inicio)
+  const dataFim = normalizarDataISO(fim)
+  if (dataInicio && data < dataInicio) return false
+  if (dataFim) {
+    const limiteFim = new Date(dataFim)
+    limiteFim.setHours(23, 59, 59, 999)
+    if (data > limiteFim) return false
+  }
+  return true
+}
+
+export const calcularSaldoReceber = ({
+  valorApresentado = 0,
+  valorPagoBruto = 0,
+  valorGlosaAceita = 0,
+  valorRecursado = 0
+} = {}) => Math.max(
+  0,
+  Number(valorApresentado || 0)
+    - Number(valorPagoBruto || 0)
+    - Number(valorGlosaAceita || 0)
+    - Number(valorRecursado || 0)
+)
+
+const adicionarMapa = (mapa, chave, conciliacao) => {
+  const normalizada = normalizarIdentificadorTiss(chave)
+  if (!normalizada || !conciliacao) return
+  const atual = mapa.get(normalizada) || []
+  if (!atual.some(item => String(item.id) === String(conciliacao.id))) atual.push(conciliacao)
+  mapa.set(normalizada, atual)
+}
+
+export const criarIndicesPagamentoTiss = (conciliacoes = [], guias = []) => {
+  const porId = new Map((conciliacoes || []).map(c => [String(c.id), c]))
+  const porProtocolo = new Map()
+  const porLote = new Map()
+  const porGuiaPrestador = new Map()
+  const porGuiaOperadora = new Map()
+  const porCarteira = new Map()
+
+  for (const conciliacao of conciliacoes || []) {
+    adicionarMapa(porProtocolo, conciliacao?.protocolo, conciliacao)
+    adicionarMapa(porLote, conciliacao?.numero_lote, conciliacao)
+  }
+
+  for (const guia of guias || []) {
+    const conciliacao = porId.get(String(guia?.conciliacao_id))
+    if (!conciliacao) continue
+    adicionarMapa(porGuiaPrestador, guia?.numero_guia_prestador, conciliacao)
+    adicionarMapa(porGuiaOperadora, guia?.numero_guia_operadora, conciliacao)
+    adicionarMapa(porCarteira, guia?.numero_carteira, conciliacao)
+  }
+
+  return { porId, porProtocolo, porLote, porGuiaPrestador, porGuiaOperadora, porCarteira }
+}
+
+const candidatosUnicosPorGuias = (guias = [], indices) => {
+  const candidatos = new Map()
+  for (const guia of guias || []) {
+    const chaves = [
+      [indices.porGuiaPrestador, guia?.numeroGuiaPrestador ?? guia?.numero_guia_prestador],
+      [indices.porGuiaOperadora, guia?.numeroGuiaOperadora ?? guia?.numero_guia_operadora]
+    ]
+    for (const [mapa, chave] of chaves) {
+      const normalizada = normalizarIdentificadorTiss(chave)
+      if (!normalizada) continue
+      for (const conciliacao of mapa.get(normalizada) || []) {
+        candidatos.set(String(conciliacao.id), conciliacao)
+      }
+    }
+  }
+  return [...candidatos.values()]
+}
+
+const unico = (lista = []) => lista.length === 1 ? lista[0] : null
+
+export const localizarConciliacaoPagamentoTiss = ({
+  tipoPagamento,
+  numeroProtocolo,
+  numeroLote,
+  guias = [],
+  indices
+} = {}) => {
+  if (!indices) return { conciliacao: null, criterio: 'sem_indices' }
+
+  const tipo = classificarTipoPagamentoTiss(tipoPagamento)
+  const protocolo = normalizarIdentificadorTiss(numeroProtocolo)
+  const lote = normalizarIdentificadorTiss(numeroLote)
+  const porGuia = candidatosUnicosPorGuias(guias, indices)
+  const porLote = lote ? (indices.porLote.get(lote) || []) : []
+  const porProtocolo = protocolo ? (indices.porProtocolo.get(protocolo) || []) : []
+
+  // TISS 4.01.00: tipoPagamento=2 identifica Recurso de Glosa. Nesse caso
+  // o protocolo do demonstrativo pode ser o protocolo do recurso, diferente
+  // do protocolo de faturamento. Por isso guia/lote têm precedência.
+  if (tipo.ehRecurso) {
+    const guiaUnica = unico(porGuia)
+    if (guiaUnica) return { conciliacao: guiaUnica, criterio: 'guia_recurso', tipo }
+    const loteUnico = unico(porLote)
+    if (loteUnico) return { conciliacao: loteUnico, criterio: 'lote_recurso', tipo }
+    const protocoloUnico = unico(porProtocolo)
+    if (protocoloUnico) return { conciliacao: protocoloUnico, criterio: 'protocolo_recurso_fallback', tipo }
+    return { conciliacao: null, criterio: 'recurso_nao_localizado', tipo, candidatos: { porGuia, porLote, porProtocolo } }
+  }
+
+  const protocoloUnico = unico(porProtocolo)
+  if (protocoloUnico) return { conciliacao: protocoloUnico, criterio: 'protocolo_producao', tipo }
+  const loteUnico = unico(porLote)
+  if (loteUnico) return { conciliacao: loteUnico, criterio: 'lote_producao_fallback', tipo }
+  const guiaUnica = unico(porGuia)
+  if (guiaUnica) return { conciliacao: guiaUnica, criterio: 'guia_producao_fallback', tipo }
+
+  return { conciliacao: null, criterio: 'producao_nao_localizada', tipo, candidatos: { porGuia, porLote, porProtocolo } }
+}
+
+export const obterChaveBeneficiario = (guia) => {
+  const carteira = String(guia?.numero_carteira || '').trim()
+  if (carteira) return carteira
+  const nome = String(guia?.nome_beneficiario || '').trim().toUpperCase()
+  return nome ? `SEM_CARTEIRA:${nome}` : `SEM_IDENTIFICACAO:${guia?.id || Math.random()}`
+}
