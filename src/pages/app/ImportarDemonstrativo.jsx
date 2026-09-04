@@ -4,6 +4,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase/client';
 import { calcularStatusDemonstrativo, extrairNumeroDemonstrativo, somarDemonstrativosUnicos, upsertDemonstrativo } from '../../utils/demonstrativoFinanceiro';
 import { calcularEstadoGuiaAposPagamentoRecurso, classificarTipoPagamentoTiss, criarIndicesPagamentoTiss, localizarConciliacaoPagamentoTiss } from '../../utils/tissPagamento';
+import { calcularTributosOperadora, ratearValorEmCentavos } from '../../utils/tissTributos';
 import { toast } from 'react-hot-toast';
 import {
   Upload, FileCode, X, CheckCircle, ArrowLeft,
@@ -349,35 +350,25 @@ const extractDebitosCreditos = (parent) => {
 // FUNÇÃO CORRIGIDA: calcularTributos
 // =============================================
 const calcularTributos = ({ totalDebitos, debitosCreditos }) => {
-  // 🔥 TIPOS DE TRIBUTOS
-  const TIPOS_TRIBUTOS = ['01', '02', '03', '04', '05', '06']; // IRRF, ISS, INSS, PIS, COFINS, CSLL
-  
-  // 🔥 Filtrar apenas débitos que são tributos
-  const tributos = debitosCreditos.filter(item => {
-    const indicador = item.indicador || '';
-    const tipo = item.tipo_debito_credito || '';
-    return (indicador === 'D' || indicador === '1' || indicador === 'debito') && 
-           TIPOS_TRIBUTOS.includes(tipo);
+  const resultado = calcularTributosOperadora(debitosCreditos);
+  const tributosDetalhados = (Array.isArray(debitosCreditos) ? debitosCreditos : []).filter(item => {
+    const indicador = String(item?.indicador || '').trim().toUpperCase();
+    const tipo = String(item?.tipo_debito_credito || '').trim();
+    return ['D', '1', 'DEBITO', 'DÉBITO'].includes(indicador) && ['01', '02', '03', '04', '05', '06'].includes(tipo);
   });
-  
-  // 🔥 Calcular total de tributos
-  let valorTributos = tributos.reduce((sum, item) => sum + (item.valor || 0), 0);
-  
-  // Tributos da operadora são fonte TISS: somente débitos tributários explícitos
-  // (IRRF, ISS, INSS, PIS, COFINS e CSLL). Nunca estimar 6,15% aqui e nunca
-  // inferir pela diferença bruto x líquido, pois ela pode conter outros débitos.
 
   return {
-    valor_total_tributos: Number(valorTributos.toFixed(2)),
+    valor_total_tributos: resultado.total,
     total_debitos: parseMoney(totalDebitos),
-    total_debitos_creditos: Number(debitosCreditos.reduce((sum, item) => sum + (item.valor || 0), 0).toFixed(2)),
-    observacao: valorTributos > 0
-      ? `Tributos/retencoes: R$ ${valorTributos.toFixed(2)}`
-      : 'Nenhum tributo/retencao identificado.',
-    tributos_detalhados: tributos.map(t => ({
+    total_debitos_creditos: Number((Array.isArray(debitosCreditos) ? debitosCreditos : []).reduce((sum, item) => sum + (Number(item?.valor) || 0), 0).toFixed(2)),
+    fonte: resultado.fonte,
+    observacao: resultado.total > 0
+      ? `Tributos/retencoes TISS: R$ ${resultado.total.toFixed(2)}`
+      : 'Nenhum tributo TISS identificado no XML.',
+    tributos_detalhados: tributosDetalhados.map(t => ({
       tipo: t.tipo_debito_credito,
       descricao: t.descricao || '',
-      valor: t.valor || 0
+      valor: Number(t.valor) || 0
     }))
   };
 };
@@ -1121,12 +1112,16 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         };
       });
       
-      const totalBaseRateioData = protocolosComValores.reduce((sum, item) => sum + item.valorBaseRateio, 0);
+      const tributosProtocolos = ratearValorEmCentavos(
+        tributosPorData.valor_total_tributos,
+        protocolosComValores.map(item => item.valorBaseRateio)
+      );
 
       const detalhesLotes = [];
 
-      for (const protocoloInfo of protocolosComValores) {
-        const { protocolo, numeroProtocolo, valorBaseRateio, valorLiberadoProtocolo, valorProcessadoProtocolo, valorGlosaProtocolo } = protocoloInfo;
+      for (let protocoloIndex = 0; protocoloIndex < protocolosComValores.length; protocoloIndex += 1) {
+        const protocoloInfo = protocolosComValores[protocoloIndex];
+        const { protocolo, numeroProtocolo, valorLiberadoProtocolo, valorProcessadoProtocolo, valorGlosaProtocolo } = protocoloInfo;
         
         const numeroLoteXml = getElementText(protocolo, 'numeroLote');
         const guiasXmlVinculo = getElementsByLocalName(protocolo, 'guiasDoLote');
@@ -1160,8 +1155,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         if (!primeiroProtocolo) primeiroProtocolo = numeroProtocolo;
         if (!primeiroLote) primeiroLote = numeroLote;
 
-        const fatorRateioProtocolo = totalBaseRateioData > 0 ? valorBaseRateio / totalBaseRateioData : 1 / protocolosComValores.length;
-        const tributosProtocolo = Number((tributosPorData.valor_total_tributos * fatorRateioProtocolo).toFixed(2));
+        const tributosProtocolo = Number(tributosProtocolos[protocoloIndex] || 0);
         
         addLog(`         📋 Lote ${numeroLote} - Tributos: R$ ${tributosProtocolo.toFixed(2)}`);
 
@@ -1198,10 +1192,14 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           };
         });
         
-        const totalBaseRateioGuia = guiasComValores.reduce((sum, item) => sum + item.valorBaseRateioGuia, 0);
+        const tributosGuias = ratearValorEmCentavos(
+          tributosProtocolo,
+          guiasComValores.map(item => item.valorBaseRateioGuia)
+        );
 
-        for (const guiaInfo of guiasComValores) {
-          const { guia, valorBaseRateioGuia, valorInformadoGuia, valorProcessadoGuia, valorLiberadoGuia, possuiValorLiberadoGuia, valorGlosaGuia } = guiaInfo;
+        for (let guiaIndex = 0; guiaIndex < guiasComValores.length; guiaIndex += 1) {
+          const guiaInfo = guiasComValores[guiaIndex];
+          const { guia, valorInformadoGuia, valorProcessadoGuia, valorLiberadoGuia, possuiValorLiberadoGuia, valorGlosaGuia } = guiaInfo;
           
           const numeroGuiaPrestador = getElementText(guia, 'numeroGuiaPrestador').trim();
           const numeroGuiaOperadora = getElementText(guia, 'numeroGuiaOperadora').trim();
@@ -1227,12 +1225,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
             valorProcessadoFinal = valorLiberadoFinal || valorInformadoFinal;
           }
 
-          const fatorRateioGuia = totalBaseRateioGuia > 0 ? valorBaseRateioGuia / totalBaseRateioGuia : 1 / guias.length;
-          
-          let tributosGuia = Number((tributosProtocolo * fatorRateioGuia).toFixed(2));
-          if (tributosGuia === 0 && tributosProtocolo > 0) {
-            tributosGuia = Number((tributosProtocolo / guias.length).toFixed(2));
-          }
+          const tributosGuia = Number(tributosGuias[guiaIndex] || 0);
 
           let statusConciliacao = 'pendente';
           if (valorGlosaFinal > 0) {
