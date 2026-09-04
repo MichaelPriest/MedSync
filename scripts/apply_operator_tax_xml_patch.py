@@ -98,27 +98,12 @@ if old_guide_tax not in imp:
     raise SystemExit('guide tax anchor not found')
 imp = imp.replace(old_guide_tax, new_guide_tax, 1)
 
-old_report = """      if (pagamentosPorDemonstrativo.length > 0) {
-        const brutoDemonstrativos = pagamentosPorDemonstrativo.reduce((total, item) => total + item.valorBruto, 0)
-        const limitePagoBruto = Math.max(0, valor - valorGlosado)
-        const brutoReal = Math.min(brutoDemonstrativos, limitePagoBruto)
-        const fatorCorrecao = brutoDemonstrativos > 0 ? brutoReal / brutoDemonstrativos : 0
-
-        pagamentosPorDemonstrativo.forEach(item => {
-          const valorBrutoCorrigido = Number((item.valorBruto * fatorCorrecao).toFixed(2))
-          const valorTributosCorrigido = Number((item.valorTributos * fatorCorrecao).toFixed(2))
-          const valorLiquidoCorrigido = Math.max(0, valorBrutoCorrigido - valorTributosCorrigido)"""
-new_report = """      if (pagamentosPorDemonstrativo.length > 0) {
-        // Pagamentos por demonstrativo são movimentos financeiros efetivamente informados
-        // pela operadora. Nunca reduzir bruto/tributos para "caber" no saldo atual da
-        // conciliação: isso distorce pagamentos de recurso e os tributos TISS do XML.
-        pagamentosPorDemonstrativo.forEach(item => {
-          const valorBrutoCorrigido = Number(Number(item.valorBruto || 0).toFixed(2))
-          const valorTributosCorrigido = Number(Number(item.valorTributos || 0).toFixed(2))
-          const valorLiquidoCorrigido = Math.max(0, Number((valorBrutoCorrigido - valorTributosCorrigido).toFixed(2)))"""
-if old_report not in rep:
-    raise SystemExit('report correction factor anchor not found')
-rep = rep.replace(old_report, new_report, 1)
+# Relatorios.jsx já está sem o antigo fator de correção. Exigir essa forma para
+# evitar regressão: o demonstrativo TISS deve ser usado sem redução proporcional.
+if 'const brutoReal = Math.min(brutoDemonstrativos, limitePagoBruto)' in rep:
+    raise SystemExit('report still contains legacy correction factor')
+if 'const valorBrutoXml = Number(item.valorBruto) || 0' not in rep:
+    raise SystemExit('current exact XML report path not found')
 
 IMPORTER.write_text(imp, encoding='utf-8')
 REPORT.write_text(rep, encoding='utf-8')
