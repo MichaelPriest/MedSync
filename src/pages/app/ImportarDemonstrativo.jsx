@@ -1295,7 +1295,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           }
         }
 
-        const observacaoLote = `[${new Date().toISOString()}] Demonstrativo ${numeroDemonstrativo} - Pagamento: R$ ${valorLiberadoProtocolo.toFixed(2)} | Glosa: R$ ${valorGlosaProtocolo.toFixed(2)} | Tributos: R$ ${tributosProtocolo.toFixed(2)} | Fator Rateio: ${(fatorRateioProtocolo * 100).toFixed(2)}% | Guias: ${guias.length}`;
+        const observacaoLote = `[${new Date().toISOString()}] Demonstrativo ${numeroDemonstrativo} - Pagamento: R$ ${valorLiberadoProtocolo.toFixed(2)} | Glosa: R$ ${valorGlosaProtocolo.toFixed(2)} | Tributos XML: R$ ${tributosProtocolo.toFixed(2)} | Guias: ${guias.length}`;
 
         detalhesLotes.push({
           numeroLote,
@@ -1303,7 +1303,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           valorLiberado: valorLiberadoProtocolo,
           valorGlosa: valorGlosaProtocolo,
           tributos: tributosProtocolo,
-          fatorRateio: (fatorRateioProtocolo * 100).toFixed(2),
+          criterioRateio: 'xml_debitos_creditos_proporcional_valor_liberado',
           totalGuias: guias.length,
           observacao: observacaoLote
         });
