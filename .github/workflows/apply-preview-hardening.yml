@@ -1,0 +1,43 @@
+name: Apply Preview Hardening
+
+on:
+  push:
+    branches:
+      - preview/system-hardening-2026-09
+    paths:
+      - scripts/apply-preview-finance-hardening.mjs
+      - .github/workflows/apply-preview-hardening.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: preview/system-hardening-2026-09
+          fetch-depth: 0
+
+      - name: Apply guarded codemod
+        run: node scripts/apply-preview-finance-hardening.mjs
+
+      - name: Validate patch whitespace
+        run: git diff --check
+
+      - name: Commit transformed files
+        shell: bash
+        run: |
+          if git diff --quiet -- src/pages/app/Relatorios.jsx src/pages/app/ImportarDemonstrativo.jsx; then
+            echo "Nenhuma alteração necessária."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/pages/app/Relatorios.jsx src/pages/app/ImportarDemonstrativo.jsx
+          git commit -m "finance: harden demonstratives and report exports"
+          git push origin HEAD:preview/system-hardening-2026-09
