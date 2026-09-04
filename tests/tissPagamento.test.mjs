@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   TIPO_PAGAMENTO_TISS,
+  calcularEstadoGuiaAposPagamentoRecurso,
   calcularSaldoReceber,
   classificarTipoPagamentoTiss,
   criarIndicesPagamentoTiss,
@@ -66,4 +67,71 @@ test('filtro por período rejeita pagamento fora da janela', () => {
   assert.equal(dataDentroPeriodo('2026-07-10', '2026-07-01', '2026-07-31'), true)
   assert.equal(dataDentroPeriodo('2026-06-30', '2026-07-01', '2026-07-31'), false)
   assert.equal(dataDentroPeriodo('2026-08-01', '2026-07-01', '2026-07-31'), false)
+})
+
+test('pagamento de recurso soma ao pagamento de produção e reduz a glosa', () => {
+  const estado = calcularEstadoGuiaAposPagamentoRecurso({
+    valor_informado_guia: 1000,
+    valor_pago_guia: 700,
+    valor_glosa_guia: 300,
+    valor_recurso_deferido: 0,
+    metadata: {}
+  }, {
+    numero_demonstrativo: '519606930',
+    numero_protocolo: '740016322696',
+    numero_guia_prestador: '1617365470',
+    data_pagamento: '2026-07-10',
+    valor_pago: 300
+  })
+  assert.equal(estado.valorPagoGuia, 1000)
+  assert.equal(estado.valorGlosaGuia, 0)
+  assert.equal(estado.valorRecursoDeferido, 300)
+})
+
+test('reimportar o mesmo demonstrativo de recurso não duplica pagamento', () => {
+  const pagamento = {
+    numero_demonstrativo: '519606930',
+    numero_protocolo: '740016322696',
+    numero_guia_prestador: '1617365470',
+    data_pagamento: '2026-07-10',
+    valor_pago: 300
+  }
+  const primeira = calcularEstadoGuiaAposPagamentoRecurso({
+    valor_informado_guia: 1000,
+    valor_pago_guia: 700,
+    valor_glosa_guia: 300,
+    valor_recurso_deferido: 0,
+    metadata: {}
+  }, pagamento)
+
+  const segunda = calcularEstadoGuiaAposPagamentoRecurso({
+    valor_informado_guia: 1000,
+    valor_pago_guia: primeira.valorPagoGuia,
+    valor_glosa_guia: primeira.valorGlosaGuia,
+    valor_recurso_deferido: primeira.valorRecursoDeferido,
+    metadata: { pagamentos_recurso: primeira.pagamentosRecurso }
+  }, pagamento)
+
+  assert.equal(segunda.valorPagoGuia, 1000)
+  assert.equal(segunda.valorGlosaGuia, 0)
+  assert.equal(segunda.pagamentosRecurso.length, 1)
+})
+
+test('importação não duplica deferimento já incorporado pela resposta de recurso', () => {
+  const estado = calcularEstadoGuiaAposPagamentoRecurso({
+    valor_informado_guia: 1000,
+    valor_pago_guia: 1000,
+    valor_glosa_guia: 0,
+    valor_recurso_deferido: 300,
+    metadata: {}
+  }, {
+    numero_demonstrativo: '519606930',
+    numero_protocolo: '740016322696',
+    numero_guia_prestador: '1617365470',
+    data_pagamento: '2026-07-10',
+    valor_pago: 300
+  })
+  assert.equal(estado.valorPagoGuia, 1000)
+  assert.equal(estado.valorGlosaGuia, 0)
+  assert.equal(estado.valorRecursoDeferido, 300)
 })
