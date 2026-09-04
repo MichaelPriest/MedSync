@@ -31,7 +31,7 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
 import { extrairNumeroDemonstrativo } from '../../utils/demonstrativoFinanceiro'
-import { calcularSaldoReceber, dataDentroPeriodo, obterDataEmissaoNotaFiscal } from '../../utils/tissPagamento'
+import { calcularSaldoReceber, dataDentroPeriodo, obterDataEmissaoNotaFiscal, obterValorPagoRecursoConciliacao } from '../../utils/tissPagamento'
 import { gerarRelatorioAtendimentosBeneficiario } from '../../services/relatorioAtendimentoService'
 import RelatorioAtendimentosBeneficiario from '../../components/relatorios/RelatorioAtendimentosBeneficiario'
 import { agruparPendenciasPorConvenio, calcularDiasAtraso, calcularPerformanceConvenio, calcularProjecaoMensal, calcularScoreFinanceiro, calcularValorEmAberto, gerarAlertasFinanceiros, obterDataVencimento } from '../../utils/financeMetrics'
@@ -1638,12 +1638,14 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       }
 
       const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
+      const valorPagoRecurso = obterValorPagoRecursoConciliacao(c)
       
-      // Deferimento de recurso não é sinônimo de pagamento. O valor só entra
-      // em valorPagoBruto quando houver pagamento efetivamente importado/registrado.
+      // Saldo operacional exclui valores enviados a recurso. Quando um recurso já
+      // foi pago, retiramos essa parcela do pago de produção para não descontá-la duas vezes.
       const valorAberto = calcularSaldoReceber({
         valorApresentado: valor,
         valorPagoBruto,
+        valorPagoRecurso,
         valorGlosaAceita,
         valorRecursado
       })
