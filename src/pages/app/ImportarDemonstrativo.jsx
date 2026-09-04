@@ -699,8 +699,14 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         estadoPagamentoRecurso = calcularEstadoGuiaAposPagamentoRecurso(existingGuia, {
           numero_demonstrativo: guiaData.numero_demonstrativo,
           numero_protocolo: guiaData.numero_protocolo,
+          numero_lote: guiaData.numero_lote,
           numero_guia_prestador: guiaData.numero_guia_prestador,
+          numero_guia_operadora: guiaData.numero_guia_operadora,
           data_pagamento: dataPagamentoReal,
+          data_emissao: guiaData.data_emissao,
+          arquivo: guiaData.demonstrativo_pagamento?.arquivo || null,
+          tipo_pagamento_tiss: tipoPagamentoTiss,
+          data_processamento: now,
           valor_pago: Number(guiaData.valor_pago_guia) || Number(guiaData.valor_liberado_guia) || 0,
           valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
           valor_tributos: valorTributos,
@@ -1277,6 +1283,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
             demonstrativo_pagamento: {
               tipo_pagamento_tiss: tipoPagamento,
               codigo_prestador_operadora: codigoPrestadorDemonstrativo || null,
+              numero_lote: numeroLote,
+              data_emissao: dataEmissao,
+              arquivo: fileName,
               dados_bancarios: dadosBancarios,
               debitos_creditos: debitosPorData,
               tributos: {
@@ -1327,11 +1336,17 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           numeroDemonstrativo,
           debitosCreditos: debitosPorData,
           tiposPagamentoTiss: [],
+          guiasMovimento: [],
+          dataEmissaoDemonstrativo: dataEmissao,
           observacoes: []
         };
         
         const tiposPagamentoProtocolo = [...new Set(guias.map(g => getElementText(g, 'tipoPagamento')).filter(Boolean))];
         resumo.tiposPagamentoTiss = [...new Set([...(resumo.tiposPagamentoTiss || []), ...tiposPagamentoProtocolo])];
+        resumo.guiasMovimento = [...new Set([
+          ...(resumo.guiasMovimento || []),
+          ...guias.map(g => getElementText(g, 'numeroGuiaPrestador').trim()).filter(Boolean)
+        ])].sort();
         resumo.totalGuias += guias.length;
         resumo.valorTotalInformado += parseMoney(getElementText(protocolo, 'valorInformado'));
         resumo.valorTotalLiberado += valorLiberadoProtocolo;
@@ -1351,7 +1366,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
   addLog(`   🔄 Atualizando ${Object.keys(conciliacoesProcessadas).length} conciliações...`);
   
   for (const [conciliacaoId, resumo] of Object.entries(conciliacoesProcessadas)) {
-    const { conciliacao, numeroProtocolo, numeroLote, totalGuias, valorTotalInformado, valorTotalLiberado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, numeroDemonstrativo, debitosCreditos, tiposPagamentoTiss, observacoes } = resumo;
+    const { conciliacao, numeroProtocolo, numeroLote, totalGuias, valorTotalInformado, valorTotalLiberado, valorTotalGlosa, valorTotalTributos, dataPagamentoRealizada, numeroDemonstrativo, debitosCreditos, tiposPagamentoTiss, guiasMovimento, dataEmissaoDemonstrativo, observacoes } = resumo;
     
     const valorCobradoOriginal = conciliacao.valor_cobrado || 0;
     const qtdContasOriginal = conciliacao.metadata?.qtd_contas || 0;
@@ -1422,6 +1437,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       numero_demonstrativo: numeroDemonstrativo || extrairNumeroDemonstrativo({ arquivo: fileName }),
       numero_protocolo: numeroProtocolo,
       numero_lote: numeroLote,
+      data_pagamento: dataPagamentoRealizada,
+      data_emissao: dataEmissaoDemonstrativo || null,
+      guias_movimento: Array.isArray(guiasMovimento) ? guiasMovimento : [],
       data_processamento: new Date().toISOString(),
       total_guias: totalGuias,
       qtd_contas_original: qtdContasOriginal,
@@ -1432,7 +1450,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       tipo_pagamento_tiss: Array.isArray(tiposPagamentoTiss) && tiposPagamentoTiss.length === 1 ? tiposPagamentoTiss[0] : null,
       tipos_pagamento_tiss: Array.isArray(tiposPagamentoTiss) ? tiposPagamentoTiss : [],
       debitos_creditos: debitosCreditos,
-      data_pagamento: dataPagamentoRealizada,
       status_calculado: calcularStatusDemonstrativo({ valorInformado: valorTotalInformado, valorLiberado: valorTotalLiberado, valorGlosa: valorTotalGlosa })
     };
     metadata.demonstrativos_pagamento = upsertDemonstrativo(metadata.demonstrativos_pagamento || [], demonstrativoAtual);
