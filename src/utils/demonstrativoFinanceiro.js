@@ -98,6 +98,15 @@ const obterGuiasMovimento = (item = {}) => {
   return [...new Set(valores.map((valor) => String(valor || '').trim()).filter(Boolean))].sort()
 }
 
+const chaveEstruturalLegada = (item = {}) => {
+  const lote = normalizarLoteMovimento(item?.numero_lote || item?.numeroLote)
+  const data = String(item?.data_pagamento || item?.dataPagamento || '').trim()
+  const protocolo = String(item?.numero_protocolo || item?.numeroProtocolo || '').trim().replace(/^0+(?=\d)/, '')
+
+  if (lote && data && protocolo) return `LEG|${lote}|${data}|${protocolo}`
+  return ''
+}
+
 export const chaveMovimentoBaseDemonstrativo = (item = {}) => {
   const lote = normalizarLoteMovimento(item?.numero_lote || item?.numeroLote)
   const data = String(item?.data_pagamento || item?.dataPagamento || '').trim()
@@ -112,6 +121,12 @@ export const chaveDemonstrativo = (item = {}) => {
   if (baseMovimento) {
     const guias = obterGuiasMovimento(item)
     return guias.length ? `${baseMovimento}|G:${guias.join(',')}` : baseMovimento
+  }
+
+  const chaveLegada = chaveEstruturalLegada(item)
+  if (chaveLegada) {
+    const guias = obterGuiasMovimento(item)
+    return guias.length ? `${chaveLegada}|G:${guias.join(',')}` : chaveLegada
   }
 
   return [
@@ -133,6 +148,18 @@ export const mesmoMovimentoDemonstrativo = (a = {}, b = {}) => {
     const guiasB = obterGuiasMovimento(b)
     // Registros legados não tinham lista de guias. Quando uma das versões ainda
     // não possui esse detalhe, a chave lote/data/tipo permite migrar sem duplicar.
+    if (!guiasA.length || !guiasB.length) return true
+    return guiasA.join('|') === guiasB.join('|')
+  }
+
+  // Compatibilidade com históricos antigos: muitos registros têm lote, data e
+  // protocolo, mas não tipo_pagamento_tiss/guias_movimento. Se a assinatura
+  // estrutural coincide, tratamos o número do demonstrativo como versão documental.
+  const estruturalA = chaveEstruturalLegada(a)
+  const estruturalB = chaveEstruturalLegada(b)
+  if (estruturalA && estruturalB && estruturalA === estruturalB) {
+    const guiasA = obterGuiasMovimento(a)
+    const guiasB = obterGuiasMovimento(b)
     if (!guiasA.length || !guiasB.length) return true
     return guiasA.join('|') === guiasB.join('|')
   }
@@ -233,7 +260,7 @@ export const upsertDemonstrativo = (lista = [], demonstrativo = {}) => {
   return resultado
 }
 
-export const somarDemonstrativosUnicos = (lista = []) => {
+export const deduplicarDemonstrativos = (lista = []) => {
   const unicos = []
   for (const item of Array.isArray(lista) ? lista : []) {
     const indice = unicos.findIndex((existente) => mesmoMovimentoDemonstrativo(existente, item))
@@ -243,12 +270,22 @@ export const somarDemonstrativosUnicos = (lista = []) => {
       unicos.push(item)
     }
   }
+  return unicos
+}
 
-  return unicos.reduce((total, item) => {
+export const somarDemonstrativosUnicos = (lista = []) => {
+  const totais = deduplicarDemonstrativos(lista).reduce((total, item) => {
     total.valorApresentado += parseMoneyTiss(item.valor_informado ?? item.valorApresentado)
     total.valorGlosa += parseMoneyTiss(item.valor_glosa ?? item.valorGlosa)
     total.tributosOperadora += parseMoneyTiss(item.valor_tributos ?? item.tributosOperadora)
     total.valorLiberado += parseMoneyTiss(item.valor_liberado ?? item.valorLiberado)
     return total
   }, { valorApresentado: 0, valorGlosa: 0, tributosOperadora: 0, valorLiberado: 0 })
+
+  return {
+    valorApresentado: arredondarTiss(totais.valorApresentado),
+    valorGlosa: arredondarTiss(totais.valorGlosa),
+    tributosOperadora: arredondarTiss(totais.tributosOperadora),
+    valorLiberado: arredondarTiss(totais.valorLiberado)
+  }
 }
