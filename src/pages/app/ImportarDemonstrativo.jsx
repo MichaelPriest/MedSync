@@ -982,16 +982,20 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
   const { data: conveniosExistentes, error: convError } = await supabase
     .from('convenios')
-    .select('id, nome, cnpj, codigo_ans')
+    .select('id, nome, cnpj, codigo_ans, registro_ans')
     .eq('tenant_id', tenantId);
 
   if (convError) throw new Error('Erro ao buscar convênios: ' + convError.message);
 
+  const normalizarCodigoAns = (valor) => String(valor || '').replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
   const conveniosPorCnpj = {};
+  const conveniosPorAns = {};
   for (const conv of conveniosExistentes || []) {
-    if (conv.cnpj) {
-      conveniosPorCnpj[conv.cnpj.replace(/[^0-9]/g, '')] = conv;
-    }
+    if (conv.cnpj) conveniosPorCnpj[conv.cnpj.replace(/[^0-9]/g, '')] = conv;
+    [conv.registro_ans, conv.codigo_ans].filter(Boolean).forEach(codigo => {
+      const normalizado = normalizarCodigoAns(codigo);
+      if (normalizado) conveniosPorAns[normalizado] = conv;
+    });
   }
 
   addLog(`   🏢 ${conveniosExistentes?.length || 0} convênios encontrados`);
@@ -1010,7 +1014,13 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     if (codigoPrestadorDemonstrativo) addLog(`      🏥 Código do prestador no XML: ${codigoPrestadorDemonstrativo}`);
 
     const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');
-    const convenioExistente = conveniosPorCnpj[cnpjLimpo];
+    const registroAnsNormalizado = normalizarCodigoAns(registroANS);
+    const convenioExistente = conveniosPorCnpj[cnpjLimpo] || conveniosPorAns[registroAnsNormalizado] || null;
+    if (convenioExistente) {
+      addLog(`      🏢 Convênio cadastrado localizado: ${convenioExistente.nome}`);
+    } else {
+      addLog(`      ⚠️ Convênio não localizado por CNPJ ${cnpjOperadora || 'N/A'} nem ANS ${registroANS || 'N/A'}`, 'warning');
+    }
 
     const pagamentosPorDataDemo = getElementsByLocalName(demonstrativo, 'pagamentosPorData');
     let dataPagamentoDemonstrativo = '';
