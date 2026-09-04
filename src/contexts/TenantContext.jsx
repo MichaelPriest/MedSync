@@ -23,7 +23,7 @@ export function TenantProvider({ children }) {
   const [tenantAtual, setTenantAtual] = useState(null)
   const [unidades, setUnidades] = useState([])
   const [unidadeAtual, setUnidadeAtualState] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [tenantError, setTenantError] = useState(null)
   const [loadedTenantId, setLoadedTenantId] = useState(null)
   const requestRef = useRef(0)
@@ -109,15 +109,10 @@ export function TenantProvider({ children }) {
       return
     }
 
-    if (loadedTenantId !== tenantId && !loading) {
-      void carregarTenant(tenantId)
-      return
-    }
-
-    if (loadedTenantId !== tenantId && tenantAtual === null && !tenantError) {
+    if (loadedTenantId !== tenantId && !loading && !tenantError) {
       void carregarTenant(tenantId)
     }
-  }, [profile?.tenant_id, authLoading, loadedTenantId, loading, tenantAtual, tenantError, carregarTenant, clearTenantState])
+  }, [profile?.tenant_id, authLoading, loadedTenantId, loading, tenantError, carregarTenant, clearTenantState])
 
   const setUnidadeAtual = useCallback((unidadeId) => {
     if (unidadeId === null || unidadeId === undefined || unidadeId === '') {
@@ -135,6 +130,7 @@ export function TenantProvider({ children }) {
 
   const refreshTenant = useCallback(async () => {
     if (!profile?.tenant_id) return
+    setTenantError(null)
     await carregarTenant(profile.tenant_id)
   }, [profile?.tenant_id, carregarTenant])
 
