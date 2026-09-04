@@ -36,8 +36,10 @@ jobs:
         run: >-
           npx eslint
           src/pages/app/Relatorios.jsx
+          src/pages/app/UploadNotaFiscal.jsx
           src/pages/app/ImportarDemonstrativo.jsx
           src/pages/app/Convenios.jsx
+          src/contexts/AuthContext.jsx
           src/utils/tissPagamento.js
           tests/tissPagamento.test.mjs
           tests/tissPagamentoLocator.test.mjs
