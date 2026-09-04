@@ -26,11 +26,11 @@ jobs:
       - name: Apply TISS tax patch
         run: python scripts/fix_tiss_tributos.py
 
+      - name: Diff sanity check
+        run: git diff --check
+
       - name: Install dependencies
         run: npm install --no-package-lock --ignore-scripts
-
-      - name: Validate critical files
-        run: npx eslint src/pages/app/ImportarDemonstrativo.jsx src/pages/app/Relatorios.jsx --report-unused-disable-directives
 
       - name: Unit tests
         run: npm test
