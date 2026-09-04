@@ -267,11 +267,11 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
               <div>
                 <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
                   <Hash className="w-4 h-4 text-blue-600" />
-                  Código do Prestador
+                  Código(s) do Prestador
                 </h4>
                 <div className="bg-blue-50 rounded-xl p-4 border border-blue-100">
                   <p className="font-mono text-lg font-bold text-blue-700">{associacaoInfo.codigo_prestador}</p>
-                  <p className="text-xs text-blue-600 mt-1">Código do prestador para esta unidade</p>
+                  <p className="text-xs text-blue-600 mt-1">Aceita múltiplos códigos separados por vírgula para esta unidade</p>
                 </div>
               </div>
             )}
@@ -312,7 +312,7 @@ const ModalVisualizarConvenio = ({ isOpen, onClose, convenio, associacaoInfo }) 
                           {unidade.codigo_prestador && (
                             <p className="text-xs text-blue-600 mt-1 flex items-center gap-1">
                               <Hash className="w-3 h-3" />
-                              Código: {unidade.codigo_prestador}
+                              Códigos: {unidade.codigo_prestador}
                             </p>
                           )}
                         </div>
@@ -614,7 +614,7 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
                 <tr>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Unidade</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Localização</th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Código Prestador</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Códigos Prestador</th>
                   <th className="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Associar</th>
                 </tr>
               </thead>
@@ -636,7 +636,7 @@ const ModalAssociarUnidades = ({ isOpen, onClose, convenio, onSave }) => {
                             value={dados.codigoPrestador}
                             onChange={(e) => handleCodigoChange(unidade.id, e.target.value)}
                             disabled={!dados.associada}
-                            placeholder="Código do prestador"
+                            placeholder="Ex.: 56509, 975249"
                             className={`w-40 px-3 py-1.5 border rounded-lg text-sm ${
                               !dados.associada 
                                 ? 'bg-gray-100 text-gray-400 border-gray-200' 

@@ -1646,7 +1646,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorApresentado: valor,
         valorPagoBruto,
         valorPagoRecurso,
-        valorGlosaAceita,
+        valorGlosaAceita: valorGlosaAceito,
         valorRecursado
       })
 
@@ -2645,12 +2645,10 @@ export default function Relatorios() {
       if (unidadesSelecionadas.length > 0) query = query.in('unidade_id', unidadesSelecionadas)
       if (conveniosSelecionados.length > 0) query = query.in('convenio_id', conveniosSelecionados)
       if (periodo === 'personalizado' && dataInicio && dataFim) query = query.gte('data_competencia', dataInicio).lte('data_competencia', dataFim)
-      // data_pagamento_realizada pode conter múltiplas datas. Para os relatórios
-      // de pagamento, o filtro é aplicado nas datas normalizadas após expandir os demonstrativos.
-      if (!['pagamentos', 'pagamentos_por_data'].includes(tipo)) {
-        if (dataRecebimentoInicio) query = query.gte('data_pagamento_realizada', dataRecebimentoInicio)
-        if (dataRecebimentoFim) query = query.lte('data_pagamento_realizada', dataRecebimentoFim)
-      }
+      // No dashboard financeiro não existe variável de tipo de relatório neste escopo.
+      // Quando informado, o período de recebimento é aplicado diretamente à consulta financeira.
+      if (dataRecebimentoInicio) query = query.gte('data_pagamento_realizada', dataRecebimentoInicio)
+      if (dataRecebimentoFim) query = query.lte('data_pagamento_realizada', dataRecebimentoFim)
       if (notaFiscalFiltro && notaFiscalFiltro.trim()) {
         const notaFiscalNumero = notaFiscalFiltro.trim()
         query = query.or(`metadata->nota_fiscal.eq."${notaFiscalNumero}",nota_fiscal.eq."${notaFiscalNumero}",nota_fiscal_numero.eq."${notaFiscalNumero}",numero_nota_fiscal.eq."${notaFiscalNumero}"`)

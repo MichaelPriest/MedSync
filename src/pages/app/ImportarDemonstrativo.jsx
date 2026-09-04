@@ -931,19 +931,54 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     if (conc.protocolo) conciliacoesPorProtocolo[conc.protocolo] = conc;
   }
 
-  const conciliacaoIds = (todasConciliacoes || []).map(item => item.id).filter(Boolean);
-  let guiasIndice = [];
-  if (conciliacaoIds.length > 0) {
-    const { data: guiasMapeamento, error: guiasMapeamentoError } = await supabase
-      .from('guias_tiss')
-      .select('id, conciliacao_id, numero_guia_prestador, numero_guia_operadora, numero_carteira')
-      .in('conciliacao_id', conciliacaoIds);
-    if (guiasMapeamentoError) throw guiasMapeamentoError;
-    guiasIndice = guiasMapeamento || [];
-  }
-  const indicesPagamentoTiss = criarIndicesPagamentoTiss(todasConciliacoes || [], guiasIndice);
+  const numerosGuiaPrestadorXml = [...new Set(
+    getElementsByLocalName(xmlDoc, 'numeroGuiaPrestador')
+      .map(el => String(el?.textContent || '').trim())
+      .filter(Boolean)
+  )];
+  const numerosGuiaOperadoraXml = [...new Set(
+    getElementsByLocalName(xmlDoc, 'numeroGuiaOperadora')
+      .map(el => String(el?.textContent || '').trim())
+      .filter(Boolean)
+  )];
 
-  addLog(`   📋 ${Object.keys(conciliacoesPorProtocolo).length} protocolos de faturamento mapeados | ${guiasIndice.length} guias indexadas`);
+  const guiasIndiceMap = new Map();
+  const carregarGuiasIndice = async (campo, valores) => {
+    const unicos = [...new Set(valores.filter(Boolean))];
+    for (let inicio = 0; inicio < unicos.length; inicio += 100) {
+      const loteValores = unicos.slice(inicio, inicio + 100);
+      const { data, error } = await supabase
+        .from('guias_tiss')
+        .select('id, conciliacao_id, numero_guia_prestador, numero_guia_operadora, numero_carteira')
+        .eq('tenant_id', tenantId)
+        .in(campo, loteValores);
+      if (error) throw error;
+      (data || []).forEach(guia => guiasIndiceMap.set(String(guia.id), guia));
+    }
+  };
+
+  await carregarGuiasIndice('numero_guia_prestador', numerosGuiaPrestadorXml);
+  await carregarGuiasIndice('numero_guia_operadora', numerosGuiaOperadoraXml);
+  const guiasIndice = [...guiasIndiceMap.values()];
+
+  let associacoesPrestador = [];
+  const { data: associacoesData, error: associacoesError } = await supabase
+    .from('convenios_unidades')
+    .select('convenio_id, unidade_id, codigo_prestador')
+    .eq('tenant_id', tenantId);
+  if (associacoesError) {
+    addLog(`   ⚠️ Não foi possível carregar códigos de prestador por convênio/unidade: ${associacoesError.message}`, 'warning');
+  } else {
+    associacoesPrestador = associacoesData || [];
+  }
+
+  const indicesPagamentoTiss = criarIndicesPagamentoTiss(
+    todasConciliacoes || [],
+    guiasIndice,
+    associacoesPrestador
+  );
+
+  addLog(`   📋 ${Object.keys(conciliacoesPorProtocolo).length} protocolos mapeados | ${guiasIndice.length} guias do XML indexadas | ${associacoesPrestador.length} associações prestador/convênio`);
 
   const { data: conveniosExistentes, error: convError } = await supabase
     .from('convenios')
@@ -968,8 +1003,11 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const nomeOperadora = getElementText(cabecalho, 'nomeOperadora');
     const cnpjOperadora = getElementText(cabecalho, 'numeroCNPJ');
     const dataEmissao = getElementText(cabecalho, 'dataEmissao');
+    const dadosPrestadorDemonstrativo = getElementsByLocalName(demonstrativo, 'dadosPrestador')[0] || null;
+    const codigoPrestadorDemonstrativo = getElementText(dadosPrestadorDemonstrativo, 'codigoPrestadorNaOperadora');
 
     addLog(`   📄 Demonstrativo ${numeroDemonstrativo} - ${nomeOperadora}`);
+    if (codigoPrestadorDemonstrativo) addLog(`      🏥 Código do prestador no XML: ${codigoPrestadorDemonstrativo}`);
 
     const cnpjLimpo = cnpjOperadora.replace(/[^0-9]/g, '');
     const convenioExistente = conveniosPorCnpj[cnpjLimpo];
@@ -1008,9 +1046,27 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       valorInformado: valorInformadoBruto
     });
 
-    totalInformado += valorInformadoBruto;
+    const tiposPagamentoDemonstrativo = [...new Set(
+      getElementsByLocalName(demonstrativo, 'tipoPagamento')
+        .map(el => String(el?.textContent || '').trim())
+        .filter(Boolean)
+    )];
+    const somentePagamentoRecurso = tiposPagamentoDemonstrativo.length > 0 && tiposPagamentoDemonstrativo.every(tipo => tipo === '2');
+    const protocolosDemonstrativo = getElementsByLocalName(demonstrativo, 'relacaoProtocolos');
+    const valorInformadoOperacional = somentePagamentoRecurso
+      ? protocolosDemonstrativo.reduce((soma, protocolo) => soma + (
+          parseMoney(getElementText(protocolo, 'valorInformado')) ||
+          parseMoney(getElementText(protocolo, 'valorProcessado')) ||
+          parseMoney(getElementText(protocolo, 'valorLiberado')) || 0
+        ), 0)
+      : valorInformadoBruto;
+    const valorGlosaOperacional = somentePagamentoRecurso
+      ? protocolosDemonstrativo.reduce((soma, protocolo) => soma + parseMoney(getElementText(protocolo, 'valorGlosa')), 0)
+      : valorGlosaBruto;
+
+    totalInformado += valorInformadoOperacional;
     totalTributos += tributosDemo.valor_total_tributos;
-    totalGlosa += valorGlosaBruto;
+    totalGlosa += valorGlosaOperacional;
 
     for (const pagamentoPorData of pagamentosPorDataDemo) {
       const dadosPagamento = pagamentoPorData.querySelector('*|dadosPagamento, ans\\:dadosPagamento, dadosPagamento');
@@ -1072,6 +1128,8 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
           tipoPagamento: tipoPagamentoProtocolo,
           numeroProtocolo,
           numeroLote: numeroLoteXml,
+          convenioId: convenioExistente?.id || null,
+          codigoPrestador: codigoPrestadorDemonstrativo || null,
           guias: guiasXmlVinculo.map(guia => ({
             numeroGuiaPrestador: getElementText(guia, 'numeroGuiaPrestador'),
             numeroGuiaOperadora: getElementText(guia, 'numeroGuiaOperadora')
@@ -1205,6 +1263,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
             status_recurso: 'pendente',
             demonstrativo_pagamento: {
               tipo_pagamento_tiss: tipoPagamento,
+              codigo_prestador_operadora: codigoPrestadorDemonstrativo || null,
               dados_bancarios: dadosBancarios,
               debitos_creditos: debitosPorData,
               tributos: {
