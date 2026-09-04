@@ -153,9 +153,65 @@ export const localizarConciliacaoPagamentoTiss = ({
   return { conciliacao: null, criterio: 'producao_nao_localizada', tipo, candidatos: { porGuia, porLote, porProtocolo } }
 }
 
+const chavePagamentoRecurso = (pagamento = {}) => [
+  String(pagamento.numero_demonstrativo || pagamento.numeroDemonstrativo || '').trim(),
+  String(pagamento.numero_protocolo || pagamento.numeroProtocolo || '').trim(),
+  String(pagamento.numero_guia_prestador || pagamento.numeroGuiaPrestador || '').trim(),
+  String(pagamento.data_pagamento || pagamento.dataPagamento || '').trim()
+].join('|')
+
+export const upsertPagamentoRecurso = (lista = [], pagamento = {}) => {
+  const resultado = Array.isArray(lista) ? [...lista] : []
+  const chave = chavePagamentoRecurso(pagamento)
+  const indice = resultado.findIndex(item => chavePagamentoRecurso(item) === chave)
+  if (indice >= 0) resultado[indice] = { ...resultado[indice], ...pagamento }
+  else resultado.push({ ...pagamento })
+  return resultado
+}
+
+export const calcularEstadoGuiaAposPagamentoRecurso = (guiaExistente = {}, pagamento = {}) => {
+  const metadataAtual = guiaExistente?.metadata || {}
+  const pagamentosAnteriores = Array.isArray(metadataAtual.pagamentos_recurso)
+    ? metadataAtual.pagamentos_recurso
+    : []
+
+  const pagamentosRecurso = upsertPagamentoRecurso(pagamentosAnteriores, pagamento)
+  const totalRecursoPago = pagamentosRecurso.reduce(
+    (soma, item) => soma + Math.max(0, Number(item.valor_pago ?? item.valor_liberado ?? 0) || 0),
+    0
+  )
+
+  const valorInformado = Math.max(0, Number(guiaExistente.valor_informado_guia || pagamento.valor_informado_guia || 0) || 0)
+  const valorPagoAtual = Math.max(0, Number(guiaExistente.valor_pago_guia || 0) || 0)
+  const recursoJaContabilizado = Math.max(0, Number(guiaExistente.valor_recurso_deferido || 0) || 0)
+
+  // A tela de recebimento de recurso já pode ter incorporado o deferimento
+  // ao valor_pago_guia. Retiramos essa parcela para obter a base de produção
+  // e substituímos pelo valor de recurso efetivamente confirmado em pagamento.
+  const baseProducao = Math.max(0, valorPagoAtual - Math.min(valorPagoAtual, recursoJaContabilizado))
+  const valorPagoGuia = valorInformado > 0
+    ? Math.min(valorInformado, baseProducao + totalRecursoPago)
+    : baseProducao + totalRecursoPago
+
+  const incrementoConfirmado = Math.max(0, totalRecursoPago - recursoJaContabilizado)
+  const valorGlosaAtual = Math.max(0, Number(guiaExistente.valor_glosa_guia || 0) || 0)
+  const valorGlosaGuia = Math.max(0, valorGlosaAtual - incrementoConfirmado)
+  const valorRecursoDeferido = Math.max(recursoJaContabilizado, totalRecursoPago)
+
+  return {
+    valorPagoGuia,
+    valorLiberadoGuia: valorPagoGuia,
+    valorGlosaGuia,
+    valorRecursoDeferido,
+    pagamentosRecurso
+  }
+}
+
 export const obterChaveBeneficiario = (guia) => {
   const carteira = String(guia?.numero_carteira || '').trim()
   if (carteira) return carteira
   const nome = String(guia?.nome_beneficiario || '').trim().toUpperCase()
-  return nome ? `SEM_CARTEIRA:${nome}` : `SEM_IDENTIFICACAO:${guia?.id || Math.random()}`
+  if (nome) return `SEM_CARTEIRA:${nome}`
+  const referencia = guia?.id || guia?.numero_guia_prestador || guia?.numero_guia_operadora || 'DESCONHECIDO'
+  return `SEM_IDENTIFICACAO:${referencia}`
 }
