@@ -27,7 +27,11 @@ jobs:
         run: |
           git diff --check
           grep -q "ratearValorEmCentavos" src/pages/app/ImportarDemonstrativo.jsx
-          grep -q "Nunca reduzir bruto/tributos" src/pages/app/Relatorios.jsx
+          grep -q "const valorBrutoXml = Number(item.valorBruto) || 0" src/pages/app/Relatorios.jsx
+          if grep -q "const brutoReal = Math.min(brutoDemonstrativos, limitePagoBruto)" src/pages/app/Relatorios.jsx; then
+            echo "Legacy report correction factor still present"
+            exit 1
+          fi
 
       - name: Commit source changes
         run: |
