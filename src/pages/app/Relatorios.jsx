@@ -1515,26 +1515,20 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           valorPago += valorLiquidoCorrigido
           valorPagoBruto += valorBrutoCorrigido
 
-          const dataExistente = pagamentosPorData.find(p => p.data === item.data)
-          if (dataExistente) {
-            dataExistente.valorLiquido += valorLiquidoCorrigido
-            dataExistente.valorBruto += valorBrutoCorrigido
-            dataExistente.valorTributos += valorTributosCorrigido
-            if (item.numeroDemonstrativo && !dataExistente.numeroDemonstrativo.includes(item.numeroDemonstrativo)) {
-              dataExistente.numeroDemonstrativo = dataExistente.numeroDemonstrativo 
-                ? `${dataExistente.numeroDemonstrativo}, ${item.numeroDemonstrativo}` 
-                : item.numeroDemonstrativo
-            }
-          } else {
-            pagamentosPorData.push({
-              data: item.data,
-              datas: [item.data],
-              valorLiquido: valorLiquidoCorrigido,
-              valorBruto: valorBrutoCorrigido,
-              valorTributos: valorTributosCorrigido,
-              numeroDemonstrativo: item.numeroDemonstrativo || ''
-            })
-          }
+          // Cada demonstrativo permanece uma linha independente. Agrupar apenas por data
+          // fazia demonstrativos distintos perderem Valor Apresentado, Glosa e Status.
+          pagamentosPorData.push({
+            data: item.data,
+            datas: [item.data],
+            valorLiquido: valorLiquidoCorrigido,
+            valorBruto: valorBrutoCorrigido,
+            valorTributos: valorTributosCorrigido,
+            numeroDemonstrativo: item.numeroDemonstrativo || '',
+            valorInformado: Number(item.valorInformado) || 0,
+            valorGlosa: Number(item.valorGlosa) || 0,
+            status_calculado: item.status_calculado || '',
+            arquivo: item.arquivo || ''
+          })
         })
 
         valorPagoBruto = brutoReal
@@ -1571,6 +1565,20 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             })
           })
         }
+      }
+
+      const filtrarPorDataRecebimento = Boolean(filtros.dataRecebimentoInicio || filtros.dataRecebimentoFim)
+      const pagamentosPorDataPeriodo = filtrarPorDataRecebimento
+        ? pagamentosPorData.filter(item => dataDentroPeriodo(
+            item.data,
+            filtros.dataRecebimentoInicio || null,
+            filtros.dataRecebimentoFim || null
+          ))
+        : pagamentosPorData
+
+      if (filtrarPorDataRecebimento) {
+        valorPago = pagamentosPorDataPeriodo.reduce((soma, item) => soma + (Number(item.valorLiquido) || 0), 0)
+        valorPagoBruto = pagamentosPorDataPeriodo.reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
       }
 
       const recursosBanco = recursosPorConciliacao[c.id] || []
@@ -1650,7 +1658,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorRecursado
       })
 
-      const datasUnicas = [...new Set(pagamentosPorData.flatMap(p => p.datas || []))].sort()
+      const datasUnicas = [...new Set(pagamentosPorDataPeriodo.flatMap(p => p.datas || []))].sort()
       const pagamentoRealString = datasUnicas.join(', ')
 
       return {
@@ -1671,7 +1679,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         dataEmissaoNotaFiscal: obterDataEmissaoNotaFiscal(c),
         previsaoPagamento: c.data_pagamento,
         pagamentoReal: pagamentoRealString,
-        pagamentosPorData,
+        pagamentosPorData: pagamentosPorDataPeriodo,
         valorPago,
         valorPagoBruto,
         valorGlosado,
