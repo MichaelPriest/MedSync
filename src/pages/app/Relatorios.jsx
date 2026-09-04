@@ -30,7 +30,7 @@ import {
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
-import { extrairNumeroDemonstrativo } from '../../utils/demonstrativoFinanceiro'
+import { deduplicarDemonstrativos, extrairNumeroDemonstrativo } from '../../utils/demonstrativoFinanceiro'
 import { calcularSaldoReceber, dataDentroPeriodo, obterDataEmissaoNotaFiscal, obterValorPagoRecursoConciliacao } from '../../utils/tissPagamento'
 import { gerarRelatorioAtendimentosBeneficiario } from '../../services/relatorioAtendimentoService'
 import RelatorioAtendimentosBeneficiario from '../../components/relatorios/RelatorioAtendimentosBeneficiario'
@@ -166,35 +166,18 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
     return pagamentos
   }
 
-  const demonstrativosUnicos = new Map()
-  
-  metadata.demonstrativos_pagamento.forEach((demo) => {
-    if (!demo || typeof demo !== 'object') return
-
-    const chave = [
-      demo.arquivo || '',
-      Number(demo.valor_informado) || 0,
-      Number(demo.valor_glosa) || 0,
-      Number(demo.valor_tributos) || 0,
-      demo.numero_demonstrativo || '',
-      demo.data_pagamento || '',
-      demo.total_guias || 0
-    ].join('|')
-    
-    if (!demonstrativosUnicos.has(chave)) {
-      demonstrativosUnicos.set(chave, {
-        ...demo,
-        data_pagamento_original: demo.data_pagamento || '',
-        total_guias: Number(demo.total_guias) || 0,
-        valor_informado: Number(demo.valor_informado) || 0,
-        valor_glosa: Number(demo.valor_glosa) || 0,
-        valor_tributos: Number(demo.valor_tributos) || 0,
-        valor_liberado: demo.valor_liberado === null || demo.valor_liberado === undefined || demo.valor_liberado === ''
-          ? null
-          : (Number(demo.valor_liberado) || 0)
-      })
-    }
-  })
+  const demonstrativosUnicos = deduplicarDemonstrativos(metadata.demonstrativos_pagamento).map((demo) => ({
+    ...demo,
+    data_pagamento_original: demo?.data_pagamento || '',
+    total_guias: Number(demo?.total_guias) || 0,
+    qtd_contas_original: Number(demo?.qtd_contas_original) || 0,
+    valor_informado: Number(demo?.valor_informado) || 0,
+    valor_glosa: Number(demo?.valor_glosa) || 0,
+    valor_tributos: Number(demo?.valor_tributos) || 0,
+    valor_liberado: demo?.valor_liberado === null || demo?.valor_liberado === undefined || demo?.valor_liberado === ''
+      ? null
+      : (Number(demo.valor_liberado) || 0)
+  }))
 
   demonstrativosUnicos.forEach((demo) => {
     const valorInformado = demo.valor_informado || 0
@@ -1531,7 +1514,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             valorInformado: Number(item.valorInformado) || 0,
             valorGlosa: Number(item.valorGlosa) || 0,
             status_calculado: item.status_calculado || '',
-            arquivo: item.arquivo || ''
+            arquivo: item.arquivo || '',
+            totalGuias: Number(item.totalGuias) || Number(item.qtd_contas_original) || 0
           })
         })
       } else {
@@ -2857,7 +2841,7 @@ export default function Relatorios() {
                 valorLiquidoNF: valorLiquidoNF,
                 convenio: p.convenio,
                 lote: p.lote,
-                qtdGuias: p.qtdGuias,
+                qtdGuias: Number(item.totalGuias) || p.qtdGuias,
                 unidade: p.unidade,
                 notaFiscal: p.notaFiscal || 'N/A',
                 dataEmissaoNotaFiscal: p.dataEmissaoNotaFiscal || null,

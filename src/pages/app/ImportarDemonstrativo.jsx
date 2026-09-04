@@ -600,15 +600,9 @@ const parseXMLCompleto = (xmlText) => {
     }
     
     if (todosDebitosCreditos.length > 0) {
-      const totalDebitos = todosDebitosCreditos
-        .filter(d => d.indicador === 'D' || d.indicador === '1')
-        .reduce((sum, d) => sum + d.valor, 0);
-      
-      const totalCreditos = todosDebitosCreditos
-        .filter(d => d.indicador === 'C' || d.indicador === '2')
-        .reduce((sum, d) => sum + d.valor, 0);
-      
-      totalTributos = Math.max(0, totalDebitos - totalCreditos);
+      // Tributos da operadora são exclusivamente os códigos tributários TISS 01-06.
+      // Outros débitos/créditos (ex.: desconto financeiro tipo 07) não são impostos.
+      totalTributos = calcularTributosOperadora(todosDebitosCreditos).total;
     }
     
     dados.totalLotes = totalLotes;
@@ -616,7 +610,7 @@ const parseXMLCompleto = (xmlText) => {
     dados.valorTotal = totalInformadoLotes;
     dados.valorTotalGlosa = totalGlosaLotes;
     dados.valorTotalTributos = Number(totalTributos.toFixed(2));
-    dados.valorTotalLiquido = Number((totalInformadoLotes - totalGlosaLotes - totalTributos).toFixed(2));
+    dados.valorTotalLiquido = Number((Math.max(0, totalLiberadoLotes - totalTributos)).toFixed(2));
     dados.debitosCreditos = todosDebitosCreditos;
     dados.numeroProtocolo = primeiroProtocolo;
     dados.numeroLote = primeiroLote;
@@ -633,7 +627,7 @@ const parseXMLCompleto = (xmlText) => {
       valorLiberado: totalLiberadoLotes,
       valorGlosa: totalGlosaLotes,
       valorTributos: Number(totalTributos.toFixed(2)),
-      valorLiquido: Number((totalInformadoLotes - totalGlosaLotes - totalTributos).toFixed(2))
+      valorLiquido: Number((Math.max(0, totalLiberadoLotes - totalTributos)).toFixed(2))
     };
   }
   
@@ -1356,7 +1350,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const valorCobradoOriginal = conciliacao.valor_cobrado || 0;
     const qtdContasOriginal = conciliacao.metadata?.qtd_contas || 0;
     
-    let valorPagoCalculado = Math.max(0, valorCobradoOriginal - valorTotalGlosa - valorTotalTributos);
+    let valorPagoCalculado = Number(Math.max(0, Number(valorTotalLiberado || 0)).toFixed(2));
 
     const { data: todasGuiasLote, error: guiasError } = await supabase
       .from('guias_tiss')
