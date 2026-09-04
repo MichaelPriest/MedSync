@@ -13,8 +13,28 @@
     <!-- Apple (iPhone/iPad) -->
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 
-    <!-- Android / PWA -->
-    <link rel="manifest" href="/site.webmanifest">
+    <!--
+      Android / PWA
+      Deployments de Preview protegidos pela Vercel redirecionam o manifest
+      para o SSO da plataforma. Como o fetch de webmanifest segue regras de
+      CORS, esse redirecionamento gera erro no console. Em produção/default
+      alias o manifest continua sendo registrado normalmente.
+    -->
+    <script>
+      (() => {
+        const host = window.location.hostname
+        const isProtectedVercelPreview =
+          host.endsWith('.vercel.app') &&
+          host.endsWith('-michael-raimundos-projects.vercel.app')
+
+        if (!isProtectedVercelPreview) {
+          const manifest = document.createElement('link')
+          manifest.rel = 'manifest'
+          manifest.href = '/site.webmanifest'
+          document.head.appendChild(manifest)
+        }
+      })()
+    </script>
 
     <!-- Tema da barra (mobile) -->
     <meta name="theme-color" content="#0d6efd">
