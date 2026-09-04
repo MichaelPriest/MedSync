@@ -1,11 +1,21 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './AuthContext'
 import { supabase } from '../lib/supabase/client'
 
 const TenantContext = createContext({})
+const TENANT_TIMEOUT_MS = 12000
 
 export function useTenant() {
   return useContext(TenantContext)
+}
+
+const withTimeout = (promise, ms, message) => {
+  let timeoutId
+  const timeout = new Promise((_, reject) => {
+    timeoutId = window.setTimeout(() => reject(new Error(message)), ms)
+  })
+
+  return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timeoutId))
 }
 
 export function TenantProvider({ children }) {
@@ -14,13 +24,17 @@ export function TenantProvider({ children }) {
   const [unidades, setUnidades] = useState([])
   const [unidadeAtual, setUnidadeAtualState] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [tenantError, setTenantError] = useState(null)
   const [loadedTenantId, setLoadedTenantId] = useState(null)
+  const requestRef = useRef(0)
 
   const clearTenantState = useCallback(() => {
+    requestRef.current += 1
     setTenantAtual(null)
     setUnidades([])
     setUnidadeAtualState(null)
     setLoadedTenantId(null)
+    setTenantError(null)
     localStorage.removeItem('unidadeAtual')
   }, [])
 
@@ -31,23 +45,35 @@ export function TenantProvider({ children }) {
       return
     }
 
+    const requestId = ++requestRef.current
     setLoading(true)
+    setTenantError(null)
 
     try {
-      const [{ data: tenant, error: tenantError }, { data: unidadesList, error: unidadesError }] = await Promise.all([
-        supabase.from('tenants').select('*').eq('id', tenantId).single(),
-        supabase
-          .from('unidades')
-          .select('*')
-          .eq('tenant_id', tenantId)
-          .eq('status', 'ativo')
-          .order('nome')
-      ])
+      const tenantQuery = supabase.from('tenants').select('*').eq('id', tenantId).single()
+      const unidadesQuery = supabase
+        .from('unidades')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'ativo')
+        .order('nome')
 
-      if (tenantError) throw tenantError
+      const [tenantResult, unidadesResult] = await withTimeout(
+        Promise.all([tenantQuery, unidadesQuery]),
+        TENANT_TIMEOUT_MS,
+        'Tempo excedido ao carregar a organização.'
+      )
+
+      if (requestId !== requestRef.current) return
+
+      const { data: tenant, error: tenantErrorResult } = tenantResult
+      const { data: unidadesList, error: unidadesError } = unidadesResult
+
+      if (tenantErrorResult) throw tenantErrorResult
       if (unidadesError) throw unidadesError
+      if (!tenant) throw new Error('Organização não encontrada para este usuário.')
 
-      setTenantAtual(tenant || null)
+      setTenantAtual(tenant)
       setUnidades(unidadesList || [])
 
       const savedUnidadeId = localStorage.getItem('unidadeAtual')
@@ -58,14 +84,17 @@ export function TenantProvider({ children }) {
       setUnidadeAtualState(unidadeSalva || null)
       if (!unidadeSalva) localStorage.removeItem('unidadeAtual')
       setLoadedTenantId(tenantId)
+      setTenantError(null)
     } catch (error) {
+      if (requestId !== requestRef.current) return
       console.error('Erro ao carregar tenant:', error)
       setTenantAtual(null)
       setUnidades([])
       setUnidadeAtualState(null)
       setLoadedTenantId(null)
+      setTenantError(error?.message || 'Não foi possível carregar sua organização.')
     } finally {
-      setLoading(false)
+      if (requestId === requestRef.current) setLoading(false)
     }
   }, [clearTenantState])
 
@@ -80,10 +109,15 @@ export function TenantProvider({ children }) {
       return
     }
 
-    if (loadedTenantId !== tenantId) {
-      carregarTenant(tenantId)
+    if (loadedTenantId !== tenantId && !loading) {
+      void carregarTenant(tenantId)
+      return
     }
-  }, [profile?.tenant_id, authLoading, loadedTenantId, carregarTenant, clearTenantState])
+
+    if (loadedTenantId !== tenantId && tenantAtual === null && !tenantError) {
+      void carregarTenant(tenantId)
+    }
+  }, [profile?.tenant_id, authLoading, loadedTenantId, loading, tenantAtual, tenantError, carregarTenant, clearTenantState])
 
   const setUnidadeAtual = useCallback((unidadeId) => {
     if (unidadeId === null || unidadeId === undefined || unidadeId === '') {
@@ -109,9 +143,10 @@ export function TenantProvider({ children }) {
     unidades,
     unidadeAtual,
     loading,
+    tenantError,
     setUnidadeAtual,
     refreshTenant
-  }), [tenantAtual, unidades, unidadeAtual, loading, setUnidadeAtual, refreshTenant])
+  }), [tenantAtual, unidades, unidadeAtual, loading, tenantError, setUnidadeAtual, refreshTenant])
 
   return (
     <TenantContext.Provider value={value}>
