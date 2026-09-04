@@ -715,8 +715,10 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         updateData.data_utilizacao = dataFormatada;
       }
 
-      const historicoExistente = existingGuia.historico_pagamentos || [];
-      historicoExistente.push({
+      const historicoExistente = Array.isArray(existingGuia.historico_pagamentos)
+        ? [...existingGuia.historico_pagamentos]
+        : [];
+      const novoHistoricoPagamento = {
         data_pagamento: dataPagamentoReal,
         valor_liberado: Number(guiaData.valor_liberado_guia) || 0,
         valor_glosa: Number(guiaData.valor_glosa_guia) || 0,
@@ -724,9 +726,18 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
         valor_tributos: valorTributos,
         numero_demonstrativo: guiaData.numero_demonstrativo || null,
         numero_protocolo: guiaData.numero_protocolo || null,
+        tipo_pagamento_tiss: tipoPagamentoTiss || null,
         data_processamento: now,
         observacao: observacaoAdicional || null
-      });
+      };
+      const indiceHistorico = historicoExistente.findIndex(item =>
+        String(item?.numero_demonstrativo || '') === String(novoHistoricoPagamento.numero_demonstrativo || '') &&
+        String(item?.numero_protocolo || '') === String(novoHistoricoPagamento.numero_protocolo || '') &&
+        String(item?.data_pagamento || '') === String(novoHistoricoPagamento.data_pagamento || '') &&
+        String(item?.tipo_pagamento_tiss || '') === String(novoHistoricoPagamento.tipo_pagamento_tiss || '')
+      );
+      if (indiceHistorico >= 0) historicoExistente[indiceHistorico] = { ...historicoExistente[indiceHistorico], ...novoHistoricoPagamento };
+      else historicoExistente.push(novoHistoricoPagamento);
       updateData.historico_pagamentos = historicoExistente;
 
       const observacoesExistentes = existingGuia.observacoes || '';
@@ -795,6 +806,17 @@ const salvarGuia = async (guiaData, etapa = 'DEMONSTRATIVO_PAGAMENTO', dataPagam
       result = data?.[0];
       
     } else {
+      if (tipoPagamentoTiss === '2') {
+        console.warn('Pagamento de recurso ignorado porque a guia original não foi encontrada', {
+          numeroGuiaPrestador: guiaData.numero_guia_prestador,
+          numeroGuiaOperadora: guiaData.numero_guia_operadora,
+          numeroDemonstrativo: guiaData.numero_demonstrativo,
+          numeroProtocolo: guiaData.numero_protocolo,
+          conciliacaoId: guiaData.conciliacao_id
+        });
+        return null;
+      }
+
       const historicoInicial = [];
       let observacaoInicial = `[${now}] Guia criada a partir do demonstrativo ${guiaData.numero_demonstrativo || 'N/A'}`;
       
