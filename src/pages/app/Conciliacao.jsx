@@ -553,7 +553,7 @@ const StatCard = ({ title, value, icon: Icon, color, onClick, active, subtitle }
   
   return (
     <div 
-      className={`bg-white rounded-xl border border-gray-100 p-4 cursor-pointer transition-all duration-200 hover:shadow-lg ${active ? 'ring-2 ring-sky-500 shadow-md' : ''}`} 
+      className={`min-w-[148px] flex-none bg-white rounded-xl border border-gray-100 p-4 cursor-pointer transition-all duration-200 hover:shadow-lg lg:min-w-0 ${active ? 'ring-2 ring-sky-500 shadow-md' : ''}`} 
       onClick={onClick}
     >
       <div className="flex items-center justify-between">
@@ -2008,7 +2008,7 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
       </div>
       
       <div className="p-3 sm:p-6">
-        <div className="stats-cards grid grid-cols-2 lg:grid-cols-10 gap-3 mb-6">
+        <div className="stats-cards -mx-1 mb-6 flex gap-3 overflow-x-auto px-1 pb-1 scrollbar-none lg:mx-0 lg:grid lg:grid-cols-10 lg:overflow-visible lg:px-0 lg:pb-0">
           <StatCard title="Total" value={stats.total} icon={FileText} color="blue" active={activeFilter === 'total'} onClick={() => filtrarPorStatus('total', 'todas')} />
           <StatCard title="Pendentes" value={stats.pendentes} icon={Clock} color="yellow" active={activeFilter === 'pendentes'} onClick={() => filtrarPorStatus('pendentes', 'pendentes')} />
           <StatCard title="Processadas" value={stats.processadas} icon={RefreshCw} color="blue" active={activeFilter === 'processadas'} onClick={() => filtrarPorStatus('processadas', 'processadas')} />
@@ -2036,7 +2036,7 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
               {filtrosSalvos.length > 0 && (
                 <div className="relative group">
                   <button className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-700 text-sm"><Bookmark className="w-4 h-4" /> Filtros Salvos</button>
-                  <div className="absolute top-full left-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-100 py-2 hidden group-hover:block z-50">
+                  <div className="absolute top-full left-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-100 py-2 hidden group-hover:block group-focus-within:block z-50">
                     {filtrosSalvos.map(filtro => (
                       <div key={filtro.id} className="flex items-center justify-between px-4 py-2 hover:bg-gray-50">
                         <button onClick={() => handleCarregarFiltro(filtro)} className="text-sm text-gray-700 flex-1 text-left">{filtro.nome}</button>
