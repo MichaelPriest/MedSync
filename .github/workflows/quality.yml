@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - preview/system-hardening-2026-09
+      - preview/auth-private-anexos-stabilization
   pull_request:
     branches:
       - main
@@ -40,9 +41,12 @@ jobs:
           src/pages/app/ImportarDemonstrativo.jsx
           src/pages/app/Convenios.jsx
           src/contexts/AuthContext.jsx
+          src/lib/supabase/client.js
+          src/services/anexosService.js
           src/utils/demonstrativoFinanceiro.js
           src/utils/tissPagamento.js
           src/utils/tissTributos.js
+          tests/anexosService.test.mjs
           tests/demonstrativoFinanceiro.test.mjs
           tests/tissPagamento.test.mjs
           tests/tissPagamentoLocator.test.mjs
