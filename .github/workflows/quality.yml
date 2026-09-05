@@ -84,6 +84,10 @@ jobs:
             --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
             --outfile=/tmp/integracao-tiss.js
           node node_modules/esbuild/bin/esbuild \
+            supabase/functions/integracao-orizon/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/integracao-orizon.js
+          node node_modules/esbuild/bin/esbuild \
             supabase/functions/_shared/tiss.ts \
             --bundle --platform=node --format=esm \
             --outfile=/tmp/tiss-shared.mjs
