@@ -57,8 +57,8 @@ const normalizarNumeroDashboard = (valor) => {
 // =============================================
 const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, setAnoSelecionado, onFilter, anosDisponiveis, loadingAnos }) => {
   return (
-    <div className="flex flex-wrap items-center gap-3 bg-white p-2 rounded-xl border border-gray-200 shadow-sm">
-      <div className="flex items-center gap-2 px-3">
+    <div className="grid w-full grid-cols-1 gap-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm sm:flex sm:flex-wrap sm:items-center sm:gap-3 sm:p-2">
+      <div className="flex items-center gap-2 px-1 sm:px-3">
         <Calendar className="w-4 h-4 text-sky-500" />
         <span className="text-sm font-medium text-gray-700">Período:</span>
       </div>
@@ -90,7 +90,7 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
       
       <button
         onClick={onFilter}
-        className="px-4 py-1.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-lg text-sm hover:from-sky-600 hover:to-indigo-600 flex items-center gap-2 transition shadow-sm"
+        className="flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-2 text-sm text-white shadow-sm transition hover:from-sky-600 hover:to-indigo-600 sm:py-1.5"
       >
         <Filter className="w-3 h-3" />
         Filtrar
@@ -107,7 +107,7 @@ const BarChart = ({ data, title, onDataPointClick, anosDisponiveis, anoSeleciona
 
   if (!data || data.length === 0) {
     return (
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+      <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-sky-500" />
@@ -154,7 +154,7 @@ const BarChart = ({ data, title, onDataPointClick, anosDisponiveis, anoSeleciona
 
   if (dadosParaGrafico.length === 0) {
     return (
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+      <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-sky-500" />
@@ -466,7 +466,7 @@ const QuickStatCard = ({ title, value, subtitle, icon: Icon, color, onClick, loa
 
   if (loading) {
     return (
-      <div className={`${bgColor} border border-${color}-200 rounded-xl p-5 animate-pulse`}>
+      <div className={`${bgColor} border border-${color}-200 rounded-xl p-3 animate-pulse sm:p-5`}>
         <div className="flex items-start justify-between">
           <div className="flex-1">
             <div className="h-4 bg-gray-200 rounded w-24 mb-2"></div>
@@ -481,16 +481,16 @@ const QuickStatCard = ({ title, value, subtitle, icon: Icon, color, onClick, loa
 
   return (
     <div 
-      className={`${bgColor} border border-${color}-200 rounded-xl p-5 cursor-pointer transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg`}
+      className={`${bgColor} border border-${color}-200 rounded-xl p-3 cursor-pointer transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg sm:p-5`}
       onClick={onClick}
     >
       <div className="flex items-start justify-between">
         <div className="flex-1">
           <p className="text-sm font-medium text-gray-600">{title}</p>
-          <p className="text-3xl font-bold text-gray-900 mt-2">{value}</p>
+          <p className="mt-2 text-2xl font-bold text-gray-900 sm:text-3xl">{value}</p>
           <p className="text-xs text-gray-500 mt-1">{subtitle}</p>
         </div>
-        <div className={`p-3 rounded-xl bg-gradient-to-r ${gradient} shadow-md`}>
+        <div className={`rounded-xl bg-gradient-to-r ${gradient} p-2 shadow-md sm:p-3`}>
           <Icon className="w-5 h-5 text-white" />
         </div>
       </div>
@@ -516,7 +516,7 @@ const MetricCard = ({ title, value, icon: Icon, color, change, prefix = '', suff
   const gradient = gradients[color] || gradients.blue
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 hover:shadow-md transition-all">
+    <div className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm transition-all hover:shadow-md sm:p-5">
       <div className="flex items-center justify-between mb-4">
         <div className={`p-3 rounded-xl bg-gradient-to-r ${gradient} shadow-md`}>
           <Icon className="w-5 h-5 text-white" />
@@ -529,7 +529,7 @@ const MetricCard = ({ title, value, icon: Icon, color, change, prefix = '', suff
         )}
       </div>
       <h3 className="text-sm font-medium text-gray-500">{title}</h3>
-      <p className="text-2xl font-bold text-gray-900 mt-1">
+      <p className="mt-1 break-words text-lg font-bold text-gray-900 sm:text-2xl">
         {prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}{suffix}
       </p>
     </div>
@@ -647,8 +647,8 @@ const UltimasConciliacoes = ({ data, onView }) => {
   }
   
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full">
+    <div className="overflow-x-auto overscroll-x-contain">
+      <table className="w-full min-w-[680px]">
         <thead>
           <tr className="border-b border-gray-100">
             <th className="text-left py-3 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">UNIDADE</th>
@@ -770,9 +770,9 @@ const ModalDetalhes = ({ isOpen, onClose, title, children, onNavigate, printButt
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden mx-4 animate-scaleIn">
-        <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-sky-500 to-indigo-500">
-          <h2 className="text-xl font-bold text-white">{title}</h2>
+      <div className="mx-3 w-full max-w-4xl max-h-[calc(100dvh-2rem)] overflow-hidden rounded-2xl bg-white shadow-2xl animate-scaleIn sm:mx-4">
+        <div className="flex items-start justify-between gap-2 border-b bg-gradient-to-r from-sky-500 to-indigo-500 p-4 sm:items-center sm:p-5">
+          <h2 className="text-lg font-bold text-white sm:text-xl">{title}</h2>
           <div className="flex items-center gap-2">
             {printButton && printButton}
             {onNavigate && (
@@ -789,7 +789,7 @@ const ModalDetalhes = ({ isOpen, onClose, title, children, onNavigate, printButt
             </button>
           </div>
         </div>
-        <div className="p-6 overflow-y-auto max-h-[calc(90vh-80px)]">
+        <div className="max-h-[calc(100dvh-7rem)] overflow-y-auto p-4 sm:p-6">
           {children}
         </div>
       </div>
@@ -894,13 +894,13 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden mx-4 animate-scaleIn">
-        <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-sky-500 to-indigo-500">
-          <div>
-            <h2 className="text-xl font-bold text-white">Detalhes da Conciliação</h2>
+      <div className="mx-3 w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-hidden rounded-2xl bg-white shadow-2xl animate-scaleIn sm:mx-4">
+        <div className="flex items-start justify-between gap-2 border-b bg-gradient-to-r from-sky-500 to-indigo-500 p-4 sm:items-center sm:p-5">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-white sm:text-xl">Detalhes da Conciliação</h2>
             <p className="text-sm text-white/80 mt-0.5">Lote: {conciliacao.numero_lote || 'N/A'}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <PrintPDFButton
               template="pagamentos"
               data={[conciliacao]}
@@ -929,14 +929,14 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
           </div>
         </div>
         
-        <div className="p-6 overflow-y-auto max-h-[calc(90vh-100px)]">
+        <div className="max-h-[calc(100dvh-10rem)] overflow-y-auto p-4 sm:p-6">
           {loading ? (
             <div className="flex justify-center py-8">
               <Loader className="w-8 h-8 animate-spin text-sky-600" />
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-4 mb-6">
+              <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
                 <div className="bg-gray-50 p-4 rounded-xl">
                   <p className="text-xs text-gray-500 mb-1">Unidade</p>
                   <p className="font-medium text-gray-900">{conciliacao.unidades?.nome || 'N/A'}</p>
@@ -947,7 +947,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4 mb-6">
+              <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
                 <div className="bg-gray-50 p-3 rounded-xl">
                   <p className="text-xs text-gray-500 mb-1">Competência</p>
                   <p className="font-medium text-gray-900">
@@ -1031,7 +1031,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
               {detalhesCompletos && (
                 <div className="bg-gray-50 rounded-xl p-4 mb-6">
                   <h4 className="font-medium text-sm mb-3 text-gray-900">Resumo das Guias</h4>
-                  <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="grid grid-cols-1 gap-3 text-center sm:grid-cols-3">
                     <div>
                       <p className="text-xs text-gray-500">Total de Guias</p>
                       <p className="text-lg font-bold text-gray-900">{detalhesCompletos.qtd_guias}</p>
@@ -1075,16 +1075,16 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
           )}
         </div>
         
-        <div className="p-5 border-t bg-gray-50 flex justify-end gap-3 rounded-b-2xl">
+        <div className="flex flex-col-reverse gap-2 rounded-b-2xl border-t bg-gray-50 p-4 sm:flex-row sm:justify-end sm:gap-3 sm:p-5">
           <button
             onClick={() => onNavigate && onNavigate(`/conciliacao/detalhes/${conciliacao.id}`)}
-            className="px-4 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition flex items-center gap-2 shadow-sm"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-2 text-white shadow-sm transition hover:from-sky-600 hover:to-indigo-600 sm:w-auto"
           >
             <ExternalLink className="w-4 h-4" /> Ver Conciliação Completa
           </button>
           <button
             onClick={onClose}
-            className="px-4 py-2 border border-gray-200 text-gray-700 rounded-xl hover:bg-white transition"
+            className="w-full rounded-xl border border-gray-200 px-4 py-2 text-gray-700 transition hover:bg-white sm:w-auto"
           >
             Fechar
           </button>
@@ -2688,12 +2688,12 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="p-6 lg:p-8 bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-3 sm:p-6 lg:p-8">
       {/* Header */}
-      <div className="mb-8">
-        <div className="flex items-center justify-between flex-wrap gap-4">
+      <div className="mb-6 sm:mb-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
+            <h1 className="flex items-center gap-2 bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-2xl font-bold text-transparent sm:text-3xl lg:text-4xl">
               Dashboard Financeiro
               <Sparkles className="w-6 h-6 text-amber-500" />
             </h1>
@@ -2704,7 +2704,7 @@ export default function Dashboard() {
             </p>
           </div>
           
-          <div className="flex items-center gap-3">
+          <div className="flex w-full items-center gap-2 sm:w-auto sm:gap-3">
             <button 
               onClick={handleRefresh}
               className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm"
@@ -2715,7 +2715,7 @@ export default function Dashboard() {
             
             <button 
               onClick={handleExportar}
-              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition shadow-md font-medium"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-2 font-medium text-white shadow-md transition hover:from-sky-600 hover:to-indigo-600 sm:flex-none"
             >
               <Download className="w-4 h-4" />
               <span className="text-sm">Exportar</span>
@@ -2738,7 +2738,7 @@ export default function Dashboard() {
       </div>
 
       {/* Quick Stats Cards - SEM PERÍODO */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
         <QuickStatCard
           title="Glosas em Aberto"
           value={totaisGerais.total_glosas}
@@ -2787,8 +2787,8 @@ export default function Dashboard() {
       </div>
 
       {/* Resumo Financeiro */}
-      <div className="bg-gradient-to-r from-sky-600 to-indigo-700 rounded-2xl shadow-lg p-6 mb-6 text-white">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="mb-6 rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-700 p-4 text-white shadow-lg sm:p-6">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
           <div>
             <p className="text-sky-100 text-sm mb-1">Saldo a Receber</p>
             <p className="text-3xl font-bold">
@@ -2807,8 +2807,8 @@ export default function Dashboard() {
               {mesAtual}/{anoSelecionado}
             </p>
           </div>
-          <div className="flex items-center justify-end">
-            <div className="text-right">
+          <div className="flex items-center justify-start md:justify-end">
+            <div className="text-left md:text-right">
               <p className="text-sky-100 text-sm mb-1">Taxa de Glosa</p>
               <p className="text-2xl font-bold">{stats.taxa_glosa}%</p>
               <p className="text-sky-200 text-xs mt-1">R$ {(stats.total_glosas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em glosas</p>
@@ -2818,7 +2818,7 @@ export default function Dashboard() {
       </div>
 
       {/* Cards de Métricas */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
         <MetricCard 
           title="Total Faturado"
           value={stats.total_cobrado || 0}
@@ -2849,7 +2849,7 @@ export default function Dashboard() {
       </div>
 
       {/* Métricas Avançadas */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <MetricCardAvancado
           title="Ticket Médio"
           value={`R$ ${metricasAvancadas.ticketMedioGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
@@ -2884,7 +2884,7 @@ export default function Dashboard() {
 
       {/* Ticket Médio por Convênio e Unidade */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-purple-600" />
@@ -2902,7 +2902,7 @@ export default function Dashboard() {
           )}
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
               <Building2 className="w-5 h-5 text-emerald-600" />
@@ -2923,7 +2923,7 @@ export default function Dashboard() {
 
       {/* Performance dos Convênios e Glosas por Convênio */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
               <TrendingUp className="w-5 h-5 text-emerald-600" />
@@ -2941,7 +2941,7 @@ export default function Dashboard() {
                       {conv.taxaGlosa.toFixed(1)}% glosa
                     </span>
                   </div>
-                  <div className="flex justify-between text-xs text-gray-500">
+                  <div className="flex flex-wrap justify-between gap-1 text-xs text-gray-500">
                     <span>Ticket: R$ {conv.ticketMedio.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                     <span>{conv.qtd} lote(s)</span>
                     <span>Total: R$ {conv.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
@@ -2960,7 +2960,7 @@ export default function Dashboard() {
           )}
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
               <AlertCircle className="w-5 h-5 text-rose-600" />
@@ -2981,7 +2981,7 @@ export default function Dashboard() {
 
       {/* Gráficos */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-gray-900">Faturamento por Convênio</h3>
             <span className="text-xs text-gray-500">{mesAtual}/{anoSelecionado}</span>
@@ -2993,7 +2993,7 @@ export default function Dashboard() {
           )}
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-gray-900">Faturamento por Unidade</h3>
             <span className="text-xs text-gray-500">{mesAtual}/{anoSelecionado}</span>
@@ -3023,7 +3023,7 @@ export default function Dashboard() {
 
       {/* Tabelas: Conciliações e Glosas */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-gray-900">Últimas Conciliações</h3>
             <button 
@@ -3043,7 +3043,7 @@ export default function Dashboard() {
           )}
         </div>
         
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-gray-900">Glosas Recentes</h3>
             <button 
