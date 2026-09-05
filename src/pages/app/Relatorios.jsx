@@ -341,15 +341,15 @@ const SeletorColunas = ({ colunas, colunasVisiveis, setColunasVisiveis, label = 
   const qtdVisiveis = colunas.filter(col => colunasVisiveis[col.key] !== false).length
   
   return (
-    <div className="relative" ref={seletorRef}>
-      <button onClick={() => setMostrarSeletor(!mostrarSeletor)} className="px-3 py-2 text-sm border border-gray-200 rounded-xl hover:bg-gray-50 flex items-center gap-2 transition bg-white shadow-sm">
+    <div className="relative w-full sm:w-auto" ref={seletorRef}>
+      <button onClick={() => setMostrarSeletor(!mostrarSeletor)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm shadow-sm transition hover:bg-gray-50 sm:w-auto">
         <Layers className="w-4 h-4 text-blue-600" />
         <span>{label}</span>
         <span className="text-xs text-gray-400">({qtdVisiveis}/{colunas.length})</span>
         <ChevronDown className={`w-4 h-4 text-gray-400 transition ${mostrarSeletor ? 'rotate-180' : ''}`} />
       </button>
       {mostrarSeletor && (
-        <div className="absolute right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg p-3 z-30 min-w-[220px] max-h-[350px] overflow-y-auto">
+        <div className="absolute right-0 z-30 mt-1 max-h-[350px] w-[min(280px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-gray-200 bg-white p-3 shadow-lg">
           <div className="flex items-center justify-between mb-2 pb-2 border-b border-gray-100">
             <span className="text-sm font-medium text-gray-700">Colunas</span>
             <div className="flex gap-2">
@@ -375,7 +375,7 @@ const SeletorColunas = ({ colunas, colunasVisiveis, setColunasVisiveis, label = 
 const CustomTooltip = ({ children, content }) => {
   const [show, setShow] = useState(false)
   return (
-    <div className="relative inline-block">
+    <div className="relative inline-block shrink-0">
       <span onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)} className="cursor-help">{children}</span>
       {show && (
         <div className="absolute z-50 px-3 py-2 text-xs text-white bg-gray-900 rounded-lg shadow-lg -top-2 left-full ml-2 whitespace-nowrap">
@@ -411,13 +411,13 @@ const StatCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix
 }
 
 const ReportHeader = ({ title, subtitle, periodo }) => (
-  <div className="text-center mb-6 pb-4 border-b border-gray-100">
+  <div className="mb-6 border-b border-gray-100 pb-4 text-center">
     <div className="inline-flex items-center justify-center p-2 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-xl shadow-md mb-3">
       <BarChart3 className="w-6 h-6 text-white" />
     </div>
-    <h2 className="text-2xl font-bold bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent">{title}</h2>
+    <h2 className="bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-xl font-bold text-transparent sm:text-2xl">{title}</h2>
     {subtitle && <p className="text-sm text-gray-600 mt-1">{subtitle}</p>}
-    <div className="flex justify-center gap-4 mt-2 text-xs text-gray-400">
+    <div className="mt-2 flex flex-col items-center justify-center gap-1 text-xs text-gray-400 sm:flex-row sm:gap-4">
       <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> Período: {periodo}</span>
       <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> Gerado em: {new Date().toLocaleString('pt-BR')}</span>
     </div>
@@ -563,14 +563,14 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
 
   return (
     <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm mt-6">
-      <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white">
+      <div className="border-b bg-gradient-to-r from-gray-50 to-white px-4 py-4 sm:px-5">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <h3 className="font-semibold text-gray-900 flex items-center gap-2">
             <FileText className="w-4 h-4 text-blue-600" />
             {titulo}
             <span className="text-xs font-normal text-gray-400 ml-2">({dadosOrdenados.length} {dadosOrdenados.length === 1 ? 'registro' : 'registros'})</span>
           </h3>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             <SeletorColunas colunas={colunas} colunasVisiveis={colunasVisiveis} setColunasVisiveis={setColunasVisiveis} />
             <div className="relative w-full md:w-64">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -600,8 +600,8 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
           </div>
         )}
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full">
+      <div className="overflow-x-auto overscroll-x-contain">
+        <table className="w-full min-w-[760px]">
           <thead className="bg-gray-50">
             <tr>
               {colunasVisiveisLista.map((col, idx) => (
@@ -672,9 +672,9 @@ const FilterBar = ({ periodo, setPeriodo, dataInicio, setDataInicio, dataFim, se
   const convenioOptions = useMemo(() => (convenios || []).map(c => ({ value: c.id, label: `🏥 ${c.nome}` })), [convenios])
   
   return (
-    <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
+    <div className="mb-6 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-center gap-2 mb-4"><Filter className="w-4 h-4 text-blue-600" /><h2 className="font-medium text-gray-900">Filtros</h2></div>
-      <div className="grid grid-cols-1 md:grid-cols-8 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-8">
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">Período</label>
           <select value={periodo} onChange={(e) => setPeriodo(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
@@ -978,7 +978,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       />
 
       {/* Cards de resumo */}
-      <div className="grid grid-cols-1 md:grid-cols-7 gap-4 mb-6">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-7">
         <KpiCard
           title="Total de Pagamentos"
           value={totais.qtdRegistros}
@@ -2267,7 +2267,7 @@ const RelatorioGuiasPagas = ({ data, periodo }) => {
         </select>
         <span className="text-xs text-gray-500">{guiasFiltradas.length} guia(s) exibida(s)</span>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-7 gap-4 mb-6">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-7">
         <KpiCard title="Guias pagas" value={totaisFiltrados.qtdGuias} icon={CheckCircle} color="green" />
         <KpiCard title="Valor Faturado" value={formatarMoeda(totaisFiltrados.valor)} icon={DollarSign} color="blue" />
         <KpiCard title="Valor Pago (bruto)" value={formatarMoeda(totaisFiltrados.valorPago)} icon={Wallet} color="green" tooltip="Valor bruto pago (antes dos tributos)" />
@@ -3111,21 +3111,21 @@ export default function Relatorios() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      <div className="bg-white border-b border-gray-100 py-4 px-0 sticky top-0 z-10 shadow-sm">
-        <div className="px-6">
+      <div className="sticky top-0 z-10 border-b border-gray-100 bg-white px-4 py-3 shadow-sm sm:px-6 sm:py-4">
+        <div>
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
+              <h1 className="flex items-center gap-2 bg-gradient-to-r from-blue-700 to-indigo-700 bg-clip-text text-xl font-bold text-transparent sm:text-2xl">
                 <div className="p-2 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-xl shadow-md"><BarChart3 className="w-5 h-5 text-white" /></div>
                 Relatórios
               </h1>
-              <p className="text-sm text-gray-500 mt-1">Gere relatórios detalhados do sistema com seleção de colunas</p>
+              <p className="mt-1 text-xs text-gray-500 sm:text-sm">Gere relatórios detalhados do sistema com seleção de colunas</p>
             </div>
           </div>
         </div>
       </div>
-      <div className="py-6 px-0">
-        <div className="max-w-full mx-auto px-0">
+      <div className="px-3 py-4 sm:px-6 sm:py-6">
+        <div className="mx-auto w-full max-w-[1600px]">
           <FilterBar
             periodo={periodo} setPeriodo={setPeriodo}
             dataInicio={dataInicio} setDataInicio={setDataInicio}
@@ -3138,7 +3138,7 @@ export default function Relatorios() {
             conveniosSelecionados={conveniosSelecionados} setConveniosSelecionados={setConveniosSelecionados}
             convenios={convenios}
           />
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
+          <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
             {relatorios.map((relatorio) => (
               <div key={relatorio.id} className="bg-white rounded-xl border border-gray-100 p-5 cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-1 relative group" onClick={() => gerarRelatorio(relatorio.id)}>
                 {relatorio.badge && <div className="absolute -top-2 -right-2"><span className="px-2 py-0.5 text-xs font-medium rounded-full bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow-sm">{relatorio.badge}</span></div>}
@@ -3163,12 +3163,12 @@ export default function Relatorios() {
           )}
           {showPreview && previewData && (
             <div className="mt-6 animate-fadeIn">
-              <div className="bg-white rounded-xl border border-gray-100 mb-4 p-4 flex items-center justify-between sticky top-0 z-10 shadow-md">
+              <div className="sticky top-0 z-10 mb-4 flex flex-col gap-3 rounded-xl border border-gray-100 bg-white p-3 shadow-md sm:flex-row sm:items-center sm:justify-between sm:p-4">
                 <h2 className="font-semibold text-gray-900 flex items-center gap-2">
                   <Eye className="w-4 h-4 text-blue-600" />
                   {relatorios.find(r => r.id === previewData.tipo)?.title || 'Dashboard Financeiro'}
                 </h2>
-                <div className="flex items-center gap-2">
+                <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 scrollbar-none sm:w-auto sm:overflow-visible sm:pb-0">
                   <CustomTooltip content="Exportar CSV"><button onClick={exportarCSV} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-green-600" /> CSV</button></CustomTooltip>
                   <CustomTooltip content="Exportar Excel"><button onClick={exportarExcel} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-emerald-600" /> Excel</button></CustomTooltip>
                   <CustomTooltip content="Exportar JSON"><button onClick={exportarJSON} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><Download className="w-4 h-4 text-blue-600" /> JSON</button></CustomTooltip>
@@ -3177,7 +3177,7 @@ export default function Relatorios() {
                   <CustomTooltip content="Fechar pré-visualização"><button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-gray-100 rounded-lg transition"><X className="w-4 h-4 text-gray-500" /></button></CustomTooltip>
                 </div>
               </div>
-              <div ref={previewRef} className="bg-white rounded-xl border border-gray-100 p-6 shadow-sm">
+              <div ref={previewRef} className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:p-6">
                 {renderPreview()}
               </div>
             </div>
