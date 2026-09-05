@@ -1,0 +1,36 @@
+name: Apply mobile final polish
+
+on:
+  push:
+    branches:
+      - feat/mobile-final-polish
+
+permissions:
+  contents: write
+
+jobs:
+  patch-mobile-final-polish:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/mobile-final-polish
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Apply final responsive polish
+        run: node scripts/patch-mobile-final-polish.mjs
+      - name: Commit patch when needed
+        shell: bash
+        run: |
+          if git diff --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/pages/app/Unidades.jsx src/pages/app/Convenios.jsx src/pages/app/UploadProtocolo.jsx src/pages/app/UploadXML.jsx src/pages/app/ListarConciliacoes.jsx src/pages/app/UploadNotaFiscal.jsx src/pages/app/ConfiguracoesSistema.jsx src/pages/app/Dashboard.jsx src/pages/app/Conciliacao.jsx src/pages/app/EditarConciliacao.jsx
+          git commit -m "feat(mobile): finalizar acabamento responsivo"
+          git push origin HEAD:feat/mobile-final-polish
