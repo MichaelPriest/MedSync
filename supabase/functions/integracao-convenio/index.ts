@@ -453,6 +453,67 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ success: true, data }, 200, req)
     }
 
+    if (action === 'reprocessar_mensagem_tiss') {
+      requireRole(profile, ADMIN_ROLES)
+      const messageId = trim(body?.mensagem_id)
+      if (!messageId) throw new HttpError(400, 'Mensagem TISS não informada.')
+      const { data: message, error: messageError } = await admin
+        .from('tiss_mensagens_recebidas')
+        .select('id, convenio_id, status_processamento, metadata')
+        .eq('id', messageId)
+        .eq('tenant_id', profile.tenant_id)
+        .eq('convenio_id', convenioId)
+        .maybeSingle()
+      if (messageError) throw messageError
+      if (!message) throw new HttpError(404, 'Mensagem TISS não encontrada nesta organização.')
+      if (message.status_processamento === 'processando') throw new HttpError(409, 'A mensagem já está sendo processada.')
+      const { data, error } = await admin
+        .from('tiss_mensagens_recebidas')
+        .update({
+          status_processamento: 'pendente',
+          erro_processamento: null,
+          processado_em: null,
+          updated_at: nowIso(),
+          metadata: { ...(message.metadata || {}), reprocessamento_solicitado_em: nowIso(), reprocessamento_solicitado_por: user.id },
+        })
+        .eq('id', messageId)
+        .eq('tenant_id', profile.tenant_id)
+        .select('id, status_processamento, tentativas, updated_at')
+        .single()
+      if (error) throw error
+      return jsonResponse({ success: true, data }, 200, req)
+    }
+
+    if (action === 'ignorar_mensagem_tiss') {
+      requireRole(profile, ADMIN_ROLES)
+      const messageId = trim(body?.mensagem_id)
+      if (!messageId) throw new HttpError(400, 'Mensagem TISS não informada.')
+      const { data: message, error: messageError } = await admin
+        .from('tiss_mensagens_recebidas')
+        .select('id, convenio_id, status_processamento, metadata')
+        .eq('id', messageId)
+        .eq('tenant_id', profile.tenant_id)
+        .eq('convenio_id', convenioId)
+        .maybeSingle()
+      if (messageError) throw messageError
+      if (!message) throw new HttpError(404, 'Mensagem TISS não encontrada nesta organização.')
+      if (message.status_processamento === 'processado') throw new HttpError(409, 'Mensagem já processada não pode ser ignorada.')
+      if (message.status_processamento === 'processando') throw new HttpError(409, 'Aguarde o processamento em andamento antes de ignorar.')
+      const { data, error } = await admin
+        .from('tiss_mensagens_recebidas')
+        .update({
+          status_processamento: 'ignorado',
+          updated_at: nowIso(),
+          metadata: { ...(message.metadata || {}), ignorado_em: nowIso(), ignorado_por: user.id },
+        })
+        .eq('id', messageId)
+        .eq('tenant_id', profile.tenant_id)
+        .select('id, status_processamento, tentativas, updated_at')
+        .single()
+      if (error) throw error
+      return jsonResponse({ success: true, data }, 200, req)
+    }
+
     const config = await loadConfig(admin, profile.tenant_id, convenioId)
     if (config.ativo === false) throw new HttpError(409, 'Integração TISS está desativada para este convênio.')
     const requestedVersion = assertTissVersion(config.versao_padrao || TISS_DEFAULT_VERSION)

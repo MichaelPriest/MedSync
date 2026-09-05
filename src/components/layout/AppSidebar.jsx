@@ -1,8 +1,8 @@
 import { NavLink, useLocation } from 'react-router-dom'
-import { 
-  LayoutDashboard, 
-  Building2, 
-  FileText, 
+import {
+  LayoutDashboard,
+  Building2,
+  FileText,
   BarChart3,
   Settings,
   CreditCard,
@@ -31,7 +31,8 @@ import {
   ChevronUp,
   BookOpen,
   MessageCircle,
-  ExternalLink
+  ExternalLink,
+  Inbox
 } from 'lucide-react'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
@@ -44,7 +45,7 @@ export default function AppSidebar() {
   const { profile, signOut } = useAuth()
   const { naoLidas: notificacoesNaoLidas } = useNotifications()
   const location = useLocation()
-  
+
   const [collapsed, setCollapsed] = useState(false)
   const [logoError, setLogoError] = useState(false)
   const [tenantLogo, setTenantLogo] = useState(null)
@@ -158,29 +159,37 @@ export default function AppSidebar() {
       id: 'principal',
       label: 'Principal',
       items: [
-        { 
-          href: '/dashboard', 
-          label: 'Dashboard', 
-          icon: LayoutDashboard, 
+        {
+          href: '/dashboard',
+          label: 'Dashboard',
+          icon: LayoutDashboard,
           color: 'text-sky-600',
           badge: null,
           description: 'Visão geral do sistema'
         },
-        { 
-          href: '/conciliacao', 
-          label: 'Conciliações', 
-          icon: FileText, 
+        {
+          href: '/conciliacao',
+          label: 'Conciliações',
+          icon: FileText,
           color: 'text-indigo-600',
           badge: null,
           description: 'Gerenciar conciliações'
         },
-        { 
-          href: '/conciliacao/importar-demonstrativo', 
-          label: 'Importar Demonstrativo', 
-          icon: FileSpreadsheet, 
+        {
+          href: '/conciliacao/importar-demonstrativo',
+          label: 'Importar Demonstrativo',
+          icon: FileSpreadsheet,
           color: 'text-cyan-600',
           badge: null,
           description: 'Importar arquivos de demonstrativo'
+        },
+        {
+          href: '/integracoes/tiss/retornos',
+          label: 'Retornos TISS',
+          icon: Inbox,
+          color: 'text-violet-600',
+          badge: null,
+          description: 'Mensagens recebidas das operadoras'
         },
       ]
     },
@@ -188,18 +197,18 @@ export default function AppSidebar() {
       id: 'cadastros',
       label: 'Cadastros',
       items: [
-        { 
-          href: '/unidades', 
-          label: 'Unidades', 
-          icon: Building2, 
+        {
+          href: '/unidades',
+          label: 'Unidades',
+          icon: Building2,
           color: 'text-emerald-600',
           badge: null,
           description: 'Gerenciar unidades'
         },
-        { 
-          href: '/convenios', 
-          label: 'Convênios', 
-          icon: CreditCard, 
+        {
+          href: '/convenios',
+          label: 'Convênios',
+          icon: CreditCard,
           color: 'text-purple-600',
           badge: null,
           description: 'Gerenciar convênios'
@@ -210,18 +219,18 @@ export default function AppSidebar() {
       id: 'analises',
       label: 'Análises',
       items: [
-        { 
-          href: '/relatorios', 
-          label: 'Relatórios', 
-          icon: BarChart3, 
+        {
+          href: '/relatorios',
+          label: 'Relatórios',
+          icon: BarChart3,
           color: 'text-amber-600',
           badge: 'NOVO',
           description: 'Relatórios e análises'
         },
-        { 
-          href: '/notificacoes', 
-          label: 'Notificações', 
-          icon: Bell, 
+        {
+          href: '/notificacoes',
+          label: 'Notificações',
+          icon: Bell,
           color: 'text-rose-600',
           badge: notificacoesNaoLidas > 0 ? String(notificacoesNaoLidas) : null,
           description: 'Central de notificações'
@@ -256,7 +265,7 @@ export default function AppSidebar() {
     const width = collapsed ? 'w-20' : 'w-64'
     const mobile = isMobile ? 'fixed inset-y-0 left-0 z-50 transform transition-transform duration-300' : ''
     const mobileOpenClass = isMobile && mobileOpen ? 'translate-x-0' : isMobile ? '-translate-x-full' : ''
-    
+
     return `${base} ${width} ${mobile} ${mobileOpenClass}`
   }, [collapsed, isMobile, mobileOpen])
 
@@ -267,9 +276,9 @@ export default function AppSidebar() {
         <div className={`p-4 border-b border-gray-100 ${collapsed ? 'px-2' : 'px-5'} shrink-0`}>
           <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
             {tenantLogo && !logoError ? (
-              <img 
-                src={tenantLogo} 
-                alt={tenantAtual?.nome || 'Logo'} 
+              <img
+                src={tenantLogo}
+                alt={tenantAtual?.nome || 'Logo'}
                 className={`object-contain rounded-xl shadow-md ${collapsed ? 'w-10 h-10' : 'w-12 h-12'}`}
                 onError={() => setLogoError(true)}
                 loading="lazy"
@@ -302,12 +311,12 @@ export default function AppSidebar() {
             )}
           </div>
         </div>
-        
+
         {/* Menu Items */}
         <nav className="flex-1 px-3 py-4 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-200 scrollbar-track-transparent">
           {menuGroups.map((group) => {
             const isExpanded = expandedMenus[group.id] !== false
-            
+
             return (
               <div key={group.id} className="mb-4">
                 {!collapsed && (
@@ -328,16 +337,16 @@ export default function AppSidebar() {
                     {group.items.map((item) => {
                       const Icon = item.icon
                       const active = isActive(item.href)
-                      
+
                       return (
                         <NavLink
                           key={item.href}
                           to={item.href}
                           className={`
-                            group flex items-center ${collapsed ? 'justify-center' : 'gap-3'} 
+                            group flex items-center ${collapsed ? 'justify-center' : 'gap-3'}
                             px-3 py-2.5 rounded-xl transition-all duration-200 relative
-                            ${active 
-                              ? 'bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-700 shadow-sm' 
+                            ${active
+                              ? 'bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-700 shadow-sm'
                               : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                             }
                           `}
@@ -354,7 +363,7 @@ export default function AppSidebar() {
                               <span className="font-medium text-sm flex-1">{item.label}</span>
                               {item.badge && (
                                 <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                                  item.badge === 'NOVO' 
+                                  item.badge === 'NOVO'
                                     ? 'bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow-sm'
                                     : 'bg-rose-100 text-rose-700'
                                 }`}>
@@ -385,7 +394,7 @@ export default function AppSidebar() {
             )
           })}
         </nav>
-        
+
         {/* Footer */}
         <div className="p-3 border-t border-gray-100 shrink-0">
           {/* User Profile */}
@@ -404,7 +413,7 @@ export default function AppSidebar() {
                 </div>
                 <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${showUserMenu ? 'rotate-180' : ''}`} />
               </button>
-              
+
               {showUserMenu && (
                 <div className="absolute bottom-full left-0 right-0 mb-2 bg-white rounded-xl shadow-lg border border-gray-100 py-2 z-50">
                   {userMenuItems.map((item) => {
@@ -433,7 +442,7 @@ export default function AppSidebar() {
               )}
             </div>
           )}
-          
+
           {/* Botões de ação rápida */}
           <div className="flex items-center gap-2 mb-3">
             {!collapsed && (
@@ -455,11 +464,11 @@ export default function AppSidebar() {
               </button>
             )}
           </div>
-          
+
           {/* Botão Recolher/Expandir */}
           <button
             onClick={toggleSidebar}
-            className={`w-full flex items-center ${collapsed ? 'justify-center' : 'justify-between'} 
+            className={`w-full flex items-center ${collapsed ? 'justify-center' : 'justify-between'}
               px-3 py-2.5 text-gray-500 hover:text-gray-700 hover:bg-gray-50 rounded-xl transition-all duration-200 group`}
             title={collapsed ? 'Expandir' : 'Recolher'}
           >
@@ -474,7 +483,7 @@ export default function AppSidebar() {
               </>
             )}
           </button>
-          
+
           {/* Versão do Sistema */}
           {!collapsed && (
             <div className="mt-3 pt-3 text-center border-t border-gray-100">
@@ -506,7 +515,7 @@ export default function AppSidebar() {
   if (isMobile && mobileOpen) {
     return (
       <>
-        <div 
+        <div
           className="fixed inset-0 bg-black/50 z-40"
           onClick={() => setMobileOpen(false)}
         />
