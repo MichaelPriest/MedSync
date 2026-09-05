@@ -166,11 +166,11 @@ export default function Notificacoes() {
   const naoLidas = notificacoes.filter(n => !n.lida).length
 
   const StatCard = ({ title, value, icon: Icon, color, trend }) => (
-    <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all duration-300 border border-gray-100">
+    <div className="group rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition-all duration-300 hover:shadow-md sm:p-6">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
-          <p className="text-3xl font-bold text-gray-900">{value}</p>
+          <p className="text-2xl font-bold text-gray-900 sm:text-3xl">{value}</p>
           {trend && (
             <p className="text-xs text-green-600 mt-2 flex items-center gap-1">
               <TrendingUp className="w-3 h-3" />
@@ -178,7 +178,7 @@ export default function Notificacoes() {
             </p>
           )}
         </div>
-        <div className={`w-12 h-12 rounded-xl bg-${color}-100 flex items-center justify-center group-hover:scale-110 transition-transform`}>
+        <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-${color}-100 transition-transform group-hover:scale-110 sm:h-12 sm:w-12`}>
           <Icon className={`w-6 h-6 text-${color}-600`} />
         </div>
       </div>
@@ -187,18 +187,18 @@ export default function Notificacoes() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      <div className="p-8 lg:p-10">
-        <div className="max-w-7xl mx-auto">
+      <div className="px-3 py-4 sm:p-6 lg:p-10">
+        <div className="mx-auto max-w-7xl">
           {/* Header Aprimorado */}
-          <div className="mb-8">
-            <div className="flex items-center justify-between flex-wrap gap-4">
+          <div className="mb-6 sm:mb-8">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="flex items-center gap-3 mb-2">
-                  <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg sm:h-12 sm:w-12 sm:rounded-2xl">
                     <Bell className="w-6 h-6 text-white" />
                   </div>
                   <div>
-                    <h1 className="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent">
+                    <h1 className="bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-2xl font-bold text-transparent sm:text-3xl lg:text-4xl">
                       Central de Notificações
                     </h1>
                     <p className="text-gray-500 mt-1">
@@ -208,10 +208,10 @@ export default function Notificacoes() {
                 </div>
               </div>
               
-              <div className="flex gap-3">
+              <div className="flex w-full gap-2 sm:w-auto sm:gap-3">
                 <button
                   onClick={() => setShowStats(!showStats)}
-                  className="px-4 py-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all duration-200 text-sm font-medium text-gray-700 flex items-center gap-2 shadow-sm"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-all duration-200 hover:bg-gray-50 sm:flex-none sm:px-4"
                 >
                   <BarChart3 className="w-4 h-4" />
                   {showStats ? 'Ocultar Estatísticas' : 'Ver Estatísticas'}
@@ -229,7 +229,7 @@ export default function Notificacoes() {
 
           {/* Stats Cards Aprimorados */}
           {showStats && (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+            <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-5 lg:mb-8 lg:grid-cols-4">
               <StatCard title="Total de Notificações" value={stats.total} icon={Inbox} color="blue" trend="Últimos 30 dias" />
               <StatCard title="Não Lidas" value={stats.naoLidas} icon={Mail} color="purple" />
               <StatCard title="Esta Semana" value={stats.semana} icon={Calendar} color="emerald" />
@@ -238,7 +238,7 @@ export default function Notificacoes() {
           )}
 
           {/* Filtros Aprimorados */}
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 mb-6">
+          <div className="mb-6 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
                 {/* Search */}
@@ -254,12 +254,12 @@ export default function Notificacoes() {
                 </div>
                 
                 {/* Filtro Status */}
-                <div className="flex gap-2 bg-gray-100 p-1 rounded-xl">
+                <div className="grid w-full grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1 sm:flex sm:w-auto sm:gap-2">
                   {['todas', 'nao_lidas', 'lidas'].map((opcao) => (
                     <button
                       key={opcao}
                       onClick={() => setFiltro(opcao)}
-                      className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${
+                      className={`whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-medium transition-all sm:px-4 sm:text-sm ${
                         filtro === opcao
                           ? 'bg-white text-blue-600 shadow-sm'
                           : 'text-gray-600 hover:text-gray-900'
@@ -273,12 +273,12 @@ export default function Notificacoes() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-3">
                 {/* Tipo Filter */}
                 <select
                   value={tipoFiltro}
                   onChange={(e) => setTipoFiltro(e.target.value)}
-                  className="px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-auto"
                 >
                   {tipos.map(tipo => (
                     <option key={tipo.value} value={tipo.value}>{tipo.label}</option>
@@ -298,7 +298,7 @@ export default function Notificacoes() {
 
                 <button
                   onClick={carregarNotificacoes}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium transition-all duration-200 flex items-center gap-2 shadow-sm"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-all duration-200 hover:bg-blue-700 sm:w-auto"
                 >
                   <Filter className="w-4 h-4" />
                   Aplicar
@@ -307,11 +307,11 @@ export default function Notificacoes() {
             </div>
 
             {/* Ações Rápidas */}
-            <div className="flex items-center gap-3 mt-4 pt-4 border-t border-gray-100">
+            <div className="mt-4 flex flex-col gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:gap-3">
               {naoLidas > 0 && (
                 <button
                   onClick={handleMarcarTodasComoLidas}
-                  className="text-sm text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                  className="flex w-full items-center gap-1 text-sm text-blue-600 hover:text-blue-700 sm:w-auto"
                 >
                   <MailOpen className="w-4 h-4" />
                   Marcar todas como lidas
@@ -319,7 +319,7 @@ export default function Notificacoes() {
               )}
               <button
                 onClick={handleDeletarAntigas}
-                className="text-sm text-rose-600 hover:text-rose-700 flex items-center gap-1"
+                className="flex w-full items-center gap-1 text-sm text-rose-600 hover:text-rose-700 sm:w-auto"
               >
                 <Trash2 className="w-4 h-4" />
                 Limpar notificações antigas
@@ -330,12 +330,12 @@ export default function Notificacoes() {
           {/* Lista de Notificações Aprimorada */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
             {loading ? (
-              <div className="flex flex-col items-center justify-center py-20">
+              <div className="flex flex-col items-center justify-center py-14 sm:py-20">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
                 <p className="text-gray-500">Carregando notificações...</p>
               </div>
             ) : notificacoesFiltradas.length === 0 ? (
-              <div className="text-center py-20">
+              <div className="px-4 py-14 text-center sm:py-20">
                 <div className="w-20 h-20 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
                   <Bell className="w-10 h-10 text-gray-300" />
                 </div>
@@ -351,10 +351,10 @@ export default function Notificacoes() {
                       !notif.lida ? 'bg-blue-50/20' : ''
                     } ${getCorPorPrioridade(notif.prioridade)}`}
                   >
-                    <div className="p-6">
-                      <div className="flex items-start gap-4">
+                    <div className="p-4 sm:p-6">
+                      <div className="flex items-start gap-3 sm:gap-4">
                         {/* Ícone com animação */}
-                        <div className={`p-3 rounded-xl ${getBgPorTipo(notif.tipo)} transition-transform group-hover:scale-105`}>
+                        <div className={`shrink-0 rounded-xl p-2.5 ${getBgPorTipo(notif.tipo)} transition-transform group-hover:scale-105 sm:p-3`}>
                           {getIconePorTipo(notif.tipo)}
                         </div>
 
@@ -426,7 +426,7 @@ export default function Notificacoes() {
                         </div>
 
                         {/* Botões de ação */}
-                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex shrink-0 items-center gap-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
                           {!notif.lida && (
                             <button
                               onClick={() => handleMarcarComoLida(notif.id)}
@@ -448,7 +448,7 @@ export default function Notificacoes() {
 
                       {/* Marcar por tipo (admin) */}
                       {profile?.role === 'admin_grupo' && notif.tipo && (
-                        <div className="mt-3 ml-16">
+                        <div className="mt-3 sm:ml-16">
                           <button
                             onClick={() => handleMarcarPorTipo(notif.tipo)}
                             className="text-xs text-gray-400 hover:text-blue-600 transition-colors flex items-center gap-1"
@@ -467,11 +467,11 @@ export default function Notificacoes() {
 
           {/* Footer */}
           {notificacoes.length > 0 && (
-            <div className="mt-6 flex items-center justify-between text-sm">
+            <div className="mt-6 flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:justify-between">
               <p className="text-gray-400">
                 Mostrando {notificacoesFiltradas.length} de {notificacoes.length} notificações
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex items-start gap-2 sm:items-center">
                 <Sparkles className="w-4 h-4 text-gray-400" />
                 <p className="text-gray-400">
                   Notificações são mantidas por 30 dias
