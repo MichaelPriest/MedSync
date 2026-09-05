@@ -33,6 +33,7 @@ const CONFIG_VAZIA = {
   url_status_recurso_glosa: '',
   auth_type: 'BASIC',
   login: '',
+  login_configurado: false,
   senha: '',
   api_key: '',
   api_key_header: 'X-API-Key',
@@ -67,6 +68,7 @@ const CONFIG_VAZIA = {
 const normalizarConfig = (data) => ({
   ...CONFIG_VAZIA,
   ...(data || {}),
+  login: '',
   senha: '',
   api_key: '',
   certificado_base64: '',
@@ -256,7 +258,8 @@ export default function ConfiguracoesIntegracao() {
         intervalo_sincronizacao_minutos: Number(config.intervalo_sincronizacao_minutos || 60),
         versoes_aceitas: isOrizon ? ORIZON_VERSOES : config.versoes_aceitas,
       }
-      for (const key of ['senha', 'api_key', 'certificado_base64', 'certificado_senha', 'oauth_client_secret']) {
+      delete payload.login_configurado
+      for (const key of ['login', 'senha', 'api_key', 'certificado_base64', 'certificado_senha', 'oauth_client_secret']) {
         if (!payload[key]) delete payload[key]
       }
       const data = await invokeIntegracao({ acao: 'salvar_configuracao', convenio_id: convenioId, config: payload })
@@ -405,7 +408,7 @@ export default function ConfiguracoesIntegracao() {
 
                 {config.auth_type === 'BASIC' && (
                   <>
-                    <Campo label={isOrizon ? 'Login Web Services Orizon' : 'Login'}><input className={inputClass} autoComplete="off" value={config.login} onChange={(event) => setField('login', event.target.value)} /></Campo>
+                    <Campo label={isOrizon ? 'Login Web Services Orizon' : 'Login'} hint={config.login_configurado ? 'Login já configurado. Digite somente para substituir.' : 'Nenhum login salvo.'}><input className={inputClass} autoComplete="off" value={config.login} onChange={(event) => setField('login', event.target.value)} placeholder={config.login_configurado ? 'Configurado — deixe em branco para manter' : ''} /></Campo>
                     <Campo label={isOrizon ? 'Nova Chave de Transmissão' : 'Nova senha'} hint={config.senha_configurada ? `Já existe ${isOrizon ? 'uma chave' : 'uma senha'} salva. Deixe em branco para manter.` : `Nenhuma ${isOrizon ? 'chave' : 'senha'} salva.`}>
                       <div className="relative"><input type={showPassword ? 'text' : 'password'} autoComplete="new-password" className={`${inputClass} pr-10`} value={config.senha} onChange={(event) => setField('senha', event.target.value)} /><button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div>
                     </Campo>
