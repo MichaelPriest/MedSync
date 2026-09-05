@@ -6,7 +6,7 @@ import {
   BarChart3, PieChart as PieChartIcon, LineChart as LineChartIcon,
   Activity, Target, Award, Clock, AlertCircle, CheckCircle,
   ArrowUp, ArrowDown, Zap, Crown, Sparkles, FileText,
-  LayoutGrid, Wallet, BadgeCheck, HandCoins
+  LayoutGrid, Wallet, BadgeCheck
 } from 'lucide-react'
 import { 
   AreaChart, Area, BarChart, Bar,
