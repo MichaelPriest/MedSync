@@ -205,6 +205,14 @@ const validateProviderPayload = (config: any, body: string) => {
   if (/<(?:[\w.-]+:)?recursoGuia\b/i.test(body)) assertOrizonResourceBatch(body)
 }
 
+const shouldRetryOrizonStatusWithoutGzip = (endpoint: string, config: any, faultString: string) => {
+  if (!isOrizonProvider(config)) return false
+  if (String(config?.versao_padrao || '') !== '4.02.00') return false
+  if (String(config?.integration_environment || '').toUpperCase() !== 'HOMOLOG') return false
+  if (!/tissSolicitacaoStatusProtocolo/i.test(endpoint)) return false
+  return /0x1f|hexadecimal value 0x1f|invalid character\.\s*line 1,\s*position 1/i.test(faultString)
+}
+
 export const fetchTiss = async (endpoint: string, config: any, body: string, options: TissFetchOptions = {}) => {
   const controller = new AbortController()
   const timeout = Math.min(180, Math.max(5, Number(config?.timeout_segundos || 60))) * 1000
@@ -221,18 +229,35 @@ export const fetchTiss = async (endpoint: string, config: any, body: string, opt
       gzip: options.gzip ?? orizonRequiresGzip(config),
     }
     const orizon = isOrizonProvider(config)
-    const init: any = {
-      method: 'POST',
-      headers: await requestHeaders(config, effectiveOptions),
-      body: effectiveOptions.gzip ? await gzipUtf8(body) : body,
-      signal: controller.signal,
-      redirect: 'follow',
+    const buildInit = async (gzip: boolean) => {
+      const requestOptions: TissFetchOptions = { ...effectiveOptions, gzip }
+      const init: any = {
+        method: 'POST',
+        headers: await requestHeaders(config, requestOptions),
+        body: gzip ? await gzipUtf8(body) : body,
+        signal: controller.signal,
+        redirect: 'follow',
+      }
+      if (client) init.client = client
+      return init
     }
-    if (client) init.client = client
-    const response: Response = await (fetch as any)(endpoint, init)
+
+    let response: Response = await (fetch as any)(endpoint, await buildInit(Boolean(effectiveOptions.gzip)))
     if (orizon && effectiveOptions.detectProviderFault !== false) {
-      const responseText = await response.clone().text()
-      const fault = extractOrizonFault(responseText)
+      let responseText = await response.clone().text()
+      let fault = extractOrizonFault(responseText)
+
+      if (
+        fault &&
+        Boolean(effectiveOptions.gzip) &&
+        shouldRetryOrizonStatusWithoutGzip(endpoint, config, fault.faultString || fault.message || '')
+      ) {
+        console.warn('Orizon 4.02 homolog não descompactou Content-Encoding:gzip no status; repetindo uma vez com XML puro.')
+        response = await (fetch as any)(endpoint, await buildInit(false))
+        responseText = await response.clone().text()
+        fault = extractOrizonFault(responseText)
+      }
+
       if (fault) throw new HttpError(response.ok ? 422 : 502, `Orizon: ${fault.message}${fault.code ? ` (${fault.code})` : ''}.`)
     }
     return response
