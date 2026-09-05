@@ -65,7 +65,8 @@ const sanitizeConfig = (config: any) => ({
   url_solicitacao_demonstrativo: config.url_solicitacao_demonstrativo || '',
   url_status_recurso_glosa: config.url_status_recurso_glosa || '',
   auth_type: config.auth_type || 'NONE',
-  login: config.login || '',
+  login: '',
+  login_configurado: Boolean(config.login),
   senha: '',
   api_key: '',
   api_key_header: config.api_key_header || 'X-API-Key',
@@ -125,7 +126,6 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
     url_solicitacao_demonstrativo: assertHttpsOrRelative(input?.url_solicitacao_demonstrativo, 'Endpoint de demonstrativo de retorno'),
     url_status_recurso_glosa: assertHttpsOrRelative(input?.url_status_recurso_glosa, 'Endpoint de status do recurso'),
     auth_type: authType,
-    login: trim(input?.login),
     api_key_header: trim(input?.api_key_header) || 'X-API-Key',
     oauth_token_url: assertHttpsOrRelative(input?.oauth_token_url, 'Token endpoint OAuth2'),
     oauth_client_id: trim(input?.oauth_client_id),
@@ -145,13 +145,14 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
     tipo_demonstrativo_pagamento_auto: trim(input?.tipo_demonstrativo_pagamento_auto),
     updated_at: nowIso(),
   }
+  if (trim(input?.login)) payload.login = trim(input.login)
   if (input?.senha) payload.senha = String(input.senha)
   if (input?.api_key) payload.api_key = String(input.api_key)
   if (input?.certificado_base64) payload.certificado_base64 = String(input.certificado_base64).replace(/^data:[^,]+,/, '').replace(/\s+/g, '')
   if (input?.certificado_senha) payload.certificado_senha = String(input.certificado_senha)
   if (input?.oauth_client_secret) payload.oauth_client_secret = String(input.oauth_client_secret)
 
-  if (authType === 'BASIC' && (!payload.login || (!input?.senha && !existing?.senha))) throw new HttpError(400, 'Informe login e senha para Basic Authentication.')
+  if (authType === 'BASIC' && (!(trim(input?.login) || trim(existing?.login)) || (!input?.senha && !existing?.senha))) throw new HttpError(400, 'Informe login e senha para Basic Authentication.')
   if (authType === 'API_KEY' && (!input?.api_key && !existing?.api_key)) throw new HttpError(400, 'Informe a API Key.')
   if (authType === 'CERTIFICATE' && (!input?.certificado_base64 && !existing?.certificado_base64)) throw new HttpError(400, 'Informe o certificado digital PFX/P12 ou PEM.')
   if (authType === 'OAUTH2') {
