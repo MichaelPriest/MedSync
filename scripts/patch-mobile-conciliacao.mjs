@@ -82,6 +82,18 @@ replaceOnce(
 )
 
 replaceOnce(
+  '        <div className="stats-cards grid grid-cols-2 lg:grid-cols-10 gap-3 mb-6">',
+  '        <div className="stats-cards -mx-1 mb-6 flex gap-3 overflow-x-auto px-1 pb-1 scrollbar-none lg:mx-0 lg:grid lg:grid-cols-10 lg:overflow-visible lg:px-0 lg:pb-0">',
+  'métricas roláveis no mobile'
+)
+
+replaceOnce(
+  '      className={`bg-white rounded-xl border border-gray-100 p-4 cursor-pointer transition-all duration-200 hover:shadow-lg ${active ?',
+  '      className={`min-w-[148px] flex-none bg-white rounded-xl border border-gray-100 p-4 cursor-pointer transition-all duration-200 hover:shadow-lg lg:min-w-0 ${active ?',
+  'largura dos cards de métricas'
+)
+
+replaceOnce(
   '          <div className="flex flex-wrap items-center gap-3">\n            <div className="relative flex-1 min-w-[250px]">',
   '          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">\n            <div className="relative w-full flex-1 sm:min-w-[250px]">',
   'busca mobile'
@@ -91,6 +103,12 @@ replaceOnce(
   '            <div className="filter-buttons flex flex-wrap gap-2">',
   '            <div className="filter-buttons grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">',
   'botões filtro mobile'
+)
+
+replaceOnce(
+  '                  <div className="absolute top-full left-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-100 py-2 hidden group-hover:block z-50">',
+  '                  <div className="absolute top-full left-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-100 py-2 hidden group-hover:block group-focus-within:block z-50">',
+  'filtros salvos acessíveis por toque'
 )
 
 replaceOnce(
