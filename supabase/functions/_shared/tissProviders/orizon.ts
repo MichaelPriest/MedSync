@@ -48,6 +48,10 @@ export const orizonEndpointPreset = (
   const token = versionToken(version)
   const homolog = environment === 'HOMOLOG'
   const host = homolog ? 'wsp.hom.orizonbrasil.com.br' : 'wsp.orizonbrasil.com.br'
+  // O WSDL de homologação publicado pela Orizon usa um host distinto para
+  // recurso de glosa e status do recurso: wsp-hom (hífen), sem /fature.
+  // Não aplicar esse host aos demais serviços sem WSDL específico.
+  const recursoHost = homolog ? 'wsp-hom.orizonbrasil.com.br' : host
 
   const endpoints: Record<OrizonEndpointKind, string> = {
     lote_guias: `https://${host}:6281/fature/tiss/v${token}/tissLoteGuias`,
@@ -57,8 +61,8 @@ export const orizonEndpointPreset = (
       ? `https://${host}:6280/wsGeraPDF/wsGerarProtocolo`
       : `https://${host}:6290/gerapdf/wsGerarProtocolo`,
     solicitacao_demonstrativo: `https://${host}:6281/fature/tiss/v${token}/tissSolicitaDemonstrativo`,
-    recurso_glosa: `https://${host}:6281/tiss/v${token}/tissEnviaRecursoGlosa`,
-    status_recurso_glosa: `https://${host}:6281/tiss/v${token}/tissSolicitaStatusRecurso`,
+    recurso_glosa: `https://${recursoHost}:6281/tiss/v${token}/tissEnviaRecursoGlosa`,
+    status_recurso_glosa: `https://${recursoHost}:6281/tiss/v${token}/tissSolicitaStatusRecurso`,
     documentos: homolog
       ? `https://tiss-hml-documentos.orizon.com.br/EnvioDocumentosV${token}.asmx`
       : `https://tiss-documentos.orizon.com.br/EnvioDocumentosV${token}.asmx`,
