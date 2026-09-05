@@ -72,13 +72,26 @@ export default function AppSidebar() {
     const checkMobile = () => {
       setIsMobile(window.innerWidth < 768)
       if (window.innerWidth < 768) {
-        setCollapsed(true)
+        setCollapsed(false)
         setMobileOpen(false)
       }
     }
     checkMobile()
     window.addEventListener('resize', checkMobile)
     return () => window.removeEventListener('resize', checkMobile)
+  }, [])
+
+  // A barra de navegação inferior abre o menu completo sem depender de botão flutuante.
+  useEffect(() => {
+    const openMobileSidebar = () => {
+      if (window.innerWidth >= 768) return
+      setIsMobile(true)
+      setCollapsed(false)
+      setMobileOpen(true)
+    }
+
+    window.addEventListener('medsync:open-mobile-sidebar', openMobileSidebar)
+    return () => window.removeEventListener('medsync:open-mobile-sidebar', openMobileSidebar)
   }, [])
 
   // Carregar estado do colapso
@@ -262,7 +275,7 @@ export default function AppSidebar() {
   // Sidebar classes
   const sidebarClasses = useMemo(() => {
     const base = 'bg-white border-r border-gray-100 flex flex-col transition-all duration-300 shadow-sm'
-    const width = collapsed ? 'w-20' : 'w-64'
+    const width = isMobile ? 'w-[min(86vw,20rem)]' : collapsed ? 'w-20' : 'w-64'
     const mobile = isMobile ? 'fixed inset-y-0 left-0 z-50 transform transition-transform duration-300' : ''
     const mobileOpenClass = isMobile && mobileOpen ? 'translate-x-0' : isMobile ? '-translate-x-full' : ''
 
@@ -502,7 +515,7 @@ export default function AppSidebar() {
         {isMobile && !mobileOpen && (
           <button
             onClick={() => setMobileOpen(true)}
-            className="fixed bottom-4 left-4 z-40 p-3 bg-white rounded-full shadow-lg border border-gray-200 hover:shadow-xl transition"
+            className="hidden"
           >
             <Menu className="w-5 h-5 text-gray-600" />
           </button>
