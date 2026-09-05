@@ -67,14 +67,31 @@ jobs:
           --rule 'react-refresh/only-export-components: off'
 
       - name: Edge Functions syntax bundle
+        run: |
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/processar-tiss-retorno/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' \
+            --outfile=/tmp/processar-tiss-retorno.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/integracao-convenio/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' \
+            --outfile=/tmp/integracao-convenio.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/_shared/tiss.ts \
+            --bundle --platform=node --format=esm \
+            --outfile=/tmp/tiss-shared.mjs
+
+      - name: TISS ISO-8859-1 MD5 regression
         run: >-
-          node node_modules/esbuild/bin/esbuild
-          supabase/functions/processar-tiss-retorno/index.ts
-          --bundle
-          --platform=neutral
-          --format=esm
-          '--external:https://*'
-          --outfile=/tmp/processar-tiss-retorno.js
+          node --input-type=module -e "
+          const { md5 } = await import('file:///tmp/tiss-shared.mjs');
+          const actual = md5('Clínica São José');
+          const expected = '5f0e58db44ce5c00a3899a9725f47826';
+          if (actual !== expected) throw new Error('MD5 TISS ISO-8859-1 divergente: ' + actual);
+          let rejected = false;
+          try { md5('MedSync 🚑'); } catch { rejected = true; }
+          if (!rejected) throw new Error('Caractere fora de ISO-8859-1 deveria ser rejeitado.');
+          console.log('MD5 TISS ISO-8859-1 validado.');"
 
       - name: Unit tests
         run: npm test
