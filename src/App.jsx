@@ -8,6 +8,7 @@ import { initializeTheme, getSavedTheme, applyTheme, applyFontSize, getSavedFont
 // Contextos
 import { AuthProvider } from './contexts/AuthContext'
 import { TenantProvider } from './contexts/TenantContext'
+import { EntitlementsProvider, useEntitlements } from './contexts/EntitlementsContext'
 
 // Layouts
 import AuthLayout from './layouts/AuthLayout'
@@ -94,8 +95,9 @@ const AccessBlocked = ({ message, onLogout }) => (
 const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, feature = null }) => {
   const { user, profile, profileError, loading, logout } = useAuth()
   const { tenantAtual, loading: tenantLoading } = useTenant()
+  const { hasFeature, loading: entitlementsLoading, planSlug } = useEntitlements()
 
-  if (loading || (user && profile && requiredPlan && tenantLoading)) {
+  if (loading || (user && profile && ((requiredPlan && tenantLoading) || (feature && entitlementsLoading)))) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
@@ -128,8 +130,12 @@ const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, f
     return <Navigate to="/dashboard" replace state={{ denied: true }} />
   }
 
+  if (feature && !hasFeature(feature)) {
+    return <Navigate to="/dashboard" replace state={{ requiredFeature: feature, denied: true }} />
+  }
+
   if (requiredPlan) {
-    const planoAtual = tenantAtual?.plano || 'trial'
+    const planoAtual = planSlug || tenantAtual?.plano || 'trial'
     const nivelAtual = PLANOS_HIERARQUIA.indexOf(planoAtual)
     const nivelRequerido = PLANOS_HIERARQUIA.indexOf(requiredPlan)
 
@@ -194,40 +200,40 @@ const AppRoutes = () => {
         </Route>
 
         <Route element={<AppLayout />}>
-          <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-          <Route path="/unidades" element={<ProtectedRoute requiredPlan="trial" feature="unidades"><Unidades /></ProtectedRoute>} />
-          <Route path="/convenios" element={<ProtectedRoute><Convenios /></ProtectedRoute>} />
-          <Route path="/conciliacao" element={<ProtectedRoute><Conciliacao /></ProtectedRoute>} />
-          <Route path="/relatorios" element={<ProtectedRoute requiredPlan="basic"><Relatorios /></ProtectedRoute>} />
-          <Route path="/notificacoes" element={<ProtectedRoute><Notificacoes /></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute feature="dashboard"><Dashboard /></ProtectedRoute>} />
+          <Route path="/unidades" element={<ProtectedRoute feature="unidades"><Unidades /></ProtectedRoute>} />
+          <Route path="/convenios" element={<ProtectedRoute feature="convenios"><Convenios /></ProtectedRoute>} />
+          <Route path="/conciliacao" element={<ProtectedRoute feature="conciliacoes"><Conciliacao /></ProtectedRoute>} />
+          <Route path="/relatorios" element={<ProtectedRoute feature="relatorios"><Relatorios /></ProtectedRoute>} />
+          <Route path="/notificacoes" element={<ProtectedRoute feature="notificacoes"><Notificacoes /></ProtectedRoute>} />
           <Route path="/ajuda" element={<ProtectedRoute><CentralAjuda /></ProtectedRoute>} />
 
-          <Route path="/conciliacao/nova" element={<ProtectedRoute><NovaConciliacao /></ProtectedRoute>} />
-          <Route path="/conciliacao/editar/:id" element={<ProtectedRoute><EditarConciliacao /></ProtectedRoute>} />
-          <Route path="/conciliacao/detalhes/:id" element={<ProtectedRoute><DetalhesConciliacao /></ProtectedRoute>} />
-          <Route path="/conciliacao/recebimento/:id" element={<ProtectedRoute><Recebimento /></ProtectedRoute>} />
-          <Route path="/conciliacao/glosas/:id" element={<ProtectedRoute><Glosas /></ProtectedRoute>} />
-          <Route path="/conciliacao/recursos/:id" element={<ProtectedRoute requiredPlan="basic"><Recursos /></ProtectedRoute>} />
-          <Route path="/conciliacao/recebimento-recurso/:id" element={<ProtectedRoute requiredPlan="basic"><RecebimentoRecurso /></ProtectedRoute>} />
-          <Route path="/conciliacao/upload-nota-fiscal/:id" element={<ProtectedRoute><UploadNotaFiscal /></ProtectedRoute>} />
-          <Route path="/conciliacao/upload-protocolo/:id" element={<ProtectedRoute><UploadProtocolo /></ProtectedRoute>} />
-          <Route path="/conciliacao/upload-xml/:id" element={<ProtectedRoute><UploadXML /></ProtectedRoute>} />
-          <Route path="/conciliacao/listar/:id" element={<ProtectedRoute><ListarConciliacoes /></ProtectedRoute>} />
-          <Route path="/conciliacao/resumo/:id" element={<ProtectedRoute><ResumoConciliacao /></ProtectedRoute>} />
-          <Route path="/conciliacao/importar-demonstrativo" element={<ProtectedRoute><ImportarDemonstrativo /></ProtectedRoute>} />
-          <Route path="/conciliacao/guias/:id" element={<ProtectedRoute><GuiasConciliacao /></ProtectedRoute>} />
-          <Route path="/conciliacao/guia/:guiaId" element={<ProtectedRoute><DetalhesGuia /></ProtectedRoute>} />
+          <Route path="/conciliacao/nova" element={<ProtectedRoute feature="conciliacoes"><NovaConciliacao /></ProtectedRoute>} />
+          <Route path="/conciliacao/editar/:id" element={<ProtectedRoute feature="conciliacoes"><EditarConciliacao /></ProtectedRoute>} />
+          <Route path="/conciliacao/detalhes/:id" element={<ProtectedRoute feature="conciliacoes"><DetalhesConciliacao /></ProtectedRoute>} />
+          <Route path="/conciliacao/recebimento/:id" element={<ProtectedRoute feature="conciliacoes"><Recebimento /></ProtectedRoute>} />
+          <Route path="/conciliacao/glosas/:id" element={<ProtectedRoute feature="glosas"><Glosas /></ProtectedRoute>} />
+          <Route path="/conciliacao/recursos/:id" element={<ProtectedRoute feature="recursos"><Recursos /></ProtectedRoute>} />
+          <Route path="/conciliacao/recebimento-recurso/:id" element={<ProtectedRoute feature="recebimento_recurso"><RecebimentoRecurso /></ProtectedRoute>} />
+          <Route path="/conciliacao/upload-nota-fiscal/:id" element={<ProtectedRoute feature="conciliacoes"><UploadNotaFiscal /></ProtectedRoute>} />
+          <Route path="/conciliacao/upload-protocolo/:id" element={<ProtectedRoute feature="conciliacoes"><UploadProtocolo /></ProtectedRoute>} />
+          <Route path="/conciliacao/upload-xml/:id" element={<ProtectedRoute feature="conciliacoes"><UploadXML /></ProtectedRoute>} />
+          <Route path="/conciliacao/listar/:id" element={<ProtectedRoute feature="conciliacoes"><ListarConciliacoes /></ProtectedRoute>} />
+          <Route path="/conciliacao/resumo/:id" element={<ProtectedRoute feature="conciliacoes"><ResumoConciliacao /></ProtectedRoute>} />
+          <Route path="/conciliacao/importar-demonstrativo" element={<ProtectedRoute feature="importar_demonstrativo"><ImportarDemonstrativo /></ProtectedRoute>} />
+          <Route path="/conciliacao/guias/:id" element={<ProtectedRoute feature="conciliacoes"><GuiasConciliacao /></ProtectedRoute>} />
+          <Route path="/conciliacao/guia/:guiaId" element={<ProtectedRoute feature="conciliacoes"><DetalhesGuia /></ProtectedRoute>} />
 
-          <Route path="/integracoes/tiss/retornos" element={<ProtectedRoute requiredPlan="basic"><RetornosTiss /></ProtectedRoute>} />
-          <Route path="/integracoes/tiss/retornos/:id" element={<ProtectedRoute requiredPlan="basic"><DetalheRetornoTiss /></ProtectedRoute>} />
+          <Route path="/integracoes/tiss/retornos" element={<ProtectedRoute feature="tiss_retornos"><RetornosTiss /></ProtectedRoute>} />
+          <Route path="/integracoes/tiss/retornos/:id" element={<ProtectedRoute feature="tiss_retornos"><DetalheRetornoTiss /></ProtectedRoute>} />
 
           <Route path="/configuracoes/integracao" element={
-            <ProtectedRoute requiredPlan="basic" requiredRoles={ADMIN_ROLES}>
+            <ProtectedRoute feature="configuracoes_integracao" requiredRoles={ADMIN_ROLES}>
               <ConfiguracoesIntegracao />
             </ProtectedRoute>
           } />
           <Route path="/configuracoes/sistema" element={
-            <ProtectedRoute requiredPlan="basic" requiredRoles={ADMIN_ROLES}>
+            <ProtectedRoute feature="configuracoes_sistema" requiredRoles={ADMIN_ROLES}>
               <ConfiguracoesSistema />
             </ProtectedRoute>
           } />
@@ -250,7 +256,9 @@ function App() {
     <Router>
       <AuthProvider>
         <TenantProvider>
-          <AppRoutes />
+          <EntitlementsProvider>
+            <AppRoutes />
+          </EntitlementsProvider>
         </TenantProvider>
       </AuthProvider>
     </Router>

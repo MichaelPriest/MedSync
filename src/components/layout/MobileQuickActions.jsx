@@ -7,35 +7,42 @@ import {
   Menu
 } from 'lucide-react'
 import { useNotifications } from '../../contexts/NotificationContext'
+import { useEntitlements } from '../../contexts/EntitlementsContext'
 
 const shortcuts = [
   {
     href: '/dashboard',
     label: 'Início',
     icon: LayoutDashboard,
-    exact: true
+    exact: true,
+    feature: 'dashboard'
   },
   {
     href: '/conciliacao',
     label: 'Conciliações',
     icon: FileText,
-    exact: true
+    exact: true,
+    feature: 'conciliacoes'
   },
   {
     href: '/conciliacao/importar-demonstrativo',
     label: 'Importar',
-    icon: FileSpreadsheet
+    icon: FileSpreadsheet,
+    feature: 'importar_demonstrativo'
   },
   {
     href: '/integracoes/tiss/retornos',
     label: 'Retornos',
-    icon: Inbox
+    icon: Inbox,
+    feature: 'tiss_retornos'
   }
 ]
 
 export default function MobileQuickActions() {
   const location = useLocation()
   const { naoLidas = 0 } = useNotifications()
+  const { hasFeature } = useEntitlements()
+  const visibleShortcuts = shortcuts.filter((item) => !item.feature || hasFeature(item.feature))
 
   const isActive = (item) => {
     if (item.exact) return location.pathname === item.href
@@ -53,8 +60,11 @@ export default function MobileQuickActions() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-xl md:hidden"
       aria-label="Navegação principal mobile"
     >
-      <div className="grid min-h-[64px] grid-cols-5 items-stretch px-1">
-        {shortcuts.map((item) => {
+      <div
+        className="grid min-h-[64px] items-stretch px-1"
+        style={{ gridTemplateColumns: `repeat(${visibleShortcuts.length + 1}, minmax(0, 1fr))` }}
+      >
+        {visibleShortcuts.map((item) => {
           const Icon = item.icon
           const active = isActive(item)
 
