@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase/client'
 const AuthContext = createContext({})
 const PROFILE_CACHE_KEY = 'user_profile'
 const AUTH_TIMEOUT_MS = 12000
+const PROFILE_RETRY_DELAY_MS = 250
 
 export function useAuth() {
   return useContext(AuthContext)
@@ -30,6 +31,8 @@ const withTimeout = (promise, ms, message) => {
   return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timeoutId))
 }
 
+const delay = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
@@ -50,7 +53,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem(PROFILE_CACHE_KEY)
   }, [])
 
-  const loadProfile = useCallback(async (userId, { useCache = true } = {}) => {
+  const loadProfile = useCallback(async (userId, { useCache = true, retryIfMissing = true } = {}) => {
     if (!userId) {
       setProfile(null)
       setProfileError(null)
@@ -70,18 +73,32 @@ export function AuthProvider({ children }) {
       }
     }
 
-    try {
+    const fetchProfile = async () => {
       const query = supabase
         .from('profiles')
         .select('*')
         .eq('id', userId)
         .maybeSingle()
 
-      const { data, error } = await withTimeout(
+      return withTimeout(
         query,
         AUTH_TIMEOUT_MS,
         'Tempo excedido ao validar o perfil de acesso.'
       )
+    }
+
+    try {
+      let { data, error } = await fetchProfile()
+
+      // Após signInWithPassword o evento SIGNED_IN pode chegar antes de o cliente
+      // começar a enviar o novo access token nas consultas PostgREST. Nesse caso a
+      // primeira leitura pode retornar 200 sem linha por RLS. Repetimos uma vez,
+      // já com a sessão persistida, antes de bloquear o acesso.
+      if (!error && !data && retryIfMissing) {
+        await delay(PROFILE_RETRY_DELAY_MS)
+        if (requestId !== profileRequestRef.current) return null
+        ;({ data, error } = await fetchProfile())
+      }
 
       if (requestId !== profileRequestRef.current) return null
       if (error) throw error
@@ -120,7 +137,7 @@ export function AuthProvider({ children }) {
       // onAuthStateChange. Isso evita deadlock da fila interna do Auth.
       window.setTimeout(() => {
         if (!isMounted || !sessionUser?.id) return
-        void loadProfile(sessionUser.id, { useCache })
+        void loadProfile(sessionUser.id, { useCache, retryIfMissing: true })
       }, 0)
     }
 
@@ -139,7 +156,7 @@ export function AuthProvider({ children }) {
         if (session?.user) {
           activeUserIdRef.current = session.user.id
           setUser(session.user)
-          await loadProfile(session.user.id)
+          await loadProfile(session.user.id, { retryIfMissing: true })
         } else {
           clearAuthState()
         }
@@ -192,12 +209,24 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     setProfileError(null)
-    return withTimeout(
+
+    const result = await withTimeout(
       supabase.auth.signInWithPassword({ email, password }),
       AUTH_TIMEOUT_MS,
       'Tempo excedido ao autenticar. Tente novamente.'
     )
-  }, [])
+
+    if (!result?.error && result?.data?.user) {
+      const signedUser = result.data.user
+      activeUserIdRef.current = signedUser.id
+      setUser(signedUser)
+      // Não depender apenas da ordem de entrega do onAuthStateChange para liberar
+      // a rota. A própria conclusão do sign-in confirma que já existe sessão.
+      await loadProfile(signedUser.id, { useCache: false, retryIfMissing: true })
+    }
+
+    return result
+  }, [loadProfile])
 
   const logout = useCallback(async () => {
     try {
@@ -224,7 +253,7 @@ export function AuthProvider({ children }) {
 
   const refreshProfile = useCallback(async () => {
     if (!user?.id) return null
-    return loadProfile(user.id, { useCache: false })
+    return loadProfile(user.id, { useCache: false, retryIfMissing: true })
   }, [loadProfile, user?.id])
 
   const value = useMemo(() => ({
