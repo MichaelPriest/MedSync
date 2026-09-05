@@ -36,6 +36,11 @@ import Faturamento from './pages/saas/faturamento'
 import Tenants from './pages/saas/tenants'
 import DashboardSaaS from './pages/saas/dashboard'
 import RelatoriosSaaS from './pages/saas/relatorios'
+import FuncionalidadesSaaS from './pages/saas/Funcionalidades'
+import UsoLimitesSaaS from './pages/saas/UsoLimites'
+import BillingOperacaoSaaS from './pages/saas/BillingOperacao'
+import LeadsSaaS from './pages/saas/Leads'
+import AdministradoresSaaS from './pages/saas/Administradores'
 
 // Páginas do Sistema
 import Dashboard from './pages/app/Dashboard'
@@ -76,118 +81,47 @@ const AccessBlocked = ({ message, onLogout }) => (
     <div className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-6 shadow-sm text-center">
       <h1 className="text-xl font-semibold text-gray-900">Acesso indisponível</h1>
       <p className="mt-2 text-sm text-gray-600">{message}</p>
-      <button
-        type="button"
-        onClick={onLogout}
-        className="mt-5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
-      >
-        Sair da conta
-      </button>
+      <button type="button" onClick={onLogout} className="mt-5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800">Sair da conta</button>
     </div>
   </div>
 )
 
-// =============================================
-// COMPONENTE: ProtectedRoute
-// Segurança de rota é uma camada de UX/defesa em profundidade. O controle
-// definitivo de tenant/role deve continuar sendo garantido pelo RLS/servidor.
-// =============================================
-const ProtectedRoute = ({
-  children,
-  requiredPlan = null,
-  requiredRoles = null,
-  feature = null,
-  platformAdminOnly = false
-}) => {
-  const {
-    user,
-    profile,
-    profileError,
-    loading,
-    logout,
-    isPlatformAdmin,
-    platformAccessLoading
-  } = useAuth()
+const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, feature = null, platformAdminOnly = false }) => {
+  const { user, profile, profileError, loading, logout, isPlatformAdmin, platformAccessLoading } = useAuth()
   const { tenantAtual, loading: tenantLoading } = useTenant()
   const { hasFeature, loading: entitlementsLoading, planSlug } = useEntitlements()
 
-  if (
-    loading
-    || (user && profile && platformAdminOnly && platformAccessLoading)
-    || (user && profile && ((requiredPlan && tenantLoading) || (feature && entitlementsLoading)))
-  ) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
-      </div>
-    )
+  if (loading || (user && profile && platformAdminOnly && platformAccessLoading) || (user && profile && ((requiredPlan && tenantLoading) || (feature && entitlementsLoading)))) {
+    return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div></div>
   }
-
-  if (!user) {
-    return <Navigate to="/login" replace />
-  }
-
-  if (!profile) {
-    return (
-      <AccessBlocked
-        message={profileError || 'Seu usuário não possui um perfil de acesso configurado. Procure um administrador.'}
-        onLogout={logout}
-      />
-    )
-  }
-
-  if (profile.status && profile.status !== 'ativo') {
-    return <AccessBlocked message="Seu usuário está inativo. Procure um administrador." onLogout={logout} />
-  }
-
-  if (!profile.tenant_id) {
-    return <AccessBlocked message="Seu usuário não está associado a uma organização." onLogout={logout} />
-  }
-
-  if (platformAdminOnly && !isPlatformAdmin) {
-    return <Navigate to="/dashboard" replace state={{ denied: true, platformAdminRequired: true }} />
-  }
-
-  if (requiredRoles?.length && !requiredRoles.includes(profile.role)) {
-    return <Navigate to="/dashboard" replace state={{ denied: true }} />
-  }
-
-  if (feature && !hasFeature(feature)) {
-    return <Navigate to="/dashboard" replace state={{ requiredFeature: feature, denied: true }} />
-  }
+  if (!user) return <Navigate to="/login" replace />
+  if (!profile) return <AccessBlocked message={profileError || 'Seu usuário não possui um perfil de acesso configurado. Procure um administrador.'} onLogout={logout} />
+  if (profile.status && profile.status !== 'ativo') return <AccessBlocked message="Seu usuário está inativo. Procure um administrador." onLogout={logout} />
+  if (!profile.tenant_id) return <AccessBlocked message="Seu usuário não está associado a uma organização." onLogout={logout} />
+  if (platformAdminOnly && !isPlatformAdmin) return <Navigate to="/dashboard" replace state={{ denied: true, platformAdminRequired: true }} />
+  if (requiredRoles?.length && !requiredRoles.includes(profile.role)) return <Navigate to="/dashboard" replace state={{ denied: true }} />
+  if (feature && !hasFeature(feature)) return <Navigate to="/dashboard" replace state={{ requiredFeature: feature, denied: true }} />
 
   if (requiredPlan) {
     const planoAtual = planSlug || tenantAtual?.plano || 'trial'
     const nivelAtual = PLANOS_HIERARQUIA.indexOf(planoAtual)
     const nivelRequerido = PLANOS_HIERARQUIA.indexOf(requiredPlan)
-
-    if (nivelRequerido >= 0 && nivelAtual < nivelRequerido) {
-      return <Navigate to="/dashboard" replace state={{ required: requiredPlan, feature }} />
-    }
+    if (nivelRequerido >= 0 && nivelAtual < nivelRequerido) return <Navigate to="/dashboard" replace state={{ required: requiredPlan, feature }} />
   }
-
-  // Limites quantitativos (unidades, usuários e XML/mês) serão validados
-  // também no momento da mutação; não basta ocultar uma rota no frontend.
   return children
 }
 
-// =============================================
-// COMPONENTE: AppRoutes
-// =============================================
 const AppRoutes = () => {
   useEffect(() => {
     initializeTheme()
-
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const syncAppearance = () => {
       if (getSavedTheme() === 'system') applyTheme('system')
       applyFontSize(getSavedFontSize())
       applyAnimations(getSavedAnimations())
     }
-
     media.addEventListener('change', syncAppearance)
     window.addEventListener('storage', syncAppearance)
-
     return () => {
       media.removeEventListener('change', syncAppearance)
       window.removeEventListener('storage', syncAppearance)
@@ -219,6 +153,11 @@ const AppRoutes = () => {
           <Route path="/tenants" element={<ProtectedRoute platformAdminOnly><Tenants /></ProtectedRoute>} />
           <Route path="/dashboard-saas" element={<ProtectedRoute platformAdminOnly><DashboardSaaS /></ProtectedRoute>} />
           <Route path="/relatorios-saas" element={<ProtectedRoute platformAdminOnly><RelatoriosSaaS /></ProtectedRoute>} />
+          <Route path="/saas/funcionalidades" element={<ProtectedRoute platformAdminOnly><FuncionalidadesSaaS /></ProtectedRoute>} />
+          <Route path="/saas/uso" element={<ProtectedRoute platformAdminOnly><UsoLimitesSaaS /></ProtectedRoute>} />
+          <Route path="/saas/billing" element={<ProtectedRoute platformAdminOnly><BillingOperacaoSaaS /></ProtectedRoute>} />
+          <Route path="/saas/leads" element={<ProtectedRoute platformAdminOnly><LeadsSaaS /></ProtectedRoute>} />
+          <Route path="/saas/administradores" element={<ProtectedRoute platformAdminOnly><AdministradoresSaaS /></ProtectedRoute>} />
         </Route>
 
         <Route element={<AppLayout />}>
@@ -229,7 +168,6 @@ const AppRoutes = () => {
           <Route path="/relatorios" element={<ProtectedRoute feature="relatorios"><Relatorios /></ProtectedRoute>} />
           <Route path="/notificacoes" element={<ProtectedRoute feature="notificacoes"><Notificacoes /></ProtectedRoute>} />
           <Route path="/ajuda" element={<ProtectedRoute><CentralAjuda /></ProtectedRoute>} />
-
           <Route path="/conciliacao/nova" element={<ProtectedRoute feature="conciliacoes"><NovaConciliacao /></ProtectedRoute>} />
           <Route path="/conciliacao/editar/:id" element={<ProtectedRoute feature="conciliacoes"><EditarConciliacao /></ProtectedRoute>} />
           <Route path="/conciliacao/detalhes/:id" element={<ProtectedRoute feature="conciliacoes"><DetalhesConciliacao /></ProtectedRoute>} />
@@ -245,28 +183,13 @@ const AppRoutes = () => {
           <Route path="/conciliacao/importar-demonstrativo" element={<ProtectedRoute feature="importar_demonstrativo"><ImportarDemonstrativo /></ProtectedRoute>} />
           <Route path="/conciliacao/guias/:id" element={<ProtectedRoute feature="conciliacoes"><GuiasConciliacao /></ProtectedRoute>} />
           <Route path="/conciliacao/guia/:guiaId" element={<ProtectedRoute feature="conciliacoes"><DetalhesGuia /></ProtectedRoute>} />
-
           <Route path="/integracoes/tiss/retornos" element={<ProtectedRoute feature="tiss_retornos"><RetornosTiss /></ProtectedRoute>} />
           <Route path="/integracoes/tiss/retornos/:id" element={<ProtectedRoute feature="tiss_retornos"><DetalheRetornoTiss /></ProtectedRoute>} />
-
-          <Route path="/configuracoes/integracao" element={
-            <ProtectedRoute feature="configuracoes_integracao" requiredRoles={ADMIN_ROLES}>
-              <ConfiguracoesIntegracao />
-            </ProtectedRoute>
-          } />
-          <Route path="/configuracoes/sistema" element={
-            <ProtectedRoute feature="configuracoes_sistema" requiredRoles={ADMIN_ROLES}>
-              <ConfiguracoesSistema />
-            </ProtectedRoute>
-          } />
+          <Route path="/configuracoes/integracao" element={<ProtectedRoute feature="configuracoes_integracao" requiredRoles={ADMIN_ROLES}><ConfiguracoesIntegracao /></ProtectedRoute>} />
+          <Route path="/configuracoes/sistema" element={<ProtectedRoute feature="configuracoes_sistema" requiredRoles={ADMIN_ROLES}><ConfiguracoesSistema /></ProtectedRoute>} />
         </Route>
 
-        <Route path="/teste-saas" element={
-          <ProtectedRoute platformAdminOnly>
-            <TesteSaaS />
-          </ProtectedRoute>
-        } />
-
+        <Route path="/teste-saas" element={<ProtectedRoute platformAdminOnly><TesteSaaS /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

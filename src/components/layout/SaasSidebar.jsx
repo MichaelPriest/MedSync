@@ -12,7 +12,12 @@ import {
   BarChart3,
   HelpCircle,
   LogOut,
-  ArrowLeft
+  ArrowLeft,
+  Layers3,
+  Gauge,
+  ServerCog,
+  Users,
+  ShieldCheck
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
@@ -22,7 +27,12 @@ const platformItems = [
   { href: '/tenants', label: 'Empresas', icon: Building2 },
   { href: '/assinaturas', label: 'Assinaturas', icon: CreditCard },
   { href: '/faturamento', label: 'Faturamento', icon: TrendingUp },
+  { href: '/saas/billing', label: 'Billing', icon: ServerCog },
   { href: '/planos', label: 'Planos', icon: Crown },
+  { href: '/saas/funcionalidades', label: 'Funcionalidades', icon: Layers3 },
+  { href: '/saas/uso', label: 'Uso & Limites', icon: Gauge },
+  { href: '/saas/leads', label: 'Leads', icon: Users },
+  { href: '/saas/administradores', label: 'Administradores', icon: ShieldCheck },
   { href: '/relatorios-saas', label: 'Relatórios', icon: BarChart3 }
 ]
 
@@ -48,11 +58,7 @@ export default function SaasSidebar() {
         { href: '/dashboard', label: 'Voltar ao Sistema', icon: ArrowLeft }
       ]
     }
-
-    return [
-      ...platformItems,
-      { href: '/configuracoes/conta', label: 'Minha Conta', icon: Settings }
-    ]
+    return [...platformItems, { href: '/configuracoes/conta', label: 'Minha Conta', icon: Settings }]
   }, [isPlatformAdmin])
 
   return (
@@ -64,14 +70,10 @@ export default function SaasSidebar() {
           </div>
           {!collapsed && (
             <div className="min-w-0 flex-1">
-              <span className="font-bold text-xl bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">
-                MedSync
-              </span>
+              <span className="font-bold text-xl bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">MedSync</span>
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="text-xs text-blue-400">●</span>
-                <span className="text-xs text-gray-400">
-                  {isPlatformAdmin ? 'Administração SaaS' : 'Configurações da Conta'}
-                </span>
+                <span className="text-xs text-gray-400">{isPlatformAdmin ? 'Administração SaaS' : 'Configurações da Conta'}</span>
               </div>
             </div>
           )}
@@ -79,22 +81,12 @@ export default function SaasSidebar() {
       </div>
 
       <nav className="flex-1 px-3 py-6 overflow-y-auto">
-        {isPlatformAdmin && !collapsed && (
-          <p className="px-3 pb-2 text-[11px] font-semibold tracking-[0.18em] text-gray-500 uppercase">
-            Plataforma
-          </p>
-        )}
-
+        {isPlatformAdmin && !collapsed && <p className="px-3 pb-2 text-[11px] font-semibold tracking-[0.18em] text-gray-500 uppercase">Plataforma</p>}
         <div className="space-y-1">
           {menuItems.map((item) => {
             const Icon = item.icon
             return (
-              <NavLink
-                key={item.href}
-                to={item.href}
-                title={collapsed ? item.label : ''}
-                className={({ isActive }) => `group flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/25' : 'text-gray-300 hover:bg-gray-700/50 hover:text-white'}`}
-              >
+              <NavLink key={item.href} to={item.href} title={collapsed ? item.label : ''} className={({ isActive }) => `group flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/25' : 'text-gray-300 hover:bg-gray-700/50 hover:text-white'}`}>
                 <Icon className="w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110" />
                 {!collapsed && <span className="font-medium">{item.label}</span>}
               </NavLink>
@@ -103,49 +95,21 @@ export default function SaasSidebar() {
         </div>
 
         <div className="my-5 border-t border-gray-700/50" />
-
-        <NavLink
-          to="/ajuda"
-          title={collapsed ? 'Ajuda' : ''}
-          className={({ isActive }) => `flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2.5 rounded-xl transition-all ${isActive ? 'bg-gray-700/50 text-white' : 'text-gray-400 hover:bg-gray-700/50 hover:text-white'}`}
-        >
+        <NavLink to="/ajuda" title={collapsed ? 'Ajuda' : ''} className={({ isActive }) => `flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2.5 rounded-xl transition-all ${isActive ? 'bg-gray-700/50 text-white' : 'text-gray-400 hover:bg-gray-700/50 hover:text-white'}`}>
           <HelpCircle className="w-5 h-5" />
           {!collapsed && <span className="text-sm">Ajuda</span>}
         </NavLink>
       </nav>
 
       <div className="p-4 border-t border-gray-700/50 space-y-2">
-        <button
-          type="button"
-          onClick={signOut}
-          className={`w-full flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2 text-gray-400 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all`}
-          title="Sair"
-        >
+        <button type="button" onClick={signOut} className={`w-full flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2 text-gray-400 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all`} title="Sair">
           <LogOut className="w-5 h-5" />
           {!collapsed && <span className="text-sm">Sair</span>}
         </button>
-
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          className={`w-full flex items-center ${collapsed ? 'justify-center' : 'justify-between'} px-3 py-2 text-gray-400 hover:text-white hover:bg-gray-700/50 rounded-xl transition-all`}
-          title={collapsed ? 'Expandir' : 'Recolher'}
-        >
-          {collapsed ? (
-            <ChevronRight className="w-4 h-4" />
-          ) : (
-            <>
-              <span className="text-sm">Recolher menu</span>
-              <ChevronLeft className="w-4 h-4" />
-            </>
-          )}
+        <button type="button" onClick={toggleSidebar} className={`w-full flex items-center ${collapsed ? 'justify-center' : 'justify-between'} px-3 py-2 text-gray-400 hover:text-white hover:bg-gray-700/50 rounded-xl transition-all`} title={collapsed ? 'Expandir' : 'Recolher'}>
+          {collapsed ? <ChevronRight className="w-4 h-4" /> : <><span className="text-sm">Recolher menu</span><ChevronLeft className="w-4 h-4" /></>}
         </button>
-
-        {!collapsed && (
-          <div className="pt-3 text-center text-xs text-gray-600">
-            MedSync SaaS • acesso segregado
-          </div>
-        )}
+        {!collapsed && <div className="pt-3 text-center text-xs text-gray-600">MedSync SaaS • acesso segregado</div>}
       </div>
     </aside>
   )
