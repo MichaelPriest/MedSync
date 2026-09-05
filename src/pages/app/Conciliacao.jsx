@@ -198,7 +198,7 @@ const QuickView = ({ conciliacao, onClose }) => {
   if (!conciliacao) return null
 
   return (
-    <div className="absolute z-50 w-80 bg-white rounded-xl shadow-2xl border border-gray-200 p-4 animate-fadeIn" style={{ top: '100%', left: '50%', transform: 'translateX(-50%)', marginTop: '8px' }}>
+    <div className="absolute z-50 w-[min(20rem,calc(100vw-2rem))] bg-white rounded-xl shadow-2xl border border-gray-200 p-4 animate-fadeIn" style={{ top: '100%', left: '50%', transform: 'translateX(-50%)', marginTop: '8px' }}>
       <div className="flex items-center justify-between mb-3">
         <h4 className="font-semibold text-sm text-gray-900">Visualização Rápida</h4>
         <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg transition">
@@ -1301,7 +1301,7 @@ const VisaoPorConvenio = ({ conciliacoes, onViewDetails }) => {
     <div className="space-y-4">
       {conveniosList.map((convenio) => (
         <div key={convenio.nome} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
-          <div className="p-4 bg-gradient-to-r from-gray-50 to-white cursor-pointer hover:bg-gray-50 transition flex items-center justify-between" onClick={() => setExpandedConvenio(expandedConvenio === convenio.nome ? null : convenio.nome)}>
+          <div className="p-4 bg-gradient-to-r from-gray-50 to-white cursor-pointer hover:bg-gray-50 transition flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" onClick={() => setExpandedConvenio(expandedConvenio === convenio.nome ? null : convenio.nome)}>
             <div className="flex-1">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-purple-100 rounded-xl"><Building2 className="w-5 h-5 text-purple-600" /></div>
@@ -1311,7 +1311,7 @@ const VisaoPorConvenio = ({ conciliacoes, onViewDetails }) => {
                 </div>
               </div>
             </div>
-            <div className="text-right">
+            <div className="w-full text-left sm:w-auto sm:text-right">
               <p className="text-sm text-gray-500">Total Faturado</p>
               <p className="text-lg font-bold text-sky-600">R$ {convenio.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
             </div>
@@ -1320,7 +1320,7 @@ const VisaoPorConvenio = ({ conciliacoes, onViewDetails }) => {
           
           {expandedConvenio === convenio.nome && (
             <div className="border-t border-gray-100 p-4 space-y-3">
-              <div className="grid grid-cols-4 gap-4 mb-4 pb-4 border-b border-gray-100">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 mb-4 pb-4 border-b border-gray-100">
                 <div className="text-center">
                   <p className="text-xs text-gray-500">Total Pago</p>
                   <p className="text-lg font-bold text-emerald-600">R$ {convenio.valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
@@ -1343,7 +1343,7 @@ const VisaoPorConvenio = ({ conciliacoes, onViewDetails }) => {
               </div>
               <div className="space-y-2 max-h-96 overflow-y-auto">
                 {convenio.items.map((conc) => (
-                  <div key={conc.id} className={`flex items-center justify-between p-3 rounded-xl cursor-pointer hover:bg-gray-100 transition ${conc.data_pagamento_realizada ? 'bg-emerald-50/50' : 'bg-gray-50'}`} onClick={() => onViewDetails(conc)}>
+                  <div key={conc.id} className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-3 rounded-xl cursor-pointer hover:bg-gray-100 transition ${conc.data_pagamento_realizada ? 'bg-emerald-50/50' : 'bg-gray-50'}`} onClick={() => onViewDetails(conc)}>
                     <div>
                       <div className="flex items-center gap-2">
                         <p className="font-medium text-sm text-gray-900">{conc.numero_lote || 'N/A'}</p>
@@ -1361,7 +1361,7 @@ const VisaoPorConvenio = ({ conciliacoes, onViewDetails }) => {
                       <p className="text-xs text-gray-500">{conc.unidades?.nome}</p>
                       <p className="text-xs text-gray-400">{formatarDataLocal(conc.data_competencia)}</p>
                     </div>
-                    <div className="text-right">
+                    <div className="w-full text-left sm:w-auto sm:text-right">
                       <p className="font-semibold text-gray-900">R$ {(conc.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                       <StatusBadge status={conc.status} />
                     </div>
@@ -1650,7 +1650,11 @@ export default function Conciliacao() {
   const [conciliacaoSelecionada, setConciliacaoSelecionada] = useState(null)
   const [selectedRows, setSelectedRows] = useState(new Set())
   const [selectAll, setSelectAll] = useState(false)
-  const [viewMode, setViewMode] = useState(() => localStorage.getItem(STORAGE_KEYS.VIEW_MODE) || 'table')
+  const [viewMode, setViewMode] = useState(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.VIEW_MODE)
+    if (typeof window !== 'undefined' && window.innerWidth < 768 && (!saved || saved === 'table')) return 'convenio'
+    return saved || 'table'
+  })
   const [sortField, setSortField] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_FIELD) || 'data_processamento')
   const [sortDirection, setSortDirection] = useState(() => localStorage.getItem(STORAGE_KEYS.SORT_DIRECTION) || 'desc')
   const [visibleColumns, setVisibleColumns] = useState(() => {
@@ -1983,27 +1987,27 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
   
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      <div className="bg-white border-b border-gray-100 px-6 py-4 sticky top-0 z-10 shadow-sm">
-        <div className="flex items-center justify-between">
+      <div className="bg-white border-b border-gray-100 px-4 py-3 sm:px-6 sm:py-4 sticky top-0 z-10 shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
               <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-md"><FileText className="w-5 h-5 text-white" /></div>
               Conciliações
             </h1>
-            <p className="text-sm text-gray-500 mt-1 flex items-center gap-2">
+            <p className="hidden text-sm text-gray-500 mt-1 items-center gap-2 sm:flex">
               <Keyboard className="w-3 h-3" /> Atalhos: Ctrl+N (nova) | Ctrl+F (buscar) | Ctrl+R (recarregar) | Ctrl+A (selecionar) | Esc (limpar)
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex w-full items-center gap-2 sm:w-auto sm:gap-3">
             <button onClick={() => setTourAberto(true)} className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition shadow-sm"><HelpCircle className="w-4 h-4 text-gray-600" /></button>
-            <button onClick={() => navigate('/conciliacao/nova')} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 transition shadow-md font-medium">
+            <button onClick={() => navigate('/conciliacao/nova')} className="flex flex-1 items-center justify-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 transition shadow-md font-medium sm:flex-none">
               <Plus className="w-4 h-4" /> Nova
             </button>
           </div>
         </div>
       </div>
       
-      <div className="p-6">
+      <div className="p-3 sm:p-6">
         <div className="stats-cards grid grid-cols-2 lg:grid-cols-10 gap-3 mb-6">
           <StatCard title="Total" value={stats.total} icon={FileText} color="blue" active={activeFilter === 'total'} onClick={() => filtrarPorStatus('total', 'todas')} />
           <StatCard title="Pendentes" value={stats.pendentes} icon={Clock} color="yellow" active={activeFilter === 'pendentes'} onClick={() => filtrarPorStatus('pendentes', 'pendentes')} />
@@ -2018,13 +2022,13 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
         </div>
         
         <div className="search-bar bg-white rounded-xl border border-gray-100 p-4 mb-4 shadow-sm">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[250px]">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative w-full flex-1 sm:min-w-[250px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input id="search-input" type="text" placeholder="Buscar... (Ctrl+F)" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-sky-500 transition" />
             </div>
             
-            <div className="filter-buttons flex flex-wrap gap-2">
+            <div className="filter-buttons grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
               <button onClick={() => setMostrarFiltrosAvancados(!mostrarFiltrosAvancados)} className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm transition ${mostrarFiltrosAvancados ? 'bg-sky-600 text-white' : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'}`}>
                 <Sliders className="w-4 h-4" /> Filtros Avançados
               </button>
@@ -2065,9 +2069,9 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
         
         <FiltrosAvancados filters={filters} onFilterChange={handleFilterChange} onClearFilters={handleClearFilters} isOpen={mostrarFiltrosAvancados} />
         
-        <div className="view-mode-buttons flex gap-2 mb-4">
+        <div className="view-mode-buttons -mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1 scrollbar-none">
           {['table', 'kanban', 'calendar', 'gantt', 'convenio', 'timeline', 'heatmap'].map(mode => (
-            <button key={mode} onClick={() => setViewMode(mode)} className={`p-2 px-4 rounded-xl text-sm transition ${viewMode === mode ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
+            <button key={mode} onClick={() => setViewMode(mode)} className={`shrink-0 p-2 px-4 rounded-xl text-sm transition ${viewMode === mode ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
               {mode === 'table' && <List className="w-4 h-4 inline mr-1" />}
               {mode === 'kanban' && <LayoutGrid className="w-4 h-4 inline mr-1" />}
               {mode === 'calendar' && <Calendar className="w-4 h-4 inline mr-1" />}
@@ -2094,7 +2098,7 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
       {/* Modal de Detalhes com tratamento de erro */}
       {modalOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-2rem)] overflow-hidden mx-3 sm:mx-4">
             <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-sky-500 to-indigo-500">
               <h2 className="font-bold text-xl text-white">Detalhes da Conciliação</h2>
               <div className="flex gap-2">
@@ -2131,8 +2135,8 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
                 </button>
               </div>
             ) : (
-              <div className="p-6 overflow-y-auto max-h-[calc(85vh-70px)]">
-                <div className="grid grid-cols-2 gap-4 mb-5">
+              <div className="p-4 sm:p-6 overflow-y-auto max-h-[calc(100dvh-10rem)]">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 mb-5">
                   <div className="bg-gray-50 p-4 rounded-xl">
                     <p className="text-xs text-gray-500 mb-1">Unidade</p>
                     <p className="font-semibold text-gray-900">{conciliacaoSelecionada.unidades?.nome || 'N/A'}</p>
@@ -2142,7 +2146,7 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
                     <p className="font-semibold text-gray-900">{conciliacaoSelecionada.convenios?.nome || 'N/A'}</p>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-4 mb-5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 mb-5">
                   <div className="bg-gray-50 p-4 rounded-xl">
                     <p className="text-xs text-gray-500 mb-1">Pré-Nota</p>
                     <p className="font-semibold text-gray-900">{conciliacaoSelecionada.numero_lote || 'N/A'}</p>
@@ -2152,7 +2156,7 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
                     <p className="font-semibold text-gray-900">{conciliacaoSelecionada.protocolo || 'N/A'}</p>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-4 mb-5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 mb-5">
                   <div className="bg-gray-50 p-4 rounded-xl">
                     <p className="text-xs text-gray-500 mb-1">Data Pagamento</p>
                     <p className="font-semibold text-gray-900">
@@ -2168,7 +2172,7 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
                   </div>
                 </div>
                 <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl p-5 mb-5">
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
                     <div>
                       <p className="text-xs text-gray-500 mb-1">Valor Cobrado</p>
                       <p className="text-2xl font-bold text-sky-600">
