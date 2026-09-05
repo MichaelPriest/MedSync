@@ -13,6 +13,8 @@ export const isOrizonProvider = (config: any) => {
   return urls.some((value) => value.includes('orizonbrasil.com.br') || value.includes('orizon.com.br'))
 }
 
+export const orizonRequiresGzip = (config: any) => isOrizonProvider(config)
+
 export const normalizeOrizonEnvironment = (value: unknown): OrizonEnvironment =>
   upper(value) === 'HOMOLOG' ? 'HOMOLOG' : 'PRODUCTION'
 
@@ -54,9 +56,7 @@ export const orizonEndpointPreset = (
     comprovante: homolog
       ? `https://${host}:6280/wsGeraPDF/wsGerarProtocolo`
       : `https://${host}:6290/gerapdf/wsGerarProtocolo`,
-    solicitacao_demonstrativo: homolog
-      ? `https://${host}:6281/fature/tiss/v${token}/tissSolicitaDemonstrativo`
-      : `https://${host}:6281/tiss/v${token}/tissSolicitaDemonstrativo`,
+    solicitacao_demonstrativo: `https://${host}:6281/fature/tiss/v${token}/tissSolicitaDemonstrativo`,
     recurso_glosa: `https://${host}:6281/tiss/v${token}/tissEnviaRecursoGlosa`,
     status_recurso_glosa: `https://${host}:6281/tiss/v${token}/tissSolicitaStatusRecurso`,
     documentos: homolog
