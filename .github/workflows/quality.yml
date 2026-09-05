@@ -126,6 +126,21 @@ jobs:
           if (orizon.orizonEndpointPreset('4.03.00', 'PRODUCTION', 'documentos') !== 'https://tiss-documentos.orizon.com.br/EnvioDocumentosV40300.asmx') throw new Error('Endpoint de documentos Orizon 4.03 incorreto.');
           if (!orizon.orizonRequiresGzip(cfg)) throw new Error('Provider Orizon deve usar gzip por padrão.');
           if (orizon.orizonRequiresGzip({ integration_provider: 'DIRECT', url_base: 'https://operadora.example/tiss' })) throw new Error('Provider direto não deve herdar gzip Orizon.');
+          const status4 = orizon.normalizeOrizonProtocolStatus('4');
+          if (status4.label !== 'Encerrado sem pagamento' || !status4.terminal || status4.success) throw new Error('Status Orizon 4 não normalizado corretamente.');
+          const criticaXml = '<motivoGlosa><codigoGlosa>9999</codigoGlosa><descricaoGlosa>ORZ123|PROTOCOLO REJEITADO PELA ORIZON</descricaoGlosa></motivoGlosa>';
+          const criticas = orizon.extractOrizonGlosaReasons(criticaXml);
+          if (criticas[0]?.descricao_glosa !== 'ORZ123|PROTOCOLO REJEITADO PELA ORIZON') throw new Error('Descrição de glosa Orizon foi truncada.');
+          if (criticas[0]?.mensagem_orizon !== 'PROTOCOLO REJEITADO PELA ORIZON') throw new Error('Mensagem posterior ao pipe não foi preservada.');
+          const lote100 = '<numeroLote>L1</numeroLote>' + '<recursoGuia></recursoGuia>'.repeat(100);
+          const batch100 = orizon.assertOrizonResourceBatch(lote100);
+          if (batch100.resource_count !== 100 || !batch100.mesmo_lote) throw new Error('Lote Orizon com 100 recursos deveria ser válido.');
+          let rejected101 = false;
+          try { orizon.assertOrizonResourceBatch('<numeroLote>L1</numeroLote>' + '<recursoGuia></recursoGuia>'.repeat(101)); } catch { rejected101 = true; }
+          if (!rejected101) throw new Error('Lote Orizon com 101 recursos deveria ser rejeitado.');
+          let rejectedMixed = false;
+          try { orizon.assertOrizonResourceBatch('<numeroLote>L1</numeroLote><recursoGuia></recursoGuia><numeroLote>L2</numeroLote><recursoGuia></recursoGuia>'); } catch { rejectedMixed = true; }
+          if (!rejectedMixed) throw new Error('Recursos de lotes distintos deveriam ser rejeitados.');
           console.log('Adapter Orizon 4.02/4.03 validado.');"
 
       - name: Unit tests
