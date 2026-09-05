@@ -40,8 +40,9 @@ for (const file of files) {
   }
 
   if (source === before) throw new Error(`Nenhum acesso público substituído em ${file}`)
+  source = source.replace(/[ \t]+$/gm, '')
   fs.writeFileSync(file, source)
 }
 
 console.log('Acessos públicos de anexos migrados para URLs assinadas.')
-// trigger workflow after workflow registration
+// trigger workflow after whitespace guard
