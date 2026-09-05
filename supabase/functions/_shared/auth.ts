@@ -7,18 +7,64 @@ export class HttpError extends Error {
   }
 }
 
-export const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+const DEFAULT_ALLOWED_ORIGINS = new Set([
+  'https://medsyncconciliacao.vercel.app',
+  'https://med-sync-gamma-self.vercel.app',
+  'https://med-sync-michael-raimundos-projects.vercel.app',
+  'https://med-sync-git-main-michael-raimundos-projects.vercel.app',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+])
+
+const configuredOrigins = () => String(Deno.env.get('ALLOWED_ORIGINS') || '')
+  .split(',')
+  .map((value) => value.trim())
+  .filter(Boolean)
+
+export const isAllowedOrigin = (origin: string | null) => {
+  if (!origin) return true
+  if (DEFAULT_ALLOWED_ORIGINS.has(origin)) return true
+  return configuredOrigins().includes(origin)
 }
 
-export const jsonResponse = (body: unknown, status = 200) => new Response(
+export const corsHeadersForRequest = (req?: Request) => {
+  const origin = req?.headers.get('Origin')?.trim() || ''
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  }
+
+  if (origin && isAllowedOrigin(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin
+  }
+
+  return headers
+}
+
+// Mantido apenas para compatibilidade interna. Novos handlers devem usar
+// corsHeadersForRequest(req) para nunca responder com wildcard.
+export const corsHeaders = {
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Vary': 'Origin',
+}
+
+export function assertAllowedOrigin(req: Request) {
+  const origin = req.headers.get('Origin')?.trim() || null
+  if (!isAllowedOrigin(origin)) {
+    throw new HttpError(403, 'Origem não autorizada.')
+  }
+}
+
+export const jsonResponse = (body: unknown, status = 200, req?: Request) => new Response(
   JSON.stringify(body),
-  { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+  { status, headers: { ...corsHeadersForRequest(req), 'Content-Type': 'application/json' } }
 )
 
 export async function requireActiveProfile(req: Request, supabaseAdmin: any) {
+  assertAllowedOrigin(req)
+
   const authHeader = req.headers.get('Authorization') || ''
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
 
@@ -47,9 +93,9 @@ export function requireRole(profile: any, allowedRoles: string[]) {
   }
 }
 
-export const errorResponse = (error: unknown) => {
+export const errorResponse = (error: unknown, req?: Request) => {
   const status = error instanceof HttpError ? error.status : 500
   const message = error instanceof Error ? error.message : 'Erro interno.'
   if (status >= 500) console.error(error)
-  return jsonResponse({ success: false, error: message }, status)
+  return jsonResponse({ success: false, error: message }, status, req)
 }
