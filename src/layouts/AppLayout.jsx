@@ -11,10 +11,10 @@ export default function AppLayout() {
         <AppSidebar />
         <div className="flex-1 flex flex-col overflow-hidden">
           <AppHeader />
-          <MobileQuickActions />
-          <main className="flex-1 overflow-y-auto">
+          <main className="flex-1 overflow-y-auto pb-24 md:pb-0">
             <Outlet />
           </main>
+          <MobileQuickActions />
         </div>
       </div>
     </NotificationProvider>
