@@ -1449,7 +1449,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
 
         <label
           htmlFor="xml-tiss-upload"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer text-sm"
+          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 sm:inline-flex sm:w-auto"
         >
           <Upload className="w-4 h-4" />
           {uploading ? 'Processando...' : 'Selecionar XML TISS'}
@@ -1457,12 +1457,12 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       </div>
 
       {showPreview && preview && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-2xl max-w-6xl w-full max-h-[90vh] overflow-hidden mx-4">
-            <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50 sticky top-0">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-2 sm:p-4">
+          <div className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-6xl">
+            <div className="sticky top-0 flex items-start justify-between gap-3 border-b bg-gradient-to-r from-blue-50 to-indigo-50 p-3 sm:p-4">
+              <div className="min-w-0">
                 <h3 className="font-bold text-gray-900 text-lg">Confirmar Importação de Glosas</h3>
-                <p className="text-sm text-gray-600">Versão: {preview.padrao} | Tipo: {preview.tipoTransacao}</p>
+                <p className="break-words text-sm text-gray-600">Versão: {preview.padrao} | Tipo: {preview.tipoTransacao}</p>
                 <p className="text-xs text-blue-600">Código Prestador: {preview.codigoPrestadorNaOperadora || 'N/A'}</p>
                 {preview.demonstrativos && preview.demonstrativos.length > 1 && (
                   <p className="text-xs text-blue-600 mt-1">📋 {preview.demonstrativos.length} demonstrativos encontrados</p>
@@ -1473,7 +1473,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
               </button>
             </div>
 
-            <div className="p-4 overflow-y-auto max-h-[calc(90vh-120px)] space-y-4">
+            <div className="flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
               {preview.demonstrativos && preview.demonstrativos.length > 0 && (
                 <div className="bg-gray-50 rounded-lg p-4 border">
                   <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
@@ -1483,13 +1483,13 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
                   <div className="space-y-2">
                     {preview.demonstrativos.map((demo, idx) => (
                       <div key={idx} className="bg-white rounded-lg p-3 border">
-                        <div className="flex justify-between items-start">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                           <div>
                             <p className="font-medium text-sm">{demo.nomeOperadora}</p>
                             <p className="text-xs text-gray-500">Nº {demo.numeroDemonstrativo} | Registro ANS: {demo.registroANS}</p>
                             <p className="text-xs text-gray-500">Protocolo: {demo.numeroProtocolo} | Lote: {demo.numeroLote}</p>
                           </div>
-                          <div className="text-right">
+                          <div className="text-left sm:text-right">
                             <p className="text-sm font-semibold text-blue-600">R$ {demo.valorInformado?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                             {demo.valorGlosa > 0 && (
                               <p className="text-xs text-red-600">Glosa: R$ {demo.valorGlosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
@@ -1538,7 +1538,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
                   <div className="divide-y max-h-96 overflow-y-auto">
                     {glosasEncontradas.map((guia, idx) => (
                       <div key={idx} className="p-4 hover:bg-gray-50">
-                        <div className="flex justify-between items-start mb-2">
+                        <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                           <div>
                             <p className="font-medium text-gray-900">Guia: {guia.numero_guia_prestador}</p>
                             <p className="text-xs text-gray-500">Senha: {guia.senha} | Carteira: {guia.numero_carteira}</p>
@@ -1552,7 +1552,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
                               <p className="text-xs text-gray-500">Data Início: {new Date(guia.data_inicio_fat).toLocaleDateString('pt-BR')}</p>
                             )}
                           </div>
-                          <div className="text-right">
+                          <div className="text-left sm:text-right">
                             <p className="font-bold text-red-600">R$ {guia.valor_glosa_guia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                             {guia.codigo_glosa && (
                               <span className="inline-block mt-1 px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs">
@@ -1598,14 +1598,14 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
               )}
             </div>
 
-            <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 sticky bottom-0">
-              <button onClick={handleCancelarPreview} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+            <div className="sticky bottom-0 flex flex-col-reverse gap-2 border-t bg-gray-50 p-3 sm:flex-row sm:justify-end sm:p-4">
+              <button onClick={handleCancelarPreview} className="w-full rounded-lg border px-4 py-2 text-sm hover:bg-white sm:w-auto">
                 Cancelar
               </button>
               <button
                 onClick={handleConfirmarImportacao}
                 disabled={processing || preview.valorTotalGlosas === 0}
-                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-2 text-sm"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700 disabled:opacity-50 sm:w-auto"
               >
                 {processing ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                 {processing ? 'Importando...' : `Confirmar Importação (R$ ${preview.valorTotalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`}
@@ -1922,22 +1922,22 @@ export default function Glosas() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b px-4 py-3 flex items-center gap-3">
+      <div className="flex items-center gap-3 border-b bg-white px-3 py-3 sm:px-4">
         <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
           <ArrowLeft className="w-5 h-5 text-gray-600" />
         </Link>
-        <div>
-          <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-lg font-bold text-gray-900">
             <AlertCircle className="w-5 h-5 text-red-600" />
             Adicionar Glosas
           </h1>
-          <p className="text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
+          <p className="break-all text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-0">
-        <div className="lg:col-span-2 border-r">
-          <div className="p-4">
+      <div className="grid grid-cols-1 gap-0 lg:grid-cols-3">
+        <div className="lg:col-span-2 lg:border-r">
+          <div className="p-3 sm:p-4">
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5 text-yellow-600" />
@@ -1949,7 +1949,7 @@ export default function Glosas() {
             </div>
 
             <div className="bg-gradient-to-r from-red-50 to-orange-50 rounded-lg p-4 mb-4 border border-red-200">
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4">
                 <div><p className="text-xs text-gray-600">Valor Cobrado</p><p className="font-bold">R$ {conciliacao?.valor_cobrado?.toLocaleString('pt-BR')}</p></div>
                 <div><p className="text-xs text-gray-600">Valor Pago</p><p className="font-bold text-green-600">R$ {conciliacao?.valor_pago?.toLocaleString('pt-BR')}</p></div>
                 <div><p className="text-xs text-gray-600">Disponível</p><p className="font-bold text-orange-600">R$ {valorDisponivelCalc.toLocaleString('pt-BR')}</p></div>
@@ -2164,17 +2164,17 @@ export default function Glosas() {
                     </div>
                   </div>
 
-                  <div className="flex justify-end gap-2 pt-2 border-t">
+                  <div className="flex flex-col-reverse gap-2 border-t pt-2 sm:flex-row sm:justify-end">
                     <button
                       type="button"
                       onClick={() => setShowFormularioCompleto(false)}
-                      className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm"
+                      className="w-full rounded-lg border px-4 py-2 text-sm hover:bg-gray-50 sm:w-auto"
                     >
                       Cancelar
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm flex items-center gap-1.5"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700 sm:w-auto"
                     >
                       <Plus className="w-4 h-4" /> Adicionar Glosa
                     </button>
@@ -2196,7 +2196,7 @@ export default function Glosas() {
                 <div className="divide-y max-h-60 overflow-y-auto">
                   {guias.slice(0, 3).map((guia) => (
                     <div key={guia.id} className="p-3 hover:bg-gray-50 cursor-pointer" onClick={() => handleVerGuia(guia.id)}>
-                      <div className="flex items-start justify-between">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                           <p className="font-medium text-sm">Guia: {guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
                           <p className="text-xs text-gray-500">Senha: {guia.senha} | Carteira: {guia.numero_carteira}</p>
@@ -2210,7 +2210,7 @@ export default function Glosas() {
                             <p className="text-xs text-gray-400 mt-1">{guia.itens.length} procedimento(s)</p>
                           )}
                         </div>
-                        <div className="text-right">
+                        <div className="text-left sm:text-right">
                           <p className="text-sm">Informado: R$ {guia.valor_informado_guia?.toLocaleString('pt-BR')}</p>
                           {guia.valor_glosa_guia > 0 && <p className="font-bold text-red-600">Glosa: R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR')}</p>}
                         </div>
@@ -2238,7 +2238,7 @@ export default function Glosas() {
                 ) : (
                   glosas.map((glosa) => (
                     <div key={glosa.id} className="p-3 hover:bg-gray-50">
-                      <div className="flex items-start justify-between">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <p className="font-medium text-sm">{glosa.descricao}</p>
@@ -2266,7 +2266,7 @@ export default function Glosas() {
                             </button>
                           )}
                         </div>
-                        <div className="text-right">
+                        <div className="text-left sm:text-right">
                           <p className="font-bold text-red-600">R$ {glosa.valor?.toLocaleString('pt-BR')}</p>
                           {Number(glosa.valor_aceito) > 0 && (
                             <p className="text-xs font-semibold text-emerald-600">
@@ -2293,16 +2293,16 @@ export default function Glosas() {
               )}
             </div>
 
-            <div className="flex justify-end gap-2 mt-4">
-              <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 flex items-center gap-1.5">
+            <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Link to="/conciliacao" className="flex w-full items-center justify-center gap-1.5 rounded-lg border px-4 py-2 hover:bg-gray-50 sm:w-auto">
                 <X className="w-4 h-4" /> Cancelar
               </Link>
               {glosas.length > 0 ? (
-                <button onClick={handleIrParaRecurso} className="px-5 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 flex items-center gap-1.5">
+                <button onClick={handleIrParaRecurso} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-orange-600 px-5 py-2 text-white hover:bg-orange-700 sm:w-auto">
                   <AlertCircle className="w-4 h-4" /> Ir para Recursos
                 </button>
               ) : (
-                <button onClick={handleVoltar} className="px-5 py-2 bg-gray-400 text-white rounded-lg hover:bg-gray-500 flex items-center gap-1.5">
+                <button onClick={handleVoltar} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-gray-400 px-5 py-2 text-white hover:bg-gray-500 sm:w-auto">
                   Voltar
                 </button>
               )}
@@ -2310,8 +2310,8 @@ export default function Glosas() {
           </div>
         </div>
 
-        <div className="lg:col-span-1 bg-gray-50">
-          <div className="p-4">
+        <div className="bg-gray-50 lg:col-span-1">
+          <div className="p-3 sm:p-4">
             <SecaoAnexos
               titulo="Documentos de Glosa"
               categoria="glosa"
