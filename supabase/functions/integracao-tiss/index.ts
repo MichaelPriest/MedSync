@@ -10,10 +10,13 @@ import {
 } from '../_shared/auth.ts'
 import {
   assertTissVersion,
+  configuredProviderCodes,
   detectTissVersion,
   extractXmlTag,
+  resolveProviderCodeByScope,
   TISS_DEFAULT_VERSION,
   TISS_SUPPORTED_VERSIONS,
+  withProviderCode,
 } from '../_shared/tiss.ts'
 import { endpointFor, fetchTiss, assertHttpsOrRelative } from '../_shared/tissTransport.ts'
 import {
@@ -27,6 +30,7 @@ import { persistIncomingXml } from '../_shared/tissQueue.ts'
 
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
+const ALLOWED_BASIC_AUTH_MODES = ['HTTP_BASIC', 'TISS_HEADER', 'BOTH']
 const ALLOWED_DEMO_TYPES = ['ANALISE_CONTA', 'PAGAMENTO', 'RETORNO_RECURSO_GLOSA']
 const nowIso = () => new Date().toISOString()
 const trim = (value: unknown) => String(value ?? '').trim()
@@ -65,6 +69,7 @@ const sanitizeConfig = (config: any) => ({
   url_solicitacao_demonstrativo: config.url_solicitacao_demonstrativo || '',
   url_status_recurso_glosa: config.url_status_recurso_glosa || '',
   auth_type: config.auth_type || 'NONE',
+  basic_auth_mode: config.basic_auth_mode || 'HTTP_BASIC',
   login: '',
   login_configurado: Boolean(config.login),
   senha: '',
@@ -85,6 +90,7 @@ const sanitizeConfig = (config: any) => ({
   cnpj_prestador: config.cnpj_prestador || '',
   nome_prestador: config.nome_prestador || '',
   codigo_prestador_operadora: config.codigo_prestador_operadora || '',
+  prestador_codigos: configuredProviderCodes(config),
   versao_padrao: config.versao_padrao || TISS_DEFAULT_VERSION,
   versoes_aceitas: config.versoes_aceitas || TISS_SUPPORTED_VERSIONS,
   timeout_segundos: Number(config.timeout_segundos || 60),
@@ -98,11 +104,24 @@ const sanitizeConfig = (config: any) => ({
   ultima_sincronizacao_detalhes: config.ultima_sincronizacao_detalhes || null,
 })
 
+const sanitizeProviderCodes = (value: unknown) => {
+  if (!Array.isArray(value)) return null
+  if (value.length > 20) throw new HttpError(400, 'Cadastre no máximo 20 códigos de prestador por convênio.')
+  return configuredProviderCodes({ prestador_codigos: value }).map((item) => ({
+    codigo: trim(item.codigo).slice(0, 40),
+    escopo: trim(item.escopo).slice(0, 40).toUpperCase(),
+    descricao: trim(item.descricao).slice(0, 120),
+    ativo: true,
+  }))
+}
+
 async function saveConfig(admin: any, tenantId: string, convenioId: string, input: any) {
   await loadConvenio(admin, tenantId, convenioId)
   const version = assertTissVersion(input?.versao_padrao || TISS_DEFAULT_VERSION)
   const authType = String(input?.auth_type || 'NONE').toUpperCase()
   if (!ALLOWED_AUTH_TYPES.includes(authType)) throw new HttpError(400, 'Tipo de autenticação inválido.')
+  const basicAuthMode = String(input?.basic_auth_mode || 'HTTP_BASIC').toUpperCase()
+  if (!ALLOWED_BASIC_AUTH_MODES.includes(basicAuthMode)) throw new HttpError(400, 'Modo de autenticação Basic inválido.')
   const accepted = Array.isArray(input?.versoes_aceitas) ? input.versoes_aceitas.map(assertTissVersion) : [...TISS_SUPPORTED_VERSIONS]
   const demoTypes = Array.isArray(input?.tipos_demonstrativos)
     ? input.tipos_demonstrativos.filter((item: unknown) => ALLOWED_DEMO_TYPES.includes(String(item)))
@@ -114,6 +133,7 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
 
   const { data: existing, error: existingError } = await admin.from('convenios_integracao').select('*').eq('convenio_id', convenioId).maybeSingle()
   if (existingError) throw existingError
+  const providerCodes = sanitizeProviderCodes(input?.prestador_codigos)
 
   const payload: Record<string, unknown> = {
     convenio_id: convenioId,
@@ -126,6 +146,7 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
     url_solicitacao_demonstrativo: assertHttpsOrRelative(input?.url_solicitacao_demonstrativo, 'Endpoint de demonstrativo de retorno'),
     url_status_recurso_glosa: assertHttpsOrRelative(input?.url_status_recurso_glosa, 'Endpoint de status do recurso'),
     auth_type: authType,
+    basic_auth_mode: basicAuthMode,
     api_key_header: trim(input?.api_key_header) || 'X-API-Key',
     oauth_token_url: assertHttpsOrRelative(input?.oauth_token_url, 'Token endpoint OAuth2'),
     oauth_client_id: trim(input?.oauth_client_id),
@@ -134,7 +155,7 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
     oauth_client_auth_method: String(input?.oauth_client_auth_method || 'BASIC').toUpperCase() === 'POST' ? 'POST' : 'BASIC',
     cnpj_prestador: digits(input?.cnpj_prestador),
     nome_prestador: trim(input?.nome_prestador),
-    codigo_prestador_operadora: trim(input?.codigo_prestador_operadora),
+    codigo_prestador_operadora: providerCodes && providerCodes.length > 1 ? null : trim(input?.codigo_prestador_operadora),
     versao_padrao: version,
     versoes_aceitas: [...new Set(accepted)],
     timeout_segundos: Math.min(180, Math.max(5, Number(input?.timeout_segundos || 60))),
@@ -145,6 +166,7 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
     tipo_demonstrativo_pagamento_auto: trim(input?.tipo_demonstrativo_pagamento_auto),
     updated_at: nowIso(),
   }
+  if (providerCodes) payload.prestador_codigos = providerCodes
   if (trim(input?.login)) payload.login = trim(input.login)
   if (input?.senha) payload.senha = String(input.senha)
   if (input?.api_key) payload.api_key = String(input.api_key)
@@ -170,7 +192,7 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
 async function requireConciliacao(admin: any, tenantId: string, conciliacaoId: string, convenioId: string) {
   if (!conciliacaoId) throw new HttpError(400, 'Conciliação não informada.')
   const { data, error } = await admin.from('conciliacoes')
-    .select('id, tenant_id, convenio_id, numero_lote, protocolo, status, metadata')
+    .select('id, tenant_id, convenio_id, numero_lote, protocolo, status, metadata, codigo_prestador_operadora')
     .eq('id', conciliacaoId).eq('tenant_id', tenantId).eq('convenio_id', convenioId).maybeSingle()
   if (error) throw error
   if (!data) throw new HttpError(404, 'Conciliação não encontrada para este convênio/tenant.')
@@ -179,11 +201,40 @@ async function requireConciliacao(admin: any, tenantId: string, conciliacaoId: s
 
 async function resolveGuide(admin: any, tenantId: string, convenioId: string, number: string) {
   const { data, error } = await admin.from('guias_tiss')
-    .select('id, numero_guia_prestador, numero_guia_operadora, numero_carteira, atendimento_rn, nome_beneficiario, data_inicio_fat, created_at')
+    .select('id, numero_guia_prestador, numero_guia_operadora, numero_carteira, atendimento_rn, nome_beneficiario, data_inicio_fat, created_at, codigo_prestador_operadora')
     .eq('tenant_id', tenantId).eq('convenio_id', convenioId).eq('numero_guia_prestador', number)
     .order('created_at', { ascending: false }).limit(1).maybeSingle()
   if (error) throw error
   return data || null
+}
+
+const configForInput = (config: any, input: any) => {
+  const explicit = trim(input?.codigo_prestador_operadora)
+  if (explicit) return withProviderCode(config, explicit)
+  const scope = trim(input?.escopo_prestador)
+  if (scope) return withProviderCode(config, resolveProviderCodeByScope(config, scope))
+  return config
+}
+
+const configForConciliacao = (config: any, conciliacao: any, input: any) => {
+  if (trim(input?.codigo_prestador_operadora) || trim(input?.escopo_prestador)) return configForInput(config, input)
+  const code = trim(conciliacao?.codigo_prestador_operadora)
+  return code ? withProviderCode(config, code) : config
+}
+
+async function configForProtocol(admin: any, config: any, tenantId: string, convenioId: string, protocol: string, input: any) {
+  if (trim(input?.codigo_prestador_operadora) || trim(input?.escopo_prestador)) return configForInput(config, input)
+  const { data, error } = await admin.from('conciliacoes')
+    .select('codigo_prestador_operadora, updated_at')
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .eq('protocolo', protocol)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  const code = trim(data?.codigo_prestador_operadora)
+  return code ? withProviderCode(config, code) : config
 }
 
 async function logIntegration(admin: any, tenantId: string, convenioId: string, type: string, endpoint: string, status: number, success: boolean, requestBytes: number, errorMessage = '') {
@@ -272,10 +323,10 @@ Deno.serve(async (req: Request) => {
     }
     if (action === 'reprocessar_mensagem_tiss') return jsonResponse({ success: true, data: await reprocessMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
     if (action === 'ignorar_mensagem_tiss') return jsonResponse({ success: true, data: await ignoreMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
-    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, sincronizacao_automatica: true } }, 200, req)
+    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true } }, 200, req)
     if (action === 'obter_parametros_tiss') {
       const publicConfig = await loadConfig(admin, profile.tenant_id, convenioId)
-      return jsonResponse({ success: true, data: { versao_padrao: publicConfig.versao_padrao || TISS_DEFAULT_VERSION, versoes_aceitas: publicConfig.versoes_aceitas || TISS_SUPPORTED_VERSIONS, ativo: publicConfig.ativo !== false } }, 200, req)
+      return jsonResponse({ success: true, data: { versao_padrao: publicConfig.versao_padrao || TISS_DEFAULT_VERSION, versoes_aceitas: publicConfig.versoes_aceitas || TISS_SUPPORTED_VERSIONS, ativo: publicConfig.ativo !== false, prestador_codigos: configuredProviderCodes(publicConfig) } }, 200, req)
     }
 
     const config = await loadConfig(admin, profile.tenant_id, convenioId)
@@ -284,13 +335,19 @@ Deno.serve(async (req: Request) => {
 
     if (action === 'testar_conexao') {
       requireRole(profile, ADMIN_ROLES)
-      const endpoint = endpointFor(config, 'status_protocolo')
-      const protocol = `9${Date.now()}`.slice(-12)
-      const requestXml = requestStatusProtocol(config, operatorAns, protocol)
-      const response = await fetchTiss(endpoint, config, requestXml)
-      const text = await response.text(); const soap = requireSoapSuccessOrFault(response, text)
-      await logIntegration(admin, profile.tenant_id, convenioId, 'TESTE_CONEXAO', endpoint, response.status, soap, requestXml.length)
-      return jsonResponse({ success: true, data: { ok: soap, http_status: response.status, endpoint, versao_tiss: requestedVersion, auth_type: config.auth_type } }, 200, req)
+      const mappings = configuredProviderCodes(config)
+      const testConfigs = mappings.length > 1 ? mappings.map((item) => withProviderCode(config, item.codigo)) : [configForInput(config, body)]
+      const resultados = []
+      for (const scopedConfig of testConfigs) {
+        const endpoint = endpointFor(scopedConfig, 'status_protocolo')
+        const protocol = `9${Date.now()}${resultados.length}`.slice(-12)
+        const requestXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
+        const response = await fetchTiss(endpoint, scopedConfig, requestXml)
+        const text = await response.text(); const soap = requireSoapSuccessOrFault(response, text)
+        await logIntegration(admin, profile.tenant_id, convenioId, 'TESTE_CONEXAO', endpoint, response.status, soap, requestXml.length)
+        resultados.push({ ok: soap, http_status: response.status, codigo_prestador_operadora: trim(scopedConfig?._codigo_prestador_resolvido) || trim(scopedConfig?.codigo_prestador_operadora) })
+      }
+      return jsonResponse({ success: true, data: { ok: resultados.every((item) => item.ok), versao_tiss: requestedVersion, auth_type: config.auth_type, resultados } }, 200, req)
     }
 
     if (action === 'enviar_lote') {
@@ -312,9 +369,10 @@ Deno.serve(async (req: Request) => {
     if (action === 'consultar_status_protocolo') {
       const protocol = trim(body?.numero_protocolo)
       if (!protocol) throw new HttpError(400, 'Protocolo não informado.')
-      const endpoint = endpointFor(config, 'status_protocolo')
-      const requestXml = requestStatusProtocol(config, operatorAns, protocol)
-      const response = await fetchTiss(endpoint, config, requestXml)
+      const scopedConfig = await configForProtocol(admin, config, profile.tenant_id, convenioId, protocol, body)
+      const endpoint = endpointFor(scopedConfig, 'status_protocolo')
+      const requestXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
+      const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const status = extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocolo')
       await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_PROTOCOLO', endpoint, response.status, response.ok, requestXml.length)
@@ -325,14 +383,17 @@ Deno.serve(async (req: Request) => {
       const guideNumber = trim(body?.numero_guia_prestador)
       if (!guideNumber) throw new HttpError(400, 'Número da guia do prestador não informado.')
       const guide = await resolveGuide(admin, profile.tenant_id, convenioId, guideNumber)
-      const requestXml = requestStatusAuthorization(config, operatorAns, {
+      const scopedConfig = trim(body?.codigo_prestador_operadora) || trim(body?.escopo_prestador)
+        ? configForInput(config, body)
+        : (trim(guide?.codigo_prestador_operadora) ? withProviderCode(config, guide.codigo_prestador_operadora) : config)
+      const requestXml = requestStatusAuthorization(scopedConfig, operatorAns, {
         numero_guia_prestador: guideNumber,
         numero_carteira: trim(body?.numero_carteira) || guide?.numero_carteira,
         atendimento_rn: trim(body?.atendimento_rn) || guide?.atendimento_rn || 'N',
         nome_beneficiario: trim(body?.nome_beneficiario) || guide?.nome_beneficiario,
       })
-      const endpoint = endpointFor(config, 'status_autorizacao')
-      const response = await fetchTiss(endpoint, config, requestXml)
+      const endpoint = endpointFor(scopedConfig, 'status_autorizacao')
+      const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const data = {
         numero_guia_prestador: guideNumber,
@@ -346,9 +407,10 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === 'verificar_elegibilidade') {
-      const requestXml = requestEligibility(config, operatorAns, body)
-      const endpoint = endpointFor(config, 'elegibilidade')
-      const response = await fetchTiss(endpoint, config, requestXml)
+      const scopedConfig = configForInput(config, body)
+      const requestXml = requestEligibility(scopedConfig, operatorAns, body)
+      const endpoint = endpointFor(scopedConfig, 'elegibilidade')
+      const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const resposta = extractXmlTag(text, 'respostaSolicitacao') || extractXmlTag(text, 'situacaoElegibilidade') || extractXmlTag(text, 'elegibilidade')
       const negativa = extractXmlTag(text, 'motivoNegativa') || extractXmlTag(text, 'descricaoGlosa')
@@ -377,10 +439,13 @@ Deno.serve(async (req: Request) => {
       const protocol = trim(body?.numero_protocolo)
       if (!protocol) throw new HttpError(400, 'Protocolo do recurso não informado.')
       const conciliacaoId = trim(body?.conciliacao_id) || null
-      if (conciliacaoId) await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId)
-      const endpoint = endpointFor(config, 'status_recurso_glosa')
-      const requestXml = requestStatusResource(config, operatorAns, protocol)
-      const response = await fetchTiss(endpoint, config, requestXml)
+      const conciliacao = conciliacaoId ? await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId) : null
+      const scopedConfig = conciliacao
+        ? configForConciliacao(config, conciliacao, body)
+        : await configForProtocol(admin, config, profile.tenant_id, convenioId, protocol, body)
+      const endpoint = endpointFor(scopedConfig, 'status_recurso_glosa')
+      const requestXml = requestStatusResource(scopedConfig, operatorAns, protocol)
+      const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const queued = await persistIncomingXml({ admin, userId: user.id, tenantId: profile.tenant_id, convenioId, conciliacaoId, requestProtocol: protocol, expectedType: 'STATUS_RECURSO_GLOSA', endpoint, httpStatus: response.status, requestedVersion, xml: text })
       const status = extractXmlTag(text, 'situacaoRecurso') || extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocoloRecurso')
@@ -390,10 +455,11 @@ Deno.serve(async (req: Request) => {
 
     if (action === 'solicitar_demonstrativo_retorno') {
       const conciliacaoId = trim(body?.conciliacao_id) || null
-      if (conciliacaoId) await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId)
-      const request = requestDemonstrative(config, operatorAns, body)
-      const endpoint = endpointFor(config, 'solicitacao_demonstrativo')
-      const response = await fetchTiss(endpoint, config, request.xml)
+      const conciliacao = conciliacaoId ? await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId) : null
+      const scopedConfig = conciliacao ? configForConciliacao(config, conciliacao, body) : configForInput(config, body)
+      const request = requestDemonstrative(scopedConfig, operatorAns, body)
+      const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
+      const response = await fetchTiss(endpoint, scopedConfig, request.xml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const queued = await persistIncomingXml({ admin, userId: user.id, tenantId: profile.tenant_id, convenioId, conciliacaoId, requestProtocol: request.requestProtocol, expectedType: request.expectedType, endpoint, httpStatus: response.status, requestedVersion, xml: text })
       await logIntegration(admin, profile.tenant_id, convenioId, 'SOLIC_DEMONSTRATIVO_RETORNO', endpoint, response.status, response.ok, request.xml.length)
