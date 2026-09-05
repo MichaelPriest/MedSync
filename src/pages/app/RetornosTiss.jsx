@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Clock3,
   Eye,
@@ -13,7 +13,6 @@ import {
   Search,
   ServerCog,
   ShieldCheck,
-  TriangleAlert,
 } from 'lucide-react'
 import { useTenant } from '../../contexts/TenantContext'
 import { notify } from '../../lib/notify'
@@ -40,17 +39,23 @@ const formatDateTime = (value) => {
 
 const shortHash = (value) => value ? `${value.slice(0, 10)}…${value.slice(-6)}` : '—'
 
-const CardResumo = ({ icon: Icon, label, value, helper, className = '' }) => (
+const SummaryCard = ({ icon: Icon, label, value, helper, iconClass }) => (
   <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
     <div className="flex items-start justify-between gap-3">
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p>
         <p className="mt-2 text-2xl font-bold text-gray-900">{value}</p>
-        {helper && <p className="mt-1 text-xs text-gray-500">{helper}</p>}
+        <p className="mt-1 text-xs text-gray-500">{helper}</p>
       </div>
-      <div className={`rounded-xl p-2.5 ${className}`}><Icon className="h-5 w-5" /></div>
+      <div className={`rounded-xl p-2.5 ${iconClass}`}><Icon className="h-5 w-5" /></div>
     </div>
   </div>
+)
+
+const StatusBadge = ({ value }) => (
+  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[value] || STATUS_STYLES.ignorado}`}>
+    {TISS_STATUS_LABELS[value] || value}
+  </span>
 )
 
 export default function RetornosTiss() {
@@ -71,10 +76,11 @@ export default function RetornosTiss() {
       return
     }
 
-    silencioso ? setRefreshing(true) : setLoading(true)
+    if (silencioso) setRefreshing(true)
+    else setLoading(true)
+
     try {
-      const data = await listarMensagensTiss({ tenantId: tenantAtual.id })
-      setMensagens(data)
+      setMensagens(await listarMensagensTiss({ tenantId: tenantAtual.id }))
     } catch (error) {
       console.error('Erro ao carregar retornos TISS:', error)
       notify.error(error?.message || 'Não foi possível carregar os retornos TISS.')
@@ -91,14 +97,20 @@ export default function RetornosTiss() {
 
   const convenios = useMemo(() => {
     const map = new Map()
-    mensagens.forEach((item) => {
+    for (const item of mensagens) {
       if (item.convenio_id) map.set(item.convenio_id, item.convenios?.nome || 'Operadora sem nome')
-    })
+    }
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))
   }, [mensagens])
 
-  const versoes = useMemo(() => [...new Set(mensagens.map((item) => item.versao_tiss).filter(Boolean))].sort(), [mensagens])
-  const tipos = useMemo(() => [...new Set(mensagens.map((item) => item.tipo_mensagem).filter(Boolean))].sort(), [mensagens])
+  const versoes = useMemo(
+    () => [...new Set(mensagens.map((item) => item.versao_tiss).filter(Boolean))].sort(),
+    [mensagens],
+  )
+  const tipos = useMemo(
+    () => [...new Set(mensagens.map((item) => item.tipo_mensagem).filter(Boolean))].sort(),
+    [mensagens],
+  )
 
   const filtradas = useMemo(() => {
     const termo = search.trim().toLowerCase()
@@ -109,7 +121,7 @@ export default function RetornosTiss() {
       if (convenio !== 'todos' && item.convenio_id !== convenio) return false
       if (!termo) return true
 
-      const haystack = [
+      return [
         item.numero_protocolo,
         item.numero_demonstrativo,
         item.hash_sha256,
@@ -119,9 +131,7 @@ export default function RetornosTiss() {
         item.convenios?.registro_ans,
         item.conciliacoes?.numero_lote,
         item.erro_processamento,
-      ].filter(Boolean).join(' ').toLowerCase()
-
-      return haystack.includes(termo)
+      ].filter(Boolean).join(' ').toLowerCase().includes(termo)
     })
   }, [mensagens, status, tipo, versao, convenio, search])
 
@@ -135,19 +145,24 @@ export default function RetornosTiss() {
   if (loading) {
     return (
       <div className="flex min-h-[480px] items-center justify-center">
-        <div className="flex items-center gap-3 text-gray-600"><Loader2 className="h-5 w-5 animate-spin text-blue-600" />Carregando caixa de retornos TISS...</div>
+        <div className="flex items-center gap-3 text-gray-600">
+          <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+          Carregando caixa de retornos TISS...
+        </div>
       </div>
     )
   }
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+      <header className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
         <div className="flex items-start gap-3">
           <div className="rounded-2xl bg-indigo-50 p-3 text-indigo-700"><Inbox className="h-6 w-6" /></div>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Caixa de Retornos TISS</h1>
-            <p className="mt-1 max-w-3xl text-sm text-gray-500">Mensagens recebidas automaticamente das operadoras antes de serem aplicadas ao faturamento, glosas, pagamentos ou recursos.</p>
+            <p className="mt-1 max-w-3xl text-sm text-gray-500">
+              Demonstrativos, pagamentos e respostas de recursos recebidos das operadoras, com rastreabilidade até a conciliação.
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -158,20 +173,20 @@ export default function RetornosTiss() {
             <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />Atualizar
           </button>
         </div>
-      </div>
+      </header>
 
       <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
         <div className="flex items-start gap-3">
           <ShieldCheck className="mt-0.5 h-5 w-5 flex-none text-blue-700" />
-          <div><span className="font-semibold">Auditoria preservada.</span> O XML original fica no Storage privado e cada conteúdo é identificado por SHA-256 antes do processamento. Mensagens duplicadas não devem gerar lançamento financeiro em dobro.</div>
+          <div><span className="font-semibold">Auditoria preservada.</span> O XML original permanece no Storage privado e o SHA-256 impede que o mesmo conteúdo entre como uma nova mensagem.</div>
         </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <CardResumo icon={Inbox} label="Recebidos" value={resumo.total} helper="Últimas mensagens do tenant" className="bg-indigo-50 text-indigo-700" />
-        <CardResumo icon={Clock3} label="Na fila" value={resumo.pendentes} helper="Pendentes ou processando" className="bg-amber-50 text-amber-700" />
-        <CardResumo icon={CheckCircle2} label="Processados" value={resumo.processados} helper="Aplicados pelo motor TISS" className="bg-emerald-50 text-emerald-700" />
-        <CardResumo icon={TriangleAlert} label="Com erro" value={resumo.erros} helper="Exigem análise/reprocessamento" className="bg-red-50 text-red-700" />
+        <SummaryCard icon={Inbox} label="Recebidos" value={resumo.total} helper="Mensagens registradas" iconClass="bg-indigo-50 text-indigo-700" />
+        <SummaryCard icon={Clock3} label="Na fila" value={resumo.pendentes} helper="Pendentes ou processando" iconClass="bg-amber-50 text-amber-700" />
+        <SummaryCard icon={CheckCircle2} label="Processados" value={resumo.processados} helper="Aplicados pelo motor TISS" iconClass="bg-emerald-50 text-emerald-700" />
+        <SummaryCard icon={AlertTriangle} label="Com erro" value={resumo.erros} helper="Exigem análise ou reprocessamento" iconClass="bg-red-50 text-red-700" />
       </div>
 
       <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
@@ -216,14 +231,7 @@ export default function RetornosTiss() {
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr className="text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
-                    <th className="px-5 py-3">Recebido</th>
-                    <th className="px-5 py-3">Operadora</th>
-                    <th className="px-5 py-3">Mensagem</th>
-                    <th className="px-5 py-3">Protocolo / Demonstrativo</th>
-                    <th className="px-5 py-3">Versão</th>
-                    <th className="px-5 py-3">Status</th>
-                    <th className="px-5 py-3">Conciliação</th>
-                    <th className="px-5 py-3 text-right">Ação</th>
+                    <th className="px-5 py-3">Recebido</th><th className="px-5 py-3">Operadora</th><th className="px-5 py-3">Mensagem</th><th className="px-5 py-3">Protocolo / Demonstrativo</th><th className="px-5 py-3">Versão</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Conciliação</th><th className="px-5 py-3 text-right">Ação</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -231,12 +239,12 @@ export default function RetornosTiss() {
                     <tr key={item.id} className="hover:bg-gray-50/80">
                       <td className="whitespace-nowrap px-5 py-4 text-sm text-gray-600">{formatDateTime(item.recebido_em)}</td>
                       <td className="px-5 py-4"><div className="text-sm font-medium text-gray-900">{item.convenios?.nome || '—'}</div><div className="mt-0.5 text-xs text-gray-500">ANS {item.convenios?.registro_ans || item.convenios?.codigo_ans || '—'}</div></td>
-                      <td className="max-w-[260px] px-5 py-4"><div className="text-sm font-medium text-gray-900">{TISS_TIPO_LABELS[item.tipo_mensagem] || item.tipo_mensagem}</div><div className="mt-0.5 font-mono text-[11px] text-gray-400" title={item.hash_sha256}>{shortHash(item.hash_sha256)}</div></td>
+                      <td className="max-w-[280px] px-5 py-4"><div className="text-sm font-medium text-gray-900">{TISS_TIPO_LABELS[item.tipo_mensagem] || item.tipo_mensagem}</div><div className="mt-0.5 font-mono text-[11px] text-gray-400" title={item.hash_sha256}>{shortHash(item.hash_sha256)}</div></td>
                       <td className="px-5 py-4"><div className="text-sm text-gray-800">{item.numero_protocolo || '—'}</div><div className="mt-0.5 text-xs text-gray-500">{item.numero_demonstrativo ? `Demo ${item.numero_demonstrativo}` : 'Sem nº de demonstrativo'}</div></td>
                       <td className="whitespace-nowrap px-5 py-4 text-sm font-medium text-gray-700">{item.versao_tiss || '—'}</td>
-                      <td className="px-5 py-4"><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[item.status_processamento] || STATUS_STYLES.ignorado}`}>{TISS_STATUS_LABELS[item.status_processamento] || item.status_processamento}</span>{item.tentativas > 0 && <div className="mt-1 text-[11px] text-gray-400">{item.tentativas} tentativa(s)</div>}</td>
+                      <td className="px-5 py-4"><StatusBadge value={item.status_processamento} />{item.tentativas > 0 && <div className="mt-1 text-[11px] text-gray-400">{item.tentativas} tentativa(s)</div>}</td>
                       <td className="px-5 py-4"><div className="text-sm text-gray-800">{item.conciliacoes?.numero_lote || 'Não vinculada'}</div>{item.conciliacoes?.status && <div className="mt-0.5 text-xs text-gray-500">{item.conciliacoes.status}</div>}</td>
-                      <td className="px-5 py-4 text-right"><Link to={`/integracoes/tiss/retornos/${item.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"><Eye className="h-3.5 w-3.5" />Detalhes</Link></td>
+                      <td className="px-5 py-4 text-right"><Link to={`/integracoes/tiss/retornos/${item.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Eye className="h-3.5 w-3.5" />Detalhes</Link></td>
                     </tr>
                   ))}
                 </tbody>
@@ -245,14 +253,11 @@ export default function RetornosTiss() {
 
             <div className="divide-y divide-gray-100 lg:hidden">
               {filtradas.map((item) => (
-                <Link key={item.id} to={`/integracoes/tiss/retornos/${item.id}`} className="block p-4 hover:bg-gray-50">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0"><p className="truncate text-sm font-semibold text-gray-900">{TISS_TIPO_LABELS[item.tipo_mensagem] || item.tipo_mensagem}</p><p className="mt-1 truncate text-xs text-gray-500">{item.convenios?.nome || 'Operadora não identificada'} · TISS {item.versao_tiss || '—'}</p></div>
-                    <span className={`flex-none rounded-full border px-2 py-1 text-[11px] font-semibold ${STATUS_STYLES[item.status_processamento] || STATUS_STYLES.ignorado}`}>{TISS_STATUS_LABELS[item.status_processamento] || item.status_processamento}</span>
-                  </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-gray-500"><span>Protocolo: <strong className="text-gray-700">{item.numero_protocolo || '—'}</strong></span><span>Recebido: <strong className="text-gray-700">{formatDateTime(item.recebido_em)}</strong></span><span>Lote: <strong className="text-gray-700">{item.conciliacoes?.numero_lote || '—'}</strong></span><span>Tentativas: <strong className="text-gray-700">{item.tentativas || 0}</strong></span></div>
-                  {item.status_processamento === 'erro' && item.erro_processamento && <div className="mt-3 flex items-start gap-2 rounded-lg bg-red-50 p-2 text-xs text-red-700"><AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-none" /><span className="line-clamp-2">{item.erro_processamento}</span></div>}
-                </Link>
+                <article key={item.id} className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-3"><div><p className="font-medium text-gray-900">{item.convenios?.nome || 'Operadora'}</p><p className="mt-0.5 text-xs text-gray-500">{formatDateTime(item.recebido_em)}</p></div><StatusBadge value={item.status_processamento} /></div>
+                  <div><p className="text-sm font-medium text-gray-800">{TISS_TIPO_LABELS[item.tipo_mensagem] || item.tipo_mensagem}</p><p className="mt-1 text-xs text-gray-500">Protocolo {item.numero_protocolo || '—'} · TISS {item.versao_tiss || '—'}</p></div>
+                  <div className="flex items-center justify-between gap-3"><span className="font-mono text-[11px] text-gray-400">{shortHash(item.hash_sha256)}</span><Link to={`/integracoes/tiss/retornos/${item.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700"><Eye className="h-3.5 w-3.5" />Detalhes</Link></div>
+                </article>
               ))}
             </div>
           </>
