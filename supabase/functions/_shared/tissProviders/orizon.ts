@@ -1,11 +1,10 @@
-import { HttpError } from '../auth.ts'
-
 export const ORIZON_SUPPORTED_VERSIONS = ['4.02.00', '4.03.00'] as const
 export type OrizonVersion = (typeof ORIZON_SUPPORTED_VERSIONS)[number]
 export type OrizonEnvironment = 'HOMOLOG' | 'PRODUCTION'
 
 const trim = (value: unknown) => String(value ?? '').trim()
 const upper = (value: unknown) => trim(value).toUpperCase()
+const badRequest = (message: string) => Object.assign(new Error(message), { status: 400 })
 
 export const isOrizonProvider = (config: any) => {
   if (upper(config?.integration_provider) === 'ORIZON') return true
@@ -20,7 +19,7 @@ export const normalizeOrizonEnvironment = (value: unknown): OrizonEnvironment =>
 export const assertOrizonVersion = (value: unknown): OrizonVersion => {
   const version = trim(value)
   if (!ORIZON_SUPPORTED_VERSIONS.includes(version as OrizonVersion)) {
-    throw new HttpError(400, 'O adapter Orizon/Fature suporta TISS 4.02.00 e 4.03.00 conforme os manuais técnicos disponíveis.')
+    throw badRequest('O adapter Orizon/Fature suporta TISS 4.02.00 e 4.03.00 conforme os manuais técnicos disponíveis.')
   }
   return version as OrizonVersion
 }
