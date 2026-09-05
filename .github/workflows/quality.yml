@@ -48,6 +48,8 @@ jobs:
           src/pages/app/RetornosTiss.jsx
           src/pages/app/DetalheRetornoTiss.jsx
           src/contexts/AuthContext.jsx
+          src/lib/supabase/client.js
+          src/services/anexosService.js
           src/services/integracaoTissService.js
           src/services/tissMensagensService.js
           src/utils/tissVersionRegistry.js
@@ -55,6 +57,7 @@ jobs:
           src/utils/demonstrativoFinanceiro.js
           src/utils/tissPagamento.js
           src/utils/tissTributos.js
+          tests/anexosService.test.mjs
           tests/tissVersionRegistry.test.mjs
           tests/tissRetornoNormalizer.test.mjs
           tests/demonstrativoFinanceiro.test.mjs
