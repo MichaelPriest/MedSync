@@ -4,6 +4,7 @@ import {
   extractOrizonFault,
   isOrizonProvider,
   orizonEndpointPreset,
+  orizonRequiresGzip,
   type OrizonEndpointKind,
 } from './tissProviders/orizon.ts'
 
@@ -208,17 +209,21 @@ export const fetchTiss = async (endpoint: string, config: any, body: string, opt
       const { cert, key } = pfxToPem(config)
       client = Deno.createHttpClient({ cert, key })
     }
+    const effectiveOptions: TissFetchOptions = {
+      ...options,
+      gzip: options.gzip ?? orizonRequiresGzip(config),
+    }
     const orizon = isOrizonProvider(config)
     const init: any = {
       method: 'POST',
-      headers: await requestHeaders(config, options),
-      body: options.gzip ? await gzipUtf8(body) : body,
+      headers: await requestHeaders(config, effectiveOptions),
+      body: effectiveOptions.gzip ? await gzipUtf8(body) : body,
       signal: controller.signal,
       redirect: 'follow',
     }
     if (client) init.client = client
     const response: Response = await (fetch as any)(endpoint, init)
-    if (orizon && options.detectProviderFault !== false) {
+    if (orizon && effectiveOptions.detectProviderFault !== false) {
       const responseText = await response.clone().text()
       const fault = extractOrizonFault(responseText)
       if (fault) throw new HttpError(response.ok ? 422 : 502, `Orizon: ${fault.message}${fault.code ? ` (${fault.code})` : ''}.`)
