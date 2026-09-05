@@ -11,7 +11,7 @@ const invokeOrizon = async (payload) => {
   return data.data
 }
 
-export default function OrizonProviderPanel({ convenioId, onApplied }) {
+export default function OrizonProviderPanel({ convenioId, onApplied, onProviderChange }) {
   const [loading, setLoading] = useState(false)
   const [applying, setApplying] = useState(false)
   const [provider, setProvider] = useState(null)
@@ -20,20 +20,25 @@ export default function OrizonProviderPanel({ convenioId, onApplied }) {
   const [documentsEnabled, setDocumentsEnabled] = useState(false)
   const [feedback, setFeedback] = useState(null)
 
+  const publishProvider = (data) => {
+    setProvider(data)
+    onProviderChange?.(data?.integration_provider === 'ORIZON' ? data : null)
+  }
+
   const load = async () => {
     if (!convenioId) return
     setLoading(true)
     setFeedback(null)
     try {
       const data = await invokeOrizon({ acao: 'obter_provider', convenio_id: convenioId })
-      setProvider(data)
+      publishProvider(data)
       setVersion(data?.versao_padrao === '4.02.00' ? '4.02.00' : '4.03.00')
       setEnvironment(data?.integration_environment === 'PRODUCTION' ? 'PRODUCTION' : 'HOMOLOG')
       setDocumentsEnabled(Boolean(data?.orizon_documentos_enabled))
     } catch (error) {
       const message = String(error?.message || '')
       if (/não está configurado|não configurada|404|409/i.test(message)) {
-        setProvider(null)
+        publishProvider(null)
       } else {
         setFeedback({ type: 'error', message: message || 'Não foi possível identificar o provider deste convênio.' })
       }
@@ -56,7 +61,7 @@ export default function OrizonProviderPanel({ convenioId, onApplied }) {
         ambiente: environment,
         documentos_enabled: documentsEnabled,
       })
-      setProvider(data)
+      publishProvider(data)
       setFeedback({ type: 'success', message: `Preset Orizon ${version} aplicado em ${environment === 'HOMOLOG' ? 'homologação' : 'produção'}.` })
       await onApplied?.()
     } catch (error) {
