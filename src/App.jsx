@@ -92,12 +92,30 @@ const AccessBlocked = ({ message, onLogout }) => (
 // Segurança de rota é uma camada de UX/defesa em profundidade. O controle
 // definitivo de tenant/role deve continuar sendo garantido pelo RLS/servidor.
 // =============================================
-const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, feature = null }) => {
-  const { user, profile, profileError, loading, logout } = useAuth()
+const ProtectedRoute = ({
+  children,
+  requiredPlan = null,
+  requiredRoles = null,
+  feature = null,
+  platformAdminOnly = false
+}) => {
+  const {
+    user,
+    profile,
+    profileError,
+    loading,
+    logout,
+    isPlatformAdmin,
+    platformAccessLoading
+  } = useAuth()
   const { tenantAtual, loading: tenantLoading } = useTenant()
   const { hasFeature, loading: entitlementsLoading, planSlug } = useEntitlements()
 
-  if (loading || (user && profile && ((requiredPlan && tenantLoading) || (feature && entitlementsLoading)))) {
+  if (
+    loading
+    || (user && profile && platformAdminOnly && platformAccessLoading)
+    || (user && profile && ((requiredPlan && tenantLoading) || (feature && entitlementsLoading)))
+  ) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
@@ -124,6 +142,10 @@ const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, f
 
   if (!profile.tenant_id) {
     return <AccessBlocked message="Seu usuário não está associado a uma organização." onLogout={logout} />
+  }
+
+  if (platformAdminOnly && !isPlatformAdmin) {
+    return <Navigate to="/dashboard" replace state={{ denied: true, platformAdminRequired: true }} />
   }
 
   if (requiredRoles?.length && !requiredRoles.includes(profile.role)) {
@@ -189,14 +211,14 @@ const AppRoutes = () => {
         </Route>
 
         <Route element={<SaasLayout />}>
-          <Route path="/selecionar-tenant" element={<ProtectedRoute><SelecionarTenant /></ProtectedRoute>} />
+          <Route path="/selecionar-tenant" element={<ProtectedRoute platformAdminOnly><SelecionarTenant /></ProtectedRoute>} />
           <Route path="/configuracoes/conta" element={<ProtectedRoute><ConfiguracoesConta /></ProtectedRoute>} />
-          <Route path="/planos" element={<ProtectedRoute requiredRoles={ADMIN_ROLES}><Planos /></ProtectedRoute>} />
-          <Route path="/assinaturas" element={<ProtectedRoute requiredRoles={ADMIN_ROLES}><Assinaturas /></ProtectedRoute>} />
-          <Route path="/faturamento" element={<ProtectedRoute requiredRoles={ADMIN_ROLES}><Faturamento /></ProtectedRoute>} />
-          <Route path="/tenants" element={<ProtectedRoute requiredPlan="enterprise" requiredRoles={ADMIN_ROLES}><Tenants /></ProtectedRoute>} />
-          <Route path="/dashboard-saas" element={<ProtectedRoute requiredRoles={ADMIN_ROLES}><DashboardSaaS /></ProtectedRoute>} />
-          <Route path="/relatorios-saas" element={<ProtectedRoute requiredRoles={ADMIN_ROLES}><RelatoriosSaaS /></ProtectedRoute>} />
+          <Route path="/planos" element={<ProtectedRoute platformAdminOnly><Planos /></ProtectedRoute>} />
+          <Route path="/assinaturas" element={<ProtectedRoute platformAdminOnly><Assinaturas /></ProtectedRoute>} />
+          <Route path="/faturamento" element={<ProtectedRoute platformAdminOnly><Faturamento /></ProtectedRoute>} />
+          <Route path="/tenants" element={<ProtectedRoute platformAdminOnly><Tenants /></ProtectedRoute>} />
+          <Route path="/dashboard-saas" element={<ProtectedRoute platformAdminOnly><DashboardSaaS /></ProtectedRoute>} />
+          <Route path="/relatorios-saas" element={<ProtectedRoute platformAdminOnly><RelatoriosSaaS /></ProtectedRoute>} />
         </Route>
 
         <Route element={<AppLayout />}>
@@ -240,7 +262,7 @@ const AppRoutes = () => {
         </Route>
 
         <Route path="/teste-saas" element={
-          <ProtectedRoute requiredRoles={ADMIN_ROLES}>
+          <ProtectedRoute platformAdminOnly>
             <TesteSaaS />
           </ProtectedRoute>
         } />
