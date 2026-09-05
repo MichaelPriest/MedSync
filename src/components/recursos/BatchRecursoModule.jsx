@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
+import { integracaoTissService } from '../../services/integracaoTissService'
 
 const escapeXml = (value = '') => String(value || '')
   .replace(/&/g, '&amp;')
@@ -19,7 +20,11 @@ const escapeXml = (value = '') => String(value || '')
 // valores das tags da mensagem (sem o próprio epílogo), e não sobre o XML
 // formatado com tags e espaços.
 const gerarHashMD5 = (valor) => {
-  const bytes = new TextEncoder().encode(valor)
+  const bytes = Uint8Array.from(Array.from(String(valor ?? '')).map((char) => {
+    const code = char.codePointAt(0) ?? 0
+    if (code > 0xff) throw new Error('O XML TISS contém caractere fora do ISO-8859-1: ' + char)
+    return code
+  }))
   const tamanho = (((bytes.length + 8) >>> 6) + 1) * 16
   const palavras = new Uint32Array(tamanho)
   bytes.forEach((byte, index) => { palavras[index >> 2] |= byte << ((index % 4) * 8) })
@@ -757,7 +762,7 @@ export default function BatchRecursoModule({
 // =============================================
 // GERADOR DE XML - VERSÃO MAIS SIMPLES E ESTÁVEL
 // =============================================
-const handleBaixarXml = async () => {
+const handleBaixarXml = async (enviarWebservice = false) => {
   if (recursosSalvos.length === 0) {
     notify.error('Nenhum recurso registrado para gerar o XML.')
     return
@@ -804,6 +809,10 @@ const handleBaixarXml = async () => {
         : 'Os recursos selecionados pertencem a protocolos de glosa diferentes.')
     }
     
+    // A versão do recurso segue a configuração TISS do convênio.
+    const parametrosTiss = await integracaoTissService.obterParametros(conciliacao?.convenio_id)
+    const versaoTiss = parametrosTiss?.versao_padrao || '4.03.00'
+
     // Dados do XML
     const agora = new Date()
     const data = agora.toISOString().slice(0, 10)
@@ -840,7 +849,7 @@ const handleBaixarXml = async () => {
     const protocoloGlosa = protocolosGlosa[0]
     
     // Construir XML manualmente para evitar problemas
-    let xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    let xml = '<?xml version="1.0" encoding="ISO-8859-1"?>\n'
     xml += '<mensagemTISS xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas">\n'
     xml += '  <cabecalho>\n'
     xml += '    <identificacaoTransacao>\n'
@@ -857,7 +866,7 @@ const handleBaixarXml = async () => {
     xml += '    <destino>\n'
     xml += '      <registroANS>' + escapeXml(registroANS) + '</registroANS>\n'
     xml += '    </destino>\n'
-    xml += '    <Padrao>4.02.00</Padrao>\n'
+    xml += '    <Padrao>' + escapeXml(versaoTiss) + '</Padrao>\n'
     xml += '  </cabecalho>\n'
     xml += '  <prestadorParaOperadora>\n'
     xml += '    <recursoGlosa>\n'
@@ -913,8 +922,22 @@ const handleBaixarXml = async () => {
     xml += '  </ans:epilogo>\n'
     xml += '</ans:mensagemTISS>'
 
-    // Baixar o arquivo
-    var blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
+    if (enviarWebservice) {
+      const envio = await integracaoTissService.enviarRecursoGlosa(conciliacao?.id, conciliacao?.convenio_id, xml)
+      notify.success(envio?.protocolo
+        ? 'Recurso enviado. Protocolo: ' + envio.protocolo
+        : 'Recurso enviado à operadora com sucesso.')
+      if (onRefresh) onRefresh()
+      return
+    }
+
+    // Baixar exatamente em ISO-8859-1, como declarado no XML e usado no hash TISS.
+    const xmlBytes = Uint8Array.from(Array.from(xml).map((char) => {
+      const code = char.codePointAt(0) ?? 0
+      if (code > 0xff) throw new Error('O XML TISS contém caractere fora do ISO-8859-1: ' + char)
+      return code
+    }))
+    var blob = new Blob([xmlBytes], { type: 'application/xml;charset=iso-8859-1' })
     var url = URL.createObjectURL(blob)
     var link = document.createElement('a')
     link.href = url
@@ -1117,7 +1140,14 @@ const handleBaixarXml = async () => {
                 </div>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={handleBaixarXml}
+                    onClick={() => handleBaixarXml(true)}
+                    className="px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Enviar TISS
+                  </button>
+                  <button
+                    onClick={() => handleBaixarXml(false)}
                     className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 flex items-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -1143,7 +1173,7 @@ const handleBaixarXml = async () => {
               <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>
-                  <strong>Fluxo:</strong> 1. Baixe o XML → 2. Envie para a operadora → 3. Insira o protocolo
+                  <strong>Fluxo:</strong> Envie direto pelo TISS para registrar o protocolo automaticamente, ou baixe o XML para envio manual.
                 </span>
               </div>
               
