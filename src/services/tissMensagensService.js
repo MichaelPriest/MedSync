@@ -13,6 +13,7 @@ export const TISS_TIPO_LABELS = Object.freeze({
   DEMONSTRATIVO_ANALISE_CONTA: 'Demonstrativo de Análise / Glosas',
   DEMONSTRATIVO_PAGAMENTO: 'Demonstrativo de Pagamento',
   RETORNO_RECURSO_GLOSA: 'Retorno de Recurso de Glosa',
+  STATUS_RECURSO_GLOSA: 'Status de Recurso de Glosa',
   RECURSO_GLOSA: 'Recurso de Glosa',
   DEMONSTRATIVOS_RETORNO: 'Demonstrativos de Retorno',
   DESCONHECIDO: 'Mensagem não classificada',
@@ -91,6 +92,16 @@ export async function baixarXmlMensagemTiss(mensagem) {
   URL.revokeObjectURL(url)
 }
 
+export async function processarMensagemTiss({ mensagemId }) {
+  if (!mensagemId) throw new Error('Mensagem TISS não informada.')
+  const { data, error } = await supabase.functions.invoke('processar-tiss-retorno', {
+    body: { mensagem_id: mensagemId },
+  })
+  if (error) throw error
+  if (!data?.success) throw new Error(data?.error || 'Não foi possível processar o retorno TISS.')
+  return data.data
+}
+
 export async function solicitarReprocessamentoMensagemTiss({ mensagemId, convenioId }) {
   const { data, error } = await supabase.functions.invoke('integracao-convenio', {
     body: {
@@ -102,6 +113,11 @@ export async function solicitarReprocessamentoMensagemTiss({ mensagemId, conveni
   if (error) throw error
   if (!data?.success) throw new Error(data?.error || 'Não foi possível solicitar o reprocessamento.')
   return data.data
+}
+
+export async function reativarEProcessarMensagemTiss({ mensagemId, convenioId }) {
+  await solicitarReprocessamentoMensagemTiss({ mensagemId, convenioId })
+  return processarMensagemTiss({ mensagemId })
 }
 
 export async function ignorarMensagemTiss({ mensagemId, convenioId }) {
