@@ -117,7 +117,7 @@ html[data-theme-mode='dark'] {
   /* Sombras */
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
   --shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -1 rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
   
   /* Scrollbar */
@@ -425,6 +425,243 @@ html[data-animations='off'] *::after {
 }
 .shadow-lg {
   box-shadow: var(--shadow-lg) !important;
+}
+
+/* =============================================
+   COMPATIBILIDADE GLOBAL COM MODO ESCURO
+   As telas antigas usam utilitários Tailwind claros diretamente.
+   Esta camada converte superfícies, textos, bordas, tabelas e formulários
+   para os tokens do tema sem exigir reescrever cada página.
+   ============================================= */
+html[data-theme-mode='dark'] body,
+html[data-theme-mode='dark'] #root {
+  background-color: var(--surface-muted);
+  color: var(--text-default);
+}
+
+html[data-theme-mode='dark'] .bg-gray-200,
+html[data-theme-mode='dark'] .bg-slate-100,
+html[data-theme-mode='dark'] .bg-slate-200,
+html[data-theme-mode='dark'] .bg-zinc-100,
+html[data-theme-mode='dark'] .bg-neutral-100 {
+  background-color: var(--surface-hover) !important;
+}
+
+html[data-theme-mode='dark'] .bg-gray-300,
+html[data-theme-mode='dark'] .bg-slate-300,
+html[data-theme-mode='dark'] .bg-zinc-200,
+html[data-theme-mode='dark'] .bg-neutral-200 {
+  background-color: var(--surface-active) !important;
+}
+
+html[data-theme-mode='dark'] .bg-slate-50,
+html[data-theme-mode='dark'] .bg-zinc-50,
+html[data-theme-mode='dark'] .bg-neutral-50 {
+  background-color: var(--surface-muted) !important;
+}
+
+html[data-theme-mode='dark'] .text-slate-950,
+html[data-theme-mode='dark'] .text-slate-900,
+html[data-theme-mode='dark'] .text-zinc-900,
+html[data-theme-mode='dark'] .text-neutral-900,
+html[data-theme-mode='dark'] .text-black {
+  color: var(--text-strong) !important;
+}
+
+html[data-theme-mode='dark'] .text-slate-800,
+html[data-theme-mode='dark'] .text-slate-700,
+html[data-theme-mode='dark'] .text-zinc-800,
+html[data-theme-mode='dark'] .text-zinc-700,
+html[data-theme-mode='dark'] .text-neutral-800,
+html[data-theme-mode='dark'] .text-neutral-700 {
+  color: var(--text-default) !important;
+}
+
+html[data-theme-mode='dark'] .text-slate-600,
+html[data-theme-mode='dark'] .text-slate-500,
+html[data-theme-mode='dark'] .text-zinc-600,
+html[data-theme-mode='dark'] .text-zinc-500,
+html[data-theme-mode='dark'] .text-neutral-600,
+html[data-theme-mode='dark'] .text-neutral-500 {
+  color: var(--text-muted) !important;
+}
+
+html[data-theme-mode='dark'] .text-slate-400,
+html[data-theme-mode='dark'] .text-slate-300,
+html[data-theme-mode='dark'] .text-zinc-400,
+html[data-theme-mode='dark'] .text-neutral-400 {
+  color: var(--text-disabled) !important;
+}
+
+html[data-theme-mode='dark'] .border-gray-300,
+html[data-theme-mode='dark'] .border-gray-400,
+html[data-theme-mode='dark'] .border-slate-200,
+html[data-theme-mode='dark'] .border-slate-300,
+html[data-theme-mode='dark'] .border-zinc-200,
+html[data-theme-mode='dark'] .border-neutral-200 {
+  border-color: var(--border-strong) !important;
+}
+
+html[data-theme-mode='dark'] .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+html[data-theme-mode='dark'] .divide-gray-200 > :not([hidden]) ~ :not([hidden]),
+html[data-theme-mode='dark'] .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border) !important;
+}
+
+html[data-theme-mode='dark'] .hover\:bg-gray-50:hover,
+html[data-theme-mode='dark'] .hover\:bg-gray-100:hover,
+html[data-theme-mode='dark'] .hover\:bg-slate-50:hover,
+html[data-theme-mode='dark'] .hover\:bg-slate-100:hover {
+  background-color: var(--surface-hover) !important;
+}
+
+html[data-theme-mode='dark'] .focus\:bg-white:focus,
+html[data-theme-mode='dark'] .focus\:bg-gray-50:focus {
+  background-color: var(--surface) !important;
+}
+
+html[data-theme-mode='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html[data-theme-mode='dark'] textarea,
+html[data-theme-mode='dark'] select {
+  background-color: var(--surface) !important;
+  color: var(--text-default) !important;
+  border-color: var(--border-strong) !important;
+}
+
+html[data-theme-mode='dark'] input::placeholder,
+html[data-theme-mode='dark'] textarea::placeholder {
+  color: var(--text-disabled) !important;
+  opacity: 1;
+}
+
+html[data-theme-mode='dark'] input:disabled,
+html[data-theme-mode='dark'] textarea:disabled,
+html[data-theme-mode='dark'] select:disabled,
+html[data-theme-mode='dark'] button:disabled {
+  background-color: var(--surface-soft) !important;
+  color: var(--text-disabled) !important;
+  border-color: var(--border) !important;
+}
+
+html[data-theme-mode='dark'] option,
+html[data-theme-mode='dark'] optgroup {
+  background-color: var(--surface);
+  color: var(--text-default);
+}
+
+html[data-theme-mode='dark'] table {
+  color: var(--text-default);
+}
+
+html[data-theme-mode='dark'] thead.bg-gray-50,
+html[data-theme-mode='dark'] thead.bg-gray-100,
+html[data-theme-mode='dark'] thead .bg-gray-50,
+html[data-theme-mode='dark'] thead .bg-gray-100 {
+  background-color: var(--surface-soft) !important;
+}
+
+html[data-theme-mode='dark'] tbody tr {
+  border-color: var(--border);
+}
+
+html[data-theme-mode='dark'] tbody tr:hover {
+  background-color: color-mix(in srgb, var(--surface-hover) 55%, transparent);
+}
+
+/* Badges e alertas claros precisam manter contraste no tema escuro. */
+html[data-theme-mode='dark'] .bg-blue-100 {
+  background-color: #1e3a5f !important;
+}
+html[data-theme-mode='dark'] .bg-green-100,
+html[data-theme-mode='dark'] .bg-emerald-100 {
+  background-color: #14532d !important;
+}
+html[data-theme-mode='dark'] .bg-yellow-100,
+html[data-theme-mode='dark'] .bg-amber-100 {
+  background-color: #4a2c0a !important;
+}
+html[data-theme-mode='dark'] .bg-red-100,
+html[data-theme-mode='dark'] .bg-rose-100 {
+  background-color: #5f1d25 !important;
+}
+html[data-theme-mode='dark'] .bg-purple-100,
+html[data-theme-mode='dark'] .bg-violet-100 {
+  background-color: #34205d !important;
+}
+html[data-theme-mode='dark'] .bg-orange-50,
+html[data-theme-mode='dark'] .bg-orange-100 {
+  background-color: #4a220f !important;
+}
+html[data-theme-mode='dark'] .bg-cyan-50,
+html[data-theme-mode='dark'] .bg-cyan-100,
+html[data-theme-mode='dark'] .bg-sky-50,
+html[data-theme-mode='dark'] .bg-sky-100 {
+  background-color: #123a4a !important;
+}
+
+html[data-theme-mode='dark'] .text-blue-900,
+html[data-theme-mode='dark'] .text-blue-800,
+html[data-theme-mode='dark'] .text-blue-700 {
+  color: #93c5fd !important;
+}
+html[data-theme-mode='dark'] .text-green-900,
+html[data-theme-mode='dark'] .text-green-800,
+html[data-theme-mode='dark'] .text-green-700,
+html[data-theme-mode='dark'] .text-emerald-800,
+html[data-theme-mode='dark'] .text-emerald-700 {
+  color: #86efac !important;
+}
+html[data-theme-mode='dark'] .text-yellow-900,
+html[data-theme-mode='dark'] .text-yellow-800,
+html[data-theme-mode='dark'] .text-yellow-700,
+html[data-theme-mode='dark'] .text-amber-800,
+html[data-theme-mode='dark'] .text-amber-700 {
+  color: #fde68a !important;
+}
+html[data-theme-mode='dark'] .text-red-900,
+html[data-theme-mode='dark'] .text-red-800,
+html[data-theme-mode='dark'] .text-red-700,
+html[data-theme-mode='dark'] .text-rose-800,
+html[data-theme-mode='dark'] .text-rose-700 {
+  color: #fca5a5 !important;
+}
+html[data-theme-mode='dark'] .text-purple-900,
+html[data-theme-mode='dark'] .text-purple-800,
+html[data-theme-mode='dark'] .text-purple-700,
+html[data-theme-mode='dark'] .text-violet-800,
+html[data-theme-mode='dark'] .text-violet-700 {
+  color: #c4b5fd !important;
+}
+html[data-theme-mode='dark'] .text-orange-900,
+html[data-theme-mode='dark'] .text-orange-800,
+html[data-theme-mode='dark'] .text-orange-700 {
+  color: #fdba74 !important;
+}
+html[data-theme-mode='dark'] .text-cyan-900,
+html[data-theme-mode='dark'] .text-cyan-800,
+html[data-theme-mode='dark'] .text-sky-900,
+html[data-theme-mode='dark'] .text-sky-800 {
+  color: #7dd3fc !important;
+}
+
+/* SweetAlert2 é usado em fluxos críticos e precisa acompanhar o tema. */
+html[data-theme-mode='dark'] .swal2-popup,
+html[data-theme-mode='dark'] .swal2-modal {
+  background: var(--surface) !important;
+  color: var(--text-default) !important;
+}
+
+html[data-theme-mode='dark'] .swal2-title,
+html[data-theme-mode='dark'] .swal2-html-container {
+  color: var(--text-strong) !important;
+}
+
+html[data-theme-mode='dark'] .swal2-input,
+html[data-theme-mode='dark'] .swal2-textarea,
+html[data-theme-mode='dark'] .swal2-select {
+  background: var(--surface-soft) !important;
+  color: var(--text-default) !important;
+  border-color: var(--border-strong) !important;
 }
 
 /* =============================================
