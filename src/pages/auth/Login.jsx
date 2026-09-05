@@ -14,7 +14,9 @@ export default function Login() {
     user,
     profile,
     profileError,
-    loading: authLoading
+    loading: authLoading,
+    isPlatformAdmin,
+    platformAccessLoading
   } = useAuth()
   const {
     tenantAtual,
@@ -31,16 +33,23 @@ export default function Login() {
   const [formData, setFormData] = useState({ email: '', senha: '' })
 
   const redirecionarPorTipoUsuario = useCallback(() => {
-    if (!profile || !tenantAtual) return
-
-    const isSystemAdmin = profile.role === 'admin_grupo' && tenantAtual.plano === 'enterprise'
-    navigate(isSystemAdmin ? '/dashboard-saas' : '/dashboard', { replace: true })
-  }, [navigate, profile, tenantAtual])
+    if (!profile || !tenantAtual || platformAccessLoading) return
+    navigate(isPlatformAdmin ? '/dashboard-saas' : '/dashboard', { replace: true })
+  }, [navigate, profile, tenantAtual, isPlatformAdmin, platformAccessLoading])
 
   useEffect(() => {
-    if (authLoading || tenantLoading || tenantError) return
+    if (authLoading || platformAccessLoading || tenantLoading || tenantError) return
     if (user && profile && tenantAtual) redirecionarPorTipoUsuario()
-  }, [user, profile, tenantAtual, authLoading, tenantLoading, tenantError, redirecionarPorTipoUsuario])
+  }, [
+    user,
+    profile,
+    tenantAtual,
+    authLoading,
+    platformAccessLoading,
+    tenantLoading,
+    tenantError,
+    redirecionarPorTipoUsuario
+  ])
 
   useEffect(() => {
     if (!authLoading && user && !profile && profileError) {
@@ -86,8 +95,8 @@ export default function Login() {
     try {
       const { error: signInError } = await login(formData.email, formData.senha)
       if (signInError) throw signInError
-      // O AuthContext carrega o profile fora do callback do Supabase e o
-      // redirecionamento acontece pelo useEffect quando profile + tenant fecham.
+      // O AuthContext carrega profile + privilégio de platform admin fora do
+      // callback do Supabase. O redirecionamento ocorre quando tudo fecha.
     } catch (err) {
       console.error('Erro no login:', err)
       setError(err?.message || 'Email ou senha inválidos')
@@ -174,10 +183,12 @@ export default function Login() {
     )
   }
 
-  if (user && (authLoading || !profile || tenantLoading || !tenantAtual)) {
+  if (user && (authLoading || platformAccessLoading || !profile || tenantLoading || !tenantAtual)) {
     const etapa = authLoading || !profile
       ? 'Validando seu perfil de acesso...'
-      : 'Carregando sua organização...'
+      : platformAccessLoading
+        ? 'Validando permissões administrativas...'
+        : 'Carregando sua organização...'
 
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -189,7 +200,7 @@ export default function Login() {
     )
   }
 
-  if (!authLoading && user && profile && tenantAtual && !tenantLoading) {
+  if (!authLoading && !platformAccessLoading && user && profile && tenantAtual && !tenantLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
@@ -243,7 +254,7 @@ export default function Login() {
           <p className="text-blue-800 font-medium mb-1">🔐 Acessos disponíveis:</p>
           <ul className="text-xs text-blue-700 space-y-1">
             <li>• <strong>Cliente:</strong> Acesso ao sistema de conciliação</li>
-            <li>• <strong>Gestor SaaS:</strong> Acesso para gerenciar empresas, assinaturas e planos</li>
+            <li>• <strong>Gestor SaaS:</strong> Acesso global exclusivo da equipe MedSync</li>
           </ul>
         </div>
 

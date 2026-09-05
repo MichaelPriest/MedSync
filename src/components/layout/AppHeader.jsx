@@ -26,7 +26,7 @@ import NotificationDropdown from '../notificacoes/NotificationDropdown'
 
 export default function AppHeader() {
   const navigate = useNavigate()
-  const { profile, logout } = useAuth()
+  const { profile, logout, isPlatformAdmin } = useAuth()
   const { tenantAtual, unidades, unidadeAtual, setUnidadeAtual, loadingUnidades } = useTenant()
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [showUnidadeMenu, setShowUnidadeMenu] = useState(false)
@@ -107,8 +107,8 @@ export default function AppHeader() {
   // Verificar se deve mostrar avatar ou iniciais
   const showAvatar = profile?.avatar_url && !avatarError
 
-  // Verificar se é admin do sistema (gestor SaaS)
-  const isSystemAdmin = profile?.role === 'admin_grupo' && tenantAtual?.plano === 'enterprise'
+  // Gestor SaaS é um privilégio global explícito, independente do plano do tenant.
+  const isSystemAdmin = isPlatformAdmin === true
   
   // Verificar se é admin do tenant (cliente)
   const isTenantAdmin = profile?.role === 'admin_grupo'
