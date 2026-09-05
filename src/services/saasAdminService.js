@@ -5,6 +5,11 @@ const assertOk = (error) => {
   if (error) throw error
 }
 
+const attachTenantNames = (rows = [], tenantMap = new Map()) => rows.map((row) => ({
+  ...row,
+  tenant_nome: tenantMap.get(row.tenant_id) || null,
+}))
+
 export const saasAdminService = {
   async loadFeatureMatrix() {
     const [featuresResult, plansResult, entitlementsResult] = await Promise.all([
@@ -41,22 +46,27 @@ export const saasAdminService = {
   },
 
   async loadBillingOperation() {
-    const [provider, subscriptions, invoices, payments, events] = await Promise.all([
+    const [provider, tenants, subscriptions, invoices, payments, events] = await Promise.all([
       billingService.status().catch((error) => ({ success: false, configured: false, error: error.message })),
-      supabase.from('assinaturas').select('id,tenant_id,plano,valor,status,provider,provider_status,ciclo,current_period_end,created_at,tenants(nome)').order('created_at', { ascending: false }).limit(100),
-      supabase.from('faturas').select('id,tenant_id,assinatura_id,valor,status,data_vencimento,data_pagamento,provider,provider_status,created_at,tenants(nome)').order('created_at', { ascending: false }).limit(100),
-      supabase.from('pagamentos').select('id,tenant_id,assinatura_id,fatura_id,valor,status,data_pagamento,metodo_pagamento,provider,provider_status,tenants(nome)').order('data_pagamento', { ascending: false }).limit(100),
+      supabase.from('tenants').select('id,nome'),
+      supabase.from('assinaturas').select('id,tenant_id,plano,valor,status,provider,provider_status,ciclo,current_period_end,created_at').order('created_at', { ascending: false }).limit(100),
+      supabase.from('faturas').select('id,tenant_id,assinatura_id,valor,status,data_vencimento,data_pagamento,provider,provider_status,created_at').order('created_at', { ascending: false }).limit(100),
+      supabase.from('pagamentos').select('id,tenant_id,assinatura_id,fatura_id,valor,status,data_pagamento,metodo_pagamento,provider,provider_status').order('data_pagamento', { ascending: false }).limit(100),
       supabase.rpc('platform_billing_events', { p_limit: 100, p_status: null }),
     ])
+    assertOk(tenants.error)
     assertOk(subscriptions.error)
     assertOk(invoices.error)
     assertOk(payments.error)
     assertOk(events.error)
+
+    const tenantMap = new Map((tenants.data || []).map((tenant) => [tenant.id, tenant.nome]))
+
     return {
       provider,
-      subscriptions: subscriptions.data || [],
-      invoices: invoices.data || [],
-      payments: payments.data || [],
+      subscriptions: attachTenantNames(subscriptions.data || [], tenantMap),
+      invoices: attachTenantNames(invoices.data || [], tenantMap),
+      payments: attachTenantNames(payments.data || [], tenantMap),
       events: events.data || [],
     }
   },
