@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase/client'
 
 export const ANEXOS_BUCKET = 'anexos'
 export const SIGNED_URL_TTL_SECONDS = 300
+export const PRIVATE_ANEXO_SCHEME = 'medsync-private://anexos/'
 
 const sanitizarSegmento = (valor, fallback = 'arquivo') => {
   const normalizado = String(valor || fallback).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '')
@@ -10,6 +11,9 @@ const sanitizarSegmento = (valor, fallback = 'arquivo') => {
 
 export const extrairStoragePathDeUrl = (url) => {
   if (!url || typeof url !== 'string') return ''
+  if (url.startsWith(PRIVATE_ANEXO_SCHEME)) {
+    return decodeURIComponent(url.slice(PRIVATE_ANEXO_SCHEME.length).split('?')[0])
+  }
   const marcadores = [`/storage/v1/object/public/${ANEXOS_BUCKET}/`, `/storage/v1/object/sign/${ANEXOS_BUCKET}/`, `/storage/v1/object/authenticated/${ANEXOS_BUCKET}/`]
   for (const marcador of marcadores) {
     const indice = url.indexOf(marcador)
@@ -19,6 +23,7 @@ export const extrairStoragePathDeUrl = (url) => {
 }
 
 export const obterStoragePathAnexo = (anexo) => anexo?.storage_path || anexo?.path || anexo?.arquivo_path || extrairStoragePathDeUrl(anexo?.url || anexo?.arquivo_url || '')
+export const criarLocalizadorPrivadoAnexo = (storagePath) => `${PRIVATE_ANEXO_SCHEME}${encodeURI(storagePath)}`
 
 export const criarPathAnexo = ({ tenantId, conciliacaoId = 'geral', categoria = 'documentos', nomeArquivo = 'arquivo', agora = Date.now(), uuid = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) }) => {
   if (!tenantId) throw new Error('tenantId é obrigatório para anexos.')
@@ -29,7 +34,7 @@ export const criarUrlAssinadaAnexo = async (anexoOuPath, expiresIn = SIGNED_URL_
   const path = typeof anexoOuPath === 'string' ? (extrairStoragePathDeUrl(anexoOuPath) || anexoOuPath) : obterStoragePathAnexo(anexoOuPath)
   if (!path) {
     const urlLegada = typeof anexoOuPath === 'object' ? anexoOuPath?.url : ''
-    if (urlLegada && !urlLegada.includes(`/storage/v1/object/public/${ANEXOS_BUCKET}/`)) return urlLegada
+    if (urlLegada && !urlLegada.includes(`/storage/v1/object/public/${ANEXOS_BUCKET}/`) && !urlLegada.startsWith(PRIVATE_ANEXO_SCHEME)) return urlLegada
     throw new Error('Caminho do anexo não encontrado.')
   }
   const { data, error } = await supabase.storage.from(ANEXOS_BUCKET).createSignedUrl(path, expiresIn)
@@ -50,7 +55,7 @@ export const uploadAnexoPrivado = async ({ tenantId, conciliacaoId = null, guiaI
   const storagePath = criarPathAnexo({ tenantId, conciliacaoId: conciliacaoId || guiaId || 'geral', categoria, nomeArquivo: file.name })
   const { error: uploadError } = await supabase.storage.from(ANEXOS_BUCKET).upload(storagePath, file, { cacheControl: '3600', upsert, contentType: file.type || undefined })
   if (uploadError) throw uploadError
-  const registro = { tenant_id: tenantId, conciliacao_id: conciliacaoId || null, categoria, nome: file.name, descricao: descricao || null, url: null, storage_path: storagePath, tipo: file.type || null, tamanho: file.size || null, metadata: { ...metadata, ...(guiaId ? { guia_id: guiaId } : {}) } }
+  const registro = { tenant_id: tenantId, conciliacao_id: conciliacaoId || null, categoria, nome: file.name, descricao: descricao || null, url: criarLocalizadorPrivadoAnexo(storagePath), storage_path: storagePath, tipo: file.type || null, tamanho: file.size || null, metadata: { ...metadata, ...(guiaId ? { guia_id: guiaId } : {}) } }
   const { data, error: insertError } = await supabase.from('anexos').insert(registro).select().single()
   if (insertError) {
     await supabase.storage.from(ANEXOS_BUCKET).remove([storagePath])
