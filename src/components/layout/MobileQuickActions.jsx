@@ -60,7 +60,10 @@ export default function MobileQuickActions() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-xl md:hidden"
       aria-label="Navegação principal mobile"
     >
-      <div className="grid min-h-[64px] grid-cols-5 items-stretch px-1">
+      <div
+        className="grid min-h-[64px] items-stretch px-1"
+        style={{ gridTemplateColumns: `repeat(${visibleShortcuts.length + 1}, minmax(0, 1fr))` }}
+      >
         {visibleShortcuts.map((item) => {
           const Icon = item.icon
           const active = isActive(item)
