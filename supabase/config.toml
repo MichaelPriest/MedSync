@@ -3,3 +3,9 @@ verify_jwt = false
 
 [functions.integracao-convenio]
 verify_jwt = false
+
+[functions.billing-asaas]
+verify_jwt = false
+
+[functions.billing-asaas-webhook]
+verify_jwt = false
