@@ -180,13 +180,43 @@ export const providerIdentityXml = (config: any) => {
   throw Object.assign(new Error('Informe o código do prestador na operadora ou o CNPJ do prestador.'), { status: 400 })
 }
 
+/**
+ * ct_contratadoDados mudou no TISS 4.x: nomeContratado foi removido e o tipo
+ * aceita somente uma identificação do contratado. O 3.05 mantém o nome no
+ * corpo legado. Não reutilizar providerIdentityXml para CNPJ no corpo 4.x,
+ * pois o elemento correto ali é cnpjContratado (no cabeçalho continua CNPJ).
+ */
 export const providerContractXml = (config: any) => {
-  const identity = providerIdentityXml(config)
-  const name = String(config?.nome_prestador || '').trim()
-  if (!name) throw Object.assign(new Error('Informe o nome/razão social do prestador para mensagens TISS.'), { status: 400 })
+  const version = assertTissVersion(config?.versao_padrao || TISS_DEFAULT_VERSION)
+  const code = resolveProviderCode(config)
+  const cnpj = normalizeDigits(config?.cnpj_prestador)
+
+  let identityXml = ''
+  let identityValue = ''
+  if (code) {
+    identityXml = `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>`
+    identityValue = code
+  } else if (cnpj) {
+    identityXml = version.startsWith('3.')
+      ? `<tiss:CNPJ>${escapeXml(cnpj)}</tiss:CNPJ>`
+      : `<tiss:cnpjContratado>${escapeXml(cnpj)}</tiss:cnpjContratado>`
+    identityValue = cnpj
+  } else {
+    throw Object.assign(new Error('Informe o código do prestador na operadora ou o CNPJ do prestador.'), { status: 400 })
+  }
+
+  if (version.startsWith('3.')) {
+    const name = String(config?.nome_prestador || '').trim()
+    if (!name) throw Object.assign(new Error('Informe o nome/razão social do prestador para mensagens TISS 3.05.'), { status: 400 })
+    return {
+      xml: `<tiss:dadosPrestador>${identityXml}<tiss:nomeContratado>${escapeXml(name)}</tiss:nomeContratado></tiss:dadosPrestador>`,
+      values: [identityValue, name],
+    }
+  }
+
   return {
-    xml: `<tiss:dadosPrestador>${identity.xml}<tiss:nomeContratado>${escapeXml(name)}</tiss:nomeContratado></tiss:dadosPrestador>`,
-    values: [...identity.values, name],
+    xml: `<tiss:dadosPrestador>${identityXml}</tiss:dadosPrestador>`,
+    values: [identityValue],
   }
 }
 
