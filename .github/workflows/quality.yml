@@ -66,6 +66,16 @@ jobs:
           --rule 'react-hooks/exhaustive-deps: off'
           --rule 'react-refresh/only-export-components: off'
 
+      - name: Edge Functions syntax bundle
+        run: >-
+          npx esbuild
+          supabase/functions/processar-tiss-retorno/index.ts
+          --bundle
+          --platform=neutral
+          --format=esm
+          '--external:https://*'
+          --outfile=/tmp/processar-tiss-retorno.js
+
       - name: Unit tests
         run: npm test
 
