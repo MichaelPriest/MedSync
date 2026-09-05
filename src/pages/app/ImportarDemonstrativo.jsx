@@ -16,7 +16,7 @@ import {
   Building2, CreditCard, Receipt, DollarSign, Calendar,
   TrendingUp, TrendingDown, Activity, Clock, Zap,
   Database, Server, Users, Coins, Banknote, ArrowRight,
-  Circle, CircleCheck, CircleAlert, XCircle,
+  Circle, XCircle,
   Gauge, PieChart, Timer, RefreshCw
 } from 'lucide-react';
 
@@ -74,8 +74,8 @@ const ProgressoProcessamento = ({ progress, logs, arquivos, arquivoStatus }) => 
 
   return (
     <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden animate-fadeIn">
-      <div className="px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-sky-50 to-indigo-50">
-        <div className="flex items-center justify-between">
+      <div className="px-4 py-4 border-b border-gray-100 bg-gradient-to-r from-sky-50 to-indigo-50 sm:px-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <div className="relative">
               <div className="absolute inset-0 bg-sky-400 rounded-full blur-md opacity-50 animate-pulse"></div>
@@ -88,9 +88,9 @@ const ProgressoProcessamento = ({ progress, logs, arquivos, arquivoStatus }) => 
               <p className="text-sm text-gray-500">Aguarde enquanto os arquivos são processados</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex w-full items-center gap-3 sm:w-auto">
             <span className="text-sm font-medium text-sky-600">{Math.round(progress)}%</span>
-            <div className="w-32 h-2 bg-gray-200 rounded-full overflow-hidden">
+            <div className="h-2 flex-1 bg-gray-200 rounded-full overflow-hidden sm:w-32 sm:flex-none">
               <div 
                 className="h-full bg-gradient-to-r from-sky-500 to-indigo-500 rounded-full transition-all duration-500 ease-out"
                 style={{ width: `${progress}%` }}
@@ -100,7 +100,7 @@ const ProgressoProcessamento = ({ progress, logs, arquivos, arquivoStatus }) => 
         </div>
       </div>
 
-      <div className="p-4 grid grid-cols-4 gap-3 border-b border-gray-100">
+      <div className="grid grid-cols-2 gap-3 border-b border-gray-100 p-4 sm:grid-cols-4">
         <div className="text-center">
           <p className="text-2xl font-bold text-gray-900">{totalArquivos}</p>
           <p className="text-xs text-gray-500">Total</p>
@@ -1533,9 +1533,9 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
     <div className="border border-gray-200 rounded-xl overflow-hidden bg-white">
       <button
         onClick={onToggle}
-        className="w-full flex items-center justify-between p-4 hover:bg-gray-50 transition"
+        className="w-full flex flex-col gap-3 p-4 text-left hover:bg-gray-50 transition sm:flex-row sm:items-center sm:justify-between"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto">
           {expanded ? <ChevronDown className="w-5 h-5 text-gray-400" /> : <ChevronRight className="w-5 h-5 text-gray-400" />}
           <FileCode className="w-5 h-5 text-sky-600" />
           <div className="text-left">
@@ -1545,7 +1545,7 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
           {dados.tipo === 'DEMONSTRATIVO_PAGAMENTO' ? (
             <span className="px-2 py-1 bg-emerald-100 text-emerald-700 text-xs rounded-full">Válido</span>
           ) : (
@@ -1564,7 +1564,7 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
               <Building2 className="w-4 h-4 text-sky-600" />
               Dados do Demonstrativo
             </h4>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <p className="text-xs text-gray-500">Operadora</p>
                 <p className="font-medium text-sm text-gray-900 truncate">{dados.cabecalho?.nomeOperadora || 'N/A'}</p>
@@ -1606,7 +1606,7 @@ const PreviewArquivo = ({ arquivo, dados, expanded, onToggle }) => {
                 <CreditCard className="w-4 h-4 text-emerald-600" />
                 Dados Bancários
               </h4>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <div>
                   <p className="text-xs text-gray-500">Data Pagamento</p>
                   <p className="font-medium text-sm text-gray-900">{formatarData(dados.dadosBancarios.dataPagamento)}</p>
@@ -2235,20 +2235,20 @@ export default function ImportarDemonstrativo() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      <div className="bg-white border-b border-gray-100 px-6 py-4 sticky top-0 z-10 shadow-sm">
-        <div className="flex items-center justify-between max-w-[90%] mx-auto">
-          <div className="flex items-center gap-3">
+      <div className="sticky top-0 z-10 border-b border-gray-100 bg-white px-4 py-3 shadow-sm sm:px-6 sm:py-4">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-2 sm:items-center sm:gap-3">
             <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg transition">
               <ArrowLeft className="w-5 h-5 text-gray-600" />
             </Link>
             <div>
-              <h1 className="text-2xl font-bold bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent flex items-center gap-2">
+              <h1 className="flex items-center gap-2 bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-xl font-bold leading-tight text-transparent sm:text-2xl">
                 <div className="p-2 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl shadow-md">
                   <FolderOpen className="w-5 h-5 text-white" />
                 </div>
                 Importar Demonstrativos de Pagamento
               </h1>
-              <p className="text-sm text-gray-500 mt-1">
+              <p className="mt-1 text-xs text-gray-500 sm:text-sm">
                 Processamento automático de múltiplos XML TISS - DEMONSTRATIVO_PAGAMENTO
               </p>
             </div>
@@ -2263,10 +2263,10 @@ export default function ImportarDemonstrativo() {
         </div>
       </div>
 
-      <div className="p-6">
-        <div className="max-w-[90%] mx-auto">
+      <div className="p-3 sm:p-6">
+        <div className="mx-auto w-full max-w-7xl">
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white flex items-center justify-between">
+            <div className="flex flex-col gap-3 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div>
                 <h2 className="font-semibold text-gray-900 flex items-center gap-2">
                   <Upload className="w-5 h-5 text-sky-600" />
@@ -2284,9 +2284,9 @@ export default function ImportarDemonstrativo() {
               )}
             </div>
             
-            <div className="p-6 space-y-6">
+            <div className="space-y-5 p-4 sm:space-y-6 sm:p-6">
               <div 
-                className={`border-2 border-dashed rounded-xl p-12 text-center transition-all ${
+                className={`border-2 border-dashed rounded-xl p-6 text-center transition-all sm:p-12 ${
                   arquivos.length > 0 ? 'border-emerald-300 bg-emerald-50/30' : 'border-gray-200 hover:border-sky-300 bg-gray-50/30 hover:bg-gray-50'
                 }`}
                 onDrop={handleDrop}
@@ -2294,7 +2294,7 @@ export default function ImportarDemonstrativo() {
               >
                 {uploaded ? (
                   <div className="text-emerald-600 animate-fadeIn">
-                    <CheckCircle className="w-20 h-20 mx-auto mb-4 text-emerald-500" />
+                    <CheckCircle className="mx-auto mb-4 h-14 w-14 text-emerald-500 sm:h-20 sm:w-20" />
                     <p className="font-semibold text-xl">Processamento concluído!</p>
                     <p className="text-sm mt-1">
                       {processStats.arquivosProcessados} de {arquivos.length} arquivos processados
@@ -2305,7 +2305,7 @@ export default function ImportarDemonstrativo() {
                   </div>
                 ) : (
                   <>
-                    <FolderSync className="w-20 h-20 text-gray-400 mx-auto mb-4" />
+                    <FolderSync className="mx-auto mb-4 h-14 w-14 text-gray-400 sm:h-20 sm:w-20" />
                     <p className="text-gray-600 mb-2 text-lg font-medium">
                       {arquivos.length > 0 ? `${arquivos.length} arquivo(s) selecionado(s)` : 'Clique para selecionar ou arraste arquivos XML'}
                     </p>
@@ -2323,7 +2323,7 @@ export default function ImportarDemonstrativo() {
                     />
                     <label 
                       htmlFor="xml-upload" 
-                      className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl cursor-pointer hover:from-sky-600 hover:to-indigo-600 transition shadow-md font-medium text-base"
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 px-6 py-3 text-base font-medium text-white shadow-md transition hover:from-sky-600 hover:to-indigo-600 sm:w-auto"
                     >
                       <FileCode className="w-5 h-5" />
                       Selecionar Arquivos
@@ -2345,14 +2345,14 @@ export default function ImportarDemonstrativo() {
                       return (
                         <div 
                           key={index} 
-                          className={`flex items-center justify-between p-4 rounded-lg border transition-all duration-500 ${
+                          className={`flex flex-col gap-3 rounded-lg border p-4 transition-all duration-500 sm:flex-row sm:items-center sm:justify-between ${
                             status === 'processando' ? 'border-sky-200 bg-sky-50/50 animate-pulse' :
                             status === 'sucesso' ? 'border-emerald-200 bg-emerald-50/50' :
                             status === 'erro' ? 'border-rose-200 bg-rose-50/50' :
                             'bg-gray-50 border-gray-100 hover:bg-gray-100'
                           }`}
                         >
-                          <div className="flex items-center gap-4 flex-1 min-w-0">
+                          <div className="flex w-full min-w-0 flex-1 items-center gap-3 sm:gap-4">
                             {status === 'processando' ? (
                               <Loader className="w-5 h-5 text-sky-500 animate-spin flex-shrink-0" />
                             ) : status === 'sucesso' ? (
@@ -2488,8 +2488,8 @@ export default function ImportarDemonstrativo() {
                 </div>
               )}
 
-              <div className="p-6 bg-gradient-to-r from-sky-50 to-indigo-50 rounded-xl border border-sky-100">
-                <div className="flex items-start gap-4">
+              <div className="rounded-xl border border-sky-100 bg-gradient-to-r from-sky-50 to-indigo-50 p-4 sm:p-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
                   <div className="p-3 bg-white rounded-xl shadow-sm">
                     <Sparkles className="w-6 h-6 text-sky-600" />
                   </div>
@@ -2532,17 +2532,17 @@ export default function ImportarDemonstrativo() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
+              <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end">
                 <Link 
                   to="/conciliacao" 
-                  className="px-6 py-3 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-700 transition font-medium"
+                  className="w-full rounded-xl border border-gray-200 px-6 py-3 text-center font-medium text-gray-700 transition hover:bg-gray-50 sm:w-auto"
                 >
                   Cancelar
                 </Link>
                 <button
                   onClick={processarMultiplosArquivos}
                   disabled={saving || arquivos.length === 0 || uploaded}
-                  className="px-8 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition shadow-md font-medium text-base"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-8 py-3 text-base font-medium text-white shadow-md transition hover:from-emerald-600 hover:to-teal-600 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 >
                   {saving ? (
                     <>
@@ -2562,14 +2562,14 @@ export default function ImportarDemonstrativo() {
 
           {uploaded && processStats.totalGuias > 0 && (
             <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden animate-fadeIn">
-              <div className="px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white">
+              <div className="border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white px-4 py-4 sm:px-6">
                 <h3 className="font-semibold text-gray-900 flex items-center gap-2 text-lg">
                   <BarChart3 className="w-6 h-6 text-emerald-600" />
                   Resumo do Processamento
                 </h3>
               </div>
-              <div className="p-6">
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+              <div className="p-4 sm:p-6">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-5">
                   <div className="bg-sky-50 rounded-xl p-5 text-center border border-sky-100 hover:shadow-md transition-all duration-300 hover:scale-105">
                     <FolderSync className="w-8 h-8 text-sky-600 mx-auto mb-2" />
                     <p className="text-3xl font-bold text-sky-700">{processStats.arquivosProcessados}</p>
@@ -2597,7 +2597,7 @@ export default function ImportarDemonstrativo() {
                   </div>
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mt-4">
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-5">
                   <div className="bg-emerald-50 rounded-xl p-4 text-center border border-emerald-100">
                     <p className="text-sm text-gray-500">Valor Informado</p>
                     <p className="text-xl font-bold text-emerald-700">R$ {processStats.valorTotalInformado.toFixed(2)}</p>
