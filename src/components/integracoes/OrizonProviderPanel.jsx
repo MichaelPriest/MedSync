@@ -33,9 +33,11 @@ export default function OrizonProviderPanel({ convenioId, onApplied, onProviderC
   }
 
   const load = async () => {
+    publishProvider(null)
+    setDocumentsEnabled(false)
+    setFeedback(null)
     if (!convenioId) return
     setLoading(true)
-    setFeedback(null)
     try {
       const data = await invokeOrizon({ acao: 'obter_provider', convenio_id: convenioId })
       publishProvider(data)
@@ -44,9 +46,14 @@ export default function OrizonProviderPanel({ convenioId, onApplied, onProviderC
       setDocumentsEnabled(Boolean(data?.orizon_documentos_enabled))
     } catch (error) {
       const message = String(error?.message || '')
-      if (/não está configurado|não configurada|404|409/i.test(message)) {
-        publishProvider(null)
-      } else {
+      const status = Number(error?.status || error?.context?.status || error?.cause?.status || 0)
+      const { data: directConfig } = await supabase
+        .from('convenios_integracao')
+        .select('integration_provider')
+        .eq('convenio_id', convenioId)
+        .maybeSingle()
+      const isDirect = String(directConfig?.integration_provider || '').toUpperCase() === 'DIRECT'
+      if (!isDirect && status !== 409 && !/não está configurado|não configurada|404|409/i.test(message)) {
         setFeedback({ type: 'error', message: message || 'Não foi possível identificar o provider deste convênio.' })
       }
     } finally {
