@@ -6,6 +6,7 @@ import {
   providerIdentityXml,
 } from './tiss.ts'
 import { HttpError } from './auth.ts'
+import { tissDemonstrativeCodeForKind } from './tissDomains.ts'
 
 const trim = (value: unknown) => String(value ?? '').trim()
 const digits = (value: unknown) => String(value || '').replace(/\D/g, '')
@@ -83,6 +84,7 @@ export const requestDemonstrative = (config: any, operatorAns: string, input: an
     return {
       expectedType: 'DEMONSTRATIVO_ANALISE_CONTA',
       requestProtocol: protocols.length === 1 ? protocols[0] : '',
+      tipoDemonstrativoAns: tissDemonstrativeCodeForKind(type),
       xml: buildTissWebServiceEnvelope({
         wrapper: 'solicitacaoDemonstrativoRetornoWS',
         bodyElement: 'solicitacaoDemonstrativoRetorno',
@@ -93,9 +95,14 @@ export const requestDemonstrative = (config: any, operatorAns: string, input: an
     }
   }
 
-  if (type === 'PAGAMENTO') {
-    const paymentType = trim(input?.tipo_demonstrativo)
-    if (!paymentType) throw new HttpError(400, 'Informe tipo_demonstrativo conforme o domínio TISS aceito pela operadora.')
+  if (type === 'PAGAMENTO' || type === 'PAGAMENTO_ODONTOLOGICO') {
+    const standardType = tissDemonstrativeCodeForKind(type)
+    const requestedType = trim(input?.tipo_demonstrativo)
+    const paymentType = requestedType || standardType
+    if (!['1', '3'].includes(paymentType)) throw new HttpError(400, 'Tipo de demonstrativo de pagamento inválido. A Tabela 53 ANS aceita 1 (pagamento) ou 3 (pagamento odontológico).')
+    if (type === 'PAGAMENTO' && paymentType !== '1') throw new HttpError(400, 'PAGAMENTO deve usar o código 1 da Tabela 53 ANS.')
+    if (type === 'PAGAMENTO_ODONTOLOGICO' && paymentType !== '3') throw new HttpError(400, 'PAGAMENTO_ODONTOLOGICO deve usar o código 3 da Tabela 53 ANS.')
+
     const paymentDate = trim(input?.data_pagamento)
     const competence = trim(input?.competencia)
     if (!paymentDate && !competence) throw new HttpError(400, 'Informe data_pagamento ou competencia para solicitar demonstrativo de pagamento.')
@@ -103,8 +110,9 @@ export const requestDemonstrative = (config: any, operatorAns: string, input: an
     const periodXml = paymentDate ? `<tiss:dataPagamento>${escapeXml(paymentDate)}</tiss:dataPagamento>` : `<tiss:competencia>${escapeXml(competence)}</tiss:competencia>`
     const periodValue = paymentDate || competence
     return {
-      expectedType: 'DEMONSTRATIVO_PAGAMENTO',
+      expectedType: type === 'PAGAMENTO_ODONTOLOGICO' ? 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO' : 'DEMONSTRATIVO_PAGAMENTO',
       requestProtocol: '',
+      tipoDemonstrativoAns: paymentType,
       xml: buildTissWebServiceEnvelope({
         wrapper: 'solicitacaoDemonstrativoRetornoWS',
         bodyElement: 'solicitacaoDemonstrativoRetorno',
@@ -114,7 +122,8 @@ export const requestDemonstrative = (config: any, operatorAns: string, input: an
       }),
     }
   }
-  throw new HttpError(400, 'Tipo de demonstrativo inválido. Use ANALISE_CONTA ou PAGAMENTO.')
+
+  throw new HttpError(400, 'Tipo de demonstrativo inválido. Use ANALISE_CONTA, PAGAMENTO ou PAGAMENTO_ODONTOLOGICO.')
 }
 
 export const providerForResource = (config: any) => providerIdentityXml(config)
