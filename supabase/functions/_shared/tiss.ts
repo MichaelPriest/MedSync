@@ -1,0 +1,189 @@
+export const TISS_SUPPORTED_VERSIONS = [
+  '3.05.00',
+  '4.00.00',
+  '4.00.01',
+  '4.01.00',
+  '4.02.00',
+  '4.03.00',
+] as const
+
+export const TISS_DEFAULT_VERSION = '4.03.00'
+
+export const normalizeTissVersion = (value: unknown) => {
+  const raw = String(value || '').trim().replace(/^v/i, '').replaceAll('_', '.')
+  const match = raw.match(/^0?([34])\.(\d{2})\.(\d{2})$/)
+  if (!match) return null
+  const normalized = `${Number(match[1])}.${match[2]}.${match[3]}`
+  return TISS_SUPPORTED_VERSIONS.includes(normalized as (typeof TISS_SUPPORTED_VERSIONS)[number]) ? normalized : null
+}
+
+export const assertTissVersion = (value: unknown) => {
+  const version = normalizeTissVersion(value)
+  if (!version) throw Object.assign(new Error('Versão TISS não suportada. O MedSync aceita versões a partir da 3.05.00 até 4.03.00.'), { status: 400 })
+  return version
+}
+
+export const escapeXml = (value: unknown) => String(value ?? '')
+  .replaceAll('&', '&amp;')
+  .replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;')
+  .replaceAll('"', '&quot;')
+  .replaceAll("'", '&apos;')
+
+const rotl = (value: number, shift: number) => (value << shift) | (value >>> (32 - shift))
+const add = (a: number, b: number) => (a + b) | 0
+
+/**
+ * O Componente Organizacional TISS determina ISO-8859-1 para a cadeia usada
+ * no MD5. TextEncoder usa UTF-8 e produz hash divergente em textos acentuados.
+ * Rejeitamos caracteres fora de Latin-1 em vez de alterar silenciosamente o
+ * conteúdo enviado à operadora.
+ */
+export const iso88591Bytes = (value: string) => {
+  const bytes: number[] = []
+  for (const char of String(value ?? '')) {
+    const codePoint = char.codePointAt(0) ?? 0
+    if (codePoint > 0xff) {
+      throw Object.assign(
+        new Error(`Conteúdo TISS possui caractere fora do ISO-8859-1: ${JSON.stringify(char)}.`),
+        { status: 400 },
+      )
+    }
+    bytes.push(codePoint)
+  }
+  return Uint8Array.from(bytes)
+}
+
+export const md5 = (value: string) => {
+  const bytes = iso88591Bytes(value)
+  const size = (((bytes.length + 8) >>> 6) + 1) * 16
+  const words = new Uint32Array(size)
+  bytes.forEach((byte, index) => { words[index >> 2] |= byte << ((index % 4) * 8) })
+  words[bytes.length >> 2] |= 0x80 << ((bytes.length % 4) * 8)
+  words[size - 2] = bytes.length * 8
+
+  const shifts = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21]
+  const constants = Array.from({ length: 64 }, (_, index) => Math.floor(Math.abs(Math.sin(index + 1)) * 0x100000000) | 0)
+  let a0 = 0x67452301
+  let b0 = 0xefcdab89 | 0
+  let c0 = 0x98badcfe | 0
+  let d0 = 0x10325476
+
+  for (let block = 0; block < words.length; block += 16) {
+    let a = a0; let b = b0; let c = c0; let d = d0
+    for (let index = 0; index < 64; index += 1) {
+      let f: number; let wordIndex: number
+      if (index < 16) { f = (b & c) | (~b & d); wordIndex = index }
+      else if (index < 32) { f = (d & b) | (~d & c); wordIndex = (5 * index + 1) % 16 }
+      else if (index < 48) { f = b ^ c ^ d; wordIndex = (3 * index + 5) % 16 }
+      else { f = c ^ (b | ~d); wordIndex = (7 * index) % 16 }
+      const previousD = d
+      d = c
+      c = b
+      const shift = shifts[(Math.floor(index / 16) * 4) + (index % 4)]
+      b = add(b, rotl(add(add(a, f), add(constants[index], words[block + wordIndex])), shift))
+      a = previousD
+    }
+    a0 = add(a0, a); b0 = add(b0, b); c0 = add(c0, c); d0 = add(d0, d)
+  }
+
+  return [a0, b0, c0, d0]
+    .map((number) => Array.from({ length: 4 }, (_, index) => ((number >>> (index * 8)) & 0xff).toString(16).padStart(2, '0')).join(''))
+    .join('')
+}
+
+export const sha256Hex = async (value: string) => {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+const normalizeDigits = (value: unknown) => String(value || '').replace(/\D/g, '')
+
+export const providerIdentityXml = (config: any) => {
+  const code = String(config?.codigo_prestador_operadora || '').trim()
+  const cnpj = normalizeDigits(config?.cnpj_prestador)
+  if (code) return { xml: `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>`, values: [code] }
+  if (cnpj) return { xml: `<tiss:CNPJ>${escapeXml(cnpj)}</tiss:CNPJ>`, values: [cnpj] }
+  throw Object.assign(new Error('Informe o código do prestador na operadora ou o CNPJ do prestador.'), { status: 400 })
+}
+
+export const providerContractXml = (config: any) => {
+  const identity = providerIdentityXml(config)
+  const name = String(config?.nome_prestador || '').trim()
+  if (!name) throw Object.assign(new Error('Informe o nome/razão social do prestador para mensagens TISS.'), { status: 400 })
+  return {
+    xml: `<tiss:dadosPrestador>${identity.xml}<tiss:nomeContratado>${escapeXml(name)}</tiss:nomeContratado></tiss:dadosPrestador>`,
+    values: [...identity.values, name],
+  }
+}
+
+export type TissHeaderContext = {
+  xml: string
+  values: string[]
+  sequence: string
+  date: string
+  time: string
+  version: string
+}
+
+export const buildTissHeader = (config: any, operatorAns: string, transactionType: string): TissHeaderContext => {
+  const version = assertTissVersion(config?.versao_padrao || TISS_DEFAULT_VERSION)
+  const origin = providerIdentityXml(config)
+  const now = new Date()
+  const sequence = String(Date.now()).slice(-12)
+  const date = now.toISOString().slice(0, 10)
+  const time = now.toISOString().slice(11, 19)
+  const ans = normalizeDigits(operatorAns)
+  if (!ans) throw Object.assign(new Error('Registro ANS da operadora não configurado no convênio.'), { status: 400 })
+
+  return {
+    version,
+    sequence,
+    date,
+    time,
+    values: [transactionType, sequence, date, time, ...origin.values, ans, version],
+    xml: `<tiss:cabecalho><tiss:identificacaoTransacao><tiss:tipoTransacao>${escapeXml(transactionType)}</tiss:tipoTransacao><tiss:sequencialTransacao>${escapeXml(sequence)}</tiss:sequencialTransacao><tiss:dataRegistroTransacao>${date}</tiss:dataRegistroTransacao><tiss:horaRegistroTransacao>${time}</tiss:horaRegistroTransacao></tiss:identificacaoTransacao><tiss:origem><tiss:identificacaoPrestador>${origin.xml}</tiss:identificacaoPrestador></tiss:origem><tiss:destino><tiss:registroANS>${escapeXml(ans)}</tiss:registroANS></tiss:destino><tiss:Padrao>${escapeXml(version)}</tiss:Padrao></tiss:cabecalho>`,
+  }
+}
+
+export const buildTissWebServiceEnvelope = ({
+  wrapper,
+  bodyElement,
+  bodyXml,
+  bodyValues,
+  header,
+}: {
+  wrapper: string
+  bodyElement: string
+  bodyXml: string
+  bodyValues: unknown[]
+  header: TissHeaderContext
+}) => {
+  const hashBase = [...header.values, ...bodyValues].map((value) => String(value ?? '')).join('')
+  const hash = md5(hashBase)
+  return `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tiss="http://www.ans.gov.br/padroes/tiss/schemas"><soap:Header/><soap:Body><tiss:${wrapper}>${header.xml}<tiss:${bodyElement}>${bodyXml}</tiss:${bodyElement}><tiss:hash>${hash}</tiss:hash></tiss:${wrapper}></soap:Body></soap:Envelope>`
+}
+
+export const detectTissVersion = (xml: string) => {
+  const padrao = xml.match(/<(?:[\w.-]+:)?Padrao\b[^>]*>\s*([^<]+?)\s*<\/(?:[\w.-]+:)?Padrao>/i)?.[1]
+  const direct = normalizeTissVersion(padrao)
+  if (direct) return direct
+
+  const token = xml.match(/(?:tiss(?:webservices|guias)?v?)0?([34])[_\.](\d{2})[_\.](\d{2})/i)
+  return token ? normalizeTissVersion(`${token[1]}.${token[2]}.${token[3]}`) : null
+}
+
+export const detectTissMessageType = (xml: string) => {
+  const text = String(xml || '').toLowerCase()
+  if (text.includes('demonstrativoanaliseconta')) return 'DEMONSTRATIVO_ANALISE_CONTA'
+  if (text.includes('demonstrativopagamento')) return 'DEMONSTRATIVO_PAGAMENTO'
+  if (text.includes('respostarecursoglosa') || text.includes('situacaoprotocolorecurso')) return 'RETORNO_RECURSO_GLOSA'
+  if (text.includes('recursoglosa')) return 'RECURSO_GLOSA'
+  if (text.includes('demonstrativoretornows') || text.includes('demonstrativosretorno')) return 'DEMONSTRATIVOS_RETORNO'
+  return 'DESCONHECIDO'
+}
+
+export const extractXmlTag = (xml: string, tag: string) => {
+  const pattern = new RegExp(`<[^>]*${tag}[^>]*>(.*?)<\\/[^>]*${tag}>`, 'is')
+  return xml.match(pattern)?.[1]?.replace(/<[^>]+>/g, '').trim() || ''
+}

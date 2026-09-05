@@ -1,0 +1,134 @@
+import { supabase } from '../lib/supabase/client'
+import { criarUrlAssinadaAnexo } from './anexosService'
+
+export const TISS_STATUS_LABELS = Object.freeze({
+  pendente: 'Pendente',
+  processando: 'Processando',
+  processado: 'Processado',
+  ignorado: 'Ignorado',
+  erro: 'Erro',
+})
+
+export const TISS_TIPO_LABELS = Object.freeze({
+  DEMONSTRATIVO_ANALISE_CONTA: 'Demonstrativo de Análise / Glosas',
+  DEMONSTRATIVO_PAGAMENTO: 'Demonstrativo de Pagamento',
+  RETORNO_RECURSO_GLOSA: 'Retorno de Recurso de Glosa',
+  STATUS_RECURSO_GLOSA: 'Status de Recurso de Glosa',
+  RECURSO_GLOSA: 'Recurso de Glosa',
+  DEMONSTRATIVOS_RETORNO: 'Demonstrativos de Retorno',
+  DESCONHECIDO: 'Mensagem não classificada',
+})
+
+const BASE_SELECT = `
+  id,
+  tenant_id,
+  convenio_id,
+  conciliacao_id,
+  origem,
+  tipo_mensagem,
+  versao_tiss,
+  numero_protocolo,
+  numero_demonstrativo,
+  hash_sha256,
+  storage_path,
+  status_processamento,
+  tentativas,
+  recebido_em,
+  processado_em,
+  erro_processamento,
+  metadata,
+  created_at,
+  updated_at,
+  convenios ( id, nome, registro_ans, codigo_ans ),
+  conciliacoes ( id, numero_lote, protocolo, status )
+`
+
+export async function listarMensagensTiss({ tenantId, limit = 300 } = {}) {
+  if (!tenantId) return []
+  const { data, error } = await supabase
+    .from('tiss_mensagens_recebidas')
+    .select(BASE_SELECT)
+    .eq('tenant_id', tenantId)
+    .order('recebido_em', { ascending: false })
+    .limit(limit)
+
+  if (error) throw error
+  return data || []
+}
+
+export async function obterMensagemTiss(id, tenantId) {
+  if (!id || !tenantId) throw new Error('Mensagem TISS inválida.')
+  const { data, error } = await supabase
+    .from('tiss_mensagens_recebidas')
+    .select(BASE_SELECT)
+    .eq('id', id)
+    .eq('tenant_id', tenantId)
+    .single()
+
+  if (error) throw error
+  return data
+}
+
+export async function abrirXmlMensagemTiss(mensagem) {
+  if (!mensagem?.storage_path) throw new Error('XML original não possui caminho de armazenamento.')
+  const url = await criarUrlAssinadaAnexo(mensagem.storage_path)
+  window.open(url, '_blank', 'noopener,noreferrer')
+  return url
+}
+
+export async function baixarXmlMensagemTiss(mensagem) {
+  if (!mensagem?.storage_path) throw new Error('XML original não possui caminho de armazenamento.')
+  const { data, error } = await supabase.storage.from('anexos').download(mensagem.storage_path)
+  if (error) throw error
+
+  const nome = `tiss_${String(mensagem.tipo_mensagem || 'retorno').toLowerCase()}_${String(mensagem.id).slice(0, 8)}.xml`
+  const url = URL.createObjectURL(data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = nome
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+export async function processarMensagemTiss({ mensagemId }) {
+  if (!mensagemId) throw new Error('Mensagem TISS não informada.')
+  const { data, error } = await supabase.functions.invoke('processar-tiss-retorno', {
+    body: { mensagem_id: mensagemId },
+  })
+  if (error) throw error
+  if (!data?.success) throw new Error(data?.error || 'Não foi possível processar o retorno TISS.')
+  return data.data
+}
+
+export async function solicitarReprocessamentoMensagemTiss({ mensagemId, convenioId }) {
+  const { data, error } = await supabase.functions.invoke('integracao-convenio', {
+    body: {
+      acao: 'reprocessar_mensagem_tiss',
+      mensagem_id: mensagemId,
+      convenio_id: convenioId,
+    },
+  })
+  if (error) throw error
+  if (!data?.success) throw new Error(data?.error || 'Não foi possível solicitar o reprocessamento.')
+  return data.data
+}
+
+export async function reativarEProcessarMensagemTiss({ mensagemId, convenioId }) {
+  await solicitarReprocessamentoMensagemTiss({ mensagemId, convenioId })
+  return processarMensagemTiss({ mensagemId })
+}
+
+export async function ignorarMensagemTiss({ mensagemId, convenioId }) {
+  const { data, error } = await supabase.functions.invoke('integracao-convenio', {
+    body: {
+      acao: 'ignorar_mensagem_tiss',
+      mensagem_id: mensagemId,
+      convenio_id: convenioId,
+    },
+  })
+  if (error) throw error
+  if (!data?.success) throw new Error(data?.error || 'Não foi possível ignorar a mensagem.')
+  return data.data
+}

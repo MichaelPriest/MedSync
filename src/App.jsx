@@ -59,6 +59,8 @@ import GuiasConciliacao from './pages/app/GuiasConciliacao'
 import DetalhesGuia from './pages/app/DetalhesGuia'
 import ConfiguracoesSistema from './pages/app/ConfiguracoesSistema'
 import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
+import RetornosTiss from './pages/app/RetornosTiss'
+import DetalheRetornoTiss from './pages/app/DetalheRetornoTiss'
 import CentralAjuda from './pages/app/CentralAjuda'
 import ImportarDemonstrativo from './pages/app/ImportarDemonstrativo'
 
@@ -215,6 +217,9 @@ const AppRoutes = () => {
           <Route path="/conciliacao/importar-demonstrativo" element={<ProtectedRoute><ImportarDemonstrativo /></ProtectedRoute>} />
           <Route path="/conciliacao/guias/:id" element={<ProtectedRoute><GuiasConciliacao /></ProtectedRoute>} />
           <Route path="/conciliacao/guia/:guiaId" element={<ProtectedRoute><DetalhesGuia /></ProtectedRoute>} />
+
+          <Route path="/integracoes/tiss/retornos" element={<ProtectedRoute requiredPlan="basic"><RetornosTiss /></ProtectedRoute>} />
+          <Route path="/integracoes/tiss/retornos/:id" element={<ProtectedRoute requiredPlan="basic"><DetalheRetornoTiss /></ProtectedRoute>} />
 
           <Route path="/configuracoes/integracao" element={
             <ProtectedRoute requiredPlan="basic" requiredRoles={ADMIN_ROLES}>

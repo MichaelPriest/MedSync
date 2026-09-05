@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { corsHeaders, errorResponse, HttpError, jsonResponse, requireActiveProfile } from '../_shared/auth.ts'
+import { assertAllowedOrigin, corsHeadersForRequest, errorResponse, HttpError, jsonResponse, requireActiveProfile } from '../_shared/auth.ts'
 
 type TipoRelatorio = 'pagamentos' | 'guias_aberto' | 'guias_pagas'
 type RequestPayload = { tipo: TipoRelatorio; unidade_id?: string; convenio_id?: string; data_inicio?: string; data_fim?: string }
@@ -9,8 +9,15 @@ const dataPagamentoGuia = (guia: any, conciliacao: any) => guia.data_pagamento_r
 const notaFiscal = (conciliacao: any) => conciliacao?.metadata?.nota_fiscal?.numero || conciliacao?.metadata?.nota_fiscal || conciliacao?.nota_fiscal || null
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
-  if (req.method !== 'POST') return jsonResponse({ success: false, error: 'Método não permitido.' }, 405)
+  if (req.method === 'OPTIONS') {
+    try {
+      assertAllowedOrigin(req)
+      return new Response('ok', { headers: corsHeadersForRequest(req) })
+    } catch (error) {
+      return errorResponse(error, req)
+    }
+  }
+  if (req.method !== 'POST') return jsonResponse({ success: false, error: 'Método não permitido.' }, 405, req)
   const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { auth: { autoRefreshToken: false, persistSession: false } })
   try {
     const { profile } = await requireActiveProfile(req, admin)
@@ -58,6 +65,6 @@ Deno.serve(async (req: Request) => {
       return { unidade: conciliacao.unidades?.nome || null, convenio: conciliacao.convenios?.nome || null, conciliacao_id: conciliacao.id, lote: conciliacao.numero_lote || null, nota_fiscal: notaFiscal(conciliacao), qtd_guias: guiasLote.length || conciliacao.qtd_guias || 0, valor, valor_pago: valorPago, valor_glosado: valorGlosado, valor_glosa_aceito: valorGlosaAceito, valor_recursado: valorRecursado, valor_aberto: valorAberto(valor, valorPago, valorGlosado, valorRecursado), previsao_pagamento: conciliacao.data_pagamento || null, pagamentos_reais: [...new Set(guiasLote.map((guia: any) => dataPagamentoGuia(guia, conciliacao)).filter(Boolean))] }
     })
     const data = payload.tipo === 'pagamentos' ? pagamentos : payload.tipo === 'guias_aberto' ? guiasDetalhadas.filter((guia: any) => guia.valor_aberto > 0) : guiasDetalhadas.filter((guia: any) => guia.valor_pago > 0 || ['conciliada', 'paga'].includes(guia.status))
-    return jsonResponse({ success: true, tipo: payload.tipo, count: data.length, data })
-  } catch (error) { return errorResponse(error) }
+    return jsonResponse({ success: true, tipo: payload.tipo, count: data.length, data }, 200, req)
+  } catch (error) { return errorResponse(error, req) }
 })

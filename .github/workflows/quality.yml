@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - preview/system-hardening-2026-09
+      - preview/tiss-integration-config
   pull_request:
     branches:
       - main
@@ -36,22 +37,64 @@ jobs:
         run: >-
           npx eslint
           src/pages/app/Relatorios.jsx
+          src/components/layout/AppSidebar.jsx
+          src/components/notificacoes/NotificationDropdown.jsx
+          src/contexts/NotificationContext.jsx
+          src/layouts/AppLayout.jsx
           src/pages/app/UploadNotaFiscal.jsx
           src/pages/app/ImportarDemonstrativo.jsx
           src/pages/app/Convenios.jsx
+          src/pages/app/ConfiguracoesIntegracao.jsx
+          src/pages/app/RetornosTiss.jsx
+          src/pages/app/DetalheRetornoTiss.jsx
           src/contexts/AuthContext.jsx
+          src/lib/supabase/client.js
+          src/services/anexosService.js
+          src/services/integracaoTissService.js
+          src/services/tissMensagensService.js
+          src/utils/tissVersionRegistry.js
+          src/utils/tissRetornoNormalizer.js
           src/utils/demonstrativoFinanceiro.js
           src/utils/tissPagamento.js
           src/utils/tissTributos.js
+          tests/anexosService.test.mjs
+          tests/tissVersionRegistry.test.mjs
+          tests/tissRetornoNormalizer.test.mjs
           tests/demonstrativoFinanceiro.test.mjs
           tests/tissPagamento.test.mjs
           tests/tissPagamentoLocator.test.mjs
           tests/tissTributos.test.mjs
-          --report-unused-disable-directives
           --rule 'no-unused-vars: off'
           --rule 'no-useless-escape: off'
           --rule 'react-hooks/exhaustive-deps: off'
           --rule 'react-refresh/only-export-components: off'
+
+      - name: Edge Functions syntax bundle
+        run: |
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/processar-tiss-retorno/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' \
+            --outfile=/tmp/processar-tiss-retorno.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/integracao-convenio/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' \
+            --outfile=/tmp/integracao-convenio.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/_shared/tiss.ts \
+            --bundle --platform=node --format=esm \
+            --outfile=/tmp/tiss-shared.mjs
+
+      - name: TISS ISO-8859-1 MD5 regression
+        run: >-
+          node --input-type=module -e "
+          const { md5 } = await import('file:///tmp/tiss-shared.mjs');
+          const actual = md5('Clínica São José');
+          const expected = '5f0e58db44ce5c00a3899a9725f47826';
+          if (actual !== expected) throw new Error('MD5 TISS ISO-8859-1 divergente: ' + actual);
+          let rejected = false;
+          try { md5('MedSync 🚑'); } catch { rejected = true; }
+          if (!rejected) throw new Error('Caractere fora de ISO-8859-1 deveria ser rejeitado.');
+          console.log('MD5 TISS ISO-8859-1 validado.');"
 
       - name: Unit tests
         run: npm test

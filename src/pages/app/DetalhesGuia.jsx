@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
-import { 
-  ArrowLeft, FileCode, Save, CheckCircle, AlertCircle, 
+import { abrirAnexoPrivado } from '../../services/anexosService'
+import {
+  ArrowLeft, FileCode, Save, CheckCircle, AlertCircle,
   DollarSign, Calendar, Hash, User, Building2, CreditCard,
   FileText, Clock, ChevronDown, ChevronRight, Edit, X,
   Plus, Trash2, Eye, Paperclip, Upload, Image, File,
@@ -16,7 +17,7 @@ import {
 const StatusBadge = ({ status, valorGlosa, valorPago }) => {
   let finalStatus = status
   let tooltip = ''
-  
+
   if (status === 'conciliada' || (valorPago && valorPago > 0)) {
     finalStatus = 'conciliada'
     tooltip = 'Guia conciliada - pagamento confirmado'
@@ -27,30 +28,30 @@ const StatusBadge = ({ status, valorGlosa, valorPago }) => {
     finalStatus = 'pendente'
     tooltip = 'Aguardando processamento'
   }
-  
+
   const styles = {
     pendente: 'bg-yellow-100 text-yellow-700 border-yellow-200',
     com_glosa: 'bg-red-100 text-red-700 border-red-200',
     conciliada: 'bg-green-100 text-green-700 border-green-200',
     cancelada: 'bg-gray-100 text-gray-700 border-gray-200'
   }
-  
+
   const labels = {
     pendente: 'Pendente',
     com_glosa: 'Com Glosa',
     conciliada: 'Conciliada',
     cancelada: 'Cancelada'
   }
-  
+
   const icons = {
     pendente: <Clock className="w-3 h-3" />,
     com_glosa: <AlertCircle className="w-3 h-3" />,
     conciliada: <CheckCircle className="w-3 h-3" />,
     cancelada: <XCircle className="w-3 h-3" />
   }
-  
+
   return (
-    <span 
+    <span
       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${styles[finalStatus] || 'bg-gray-100 text-gray-700 border-gray-200'}`}
       title={tooltip}
     >
@@ -65,7 +66,7 @@ const StatusBadge = ({ status, valorGlosa, valorPago }) => {
 // =============================================
 const Tooltip = ({ children, content }) => {
   const [show, setShow] = useState(false)
-  
+
   return (
     <div className="relative inline-block">
       <span
@@ -110,7 +111,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
 
     setUploading(true)
     setError(null)
-    
+
     let sucesso = 0
     let falhas = 0
 
@@ -118,9 +119,9 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
       try {
         // Atualizar progresso
         setUploadProgress(prev => ({ ...prev, [file.name]: 'uploading' }))
-        
+
         const fileName = `${tenantId}/guias/${guiaId}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`
-        
+
         // Upload para storage
         const { error: uploadError } = await supabase.storage
           .from('anexos')
@@ -128,13 +129,13 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
             cacheControl: '3600',
             upsert: false
           })
-        
+
         if (uploadError) throw uploadError
-        
+
         const { data: { publicUrl } } = supabase.storage
           .from('anexos')
           .getPublicUrl(fileName)
-        
+
         // Inserir na tabela anexos
         const anexoData = {
           tenant_id: tenantId,
@@ -148,28 +149,28 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
           created_at: new Date(),
           updated_at: new Date()
         }
-        
+
         // Remover campos undefined
         Object.keys(anexoData).forEach(key => {
           if (anexoData[key] === undefined) delete anexoData[key]
         })
-        
+
         const { error: insertError } = await supabase
           .from('anexos')
           .insert(anexoData)
-        
+
         if (insertError) throw insertError
-        
+
         setUploadProgress(prev => ({ ...prev, [file.name]: 'success' }))
         sucesso++
-        
+
       } catch (error) {
         console.error(`Erro ao enviar ${file.name}:`, error)
         setUploadProgress(prev => ({ ...prev, [file.name]: 'error', error: error.message }))
         falhas++
       }
     }
-    
+
     // Reset após concluir
     setTimeout(() => {
       setUploadProgress({})
@@ -177,14 +178,14 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
       setDescricao('')
       setShowForm(false)
       onRefresh()
-      
+
       if (sucesso > 0) {
         alert(`${sucesso} arquivo(s) enviado(s) com sucesso!${falhas > 0 ? ` ${falhas} falha(s).` : ''}`)
       } else {
         alert(`Falha ao enviar ${falhas} arquivo(s)`)
       }
     }, 1500)
-    
+
     setUploading(false)
   }
 
@@ -211,8 +212,8 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
 
   return (
     <div className="bg-white rounded-lg shadow-sm">
-      <button 
-        onClick={() => setExpanded(!expanded)} 
+      <button
+        onClick={() => setExpanded(!expanded)}
         className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 rounded-t-lg hover:bg-gray-100 transition"
       >
         <div className="flex items-center gap-2">
@@ -224,7 +225,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
         </div>
         {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
       </button>
-      
+
       {expanded && (
         <div className="p-4">
           {error && (
@@ -233,7 +234,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
               Erro: {error}
             </div>
           )}
-          
+
           {/* Lista de anexos existentes */}
           {!anexos || anexos.length === 0 ? (
             <div className="text-center py-6 border-2 border-dashed border-gray-200 rounded-lg mb-4">
@@ -262,16 +263,16 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                     </div>
                   </div>
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-                    <button 
-                      onClick={() => window.open(anexo.url, '_blank')} 
+                    <button
+                      onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); alert('Não foi possível abrir o anexo.') })}
                       className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded transition"
                       title="Visualizar"
                     >
                       <Eye className="w-4 h-4" />
                     </button>
-                    <button 
-                      onClick={async () => { 
-                        if (confirm(`Excluir "${anexo.nome}"?`)) { 
+                    <button
+                      onClick={async () => {
+                        if (confirm(`Excluir "${anexo.nome}"?`)) {
                           const { error } = await supabase
                             .from('anexos')
                             .delete()
@@ -281,8 +282,8 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                           } else {
                             onRefresh()
                           }
-                        } 
-                      }} 
+                        }
+                      }}
                       className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded transition"
                       title="Excluir"
                     >
@@ -293,12 +294,12 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
               ))}
             </div>
           )}
-          
+
           {/* Formulário de upload em massa */}
           <div className="mt-3">
             {!showForm ? (
-              <button 
-                onClick={() => setShowForm(true)} 
+              <button
+                onClick={() => setShowForm(true)}
                 className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 transition font-medium"
               >
                 <Upload className="w-4 h-4" /> Adicionar anexos
@@ -307,47 +308,47 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
               <div className="border rounded-lg p-4 bg-gray-50 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-gray-700">Upload de Arquivos</span>
-                  <button 
+                  <button
                     onClick={() => {
                       setShowForm(false)
                       setArquivosSelecionados([])
                       setUploadProgress({})
                       setDescricao('')
-                    }} 
+                    }}
                     className="hover:bg-gray-200 rounded p-1 transition"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                
+
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">
                     Descrição (opcional - será aplicada a todos)
                   </label>
-                  <input 
-                    type="text" 
-                    placeholder="Ex: Documentos da glosa, Comprovantes..." 
-                    value={descricao} 
-                    onChange={(e) => setDescricao(e.target.value)} 
-                    className="w-full px-3 py-2 border rounded-lg text-sm" 
+                  <input
+                    type="text"
+                    placeholder="Ex: Documentos da glosa, Comprovantes..."
+                    value={descricao}
+                    onChange={(e) => setDescricao(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-lg text-sm"
                   />
                 </div>
-                
+
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">
                     Selecionar Arquivos
                   </label>
                   <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-blue-400 transition cursor-pointer bg-white">
-                    <input 
-                      type="file" 
+                    <input
+                      type="file"
                       multiple
-                      onChange={handleFilesSelect} 
-                      className="hidden" 
-                      id="multi-upload" 
+                      onChange={handleFilesSelect}
+                      className="hidden"
+                      id="multi-upload"
                       accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx,.doc,.docx,.txt"
                     />
-                    <label 
-                      htmlFor="multi-upload" 
+                    <label
+                      htmlFor="multi-upload"
                       className="cursor-pointer flex flex-col items-center gap-2"
                     >
                       <UploadCloud className="w-8 h-8 text-gray-400" />
@@ -356,13 +357,13 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                     </label>
                   </div>
                 </div>
-                
+
                 {/* Lista de arquivos selecionados com progresso */}
                 {arquivosSelecionados.length > 0 && (
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     <div className="flex items-center justify-between text-xs font-medium text-gray-600 mb-1">
                       <span>{arquivosSelecionados.length} arquivo(s) selecionado(s)</span>
-                      <button 
+                      <button
                         onClick={limparSelecao}
                         className="text-red-500 hover:text-red-600 text-xs"
                       >
@@ -399,7 +400,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                     })}
                   </div>
                 )}
-                
+
                 <div className="flex gap-2 pt-2">
                   <button
                     onClick={handleUploadMultiplos}
@@ -425,7 +426,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                     Cancelar
                   </button>
                 </div>
-                
+
                 <div className="text-xs text-gray-400 text-center">
                   💡 Dica: Você pode selecionar múltiplos arquivos de uma vez (Ctrl+Click ou Shift+Click)
                 </div>
@@ -443,11 +444,11 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
 // =============================================
 const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const [valorPago, setValorPago] = useState('')
-  
+
   if (!isOpen || !guia) return null
-  
+
   const valorMaximo = (guia.valor_informado_guia || 0) - (guia.valor_glosa_guia || 0)
-  
+
   const handleConfirm = () => {
     const valor = parseFloat(valorPago)
     if (isNaN(valor) || valor <= 0) {
@@ -460,7 +461,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
     }
     onConfirm(guia.id, valor)
   }
-  
+
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
@@ -473,7 +474,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
             <X className="w-5 h-5" />
           </button>
         </div>
-        
+
         <div className="p-4 space-y-4">
           <div className="bg-gray-50 p-3 rounded-lg">
             <div className="flex justify-between mb-2">
@@ -491,7 +492,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
               <span className="font-bold text-green-600">R$ {valorMaximo.toLocaleString('pt-BR')}</span>
             </div>
           </div>
-          
+
           <div>
             <label className="block text-sm font-medium mb-1">Valor Pago (R$)</label>
             <input
@@ -507,7 +508,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
             />
           </div>
         </div>
-        
+
         <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
           <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
             Cancelar
@@ -557,14 +558,14 @@ export default function DetalhesGuia() {
       setDescricaoEncontrada(null)
       return null
     }
-    
+
     setBuscandoDescricao(true)
     try {
       const { data, error } = await supabase
         .rpc('buscar_descricao_glosa', { codigo_glosa: codigo })
-      
+
       if (error) throw error
-      
+
       if (data) {
         setDescricaoEncontrada(data)
         setFormData(prev => ({ ...prev, descricao_glosa_manual: data }))
@@ -585,7 +586,7 @@ export default function DetalhesGuia() {
   const handleCodigoGlosaChange = async (e) => {
     const codigo = e.target.value
     setFormData({ ...formData, codigo_glosa_manual: codigo })
-    
+
     if (codigo && codigo.trim()) {
       await buscarDescricaoGlosaOnline(codigo.trim())
     } else {
@@ -602,7 +603,7 @@ export default function DetalhesGuia() {
         .select('*')
         .eq('id', guiaId)
         .single()
-      
+
       if (guiaError) throw guiaError
       setGuia(guiaData)
 
@@ -613,7 +614,7 @@ export default function DetalhesGuia() {
           .select('*')
           .eq('guia_tiss_id', guiaId)
           .order('created_at', { ascending: false })
-        
+
         if (anexosError) {
           console.warn('Erro ao carregar anexos:', anexosError)
           setAnexos([])
@@ -679,18 +680,18 @@ export default function DetalhesGuia() {
         .from('guias_tiss')
         .select('*')
         .eq('conciliacao_id', guia?.conciliacao_id)
-      
+
       const totalPago = guiasData?.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0) || 0
       const totalGlosa = guiasData?.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0) || 0
       const totalCobrado = guiasData?.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0) || 0
-      
+
       let statusConciliacao = 'pendente'
       if (totalPago >= totalCobrado) {
         statusConciliacao = 'conciliada'
       } else if (totalGlosa > 0) {
         statusConciliacao = 'processada'
       }
-      
+
       await supabase
         .from('conciliacoes')
         .update({
@@ -717,7 +718,7 @@ export default function DetalhesGuia() {
           updated_at: new Date()
         })
         .eq('id', guiaId)
-      
+
       await recalcularTotaisConciliacao()
       await carregarDados()
       setModalPagamentoOpen(false)
@@ -736,7 +737,7 @@ export default function DetalhesGuia() {
       // Atualizar status da guia
       await supabase
         .from('guias_tiss')
-        .update({ 
+        .update({
           status_conciliacao: formData.status_conciliacao,
           updated_at: new Date()
         })
@@ -828,8 +829,8 @@ export default function DetalhesGuia() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <StatusBadge 
-              status={guia.status_conciliacao} 
+            <StatusBadge
+              status={guia.status_conciliacao}
               valorGlosa={guia.valor_glosa_guia}
               valorPago={guia.valor_pago_guia}
             />
@@ -956,7 +957,7 @@ export default function DetalhesGuia() {
             {/* Procedimentos */}
             {guia.procedimentos?.length > 0 && (
               <div className="bg-white rounded-lg shadow-sm">
-                <button 
+                <button
                   onClick={() => setProcedimentosExpanded(!procedimentosExpanded)}
                   className="w-full px-4 py-3 flex items-center justify-between bg-gray-50 rounded-t-lg"
                 >
@@ -987,11 +988,11 @@ export default function DetalhesGuia() {
             )}
 
             {/* Anexos */}
-            <SecaoAnexos 
-              anexos={anexos} 
-              guiaId={guiaId} 
-              tenantId={guia.tenant_id} 
-              onRefresh={carregarDados} 
+            <SecaoAnexos
+              anexos={anexos}
+              guiaId={guiaId}
+              tenantId={guia.tenant_id}
+              onRefresh={carregarDados}
             />
           </div>
 
@@ -1029,7 +1030,7 @@ export default function DetalhesGuia() {
                   </div>
                 </div>
                 <div className="mt-4 pt-4 border-t flex flex-col gap-2">
-                  <Link 
+                  <Link
                     to={`/conciliacao/detalhes/${guia.conciliacao_id}`}
                     className="text-blue-600 hover:underline text-sm flex items-center gap-1"
                   >
@@ -1182,8 +1183,8 @@ export default function DetalhesGuia() {
                     )}
 
                     <div className="text-xs text-gray-500">
-                      <p>Status atual: <StatusBadge 
-                        status={guia.status_conciliacao} 
+                      <p>Status atual: <StatusBadge
+                        status={guia.status_conciliacao}
                         valorGlosa={guia.valor_glosa_guia}
                         valorPago={guia.valor_pago_guia}
                       /></p>

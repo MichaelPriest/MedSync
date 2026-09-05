@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
-import { 
-  Save, DollarSign, Calendar, FileText, Paperclip, Eye, Trash2, Plus, 
+import { abrirAnexoPrivado } from '../../services/anexosService'
+import {
+  Save, DollarSign, Calendar, FileText, Paperclip, Eye, Trash2, Plus,
   ChevronDown, ChevronRight, Image, File, FileCode, ArrowLeft, CheckCircle,
   Building2, CreditCard, Upload, X, Hash
 } from 'lucide-react'
@@ -93,7 +94,7 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    <button onClick={() => window.open(anexo.url, '_blank')} className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"><Eye className="w-4 h-4" /></button>
+                    <button onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); alert('Não foi possível abrir o anexo.') })} className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"><Eye className="w-4 h-4" /></button>
                     {!readOnly && <button onClick={async () => { if (confirm('Excluir?')) { await supabase.from('anexos').delete().eq('id', anexo.id); onRefresh() } }} className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4" /></button>}
                   </div>
                 </div>

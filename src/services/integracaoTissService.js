@@ -71,6 +71,45 @@ class IntegracaoTissService {
       numero_protocolo: numeroProtocolo,
     })
   }
+
+  async solicitarDemonstrativoAnaliseConta(convenioId, protocolos, conciliacaoId = null) {
+    const lista = Array.isArray(protocolos) ? protocolos : [protocolos]
+    return invoke({
+      acao: 'solicitar_demonstrativo_retorno',
+      tipo: 'ANALISE_CONTA',
+      convenio_id: convenioId,
+      conciliacao_id: conciliacaoId || undefined,
+      protocolos: lista.filter(Boolean),
+    })
+  }
+
+  async solicitarDemonstrativoPagamento(convenioId, { tipoDemonstrativo, dataPagamento, competencia, conciliacaoId = null } = {}) {
+    return invoke({
+      acao: 'solicitar_demonstrativo_retorno',
+      tipo: 'PAGAMENTO',
+      convenio_id: convenioId,
+      conciliacao_id: conciliacaoId || undefined,
+      tipo_demonstrativo: tipoDemonstrativo,
+      data_pagamento: dataPagamento || undefined,
+      competencia: competencia || undefined,
+    })
+  }
+
+  async reprocessarMensagem(convenioId, mensagemId) {
+    return invoke({
+      acao: 'reprocessar_mensagem_tiss',
+      convenio_id: convenioId,
+      mensagem_id: mensagemId,
+    })
+  }
+
+  async ignorarMensagem(convenioId, mensagemId) {
+    return invoke({
+      acao: 'ignorar_mensagem_tiss',
+      convenio_id: convenioId,
+      mensagem_id: mensagemId,
+    })
+  }
 }
 
 export const integracaoTissService = new IntegracaoTissService()
