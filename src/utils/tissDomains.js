@@ -1,0 +1,28 @@
+export const TISS_STATUS_PROTOCOLO = Object.freeze({
+  '1': { label: 'Recebido', terminal: false, success: true },
+  '2': { label: 'Em análise', terminal: false, success: true },
+  '3': { label: 'Liberado para pagamento', terminal: false, success: true },
+  '4': { label: 'Encerrado sem pagamento', terminal: true, success: false },
+  '5': { label: 'Analisado e aguardando liberação para o pagamento', terminal: false, success: true },
+  '6': { label: 'Pagamento efetuado', terminal: true, success: true },
+  '7': { label: 'Não localizado', terminal: true, success: false },
+  '8': { label: 'Aguardando informação complementar', terminal: false, success: true },
+  '9': { label: 'Cancelado', terminal: true, success: false },
+  '10': { label: 'Bloqueio judicial – prestador', terminal: false, success: false },
+})
+
+export const TISS_TIPO_DEMONSTRATIVO = Object.freeze({
+  '1': { key: 'PAGAMENTO', messageType: 'DEMONSTRATIVO_PAGAMENTO', label: 'Demonstrativo de pagamento' },
+  '2': { key: 'ANALISE_CONTA', messageType: 'DEMONSTRATIVO_ANALISE_CONTA', label: 'Demonstrativo de análise de conta' },
+  '3': { key: 'PAGAMENTO_ODONTOLOGICO', messageType: 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO', label: 'Demonstrativo de pagamento odontológico' },
+})
+
+export const normalizeTissProtocolStatus = (value) => {
+  const code = String(value ?? '').trim()
+  return { code, ...(TISS_STATUS_PROTOCOLO[code] || { label: code || 'Desconhecido', terminal: false, success: false }) }
+}
+
+export const normalizeTissDemonstrativeType = (value) => {
+  const code = String(value ?? '').trim()
+  return { code, ...(TISS_TIPO_DEMONSTRATIVO[code] || { key: 'DESCONHECIDO', messageType: 'DEMONSTRATIVO_DESCONHECIDO', label: code || 'Desconhecido' }) }
+}
