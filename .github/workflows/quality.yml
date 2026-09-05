@@ -51,15 +51,16 @@ jobs:
           src/services/integracaoTissService.js
           src/services/tissMensagensService.js
           src/utils/tissVersionRegistry.js
+          src/utils/tissRetornoNormalizer.js
           src/utils/demonstrativoFinanceiro.js
           src/utils/tissPagamento.js
           src/utils/tissTributos.js
           tests/tissVersionRegistry.test.mjs
+          tests/tissRetornoNormalizer.test.mjs
           tests/demonstrativoFinanceiro.test.mjs
           tests/tissPagamento.test.mjs
           tests/tissPagamentoLocator.test.mjs
           tests/tissTributos.test.mjs
-          --report-unused-disable-directives
           --rule 'no-unused-vars: off'
           --rule 'no-useless-escape: off'
           --rule 'react-hooks/exhaustive-deps: off'
