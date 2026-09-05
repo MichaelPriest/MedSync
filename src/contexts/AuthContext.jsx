@@ -38,6 +38,8 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
   const [profileError, setProfileError] = useState(null)
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
+  const [platformAccessLoading, setPlatformAccessLoading] = useState(false)
   const profileRequestRef = useRef(0)
   const activeUserIdRef = useRef(null)
   const profileReadyUserIdRef = useRef(null)
@@ -49,14 +51,43 @@ export function AuthProvider({ children }) {
     setUser(null)
     setProfile(null)
     setProfileError(null)
+    setIsPlatformAdmin(false)
+    setPlatformAccessLoading(false)
     setLoading(false)
     localStorage.removeItem(PROFILE_CACHE_KEY)
+  }, [])
+
+  const loadPlatformAccess = useCallback(async () => {
+    setPlatformAccessLoading(true)
+    try {
+      const { data, error } = await withTimeout(
+        supabase
+          .from('current_platform_access')
+          .select('is_platform_admin')
+          .maybeSingle(),
+        AUTH_TIMEOUT_MS,
+        'Tempo excedido ao validar o acesso administrativo da plataforma.'
+      )
+
+      if (error) throw error
+      const allowed = data?.is_platform_admin === true
+      setIsPlatformAdmin(allowed)
+      return allowed
+    } catch (error) {
+      console.warn('Não foi possível validar o acesso de platform admin:', error)
+      setIsPlatformAdmin(false)
+      return false
+    } finally {
+      setPlatformAccessLoading(false)
+    }
   }, [])
 
   const loadProfile = useCallback(async (userId, { useCache = true, retryIfMissing = true } = {}) => {
     if (!userId) {
       setProfile(null)
       setProfileError(null)
+      setIsPlatformAdmin(false)
+      setPlatformAccessLoading(false)
       setLoading(false)
       return null
     }
@@ -64,6 +95,7 @@ export function AuthProvider({ children }) {
     const requestId = ++profileRequestRef.current
     setLoading(true)
     setProfileError(null)
+    setPlatformAccessLoading(true)
 
     if (useCache) {
       const cached = getCachedProfile(userId)
@@ -104,6 +136,8 @@ export function AuthProvider({ children }) {
         profileReadyUserIdRef.current = null
         setProfile(null)
         setProfileError('Seu usuário ainda não possui um perfil de acesso configurado.')
+        setIsPlatformAdmin(false)
+        setPlatformAccessLoading(false)
         return null
       }
 
@@ -111,17 +145,20 @@ export function AuthProvider({ children }) {
       setProfile(data)
       setProfileError(null)
       localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data))
+      await loadPlatformAccess()
       return data
     } catch (error) {
       if (requestId !== profileRequestRef.current) return null
       console.error('Erro ao carregar perfil:', error)
       setProfile(null)
       setProfileError(error?.message || 'Não foi possível validar seu perfil de acesso.')
+      setIsPlatformAdmin(false)
+      setPlatformAccessLoading(false)
       return null
     } finally {
       if (requestId === profileRequestRef.current) setLoading(false)
     }
-  }, [])
+  }, [loadPlatformAccess])
 
   useEffect(() => {
     let isMounted = true
@@ -158,6 +195,8 @@ export function AuthProvider({ children }) {
           setUser(null)
           setProfile(null)
           setProfileError(error?.message || 'Não foi possível restaurar sua sessão.')
+          setIsPlatformAdmin(false)
+          setPlatformAccessLoading(false)
           setLoading(false)
         }
       }
@@ -243,16 +282,38 @@ export function AuthProvider({ children }) {
     return loadProfile(user.id, { useCache: false, retryIfMissing: true })
   }, [loadProfile, user?.id])
 
+  const refreshPlatformAccess = useCallback(async () => {
+    if (!user?.id) {
+      setIsPlatformAdmin(false)
+      return false
+    }
+    return loadPlatformAccess()
+  }, [loadPlatformAccess, user?.id])
+
   const value = useMemo(() => ({
     user,
     profile,
     loading,
     profileError,
+    isPlatformAdmin,
+    platformAccessLoading,
     login,
     logout,
     signOut: logout,
-    refreshProfile
-  }), [user, profile, loading, profileError, login, logout, refreshProfile])
+    refreshProfile,
+    refreshPlatformAccess
+  }), [
+    user,
+    profile,
+    loading,
+    profileError,
+    isPlatformAdmin,
+    platformAccessLoading,
+    login,
+    logout,
+    refreshProfile,
+    refreshPlatformAccess
+  ])
 
   return (
     <AuthContext.Provider value={value}>
