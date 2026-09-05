@@ -2,11 +2,9 @@ import fs from 'node:fs'
 
 const sidebarPath = 'src/components/layout/AppSidebar.jsx'
 const dropdownPath = 'src/components/notificacoes/NotificationDropdown.jsx'
-const qualityPath = '.github/workflows/quality.yml'
 
 let sidebar = fs.readFileSync(sidebarPath, 'utf8')
 let dropdown = fs.readFileSync(dropdownPath, 'utf8')
-let quality = fs.readFileSync(qualityPath, 'utf8')
 
 const replaceOnce = (source, oldValue, newValue, label) => {
   const occurrences = source.split(oldValue).length - 1
@@ -119,14 +117,6 @@ dropdown = replaceOnce(
   'badge mostra quantidade real'
 )
 
-quality = replaceOnce(
-  quality,
-  '          src/pages/app/Relatorios.jsx\n          src/pages/app/UploadNotaFiscal.jsx',
-  '          src/pages/app/Relatorios.jsx\n          src/components/layout/AppSidebar.jsx\n          src/components/notificacoes/NotificationDropdown.jsx\n          src/contexts/NotificationContext.jsx\n          src/layouts/AppLayout.jsx\n          src/pages/app/UploadNotaFiscal.jsx',
-  'quality gate UI crítica'
-)
-
 fs.writeFileSync(sidebarPath, sidebar)
 fs.writeFileSync(dropdownPath, dropdown)
-fs.writeFileSync(qualityPath, quality)
 console.log('Sidebar, tema e contador compartilhado de notificações corrigidos.')
