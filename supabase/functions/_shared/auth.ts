@@ -16,6 +16,11 @@ const DEFAULT_ALLOWED_ORIGINS = new Set([
   'http://127.0.0.1:5173',
 ])
 
+// Vercel gera hosts imutáveis e aliases de branch para cada deployment.
+// Aceitamos somente hosts do projeto med-sync dentro do team do proprietário,
+// em vez de liberar *.vercel.app de forma ampla.
+const MEDSYNC_VERCEL_PREVIEW_ORIGIN = /^https:\/\/med-sync-[a-z0-9-]+-michael-raimundos-projects\.vercel\.app$/i
+
 const configuredOrigins = () => String(Deno.env.get('ALLOWED_ORIGINS') || '')
   .split(',')
   .map((value) => value.trim())
@@ -24,6 +29,7 @@ const configuredOrigins = () => String(Deno.env.get('ALLOWED_ORIGINS') || '')
 export const isAllowedOrigin = (origin: string | null) => {
   if (!origin) return true
   if (DEFAULT_ALLOWED_ORIGINS.has(origin)) return true
+  if (MEDSYNC_VERCEL_PREVIEW_ORIGIN.test(origin)) return true
   return configuredOrigins().includes(origin)
 }
 
