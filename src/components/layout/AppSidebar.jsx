@@ -38,12 +38,14 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { useNotifications } from '../../contexts/NotificationContext'
+import { useEntitlements } from '../../contexts/EntitlementsContext'
 import { applyTheme, getSavedTheme, resolveTheme } from '../../lib/theme'
 
 export default function AppSidebar() {
   const { tenantAtual } = useTenant()
   const { profile, signOut } = useAuth()
   const { naoLidas: notificacoesNaoLidas } = useNotifications()
+  const { hasFeature, planSlug } = useEntitlements()
   const location = useLocation()
 
   const [collapsed, setCollapsed] = useState(false)
@@ -146,25 +148,25 @@ export default function AppSidebar() {
 
   // Obter cor do plano
   const getPlanColor = useMemo(() => {
-    const plan = tenantAtual?.plano?.toUpperCase()
+    const plan = (planSlug || tenantAtual?.plano)?.toUpperCase()
     switch(plan) {
       case 'ENTERPRISE': return 'from-purple-500 to-indigo-500'
       case 'PRO': return 'from-sky-500 to-blue-500'
       case 'BASIC': return 'from-emerald-500 to-teal-500'
       default: return 'from-gray-500 to-gray-600'
     }
-  }, [tenantAtual?.plano])
+  }, [planSlug, tenantAtual?.plano])
 
   // Obter ícone do plano
   const getPlanIcon = useMemo(() => {
-    const plan = tenantAtual?.plano?.toUpperCase()
+    const plan = (planSlug || tenantAtual?.plano)?.toUpperCase()
     switch(plan) {
       case 'ENTERPRISE': return <Award className="w-3 h-3" />
       case 'PRO': return <Zap className="w-3 h-3" />
       case 'BASIC': return <Heart className="w-3 h-3" />
       default: return <Shield className="w-3 h-3" />
     }
-  }, [tenantAtual?.plano])
+  }, [planSlug, tenantAtual?.plano])
 
   // Menu principal com grupos
   const menuGroups = useMemo(() => [
@@ -178,7 +180,8 @@ export default function AppSidebar() {
           icon: LayoutDashboard,
           color: 'text-sky-600',
           badge: null,
-          description: 'Visão geral do sistema'
+          description: 'Visão geral do sistema',
+          feature: 'dashboard'
         },
         {
           href: '/conciliacao',
@@ -186,7 +189,8 @@ export default function AppSidebar() {
           icon: FileText,
           color: 'text-indigo-600',
           badge: null,
-          description: 'Gerenciar conciliações'
+          description: 'Gerenciar conciliações',
+          feature: 'conciliacoes'
         },
         {
           href: '/conciliacao/importar-demonstrativo',
@@ -194,7 +198,8 @@ export default function AppSidebar() {
           icon: FileSpreadsheet,
           color: 'text-cyan-600',
           badge: null,
-          description: 'Importar arquivos de demonstrativo'
+          description: 'Importar arquivos de demonstrativo',
+          feature: 'importar_demonstrativo'
         },
         {
           href: '/integracoes/tiss/retornos',
@@ -202,7 +207,8 @@ export default function AppSidebar() {
           icon: Inbox,
           color: 'text-violet-600',
           badge: null,
-          description: 'Mensagens recebidas das operadoras'
+          description: 'Mensagens recebidas das operadoras',
+          feature: 'tiss_retornos'
         },
       ]
     },
@@ -216,7 +222,8 @@ export default function AppSidebar() {
           icon: Building2,
           color: 'text-emerald-600',
           badge: null,
-          description: 'Gerenciar unidades'
+          description: 'Gerenciar unidades',
+          feature: 'unidades'
         },
         {
           href: '/convenios',
@@ -224,7 +231,8 @@ export default function AppSidebar() {
           icon: CreditCard,
           color: 'text-purple-600',
           badge: null,
-          description: 'Gerenciar convênios'
+          description: 'Gerenciar convênios',
+          feature: 'convenios'
         },
       ]
     },
@@ -238,7 +246,8 @@ export default function AppSidebar() {
           icon: BarChart3,
           color: 'text-amber-600',
           badge: 'NOVO',
-          description: 'Relatórios e análises'
+          description: 'Relatórios e análises',
+          feature: 'relatorios'
         },
         {
           href: '/notificacoes',
@@ -246,7 +255,8 @@ export default function AppSidebar() {
           icon: Bell,
           color: 'text-rose-600',
           badge: notificacoesNaoLidas > 0 ? String(notificacoesNaoLidas) : null,
-          description: 'Central de notificações'
+          description: 'Central de notificações',
+          feature: 'notificacoes'
         },
       ]
     }
@@ -255,7 +265,7 @@ export default function AppSidebar() {
   // Menu do usuário
   const userMenuItems = useMemo(() => [
     { href: '/perfil', label: 'Meu Perfil', icon: User },
-    { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings },
+    { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema' },
     { href: '/ajuda', label: 'Ajuda e Suporte', icon: HelpCircle },
     { href: '/documentacao', label: 'Documentação', icon: BookOpen },
   ], [])
@@ -314,7 +324,7 @@ export default function AppSidebar() {
                 {tenantAtual?.plano && (
                   <span className={`text-xs px-2 py-0.5 rounded-full bg-gradient-to-r ${getPlanColor} text-white shadow-sm inline-flex items-center gap-1 mt-1`}>
                     {getPlanIcon}
-                    {tenantAtual.plano.toUpperCase()}
+                    {(planSlug || tenantAtual.plano).toUpperCase()}
                   </span>
                 )}
                 {tenantAtual?.nome && (
@@ -328,6 +338,8 @@ export default function AppSidebar() {
         {/* Menu Items */}
         <nav className="flex-1 px-3 py-4 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-200 scrollbar-track-transparent">
           {menuGroups.map((group) => {
+            const visibleItems = group.items.filter((item) => !item.feature || hasFeature(item.feature))
+            if (visibleItems.length === 0) return null
             const isExpanded = expandedMenus[group.id] !== false
 
             return (
@@ -347,7 +359,7 @@ export default function AppSidebar() {
                 )}
                 {(!collapsed || isExpanded) && (
                   <div className="space-y-1 mt-1">
-                    {group.items.map((item) => {
+                    {visibleItems.map((item) => {
                       const Icon = item.icon
                       const active = isActive(item.href)
 
@@ -429,7 +441,7 @@ export default function AppSidebar() {
 
               {showUserMenu && (
                 <div className="absolute bottom-full left-0 right-0 mb-2 bg-white rounded-xl shadow-lg border border-gray-100 py-2 z-50">
-                  {userMenuItems.map((item) => {
+                  {userMenuItems.filter((item) => !item.feature || hasFeature(item.feature)).map((item) => {
                     const Icon = item.icon
                     return (
                       <NavLink
