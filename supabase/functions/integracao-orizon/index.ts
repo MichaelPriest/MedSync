@@ -16,12 +16,15 @@ import {
   orizonTransmissionKeyHash,
   providerIdentityXml,
 } from '../_shared/tiss.ts'
+import { requestStatusProtocol } from '../_shared/tissRequests.ts'
 import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
 import {
   assertOrizonVersion,
   extractOrizonFault,
+  extractOrizonGlosaReasons,
   isOrizonProvider,
   normalizeOrizonEnvironment,
+  normalizeOrizonProtocolStatus,
   orizonCapability,
   orizonPresetConfig,
 } from '../_shared/tissProviders/orizon.ts'
@@ -204,6 +207,30 @@ Deno.serve(async (req) => {
       requireRole(profile, ADMIN_ROLES)
       const config = await loadConfig(admin, profile.tenant_id, convenioId)
       return jsonResponse({ success: true, data: safeProviderConfig(config) }, 200, req)
+    }
+
+    if (action === 'consultar_status_protocolo') {
+      const protocolo = trim(body?.numero_protocolo)
+      if (!protocolo) throw new HttpError(400, 'Protocolo não informado.')
+      const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
+      const config = await loadConfig(admin, profile.tenant_id, convenioId)
+      const operatorAns = trim(convenio.registro_ans || convenio.codigo_ans)
+      const xml = requestStatusProtocol(config, operatorAns, protocolo)
+      const endpoint = endpointFor(config, 'status_protocolo')
+      const response = await fetchTiss(endpoint, config, xml)
+      const responseXml = await response.text()
+      requireNoOrizonFault(response, responseXml)
+      const rawStatus = extractXmlTag(responseXml, 'statusProtocolo') || extractXmlTag(responseXml, 'situacaoProtocolo')
+      const status = normalizeOrizonProtocolStatus(rawStatus)
+      return jsonResponse({ success: true, data: {
+        protocolo,
+        http_status: response.status,
+        situacao: status.code,
+        situacao_label: status.label,
+        terminal: status.terminal,
+        sucesso: status.success,
+        motivos_glosa: extractOrizonGlosaReasons(responseXml),
+      } }, 200, req)
     }
 
     if (action === 'cancelar_guia') {
