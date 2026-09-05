@@ -41,3 +41,4 @@ replaceExact(
 source = source.replace(/[ \t]+$/gm, '')
 fs.writeFileSync(file, source)
 console.log('Configuração TISS multi-versão aplicada.')
+// trigger workflow after registration
