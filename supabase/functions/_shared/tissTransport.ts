@@ -206,7 +206,7 @@ const isOrizonStatusProtocolEndpoint = (endpoint: string) => /tissSolicitacaoSta
 
 const shouldRetryOrizonStatusWithoutGzip = (endpoint: string, config: any, faultString: string) => {
   if (!isOrizonProvider(config)) return false
-  if (String(config?.versao_padrao || '') !== '4.02.00') return false
+  if (!['4.02.00', '4.03.00'].includes(String(config?.versao_padrao || ''))) return false
   if (String(config?.integration_environment || '').toUpperCase() !== 'HOMOLOG') return false
   if (!isOrizonStatusProtocolEndpoint(endpoint)) return false
   return /0x1f|hexadecimal value 0x1f|invalid character\.\s*line 1,\s*position 1/i.test(faultString)
@@ -251,16 +251,13 @@ export const fetchTiss = async (endpoint: string, config: any, body: string, opt
         Boolean(effectiveOptions.gzip) &&
         shouldRetryOrizonStatusWithoutGzip(endpoint, config, fault.faultString || fault.message || '')
       ) {
-        console.warn('Orizon 4.02 homolog não descompactou Content-Encoding:gzip no status; repetindo uma vez com XML puro.')
+        console.warn('Orizon homolog não descompactou Content-Encoding:gzip no status; repetindo uma vez com XML puro.')
         response = await (fetch as any)(endpoint, await buildInit(false))
         responseText = await response.clone().text()
         fault = extractOrizonFault(responseText)
       }
 
       if (fault) {
-        // SOAP Fault é uma resposta de negócio da Orizon, não falha da nossa
-        // Edge Function. Para status de protocolo retornamos success:false com
-        // HTTP 200, permitindo que clientes antigos exibam a mensagem real.
         const status = isOrizonStatusProtocolEndpoint(endpoint) ? 200 : (response.ok ? 422 : 502)
         throw new HttpError(status, `Orizon: ${fault.message}${fault.code ? ` (${fault.code})` : ''}.`)
       }
