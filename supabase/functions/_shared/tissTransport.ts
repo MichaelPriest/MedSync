@@ -54,8 +54,6 @@ export const endpointFor = (config: any, kind: string) => {
         `Endpoint Orizon ${kind}`,
       )
     }
-    // O manual Fature fornecido não documenta elegibilidade/status de autorização.
-    // Mantemos suporte somente quando o cliente possuir endpoint explícito da operadora.
     const manualOnly: Record<string, string> = {
       status_autorizacao: 'url_status_autorizacao',
       elegibilidade: 'url_verifica_elegibilidade',
@@ -181,7 +179,6 @@ const requestHeaders = async (config: any, options: TissFetchOptions = {}) => {
     if (!config?.login || !config?.senha) throw new HttpError(400, orizon
       ? 'Login e Chave de Transmissão Orizon não configurados.'
       : 'Login e senha TISS não configurados.')
-    // Orizon autentica login/chave no cabeçalho da própria mensagem TISS.
     if (!orizon) headers.Authorization = `Basic ${btoa(`${config.login}:${config.senha}`)}`
   } else if (authType === 'API_KEY') {
     if (!config?.api_key) throw new HttpError(400, 'API key TISS não configurada.')
@@ -205,11 +202,13 @@ const validateProviderPayload = (config: any, body: string) => {
   if (/<(?:[\w.-]+:)?recursoGuia\b/i.test(body)) assertOrizonResourceBatch(body)
 }
 
+const isOrizonStatusProtocolEndpoint = (endpoint: string) => /tissSolicitacaoStatusProtocolo/i.test(endpoint)
+
 const shouldRetryOrizonStatusWithoutGzip = (endpoint: string, config: any, faultString: string) => {
   if (!isOrizonProvider(config)) return false
   if (String(config?.versao_padrao || '') !== '4.02.00') return false
   if (String(config?.integration_environment || '').toUpperCase() !== 'HOMOLOG') return false
-  if (!/tissSolicitacaoStatusProtocolo/i.test(endpoint)) return false
+  if (!isOrizonStatusProtocolEndpoint(endpoint)) return false
   return /0x1f|hexadecimal value 0x1f|invalid character\.\s*line 1,\s*position 1/i.test(faultString)
 }
 
@@ -258,7 +257,13 @@ export const fetchTiss = async (endpoint: string, config: any, body: string, opt
         fault = extractOrizonFault(responseText)
       }
 
-      if (fault) throw new HttpError(response.ok ? 422 : 502, `Orizon: ${fault.message}${fault.code ? ` (${fault.code})` : ''}.`)
+      if (fault) {
+        // SOAP Fault é uma resposta de negócio da Orizon, não falha da nossa
+        // Edge Function. Para status de protocolo retornamos success:false com
+        // HTTP 200, permitindo que clientes antigos exibam a mensagem real.
+        const status = isOrizonStatusProtocolEndpoint(endpoint) ? 200 : (response.ok ? 422 : 502)
+        throw new HttpError(status, `Orizon: ${fault.message}${fault.code ? ` (${fault.code})` : ''}.`)
+      }
     }
     return response
   } catch (error) {
