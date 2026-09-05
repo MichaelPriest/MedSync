@@ -150,19 +150,19 @@ const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading 
   if (!isOpen) return null
   
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-md">
         <div className="p-4 border-b">
           <h3 className="font-bold text-lg">{title}</h3>
         </div>
         <div className="p-4">
           <p className="text-gray-600">{message}</p>
         </div>
-        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+        <div className="flex flex-col-reverse gap-2 border-t bg-gray-50 p-4 sm:flex-row sm:justify-end">
+          <button onClick={onClose} className="w-full rounded-lg border px-4 py-2 text-sm hover:bg-white sm:w-auto">
             Cancelar
           </button>
-          <button onClick={onConfirm} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2">
+          <button onClick={onConfirm} disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700 sm:w-auto">
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             Confirmar
           </button>
@@ -289,14 +289,14 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   }
   
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-green-50 to-emerald-50 sticky top-0 z-10">
-          <div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-md">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b bg-gradient-to-r from-green-50 to-emerald-50 p-3 sm:p-4">
+          <div className="min-w-0">
             <h3 className="font-bold text-gray-900">
               {isEditMode ? 'Editar Conciliação' : 'Registrar Pagamento'}
             </h3>
-            <p className="text-sm text-gray-600">Guia: {guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
+            <p className="break-all text-sm text-gray-600">Guia: {guia.numero_guia_prestador || guia.numero_guia_operadora}</p>
           </div>
           <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded">
             <X className="w-5 h-5" />
@@ -424,7 +424,7 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">
                     Data do Protocolo
@@ -463,11 +463,11 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
           )}
         </div>
         
-        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 sticky bottom-0">
-          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+        <div className="sticky bottom-0 flex flex-col-reverse gap-2 border-t bg-gray-50 p-3 sm:flex-row sm:justify-end sm:p-4">
+          <button onClick={onClose} className="w-full rounded-lg border px-4 py-2 text-sm hover:bg-white sm:w-auto">
             Cancelar
           </button>
-          <button onClick={handleConfirm} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2">
+          <button onClick={handleConfirm} disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700 sm:w-auto">
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             {isEditMode ? 'Atualizar' : 'Registrar Pagamento'}
           </button>
@@ -633,20 +633,20 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50 shrink-0">
-          <div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-5xl">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b bg-gradient-to-r from-blue-50 to-indigo-50 p-3 sm:items-center sm:p-4">
+          <div className="min-w-0">
             <h3 className="font-bold text-gray-900 flex items-center gap-2">
               <Eye className="w-5 h-5 text-blue-600" />
               Visualização da Guia
             </h3>
-            <p className="text-sm text-gray-600">
+            <p className="break-all text-sm text-gray-600">
               {guia.tipo_guia || 'Guia'} | {guia.numero_guia_prestador || guia.numero_guia_operadora}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={imprimirGuia} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-2">
+            <button onClick={imprimirGuia} className="hidden items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 sm:flex">
               <Printer className="w-4 h-4" /> Imprimir guia
             </button>
             <button onClick={onClose} className="p-1.5 hover:bg-white/50 rounded"><X className="w-5 h-5" /></button>
@@ -1183,11 +1183,11 @@ const ModalVisualizacaoGuia = ({ isOpen, onClose, guia }) => {
           )}
         </div>
 
-        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 shrink-0">
-          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+        <div className="flex shrink-0 flex-col-reverse gap-2 border-t bg-gray-50 p-3 sm:flex-row sm:justify-end sm:p-4">
+          <button onClick={onClose} className="w-full rounded-lg border px-4 py-2 text-sm hover:bg-white sm:w-auto">
             Fechar
           </button>
-          <button onClick={() => window.print()} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-2">
+          <button onClick={() => window.print()} className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 sm:w-auto">
             <FileText className="w-4 h-4" /> Imprimir
           </button>
         </div>
@@ -2229,18 +2229,18 @@ export default function RecebimentoRecurso() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b px-4 py-3 flex items-center gap-3 sticky top-0 z-20 shadow-sm">
+      <div className="sticky top-0 z-20 flex flex-wrap items-start gap-3 border-b bg-white px-3 py-3 shadow-sm sm:px-4">
         <Link to="/conciliacao" className="p-1.5 hover:bg-gray-100 rounded-lg">
           <ArrowLeft className="w-5 h-5 text-gray-600" />
         </Link>
-        <div className="flex-1">
-          <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="flex items-center gap-2 text-lg font-bold text-gray-900">
             <CheckCircle className="w-5 h-5 text-green-600" />
             Recebimento de Recurso
           </h1>
-          <p className="text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
+          <p className="break-all text-sm text-gray-600">Conciliação: {conciliacao?.numero_lote}</p>
         </div>
-        <label className={`px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition ${importandoRespostaXml ? 'bg-gray-100 text-gray-400 cursor-wait' : 'bg-purple-600 text-white hover:bg-purple-700 cursor-pointer'}`}>
+        <label className={`flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition sm:w-auto ${importandoRespostaXml ? 'bg-gray-100 text-gray-400 cursor-wait' : 'bg-purple-600 text-white hover:bg-purple-700 cursor-pointer'}`}>
           {importandoRespostaXml ? <Loader className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
           {importandoRespostaXml ? 'Importando...' : 'Importar resposta XML'}
           <input
@@ -2253,18 +2253,18 @@ export default function RecebimentoRecurso() {
         </label>
         <button 
           onClick={() => carregarDados(true)} 
-          className="p-2 hover:bg-gray-100 rounded-lg transition" 
+          className="ml-auto rounded-lg p-2 transition hover:bg-gray-100 sm:ml-0" 
           title="Forçar recarregamento"
         >
           <RefreshCw className="w-5 h-5 text-gray-500" />
         </button>
       </div>
 
-      <div className="p-4 max-w-full">
-        <div className="flex gap-2 mb-4 border-b">
+      <div className="max-w-full p-3 sm:p-4">
+        <div className="mb-4 flex gap-2 overflow-x-auto border-b">
           <button
             onClick={() => setShowGuiasList(false)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 transition-colors sm:px-4 ${
               !showGuiasList ? 'border-green-600 text-green-600' : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -2273,7 +2273,7 @@ export default function RecebimentoRecurso() {
           </button>
           <button
             onClick={() => setShowGuiasList(true)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 transition-colors sm:px-4 ${
               showGuiasList ? 'border-green-600 text-green-600' : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -2287,7 +2287,7 @@ export default function RecebimentoRecurso() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2">
               <div className="bg-white rounded-lg border p-4">
-                <div className="flex items-center justify-between mb-4">
+                <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <h3 className="font-medium text-sm flex items-center gap-2">
                     <DollarSign className="w-4 h-4 text-green-600" />
                     Dados do Recebimento
@@ -2304,8 +2304,8 @@ export default function RecebimentoRecurso() {
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 mb-4 bg-gray-50 p-2 rounded-lg">
-                  <div className="relative flex-1 min-w-[200px]">
+                <div className="mb-4 flex flex-col gap-2 rounded-lg bg-gray-50 p-2 sm:flex-row sm:flex-wrap sm:items-center">
+                  <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[200px]">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                     <input
                       type="text"
@@ -2318,7 +2318,7 @@ export default function RecebimentoRecurso() {
                   <select
                     value={recursoStatusFilter}
                     onChange={(e) => setRecursoStatusFilter(e.target.value)}
-                    className="px-3 py-1.5 text-xs border rounded-lg bg-white focus:ring-1 focus:ring-green-500"
+                    className="w-full rounded-lg border bg-white px-3 py-1.5 text-xs focus:ring-1 focus:ring-green-500 sm:w-auto"
                   >
                     <option value="todos">Todos os status</option>
                     <option value="aberto">Aberto</option>
@@ -2356,7 +2356,7 @@ export default function RecebimentoRecurso() {
                   {recursoSelecionado && formData.recurso_id !== 'all' && (
                     <>
                       <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-3 border border-green-200">
-                        <div className="grid grid-cols-2 gap-2 text-sm">
+                        <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                           <div>
                             <p className="text-xs text-gray-500">Nº Guia</p>
                             <p className="font-medium">{recursoSelecionado.numero_guia || recursoSelecionado.metadata?.numero_guia_origem || '-'}</p>
@@ -2443,14 +2443,14 @@ export default function RecebimentoRecurso() {
                     />
                   </div>
 
-                  <div className="flex justify-end gap-2 pt-3 border-t">
-                    <Link to="/conciliacao" className="px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">
+                  <div className="flex flex-col-reverse gap-2 border-t pt-3 sm:flex-row sm:justify-end">
+                    <Link to="/conciliacao" className="flex w-full items-center justify-center rounded-lg border px-4 py-2 text-sm hover:bg-gray-50 sm:w-auto">
                       Cancelar
                     </Link>
                     <button
                       type="submit"
                       disabled={saving || (!recursoSelecionado && formData.recurso_id !== 'all')}
-                      className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 text-sm flex items-center gap-2"
+                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 px-5 py-2 text-sm text-white hover:bg-green-700 disabled:opacity-50 sm:w-auto"
                     >
                       <CheckCircle className="w-4 h-4" />
                       {saving ? 'Salvando...' : 'Registrar Recebimento'}
@@ -2536,33 +2536,33 @@ export default function RecebimentoRecurso() {
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                 <div>
                   <p className="text-xs text-gray-500">Total Valor Itens</p>
-                  <p className="text-lg font-bold text-blue-600">R$ {totalInformado.toLocaleString('pt-BR')}</p>
+                  <p className="break-words text-base font-bold text-blue-600 sm:text-lg">R$ {totalInformado.toLocaleString('pt-BR')}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Total Glosa Itens</p>
-                  <p className="text-lg font-bold text-red-600">R$ {totalGlosa.toLocaleString('pt-BR')}</p>
+                  <p className="break-words text-base font-bold text-red-600 sm:text-lg">R$ {totalGlosa.toLocaleString('pt-BR')}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Total Deferido</p>
-                  <p className="text-lg font-bold text-emerald-600">R$ {totalDeferido.toLocaleString('pt-BR')}</p>
+                  <p className="break-words text-base font-bold text-emerald-600 sm:text-lg">R$ {totalDeferido.toLocaleString('pt-BR')}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Total Indeferido</p>
-                  <p className="text-lg font-bold text-orange-600">R$ {totalIndeferido.toLocaleString('pt-BR')}</p>
+                  <p className="break-words text-base font-bold text-orange-600 sm:text-lg">R$ {totalIndeferido.toLocaleString('pt-BR')}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Total Pago Itens</p>
-                  <p className="text-lg font-bold text-green-600">R$ {totalPago.toLocaleString('pt-BR')}</p>
+                  <p className="break-words text-base font-bold text-green-600 sm:text-lg">R$ {totalPago.toLocaleString('pt-BR')}</p>
                 </div>
               </div>
             </div>
 
             {/* Botões de Ação Rápida */}
-            <div className="flex flex-wrap gap-2 mb-4">
+            <div className="mb-4 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
               <Tooltip content="Concilia todas as guias da lista">
                 <button
                   onClick={() => { setConfirmAction('todas'); setModalConfirmOpen(true); }}
-                  className="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-1.5"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 py-2 text-sm text-white hover:bg-green-700 sm:w-auto sm:py-1.5"
                 >
                   <CheckCircle className="w-4 h-4" /> Conciliar Todas
                 </button>
@@ -2571,7 +2571,7 @@ export default function RecebimentoRecurso() {
               <Tooltip content="Concilia apenas guias sem glosa">
                 <button
                   onClick={() => { setConfirmAction('sem_glosa'); setModalConfirmOpen(true); }}
-                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-1.5"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm text-white hover:bg-blue-700 sm:w-auto sm:py-1.5"
                 >
                   <CheckSquare className="w-4 h-4" /> Conciliar sem Glosa
                 </button>
@@ -2581,7 +2581,7 @@ export default function RecebimentoRecurso() {
                 <Tooltip content={`Concilia ${selectedGuias.size} guia(s) selecionada(s)`}>
                   <button
                     onClick={() => { setConfirmAction('selecionadas'); setModalConfirmOpen(true); }}
-                    className="px-3 py-1.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm flex items-center gap-1.5"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-purple-600 px-3 py-2 text-sm text-white hover:bg-purple-700 sm:w-auto sm:py-1.5"
                   >
                     <CheckSquare className="w-4 h-4" /> Conciliar Selecionadas ({selectedGuias.size})
                   </button>
@@ -2591,8 +2591,8 @@ export default function RecebimentoRecurso() {
 
             {/* Filtros */}
             <div className="bg-white rounded-lg shadow-sm p-3 mb-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative flex-1 min-w-[250px]">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+                <div className="relative col-span-2 w-full min-w-0 sm:flex-1 sm:min-w-[250px]">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input
                     type="text"
@@ -2606,7 +2606,7 @@ export default function RecebimentoRecurso() {
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="px-3 py-1.5 border rounded-lg text-sm bg-white"
+                  className="col-span-2 w-full rounded-lg border bg-white px-3 py-2 text-sm sm:w-auto sm:py-1.5"
                 >
                   <option value="todas">Todas</option>
                   <option value="pendente">Pendentes</option>
@@ -2618,11 +2618,11 @@ export default function RecebimentoRecurso() {
                   <option value="sem_protocolo">Sem Protocolo</option>
                 </select>
 
-                <button onClick={() => carregarDados(true)} className="p-2 border rounded-lg hover:bg-gray-50" title="Forçar recarregamento">
+                <button onClick={() => carregarDados(true)} className="flex items-center justify-center rounded-lg border p-2 hover:bg-gray-50" title="Forçar recarregamento">
                   <RefreshCw className="w-4 h-4" />
                 </button>
 
-                <button onClick={handleExportGuias} className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5">
+                <button onClick={handleExportGuias} className="flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm hover:bg-gray-50 sm:py-1.5">
                   <Download className="w-4 h-4" /> Exportar
                 </button>
               </div>
@@ -2630,8 +2630,8 @@ export default function RecebimentoRecurso() {
 
             {/* Tabela de Itens */}
             <div className="bg-white rounded-lg shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+              <div className="overflow-x-auto overscroll-x-contain">
+                <table className="w-full min-w-[2200px] text-sm">
                   <thead className="bg-gray-50 border-b">
                     <tr>
                       <ThOrdenavel campo="numero_guia_prestador" className="w-40">Guia Prestador</ThOrdenavel>
