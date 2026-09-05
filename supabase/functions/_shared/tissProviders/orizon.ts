@@ -48,10 +48,10 @@ export const orizonEndpointPreset = (
   const token = versionToken(version)
   const homolog = environment === 'HOMOLOG'
   const host = homolog ? 'wsp.hom.orizonbrasil.com.br' : 'wsp.orizonbrasil.com.br'
-  // O WSDL de homologação publicado pela Orizon usa um host distinto para
-  // recurso de glosa e status do recurso: wsp-hom (hífen), sem /fature.
-  // Não aplicar esse host aos demais serviços sem WSDL específico.
-  const recursoHost = homolog ? 'wsp-hom.orizonbrasil.com.br' : host
+  // O WSDL 4.02.00 de homologação publicado pela Orizon usa um host distinto
+  // para recurso de glosa e status do recurso: wsp-hom (hífen), sem /fature.
+  // Não extrapolar essa diferença para 4.03 sem o WSDL correspondente.
+  const recursoHost = homolog && version === '4.02.00' ? 'wsp-hom.orizonbrasil.com.br' : host
 
   const endpoints: Record<OrizonEndpointKind, string> = {
     lote_guias: `https://${host}:6281/fature/tiss/v${token}/tissLoteGuias`,
