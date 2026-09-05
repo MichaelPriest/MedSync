@@ -1,3 +1,5 @@
+import { assertOrizonVersion, isOrizonProvider } from './tissProviders/orizon.ts'
+
 export const TISS_SUPPORTED_VERSIONS = [
   '3.05.00',
   '4.00.00',
@@ -126,6 +128,13 @@ export type TissHeaderContext = {
   version: string
 }
 
+export const orizonTransmissionKeyHash = (value: unknown) => {
+  const secret = String(value ?? '').trim()
+  if (!secret) throw Object.assign(new Error('Chave de Transmissão Orizon não configurada.'), { status: 400 })
+  // Aceita uma chave já persistida em MD5 para migração/compatibilidade e evita hash duplo.
+  return /^[a-f0-9]{32}$/i.test(secret) ? secret.toLowerCase() : md5(secret)
+}
+
 export const buildTissHeader = (config: any, operatorAns: string, transactionType: string): TissHeaderContext => {
   const version = assertTissVersion(config?.versao_padrao || TISS_DEFAULT_VERSION)
   const origin = providerIdentityXml(config)
@@ -136,13 +145,32 @@ export const buildTissHeader = (config: any, operatorAns: string, transactionTyp
   const ans = normalizeDigits(operatorAns)
   if (!ans) throw Object.assign(new Error('Registro ANS da operadora não configurado no convênio.'), { status: 400 })
 
+  let credentialsXml = ''
+  let credentialValues: string[] = []
+  if (isOrizonProvider(config)) {
+    assertOrizonVersion(version)
+    const authType = String(config?.auth_type || 'BASIC').toUpperCase()
+    if (!['BASIC', 'CERTIFICATE'].includes(authType)) {
+      throw Object.assign(new Error('A integração Orizon/Fature suporta Login + Chave de Transmissão ou Certificado Digital.'), { status: 400 })
+    }
+    // Pelo manual Orizon, o certificado pode substituir login/senha. Quando o canal
+    // usa login, a chave deve viajar no cabeçalho TISS em formato MD5.
+    if (authType === 'BASIC') {
+      const login = String(config?.login || '').trim()
+      if (!login) throw Object.assign(new Error('Login Web Services Orizon não configurado.'), { status: 400 })
+      const keyHash = orizonTransmissionKeyHash(config?.senha)
+      credentialsXml = `<tiss:loginSenhaPrestador><tiss:loginPrestador>${escapeXml(login)}</tiss:loginPrestador><tiss:senhaPrestador>${keyHash}</tiss:senhaPrestador></tiss:loginSenhaPrestador>`
+      credentialValues = [login, keyHash]
+    }
+  }
+
   return {
     version,
     sequence,
     date,
     time,
-    values: [transactionType, sequence, date, time, ...origin.values, ans, version],
-    xml: `<tiss:cabecalho><tiss:identificacaoTransacao><tiss:tipoTransacao>${escapeXml(transactionType)}</tiss:tipoTransacao><tiss:sequencialTransacao>${escapeXml(sequence)}</tiss:sequencialTransacao><tiss:dataRegistroTransacao>${date}</tiss:dataRegistroTransacao><tiss:horaRegistroTransacao>${time}</tiss:horaRegistroTransacao></tiss:identificacaoTransacao><tiss:origem><tiss:identificacaoPrestador>${origin.xml}</tiss:identificacaoPrestador></tiss:origem><tiss:destino><tiss:registroANS>${escapeXml(ans)}</tiss:registroANS></tiss:destino><tiss:Padrao>${escapeXml(version)}</tiss:Padrao></tiss:cabecalho>`,
+    values: [transactionType, sequence, date, time, ...origin.values, ans, version, ...credentialValues],
+    xml: `<tiss:cabecalho><tiss:identificacaoTransacao><tiss:tipoTransacao>${escapeXml(transactionType)}</tiss:tipoTransacao><tiss:sequencialTransacao>${escapeXml(sequence)}</tiss:sequencialTransacao><tiss:dataRegistroTransacao>${date}</tiss:dataRegistroTransacao><tiss:horaRegistroTransacao>${time}</tiss:horaRegistroTransacao></tiss:identificacaoTransacao><tiss:origem><tiss:identificacaoPrestador>${origin.xml}</tiss:identificacaoPrestador></tiss:origem><tiss:destino><tiss:registroANS>${escapeXml(ans)}</tiss:registroANS></tiss:destino><tiss:Padrao>${escapeXml(version)}</tiss:Padrao>${credentialsXml}</tiss:cabecalho>`,
   }
 }
 

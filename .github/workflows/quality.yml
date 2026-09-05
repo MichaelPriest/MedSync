@@ -80,9 +80,21 @@ jobs:
             --bundle --platform=neutral --format=esm '--external:https://*' \
             --outfile=/tmp/integracao-convenio.js
           node node_modules/esbuild/bin/esbuild \
+            supabase/functions/integracao-tiss/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/integracao-tiss.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/integracao-orizon/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/integracao-orizon.js
+          node node_modules/esbuild/bin/esbuild \
             supabase/functions/_shared/tiss.ts \
             --bundle --platform=node --format=esm \
             --outfile=/tmp/tiss-shared.mjs
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/_shared/tissProviders/orizon.ts \
+            --bundle --platform=node --format=esm \
+            --outfile=/tmp/orizon-provider.mjs
 
       - name: TISS ISO-8859-1 MD5 regression
         run: >-
@@ -95,6 +107,22 @@ jobs:
           try { md5('MedSync 🚑'); } catch { rejected = true; }
           if (!rejected) throw new Error('Caractere fora de ISO-8859-1 deveria ser rejeitado.');
           console.log('MD5 TISS ISO-8859-1 validado.');"
+
+      - name: Orizon provider regression
+        run: >-
+          node --input-type=module -e "
+          const tiss = await import('file:///tmp/tiss-shared.mjs');
+          const orizon = await import('file:///tmp/orizon-provider.mjs');
+          const cfg = { integration_provider: 'ORIZON', integration_environment: 'HOMOLOG', versao_padrao: '4.03.00', auth_type: 'BASIC', login: 'Login001', senha: 'segredo', codigo_prestador_operadora: '9999' };
+          const header = tiss.buildTissHeader(cfg, '999999', 'SOLIC_STATUS_PROTOCOLO');
+          const keyHash = tiss.md5('segredo');
+          if (!header.xml.includes('<tiss:loginPrestador>Login001</tiss:loginPrestador>')) throw new Error('Login Orizon ausente do cabeçalho TISS.');
+          if (!header.xml.includes('<tiss:senhaPrestador>' + keyHash + '</tiss:senhaPrestador>')) throw new Error('Chave Orizon não foi convertida para MD5.');
+          if (header.xml.includes('>segredo<')) throw new Error('Chave Orizon em texto puro vazou no XML.');
+          if (!orizon.orizonEndpointPreset('4.02.00', 'HOMOLOG', 'lote_guias').includes('/v40200/tissLoteGuias')) throw new Error('Preset Orizon 4.02 incorreto.');
+          if (!orizon.orizonEndpointPreset('4.03.00', 'PRODUCTION', 'recurso_glosa').includes('/v40300/tissEnviaRecursoGlosa')) throw new Error('Preset Orizon 4.03 incorreto.');
+          if (orizon.orizonEndpointPreset('4.03.00', 'PRODUCTION', 'documentos') !== 'https://tiss-documentos.orizon.com.br/EnvioDocumentosV40300.asmx') throw new Error('Endpoint de documentos Orizon 4.03 incorreto.');
+          console.log('Adapter Orizon 4.02/4.03 validado.');"
 
       - name: Unit tests
         run: npm test
