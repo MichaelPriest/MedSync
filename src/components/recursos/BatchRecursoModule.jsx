@@ -111,8 +111,8 @@ const ModalEditarProtocolo = ({ isOpen, onClose, onSave, guia, protocoloAtual })
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-md">
         <div className="p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50 flex justify-between items-center">
           <div>
             <h3 className="font-bold text-gray-900 flex items-center gap-2">
@@ -157,11 +157,11 @@ const ModalEditarProtocolo = ({ isOpen, onClose, onSave, guia, protocoloAtual })
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t">
-            <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">
+          <div className="flex flex-col-reverse gap-2 border-t pt-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={onClose} className="w-full rounded-lg border px-4 py-2 text-sm hover:bg-gray-50 sm:w-auto">
               Cancelar
             </button>
-            <button type="submit" disabled={saving} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-2">
+            <button type="submit" disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 sm:w-auto">
               {saving ? <Loader className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Salvar Protocolo
             </button>
@@ -1244,8 +1244,8 @@ const handleBaixarXml = async (enviarWebservice = false) => {
           {totalItens > 0 && (
             <>
               {/* Barra de Ferramentas - MANTIDA IGUAL */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-2">
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
                   <button 
                     type="button" 
                     onClick={() => toggleSelecionarTodos(true)} 
@@ -1279,7 +1279,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                     Recolher Guias
                   </button>
                 </div>
-                <div className="text-sm flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 text-sm sm:gap-3">
                   <span className="text-gray-600">Selecionados: </span>
                   <strong className="text-indigo-600">{totalSelecionadas}</strong>
                   <span className="text-gray-600 ml-3">Valor Total: </span>
@@ -1290,8 +1290,8 @@ const handleBaixarXml = async (enviarWebservice = false) => {
               </div>
 
               {/* Filtros - MANTIDO IGUAL */}
-              <div className="flex flex-wrap items-center gap-3 bg-gray-50 p-3 rounded-lg">
-                <div className="flex-1 min-w-[200px]">
+              <div className="flex flex-col gap-2 rounded-lg bg-gray-50 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                <div className="w-full min-w-0 sm:flex-1 sm:min-w-[200px]">
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                     <input
@@ -1306,7 +1306,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                 <select
                   value={filterCodigoGlosa}
                   onChange={(e) => setFilterCodigoGlosa(e.target.value)}
-                  className="px-3 py-1.5 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500"
+                  className="w-full rounded-lg border bg-white px-3 py-1.5 text-sm focus:ring-2 focus:ring-indigo-500 sm:w-auto"
                 >
                   <option value="">Todos os códigos de glosa</option>
                   {codigosGlosaUnicos.map(cod => (
@@ -1336,7 +1336,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                       <Hash className="w-3.5 h-3.5" /> Protocolo * (obrigatório)
                       <span className="text-[10px] text-gray-500 font-normal">(mesmo para todos os itens)</span>
                     </label>
-                    <div className="flex items-start gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                       <input
                         type="text"
                         value={protocoloGeral}
@@ -1345,11 +1345,11 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                         className="flex-1 border border-amber-300 rounded-lg px-3 py-1.5 text-sm font-mono focus:ring-2 focus:ring-amber-500 focus:border-transparent"
                         required
                       />
-                      <div className="flex flex-col gap-1 shrink-0">
+                      <div className="flex w-full flex-col gap-1 sm:w-auto sm:shrink-0">
                         <select
                           value={modoAplicacao}
                           onChange={(e) => setModoAplicacao(e.target.value)}
-                          className="text-xs border rounded px-2 py-1 bg-white"
+                          className="w-full rounded border bg-white px-2 py-1 text-xs"
                         >
                           <option value="selecionados">Apenas selecionados ({totalSelecionadas})</option>
                           <option value="filtrados">Todos os filtrados ({itensFiltrados.length})</option>
@@ -1357,7 +1357,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                         <button 
                           type="button" 
                           onClick={aplicarJustificativaEmMassa} 
-                          className="px-4 py-1 text-sm rounded-lg bg-amber-600 text-white hover:bg-amber-700 transition flex items-center gap-2 disabled:opacity-50"
+                          className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm text-white transition hover:bg-amber-700 disabled:opacity-50 sm:py-1"
                           disabled={
                             (modoAplicacao === 'selecionados' && totalSelecionadas === 0) ||
                             (modoAplicacao === 'filtrados' && itensFiltrados.length === 0)
@@ -1418,15 +1418,15 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                         <button
                           type="button"
                           onClick={() => toggleExpandirGuia(numeroGuia)}
-                          className="w-full px-4 py-3 bg-gray-50 hover:bg-gray-100 border-b flex items-center justify-between transition text-left"
+                          className="w-full border-b bg-gray-50 px-3 py-3 text-left transition hover:bg-gray-100 sm:px-4"
                         >
-                          <div className="flex items-center gap-3 flex-1">
+                          <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                             {isGuiaExpandida ? (
                               <ChevronDown className="w-4 h-4 text-gray-500 flex-shrink-0" />
                             ) : (
                               <ChevronRight className="w-4 h-4 text-gray-500 flex-shrink-0" />
                             )}
-                            <div className="flex items-center gap-2 flex-1">
+                            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                               <span className="font-mono text-sm font-bold text-indigo-700">
                                 {numeroGuia}
                               </span>
@@ -1447,7 +1447,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-4 text-xs text-gray-600">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600 sm:gap-4">
                               {guia.beneficiario && (
                                 <span className="max-w-[150px] truncate" title={guia.beneficiario}>
                                   👤 {guia.beneficiario}
@@ -1514,8 +1514,8 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                               </div>
                             </div>
 
-                            <div className="overflow-x-auto">
-                              <table className="w-full text-sm">
+                            <div className="overflow-x-auto overscroll-x-contain">
+                              <table className="w-full min-w-[1120px] text-sm">
                                 <thead className="bg-gray-50 border-b">
                                   <tr>
                                     <th className="px-3 py-2 text-left w-10">
@@ -1658,7 +1658,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
               </div>
 
               {/* Totais Gerais - MANTIDO IGUAL */}
-              <div className="bg-gray-50 border rounded-lg p-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col gap-3 rounded-lg border bg-gray-50 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <div className="text-xs text-gray-600 space-y-1">
                   <div><strong>{totalSelecionadas}</strong> item(ns) selecionado(s) de <strong>{totalItens}</strong> disponíveis</div>
                   {itensSelecionados().filter(i => !i.justificativa).length > 0 && (
@@ -1684,7 +1684,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                     </div>
                   )}
                 </div>
-                <div className="flex gap-4 text-sm">
+                <div className="grid w-full grid-cols-2 gap-3 text-sm sm:flex sm:w-auto sm:gap-4">
                   <div className="text-right">
                     <div className="text-xs text-gray-500">Valor Total Glosa</div>
                     <div className="font-mono font-bold text-red-600">R$ {totalGlosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
@@ -1697,14 +1697,14 @@ const handleBaixarXml = async (enviarWebservice = false) => {
               </div>
 
               {/* Botões de Ação - MANTIDO IGUAL */}
-              <div className="flex items-center justify-between gap-3 pt-2 border-t">
+              <div className="flex flex-col gap-3 border-t pt-2 sm:flex-row sm:items-center sm:justify-between">
                 <div></div>
-                <div className="flex gap-2">
+                <div className="flex w-full gap-2 sm:w-auto">
                   <button 
                     type="button" 
                     disabled={submitting || totalSelecionadas === 0 || !protocoloGeral.trim()} 
                     onClick={handleSalvarLote} 
-                    className="px-5 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition text-sm flex items-center gap-2"
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 px-5 py-2 text-sm text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                   >
                     <Send className="w-4 h-4" />
                     {submitting ? 'Salvando...' : `Registrar ${totalSelecionadas} recurso(s)`}
