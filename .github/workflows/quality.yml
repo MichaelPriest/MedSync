@@ -89,6 +89,10 @@ jobs:
             --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
             --outfile=/tmp/integracao-orizon.js
           node node_modules/esbuild/bin/esbuild \
+            supabase/functions/tiss-sync-worker/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/tiss-sync-worker.js
+          node node_modules/esbuild/bin/esbuild \
             supabase/functions/_shared/tiss.ts \
             --bundle --platform=node --format=esm \
             --outfile=/tmp/tiss-shared.mjs
@@ -142,6 +146,31 @@ jobs:
           try { orizon.assertOrizonResourceBatch('<numeroLote>L1</numeroLote><recursoGuia></recursoGuia><numeroLote>L2</numeroLote><recursoGuia></recursoGuia>'); } catch { rejectedMixed = true; }
           if (!rejectedMixed) throw new Error('Recursos de lotes distintos deveriam ser rejeitados.');
           console.log('Adapter Orizon 4.02/4.03 validado.');"
+
+      - name: TISS multi-provider identity regression
+        run: >-
+          node --input-type=module -e "
+          const tiss = await import('file:///tmp/tiss-shared.mjs');
+          const cfg = { integration_provider: 'ORIZON', versao_padrao: '4.02.00', auth_type: 'BASIC', login: 'Login001', senha: 'segredo', prestador_codigos: [
+            { codigo: '56509', escopo: 'CONSULTA', descricao: 'Consultas', ativo: true },
+            { codigo: '975249', escopo: 'TERAPIA', descricao: 'Terapias', ativo: true }
+          ] };
+          let ambiguous = false;
+          try { tiss.providerIdentityXml(cfg); } catch (error) { ambiguous = /múltiplos códigos/i.test(String(error?.message || '')); }
+          if (!ambiguous) throw new Error('Configuração com dois códigos deveria exigir contexto.');
+          const consulta = tiss.resolveProviderCodeByScope(cfg, 'CONSULTA');
+          const terapia = tiss.resolveProviderCodeByScope(cfg, 'TERAPIA');
+          if (consulta !== '56509' || terapia !== '975249') throw new Error('Escopos consulta/terapia não resolveram corretamente.');
+          const padded = tiss.withProviderCode(cfg, '00000000975249');
+          const identity = tiss.providerIdentityXml(padded);
+          if (!identity.xml.includes('>975249<')) throw new Error('Código com zeros à esquerda não foi normalizado para o cadastro canônico.');
+          let invalid = false;
+          try { tiss.withProviderCode(cfg, '965249'); } catch { invalid = true; }
+          if (!invalid) throw new Error('Código não configurado deveria ser rejeitado.');
+          const direct = { integration_provider: 'DIRECT', versao_padrao: '4.01.00', auth_type: 'BASIC', basic_auth_mode: 'TISS_HEADER', login: 'usuario', senha: 'hash-fornecido', codigo_prestador_operadora: '975249' };
+          const directHeader = tiss.buildTissHeader(direct, '005711', 'ENVIO_LOTE_GUIAS');
+          if (!directHeader.xml.includes('<tiss:senhaPrestador>hash-fornecido</tiss:senhaPrestador>')) throw new Error('Credencial DIRECT no cabeçalho TISS não foi preservada.');
+          console.log('Identidades múltiplas de prestador validadas.');"
 
       - name: Unit tests
         run: npm test
