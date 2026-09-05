@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - preview/system-hardening-2026-09
+      - preview/tiss-integration-config
   pull_request:
     branches:
       - main
@@ -43,10 +44,17 @@ jobs:
           src/pages/app/UploadNotaFiscal.jsx
           src/pages/app/ImportarDemonstrativo.jsx
           src/pages/app/Convenios.jsx
+          src/pages/app/ConfiguracoesIntegracao.jsx
+          src/pages/app/RetornosTiss.jsx
+          src/pages/app/DetalheRetornoTiss.jsx
           src/contexts/AuthContext.jsx
+          src/services/integracaoTissService.js
+          src/services/tissMensagensService.js
+          src/utils/tissVersionRegistry.js
           src/utils/demonstrativoFinanceiro.js
           src/utils/tissPagamento.js
           src/utils/tissTributos.js
+          tests/tissVersionRegistry.test.mjs
           tests/demonstrativoFinanceiro.test.mjs
           tests/tissPagamento.test.mjs
           tests/tissPagamentoLocator.test.mjs
