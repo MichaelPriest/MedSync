@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../../lib/supabase/client'
 import { 
   Bell, 
   Check, 
@@ -17,94 +16,30 @@ import {
 import { notificacaoService } from '../../services/notificacaoService'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
+import { useNotifications } from '../../contexts/NotificationContext'
 
 const NotificationDropdown = () => {
   const navigate = useNavigate()
   const { profile } = useAuth()
   const { tenantAtual } = useTenant()
+  const { naoLidas, novaNotificacao, notificacoesVersion, refreshNotificacoes } = useNotifications()
   const [isOpen, setIsOpen] = useState(false)
   const [notificacoes, setNotificacoes] = useState([])
   const [loading, setLoading] = useState(false)
-  const [naoLidas, setNaoLidas] = useState(0)
-  const [novaNotificacao, setNovaNotificacao] = useState(false)
   const dropdownRef = useRef(null)
 
   useEffect(() => {
     if (profile?.id && tenantAtual?.id) {
       carregarNotificacoes()
-      carregarContagem()
-      
-      // Configurar subscription em tempo real
-      const subscription = supabase
-        .channel('notificacoes_realtime')
-        .on(
-          'postgres_changes',
-          {
-            event: 'INSERT',
-            schema: 'public',
-            table: 'notificacoes',
-            filter: `user_id=eq.${profile.id}`
-          },
-          (payload) => {
-            console.log('Nova notificação recebida:', payload)
-            // Adicionar nova notificação ao topo da lista
-            setNotificacoes(prev => [payload.new, ...prev])
-            setNaoLidas(prev => prev + 1)
-            setNovaNotificacao(true)
-            
-            // Remover o indicador após 5 segundos
-            setTimeout(() => setNovaNotificacao(false), 5000)
-            
-            // Tocar som se disponível (opcional)
-            // const audio = new Audio('/notification.mp3')
-            // audio.play()
-          }
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: 'UPDATE',
-            schema: 'public',
-            table: 'notificacoes',
-            filter: `user_id=eq.${profile.id}`
-          },
-          (payload) => {
-            console.log('Notificação atualizada:', payload)
-            // Atualizar notificação na lista
-            setNotificacoes(prev => 
-              prev.map(n => n.id === payload.new.id ? payload.new : n)
-            )
-            carregarContagem()
-          }
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: 'DELETE',
-            schema: 'public',
-            table: 'notificacoes',
-            filter: `user_id=eq.${profile.id}`
-          },
-          (payload) => {
-            console.log('Notificação removida:', payload)
-            // Remover notificação da lista
-            setNotificacoes(prev => prev.filter(n => n.id !== payload.old.id))
-            carregarContagem()
-          }
-        )
-        .subscribe()
-      
-      // Atualizar a cada 30 segundos como fallback
-      const interval = setInterval(() => {
-        carregarContagem()
-      }, 30000)
-      
-      return () => {
-        subscription.unsubscribe()
-        clearInterval(interval)
-      }
+      refreshNotificacoes()
     }
-  }, [profile, tenantAtual])
+  }, [profile?.id, tenantAtual?.id, refreshNotificacoes])
+
+  useEffect(() => {
+    if (isOpen && profile?.id && tenantAtual?.id) {
+      carregarNotificacoes()
+    }
+  }, [notificacoesVersion])
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -134,15 +69,7 @@ const NotificationDropdown = () => {
   }
 
   const carregarContagem = async () => {
-    try {
-      const count = await notificacaoService.getNotificacoesNaoLidas(
-        profile.id,
-        tenantAtual.id
-      )
-      setNaoLidas(count)
-    } catch (error) {
-      console.error('Erro ao carregar contagem:', error)
-    }
+    await refreshNotificacoes()
   }
 
   const handleMarcarComoLida = async (id) => {
@@ -161,7 +88,7 @@ const NotificationDropdown = () => {
     try {
       await notificacaoService.marcarTodasComoLidas(profile.id, tenantAtual.id)
       setNotificacoes(prev => prev.map(n => ({ ...n, lida: true, data_leitura: new Date().toISOString() })))
-      setNaoLidas(0)
+      await refreshNotificacoes()
     } catch (error) {
       console.error('Erro ao marcar todas como lidas:', error)
     }
@@ -232,7 +159,7 @@ const NotificationDropdown = () => {
         <Bell className="w-5 h-5" />
         {naoLidas > 0 && (
           <span className="absolute -top-0.5 -right-0.5 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center animate-pulse">
-            {naoLidas > 9 ? '9+' : naoLidas}
+            {naoLidas}
           </span>
         )}
         {novaNotificacao && (

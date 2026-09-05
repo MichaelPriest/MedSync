@@ -36,10 +36,13 @@ import {
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
+import { useNotifications } from '../../contexts/NotificationContext'
+import { applyTheme, getSavedTheme, resolveTheme } from '../../lib/theme'
 
 export default function AppSidebar() {
   const { tenantAtual } = useTenant()
   const { profile, signOut } = useAuth()
+  const { naoLidas: notificacoesNaoLidas } = useNotifications()
   const location = useLocation()
   
   const [collapsed, setCollapsed] = useState(false)
@@ -49,20 +52,18 @@ export default function AppSidebar() {
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  // ✅ TEMA SIMPLIFICADO (sem ThemeContext)
-  const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem('theme')
-    return saved || 'light'
-  })
+  const [theme, setTheme] = useState(getSavedTheme)
+  const isDarkMode = resolveTheme(theme) === 'dark'
 
-  // Salvar tema
+  // Usa o mecanismo global de tema para manter data-theme/data-theme-mode
+  // sincronizados com os tokens CSS do sistema.
   useEffect(() => {
     localStorage.setItem('theme', theme)
-    document.documentElement.className = theme
+    applyTheme(theme)
   }, [theme])
 
   const toggleTheme = useCallback(() => {
-    setTheme(prev => prev === 'light' ? 'dark' : 'light')
+    setTheme(prev => resolveTheme(prev) === 'dark' ? 'light' : 'dark')
   }, [])
 
   // Detectar mobile
@@ -222,12 +223,12 @@ export default function AppSidebar() {
           label: 'Notificações', 
           icon: Bell, 
           color: 'text-rose-600',
-          badge: '3',
+          badge: notificacoesNaoLidas > 0 ? String(notificacoesNaoLidas) : null,
           description: 'Central de notificações'
         },
       ]
     }
-  ], [])
+  ], [notificacoesNaoLidas])
 
   // Menu do usuário
   const userMenuItems = useMemo(() => [
@@ -362,8 +363,13 @@ export default function AppSidebar() {
                               )}
                             </>
                           )}
-                          {collapsed && item.badge && (
-                            <span className="absolute -top-1 -right-1 w-2 h-2 bg-rose-500 rounded-full animate-pulse" />
+                          {collapsed && item.badge && item.badge !== 'NOVO' && (
+                            <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
+                              {item.badge}
+                            </span>
+                          )}
+                          {collapsed && item.badge === 'NOVO' && (
+                            <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full" />
                           )}
                           {!collapsed && item.description && (
                             <span className="absolute bottom-0 left-12 text-[10px] text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
@@ -435,8 +441,8 @@ export default function AppSidebar() {
                 onClick={toggleTheme}
                 className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-xl transition"
               >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                <span>{theme === 'dark' ? 'Claro' : 'Escuro'}</span>
+                {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                <span>{isDarkMode ? 'Claro' : 'Escuro'}</span>
               </button>
             )}
             {collapsed && (
@@ -445,7 +451,7 @@ export default function AppSidebar() {
                 className="w-full flex justify-center px-3 py-2 text-gray-600 hover:bg-gray-50 rounded-xl transition"
                 title="Alternar tema"
               >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
             )}
           </div>
