@@ -40,14 +40,9 @@ replaceOnce(
 )
 
 replaceOnce(
-  "    xml += '    <ans:Padrao>4.02.00</ans:Padrao>\\n'",
-  "    xml += '    <ans:Padrao>' + escapeXml(versaoTiss) + '</ans:Padrao>\\n'",
-  'Padrao com namespace'
-)
-replaceOnce(
   "    xml += '    <Padrao>4.02.00</Padrao>\\n'",
   "    xml += '    <Padrao>' + escapeXml(versaoTiss) + '</Padrao>\\n'",
-  'Padrao sem namespace'
+  'Padrao configurável'
 )
 
 replaceOnce(
