@@ -11,10 +11,13 @@ import {
 import {
   buildTissHeader,
   buildTissWebServiceEnvelope,
+  configuredProviderCodes,
   escapeXml,
   extractXmlTag,
   orizonTransmissionKeyHash,
   providerIdentityXml,
+  resolveProviderCodeByScope,
+  withProviderCode,
 } from '../_shared/tiss.ts'
 import { requestStatusProtocol } from '../_shared/tissRequests.ts'
 import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
@@ -73,6 +76,7 @@ const safeProviderConfig = (config: any) => ({
   url_status_recurso_glosa: config?.url_status_recurso_glosa || '',
   url_documentos: config?.url_documentos || '',
   orizon_documentos_enabled: config?.orizon_documentos_enabled === true,
+  prestador_codigos: configuredProviderCodes(config),
   login_configurado: Boolean(config?.login),
   chave_transmissao_configurada: Boolean(config?.senha),
   certificado_configurado: Boolean(config?.certificado_base64),
@@ -87,6 +91,57 @@ const safeProviderConfig = (config: any) => ({
     documentos: orizonCapability(config, 'documentos'),
   },
 })
+
+const configForInput = (config: any, input: any) => {
+  const explicit = trim(input?.codigo_prestador_operadora)
+  if (explicit) return withProviderCode(config, explicit)
+  const scope = trim(input?.escopo_prestador)
+  if (scope) return withProviderCode(config, resolveProviderCodeByScope(config, scope))
+  return config
+}
+
+async function configForProtocol(admin: any, config: any, tenantId: string, convenioId: string, protocol: string, input: any) {
+  if (trim(input?.codigo_prestador_operadora) || trim(input?.escopo_prestador)) return configForInput(config, input)
+  const { data, error } = await admin.from('conciliacoes')
+    .select('codigo_prestador_operadora, updated_at')
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .eq('protocolo', protocol)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  const code = trim(data?.codigo_prestador_operadora)
+  return code ? withProviderCode(config, code) : config
+}
+
+async function configForGuide(admin: any, config: any, tenantId: string, convenioId: string, guideNumber: string, input: any) {
+  if (trim(input?.codigo_prestador_operadora) || trim(input?.escopo_prestador)) return configForInput(config, input)
+  const { data, error } = await admin.from('guias_tiss')
+    .select('codigo_prestador_operadora, created_at')
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .eq('numero_guia_prestador', guideNumber)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  const code = trim(data?.codigo_prestador_operadora)
+  return code ? withProviderCode(config, code) : config
+}
+
+const sanitizeProviderCodes = (value: unknown) => {
+  const raw = Array.isArray(value) ? value : []
+  if (raw.length > 20) throw new HttpError(400, 'Cadastre no máximo 20 códigos de prestador por convênio.')
+  const normalized = configuredProviderCodes({ prestador_codigos: raw })
+  if (raw.length && !normalized.length) throw new HttpError(400, 'Nenhum código de prestador válido foi informado.')
+  return normalized.map((item) => ({
+    codigo: item.codigo.slice(0, 40),
+    escopo: trim(item.escopo).slice(0, 40).toUpperCase(),
+    descricao: trim(item.descricao).slice(0, 120),
+    ativo: true,
+  }))
+}
 
 const requireNoOrizonFault = (response: Response, xml: string) => {
   const fault = extractOrizonFault(xml)
@@ -209,11 +264,25 @@ Deno.serve(async (req) => {
       return jsonResponse({ success: true, data: safeProviderConfig(config) }, 200, req)
     }
 
+    if (action === 'salvar_prestador_codigos') {
+      requireRole(profile, ADMIN_ROLES)
+      const config = await loadConfig(admin, profile.tenant_id, convenioId)
+      const codes = sanitizeProviderCodes(body?.prestador_codigos)
+      const { data, error } = await admin.from('convenios_integracao').update({
+        prestador_codigos: codes,
+        codigo_prestador_operadora: codes.length === 1 ? codes[0].codigo : null,
+        updated_at: nowIso(),
+      }).eq('id', config.id).select('*').single()
+      if (error) throw error
+      return jsonResponse({ success: true, data: safeProviderConfig(data) }, 200, req)
+    }
+
     if (action === 'consultar_status_protocolo') {
       const protocolo = trim(body?.numero_protocolo)
       if (!protocolo) throw new HttpError(400, 'Protocolo não informado.')
       const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
-      const config = await loadConfig(admin, profile.tenant_id, convenioId)
+      const baseConfig = await loadConfig(admin, profile.tenant_id, convenioId)
+      const config = await configForProtocol(admin, baseConfig, profile.tenant_id, convenioId, protocolo, body)
       const operatorAns = trim(convenio.registro_ans || convenio.codigo_ans)
       const xml = requestStatusProtocol(config, operatorAns, protocolo)
       const endpoint = endpointFor(config, 'status_protocolo')
@@ -236,7 +305,9 @@ Deno.serve(async (req) => {
     if (action === 'cancelar_guia') {
       requireRole(profile, ADMIN_ROLES)
       const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
-      const config = await loadConfig(admin, profile.tenant_id, convenioId)
+      const baseConfig = await loadConfig(admin, profile.tenant_id, convenioId)
+      const guideNumber = trim(body?.numero_guia_prestador)
+      const config = await configForGuide(admin, baseConfig, profile.tenant_id, convenioId, guideNumber, body)
       const operatorAns = trim(convenio.registro_ans || convenio.codigo_ans)
       const xml = buildCancelGuide(config, operatorAns, body)
       const endpoint = endpointFor(config, 'cancelamento')
