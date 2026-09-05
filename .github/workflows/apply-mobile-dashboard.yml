@@ -1,0 +1,35 @@
+name: Apply mobile dashboard UX
+
+on:
+  push:
+    branches:
+      - feat/mobile-dashboard-ux
+
+permissions:
+  contents: write
+
+jobs:
+  patch-mobile-dashboard:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/mobile-dashboard-ux
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Apply responsive dashboard patch
+        run: node scripts/patch-mobile-dashboard.mjs
+      - name: Commit patch when needed
+        run: |
+          if git diff --quiet -- src/pages/app/Dashboard.jsx; then
+            echo "No patch changes required"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/pages/app/Dashboard.jsx
+          git commit -m "feat(mobile): adaptar dashboard financeiro"
+          git push origin HEAD:feat/mobile-dashboard-ux
