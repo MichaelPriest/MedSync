@@ -8,7 +8,7 @@ import {
   FileText, Clock, ChevronDown, ChevronRight, Edit, X,
   Plus, Trash2, Eye, Paperclip, Upload, Image, File,
   Database, Search, Info, Loader, ExternalLink, HelpCircle,
-  Receipt, Check, Printer, XCircle
+  Receipt, Check, Printer, XCircle, FileSpreadsheet, UploadCloud
 } from 'lucide-react'
 
 // =============================================
@@ -227,7 +227,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
       </button>
 
       {expanded && (
-        <div className="p-4">
+        <div className="p-3 sm:p-4">
           {error && (
             <div className="mb-3 p-2 bg-red-50 border border-red-200 rounded text-xs text-red-700">
               <AlertCircle className="w-3 h-3 inline mr-1" />
@@ -245,7 +245,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
           ) : (
             <div className="space-y-2 mb-4 max-h-64 overflow-y-auto">
               {anexos.map((anexo) => (
-                <div key={anexo.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50 transition group">
+                <div key={anexo.id} className="group flex flex-col gap-3 rounded-lg border p-3 transition hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     <div className="p-2 bg-gray-100 rounded-lg">
                       {getFileIcon(anexo.tipo)}
@@ -262,7 +262,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                  <div className="flex w-full items-center justify-end gap-1 opacity-100 transition sm:w-auto sm:opacity-0 sm:group-hover:opacity-100">
                     <button
                       onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); alert('Não foi possível abrir o anexo.') })}
                       className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded transition"
@@ -300,12 +300,12 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
             {!showForm ? (
               <button
                 onClick={() => setShowForm(true)}
-                className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 transition font-medium"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-blue-100 px-3 py-2 text-sm font-medium text-blue-600 transition hover:bg-blue-50 hover:text-blue-700 sm:w-auto sm:justify-start sm:border-0 sm:px-0"
               >
                 <Upload className="w-4 h-4" /> Adicionar anexos
               </button>
             ) : (
-              <div className="border rounded-lg p-4 bg-gray-50 space-y-3">
+              <div className="space-y-3 rounded-lg border bg-gray-50 p-3 sm:p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-gray-700">Upload de Arquivos</span>
                   <button
@@ -338,7 +338,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                   <label className="block text-xs font-medium text-gray-600 mb-1">
                     Selecionar Arquivos
                   </label>
-                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-blue-400 transition cursor-pointer bg-white">
+                  <div className="cursor-pointer rounded-lg border-2 border-dashed border-gray-300 bg-white p-3 text-center transition hover:border-blue-400 sm:p-4">
                     <input
                       type="file"
                       multiple
@@ -401,7 +401,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                   </div>
                 )}
 
-                <div className="flex gap-2 pt-2">
+                <div className="flex flex-col gap-2 pt-2 sm:flex-row">
                   <button
                     onClick={handleUploadMultiplos}
                     disabled={uploading || arquivosSelecionados.length === 0}
@@ -421,7 +421,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                       setUploadProgress({})
                       setDescricao('')
                     }}
-                    className="px-3 py-2 border rounded-lg hover:bg-gray-100 text-sm transition"
+                    className="w-full rounded-lg border px-3 py-2 text-sm transition hover:bg-gray-100 sm:w-auto"
                   >
                     Cancelar
                   </button>
@@ -463,8 +463,8 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-md">
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-green-50 to-emerald-50">
           <div>
             <h3 className="font-bold text-gray-900">Registrar Pagamento</h3>
@@ -509,11 +509,11 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
           </div>
         </div>
 
-        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+        <div className="flex flex-col-reverse gap-2 border-t bg-gray-50 p-4 sm:flex-row sm:justify-end">
+          <button onClick={onClose} className="w-full rounded-lg border px-4 py-2 text-sm hover:bg-white sm:w-auto">
             Cancelar
           </button>
-          <button onClick={handleConfirm} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2">
+          <button onClick={handleConfirm} disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700 sm:w-auto">
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             Registrar Pagamento
           </button>
@@ -539,6 +539,7 @@ export default function DetalhesGuia() {
   const [procedimentosExpanded, setProcedimentosExpanded] = useState(true)
   const [editMode, setEditMode] = useState(false)
   const [modalPagamentoOpen, setModalPagamentoOpen] = useState(false)
+  const [pageError, setPageError] = useState(null)
   const [formData, setFormData] = useState({
     status_conciliacao: '',
     observacoes: '',
@@ -596,6 +597,7 @@ export default function DetalhesGuia() {
 
   const carregarDados = async () => {
     setLoading(true)
+    setPageError(null)
     try {
       // Carregar guia
       const { data: guiaData, error: guiaError } = await supabase
@@ -668,7 +670,7 @@ export default function DetalhesGuia() {
       }
     } catch (error) {
       console.error('Erro ao carregar:', error)
-      setError(error.message)
+      setPageError(error.message)
     } finally {
       setLoading(false)
     }
@@ -800,7 +802,7 @@ export default function DetalhesGuia() {
   if (!guia) {
     return (
       <div className="p-8 text-center">
-        <p className="text-gray-500">Guia não encontrada</p>
+        <p className="text-gray-500">{pageError ? `Erro ao carregar a guia: ${pageError}` : 'Guia não encontrada'}</p>
         <Link to="/conciliacao" className="text-blue-600 hover:underline mt-4 block">Voltar</Link>
       </div>
     )
@@ -812,23 +814,23 @@ export default function DetalhesGuia() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      <div className="bg-white border-b px-4 py-3">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div className="flex items-center gap-3">
+      <div className="border-b bg-white px-3 py-3 sm:px-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
             <Link to={`/conciliacao/guias/${guia.conciliacao_id}`} className="p-1.5 hover:bg-gray-100 rounded-lg">
               <ArrowLeft className="w-5 h-5 text-gray-600" />
             </Link>
-            <div>
-              <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+            <div className="min-w-0">
+              <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold text-gray-900">
                 <FileCode className="w-5 h-5 text-blue-600" />
                 Detalhes da Guia
               </h1>
-              <p className="text-sm text-gray-600">
+              <p className="break-all text-sm text-gray-600">
                 {guia.numero_guia_prestador || guia.numero_guia_operadora}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
             <StatusBadge
               status={guia.status_conciliacao}
               valorGlosa={guia.valor_glosa_guia}
@@ -836,12 +838,12 @@ export default function DetalhesGuia() {
             />
             {!editMode && !isPaga && (
               <>
-                <button onClick={() => setEditMode(true)} className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5">
+                <button onClick={() => setEditMode(true)} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm hover:bg-gray-50 sm:flex-none sm:py-1.5">
                   <Edit className="w-4 h-4" /> Editar
                 </button>
                 <button
                   onClick={() => setModalPagamentoOpen(true)}
-                  className="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-1.5"
+                  className="flex min-w-[180px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 py-2 text-sm text-white hover:bg-green-700 sm:flex-none sm:py-1.5"
                 >
                   <DollarSign className="w-4 h-4" /> Registrar Pagamento
                 </button>
@@ -851,8 +853,8 @@ export default function DetalhesGuia() {
         </div>
       </div>
 
-      <div className="p-4">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="p-3 sm:p-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {/* Coluna Esquerda - Informações */}
           <div className="lg:col-span-2 space-y-4">
             {/* Informações da Guia */}
@@ -864,7 +866,7 @@ export default function DetalhesGuia() {
                 </h2>
               </div>
               <div className="p-4">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
                   <div>
                     <p className="text-xs text-gray-500">Guia Prestador</p>
                     <p className="font-medium">{guia.numero_guia_prestador || '-'}</p>
@@ -902,24 +904,24 @@ export default function DetalhesGuia() {
                 </h2>
               </div>
               <div className="p-4">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-2 sm:gap-4">
                   <div className="bg-gray-50 p-3 rounded-lg">
                     <p className="text-xs text-gray-500">Valor Informado</p>
-                    <p className="text-xl font-bold">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</p>
+                    <p className="break-words text-lg font-bold sm:text-xl">R$ {guia.valor_informado_guia?.toLocaleString('pt-BR') || '0,00'}</p>
                   </div>
                   <div className="bg-gray-50 p-3 rounded-lg">
                     <p className="text-xs text-gray-500">Valor Processado</p>
-                    <p className="text-xl font-bold">R$ {guia.valor_processado_guia?.toLocaleString('pt-BR') || '0,00'}</p>
+                    <p className="break-words text-lg font-bold sm:text-xl">R$ {guia.valor_processado_guia?.toLocaleString('pt-BR') || '0,00'}</p>
                   </div>
                   <div className={`p-3 rounded-lg border ${guia.valor_pago_guia > 0 ? 'bg-green-50 border-green-200' : 'bg-gray-50'}`}>
                     <p className="text-xs text-gray-500">Valor Pago</p>
-                    <p className={`text-xl font-bold ${guia.valor_pago_guia > 0 ? 'text-green-600' : ''}`}>
+                    <p className={`break-words text-lg font-bold sm:text-xl ${guia.valor_pago_guia > 0 ? 'text-green-600' : ''}`}>
                       R$ {guia.valor_pago_guia?.toLocaleString('pt-BR') || '0,00'}
                     </p>
                   </div>
                   <div className={`p-3 rounded-lg border ${guia.valor_glosa_guia > 0 ? 'bg-red-50 border-red-200' : 'bg-gray-50'}`}>
                     <p className="text-xs text-gray-500">Valor Glosa</p>
-                    <p className={`text-xl font-bold ${guia.valor_glosa_guia > 0 ? 'text-red-600' : ''}`}>
+                    <p className={`break-words text-lg font-bold sm:text-xl ${guia.valor_glosa_guia > 0 ? 'text-red-600' : ''}`}>
                       R$ {guia.valor_glosa_guia?.toLocaleString('pt-BR') || '0,00'}
                     </p>
                   </div>
@@ -972,7 +974,7 @@ export default function DetalhesGuia() {
                     {guia.procedimentos.map((proc, idx) => (
                       <div key={idx} className="py-3 first:pt-0 last:pb-0">
                         <p className="font-medium text-sm">{proc.descricaoProcedimento}</p>
-                        <div className="grid grid-cols-3 gap-2 mt-2 text-xs">
+                        <div className="mt-2 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 xl:grid-cols-3">
                           <div><span className="text-gray-500">Código:</span> {proc.codigoProcedimento}</div>
                           <div><span className="text-gray-500">Tabela:</span> {proc.codigoTabela}</div>
                           <div><span className="text-gray-500">Qtd:</span> {proc.qtdExecutada}</div>
@@ -1125,7 +1127,7 @@ export default function DetalhesGuia() {
                       />
                     </div>
 
-                    <div className="flex gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row">
                       <button
                         onClick={handleSalvar}
                         disabled={saving}
@@ -1135,7 +1137,7 @@ export default function DetalhesGuia() {
                       </button>
                       <button
                         onClick={() => setEditMode(false)}
-                        className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm"
+                        className="w-full rounded-lg border px-3 py-2 text-sm hover:bg-gray-50 sm:w-auto sm:py-1.5"
                       >
                         Cancelar
                       </button>
