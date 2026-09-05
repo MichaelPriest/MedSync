@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   Ban,
-  CheckCircle2,
   Clipboard,
   Clock3,
   Download,
@@ -14,6 +13,7 @@ import {
   History,
   Link2,
   Loader2,
+  PlayCircle,
   RefreshCw,
   Server,
   ShieldCheck,
@@ -25,7 +25,8 @@ import {
   baixarXmlMensagemTiss,
   ignorarMensagemTiss,
   obterMensagemTiss,
-  solicitarReprocessamentoMensagemTiss,
+  processarMensagemTiss,
+  reativarEProcessarMensagemTiss,
   TISS_STATUS_LABELS,
   TISS_TIPO_LABELS,
 } from '../../services/tissMensagensService'
@@ -89,7 +90,10 @@ export default function DetalheRetornoTiss() {
   }, [tenantAtual?.id, id])
 
   const metadata = mensagem?.metadata && typeof mensagem.metadata === 'object' ? mensagem.metadata : {}
-  const metadataEntries = useMemo(() => Object.entries(metadata).filter(([, value]) => value !== null && value !== undefined && value !== ''), [metadata])
+  const metadataEntries = useMemo(
+    () => Object.entries(metadata).filter(([, value]) => value !== null && value !== undefined && value !== ''),
+    [metadata],
+  )
 
   const copiar = async (value, label) => {
     if (!value) return
@@ -103,7 +107,9 @@ export default function DetalheRetornoTiss() {
       await abrirXmlMensagemTiss(mensagem)
     } catch (error) {
       notify.error(error?.message || 'Não foi possível abrir o XML.')
-    } finally { setActionLoading('') }
+    } finally {
+      setActionLoading('')
+    }
   }
 
   const baixarXml = async () => {
@@ -112,19 +118,39 @@ export default function DetalheRetornoTiss() {
       await baixarXmlMensagemTiss(mensagem)
     } catch (error) {
       notify.error(error?.message || 'Não foi possível baixar o XML.')
-    } finally { setActionLoading('') }
+    } finally {
+      setActionLoading('')
+    }
   }
 
-  const reprocessar = async () => {
-    if (!window.confirm('Recolocar esta mensagem na fila de processamento TISS? O XML original será preservado.')) return
+  const processar = async () => {
+    if (!window.confirm('Processar este retorno TISS agora? O motor só aplicará valores quando encontrar uma vinculação única e válida.')) return
     try {
-      setActionLoading('reprocessar')
-      await solicitarReprocessamentoMensagemTiss({ mensagemId: mensagem.id, convenioId: mensagem.convenio_id })
-      notify.success('Mensagem recolocada na fila TISS.')
+      setActionLoading('processar')
+      await processarMensagemTiss({ mensagemId: mensagem.id })
+      notify.success('Retorno TISS processado.')
       await carregar()
     } catch (error) {
-      notify.error(error?.message || 'Não foi possível solicitar o reprocessamento.')
-    } finally { setActionLoading('') }
+      notify.error(error?.message || 'Não foi possível processar o retorno TISS.')
+      await carregar()
+    } finally {
+      setActionLoading('')
+    }
+  }
+
+  const reativarEProcessar = async () => {
+    if (!window.confirm('Reativar esta mensagem ignorada e processá-la agora? O XML original será preservado.')) return
+    try {
+      setActionLoading('reativar')
+      await reativarEProcessarMensagemTiss({ mensagemId: mensagem.id, convenioId: mensagem.convenio_id })
+      notify.success('Mensagem reativada e processada.')
+      await carregar()
+    } catch (error) {
+      notify.error(error?.message || 'Não foi possível reativar e processar a mensagem.')
+      await carregar()
+    } finally {
+      setActionLoading('')
+    }
   }
 
   const ignorar = async () => {
@@ -136,7 +162,9 @@ export default function DetalheRetornoTiss() {
       await carregar()
     } catch (error) {
       notify.error(error?.message || 'Não foi possível ignorar a mensagem.')
-    } finally { setActionLoading('') }
+    } finally {
+      setActionLoading('')
+    }
   }
 
   if (loading) {
@@ -154,6 +182,7 @@ export default function DetalheRetornoTiss() {
   }
 
   const statusStyle = STATUS_STYLES[mensagem.status_processamento] || STATUS_STYLES.ignorado
+  const podeProcessar = ['pendente', 'erro'].includes(mensagem.status_processamento)
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
@@ -170,8 +199,9 @@ export default function DetalheRetornoTiss() {
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={abrirXml} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">{actionLoading === 'abrir' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}Abrir XML</button>
           <button type="button" onClick={baixarXml} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">{actionLoading === 'baixar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}Baixar XML</button>
-          {['erro', 'ignorado'].includes(mensagem.status_processamento) && <button type="button" onClick={reprocessar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">{actionLoading === 'reprocessar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}Reprocessar</button>}
-          {['pendente', 'erro'].includes(mensagem.status_processamento) && <button type="button" onClick={ignorar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">{actionLoading === 'ignorar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />}Ignorar</button>}
+          {podeProcessar && <button type="button" onClick={processar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">{actionLoading === 'processar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlayCircle className="h-4 w-4" />}Processar agora</button>}
+          {mensagem.status_processamento === 'ignorado' && <button type="button" onClick={reativarEProcessar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">{actionLoading === 'reativar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}Reativar e processar</button>}
+          {podeProcessar && <button type="button" onClick={ignorar} disabled={Boolean(actionLoading)} className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">{actionLoading === 'ignorar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />}Ignorar</button>}
         </div>
       </div>
 
@@ -250,7 +280,7 @@ export default function DetalheRetornoTiss() {
           )}
 
           <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600">
-            <div className="flex items-start gap-3"><Clock3 className="mt-0.5 h-5 w-5 flex-none text-gray-500" /><p>Esta tela representa a mensagem de retorno, não o resultado financeiro final. O valor só deve aparecer em pagamento/glosa/recurso depois que o processador TISS concluir a validação e a vinculação correspondente.</p></div>
+            <div className="flex items-start gap-3"><Clock3 className="mt-0.5 h-5 w-5 flex-none text-gray-500" /><p>O processador só aplica pagamento, glosa ou retorno de recurso quando encontra uma vinculação única. Em caso de ambiguidade, a mensagem permanece auditável e vai para erro operacional sem alterar valores financeiros.</p></div>
           </div>
         </div>
       </div>
