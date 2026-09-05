@@ -1,0 +1,43 @@
+name: Apply TISS Integration Config
+
+on:
+  push:
+    branches:
+      - preview/tiss-integration-config
+    paths:
+      - scripts/apply-tiss-integration-config.mjs
+      - .github/workflows/apply-tiss-integration-config.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: preview/tiss-integration-config
+          fetch-depth: 0
+
+      - name: Apply guarded codemod
+        run: node scripts/apply-tiss-integration-config.mjs
+
+      - name: Validate patch
+        run: git diff --check
+
+      - name: Commit application changes
+        shell: bash
+        run: |
+          if git diff --quiet -- src/pages/app/ConfiguracoesIntegracao.jsx; then
+            echo "Nenhuma alteração necessária."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/pages/app/ConfiguracoesIntegracao.jsx
+          git commit -m "feat(tiss): configure multiversion demonstrative endpoints"
+          git push origin HEAD:preview/tiss-integration-config
