@@ -32,12 +32,12 @@ jobs:
       - name: Commit application changes
         shell: bash
         run: |
-          if git diff --quiet -- src/pages/app/ConfiguracoesIntegracao.jsx; then
+          if git diff --quiet -- src/pages/app/ConfiguracoesIntegracao.jsx src/App.jsx src/components/layout/AppSidebar.jsx supabase/functions/integracao-convenio/index.ts; then
             echo "Nenhuma alteração necessária."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/pages/app/ConfiguracoesIntegracao.jsx
-          git commit -m "feat(tiss): configure multiversion demonstrative endpoints"
+          git add src/pages/app/ConfiguracoesIntegracao.jsx src/App.jsx src/components/layout/AppSidebar.jsx supabase/functions/integracao-convenio/index.ts
+          git commit -m "feat(tiss): wire returns inbox and secure queue actions"
           git push origin HEAD:preview/tiss-integration-config
