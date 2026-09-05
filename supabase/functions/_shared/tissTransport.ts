@@ -202,9 +202,7 @@ const gzipUtf8 = async (value: string) => {
 
 const validateProviderPayload = (config: any, body: string) => {
   if (!isOrizonProvider(config)) return
-  if (/RECURSO_GLOSA/i.test(body) || /<(?:[\w.-]+:)?recursoGuia\b/i.test(body)) {
-    assertOrizonResourceBatch(body)
-  }
+  if (/<(?:[\w.-]+:)?recursoGuia\b/i.test(body)) assertOrizonResourceBatch(body)
 }
 
 export const fetchTiss = async (endpoint: string, config: any, body: string, options: TissFetchOptions = {}) => {
