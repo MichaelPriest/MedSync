@@ -97,6 +97,58 @@ export const normalizeOrizonProtocolStatus = (value: unknown) => {
   return { code, ...(ORIZON_STATUS_PROTOCOLO[code] || { label: code || 'Desconhecido', terminal: false, success: false }) }
 }
 
+const stripXmlText = (value: string) => value.replace(/<[^>]+>/g, '').trim()
+const xmlTagValues = (xml: string, tag: string) => {
+  const pattern = new RegExp(`<(?:[\\w.-]+:)?${tag}\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?${tag}>`, 'gi')
+  return [...String(xml || '').matchAll(pattern)].map((match) => stripXmlText(match[1] || '')).filter(Boolean)
+}
+
+/**
+ * O retorno de protocolo Orizon pode trazer críticas em motivoGlosa. A descrição
+ * usa o formato CODIGO|MENSAGEM ORIZON; mantemos a descrição integral e também
+ * expomos a parte posterior ao pipe para não perder o diagnóstico do Fature.
+ */
+export const extractOrizonGlosaReasons = (xml: string) => {
+  const source = String(xml || '')
+  const blocks = [...source.matchAll(/<(?:[\w.-]+:)?motivoGlosa\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?motivoGlosa>/gi)]
+  return blocks.map((match) => {
+    const block = match[1] || ''
+    const codigoGlosa = xmlTagValues(block, 'codigoGlosa')[0] || ''
+    const descricaoGlosa = xmlTagValues(block, 'descricaoGlosa')[0] || ''
+    const pipe = descricaoGlosa.indexOf('|')
+    return {
+      codigo_glosa: codigoGlosa,
+      descricao_glosa: descricaoGlosa,
+      codigo_orizon: pipe >= 0 ? descricaoGlosa.slice(0, pipe).trim() : '',
+      mensagem_orizon: pipe >= 0 ? descricaoGlosa.slice(pipe + 1).trim() : descricaoGlosa,
+    }
+  }).filter((reason) => reason.codigo_glosa || reason.descricao_glosa)
+}
+
+/**
+ * O manual Fature limita RECURSO_GLOSA a 100 recursos e exige que todas as
+ * guias do arquivo pertençam ao mesmo lote de cobrança.
+ */
+export const inspectOrizonResourceBatch = (xml: string) => {
+  const source = String(xml || '')
+  const resourceCount = [...source.matchAll(/<(?:[\w.-]+:)?recursoGuia\b/gi)].length
+  const lots = [...new Set(xmlTagValues(source, 'numeroLote'))]
+  return {
+    resource_count: resourceCount,
+    lotes: lots,
+    dentro_limite: resourceCount > 0 && resourceCount <= 100,
+    mesmo_lote: lots.length <= 1,
+  }
+}
+
+export const assertOrizonResourceBatch = (xml: string) => {
+  const batch = inspectOrizonResourceBatch(xml)
+  if (!batch.resource_count) throw badRequest('O XML de recurso Orizon não contém recursoGuia.')
+  if (batch.resource_count > 100) throw badRequest('A Orizon aceita no máximo 100 recursos por mensagem RECURSO_GLOSA.')
+  if (!batch.mesmo_lote) throw badRequest('As guias do RECURSO_GLOSA Orizon devem pertencer ao mesmo lote de cobrança.')
+  return batch
+}
+
 export const extractOrizonFault = (xml: string) => {
   const source = String(xml || '')
   const code = source.match(/<(?:[\w.-]+:)?tissFault\b[^>]*>\s*([^<]+?)\s*<\/(?:[\w.-]+:)?tissFault>/i)?.[1]?.trim() || ''
