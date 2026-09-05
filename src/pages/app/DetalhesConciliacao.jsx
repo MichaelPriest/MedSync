@@ -161,7 +161,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
           {preNotas.map((preNota) => (
             <div
               key={preNota.id}
-              className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 cursor-pointer transition"
+              className="flex cursor-pointer flex-col gap-2 rounded-lg bg-gray-50 p-3 transition hover:bg-gray-100 sm:flex-row sm:items-center sm:justify-between"
               onClick={() => onNavigate && onNavigate(`/conciliacao/detalhes/${preNota.id}`)}
             >
               <div className="flex-1">
@@ -191,7 +191,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
                   )}
                 </div>
               </div>
-              <div className="text-right">
+              <div className="text-left sm:text-right">
                 <p className="font-semibold text-gray-900 text-sm">
                   R$ {(preNota.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </p>
@@ -349,7 +349,7 @@ const InfoCard = ({ title, value, icon: Icon, color, subtitle, tooltip }) => {
   const iconColor = iconColors[color] || iconColors.blue
 
   return (
-    <div className={`bg-gradient-to-r ${gradient} border rounded-xl p-3 transition-all hover:shadow-md relative group`}>
+    <div className={`group relative rounded-xl border bg-gradient-to-r ${gradient} p-2.5 transition-all hover:shadow-md sm:p-3`}>
       <div className="flex items-center gap-2 mb-1">
         <Icon className={`w-4 h-4 ${iconColor}`} />
         <span className="text-xs font-medium text-gray-600">{title}</span>
@@ -363,7 +363,7 @@ const InfoCard = ({ title, value, icon: Icon, color, subtitle, tooltip }) => {
           </div>
         )}
       </div>
-      <p className="text-lg font-bold text-gray-900">{value}</p>
+      <p className="break-words text-base font-bold text-gray-900 sm:text-lg">{value}</p>
       {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
     </div>
   )
@@ -573,7 +573,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
             <label className="block text-xs font-medium text-gray-600 mb-1">
               Selecionar Arquivos
             </label>
-            <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-sky-400 transition cursor-pointer bg-white">
+            <div className="cursor-pointer rounded-xl border-2 border-dashed border-gray-300 bg-white p-4 text-center transition hover:border-sky-400 sm:p-6">
               <input
                 type="file"
                 multiple
@@ -649,7 +649,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
             </div>
           )}
 
-          <div className="flex gap-2 pt-2">
+          <div className="flex flex-col gap-2 pt-2 sm:flex-row">
             <button
               onClick={handleUploadMultiplos}
               disabled={uploading || arquivosSelecionados.length === 0}
@@ -670,7 +670,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
                 setDescricao('')
                 setError(null)
               }}
-              className="px-3 py-2 border border-gray-200 rounded-xl hover:bg-gray-100 text-sm transition"
+              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm transition hover:bg-gray-100 sm:w-auto"
             >
               Cancelar
             </button>
@@ -754,7 +754,7 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                  <div className="flex shrink-0 items-center gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100">
                     <button
                       onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); alert('Não foi possível abrir o anexo.') })}
                       className="p-1.5 text-gray-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition"
@@ -1337,8 +1337,8 @@ const exportToPDF = () => {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
       {/* Header com gradiente moderno */}
-      <div className="bg-gradient-to-r from-sky-600 to-indigo-700 text-white px-6 py-5">
-        <div className="flex items-start justify-between">
+      <div className="bg-gradient-to-r from-sky-600 to-indigo-700 px-3 py-4 text-white sm:px-6 sm:py-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-3 mb-2 flex-wrap">
               <Link to="/conciliacao" className="p-1.5 hover:bg-white/20 rounded-xl transition">
@@ -1356,7 +1356,7 @@ const exportToPDF = () => {
                 valorInformado={conciliacao.valor_cobrado}
               />
             </div>
-            <div className="flex items-center gap-4 text-sm text-sky-100 ml-14">
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-sky-100 sm:ml-14 sm:mt-0">
               <span className="flex items-center gap-1">
                 <Building2 className="w-4 h-4" />
                 {conciliacao.unidades?.nome}
@@ -1368,11 +1368,11 @@ const exportToPDF = () => {
             </div>
           </div>
 
-          <div className="flex gap-2">
+          <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto">
             <div className="relative">
               <button
                 onClick={() => setShowExportMenu(!showExportMenu)}
-                className="px-4 py-2 bg-white/20 rounded-xl hover:bg-white/30 text-sm flex items-center gap-2 transition backdrop-blur-sm font-medium"
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/20 px-2 py-2 text-sm font-medium backdrop-blur-sm transition hover:bg-white/30 sm:w-auto sm:px-4"
               >
                 <Download className="w-4 h-4" /> Exportar
               </button>
@@ -1390,11 +1390,11 @@ const exportToPDF = () => {
                 </div>
               )}
             </div>
-            <button onClick={handleCopyId} className="px-4 py-2 bg-white/20 rounded-xl hover:bg-white/30 text-sm flex items-center gap-2 transition backdrop-blur-sm font-medium">
+            <button onClick={handleCopyId} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/20 px-2 py-2 text-sm font-medium backdrop-blur-sm transition hover:bg-white/30 sm:w-auto sm:px-4">
               {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               {copied ? 'Copiado!' : 'Copiar ID'}
             </button>
-            <Link to={`/conciliacao/editar/${id}`} className="px-4 py-2 bg-white text-sky-700 rounded-xl hover:bg-sky-50 flex items-center gap-2 text-sm font-medium transition shadow-md">
+            <Link to={`/conciliacao/editar/${id}`} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white px-2 py-2 text-sm font-medium text-sky-700 shadow-md transition hover:bg-sky-50 sm:w-auto sm:px-4">
               <Edit className="w-4 h-4" /> Editar
             </Link>
           </div>
@@ -1402,8 +1402,8 @@ const exportToPDF = () => {
       </div>
 
       {/* Cards de Resumo Rápido - COM RECURSOS */}
-      <div className="px-6 py-4 bg-white border-b border-gray-100">
-        <div className="grid grid-cols-2 lg:grid-cols-10 gap-3">
+      <div className="border-b border-gray-100 bg-white px-3 py-3 sm:px-6 sm:py-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6 xl:grid-cols-11">
           <InfoCard
             title="Valor Cobrado"
             value={`R$ ${valorCobrado.toLocaleString('pt-BR')}`}
@@ -1489,8 +1489,8 @@ const exportToPDF = () => {
       </div>
 
       {/* Tabs Modernas */}
-      <div className="px-6 pt-4 bg-white border-b border-gray-100">
-        <nav className="flex gap-1 overflow-x-auto">
+      <div className="border-b border-gray-100 bg-white px-3 pt-3 sm:px-6 sm:pt-4">
+        <nav className="flex gap-1 overflow-x-auto pb-1 overscroll-x-contain">
           {tabs.map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.id
@@ -1498,7 +1498,7 @@ const exportToPDF = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-5 py-3 text-sm font-medium rounded-t-xl transition-all whitespace-nowrap ${
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-t-xl px-3 py-2.5 text-sm font-medium transition-all sm:gap-2 sm:px-5 sm:py-3 ${
                   isActive
                     ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-md'
                     : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
@@ -1512,8 +1512,8 @@ const exportToPDF = () => {
       </div>
 
       {/* Conteúdo das Tabs */}
-      <div className="p-6">
-        <div className="space-y-5">
+      <div className="p-3 sm:p-6">
+        <div className="space-y-4 sm:space-y-5">
           {/* Tab Geral */}
           {activeTab === 'geral' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -1527,7 +1527,7 @@ const exportToPDF = () => {
                     </h2>
                   </div>
                   <div className="p-5">
-                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-5">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Protocolo</p><p className="font-medium text-gray-900 mt-1">{conciliacao.protocolo || 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Competência</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Apresentação</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A'}</p></div>
@@ -1540,7 +1540,7 @@ const exportToPDF = () => {
                       <div className="mt-4 pt-4 border-t border-gray-100">
                         <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Pagamento Realizado</p>
                         <div className="bg-emerald-50 p-4 rounded-xl">
-                          <div className="grid grid-cols-2 gap-3">
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
                               <p className="text-xs text-gray-500">Data(s) do Pagamento</p>
                               <p className="font-medium text-gray-900 mt-1">
@@ -1588,12 +1588,12 @@ const exportToPDF = () => {
                     </h2>
                   </div>
                   <div className="p-5">
-                    <div className="grid grid-cols-2 gap-5">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Nome</p><p className="font-medium text-gray-900 mt-1">{conciliacao.unidades?.nome || 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">CNPJ</p><p className="font-mono text-sm text-gray-900 mt-1">{conciliacao.unidades?.cnpj || 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Cidade/UF</p><p className="font-medium text-gray-900 mt-1">{conciliacao.unidades?.cidade}/{conciliacao.unidades?.uf}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Telefone</p><p className="font-medium text-gray-900 mt-1">{conciliacao.unidades?.telefone || 'N/A'}</p></div>
-                      <div className="col-span-2"><p className="text-xs text-gray-500 uppercase tracking-wide">Email</p><p className="font-medium text-gray-900 mt-1">{conciliacao.unidades?.email || 'N/A'}</p></div>
+                      <div className="sm:col-span-2"><p className="text-xs text-gray-500 uppercase tracking-wide">Email</p><p className="font-medium text-gray-900 mt-1">{conciliacao.unidades?.email || 'N/A'}</p></div>
                     </div>
                   </div>
                 </div>
@@ -1607,7 +1607,7 @@ const exportToPDF = () => {
                     </h2>
                   </div>
                   <div className="p-5">
-                    <div className="grid grid-cols-2 gap-5">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Nome</p><p className="font-medium text-gray-900 mt-1">{conciliacao.convenios?.nome || 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">CNPJ</p><p className="font-mono text-sm text-gray-900 mt-1">{conciliacao.convenios?.cnpj || 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Código ANS</p><p className="font-medium text-gray-900 mt-1">{conciliacao.convenios?.codigo_ans || 'N/A'}</p></div>
@@ -1834,7 +1834,7 @@ const exportToPDF = () => {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4 mt-6 pt-5 border-t border-gray-100">
+                    <div className="mt-6 grid grid-cols-1 gap-3 border-t border-gray-100 pt-5 sm:grid-cols-2 sm:gap-4">
                       <div className="bg-red-50 p-4 rounded-xl">
                         <p className="text-xs text-gray-500">Total de Descontos</p>
                         <p className="text-xl font-bold text-red-600">
@@ -1853,7 +1853,7 @@ const exportToPDF = () => {
 
                     {/* Saldo a Receber Líquido */}
                     <div className="mt-4 bg-gradient-to-r from-amber-50 to-orange-50 rounded-xl p-4 border border-amber-200">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                           <p className="text-xs text-gray-500">Saldo a Receber (Líquido)</p>
                           <p className="text-xs text-gray-400">(Base Ajustada - Pago - Tributos)</p>
@@ -1878,7 +1878,7 @@ const exportToPDF = () => {
                             const liquido = pago - tributos
 
                             return (
-                              <div key={idx} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100">
+                              <div key={idx} className="flex flex-col gap-2 rounded-lg border border-gray-100 bg-gray-50 p-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                   <p className="text-sm font-medium text-gray-900">
                                     {item.data_pagamento ? formatarData(item.data_pagamento) : 'N/A'}
@@ -1927,7 +1927,7 @@ const exportToPDF = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2">
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
-                  <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl flex items-center justify-between">
+                  <div className="flex flex-col gap-3 rounded-t-2xl border-b bg-gradient-to-r from-gray-50 to-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                     <h2 className="font-semibold text-gray-900 flex items-center gap-2">
                       <AlertCircle className="w-4 h-4 text-rose-600" />
                       Glosas ({glosas.length})
@@ -1942,12 +1942,12 @@ const exportToPDF = () => {
                     ) : (
                       glosas.map((glosa) => (
                         <div key={glosa.id} className="p-4 hover:bg-gray-50 transition">
-                          <div className="flex items-start justify-between">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div className="flex-1">
                               <p className="font-medium text-gray-900">{glosa.descricao}</p>
                               <p className="text-xs text-gray-500 mt-1">Código: {glosa.codigo_glosa}</p>
                               {glosa.motivo && <p className="text-sm text-gray-600 mt-2 bg-gray-50 p-2 rounded-lg">{glosa.motivo}</p>}
-                              <div className="flex items-center gap-3 mt-3">
+                              <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
                                 <StatusBadge status={glosa.status} />
                                 <span className="text-xs text-gray-400">{glosa.data_identificacao ? formatarData(glosa.data_identificacao) : 'N/A'}</span>
                                 {glosa.possui_recurso && (
@@ -1980,7 +1980,7 @@ const exportToPDF = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="lg:col-span-2">
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
-                  <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white rounded-t-2xl flex items-center justify-between">
+                  <div className="flex flex-col gap-3 rounded-t-2xl border-b bg-gradient-to-r from-gray-50 to-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                     <h2 className="font-semibold text-gray-900 flex items-center gap-2">
                       <Scale className="w-4 h-4 text-purple-600" />
                       Recursos ({recursos.length})
@@ -2002,8 +2002,8 @@ const exportToPDF = () => {
                           <div className="bg-gray-50 p-3 rounded-xl mb-3">
                             <p className="text-sm text-gray-600">{recurso.justificativa || 'Sem justificativa'}</p>
                           </div>
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                               <StatusBadge status={recurso.status} />
                               <span className="text-xs text-gray-400">{recurso.data_abertura ? formatarData(recurso.data_abertura) : 'N/A'}</span>
                             </div>
@@ -2062,8 +2062,8 @@ const exportToPDF = () => {
                   Ver todas <ExternalLink className="w-3 h-3" />
                 </Link>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full">
+              <div className="overflow-x-auto overscroll-x-contain">
+                <table className="w-full min-w-[860px]">
                   <thead className="bg-gray-50 border-b border-gray-100">
                     <tr>
                       <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Guia</th>
