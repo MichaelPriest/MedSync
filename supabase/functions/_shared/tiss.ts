@@ -33,8 +33,29 @@ export const escapeXml = (value: unknown) => String(value ?? '')
 const rotl = (value: number, shift: number) => (value << shift) | (value >>> (32 - shift))
 const add = (a: number, b: number) => (a + b) | 0
 
+/**
+ * O Componente Organizacional TISS determina ISO-8859-1 para a cadeia usada
+ * no MD5. TextEncoder usa UTF-8 e produz hash divergente em textos acentuados.
+ * Rejeitamos caracteres fora de Latin-1 em vez de alterar silenciosamente o
+ * conteúdo enviado à operadora.
+ */
+export const iso88591Bytes = (value: string) => {
+  const bytes: number[] = []
+  for (const char of String(value ?? '')) {
+    const codePoint = char.codePointAt(0) ?? 0
+    if (codePoint > 0xff) {
+      throw Object.assign(
+        new Error(`Conteúdo TISS possui caractere fora do ISO-8859-1: ${JSON.stringify(char)}.`),
+        { status: 400 },
+      )
+    }
+    bytes.push(codePoint)
+  }
+  return Uint8Array.from(bytes)
+}
+
 export const md5 = (value: string) => {
-  const bytes = new TextEncoder().encode(value)
+  const bytes = iso88591Bytes(value)
   const size = (((bytes.length + 8) >>> 6) + 1) * 16
   const words = new Uint32Array(size)
   bytes.forEach((byte, index) => { words[index >> 2] |= byte << ((index % 4) * 8) })
@@ -138,7 +159,8 @@ export const buildTissWebServiceEnvelope = ({
   bodyValues: unknown[]
   header: TissHeaderContext
 }) => {
-  const hash = md5([...header.values, ...bodyValues].map((value) => String(value ?? '')).join(''))
+  const hashBase = [...header.values, ...bodyValues].map((value) => String(value ?? '')).join('')
+  const hash = md5(hashBase)
   return `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tiss="http://www.ans.gov.br/padroes/tiss/schemas"><soap:Header/><soap:Body><tiss:${wrapper}>${header.xml}<tiss:${bodyElement}>${bodyXml}</tiss:${bodyElement}><tiss:hash>${hash}</tiss:hash></tiss:${wrapper}></soap:Body></soap:Envelope>`
 }
 
