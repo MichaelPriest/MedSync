@@ -234,12 +234,15 @@ Deno.serve(async (req) => {
     if (action === 'usar_integracao_direta') {
       requireRole(profile, ADMIN_ROLES)
       await loadConvenio(admin, profile.tenant_id, convenioId)
-      const { data: current, error: currentError } = await admin.from('convenios_integracao').select('id').eq('convenio_id', convenioId).maybeSingle()
+      const { data: current, error: currentError } = await admin.from('convenios_integracao')
+        .select('id, integration_provider, url_base, url_lote_guias, url_solicitacao_demonstrativo, url_recurso_glosa, updated_at')
+        .eq('convenio_id', convenioId)
+        .maybeSingle()
       if (currentError) throw currentError
-      if (!current) {
-        return jsonResponse({ success: true, data: { integration_provider: 'DIRECT' } }, 200, req)
+      if (!current || !isOrizonProvider(current)) {
+        return jsonResponse({ success: true, data: { integration_provider: 'DIRECT', unchanged: true } }, 200, req)
       }
-      const { error } = await admin.from('convenios_integracao').update({
+      const { data: updated, error } = await admin.from('convenios_integracao').update({
         integration_provider: 'DIRECT',
         integration_environment: 'PRODUCTION',
         orizon_documentos_enabled: false,
@@ -253,8 +256,13 @@ Deno.serve(async (req) => {
         url_status_recurso_glosa: null,
         url_documentos: null,
         updated_at: nowIso(),
-      }).eq('id', current.id)
+      })
+        .eq('id', current.id)
+        .eq('updated_at', current.updated_at)
+        .select('id')
+        .maybeSingle()
       if (error) throw error
+      if (!updated) throw new HttpError(409, 'A configuração de integração mudou durante a operação. Atualize a tela antes de trocar o provider.')
       return jsonResponse({ success: true, data: { integration_provider: 'DIRECT' } }, 200, req)
     }
 
