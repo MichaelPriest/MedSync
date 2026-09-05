@@ -2,14 +2,15 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { abrirAnexoPrivado } from '../../services/anexosService'
 import { notify } from '../../lib/notify'
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import { 
-  FileText, Building2, CreditCard, Calendar, 
+import {
+  FileText, Building2, CreditCard, Calendar,
   DollarSign, RefreshCw, AlertCircle, Edit,
-  Paperclip, Eye, Trash2, Plus, ChevronDown, 
+  Paperclip, Eye, Trash2, Plus, ChevronDown,
   ChevronRight, ChevronLeft, Image, File, FileCode, Receipt,
   Download, Clock, Hash, MapPin, Phone, Mail,
   User, Package, TrendingUp, TrendingDown,
@@ -25,7 +26,7 @@ import {
 // =============================================
 const formatarData = (dataString) => {
   if (!dataString) return 'N/A'
-  
+
   if (typeof dataString === 'string') {
     const dataLimpa = dataString.split('T')[0]
     const partes = dataLimpa.split('-')
@@ -38,7 +39,7 @@ const formatarData = (dataString) => {
       }
     }
   }
-  
+
   try {
     const data = new Date(dataString)
     if (isNaN(data.getTime())) return 'N/A'
@@ -56,12 +57,12 @@ const formatarData = (dataString) => {
 // =============================================
 const formatarDatasPagamento = (dataString) => {
   if (!dataString) return 'Não registrado'
-  
+
   if (typeof dataString === 'string' && dataString.includes(',')) {
     const datas = dataString.split(',').map(d => d.trim()).filter(d => d)
     return datas.map(d => formatarData(d)).join(' | ')
   }
-  
+
   return formatarData(dataString)
 }
 
@@ -112,7 +113,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
       const associadas = (data || []).filter(conc => {
         const notaFiscal = conc.metadata?.nota_fiscal
         if (!notaFiscal) return false
-        
+
         const numeroNF = typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero
         return numeroNF === notaFiscalNumero
       })
@@ -141,7 +142,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
 
   return (
     <div className="mt-4 pt-4 border-t border-gray-100">
-      <button 
+      <button
         onClick={() => setExpanded(!expanded)}
         className="w-full flex items-center justify-between mb-3"
       >
@@ -154,12 +155,12 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
         </div>
         {expanded ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-400" />}
       </button>
-      
+
       {expanded && (
         <div className="space-y-2">
           {preNotas.map((preNota) => (
-            <div 
-              key={preNota.id} 
+            <div
+              key={preNota.id}
               className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 cursor-pointer transition"
               onClick={() => onNavigate && onNavigate(`/conciliacao/detalhes/${preNota.id}`)}
             >
@@ -204,7 +205,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
                   preNota.status === 'parcial' ? 'bg-orange-100 text-orange-700' :
                   'bg-gray-100 text-gray-700'
                 }`}>
-                  {preNota.status === 'conciliada' ? 'Conciliada' : 
+                  {preNota.status === 'conciliada' ? 'Conciliada' :
                    preNota.status === 'conciliada_com_glosa' ? 'Conciliada c/ Glosa' :
                    preNota.status === 'com_glosa' ? 'Com Glosa' :
                    preNota.status === 'parcial' ? 'Parcial' :
@@ -229,7 +230,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
 const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
   let finalStatus = status
   let displayStatus = status
-  
+
   const statusMap = {
     'conciliada': { label: '✅ Conciliada', style: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
     'conciliada_com_glosa': { label: '✅ Conciliada c/ Glosa', style: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
@@ -244,7 +245,7 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
     'enviado': { label: '📤 Enviado', style: 'bg-sky-100 text-sky-700 border-sky-200' },
     'processando': { label: '🔄 Processando', style: 'bg-amber-100 text-amber-700 border-amber-200' }
   }
-  
+
   if (statusRecurso === 'deferido') {
     finalStatus = 'deferido'
     displayStatus = 'deferido'
@@ -264,7 +265,7 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
     finalStatus = 'parcial'
     displayStatus = 'parcial'
   }
-  
+
   if (valorPago !== undefined && valorPago > 0) {
     const pago = Number(valorPago) || 0
     const informado = Number(valorInformado) || 0
@@ -276,9 +277,9 @@ const StatusBadge = ({ status, valorPago, valorInformado, statusRecurso }) => {
       displayStatus = 'parcial'
     }
   }
-  
+
   const statusInfo = statusMap[finalStatus] || { label: finalStatus || 'Desconhecido', style: 'bg-gray-100 text-gray-700 border-gray-200' }
-  
+
   return (
     <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${statusInfo.style}`}>
       {statusInfo.label}
@@ -298,9 +299,9 @@ const PagamentoRealizadoBadge = ({ dataPagamentoRealizada }) => {
       </span>
     )
   }
-  
+
   const datas = dataPagamentoRealizada.split(',').map(d => d.trim()).filter(d => d)
-  
+
   if (datas.length === 1) {
     return (
       <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-200 bg-emerald-100 text-emerald-700 whitespace-nowrap">
@@ -309,7 +310,7 @@ const PagamentoRealizadoBadge = ({ dataPagamentoRealizada }) => {
       </span>
     )
   }
-  
+
   return (
     <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-200 bg-emerald-100 text-emerald-700 whitespace-nowrap" title={datas.map(d => formatarData(d)).join(' | ')}>
       <CheckCircle className="w-3 h-3 inline mr-1" />
@@ -332,7 +333,7 @@ const InfoCard = ({ title, value, icon: Icon, color, subtitle, tooltip }) => {
     amber: 'from-amber-100 to-yellow-100',
     teal: 'from-teal-100 to-emerald-100'
   }
-  
+
   const iconColors = {
     blue: 'text-sky-600',
     green: 'text-emerald-600',
@@ -343,10 +344,10 @@ const InfoCard = ({ title, value, icon: Icon, color, subtitle, tooltip }) => {
     amber: 'text-amber-600',
     teal: 'text-teal-600'
   }
-  
+
   const gradient = gradients[color] || gradients.blue
   const iconColor = iconColors[color] || iconColors.blue
-  
+
   return (
     <div className={`bg-gradient-to-r ${gradient} border rounded-xl p-3 transition-all hover:shadow-md relative group`}>
       <div className="flex items-center gap-2 mb-1">
@@ -381,7 +382,7 @@ const ProgressBar = ({ value, max, color, label }) => {
     amber: 'bg-amber-500',
     orange: 'bg-orange-500'
   }
-  
+
   return (
     <div>
       <div className="flex justify-between text-xs mb-1">
@@ -389,7 +390,7 @@ const ProgressBar = ({ value, max, color, label }) => {
         <span className="font-medium text-gray-700">{percent.toFixed(1)}%</span>
       </div>
       <div className="w-full bg-gray-200 rounded-full h-2.5">
-        <div 
+        <div
           className={`h-2.5 rounded-full ${colors[color] || 'bg-sky-500'} transition-all duration-500`}
           style={{ width: `${Math.min(percent, 100)}%` }}
         />
@@ -456,23 +457,23 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
 
     setUploading(true)
     setError(null)
-    
+
     let sucesso = 0
     let falhas = 0
 
     for (const file of arquivosSelecionados) {
       try {
         setUploadProgress(prev => ({ ...prev, [file.name]: 'uploading' }))
-        
+
         const fileName = `${tenantId}/${categoria}/${conciliacaoId}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`
-        
+
         const { error: uploadError } = await supabase.storage
           .from('anexos')
           .upload(fileName, file, {
             cacheControl: '3600',
             upsert: false
           })
-        
+
         if (uploadError) throw uploadError
 
         const { data: { publicUrl } } = supabase.storage
@@ -495,41 +496,41 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
         const { error: insertError } = await supabase
           .from('anexos')
           .insert(anexoData)
-        
+
         if (insertError) throw insertError
-        
+
         setUploadProgress(prev => ({ ...prev, [file.name]: 'success' }))
         sucesso++
-        
+
       } catch (error) {
         console.error(`Erro ao enviar ${file.name}:`, error)
         setUploadProgress(prev => ({ ...prev, [file.name]: 'error', error: error.message }))
         falhas++
       }
     }
-    
+
     setTimeout(() => {
       setUploadProgress({})
       setArquivosSelecionados([])
       setDescricao('')
       setShowForm(false)
       onUploaded()
-      
+
       if (sucesso > 0) {
         notify.success(`${sucesso} arquivo(s) enviado(s) com sucesso!${falhas > 0 ? ` ${falhas} falha(s).` : ''}`)
       } else {
         notify.error(`Falha ao enviar ${falhas} arquivo(s)`)
       }
     }, 1500)
-    
+
     setUploading(false)
   }
 
   return (
     <div>
       {!showForm ? (
-        <button 
-          onClick={() => setShowForm(true)} 
+        <button
+          onClick={() => setShowForm(true)}
           className="flex items-center gap-1.5 text-xs text-sky-600 hover:text-sky-700 font-medium transition"
         >
           <Upload className="w-3.5 h-3.5" /> Adicionar anexos
@@ -541,48 +542,48 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
               <Upload className="w-4 h-4 text-sky-500" />
               Upload de Arquivos
             </span>
-            <button 
+            <button
               onClick={() => {
                 setShowForm(false)
                 setArquivosSelecionados([])
                 setUploadProgress({})
                 setDescricao('')
                 setError(null)
-              }} 
+              }}
               className="p-1 hover:bg-gray-200 rounded-lg transition"
             >
               <XCircleIcon className="w-4 h-4 text-gray-400 hover:text-gray-600" />
             </button>
           </div>
-          
+
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
               Descrição (opcional - será aplicada a todos)
             </label>
-            <input 
-              type="text" 
-              placeholder="Ex: Documentação da conciliação, comprovantes..." 
-              value={descricao} 
-              onChange={(e) => setDescricao(e.target.value)} 
+            <input
+              type="text"
+              placeholder="Ex: Documentação da conciliação, comprovantes..."
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
               className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
             />
           </div>
-          
+
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
               Selecionar Arquivos
             </label>
             <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-sky-400 transition cursor-pointer bg-white">
-              <input 
-                type="file" 
+              <input
+                type="file"
                 multiple
-                onChange={handleFilesSelect} 
-                className="hidden" 
-                id={`multi-upload-${categoria}-${Date.now()}`} 
+                onChange={handleFilesSelect}
+                className="hidden"
+                id={`multi-upload-${categoria}-${Date.now()}`}
                 accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx,.doc,.docx,.txt,.xml"
               />
-              <label 
-                htmlFor={`multi-upload-${categoria}-${Date.now()}`} 
+              <label
+                htmlFor={`multi-upload-${categoria}-${Date.now()}`}
                 className="cursor-pointer flex flex-col items-center gap-2"
               >
                 <Upload className="w-10 h-10 text-gray-400" />
@@ -591,12 +592,12 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
               </label>
             </div>
           </div>
-          
+
           {arquivosSelecionados.length > 0 && (
             <div className="space-y-2 max-h-48 overflow-y-auto">
               <div className="flex items-center justify-between text-xs font-medium text-gray-600 mb-1">
                 <span>{arquivosSelecionados.length} arquivo(s) selecionado(s)</span>
-                <button 
+                <button
                   onClick={limparSelecao}
                   className="text-rose-500 hover:text-rose-600 text-xs flex items-center gap-1"
                 >
@@ -640,14 +641,14 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
               })}
             </div>
           )}
-          
+
           {error && (
             <div className="p-2 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-1">
               <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
               <span>{error}</span>
             </div>
           )}
-          
+
           <div className="flex gap-2 pt-2">
             <button
               onClick={handleUploadMultiplos}
@@ -674,7 +675,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
               Cancelar
             </button>
           </div>
-          
+
           <div className="text-xs text-gray-400 text-center flex items-center justify-center gap-2">
             <Zap className="w-3 h-3" />
             Dica: Você pode selecionar múltiplos arquivos de uma vez (Ctrl+Click ou Shift+Click)
@@ -711,8 +712,8 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
 
   return (
     <div className="border border-gray-100 rounded-xl overflow-hidden bg-white shadow-sm">
-      <button 
-        onClick={() => setExpanded(!expanded)} 
+      <button
+        onClick={() => setExpanded(!expanded)}
         className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 transition"
       >
         <div className="flex items-center gap-2">
@@ -724,7 +725,7 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
         </div>
         {expanded ? <ChevronDown className="w-4 h-4 text-gray-500" /> : <ChevronRight className="w-4 h-4 text-gray-500" />}
       </button>
-      
+
       {expanded && (
         <div className="p-4">
           {anexosFiltrados.length === 0 ? (
@@ -754,22 +755,22 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
                     </div>
                   </div>
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-                    <button 
-                      onClick={() => window.open(anexo.url, '_blank')} 
-                      className="p-1.5 text-gray-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition" 
+                    <button
+                      onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); alert('Não foi possível abrir o anexo.') })}
+                      className="p-1.5 text-gray-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition"
                       title="Visualizar"
                     >
                       <Eye className="w-3.5 h-3.5" />
                     </button>
-                    <button 
-                      onClick={async () => { 
-                        if (confirm(`Excluir "${anexo.nome}"?`)) { 
+                    <button
+                      onClick={async () => {
+                        if (confirm(`Excluir "${anexo.nome}"?`)) {
                           await supabase.from('anexos').delete().eq('id', anexo.id)
                           onRefresh()
                           notify.success('Anexo excluído')
-                        } 
-                      }} 
-                      className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" 
+                        }
+                      }}
+                      className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
                       title="Excluir"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -779,11 +780,11 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
               ))}
             </div>
           )}
-          <UploadAnexo 
-            conciliacaoId={conciliacaoId} 
-            categoria={categoria} 
-            tenantId={tenantId} 
-            onUploaded={onRefresh} 
+          <UploadAnexo
+            conciliacaoId={conciliacaoId}
+            categoria={categoria}
+            tenantId={tenantId}
+            onUploaded={onRefresh}
           />
         </div>
       )}
@@ -820,23 +821,23 @@ export default function DetalhesConciliacao() {
         .eq('id', id)
         .single()
       setConciliacao(conc)
-      
+
       const { data: glos } = await supabase.from('glosas').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
       setGlosas(glos || [])
-      
+
       const { data: rec } = await supabase.from('recursos').select('*, glosas(descricao, valor)').eq('conciliacao_id', id).order('created_at', { ascending: false })
       setRecursos(rec || [])
-      
+
       const { data: anex } = await supabase.from('anexos').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
       setAnexos(anex || [])
-      
+
       const { data: guiasData } = await supabase.from('guias_tiss').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
       setGuias(guiasData || [])
-    } catch (error) { 
-      console.error('Erro ao carregar:', error) 
+    } catch (error) {
+      console.error('Erro ao carregar:', error)
       notify.error('Erro ao carregar dados')
-    } finally { 
-      setLoading(false) 
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -874,10 +875,10 @@ export default function DetalhesConciliacao() {
         'Data Pagamento Real': conciliacao.data_pagamento_realizada,
         'Data Criação': conciliacao.created_at
       }]
-      
+
       const ws = XLSX.utils.json_to_sheet(dadosConciliacao)
       const csvContent = XLSX.utils.sheet_to_csv(ws)
-      
+
       const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -898,7 +899,7 @@ export default function DetalhesConciliacao() {
 const exportToExcel = async () => {
   try {
     const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
-    
+
     // 🔥 CORRIGIDO: Usando arrays em vez de objetos com chaves duplicadas
     const resumoExecutivo = [
       ['RELATÓRIO DE CONCILIAÇÃO', '', ''],
@@ -923,11 +924,11 @@ const exportToExcel = async () => {
       ['Saldo a Receber', saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorBaseAjustado > 0 ? ((saldoReceber / valorBaseAjustado) * 100).toFixed(1) : 0}%`],
       ['Valor Líquido Recebido', valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorLiquidoRecebido / valorCobrado) * 100).toFixed(1) : 0}%`]
     ]
-    
+
     // 🔥 CORRIGIDO: Usando aoa_to_sheet em vez de json_to_sheet
     const wsResumo = XLSX.utils.aoa_to_sheet(resumoExecutivo)
     wsResumo['!cols'] = [{ wch: 25 }, { wch: 20 }, { wch: 20 }]
-    
+
     const dadosConciliacao = [{
       'ID': conciliacao.id,
       'Número Lote': conciliacao.numero_lote,
@@ -949,7 +950,7 @@ const exportToExcel = async () => {
       'Data Previsão': conciliacao.data_pagamento || 'N/A',
       'Data Competência': conciliacao.data_competencia || 'N/A'
     }]
-    
+
     const wsConciliacao = XLSX.utils.json_to_sheet(dadosConciliacao)
     wsConciliacao['!cols'] = [
       { wch: 38 }, { wch: 15 }, { wch: 25 }, { wch: 25 },
@@ -958,7 +959,7 @@ const exportToExcel = async () => {
       { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 18 },
       { wch: 18 }, { wch: 18 }
     ]
-    
+
     // ABA 3: GLOSAS
     const dadosGlosas = glosas.map(g => ({
       'Código': g.codigo_glosa || 'N/A',
@@ -970,7 +971,7 @@ const exportToExcel = async () => {
     }))
     const wsGlosas = XLSX.utils.json_to_sheet(dadosGlosas)
     wsGlosas['!cols'] = [{ wch: 15 }, { wch: 40 }, { wch: 40 }, { wch: 15 }, { wch: 15 }]
-    
+
     // ABA 4: RECURSOS
     const dadosRecursos = recursos.map(r => ({
       'Protocolo': r.numero_protocolo || 'N/A',
@@ -980,7 +981,7 @@ const exportToExcel = async () => {
     }))
     const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
     wsRecursos['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
-    
+
     // ABA 5: GUIAS TISS
     const dadosGuias = guias.map(g => ({
       'Guia Prestador': g.numero_guia_prestador || 'N/A',
@@ -993,7 +994,7 @@ const exportToExcel = async () => {
     }))
     const wsGuias = XLSX.utils.json_to_sheet(dadosGuias)
     wsGuias['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
-    
+
     // ABA 6: NOTA FISCAL
     let dadosNotaFiscal = []
     if (notaFiscal) {
@@ -1007,7 +1008,7 @@ const exportToExcel = async () => {
     }
     const wsNotaFiscal = XLSX.utils.json_to_sheet(dadosNotaFiscal)
     wsNotaFiscal['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 15 }, { wch: 20 }, { wch: 50 }]
-    
+
     // ABA 7: ANEXOS
     const dadosAnexos = anexos.map(a => ({
       'Nome': a.nome || 'N/A',
@@ -1017,7 +1018,7 @@ const exportToExcel = async () => {
     }))
     const wsAnexos = XLSX.utils.json_to_sheet(dadosAnexos)
     wsAnexos['!cols'] = [{ wch: 30 }, { wch: 30 }, { wch: 15 }, { wch: 15 }]
-    
+
     const workbook = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(workbook, wsResumo, 'Resumo Executivo')
     XLSX.utils.book_append_sheet(workbook, wsConciliacao, 'Detalhes Conciliação')
@@ -1026,10 +1027,10 @@ const exportToExcel = async () => {
     XLSX.utils.book_append_sheet(workbook, wsGuias, 'Guias TISS')
     XLSX.utils.book_append_sheet(workbook, wsNotaFiscal, 'Nota Fiscal')
     XLSX.utils.book_append_sheet(workbook, wsAnexos, 'Anexos')
-    
+
     XLSX.writeFile(workbook, `relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.xlsx`)
     notify.success('Excel exportado com sucesso!')
-    
+
   } catch (error) {
     console.error('Erro ao exportar Excel:', error)
     notify.error('Erro ao exportar Excel')
@@ -1046,62 +1047,62 @@ const exportToPDF = () => {
       unit: 'mm',
       format: 'a4'
     })
-    
+
     const pageWidth = doc.internal.pageSize.getWidth()
     const marginLeft = 15
     const marginRight = 15
     const contentWidth = pageWidth - marginLeft - marginRight
     const dataAtual = new Date().toLocaleDateString('pt-BR')
     const horaAtual = new Date().toLocaleTimeString('pt-BR')
-    
+
     doc.setFillColor(14, 165, 233)
     doc.rect(0, 0, pageWidth, 40, 'F')
     doc.setFillColor(99, 102, 241)
     doc.rect(0, 0, pageWidth, 8, 'F')
-    
+
     doc.setTextColor(255, 255, 255)
     doc.setFontSize(22)
     doc.setFont('helvetica', 'bold')
     doc.text('Relatório de Conciliação', marginLeft, 22)
-    
+
     doc.setFontSize(10)
     doc.setFont('helvetica', 'normal')
     doc.text(`Gerado em: ${dataAtual} às ${horaAtual}`, marginLeft, 32)
-    
+
     let yPos = 55
-    
+
     doc.setFillColor(249, 250, 251)
     doc.rect(marginLeft, yPos - 5, contentWidth, 35, 'F')
-    
+
     doc.setTextColor(17, 24, 39)
     doc.setFontSize(14)
     doc.setFont('helvetica', 'bold')
     doc.text(`Conciliação: ${conciliacao.numero_lote || 'N/A'}`, marginLeft, yPos)
-    
+
     yPos += 8
     doc.setFontSize(9)
     doc.setFont('helvetica', 'normal')
     doc.text(`Unidade: ${conciliacao.unidades?.nome || 'N/A'}`, marginLeft, yPos)
     doc.text(`Convênio: ${conciliacao.convenios?.nome || 'N/A'}`, pageWidth - marginRight - 70, yPos)
-    
+
     yPos += 6
     doc.text(`Protocolo: ${conciliacao.protocolo || 'N/A'}`, marginLeft, yPos)
-    
+
     yPos += 6
     doc.text(`Status: ${conciliacao.status || 'N/A'}`, marginLeft, yPos)
     yPos += 15
-    
+
     // Resumo Financeiro
     doc.setFillColor(14, 165, 233, 0.1)
     doc.rect(marginLeft, yPos - 3, contentWidth, 45, 'F')
-    
+
     doc.setTextColor(17, 24, 39)
     doc.setFontSize(11)
     doc.setFont('helvetica', 'bold')
     doc.text('Resumo Financeiro', marginLeft, yPos + 3)
-    
+
     const cardWidth = (contentWidth / 4) - 5
-    
+
     // Valor Cobrado
     doc.setFillColor(239, 246, 255)
     doc.roundedRect(marginLeft, yPos + 8, cardWidth, 25, 3, 3, 'F')
@@ -1112,7 +1113,7 @@ const exportToPDF = () => {
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
-    
+
     // Base para Pagamento
     doc.setFillColor(219, 234, 254)
     doc.roundedRect(marginLeft + cardWidth + 5, yPos + 8, cardWidth, 25, 3, 3, 'F')
@@ -1123,7 +1124,7 @@ const exportToPDF = () => {
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${valorBasePago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + cardWidth + 5, yPos + 26)
-    
+
     // Valor Pago
     doc.setFillColor(236, 253, 245)
     doc.roundedRect(marginLeft + (cardWidth + 5) * 2, yPos + 8, cardWidth, 25, 3, 3, 'F')
@@ -1134,7 +1135,7 @@ const exportToPDF = () => {
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 2, yPos + 26)
-    
+
     // Glosa
     doc.setFillColor(254, 242, 242)
     doc.roundedRect(marginLeft + (cardWidth + 5) * 3, yPos + 8, cardWidth, 25, 3, 3, 'F')
@@ -1145,20 +1146,20 @@ const exportToPDF = () => {
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 3, yPos + 26)
-    
+
     yPos += 45
-    
+
     // Tributos e Recursos
     doc.setFillColor(14, 165, 233, 0.05)
     doc.rect(marginLeft, yPos - 3, contentWidth, 45, 'F')
-    
+
     doc.setTextColor(17, 24, 39)
     doc.setFontSize(11)
     doc.setFont('helvetica', 'bold')
     doc.text('Tributos e Recursos', marginLeft, yPos + 3)
-    
+
     const smallCardWidth = (contentWidth / 3) - 5
-    
+
     // Tributos
     doc.setFillColor(254, 243, 199)
     doc.roundedRect(marginLeft, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
@@ -1169,7 +1170,7 @@ const exportToPDF = () => {
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
-    
+
     // Recurso Deferido
     doc.setFillColor(236, 253, 245)
     doc.roundedRect(marginLeft + smallCardWidth + 5, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
@@ -1180,7 +1181,7 @@ const exportToPDF = () => {
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + smallCardWidth + 5, yPos + 26)
-    
+
     // Recurso Indeferido
     doc.setFillColor(254, 242, 242)
     doc.roundedRect(marginLeft + (smallCardWidth + 5) * 2, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
@@ -1191,20 +1192,20 @@ const exportToPDF = () => {
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (smallCardWidth + 5) * 2, yPos + 26)
-    
+
     yPos += 45
-    
+
     // Saldo e Líquido
     doc.setFillColor(14, 165, 233, 0.05)
     doc.rect(marginLeft, yPos - 3, contentWidth, 35, 'F')
-    
+
     doc.setTextColor(17, 24, 39)
     doc.setFontSize(11)
     doc.setFont('helvetica', 'bold')
     doc.text('Saldo e Valor Líquido', marginLeft, yPos + 3)
-    
+
     const halfWidth = (contentWidth / 2) - 5
-    
+
     // Saldo a Receber
     doc.setFillColor(254, 243, 199)
     doc.roundedRect(marginLeft, yPos + 8, halfWidth, 20, 3, 3, 'F')
@@ -1215,7 +1216,7 @@ const exportToPDF = () => {
     doc.setFontSize(11)
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 23)
-    
+
     // Valor Líquido
     doc.setFillColor(236, 253, 245)
     doc.roundedRect(marginLeft + halfWidth + 5, yPos + 8, halfWidth, 20, 3, 3, 'F')
@@ -1226,9 +1227,9 @@ const exportToPDF = () => {
     doc.setFontSize(11)
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + halfWidth + 5, yPos + 23)
-    
+
     yPos += 35
-    
+
     // Pagamento Realizado
     if (conciliacao.data_pagamento_realizada) {
       doc.setFillColor(236, 253, 245)
@@ -1237,7 +1238,7 @@ const exportToPDF = () => {
       doc.setFontSize(8)
       doc.setFont('helvetica', 'bold')
       doc.text('Pagamento Realizado', marginLeft, yPos + 3)
-      
+
       yPos += 8
       doc.setFontSize(8)
       doc.setFont('helvetica', 'normal')
@@ -1245,16 +1246,16 @@ const exportToPDF = () => {
       doc.text(`Data(s): ${formatarDatasPagamento(conciliacao.data_pagamento_realizada)}`, marginLeft + 5, yPos)
       yPos += 8
     }
-    
+
     doc.save(`relatorio_conciliacao_${conciliacao.numero_lote}_${new Date().toISOString().split('T')[0]}.pdf`)
     notify.success('PDF exportado com sucesso!')
-    
+
   } catch (error) {
     console.error('Erro ao exportar PDF:', error)
     notify.error('Erro ao exportar PDF')
   }
-}  
-  
+}
+
   // =============================================
   // MÉTRICAS - CORRIGIDAS COM RECURSOS
   // =============================================
@@ -1316,7 +1317,7 @@ const exportToPDF = () => {
       <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-sky-600"></div>
     </div>
   )
-  
+
   if (!conciliacao) return (
     <div className="p-8 text-center">
       <p className="text-gray-500">Conciliação não encontrada</p>
@@ -1349,8 +1350,8 @@ const exportToPDF = () => {
                 </div>
                 <h1 className="text-2xl font-bold">{conciliacao.numero_lote || 'N/A'}</h1>
               </div>
-              <StatusBadge 
-                status={conciliacao.status} 
+              <StatusBadge
+                status={conciliacao.status}
                 valorPago={conciliacao.valor_pago}
                 valorInformado={conciliacao.valor_cobrado}
               />
@@ -1366,7 +1367,7 @@ const exportToPDF = () => {
               </span>
             </div>
           </div>
-          
+
           <div className="flex gap-2">
             <div className="relative">
               <button
@@ -1403,35 +1404,35 @@ const exportToPDF = () => {
       {/* Cards de Resumo Rápido - COM RECURSOS */}
       <div className="px-6 py-4 bg-white border-b border-gray-100">
         <div className="grid grid-cols-2 lg:grid-cols-10 gap-3">
-          <InfoCard 
-            title="Valor Cobrado" 
-            value={`R$ ${valorCobrado.toLocaleString('pt-BR')}`} 
-            icon={DollarSign} 
-            color="blue" 
-            tooltip="Valor total faturado no lote (bruto)" 
+          <InfoCard
+            title="Valor Cobrado"
+            value={`R$ ${valorCobrado.toLocaleString('pt-BR')}`}
+            icon={DollarSign}
+            color="blue"
+            tooltip="Valor total faturado no lote (bruto)"
           />
-          <InfoCard 
-            title="Base para Pagamento" 
-            value={`R$ ${valorBasePago.toLocaleString('pt-BR')}`} 
-            icon={FileText} 
-            color="blue" 
+          <InfoCard
+            title="Base para Pagamento"
+            value={`R$ ${valorBasePago.toLocaleString('pt-BR')}`}
+            icon={FileText}
+            color="blue"
             subtitle={`${taxaPagamento.toFixed(1)}% do cobrado`}
-            tooltip="Valor cobrado menos glosa (valor que seria pago sem tributos)" 
+            tooltip="Valor cobrado menos glosa (valor que seria pago sem tributos)"
           />
-          <InfoCard 
-            title="Valor Pago (Bruto)" 
-            value={`R$ ${valorPago.toLocaleString('pt-BR')}`} 
-            icon={CheckCircle} 
-            color="green" 
-            tooltip="Valor bruto pago pela operadora (antes dos tributos)" 
+          <InfoCard
+            title="Valor Pago (Bruto)"
+            value={`R$ ${valorPago.toLocaleString('pt-BR')}`}
+            icon={CheckCircle}
+            color="green"
+            tooltip="Valor bruto pago pela operadora (antes dos tributos)"
           />
-          <InfoCard 
-            title="Glosa" 
-            value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`} 
-            icon={AlertCircle} 
-            color="red" 
+          <InfoCard
+            title="Glosa"
+            value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`}
+            icon={AlertCircle}
+            color="red"
             subtitle={`${taxaGlosa.toFixed(1)}% do cobrado`}
-            tooltip="Valor glosado (não pago pela operadora)" 
+            tooltip="Valor glosado (não pago pela operadora)"
           />
           <InfoCard
             title="Glosa Aceita"
@@ -1440,49 +1441,49 @@ const exportToPDF = () => {
             color="orange"
             tooltip="Parcela da glosa aceita pelo prestador sem apresentação de recurso"
           />
-          <InfoCard 
-            title="Tributos Retidos" 
-            value={`R$ ${totalTributos.toLocaleString('pt-BR')}`} 
-            icon={Receipt} 
-            color="red" 
+          <InfoCard
+            title="Tributos Retidos"
+            value={`R$ ${totalTributos.toLocaleString('pt-BR')}`}
+            icon={Receipt}
+            color="red"
             subtitle={`${taxaTributos.toFixed(1)}% da base`}
-            tooltip="Valor total de tributos/retentações descontados do pagamento" 
+            tooltip="Valor total de tributos/retentações descontados do pagamento"
           />
-          <InfoCard 
-            title="Recurso Solic." 
-            value={`R$ ${totalRecursos.toLocaleString('pt-BR')}`} 
-            icon={Scale} 
-            color="purple" 
-            tooltip="Valor total solicitado em recursos" 
+          <InfoCard
+            title="Recurso Solic."
+            value={`R$ ${totalRecursos.toLocaleString('pt-BR')}`}
+            icon={Scale}
+            color="purple"
+            tooltip="Valor total solicitado em recursos"
           />
-          <InfoCard 
-            title="Recurso Defer." 
-            value={`R$ ${totalRecursosDeferidos.toLocaleString('pt-BR')}`} 
-            icon={CheckCircle} 
-            color="green" 
+          <InfoCard
+            title="Recurso Defer."
+            value={`R$ ${totalRecursosDeferidos.toLocaleString('pt-BR')}`}
+            icon={CheckCircle}
+            color="green"
             subtitle={`${taxaRecursoDeferido.toFixed(1)}%`}
-            tooltip="Valor deferido nos recursos" 
+            tooltip="Valor deferido nos recursos"
           />
-          <InfoCard 
-            title="Recurso Indefer." 
-            value={`R$ ${totalRecursosIndeferidos.toLocaleString('pt-BR')}`} 
-            icon={XCircle} 
-            color="red" 
-            tooltip="Valor indeferido nos recursos" 
+          <InfoCard
+            title="Recurso Indefer."
+            value={`R$ ${totalRecursosIndeferidos.toLocaleString('pt-BR')}`}
+            icon={XCircle}
+            color="red"
+            tooltip="Valor indeferido nos recursos"
           />
-          <InfoCard 
-            title="Valor Líquido" 
-            value={`R$ ${valorLiquidoRecebido.toLocaleString('pt-BR')}`} 
-            icon={Wallet} 
-            color="purple" 
-            tooltip="Valor líquido recebido (Pago - Tributos)" 
+          <InfoCard
+            title="Valor Líquido"
+            value={`R$ ${valorLiquidoRecebido.toLocaleString('pt-BR')}`}
+            icon={Wallet}
+            color="purple"
+            tooltip="Valor líquido recebido (Pago - Tributos)"
           />
-          <InfoCard 
-            title="Guias" 
-            value={guias.length.toString()} 
-            icon={FileCode} 
-            color="blue" 
-            subtitle={`${guiasComGlosa} com glosa`} 
+          <InfoCard
+            title="Guias"
+            value={guias.length.toString()}
+            icon={FileCode}
+            color="blue"
+            subtitle={`${guiasComGlosa} com glosa`}
           />
         </div>
       </div>
@@ -1490,16 +1491,16 @@ const exportToPDF = () => {
       {/* Tabs Modernas */}
       <div className="px-6 pt-4 bg-white border-b border-gray-100">
         <nav className="flex gap-1 overflow-x-auto">
-          {tabs.map((tab) => { 
+          {tabs.map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.id
             return (
-              <button 
-                key={tab.id} 
-                onClick={() => setActiveTab(tab.id)} 
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-2 px-5 py-3 text-sm font-medium rounded-t-xl transition-all whitespace-nowrap ${
-                  isActive 
-                    ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-md' 
+                  isActive
+                    ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-md'
                     : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
                 }`}
               >
@@ -1534,7 +1535,7 @@ const exportToPDF = () => {
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Criado em</p><p className="font-medium text-gray-900 mt-1">{formatarData(conciliacao.created_at)}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Atualizado</p><p className="font-medium text-gray-900 mt-1">{formatarData(conciliacao.updated_at)}</p></div>
                     </div>
-                    
+
                     {conciliacao.data_pagamento_realizada && (
                       <div className="mt-4 pt-4 border-t border-gray-100">
                         <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Pagamento Realizado</p>
@@ -1568,7 +1569,7 @@ const exportToPDF = () => {
                         </div>
                       </div>
                     )}
-                    
+
                     {conciliacao.observacoes && (
                       <div className="mt-5 pt-4 border-t border-gray-100">
                         <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Observações</p>
@@ -1652,9 +1653,9 @@ const exportToPDF = () => {
                           </div>
                         )}
                         {notaFiscal.url_arquivo && (
-                          <a 
-                            href={notaFiscal.url_arquivo} 
-                            target="_blank" 
+                          <a
+                            href="#" onClick={(event) => { event.preventDefault(); abrirAnexoPrivado(notaFiscal.url_arquivo).catch((error) => { console.error('Erro ao abrir nota fiscal:', error); alert('Não foi possível abrir a nota fiscal.') }) }}
+                            target="_blank"
                             rel="noopener noreferrer"
                             className="mt-3 inline-flex items-center gap-2 px-4 py-2 bg-sky-50 text-sky-700 rounded-xl hover:bg-sky-100 transition text-sm font-medium"
                           >
@@ -1662,8 +1663,8 @@ const exportToPDF = () => {
                             Visualizar PDF
                           </a>
                         )}
-                        
-                        <PreNotasAssociadas 
+
+                        <PreNotasAssociadas
                           conciliacaoId={id}
                           convenioId={conciliacao.convenio_id}
                           tenantId={conciliacao.tenant_id}
@@ -1753,49 +1754,49 @@ const exportToPDF = () => {
                         </div>
                       </div>
                     </div>
-                    
+
                     <div className="space-y-4">
-                      <ProgressBar 
-                        value={valorPago + totalGlosas} 
-                        max={valorCobrado || 1} 
-                        color="green" 
-                        label="Percentual Pago + Glosa (total processado)" 
+                      <ProgressBar
+                        value={valorPago + totalGlosas}
+                        max={valorCobrado || 1}
+                        color="green"
+                        label="Percentual Pago + Glosa (total processado)"
                       />
-                      <ProgressBar 
-                        value={valorPago} 
-                        max={valorCobrado || 1} 
-                        color="green" 
-                        label="Percentual Pago (bruto)" 
+                      <ProgressBar
+                        value={valorPago}
+                        max={valorCobrado || 1}
+                        color="green"
+                        label="Percentual Pago (bruto)"
                       />
-                      <ProgressBar 
-                        value={totalGlosas} 
-                        max={valorCobrado || 1} 
-                        color="red" 
-                        label="Percentual Glosado" 
+                      <ProgressBar
+                        value={totalGlosas}
+                        max={valorCobrado || 1}
+                        color="red"
+                        label="Percentual Glosado"
                       />
-                      <ProgressBar 
-                        value={totalRecursosDeferidos} 
-                        max={totalRecursos || 1} 
-                        color="green" 
-                        label="Percentual de Recursos Deferidos" 
+                      <ProgressBar
+                        value={totalRecursosDeferidos}
+                        max={totalRecursos || 1}
+                        color="green"
+                        label="Percentual de Recursos Deferidos"
                       />
-                      <ProgressBar 
-                        value={totalRecursosIndeferidos} 
-                        max={totalRecursos || 1} 
-                        color="red" 
-                        label="Percentual de Recursos Indeferidos" 
+                      <ProgressBar
+                        value={totalRecursosIndeferidos}
+                        max={totalRecursos || 1}
+                        color="red"
+                        label="Percentual de Recursos Indeferidos"
                       />
-                      <ProgressBar 
-                        value={totalTributos} 
-                        max={valorBasePago || 1} 
-                        color="red" 
-                        label="Percentual Tributos Retidos (sobre a base)" 
+                      <ProgressBar
+                        value={totalTributos}
+                        max={valorBasePago || 1}
+                        color="red"
+                        label="Percentual Tributos Retidos (sobre a base)"
                       />
-                      <ProgressBar 
-                        value={valorLiquidoRecebido} 
-                        max={valorCobrado || 1} 
-                        color="purple" 
-                        label="Percentual Líquido Recebido" 
+                      <ProgressBar
+                        value={valorLiquidoRecebido}
+                        max={valorCobrado || 1}
+                        color="purple"
+                        label="Percentual Líquido Recebido"
                       />
                     </div>
 
@@ -1875,7 +1876,7 @@ const exportToPDF = () => {
                             const pago = item.valor_pago || 0
                             const tributos = item.valor_tributos || 0
                             const liquido = pago - tributos
-                            
+
                             return (
                               <div key={idx} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100">
                                 <div>
