@@ -1,6 +1,7 @@
 import forgeImport from 'npm:node-forge@1.3.1'
 import { HttpError } from './auth.ts'
 import {
+  assertOrizonResourceBatch,
   extractOrizonFault,
   isOrizonProvider,
   orizonEndpointPreset,
@@ -199,12 +200,20 @@ const gzipUtf8 = async (value: string) => {
   return new Uint8Array(await new Response(compressed).arrayBuffer())
 }
 
+const validateProviderPayload = (config: any, body: string) => {
+  if (!isOrizonProvider(config)) return
+  if (/RECURSO_GLOSA/i.test(body) || /<(?:[\w.-]+:)?recursoGuia\b/i.test(body)) {
+    assertOrizonResourceBatch(body)
+  }
+}
+
 export const fetchTiss = async (endpoint: string, config: any, body: string, options: TissFetchOptions = {}) => {
   const controller = new AbortController()
   const timeout = Math.min(180, Math.max(5, Number(config?.timeout_segundos || 60))) * 1000
   const timer = setTimeout(() => controller.abort(), timeout)
   let client: Deno.HttpClient | null = null
   try {
+    validateProviderPayload(config, body)
     if (String(config?.auth_type || '').toUpperCase() === 'CERTIFICATE') {
       const { cert, key } = pfxToPem(config)
       client = Deno.createHttpClient({ cert, key })
