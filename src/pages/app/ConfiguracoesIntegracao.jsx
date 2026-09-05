@@ -21,6 +21,23 @@ import OrizonProviderPanel from '../../components/integracoes/OrizonProviderPane
 import { TISS_VERSOES_SUPORTADAS, TISS_VERSAO_PREFERENCIAL_ATUAL } from '../../utils/tissVersionRegistry'
 
 const ORIZON_VERSOES = ['4.02.00', '4.03.00']
+const TISS_STATUS_PROTOCOLO = {
+  '1': 'Recebido',
+  '2': 'Em análise',
+  '3': 'Liberado para pagamento',
+  '4': 'Encerrado sem pagamento',
+  '5': 'Analisado e aguardando liberação para o pagamento',
+  '6': 'Pagamento efetuado',
+  '7': 'Não localizado',
+  '8': 'Aguardando informação complementar',
+  '9': 'Cancelado',
+}
+const formatarSituacaoProtocolo = (value, explicitLabel = '') => {
+  const code = String(value || '').trim()
+  const label = String(explicitLabel || TISS_STATUS_PROTOCOLO[code] || '').trim()
+  if (!code) return label || 'resposta TISS/SOAP recebida'
+  return label && label !== code ? `${code} — ${label}` : code
+}
 
 const CONFIG_VAZIA = {
   url_base: '',
@@ -293,10 +310,11 @@ export default function ConfiguracoesIntegracao() {
           numero_protocolo: testProtocol.trim(),
           ...(testProviderCode.trim() ? { codigo_prestador_operadora: testProviderCode.trim() } : {}),
         })
-        setTestResult({ mode: 'protocol', ...result, codigo_prestador_operadora: testProviderCode.trim() || null })
+        const situacao = formatarSituacaoProtocolo(result?.situacao, result?.situacao_label)
+        setTestResult({ mode: 'protocol', ...result, situacao_formatada: situacao, codigo_prestador_operadora: testProviderCode.trim() || null })
         setFeedback({
           type: 'success',
-          message: `A chamada chegou ao webservice e recebeu resposta HTTP ${result?.http_status ?? 'N/A'}${result?.situacao ? ` — situação ${result.situacao}` : ''}.`,
+          message: `A chamada chegou ao webservice e recebeu resposta HTTP ${result?.http_status ?? 'N/A'}${result?.situacao ? ` — situação ${situacao}` : ''}.`,
         })
         return
       }
@@ -460,7 +478,7 @@ export default function ConfiguracoesIntegracao() {
             <section className="rounded-2xl border border-blue-200 bg-blue-50/40 p-5 shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-semibold text-gray-900">Teste de homologação</h2>
+                  <h2 className="font-semibold text-gray-900">Teste do webservice</h2>
                   <p className="mt-1 text-xs text-gray-600">Consulta um protocolo real quando disponível. Assim é possível confirmar que o clique chegou ao backend, qual código de prestador foi usado e qual resposta a operadora devolveu.</p>
                 </div>
                 <Wifi className="h-5 w-5 flex-none text-blue-600" />
@@ -496,7 +514,7 @@ export default function ConfiguracoesIntegracao() {
                 <div className="mt-4 grid gap-2 rounded-xl border border-emerald-200 bg-white p-3 text-xs text-gray-700 sm:grid-cols-2">
                   <div><span className="font-semibold">HTTP:</span> {testResult.http_status ?? testResult.resultados?.[0]?.http_status ?? 'N/A'}</div>
                   <div><span className="font-semibold">Protocolo:</span> {testResult.protocolo || testProtocol || 'teste de transporte'}</div>
-                  <div><span className="font-semibold">Situação:</span> {testResult.situacao || 'resposta TISS/SOAP recebida'}</div>
+                  <div><span className="font-semibold">Situação:</span> {testResult.situacao_formatada || formatarSituacaoProtocolo(testResult.situacao, testResult.situacao_label)}</div>
                   <div><span className="font-semibold">Prestador:</span> {testResult.codigo_prestador_operadora || testProviderCode || 'resolvido pelo servidor'}</div>
                 </div>
               )}
