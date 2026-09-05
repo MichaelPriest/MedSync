@@ -19,7 +19,7 @@ const ensureImport = (source) => {
   }
 
   const supabaseImport = "import { supabase } from '../../lib/supabase/client'"
-  if (!source.includes(supabaseImport)) throw new Error(`Import do Supabase não encontrado`)
+  if (!source.includes(supabaseImport)) throw new Error('Import do Supabase não encontrado')
   return source.replace(supabaseImport, `${supabaseImport}\n${serviceImport}`)
 }
 
@@ -44,3 +44,4 @@ for (const file of files) {
 }
 
 console.log('Acessos públicos de anexos migrados para URLs assinadas.')
+// trigger workflow after workflow registration
