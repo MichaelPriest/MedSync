@@ -13,7 +13,7 @@ import {
   Search,
   ServerCog,
   ShieldCheck,
-  TriangleAlert,
+  AlertTriangle,
 } from 'lucide-react'
 import { useTenant } from '../../contexts/TenantContext'
 import { notify } from '../../lib/notify'
@@ -171,7 +171,7 @@ export default function RetornosTiss() {
         <CardResumo icon={Inbox} label="Recebidos" value={resumo.total} helper="Últimas mensagens do tenant" className="bg-indigo-50 text-indigo-700" />
         <CardResumo icon={Clock3} label="Na fila" value={resumo.pendentes} helper="Pendentes ou processando" className="bg-amber-50 text-amber-700" />
         <CardResumo icon={CheckCircle2} label="Processados" value={resumo.processados} helper="Aplicados pelo motor TISS" className="bg-emerald-50 text-emerald-700" />
-        <CardResumo icon={TriangleAlert} label="Com erro" value={resumo.erros} helper="Exigem análise/reprocessamento" className="bg-red-50 text-red-700" />
+        <CardResumo icon={AlertTriangle} label="Com erro" value={resumo.erros} helper="Exigem análise/reprocessamento" className="bg-red-50 text-red-700" />
       </div>
 
       <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
