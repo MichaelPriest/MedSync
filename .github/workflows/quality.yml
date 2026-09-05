@@ -68,7 +68,7 @@ jobs:
 
       - name: Edge Functions syntax bundle
         run: >-
-          npx esbuild
+          node node_modules/esbuild/bin/esbuild
           supabase/functions/processar-tiss-retorno/index.ts
           --bundle
           --platform=neutral
