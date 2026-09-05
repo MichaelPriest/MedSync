@@ -130,19 +130,19 @@ const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, loading,
   }
   
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-md">
         <div className="p-4 border-b">
           <h3 className="font-bold text-lg">{title}</h3>
         </div>
         <div className="p-4">
           <p className="text-gray-600">{message}</p>
         </div>
-        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+        <div className="flex flex-col-reverse gap-2 border-t bg-gray-50 p-4 sm:flex-row sm:justify-end">
+          <button onClick={onClose} className="w-full rounded-lg border px-4 py-2 text-sm hover:bg-white sm:w-auto">
             Cancelar
           </button>
-          <button onClick={onConfirm} disabled={loading} className={`px-4 py-2 text-white rounded-lg text-sm flex items-center gap-2 ${colors[type]}`}>
+          <button onClick={onConfirm} disabled={loading} className={`flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm text-white sm:w-auto ${colors[type]}`}>
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             Confirmar
           </button>
@@ -183,8 +183,8 @@ const ModalBatchUpdate = ({ isOpen, onClose, onConfirm, selectedCount, loading }
   }
   
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-md">
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-purple-50 to-blue-50">
           <div className="flex items-center gap-2">
             <Layers className="w-5 h-5 text-purple-600" />
@@ -209,7 +209,7 @@ const ModalBatchUpdate = ({ isOpen, onClose, onConfirm, selectedCount, loading }
               <Target className="w-4 h-4" />
               Novo Status
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {statusOptions.map(opt => (
                 <button
                   key={opt.value}
@@ -247,14 +247,14 @@ const ModalBatchUpdate = ({ isOpen, onClose, onConfirm, selectedCount, loading }
           </div>
         </div>
         
-        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm">
+        <div className="flex flex-col-reverse gap-2 border-t bg-gray-50 p-4 sm:flex-row sm:justify-end">
+          <button onClick={onClose} className="w-full rounded-lg border px-4 py-2 text-sm hover:bg-white sm:w-auto">
             Cancelar
           </button>
           <button
             onClick={handleConfirm}
             disabled={loading || !selectedStatus || confirmText !== 'CONFIRMAR'}
-            className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm flex items-center gap-2 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm text-white hover:bg-purple-700 disabled:opacity-50 sm:w-auto"
           >
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             Atualizar {selectedCount} Guias
@@ -336,8 +336,8 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
   }
   
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-2xl">
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50 sticky top-0">
           <div>
             <h3 className="font-bold text-gray-900 flex items-center gap-2">
@@ -355,7 +355,7 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
         
         <div className="p-4 space-y-4">
           <div className="bg-gray-50 p-4 rounded-lg">
-            <div className="flex items-center justify-between mb-3">
+            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <h4 className="font-medium text-gray-700 flex items-center gap-2">
                 <Settings className="w-4 h-4" />
                 Status da Guia
@@ -383,7 +383,7 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
             </div>
             
             {!editandoStatus ? (
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <StatusBadge 
                   status={statusAtual}
                   possuiRecurso={temRecurso}
@@ -397,7 +397,7 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {statusOptions.map(option => (
                     <button
                       key={option.value}
@@ -424,21 +424,21 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                   </div>
                 )}
                 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                   <button
                     onClick={() => {
                       setEditandoStatus(false)
                       setMensagemErro('')
                       setNovoStatus(statusAtual)
                     }}
-                    className="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-50 transition-all"
+                    className="w-full rounded-lg border px-3 py-1.5 text-sm transition-all hover:bg-gray-50 sm:w-auto"
                   >
                     Cancelar
                   </button>
                   <button
                     onClick={handleSalvarStatus}
                     disabled={salvando}
-                    className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1 transition-all disabled:opacity-50"
+                    className="flex w-full items-center justify-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-sm text-white transition-all hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                   >
                     {salvando ? <Loader className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
                     {salvando ? 'Salvando...' : 'Salvar'}
@@ -448,7 +448,7 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
             )}
           </div>
           
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
             <div className="bg-gray-50 p-3 rounded-lg">
               <p className="text-xs text-gray-500 mb-1">Número da Guia (Prestador)</p>
               <p className="font-mono font-medium">{guia.numero_guia_prestador || '-'}</p>
@@ -579,8 +579,8 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
           </div>
         </div>
         
-        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2 sticky bottom-0">
-          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm transition-all">
+        <div className="sticky bottom-0 flex flex-col-reverse gap-2 border-t bg-gray-50 p-4 sm:flex-row sm:justify-end">
+          <button onClick={onClose} className="w-full rounded-lg border px-4 py-2 text-sm transition-all hover:bg-white sm:w-auto">
             Fechar
           </button>
         </div>
@@ -664,8 +664,8 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   }
   
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-md">
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-green-50 to-emerald-50">
           <div>
             <h3 className="font-bold text-gray-900">
@@ -807,11 +807,11 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
           )}
         </div>
         
-        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm transition-all">
+        <div className="flex flex-col-reverse gap-2 border-t bg-gray-50 p-4 sm:flex-row sm:justify-end">
+          <button onClick={onClose} className="w-full rounded-lg border px-4 py-2 text-sm transition-all hover:bg-white sm:w-auto">
             Cancelar
           </button>
-          <button onClick={handleConfirm} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-2 transition-all">
+          <button onClick={handleConfirm} disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm text-white transition-all hover:bg-green-700 sm:w-auto">
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             {isEditMode ? 'Atualizar Pagamento' : 'Registrar Pagamento'}
           </button>
@@ -867,8 +867,8 @@ const ModalRecursoGlosa = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   }
   
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-md">
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-purple-50 to-blue-50">
           <div>
             <h3 className="font-bold text-gray-900">⚡ Registrar Recurso de Glosa</h3>
@@ -966,11 +966,11 @@ const ModalRecursoGlosa = ({ isOpen, onClose, onConfirm, guia, loading }) => {
           </div>
         </div>
         
-        <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 border rounded-lg hover:bg-white text-sm transition-all">
+        <div className="flex flex-col-reverse gap-2 border-t bg-gray-50 p-4 sm:flex-row sm:justify-end">
+          <button onClick={onClose} className="w-full rounded-lg border px-4 py-2 text-sm transition-all hover:bg-white sm:w-auto">
             Cancelar
           </button>
-          <button onClick={handleConfirm} disabled={loading} className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm flex items-center gap-2 transition-all">
+          <button onClick={handleConfirm} disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm text-white transition-all hover:bg-purple-700 sm:w-auto">
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Flag className="w-4 h-4" />}
             Registrar Recurso
           </button>
@@ -1478,39 +1478,39 @@ export default function GuiasConciliacao() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b px-4 py-3 sticky top-0 z-30">
-        <div className="flex items-center gap-3 mb-2">
+      <div className="sticky top-0 z-30 border-b bg-white px-3 py-3 sm:px-4">
+        <div className="mb-2 flex flex-wrap items-start gap-3">
           <Link to={`/conciliacao/glosas/${id}`} className="p-1.5 hover:bg-gray-100 rounded-lg transition-all">
             <ArrowLeft className="w-5 h-5 text-gray-600" />
           </Link>
-          <div className="flex-1">
-            <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold text-gray-900">
               <FileCode className="w-5 h-5 text-blue-600" />
               Guias da Conciliação
               <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
                 {stats.total} guias
               </span>
             </h1>
-            <p className="text-sm text-gray-600">
+            <p className="break-words text-sm text-gray-600">
               📋 {conciliacao?.numero_lote} • 🏢 {conciliacao?.unidades?.nome} • 🏥 {conciliacao?.convenios?.nome}
             </p>
           </div>
           
-          <button onClick={handleExport} className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5 transition-all">
+          <button onClick={handleExport} className="flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-all hover:bg-gray-50 sm:w-auto sm:py-1.5">
             <Download className="w-4 h-4" />
             Exportar
           </button>
         </div>
         
-        <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t">
+        <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
           <Tooltip content="Concilia todas as guias da lista">
-            <button onClick={() => { setConfirmAction('todas'); setModalConfirmOpen(true) }} className="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm flex items-center gap-1.5 transition-all">
+            <button onClick={() => { setConfirmAction('todas'); setModalConfirmOpen(true) }} className="flex min-w-[145px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 py-2 text-sm text-white transition-all hover:bg-green-700 sm:flex-none sm:py-1.5">
               <CheckCircle className="w-4 h-4" /> Conciliar Todas
             </button>
           </Tooltip>
           
           <Tooltip content="Concilia apenas guias sem glosa">
-            <button onClick={() => { setConfirmAction('sem_glosa'); setModalConfirmOpen(true) }} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm flex items-center gap-1.5 transition-all">
+            <button onClick={() => { setConfirmAction('sem_glosa'); setModalConfirmOpen(true) }} className="flex min-w-[145px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm text-white transition-all hover:bg-blue-700 sm:flex-none sm:py-1.5">
               <CheckSquare className="w-4 h-4" /> Conciliar sem Glosa
             </button>
           </Tooltip>
@@ -1518,13 +1518,13 @@ export default function GuiasConciliacao() {
           {selectedGuias.size > 0 && (
             <>
               <Tooltip content={`Concilia ${selectedGuias.size} guia(s) selecionada(s)`}>
-                <button onClick={() => { setConfirmAction('selecionadas'); setModalConfirmOpen(true) }} className="px-3 py-1.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm flex items-center gap-1.5 transition-all">
+                <button onClick={() => { setConfirmAction('selecionadas'); setModalConfirmOpen(true) }} className="flex min-w-[145px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-purple-600 px-3 py-2 text-sm text-white transition-all hover:bg-purple-700 sm:flex-none sm:py-1.5">
                   <CheckSquare className="w-4 h-4" /> Conciliar ({selectedGuias.size})
                 </button>
               </Tooltip>
               
               <Tooltip content={`Alterar status de ${selectedGuias.size} guia(s) em massa`}>
-                <button onClick={() => setModalBatchOpen(true)} className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm flex items-center gap-1.5 transition-all">
+                <button onClick={() => setModalBatchOpen(true)} className="flex min-w-[145px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white transition-all hover:bg-indigo-700 sm:flex-none sm:py-1.5">
                   <Layers className="w-4 h-4" /> Status em Massa ({selectedGuias.size})
                 </button>
               </Tooltip>
@@ -1532,7 +1532,7 @@ export default function GuiasConciliacao() {
           )}
         </div>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3 mt-3 pt-3 border-t">
+        <div className="mt-3 grid grid-cols-2 gap-2 border-t pt-3 sm:grid-cols-4 sm:gap-3 lg:grid-cols-7">
           <div className="bg-blue-50 rounded-lg p-2 text-center"><p className="text-xs text-gray-500">Total Guias</p><p className="text-xl font-bold text-blue-600">{stats.total}</p></div>
           <div className="bg-red-50 rounded-lg p-2 text-center"><p className="text-xs text-gray-500">Com Glosa</p><p className="text-xl font-bold text-red-600">{stats.comGlosa}</p></div>
           <div className="bg-green-50 rounded-lg p-2 text-center"><p className="text-xs text-gray-500">Conciliadas</p><p className="text-xl font-bold text-green-600">{stats.conciliadas}</p></div>
@@ -1543,10 +1543,10 @@ export default function GuiasConciliacao() {
         </div>
       </div>
 
-      <div className="p-4">
-        <div className="bg-white rounded-lg shadow-sm p-3 mb-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[250px]">
+      <div className="p-3 sm:p-4">
+        <div className="mb-4 rounded-lg bg-white p-3 shadow-sm">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+            <div className="relative col-span-2 w-full min-w-0 sm:flex-1 sm:min-w-[250px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input 
                 type="text" 
@@ -1559,7 +1559,7 @@ export default function GuiasConciliacao() {
             <select 
               value={statusFilter} 
               onChange={(e) => setStatusFilter(e.target.value)} 
-              className="px-3 py-1.5 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+              className="col-span-2 w-full rounded-lg border bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 sm:w-auto sm:py-1.5"
             >
               <option value="todas">📋 Todos os Status</option>
               <option value="pendente">⏳ Pendente</option>
@@ -1569,18 +1569,18 @@ export default function GuiasConciliacao() {
               <option value="em_recurso">⚖️ Em Recurso</option>
               <option value="cancelada">✗ Cancelada</option>
             </select>
-            <button onClick={carregarDados} className="p-2 border rounded-lg hover:bg-gray-50 transition-all">
+            <button onClick={carregarDados} className="flex items-center justify-center rounded-lg border p-2 transition-all hover:bg-gray-50">
               <RefreshCw className="w-4 h-4" />
             </button>
-            <button onClick={handleExport} className="px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm flex items-center gap-1.5 transition-all">
+            <button onClick={handleExport} className="flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-all hover:bg-gray-50 sm:py-1.5">
               <Download className="w-4 h-4" /> Exportar
             </button>
           </div>
         </div>
 
         <div className="bg-white rounded-lg shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
+          <div className="overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[1500px]">
               <thead className="bg-gray-50 border-b sticky top-0">
                 <tr>
                   <th className="w-10 py-3 px-3 text-center">
