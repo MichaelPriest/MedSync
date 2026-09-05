@@ -1,0 +1,43 @@
+name: Migrate Preview Private Attachments
+
+on:
+  push:
+    branches:
+      - preview/private-anexos-migration
+    paths:
+      - scripts/migrate-private-anexos-access.mjs
+      - .github/workflows/migrate-private-anexos.yml
+
+permissions:
+  contents: write
+
+jobs:
+  migrate:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout preview migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: preview/private-anexos-migration
+          fetch-depth: 0
+
+      - name: Apply guarded migration
+        run: node scripts/migrate-private-anexos-access.mjs
+
+      - name: Validate patch
+        run: git diff --check
+
+      - name: Commit application changes
+        shell: bash
+        run: |
+          if git diff --quiet -- src/pages/app/Recebimento.jsx src/pages/app/Glosas.jsx src/pages/app/DetalhesGuia.jsx src/pages/app/DetalhesConciliacao.jsx; then
+            echo "Nenhuma alteração necessária."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/pages/app/Recebimento.jsx src/pages/app/Glosas.jsx src/pages/app/DetalhesGuia.jsx src/pages/app/DetalhesConciliacao.jsx
+          git commit -m "security: use signed URLs for private attachments"
+          git push origin HEAD:preview/private-anexos-migration
