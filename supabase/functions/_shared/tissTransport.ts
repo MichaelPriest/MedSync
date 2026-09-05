@@ -1,5 +1,10 @@
 import forgeImport from 'npm:node-forge@1.3.1'
 import { HttpError } from './auth.ts'
+import {
+  isOrizonProvider,
+  orizonEndpointPreset,
+  type OrizonEndpointKind,
+} from './tissProviders/orizon.ts'
 
 const forge: any = (forgeImport as any)?.default || forgeImport
 const trim = (value: unknown) => String(value ?? '').trim()
@@ -25,7 +30,39 @@ const mergeEndpoint = (base: string, configured: unknown, fallbackPath: string) 
   return new URL(fallbackPath, base.endsWith('/') ? base : `${base}/`).toString()
 }
 
+const ORIZON_KIND_MAP: Record<string, [string, OrizonEndpointKind]> = {
+  lote_guias: ['url_lote_guias', 'lote_guias'],
+  status_protocolo: ['url_status_protocolo', 'status_protocolo'],
+  recurso_glosa: ['url_recurso_glosa', 'recurso_glosa'],
+  status_recurso_glosa: ['url_status_recurso_glosa', 'status_recurso_glosa'],
+  solicitacao_demonstrativo: ['url_solicitacao_demonstrativo', 'solicitacao_demonstrativo'],
+  cancelamento: ['url_cancelamento', 'cancelamento'],
+  comprovante: ['url_comprovante', 'comprovante'],
+  documentos: ['url_documentos', 'documentos'],
+}
+
 export const endpointFor = (config: any, kind: string) => {
+  if (isOrizonProvider(config)) {
+    const mapped = ORIZON_KIND_MAP[kind]
+    if (mapped) {
+      const explicit = trim(config?.[mapped[0]])
+      return assertHttpsOrRelative(
+        explicit || orizonEndpointPreset(config?.versao_padrao, config?.integration_environment, mapped[1]),
+        `Endpoint Orizon ${kind}`,
+      )
+    }
+    // O manual Fature fornecido não documenta elegibilidade/status de autorização.
+    // Mantemos suporte somente quando o cliente possuir endpoint explícito da operadora.
+    const manualOnly: Record<string, string> = {
+      status_autorizacao: 'url_status_autorizacao',
+      elegibilidade: 'url_verifica_elegibilidade',
+    }
+    const field = manualOnly[kind]
+    const explicit = field ? trim(config?.[field]) : ''
+    if (explicit) return assertHttpsOrRelative(explicit, `Endpoint ${kind}`)
+    throw new HttpError(400, `A operação ${kind} não possui endpoint padrão no manual Orizon/Fature; configure um endpoint específico se a operadora disponibilizar.`)
+  }
+
   const base = assertHttpsOrRelative(config?.url_base, 'URL base')
   if (!base || !/^https:\/\//i.test(base)) throw new HttpError(400, 'URL base HTTPS não configurada.')
   const map: Record<string, [string, string]> = {
@@ -36,6 +73,9 @@ export const endpointFor = (config: any, kind: string) => {
     recurso_glosa: ['url_recurso_glosa', 'tissRecursoGlosa'],
     status_recurso_glosa: ['url_status_recurso_glosa', 'tissSolicitacaoStatusRecursoGlosa'],
     solicitacao_demonstrativo: ['url_solicitacao_demonstrativo', 'tissSolicitacaoDemonstrativoRetorno'],
+    cancelamento: ['url_cancelamento', 'tissCancelaGuia'],
+    comprovante: ['url_comprovante', 'wsGerarProtocolo'],
+    documentos: ['url_documentos', 'EnvioDocumentos'],
   }
   const entry = map[kind]
   if (!entry) throw new HttpError(400, 'Tipo de endpoint TISS inválido.')
@@ -44,7 +84,7 @@ export const endpointFor = (config: any, kind: string) => {
 
 const decodeBase64 = (value: string) => Uint8Array.from(atob(value.replace(/\s+/g, '')), (char) => char.charCodeAt(0))
 
-const pfxToPem = (config: any) => {
+export const pfxToPem = (config: any) => {
   const raw = trim(config?.certificado_base64)
   if (!raw) throw new HttpError(400, 'Certificado digital não configurado.')
   try {
@@ -116,24 +156,39 @@ const oauthToken = async (config: any) => {
 }
 
 const requestHeaders = async (config: any) => {
+  const orizon = isOrizonProvider(config)
   const headers: Record<string, string> = {
     'Content-Type': 'text/xml; charset=utf-8',
     Accept: 'text/xml, application/soap+xml',
     SOAPAction: '',
   }
+  if (orizon) {
+    headers['Content-Encoding'] = 'gzip'
+    headers['Accept-Encoding'] = 'gzip'
+  }
+
   const authType = String(config?.auth_type || 'NONE').toUpperCase()
   if (authType === 'BASIC') {
-    if (!config?.login || !config?.senha) throw new HttpError(400, 'Login e senha TISS não configurados.')
-    headers.Authorization = `Basic ${btoa(`${config.login}:${config.senha}`)}`
+    if (!config?.login || !config?.senha) throw new HttpError(400, orizon
+      ? 'Login e Chave de Transmissão Orizon não configurados.'
+      : 'Login e senha TISS não configurados.')
+    // Orizon autentica login/chave no cabeçalho da própria mensagem TISS.
+    if (!orizon) headers.Authorization = `Basic ${btoa(`${config.login}:${config.senha}`)}`
   } else if (authType === 'API_KEY') {
     if (!config?.api_key) throw new HttpError(400, 'API key TISS não configurada.')
     headers[String(config?.api_key_header || 'X-API-Key')] = String(config.api_key)
   } else if (authType === 'OAUTH2') {
     headers.Authorization = `Bearer ${await oauthToken(config)}`
-  } else if (authType === 'CERTIFICATE' && config?.login && config?.senha) {
+  } else if (authType === 'CERTIFICATE' && config?.login && config?.senha && !orizon) {
     headers.Authorization = `Basic ${btoa(`${config.login}:${config.senha}`)}`
   }
   return headers
+}
+
+const gzipUtf8 = async (value: string) => {
+  const source = new Blob([new TextEncoder().encode(value)]).stream()
+  const compressed = source.pipeThrough(new CompressionStream('gzip'))
+  return new Uint8Array(await new Response(compressed).arrayBuffer())
 }
 
 export const fetchTiss = async (endpoint: string, config: any, body: string) => {
@@ -146,10 +201,11 @@ export const fetchTiss = async (endpoint: string, config: any, body: string) => 
       const { cert, key } = pfxToPem(config)
       client = Deno.createHttpClient({ cert, key })
     }
+    const orizon = isOrizonProvider(config)
     const init: any = {
       method: 'POST',
       headers: await requestHeaders(config),
-      body,
+      body: orizon ? await gzipUtf8(body) : body,
       signal: controller.signal,
       redirect: 'follow',
     }
