@@ -1,6 +1,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 import { HttpError } from '../_shared/auth.ts'
-import { assertTissVersion, TISS_DEFAULT_VERSION } from '../_shared/tiss.ts'
+import {
+  assertTissVersion,
+  configuredProviderCodes,
+  TISS_DEFAULT_VERSION,
+  withProviderCode,
+} from '../_shared/tiss.ts'
 import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
 import { requestDemonstrative, requestStatusResource } from '../_shared/tissRequests.ts'
 import { persistIncomingXml } from '../_shared/tissQueue.ts'
@@ -9,6 +14,7 @@ const nowIso = () => new Date().toISOString()
 const trim = (value: unknown) => String(value ?? '').trim()
 const digits = (value: unknown) => String(value || '').replace(/\D/g, '')
 const asArray = (value: unknown) => Array.isArray(value) ? value : []
+const providerKey = (value: unknown) => digits(value).replace(/^0+/, '') || digits(value)
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -34,31 +40,59 @@ async function verifyKey(admin: any, req: Request) {
   if (error || data !== true) throw new HttpError(403, 'Chave interna de sincronização inválida.')
 }
 
+const configForCode = (config: any, code: string) => code ? withProviderCode(config, code) : config
+
 async function syncAnalysis(admin: any, config: any, convenio: any) {
   const { data: concs, error } = await admin.from('conciliacoes')
-    .select('id, protocolo, status')
+    .select('id, protocolo, status, codigo_prestador_operadora')
     .eq('tenant_id', convenio.tenant_id).eq('convenio_id', convenio.id)
     .not('protocolo', 'is', null)
     .not('status', 'in', '(cancelada,quitada)')
-    .order('updated_at', { ascending: false }).limit(90)
+    .order('updated_at', { ascending: false }).limit(120)
   if (error) throw error
-  const protocols = [...new Set((concs || []).map((row: any) => trim(row.protocolo)).filter(Boolean))].slice(0, 90)
-  if (!protocols.length) return { requisicoes: 0, mensagens: 0, detalhe: 'sem protocolos elegíveis' }
+
+  const mappings = configuredProviderCodes(config)
+  const canonicalByKey = new Map(mappings.map((item) => [providerKey(item.codigo), item.codigo]))
+  const grouped = new Map<string, Set<string>>()
+  let semCodigo = 0
+
+  for (const row of concs || []) {
+    const protocol = trim(row.protocolo)
+    if (!protocol) continue
+    const rawCode = trim(row.codigo_prestador_operadora)
+    const key = providerKey(rawCode)
+    const code = key ? (canonicalByKey.get(key) || rawCode) : ''
+    if (!code && mappings.length > 1) {
+      semCodigo += 1
+      continue
+    }
+    const group = grouped.get(code) || new Set<string>()
+    group.add(protocol)
+    grouped.set(code, group)
+  }
+
+  if (!grouped.size) {
+    return { requisicoes: 0, mensagens: 0, ignorados_sem_codigo: semCodigo, detalhe: 'sem protocolos elegíveis com identidade de prestador definida' }
+  }
 
   let requests = 0
   let messages = 0
-  for (let offset = 0; offset < protocols.length; offset += 30) {
-    const batch = protocols.slice(offset, offset + 30)
-    const request = requestDemonstrative(config, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: 'ANALISE_CONTA', protocolos: batch })
-    const endpoint = endpointFor(config, 'solicitacao_demonstrativo')
-    const response = await fetchTiss(endpoint, config, request.xml)
-    const text = await response.text()
-    requireSoap(response, text)
-    const queued = await persistIncomingXml({ admin, tenantId: convenio.tenant_id, convenioId: convenio.id, requestProtocol: request.requestProtocol, expectedType: request.expectedType, endpoint, httpStatus: response.status, requestedVersion: config.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'cron_webservice' })
-    requests += 1
-    if (!queued?.duplicate) messages += 1
+  for (const [code, protocolSet] of grouped.entries()) {
+    const protocols = [...protocolSet]
+    const scopedConfig = configForCode(config, code)
+    for (let offset = 0; offset < protocols.length; offset += 30) {
+      const batch = protocols.slice(offset, offset + 30)
+      const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: 'ANALISE_CONTA', protocolos: batch })
+      const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
+      const response = await fetchTiss(endpoint, scopedConfig, request.xml)
+      const text = await response.text()
+      requireSoap(response, text)
+      const queued = await persistIncomingXml({ admin, tenantId: convenio.tenant_id, convenioId: convenio.id, requestProtocol: request.requestProtocol, expectedType: request.expectedType, endpoint, httpStatus: response.status, requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'cron_webservice' })
+      requests += 1
+      if (!queued?.duplicate) messages += 1
+    }
   }
-  return { requisicoes: requests, mensagens: messages }
+  return { requisicoes: requests, mensagens: messages, grupos_prestador: grouped.size, ignorados_sem_codigo: semCodigo }
 }
 
 async function syncResources(admin: any, config: any, convenio: any) {
@@ -70,37 +104,73 @@ async function syncResources(admin: any, config: any, convenio: any) {
     .order('updated_at', { ascending: false }).limit(100)
   if (error) throw error
 
-  const unique = new Map<string, string | null>()
+  const conciliacaoIds = [...new Set((resources || []).map((row: any) => trim(row.conciliacao_id)).filter(Boolean))]
+  const codeByConciliacao = new Map<string, string>()
+  if (conciliacaoIds.length) {
+    const { data: concs, error: concError } = await admin.from('conciliacoes')
+      .select('id, codigo_prestador_operadora')
+      .eq('tenant_id', convenio.tenant_id)
+      .eq('convenio_id', convenio.id)
+      .in('id', conciliacaoIds)
+    if (concError) throw concError
+    for (const row of concs || []) codeByConciliacao.set(String(row.id), trim(row.codigo_prestador_operadora))
+  }
+
+  const mappings = configuredProviderCodes(config)
+  const canonicalByKey = new Map(mappings.map((item) => [providerKey(item.codigo), item.codigo]))
+  const unique = new Map<string, { conciliacaoId: string | null; code: string }>()
+  let semCodigo = 0
+
   for (const row of resources || []) {
     const protocol = trim(row.numero_protocolo)
-    if (protocol && !unique.has(protocol)) unique.set(protocol, row.conciliacao_id || null)
+    if (!protocol || unique.has(protocol)) continue
+    const conciliacaoId = trim(row.conciliacao_id) || null
+    const rawCode = conciliacaoId ? trim(codeByConciliacao.get(conciliacaoId)) : ''
+    const key = providerKey(rawCode)
+    const code = key ? (canonicalByKey.get(key) || rawCode) : ''
+    if (!code && mappings.length > 1) {
+      semCodigo += 1
+      continue
+    }
+    unique.set(protocol, { conciliacaoId, code })
   }
+
   let requests = 0
   let messages = 0
-  for (const [protocol, conciliacaoId] of [...unique.entries()].slice(0, 50)) {
-    const endpoint = endpointFor(config, 'status_recurso_glosa')
-    const xml = requestStatusResource(config, digits(convenio.registro_ans || convenio.codigo_ans), protocol)
-    const response = await fetchTiss(endpoint, config, xml)
+  for (const [protocol, item] of [...unique.entries()].slice(0, 50)) {
+    const scopedConfig = configForCode(config, item.code)
+    const endpoint = endpointFor(scopedConfig, 'status_recurso_glosa')
+    const xml = requestStatusResource(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), protocol)
+    const response = await fetchTiss(endpoint, scopedConfig, xml)
     const text = await response.text()
     requireSoap(response, text)
-    const queued = await persistIncomingXml({ admin, tenantId: convenio.tenant_id, convenioId: convenio.id, conciliacaoId, requestProtocol: protocol, expectedType: 'STATUS_RECURSO_GLOSA', endpoint, httpStatus: response.status, requestedVersion: config.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'cron_webservice' })
+    const queued = await persistIncomingXml({ admin, tenantId: convenio.tenant_id, convenioId: convenio.id, conciliacaoId: item.conciliacaoId, requestProtocol: protocol, expectedType: 'STATUS_RECURSO_GLOSA', endpoint, httpStatus: response.status, requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'cron_webservice' })
     requests += 1
     if (!queued?.duplicate) messages += 1
   }
-  return { requisicoes: requests, mensagens: messages }
+  return { requisicoes: requests, mensagens: messages, ignorados_sem_codigo: semCodigo }
 }
 
 async function syncPayments(admin: any, config: any, convenio: any) {
   const paymentType = trim(config.tipo_demonstrativo_pagamento_auto)
   if (!paymentType) return { requisicoes: 0, mensagens: 0, detalhe: 'tipo de demonstrativo de pagamento não configurado' }
   const competence = new Date().toISOString().slice(0, 7)
-  const request = requestDemonstrative(config, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: 'PAGAMENTO', tipo_demonstrativo: paymentType, competencia: competence })
-  const endpoint = endpointFor(config, 'solicitacao_demonstrativo')
-  const response = await fetchTiss(endpoint, config, request.xml)
-  const text = await response.text()
-  requireSoap(response, text)
-  const queued = await persistIncomingXml({ admin, tenantId: convenio.tenant_id, convenioId: convenio.id, expectedType: request.expectedType, endpoint, httpStatus: response.status, requestedVersion: config.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'cron_webservice' })
-  return { requisicoes: 1, mensagens: queued?.duplicate ? 0 : 1, competencia }
+  const mappings = configuredProviderCodes(config)
+  const configs = mappings.length > 1 ? mappings.map((item) => withProviderCode(config, item.codigo)) : [config]
+  let requests = 0
+  let messages = 0
+
+  for (const scopedConfig of configs) {
+    const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: 'PAGAMENTO', tipo_demonstrativo: paymentType, competencia: competence })
+    const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
+    const response = await fetchTiss(endpoint, scopedConfig, request.xml)
+    const text = await response.text()
+    requireSoap(response, text)
+    const queued = await persistIncomingXml({ admin, tenantId: convenio.tenant_id, convenioId: convenio.id, expectedType: request.expectedType, endpoint, httpStatus: response.status, requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION, xml: text, origem: 'cron_webservice' })
+    requests += 1
+    if (!queued?.duplicate) messages += 1
+  }
+  return { requisicoes: requests, mensagens: messages, competencia, grupos_prestador: configs.length }
 }
 
 async function runConfig(admin: any, config: any) {
