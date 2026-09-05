@@ -173,6 +173,33 @@ Deno.serve(async (req) => {
       return jsonResponse({ success: true, data: safeProviderConfig(data) }, 200, req)
     }
 
+    if (action === 'usar_integracao_direta') {
+      requireRole(profile, ADMIN_ROLES)
+      await loadConvenio(admin, profile.tenant_id, convenioId)
+      const { data: current, error: currentError } = await admin.from('convenios_integracao').select('id').eq('convenio_id', convenioId).maybeSingle()
+      if (currentError) throw currentError
+      if (!current) {
+        return jsonResponse({ success: true, data: { integration_provider: 'DIRECT' } }, 200, req)
+      }
+      const { error } = await admin.from('convenios_integracao').update({
+        integration_provider: 'DIRECT',
+        integration_environment: 'PRODUCTION',
+        orizon_documentos_enabled: false,
+        url_base: '',
+        url_lote_guias: null,
+        url_status_protocolo: null,
+        url_cancelamento: null,
+        url_comprovante: null,
+        url_solicitacao_demonstrativo: null,
+        url_recurso_glosa: null,
+        url_status_recurso_glosa: null,
+        url_documentos: null,
+        updated_at: nowIso(),
+      }).eq('id', current.id)
+      if (error) throw error
+      return jsonResponse({ success: true, data: { integration_provider: 'DIRECT' } }, 200, req)
+    }
+
     if (action === 'obter_provider') {
       requireRole(profile, ADMIN_ROLES)
       const config = await loadConfig(admin, profile.tenant_id, convenioId)
