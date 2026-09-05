@@ -21,7 +21,9 @@ jobs:
         with:
           node-version: '24'
       - name: Apply responsive notifications patch
-        run: node scripts/patch-mobile-notifications.mjs
+        run: |
+          node scripts/patch-mobile-notifications.mjs
+          node scripts/fix-mobile-notifications-priority.mjs
       - name: Commit patch when needed
         run: |
           if git diff --quiet -- src/pages/Notificacoes.jsx; then
