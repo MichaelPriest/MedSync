@@ -1,14 +1,21 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { corsHeaders, errorResponse, HttpError, jsonResponse, requireActiveProfile, requireRole } from '../_shared/auth.ts'
+import { assertAllowedOrigin, corsHeadersForRequest, errorResponse, HttpError, jsonResponse, requireActiveProfile, requireRole } from '../_shared/auth.ts'
 
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_ROLES = ['usuario', 'admin_grupo']
 const ALLOWED_STATUS = ['ativo', 'inativo']
 
 serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
-  if (req.method !== 'POST') return jsonResponse({ success: false, error: 'Método não permitido.' }, 405)
+  if (req.method === 'OPTIONS') {
+    try {
+      assertAllowedOrigin(req)
+      return new Response('ok', { headers: corsHeadersForRequest(req) })
+    } catch (error) {
+      return errorResponse(error, req)
+    }
+  }
+  if (req.method !== 'POST') return jsonResponse({ success: false, error: 'Método não permitido.' }, 405, req)
   const supabaseAdmin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { auth: { autoRefreshToken: false, persistSession: false } })
   try {
     const { user: requesterUser, profile: requester } = await requireActiveProfile(req, supabaseAdmin)
@@ -38,6 +45,6 @@ serve(async (req) => {
     if (updateError) throw updateError
     const { error: authUpdateError } = await supabaseAdmin.auth.admin.updateUserById(userId, { app_metadata: { tenant_id: requester.tenant_id, role: requestedRole ?? targetProfile.role } })
     if (authUpdateError) throw authUpdateError
-    return jsonResponse({ success: true, profile: updatedProfile })
-  } catch (error) { return errorResponse(error) }
+    return jsonResponse({ success: true, profile: updatedProfile }, 200, req)
+  } catch (error) { return errorResponse(error, req) }
 })
