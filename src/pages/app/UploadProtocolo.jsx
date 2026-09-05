@@ -831,8 +831,8 @@ export default function UploadProtocolo() {
 
       {/* Modal de Seleção de Campos Extraídos */}
       {modoSelecao && extractedData && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden mx-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm sm:p-4">
+          <div className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[85vh] sm:max-w-2xl">
             <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-purple-600 to-indigo-600">
               <div>
                 <h3 className="font-bold text-xl text-white flex items-center gap-2">
@@ -1032,7 +1032,7 @@ export default function UploadProtocolo() {
 
       {/* Modal de Preview */}
       {showPreview && xmlPreview && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm sm:p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[80vh] overflow-hidden mx-4">
             <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50">
               <h3 className="font-bold text-gray-900">Dados Extraídos</h3>

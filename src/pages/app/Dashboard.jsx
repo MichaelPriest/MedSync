@@ -769,7 +769,7 @@ const ModalDetalhes = ({ isOpen, onClose, title, children, onNavigate, printButt
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm animate-fadeIn sm:p-4">
       <div className="mx-3 w-full max-w-4xl max-h-[calc(100dvh-2rem)] overflow-hidden rounded-2xl bg-white shadow-2xl animate-scaleIn sm:mx-4">
         <div className="flex items-start justify-between gap-2 border-b bg-gradient-to-r from-sky-500 to-indigo-500 p-4 sm:items-center sm:p-5">
           <h2 className="text-lg font-bold text-white sm:text-xl">{title}</h2>
@@ -893,7 +893,7 @@ const ModalDetalhesConciliacao = ({ isOpen, onClose, conciliacao, onNavigate, te
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm animate-fadeIn sm:p-4">
       <div className="mx-3 w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-hidden rounded-2xl bg-white shadow-2xl animate-scaleIn sm:mx-4">
         <div className="flex items-start justify-between gap-2 border-b bg-gradient-to-r from-sky-500 to-indigo-500 p-4 sm:items-center sm:p-5">
           <div className="min-w-0">
@@ -1168,8 +1168,8 @@ const ModalDetalhesGlosa = ({ isOpen, onClose, glosa, navigate, tenantAtual, uni
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden mx-4 animate-scaleIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm animate-fadeIn sm:p-4">
+      <div className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl animate-scaleIn sm:max-h-[90vh] sm:max-w-4xl">
         <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-amber-500 to-orange-500">
           <div>
             <h3 className="font-bold text-xl text-white flex items-center gap-2">
