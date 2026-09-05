@@ -1906,8 +1906,8 @@ export default function UploadNotaFiscal() {
 
       {/* Modal Preview */}
       {showPreview && previewData && !modoSelecao && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+          <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white p-4 shadow-2xl sm:max-w-md sm:p-6">
             <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
               <CheckCircle className="w-5 h-5 text-green-600" />
               Dados Extraídos com Sucesso!

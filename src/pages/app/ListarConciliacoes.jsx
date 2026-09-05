@@ -155,8 +155,8 @@ const ModalBaixaParcial = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   }
   
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-w-md">
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-orange-50 to-yellow-50">
           <div>
             <h3 className="font-bold text-gray-900">Baixa Parcial</h3>
@@ -254,8 +254,8 @@ const ModalDetalhesGuia = ({ isOpen, onClose, guia, conciliacao, onBaixaParcial 
   const isComGlosa = guia.valor_glosa_guia > 0
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[85vh] overflow-hidden mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+      <div className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-xl bg-white shadow-2xl sm:max-h-[85vh] sm:max-w-4xl">
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-blue-50 to-indigo-50">
           <div>
             <h3 className="font-bold text-gray-900">Detalhes da Guia TISS</h3>
@@ -1242,7 +1242,7 @@ export default function ListarConciliacoes() {
           {/* Filtros */}
           <div className="bg-white rounded-lg border p-3 mb-4">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="relative flex-1 min-w-[250px]">
+              <div className="relative w-full min-w-0 flex-1 sm:min-w-[250px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   type="text"

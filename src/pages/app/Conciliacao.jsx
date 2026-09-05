@@ -1193,8 +1193,8 @@ const MassActionsBar = ({ selectedCount, onExport, onDelete, onArchive, onClear,
       </div>
 
       {showBatchModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm animate-fadeIn sm:p-4">
+          <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:max-w-md sm:p-6">
             <h3 className="font-bold text-lg mb-4">Atualizar em Lote</h3>
             <div className="space-y-4">
               <div>
@@ -1583,8 +1583,8 @@ const LogAuditoria = ({ isOpen, onClose, conciliacaoId }) => {
   if (!isOpen) return null
   
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[85vh] overflow-hidden mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm animate-fadeIn sm:p-4">
+      <div className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[85vh] sm:max-w-4xl">
         <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-sky-500 to-indigo-500">
           <div><h3 className="font-bold text-xl text-white flex items-center gap-2"><History className="w-5 h-5" /> Log de Auditoria</h3><p className="text-white/80 text-sm mt-1">Histórico completo de alterações</p></div>
           <button onClick={onClose} className="p-1.5 hover:bg-white/20 rounded-xl transition"><X className="w-5 h-5 text-white" /></button>

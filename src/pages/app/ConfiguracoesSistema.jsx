@@ -597,7 +597,7 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
           <div className="bg-white rounded-xl max-w-md w-full p-6">
             <h3 className="text-xl font-bold mb-4">{editando ? 'Editar Unidade' : 'Nova Unidade'}</h3>
             <form onSubmit={handleSalvar} className="space-y-4">
@@ -732,7 +732,7 @@ const ConveniosTab = ({ tenant, setShowSuccess }) => {
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
           <div className="bg-white rounded-xl max-w-md w-full p-6">
             <h3 className="text-xl font-bold mb-4">{editando ? 'Editar Convênio' : 'Novo Convênio'}</h3>
             <form onSubmit={handleSalvar} className="space-y-4">
@@ -1320,8 +1320,8 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+          <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-xl bg-white shadow-2xl sm:max-w-md">
             <div className="flex items-center justify-between p-4 border-b">
               <h3 className="text-xl font-bold">{editando ? 'Editar Usuário' : 'Novo Usuário'}</h3>
               <button onClick={() => setShowModal(false)} className="p-1 hover:bg-gray-100 rounded">

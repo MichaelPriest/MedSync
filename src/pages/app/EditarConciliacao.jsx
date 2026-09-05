@@ -148,8 +148,8 @@ const ModalConfirmacao = ({ isOpen, onClose, onConfirm, title, message, confirmT
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 animate-scaleIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm animate-fadeIn sm:p-4">
+      <div className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-2xl bg-white shadow-2xl animate-scaleIn sm:max-w-md">
         <div className="p-6">
           <div className="flex items-center gap-3 mb-3">
             <div className="p-2 bg-rose-100 rounded-xl">
