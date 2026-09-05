@@ -1,0 +1,35 @@
+name: Apply mobile guides UX
+
+on:
+  push:
+    branches:
+      - feat/mobile-guides-ux
+
+permissions:
+  contents: write
+
+jobs:
+  patch-mobile-guides:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/mobile-guides-ux
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Apply responsive guides patch
+        run: node scripts/patch-mobile-guides.mjs
+      - name: Commit patch when needed
+        run: |
+          if git diff --quiet -- src/pages/app/GuiasConciliacao.jsx; then
+            echo "No patch changes required"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/pages/app/GuiasConciliacao.jsx
+          git commit -m "feat(mobile): adaptar guias da conciliação"
+          git push origin HEAD:feat/mobile-guides-ux
