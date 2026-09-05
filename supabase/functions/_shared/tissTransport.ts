@@ -1,6 +1,7 @@
 import forgeImport from 'npm:node-forge@1.3.1'
 import { HttpError } from './auth.ts'
 import {
+  extractOrizonFault,
   isOrizonProvider,
   orizonEndpointPreset,
   type OrizonEndpointKind,
@@ -155,14 +156,20 @@ const oauthToken = async (config: any) => {
   return String(payload.access_token)
 }
 
-const requestHeaders = async (config: any) => {
+type TissFetchOptions = {
+  gzip?: boolean
+  soapAction?: string
+  detectProviderFault?: boolean
+}
+
+const requestHeaders = async (config: any, options: TissFetchOptions = {}) => {
   const orizon = isOrizonProvider(config)
   const headers: Record<string, string> = {
     'Content-Type': 'text/xml; charset=utf-8',
     Accept: 'text/xml, application/soap+xml',
-    SOAPAction: '',
+    SOAPAction: options.soapAction ?? '',
   }
-  if (orizon) {
+  if (options.gzip) {
     headers['Content-Encoding'] = 'gzip'
     headers['Accept-Encoding'] = 'gzip'
   }
@@ -191,7 +198,7 @@ const gzipUtf8 = async (value: string) => {
   return new Uint8Array(await new Response(compressed).arrayBuffer())
 }
 
-export const fetchTiss = async (endpoint: string, config: any, body: string) => {
+export const fetchTiss = async (endpoint: string, config: any, body: string, options: TissFetchOptions = {}) => {
   const controller = new AbortController()
   const timeout = Math.min(180, Math.max(5, Number(config?.timeout_segundos || 60))) * 1000
   const timer = setTimeout(() => controller.abort(), timeout)
@@ -204,13 +211,19 @@ export const fetchTiss = async (endpoint: string, config: any, body: string) => 
     const orizon = isOrizonProvider(config)
     const init: any = {
       method: 'POST',
-      headers: await requestHeaders(config),
-      body: orizon ? await gzipUtf8(body) : body,
+      headers: await requestHeaders(config, options),
+      body: options.gzip ? await gzipUtf8(body) : body,
       signal: controller.signal,
       redirect: 'follow',
     }
     if (client) init.client = client
-    return await (fetch as any)(endpoint, init)
+    const response: Response = await (fetch as any)(endpoint, init)
+    if (orizon && options.detectProviderFault !== false) {
+      const responseText = await response.clone().text()
+      const fault = extractOrizonFault(responseText)
+      if (fault) throw new HttpError(response.ok ? 422 : 502, `Orizon: ${fault.message}${fault.code ? ` (${fault.code})` : ''}.`)
+    }
+    return response
   } catch (error) {
     if ((error as Error)?.name === 'AbortError') throw new HttpError(504, 'Tempo limite excedido ao chamar o webservice da operadora.')
     if (error instanceof HttpError) throw error
