@@ -13,11 +13,12 @@ export function EntitlementsProvider({ children }) {
   const [access, setAccess] = useState({
     plan: null,
     subscription: null,
-    planSlug: 'trial',
+    planSlug: null,
     entitlements: {},
     enforcementEnabled: false,
     source: 'initial'
   })
+  const [resolvedTenantId, setResolvedTenantId] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
 
@@ -26,25 +27,29 @@ export function EntitlementsProvider({ children }) {
       setAccess({
         plan: null,
         subscription: null,
-        planSlug: 'trial',
+        planSlug: null,
         entitlements: {},
         enforcementEnabled: false,
         source: 'initial'
       })
+      setResolvedTenantId(null)
       setError(null)
       setLoading(false)
       return
     }
 
+    const targetTenantId = tenantAtual.id
     setLoading(true)
     setError(null)
     try {
       const resolved = await planosService.resolveTenantAccess(tenantAtual)
       setAccess(resolved)
+      setResolvedTenantId(targetTenantId)
       if (resolved.error) setError(resolved.error)
     } catch (err) {
       console.error('Erro ao carregar entitlements:', err)
       setError(err)
+      setResolvedTenantId(targetTenantId)
     } finally {
       setLoading(false)
     }
@@ -54,6 +59,8 @@ export function EntitlementsProvider({ children }) {
     if (tenantLoading) return
     void refreshEntitlements()
   }, [tenantLoading, refreshEntitlements])
+
+  const staleTenant = Boolean(tenantAtual?.id && resolvedTenantId !== tenantAtual.id)
 
   const can = useCallback((featureKey) => (
     hasEntitlement(access.entitlements, featureKey)
@@ -65,14 +72,14 @@ export function EntitlementsProvider({ children }) {
 
   const value = useMemo(() => ({
     ...access,
-    loading: loading || tenantLoading,
+    loading: loading || tenantLoading || staleTenant,
     error,
     can,
     hasFeature: can,
     limit,
     getLimit: limit,
     refreshEntitlements
-  }), [access, loading, tenantLoading, error, can, limit, refreshEntitlements])
+  }), [access, loading, tenantLoading, staleTenant, error, can, limit, refreshEntitlements])
 
   return (
     <EntitlementsContext.Provider value={value}>
