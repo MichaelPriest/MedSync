@@ -73,6 +73,11 @@ type AutoConciliationSeed = {
   version: string | null
 }
 
+type ResolvedUnit = {
+  unidadeId: string
+  criterio: 'codigo_prestador' | 'unica_unidade_convenio'
+}
+
 export const extractAutoConciliationSeeds = (xml: string): AutoConciliationSeed[] => {
   const normalized = normalizeTissReturnXml(xml)
   const payload = normalized?.payload || {}
@@ -130,7 +135,7 @@ export const extractAutoConciliationSeeds = (xml: string): AutoConciliationSeed[
   return [...unique.values()]
 }
 
-async function resolveUnit(admin: any, tenantId: string, convenioId: string, providerCode: string) {
+async function resolveUnit(admin: any, tenantId: string, convenioId: string, providerCode: string): Promise<ResolvedUnit> {
   const { data, error } = await admin
     .from('convenios_unidades')
     .select('unidade_id, codigo_prestador')
@@ -197,12 +202,27 @@ export async function ensureAutoConciliationsFromXml({
   const seeds = extractAutoConciliationSeeds(xml)
   if (!seeds.length) return { conciliacoes: [], criadas: 0, existentes: 0, revisao: [] }
 
-  const unit = await resolveUnit(admin, tenantId, convenioId, providerCode)
   const results: any[] = []
   const review: any[] = []
+  let resolvedUnit: ResolvedUnit | null = null
+  let unitResolutionError: Error | null = null
+
+  const unitForNewConciliation = async () => {
+    if (resolvedUnit) return resolvedUnit
+    if (unitResolutionError) throw unitResolutionError
+    try {
+      resolvedUnit = await resolveUnit(admin, tenantId, convenioId, providerCode)
+      return resolvedUnit
+    } catch (error) {
+      unitResolutionError = error instanceof Error ? error : new Error('Falha ao determinar unidade da conciliação automática.')
+      throw unitResolutionError
+    }
+  }
 
   for (const seed of seeds) {
     try {
+      // Uma conciliação já existente já possui unidade definida e segura. A resolução
+      // de unidade só é necessária quando o retorno realmente precisa criar uma nova.
       const existing = await findExistingConciliation(admin, tenantId, convenioId, seed)
       if (existing) {
         results.push({ id: existing.id, criada: false, protocolo: seed.protocol || null, lote: seed.lot || null })
@@ -215,6 +235,7 @@ export async function ensureAutoConciliationsFromXml({
         continue
       }
 
+      const unit = await unitForNewConciliation()
       const metadata = {
         origem_criacao: 'webservice_tiss',
         criacao_automatica: true,
