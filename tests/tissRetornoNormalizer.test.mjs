@@ -85,6 +85,72 @@ test('normaliza demonstrativo de pagamento TISS 4.03.00', () => {
   assert.equal(result.payload.debitos_creditos[0].valor, 36)
 })
 
+test('normaliza demonstrativo de pagamento odontológico TISS 4.03.00', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <demonstrativoPagamentoOdonto>
+      <numeroDemonstrativo>DPO-403-9</numeroDemonstrativo>
+      <dataEmissao>2026-09-05</dataEmissao>
+      <dadosPagamentoPorData>
+        <dataPagamento>2026-09-04</dataPagamento>
+        <protocolos>
+          <numeroLote>55001</numeroLote>
+          <numeroProtocolo>1148441958</numeroProtocolo>
+          <totaisPorProtocolo>
+            <valorTotalInformadoPorProtocolo>900.00</valorTotalInformadoPorProtocolo>
+            <valorTotalProcessadoPorProtocolo>900.00</valorTotalProcessadoPorProtocolo>
+            <valorTotalLiberadoPorProtocolo>850.00</valorTotalLiberadoPorProtocolo>
+            <valorTotalGlosaPorProtocolo>50.00</valorTotalGlosaPorProtocolo>
+          </totaisPorProtocolo>
+          <dadosPagamentoGuia>
+            <numeroGuiaPrestador>OD-1</numeroGuiaPrestador>
+            <numeroGuiaOperadora>OD-OP-1</numeroGuiaOperadora>
+            <valorInformadoGuia>900.00</valorInformadoGuia>
+            <valorLiberadoGuia>850.00</valorLiberadoGuia>
+            <valorGlosaGuia>50.00</valorGlosaGuia>
+          </dadosPagamentoGuia>
+        </protocolos>
+      </dadosPagamentoPorData>
+      <valorInformadoPorDemonstrativoData>900.00</valorInformadoPorDemonstrativoData>
+      <valorLiberadoPorDemonstrativo>850.00</valorLiberadoPorDemonstrativo>
+      <valorlGlosaPorDemonstrativo>50.00</valorlGlosaPorDemonstrativo>
+      <valorRecebidoDemonstrativo>850.00</valorRecebidoDemonstrativo>
+    </demonstrativoPagamentoOdonto>
+  </mensagemTISS>`
+
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.tipo_mensagem, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO)
+  assert.equal(result.numero_demonstrativo, 'DPO-403-9')
+  assert.equal(result.numero_protocolo, '1148441958')
+  assert.equal(result.payload.tipo_demonstrativo_ans, '3')
+  assert.equal(result.payload.movimentos.length, 1)
+  assert.equal(result.payload.movimentos[0].tipo_pagamento_tiss, '3')
+  assert.equal(result.payload.movimentos[0].valor_liberado, 850)
+  assert.equal(result.payload.guias.length, 1)
+})
+
+test('normaliza situação de demonstrativo pelo domínio oficial TISS', () => {
+  const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_03_00.xsd">
+    <cabecalho><Padrao>4.03.00</Padrao></cabecalho>
+    <situacaoDemonstrativoRetorno>
+      <tipoDemonstrativo>1</tipoDemonstrativo>
+      <numeroProtocolo>1148441958</numeroProtocolo>
+      <protocoloSolicitacaoDemonstrativo>SOL-7788</protocoloSolicitacaoDemonstrativo>
+      <dataSituacaoDemonstrativo>2026-09-05</dataSituacaoDemonstrativo>
+      <situacaoDemonstrativo>6</situacaoDemonstrativo>
+    </situacaoDemonstrativoRetorno>
+  </mensagemTISS>`
+
+  const result = normalizeTissReturnXml(xml)
+  assert.equal(result.tipo_mensagem, TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO)
+  assert.equal(result.payload.tipo_demonstrativo_ans, '1')
+  assert.equal(result.payload.tipo_demonstrativo, 'PAGAMENTO')
+  assert.equal(result.payload.status, '6')
+  assert.equal(result.payload.status_label, 'Pagamento efetuado')
+  assert.equal(result.payload.terminal, true)
+  assert.equal(result.payload.sucesso, true)
+})
+
 test('normaliza retorno de recurso de glosa e valores deferidos', () => {
   const xml = `<mensagemTISS xmlns="http://www.ans.gov.br/padroes/tiss/schemas/tissV4_02_00.xsd">
     <cabecalho><Padrao>4.02.00</Padrao></cabecalho>
