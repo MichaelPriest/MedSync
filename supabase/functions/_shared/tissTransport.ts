@@ -1,5 +1,6 @@
 import forgeImport from 'npm:node-forge@1.3.1'
 import { HttpError } from './auth.ts'
+import { assertTissPayloadBeforeTransport } from './tissSchemaValidation.ts'
 import {
   assertOrizonResourceBatch,
   extractOrizonFault,
@@ -226,6 +227,7 @@ export const fetchTiss = async (endpoint: string, config: any, body: string, opt
   const timer = setTimeout(() => controller.abort(), timeout)
   let client: Deno.HttpClient | null = null
   try {
+    assertTissPayloadBeforeTransport(config, body)
     validateProviderPayload(config, body)
     if (String(config?.auth_type || '').toUpperCase() === 'CERTIFICATE') {
       const { cert, key } = pfxToPem(config)
