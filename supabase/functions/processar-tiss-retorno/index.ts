@@ -15,7 +15,7 @@ import {
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-09-04.1'
+const PROCESSOR_VERSION = '2026-09-05.2'
 
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
@@ -173,6 +173,7 @@ async function ensureImportedDemonstrative({
 
   const payload = normalized.payload || {}
   const totals = payload.totais || {}
+  const isPayment = [TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)
   const { data, error } = await admin
     .from('demonstrativos_importados')
     .insert({
@@ -181,11 +182,9 @@ async function ensureImportedDemonstrative({
       numero_demonstrativo: number,
       data_emissao: validDate(payload.data_emissao),
       data_pagamento: validDate(payload.data_pagamento),
-      total_lotes: normalized.tipo_mensagem === TISS_RETURN_TYPES.PAGAMENTO
-        ? Math.max(1, asArray(payload.movimentos).length)
-        : 1,
+      total_lotes: isPayment ? Math.max(1, asArray(payload.movimentos).length) : 1,
       total_guias: asArray(payload.guias).length,
-      valor_total: asNumber(totals.valor_liberado || totals.valor_informado),
+      valor_total: asNumber(totals.valor_liberado || totals.valor_recebido || totals.valor_informado),
       xml_original: null,
       metadata: {
         origem: 'webservice_tiss',
@@ -194,6 +193,7 @@ async function ensureImportedDemonstrative({
         tiss_storage_path: queue.storage_path,
         versao_tiss: normalized.versao_tiss,
         tipo_mensagem: normalized.tipo_mensagem,
+        tipo_demonstrativo_ans: payload.tipo_demonstrativo_ans || null,
         numero_protocolo: normalized.numero_protocolo || null,
         totais: totals,
         xml_preservado_storage_privado: Boolean(xml),
@@ -343,15 +343,16 @@ async function applyAnalysisReturn(admin: any, queue: any, normalized: any, xml:
 async function applyPaymentReturn(admin: any, queue: any, normalized: any, xml: string) {
   const candidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
   const payload = normalized.payload || {}
+  const isDental = normalized.tipo_mensagem === TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO
   const rawMovements = asArray(payload.movimentos)
   const movements = rawMovements.length ? rawMovements : [{
     numero_protocolo: normalized.numero_protocolo || payload.numero_protocolo,
     numero_lote: payload.numero_lote,
-    tipo_pagamento_tiss: payload.tipo_pagamento_tiss,
+    tipo_pagamento_tiss: payload.tipo_pagamento_tiss || (isDental ? '3' : ''),
     data_pagamento: payload.data_pagamento,
     valor_informado: asNumber(payload?.totais?.valor_informado),
     valor_processado: asNumber(payload?.totais?.valor_processado),
-    valor_liberado: asNumber(payload?.totais?.valor_liberado),
+    valor_liberado: asNumber(payload?.totais?.valor_liberado || payload?.totais?.valor_recebido),
     valor_glosa: asNumber(payload?.totais?.valor_glosa),
   }]
 
@@ -375,6 +376,7 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, xml: 
     const metadata = asObject(conciliation.metadata)
     const currentHistory = asArray(conciliation.historico_pagamentos)
     const currentDemonstratives = asArray(metadata.demonstrativos_pagamento)
+    const currentDentalDemonstratives = asArray(metadata.demonstrativos_pagamento_odontologico)
 
     const incoming = group.movements.map((movement) => ({
       origem: 'webservice_tiss',
@@ -382,7 +384,8 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, xml: 
       numero_demonstrativo: normalized.numero_demonstrativo || null,
       numero_protocolo: movement.numero_protocolo || normalized.numero_protocolo || null,
       numero_lote: movement.numero_lote || null,
-      tipo_pagamento_tiss: String(movement.tipo_pagamento_tiss || payload.tipo_pagamento_tiss || ''),
+      tipo_pagamento_tiss: String(movement.tipo_pagamento_tiss || payload.tipo_pagamento_tiss || (isDental ? '3' : '')),
+      tipo_demonstrativo_ans: payload.tipo_demonstrativo_ans || (isDental ? '3' : '1'),
       data_pagamento: movement.data_pagamento || payload.data_pagamento || null,
       valor_informado: asNumber(movement.valor_informado),
       valor_processado: asNumber(movement.valor_processado),
@@ -405,6 +408,13 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, xml: 
       incoming,
       (item) => String(item?.chave_movimento || semanticPaymentKey(item, item?.numero_demonstrativo || '')),
     )
+    const dentalDemonstratives = isDental
+      ? appendUnique(
+        currentDentalDemonstratives,
+        incoming,
+        (item) => String(item?.chave_movimento || semanticPaymentKey(item, item?.numero_demonstrativo || '')),
+      )
+      : currentDentalDemonstratives
     const paymentHistory = appendUnique(
       currentHistory,
       incoming,
@@ -417,23 +427,33 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, xml: 
       .reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_pago)), 0)
     const lastPaymentDate = [...incoming.map((item) => validDate(item.data_pagamento)).filter(Boolean)].sort().at(-1) || null
     const nextPaid = asNumber(conciliation.valor_pago) + newPaid
-    const hasGlosa = asNumber(conciliation.valor_glosa) > 0 || incoming.some((item) => asNumber(item.valor_glosa) > 0)
+    const returnedGlosa = incoming.reduce((sum, item) => sum + Math.max(0, asNumber(item.valor_glosa)), 0)
+    const nextGlosa = Math.max(asNumber(conciliation.valor_glosa), returnedGlosa)
+    const hasGlosa = nextGlosa > 0
+
+    const nextMetadata: Record<string, any> = {
+      ...metadata,
+      demonstrativos_pagamento: demonstratives,
+      ultimo_retorno_tiss_em: nowIso(),
+      ultimo_demonstrativo_pagamento_tiss: normalized.numero_demonstrativo || null,
+    }
+    if (isDental) {
+      nextMetadata.demonstrativos_pagamento_odontologico = dentalDemonstratives
+      nextMetadata.ultimo_demonstrativo_pagamento_odontologico_tiss = normalized.numero_demonstrativo || null
+    }
 
     const { error: updateError } = await admin
       .from('conciliacoes')
       .update({
         valor_pago: nextPaid,
         valor_pago_sem_recurso: asNumber(conciliation.valor_pago_sem_recurso) + newProductionPaid,
+        valor_glosa: nextGlosa,
+        valor_glosa_original: Math.max(asNumber(conciliation.valor_glosa_original), nextGlosa),
         data_pagamento: lastPaymentDate || conciliation.data_pagamento,
         data_pagamento_realizada: lastPaymentDate || undefined,
         historico_pagamentos: paymentHistory,
         status: hasGlosa ? 'conciliada_com_glosa' : (nextPaid > 0 ? 'conciliada' : conciliation.status),
-        metadata: {
-          ...metadata,
-          demonstrativos_pagamento: demonstratives,
-          ultimo_retorno_tiss_em: nowIso(),
-          ultimo_demonstrativo_pagamento_tiss: normalized.numero_demonstrativo || null,
-        },
+        metadata: nextMetadata,
         updated_at: nowIso(),
       })
       .eq('id', conciliation.id)
@@ -446,14 +466,94 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any, xml: 
       criterio_vinculo: group.criterion,
       movimentos_novos: trulyNew.length,
       valor_pago_adicionado: newPaid,
+      valor_glosa_retorno: returnedGlosa,
       demonstrativo_importado_id: demonstrative.id,
     })
   }
 
   return {
-    tipo: 'pagamento',
+    tipo: isDental ? 'pagamento_odontologico' : 'pagamento',
     conciliacoes: applied.map((item) => item.conciliacao_id),
     aplicacoes: applied,
+  }
+}
+
+async function applyDemonstrativeSituation(admin: any, queue: any, normalized: any) {
+  const payload = normalized.payload || {}
+  const candidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
+  let resolved: { row: Record<string, any>; criterion: string } | null = null
+
+  if (queue.conciliacao_id) {
+    resolved = resolveConciliation({
+      candidates,
+      explicitId: queue.conciliacao_id,
+      protocol: normalized.numero_protocolo || payload.numero_protocolo,
+    })
+  } else if (normalizeIdentifier(normalized.numero_protocolo || payload.numero_protocolo)) {
+    const target = normalizeIdentifier(normalized.numero_protocolo || payload.numero_protocolo)
+    const matches = candidates.filter((row) => protocolsFromConciliation(row).includes(target))
+    if (matches.length === 1) resolved = { row: matches[0], criterion: 'protocolo' }
+    if (matches.length > 1) throw new Error(`Situação de demonstrativo ambígua: ${matches.length} conciliações possuem o protocolo informado.`)
+  }
+
+  const entry = {
+    origem: 'webservice_tiss',
+    tiss_mensagem_id: queue.id,
+    versao_tiss: normalized.versao_tiss,
+    tipo_demonstrativo_ans: payload.tipo_demonstrativo_ans || null,
+    tipo_demonstrativo: payload.tipo_demonstrativo || null,
+    tipo_demonstrativo_label: payload.tipo_demonstrativo_label || null,
+    numero_protocolo: normalized.numero_protocolo || payload.numero_protocolo || null,
+    protocolo_solicitacao_demonstrativo: payload.protocolo_solicitacao_demonstrativo || null,
+    data_situacao: payload.data_situacao || null,
+    status: payload.status || null,
+    status_label: payload.status_label || null,
+    terminal: Boolean(payload.terminal),
+    sucesso: Boolean(payload.sucesso),
+    storage_path: queue.storage_path,
+  }
+
+  if (!resolved) {
+    return {
+      tipo: 'situacao_demonstrativo',
+      conciliacoes: [],
+      vinculado: false,
+      status: entry.status,
+      status_label: entry.status_label,
+      tipo_demonstrativo: entry.tipo_demonstrativo,
+      detalhe: 'Situação preservada na fila TISS; não houve conciliação única para vínculo automático.',
+    }
+  }
+
+  const metadata = asObject(resolved.row.metadata)
+  const history = appendUnique(
+    asArray(metadata.situacoes_demonstrativos_tiss),
+    [entry],
+    (item) => String(item?.tiss_mensagem_id || `${item?.protocolo_solicitacao_demonstrativo || ''}|${item?.numero_protocolo || ''}|${item?.status || ''}`),
+  )
+  const { error } = await admin
+    .from('conciliacoes')
+    .update({
+      metadata: {
+        ...metadata,
+        situacoes_demonstrativos_tiss: history,
+        ultimo_status_demonstrativo_tiss: entry,
+        ultimo_retorno_tiss_em: nowIso(),
+      },
+      updated_at: nowIso(),
+    })
+    .eq('id', resolved.row.id)
+    .eq('tenant_id', queue.tenant_id)
+  if (error) throw error
+
+  return {
+    tipo: 'situacao_demonstrativo',
+    conciliacoes: [resolved.row.id],
+    criterio_vinculo: resolved.criterion,
+    vinculado: true,
+    status: entry.status,
+    status_label: entry.status_label,
+    tipo_demonstrativo: entry.tipo_demonstrativo,
   }
 }
 
@@ -656,8 +756,10 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
     let application: any
     if (normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA) {
       application = await applyAnalysisReturn(admin, queue, normalized, xml)
-    } else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.PAGAMENTO) {
+    } else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) {
       application = await applyPaymentReturn(admin, queue, normalized, xml)
+    } else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO) {
+      application = await applyDemonstrativeSituation(admin, queue, normalized)
     } else if ([TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA, TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA].includes(normalized.tipo_mensagem)) {
       application = await applyResourceReturn(admin, queue, normalized)
     } else {
@@ -675,6 +777,9 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
       quantidade_glosas: asArray(normalized.payload?.glosas).length,
       quantidade_movimentos: asArray(normalized.payload?.movimentos).length,
       quantidade_itens_recurso: asArray(normalized.payload?.itens).length,
+      status_demonstrativo: normalized.payload?.status || null,
+      status_demonstrativo_label: normalized.payload?.status_label || null,
+      tipo_demonstrativo_ans: normalized.payload?.tipo_demonstrativo_ans || null,
     }
 
     const { data, error } = await admin
