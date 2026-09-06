@@ -1,0 +1,40 @@
+name: Package integracao-tiss Edge
+
+on:
+  push:
+    branches:
+      - hotfix/tiss-401-runtime-deploy
+    paths:
+      - .github/workflows/package-integracao-tiss-edge.yml
+      - supabase/functions/integracao-tiss/**
+      - supabase/functions/_shared/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Bundle local Edge dependencies
+        run: |
+          mkdir -p /tmp/integracao-tiss-edge
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/integracao-tiss/index.ts \
+            --bundle --platform=neutral --format=esm \
+            '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/integracao-tiss-edge/index.ts
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: integracao-tiss-edge
+          path: /tmp/integracao-tiss-edge/index.ts
+          if-no-files-found: error
+          retention-days: 1
