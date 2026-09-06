@@ -31,6 +31,15 @@ test('builder bloqueia recurso incompleto e reenvio automático', () => {
   assert.match(builder, /justificativa do recurso não informada/)
   assert.match(builder, /lote de cobrança original não identificado/)
   assert.match(loader, /já possuem protocolo ou status terminal/)
+  assert.match(loader, /parcialmente_deferido/)
+})
+
+test('protocolo recebido só é persistido para IDs explícitos do novo fluxo', () => {
+  const source = read('supabase/functions/integracao-tiss/index.ts')
+  assert.match(source, /if \(!protocol \|\| !resourceIds\.length\) return/)
+  assert.match(source, /\.in\('id', resourceIds\)/)
+  assert.match(source, /protocolo_persistido:\s*Boolean\(protocol && resourceIds\.length\)/)
+  assert.doesNotMatch(source, /\.not\('status', 'in', '\(deferido,indeferido\)'\)/)
 })
 
 test('loader aceita vínculo relacional e metadados históricos sem adivinhar protocolo', () => {
