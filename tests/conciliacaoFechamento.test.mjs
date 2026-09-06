@@ -86,7 +86,7 @@ test('conciliação reconciliada sem recurso fica pronta para fechamento', () =>
   assert.equal(estado.podeFechar, true)
 })
 
-test('conciliação histórica já finalizada permanece fechada', () => {
+test('conciliação histórica já finalizada permanece fechada quando valores continuam reconciliados', () => {
   const conciliacao = {
     status: 'conciliada',
     valor_cobrado: 1000,
@@ -96,4 +96,34 @@ test('conciliação histórica já finalizada permanece fechada', () => {
     liberacao_status: 'liberada',
   }
   assert.equal(classificarEtapaFechamento(conciliacao).etapa, 'fechada')
+})
+
+test('status histórico liberado não oculta diferença financeira atual', () => {
+  const conciliacao = {
+    status: 'conciliada',
+    valor_cobrado: 1000,
+    valor_pago: 700,
+    valor_tributos: 0,
+    valor_glosa: 100,
+    data_pagamento_realizada: '2026-09-01',
+    liberacao_status: 'liberada',
+  }
+  const estado = classificarEtapaFechamento(conciliacao)
+  assert.equal(estado.etapa, 'com_diferenca')
+  assert.equal(estado.podeFechar, false)
+  assert.match(estado.motivoBloqueio, /histórico está marcado como fechado/i)
+})
+
+test('status histórico liberado não oculta recurso ainda aberto', () => {
+  const conciliacao = {
+    status: 'conciliada_com_glosa',
+    valor_cobrado: 1000,
+    valor_pago: 900,
+    valor_glosa: 100,
+    data_pagamento_realizada: '2026-09-01',
+    liberacao_status: 'liberada',
+  }
+  const estado = classificarEtapaFechamento(conciliacao, [{ status: 'protocolado' }])
+  assert.equal(estado.etapa, 'em_recurso')
+  assert.equal(estado.podeFechar, false)
 })
