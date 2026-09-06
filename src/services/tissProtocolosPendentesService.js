@@ -25,7 +25,6 @@ export async function listarProtocolosPendentesTiss({ tenantId, limit = 100 } = 
   const candidatos = (data || []).filter((item) => (
     Boolean(texto(item.protocolo)) &&
     numero(item.valor_pago) === 0 &&
-    !texto(item.data_pagamento) &&
     !texto(item.data_pagamento_realizada)
   ))
 
