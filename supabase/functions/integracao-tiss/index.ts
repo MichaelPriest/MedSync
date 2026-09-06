@@ -520,9 +520,27 @@ Deno.serve(async (req: Request) => {
       const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
       const response = await fetchTiss(endpoint, scopedConfig, request.xml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
-      const queued = await persistIncomingXml({ admin, userId: user.id, tenantId: profile.tenant_id, convenioId, conciliacaoId, requestProtocol: request.requestProtocol, expectedType: request.expectedType, endpoint, httpStatus: response.status, requestedVersion, xml: text })
+      const testMode = body?.modo_teste === true
+      const queued = await persistIncomingXml({
+        admin,
+        userId: user.id,
+        tenantId: profile.tenant_id,
+        convenioId,
+        conciliacaoId,
+        requestProtocol: request.requestProtocol,
+        expectedType: request.expectedType,
+        endpoint,
+        httpStatus: response.status,
+        requestedVersion,
+        xml: text,
+        metadataExtra: testMode ? {
+          registro_teste: true,
+          modo_teste: true,
+          origem_teste: 'consulta_manual_segura',
+        } : {},
+      })
       await logIntegration(admin, profile.tenant_id, convenioId, 'SOLIC_DEMONSTRATIVO_RETORNO', endpoint, response.status, response.ok, request.xml.length)
-      return jsonResponse({ success: true, data: { http_status: response.status, mensagem_recebida: queued } }, 200, req)
+      return jsonResponse({ success: true, data: { http_status: response.status, mensagem_recebida: queued, modo_teste: testMode } }, 200, req)
     }
 
     throw new HttpError(400, `Ação desconhecida: ${action}`)
