@@ -71,7 +71,11 @@ export const classificarEtapaFechamento = (conciliacao = {}, recursos = []) => {
   const finalizada = conciliacaoJaFinalizada(conciliacao)
   const liberacao = texto(conciliacao.liberacao_status) || 'nao_solicitada'
 
-  if (finalizada) {
+  // Status histórico não pode esconder um residual financeiro real nem um recurso
+  // ainda em aberto. Mantemos o registro como fechado somente quando a fotografia
+  // financeira continua reconciliada; do contrário ele volta para conferência sem
+  // alterar valores automaticamente.
+  if (finalizada && financeiro.reconciliado && !recursoAberto) {
     return {
       etapa: 'fechada',
       label: 'Fechada',
@@ -83,7 +87,7 @@ export const classificarEtapaFechamento = (conciliacao = {}, recursos = []) => {
     }
   }
 
-  if (!recebeu) {
+  if (!recebeu && !finalizada) {
     return {
       etapa: 'aguardando_recebimento',
       label: 'Aguardando recebimento',
@@ -115,7 +119,9 @@ export const classificarEtapaFechamento = (conciliacao = {}, recursos = []) => {
       recebeu,
       recursoAberto,
       podeFechar: false,
-      motivoBloqueio: 'Existe diferença financeira não conciliada. Corrija os valores ou registre a causa antes de fechar.',
+      motivoBloqueio: finalizada
+        ? 'O histórico está marcado como fechado, mas os valores atuais possuem diferença financeira. Revise o lançamento antes de manter o encerramento.'
+        : 'Existe diferença financeira não conciliada. Corrija os valores ou registre a causa antes de fechar.',
     }
   }
 
