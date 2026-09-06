@@ -266,15 +266,15 @@ const requireSoapSuccessOrFault = (response: Response, text: string) => {
 }
 
 async function updateResourceProtocol(admin: any, tenantId: string, conciliacaoId: string, protocol: string, resourceIds: string[] = []) {
-  if (!protocol) return
+  // Nunca aplicar protocolo em massa por conciliação. Somente o fluxo novo,
+  // que envia IDs explícitos e validados, pode persistir o protocolo recebido.
+  // O fallback legado por XML continua aceito para transporte, mas sem mutação
+  // automática porque não existe identidade confiável dos recursos enviados.
+  if (!protocol || !resourceIds.length) return
   const date = new Date().toISOString().slice(0, 10)
-  let query = admin.from('recursos').update({
+  const { error } = await admin.from('recursos').update({
     numero_protocolo: protocol, data_envio: date, data_protocolo: date, status: 'protocolado', updated_at: nowIso(),
-  }).eq('tenant_id', tenantId).eq('conciliacao_id', conciliacaoId)
-  query = resourceIds.length
-    ? query.in('id', resourceIds)
-    : query.not('status', 'in', '(deferido,indeferido)')
-  const { error } = await query
+  }).eq('tenant_id', tenantId).eq('conciliacao_id', conciliacaoId).in('id', resourceIds)
   if (error) throw error
 }
 
@@ -486,6 +486,7 @@ Deno.serve(async (req: Request) => {
           http_status: response.status,
           versao_tiss: xmlVersion,
           modo_geracao: resourceIds.length ? 'server' : 'legacy_xml',
+          protocolo_persistido: Boolean(protocol && resourceIds.length),
           lote_recurso: generated?.numero_lote_recurso || null,
           lote_cobranca_origem: generated?.numero_lote_cobranca_origem || null,
           recursos_enviados: resourceIds.length,

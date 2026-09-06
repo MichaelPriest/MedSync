@@ -98,7 +98,7 @@ export const loadResourceGlosaInput = async ({
 
   const blocked = (resources || []).filter((resource: any) => {
     const status = trim(resource?.status).toLowerCase()
-    return Boolean(trim(resource?.numero_protocolo)) || ['protocolado', 'deferido', 'indeferido', 'finalizado', 'encerrado', 'cancelado'].includes(status)
+    return Boolean(trim(resource?.numero_protocolo)) || ['protocolado', 'deferido', 'indeferido', 'parcialmente_deferido', 'finalizado', 'encerrado', 'cancelado'].includes(status)
   })
   if (blocked.length) {
     throw new HttpError(409, `${blocked.length} recurso(s) já possuem protocolo ou status terminal e não podem ser enviados novamente automaticamente.`)
