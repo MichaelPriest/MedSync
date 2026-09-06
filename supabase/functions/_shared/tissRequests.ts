@@ -7,6 +7,10 @@ import {
 } from './tiss.ts'
 import { HttpError } from './auth.ts'
 import { tissDemonstrativeCodeForKind } from './tissDomains.ts'
+import {
+  assertTissWebServiceCapability,
+  TISS_WEBSERVICE_CAPABILITIES,
+} from './tissCapabilities.ts'
 
 const trim = (value: unknown) => String(value ?? '').trim()
 const digits = (value: unknown) => String(value || '').replace(/\D/g, '')
@@ -18,7 +22,6 @@ const normalizePaymentCompetence = (value: unknown) => {
   if (!match) throw new HttpError(400, 'Competência inválida. Informe no formato AAAA-MM ou AAAAMM.')
   const month = Number(match[2])
   if (month < 1 || month > 12) throw new HttpError(400, 'Competência inválida. O mês deve estar entre 01 e 12.')
-  // O simple type de competência do TISS 4.01 exige exatamente AAAAMM ([0-9]{4}[0-9]{2}).
   return `${match[1]}${match[2]}`
 }
 
@@ -35,6 +38,7 @@ export const requestStatusProtocol = (config: any, operatorAns: string, protocol
 }
 
 export const requestStatusResource = (config: any, operatorAns: string, protocol: string) => {
+  assertTissWebServiceCapability(config?.versao_padrao, TISS_WEBSERVICE_CAPABILITIES.STATUS_RECURSO_GLOSA)
   const provider = providerContractXml(config)
   const header = buildTissHeader(config, operatorAns, 'SOLIC_STATUS_RECURSO_GLOSA')
   return buildTissWebServiceEnvelope({
@@ -83,6 +87,7 @@ export const requestEligibility = (config: any, operatorAns: string, input: any)
 }
 
 export const requestDemonstrative = (config: any, operatorAns: string, input: any) => {
+  assertTissWebServiceCapability(config?.versao_padrao, TISS_WEBSERVICE_CAPABILITIES.SOLICITACAO_DEMONSTRATIVO_RETORNO)
   const type = String(input?.tipo || '').toUpperCase()
   const provider = providerContractXml(config)
   const requestDate = new Date().toISOString().slice(0, 10)
@@ -138,4 +143,7 @@ export const requestDemonstrative = (config: any, operatorAns: string, input: an
   throw new HttpError(400, 'Tipo de demonstrativo inválido. Use ANALISE_CONTA, PAGAMENTO ou PAGAMENTO_ODONTOLOGICO.')
 }
 
-export const providerForResource = (config: any) => providerIdentityXml(config)
+export const providerForResource = (config: any) => {
+  assertTissWebServiceCapability(config?.versao_padrao, TISS_WEBSERVICE_CAPABILITIES.RECURSO_GLOSA)
+  return providerIdentityXml(config)
+}
