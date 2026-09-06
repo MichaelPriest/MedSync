@@ -28,6 +28,20 @@ O pacote foi extraído diretamente do ZIP oficial publicado pela ANS e preserva:
 
 A pasta contém `SHA256SUMS` para verificação de integridade. Os XSDs não devem ser reformatados ou convertidos. A versão 4.01.00 deve usar este conjunto como referência de schema; não reutilizar XSD 4.02/4.03 por semelhança de estrutura.
 
+### Validação obrigatória antes do transporte
+
+O MedSync carrega os bytes exatos dos schemas oficiais 4.01.00 em um bundle de runtime gerado a partir de `SHA256SUMS`. Antes de qualquer chamada TISS configurada como `4.01.00`, o payload completo da mensagem é extraído do `SOAP Body` e validado contra `tissWebServicesV4_01_00.xsd`, resolvendo localmente todos os `include`/`import` do conjunto oficial.
+
+O transporte HTTP/SOAP **não é iniciado** quando:
+
+- o XML não atende ao XSD oficial 4.01.00;
+- o `<Padrao>` informado no XML diverge da versão configurada no convênio;
+- o envelope SOAP não contém um payload TISS utilizável para validação.
+
+A validação está centralizada em `supabase/functions/_shared/tissSchemaValidation.ts` e é aplicada pelo transporte compartilhado `tissTransport.ts`. O conector legado `integracao-convenio` também aplica a mesma barreira antes do `fetch`, evitando um caminho alternativo sem XSD.
+
+O CI executa uma regressão real em Deno/libxml2 com mensagem de status de protocolo gerada pelo próprio MedSync, além de testes de rejeição de XML estruturalmente inválido e de versão incompatível. As mensagens de erro expostas ao usuário são sanitizadas e não reproduzem o XML completo nem credenciais presentes em `loginSenhaPrestador`.
+
 ## Ambientes
 
 ### Homologação / Teste Prestador
@@ -106,7 +120,7 @@ Antes de ligar a sincronização automática:
 1. aplicar/confirmar a migration de identidade Porto no ambiente;
 2. provisionar login e senha/chave exclusivamente no Supabase;
 3. confirmar o vínculo de código do prestador por unidade quando necessário;
-4. validar XML 4.01.00 contra o conjunto de XSDs versionado;
+4. confirmar o gate de XSD 4.01.00 em runtime;
 5. testar uma operação de leitura, preferencialmente `Status do Protocolo` com protocolo real;
 6. validar retorno SOAP/TISS 4.01.00;
 7. validar solicitação de demonstrativo;
