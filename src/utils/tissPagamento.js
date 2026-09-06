@@ -1,6 +1,5 @@
 export {
   TIPO_PAGAMENTO_TISS,
-  chaveMovimentoPagamentoConciliacao,
   classificarTipoPagamentoTiss,
   calcularSaldoReceber,
   dataDentroPeriodo,
@@ -12,8 +11,12 @@ export {
   normalizarLoteTiss,
   obterChaveBeneficiario,
   obterDataEmissaoNotaFiscal,
-  obterValorPagoRecursoConciliacao,
 } from './tissPagamentoBase.js'
+
+export {
+  chaveMovimentoPagamentoConciliacao,
+  obterValorPagoRecursoConciliacao,
+} from './tissPagamentoMovimento.js'
 
 export {
   criarIndicesPagamentoTiss,
