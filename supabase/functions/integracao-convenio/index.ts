@@ -21,7 +21,6 @@ import {
   TISS_DEFAULT_VERSION,
   TISS_SUPPORTED_VERSIONS,
 } from '../_shared/tiss.ts'
-import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidation.ts'
 
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
@@ -93,7 +92,9 @@ const authHeaders = (config: any) => {
 }
 
 const fetchSoap = async (endpoint: string, config: any, body: string) => {
-  assertTissPayloadBeforeTransport(config, body)
+  if (String(config?.versao_padrao || '') === '4.01.00') {
+    throw new HttpError(409, 'Operações TISS 4.01.00 devem usar o conector integracao-tiss, que aplica validação XSD oficial antes do transporte.')
+  }
   const controller = new AbortController()
   const timeout = Math.min(180, Math.max(5, Number(config?.timeout_segundos || 60))) * 1000
   const timer = setTimeout(() => controller.abort(), timeout)
