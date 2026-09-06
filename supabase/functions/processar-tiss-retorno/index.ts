@@ -15,7 +15,7 @@ import {
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-09-06.1'
+const PROCESSOR_VERSION = '2026-09-06.2'
 
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
@@ -31,12 +31,40 @@ const normalizeIdentifier = (value: unknown) => {
   return text.replace(/\s+/g, ' ')
 }
 
-const normalizeLot = (value: unknown) => {
-  const text = String(value ?? '').trim()
-  if (!text) return ''
-  const numericSuffix = text.match(/(\d+)\s*$/)?.[1]
-  return normalizeIdentifier(numericSuffix || text)
+const LOT_TYPE_ALIASES = [
+  { type: 'PS', aliases: ['PRONTOSOCORRO', 'PS'] },
+  { type: 'INT', aliases: ['INTERNACAO', 'INT'] },
+  { type: 'AMB', aliases: ['AMBULATORIAL', 'AMB'] },
+  { type: 'EXA', aliases: ['EXAMES', 'EXAME', 'EXA'] },
+]
+
+const compactLot = (value: unknown) => String(value ?? '').trim()
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toUpperCase()
+  .replace(/[^A-Z0-9]/g, '')
+
+const normalizeLotReference = (value: unknown) => {
+  const source = compactLot(value)
+  if (!source) return ''
+  return /^\d+$/.test(source) ? source.replace(/^0+(?=\d)/, '') : source
 }
+
+const parseLotIdentity = (value: unknown) => {
+  const source = compactLot(value)
+  if (!source) return { type: '', reference: '', canonical: '' }
+  for (const entry of LOT_TYPE_ALIASES) {
+    for (const alias of [...entry.aliases].sort((a, b) => b.length - a.length)) {
+      if (!source.startsWith(alias) || source.length === alias.length) continue
+      const reference = normalizeLotReference(source.slice(alias.length))
+      if (reference) return { type: entry.type, reference, canonical: `${entry.type}:${reference}` }
+    }
+  }
+  const reference = normalizeLotReference(source)
+  return { type: '', reference, canonical: reference ? `REF:${reference}` : '' }
+}
+
+const normalizeLot = (value: unknown) => parseLotIdentity(value).canonical
 
 const validDate = (value: unknown) => {
   const text = String(value ?? '').trim()
@@ -81,7 +109,7 @@ const protocolsFromConciliation = (row: Record<string, any>) => {
   ].map(normalizeIdentifier).filter(Boolean)
 }
 
-const lotsFromConciliation = (row: Record<string, any>) => {
+const lotIdentitiesFromConciliation = (row: Record<string, any>) => {
   const metadata = asObject(row.metadata)
   return [
     row.numero_lote,
@@ -90,7 +118,15 @@ const lotsFromConciliation = (row: Record<string, any>) => {
     metadata.pre_nota,
     metadata.preNota,
     asObject(metadata.xml_processado).numero_lote,
-  ].map(normalizeLot).filter(Boolean)
+  ].map(parseLotIdentity).filter((item) => item.reference)
+}
+
+const lotMatchesConciliation = (row: Record<string, any>, incomingLot: unknown) => {
+  const incoming = parseLotIdentity(incomingLot)
+  if (!incoming.reference) return false
+  return lotIdentitiesFromConciliation(row).some((candidate) => (
+    candidate.reference === incoming.reference && (!incoming.type || candidate.type === incoming.type)
+  ))
 }
 
 async function loadConciliationCandidates(admin: any, tenantId: string, convenioId: string) {
@@ -115,33 +151,35 @@ function resolveConciliation({
   protocol?: unknown
   lot?: unknown
 }) {
+  const normalizedProtocol = normalizeIdentifier(protocol)
+  const incomingLot = parseLotIdentity(lot)
+
   if (explicitId) {
     const explicit = candidates.filter((row) => String(row.id) === String(explicitId))
-    if (explicit.length === 1) return { row: explicit[0], criterion: 'conciliacao_id' }
+    if (explicit.length === 1) {
+      const row = explicit[0]
+      if (normalizedProtocol && !protocolsFromConciliation(row).includes(normalizedProtocol)) {
+        throw new Error('Conciliação vinculada não corresponde ao protocolo informado no retorno TISS.')
+      }
+      if (incomingLot.reference && !lotMatchesConciliation(row, lot)) {
+        throw new Error('Conciliação vinculada não corresponde ao lote/pré-nota informado no retorno TISS.')
+      }
+      return { row, criterion: 'conciliacao_id' }
+    }
     if (explicit.length > 1) throw new Error('Conciliação explícita duplicada no conjunto de candidatos.')
   }
-
-  const normalizedProtocol = normalizeIdentifier(protocol)
-  const normalizedLot = normalizeLot(lot)
 
   let matches = candidates
   const criteria: string[] = []
 
   if (normalizedProtocol) {
-    const byProtocol = candidates.filter((row) => protocolsFromConciliation(row).includes(normalizedProtocol))
-    if (byProtocol.length) {
-      matches = byProtocol
-      criteria.push('protocolo')
-    }
+    matches = matches.filter((row) => protocolsFromConciliation(row).includes(normalizedProtocol))
+    criteria.push('protocolo')
   }
 
-  if (normalizedLot) {
-    const base = matches.length ? matches : candidates
-    const byLot = base.filter((row) => lotsFromConciliation(row).includes(normalizedLot))
-    if (byLot.length) {
-      matches = byLot
-      criteria.push('lote')
-    }
+  if (incomingLot.reference) {
+    matches = matches.filter((row) => lotMatchesConciliation(row, lot))
+    criteria.push('lote')
   }
 
   if (matches.length === 1 && criteria.length) return { row: matches[0], criterion: criteria.join('+') }
@@ -748,9 +786,17 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
   const queue = await claimMessage(admin, tenantId, messageId)
   try {
     const xml = await readPrivateXml(admin, queue.storage_path)
+    const queueMetadata = asObject(queue.metadata)
+    const expectedType = String(queueMetadata.tipo_esperado || '').trim()
+    const supportedTypes = Object.values(TISS_RETURN_TYPES)
+    const queueType = supportedTypes.includes(queue.tipo_mensagem)
+      ? queue.tipo_mensagem
+      : supportedTypes.includes(expectedType)
+        ? expectedType
+        : undefined
     const normalized = normalizeTissReturnXml(xml, {
       version: queue.versao_tiss || undefined,
-      type: queue.tipo_mensagem || undefined,
+      type: queueType,
     })
 
     let application: any

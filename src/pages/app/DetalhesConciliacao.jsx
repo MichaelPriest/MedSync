@@ -52,6 +52,20 @@ const formatarData = (dataString) => {
   }
 }
 
+const MESES_COMPETENCIA = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+]
+
+const formatarCompetencia = (value) => {
+  if (!value) return 'N/A'
+  const match = String(value).trim().match(/^(\d{4})-(\d{2})/)
+  if (!match) return 'N/A'
+  const mes = Number(match[2])
+  if (!Number.isInteger(mes) || mes < 1 || mes > 12) return 'N/A'
+  return `${MESES_COMPETENCIA[mes - 1]}/${match[1]}`
+}
+
 // =============================================
 // FUNÇÃO: formatar múltiplas datas de pagamento
 // =============================================
@@ -172,7 +186,7 @@ const PreNotasAssociadas = ({ conciliacaoId, convenioId, tenantId, notaFiscalNum
                 </div>
                 <div className="flex items-center gap-3 mt-1 flex-wrap">
                   <span className="text-xs text-gray-400">
-                    Competência: {preNota.data_competencia ? formatarData(preNota.data_competencia) : 'N/A'}
+                    Competência: {preNota.data_competencia ? formatarCompetencia(preNota.data_competencia) : 'N/A'}
                   </span>
                   {preNota.data_processamento && (
                     <span className="text-xs text-gray-400">
@@ -418,11 +432,13 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
   }
 
   const formatFileSize = (bytes) => {
-    if (bytes === 0) return '0 Bytes'
+    const value = Number(bytes)
+    if (!Number.isFinite(value) || value < 0) return 'Tamanho não informado'
+    if (value === 0) return '0 Bytes'
     const k = 1024
     const sizes = ['Bytes', 'KB', 'MB', 'GB']
-    const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+    const i = Math.min(sizes.length - 1, Math.floor(Math.log(value) / Math.log(k)))
+    return parseFloat((value / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
   }
 
   const getFileIcon = (tipo) => {
@@ -689,16 +705,19 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
 // =============================================
 // COMPONENTE: SecaoAnexos
 // =============================================
-const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRefresh }) => {
+const SecaoAnexos = ({ titulo, categoria, categorias = null, anexos, conciliacaoId, tenantId, onRefresh, permitirUpload = true }) => {
   const [expanded, setExpanded] = useState(true)
-  const anexosFiltrados = anexos.filter(a => a.categoria === categoria)
+  const categoriasAceitas = new Set(Array.isArray(categorias) && categorias.length ? categorias : [categoria])
+  const anexosFiltrados = anexos.filter(a => categoriasAceitas.has(a.categoria || 'geral'))
 
   const formatFileSize = (bytes) => {
-    if (bytes === 0) return '0 Bytes'
+    const value = Number(bytes)
+    if (!Number.isFinite(value) || value < 0) return 'Tamanho não informado'
+    if (value === 0) return '0 Bytes'
     const k = 1024
     const sizes = ['Bytes', 'KB', 'MB', 'GB']
-    const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+    const i = Math.min(sizes.length - 1, Math.floor(Math.log(value) / Math.log(k)))
+    return parseFloat((value / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
   }
 
   const getFileIcon = (tipo) => {
@@ -780,12 +799,14 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
               ))}
             </div>
           )}
-          <UploadAnexo
-            conciliacaoId={conciliacaoId}
-            categoria={categoria}
-            tenantId={tenantId}
-            onUploaded={onRefresh}
-          />
+          {permitirUpload && (
+            <UploadAnexo
+              conciliacaoId={conciliacaoId}
+              categoria={categoria}
+              tenantId={tenantId}
+              onUploaded={onRefresh}
+            />
+          )}
         </div>
       )}
     </div>
@@ -1311,6 +1332,8 @@ const exportToPDF = () => {
   const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
 
   const historicoPagamentos = conciliacao?.historico_pagamentos || []
+  const categoriasAnexoConhecidas = new Set(['geral', 'pagamento', 'nota_fiscal', 'glosa', 'recurso', 'xml', 'xml_tiss_webservice', 'protocolo'])
+  const categoriasAnexosExtras = [...new Set((anexos || []).map((item) => item.categoria || 'geral').filter((categoria) => !categoriasAnexoConhecidas.has(categoria)))]
 
   if (loading) return (
     <div className="flex items-center justify-center h-screen bg-gradient-to-br from-gray-50 to-gray-100">
@@ -1529,7 +1552,7 @@ const exportToPDF = () => {
                   <div className="p-5">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Protocolo</p><p className="font-medium text-gray-900 mt-1">{conciliacao.protocolo || 'N/A'}</p></div>
-                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Competência</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_competencia ? formatarData(conciliacao.data_competencia) : 'N/A'}</p></div>
+                      <div><p className="text-xs text-gray-500 uppercase tracking-wide">Competência</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_competencia ? formatarCompetencia(conciliacao.data_competencia) : 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Apresentação</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_processamento ? formatarData(conciliacao.data_processamento) : 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Previsão Pagamento</p><p className="font-medium text-gray-900 mt-1">{conciliacao.data_pagamento ? formatarData(conciliacao.data_pagamento) : 'N/A'}</p></div>
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Criado em</p><p className="font-medium text-gray-900 mt-1">{formatarData(conciliacao.created_at)}</p></div>
@@ -2124,8 +2147,11 @@ const exportToPDF = () => {
               <SecaoAnexos titulo="Notas Fiscais" categoria="nota_fiscal" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
               <SecaoAnexos titulo="Documentos de Glosa" categoria="glosa" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
               <SecaoAnexos titulo="Documentos de Recurso" categoria="recurso" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
-              <SecaoAnexos titulo="Arquivos XML" categoria="xml" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
+              <SecaoAnexos titulo="Retornos TISS / XML do Webservice" categoria="xml" categorias={['xml', 'xml_tiss_webservice']} anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
               <SecaoAnexos titulo="Protocolos de Envio" categoria="protocolo" anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} />
+              {categoriasAnexosExtras.length > 0 && (
+                <SecaoAnexos titulo="Outros documentos" categoria={categoriasAnexosExtras[0]} categorias={categoriasAnexosExtras} anexos={anexos} conciliacaoId={id} tenantId={conciliacao.tenant_id} onRefresh={carregarDados} permitirUpload={false} />
+              )}
             </div>
           )}
         </div>

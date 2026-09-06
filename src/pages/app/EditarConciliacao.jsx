@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
+import { buildConciliationLot, canonicalConciliationLot, parseConciliationReference } from '../../utils/conciliacaoIdentity'
 import { 
   Save, X, FileText, Building2, CreditCard, Calendar,
   DollarSign, Hash, Clock, AlertCircle, CheckCircle,
@@ -195,7 +196,7 @@ export default function EditarConciliacao() {
   
   const [formData, setFormData] = useState({
     // Dados básicos
-    pre_nota_tipo: 'PS',
+    pre_nota_tipo: '',
     pre_nota_numero: '',
     convenio_id: '',
     unidade_id: '',
@@ -328,7 +329,7 @@ export default function EditarConciliacao() {
         setConvenioInfo(convenioInfoData)
       }
       
-      const preNotaParts = data.numero_lote?.split('/') || ['PS', '']
+      const preNotaRef = parseConciliationReference(data.numero_lote)
       const metadata = data.metadata || {}
       const notaFiscal = metadata.nota_fiscal || {}
       
@@ -345,8 +346,8 @@ export default function EditarConciliacao() {
       
       setFormData({
         // Dados básicos
-        pre_nota_tipo: preNotaParts[0] || 'PS',
-        pre_nota_numero: preNotaParts[1] || '',
+        pre_nota_tipo: preNotaRef.type || metadata.tipo_pre_nota || '',
+        pre_nota_numero: preNotaRef.reference || '',
         convenio_id: data.convenio_id || '',
         unidade_id: data.unidade_id || '',
         tipo_atendimento: metadata.tipo_atendimento || '',
@@ -450,6 +451,7 @@ export default function EditarConciliacao() {
 
   const validarFormulario = () => {
     const newErrors = {}
+    if (!formData.pre_nota_tipo) newErrors.pre_nota_tipo = 'Selecione PS, INT, AMB ou EXA'
     if (!formData.pre_nota_numero.trim()) newErrors.pre_nota_numero = 'Pré-nota é obrigatória'
     if (!formData.convenio_id) newErrors.convenio_id = 'Convênio é obrigatório'
     if (!formData.unidade_id) newErrors.unidade_id = 'Unidade é obrigatória'
@@ -471,11 +473,23 @@ export default function EditarConciliacao() {
     setSaving(true)
     
     try {
-      const preNotaCompleta = `${formData.pre_nota_tipo}/${formData.pre_nota_numero}`
+      const preNotaCompleta = buildConciliationLot(formData.pre_nota_tipo, formData.pre_nota_numero)
       
+      const { data: duplicadas, error: duplicateError } = await supabase.rpc('find_conciliacao_duplicate', {
+        p_tenant_id: tenantAtual.id,
+        p_convenio_id: formData.convenio_id,
+        p_unidade_id: formData.unidade_id,
+        p_numero_lote: preNotaCompleta,
+        p_exclude_id: id
+      })
+      if (duplicateError) throw duplicateError
+      if (duplicadas?.length) throw new Error(`Duplicidade bloqueada: já existe ${duplicadas[0].numero_lote} para a mesma operadora e unidade.`)
+
       // Construir metadata
       const metadata = {
         tipo_atendimento: formData.tipo_atendimento,
+        tipo_pre_nota: formData.pre_nota_tipo,
+        identidade_lote: canonicalConciliationLot(preNotaCompleta),
         qtd_contas: parseInt(formData.qtd_contas) || 0,
         ano: formData.ano,
         nota_fiscal: {
@@ -525,7 +539,8 @@ export default function EditarConciliacao() {
       
     } catch (error) {
       console.error('Erro ao atualizar:', error)
-      notify.error(`Erro ao atualizar conciliação: ${error.message}`)
+      if (error?.code === '23505') notify.error('Já existe uma conciliação com a mesma operadora, unidade e lote/pré-nota.')
+      else notify.error(`Erro ao atualizar conciliação: ${error.message}`)
     } finally {
       setSaving(false)
     }
@@ -666,6 +681,7 @@ export default function EditarConciliacao() {
                         onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)}
                         className="w-24 px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 bg-gray-50 text-gray-700"
                       >
+                        <option value="">Selecione</option>
                         <option value="PS">PS</option>
                         <option value="INT">INT</option>
                         <option value="AMB">AMB</option>
