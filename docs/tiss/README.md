@@ -1,51 +1,62 @@
-# TISS no MedSync
+# MedSync — Integração TISS pós-faturamento
 
-Este diretório documenta a implementação TISS do MedSync. O objetivo é manter código, banco, Edge Functions, configuração operacional e evidências de integração rastreáveis no GitHub.
+Este diretório documenta a camada TISS do MedSync. O MedSync **não executa o faturamento assistencial**: o ciclo começa depois que o faturamento externo gerou/apresentou lote e protocolo.
 
-## Princípios
+## Fluxos suportados
 
-- A ANS é a fonte dos domínios e estruturas TISS; códigos de status e tipos de demonstrativo não devem ser tratados como regras particulares de uma operadora.
-- Adapters de operadora/provider (por exemplo, Orizon/Fature) cuidam apenas de transporte, endpoint, autenticação e particularidades comprovadas do canal.
-- Nenhum segredo deve ser versionado: login, senha, chave de transmissão, API key, certificado ou token ficam exclusivamente no cofre/configuração segura do Supabase.
-- O XML original recebido é preservado no Storage privado e a aplicação trabalha com uma representação normalizada.
-- Sincronização automática permanece opt-in por convênio.
-- Mudanças de produção devem manter o fluxo de faturamento/checkout fora do escopo TISS.
+### Manual
 
-## Versões suportadas
+O fluxo manual permanece disponível para criação/importação de conciliação, registro de recebimentos, glosas, recursos, anexos, divergências e liberações.
 
-O normalizador de retornos suporta:
+### Automático por WebService TISS
 
-- 3.05.00
-- 4.00.00
-- 4.00.01
-- 4.01.00
-- 4.02.00
-- 4.03.00
+Quando habilitado por convênio, o pipeline operacional é:
 
-A versão preferencial atual é 4.03.00, mas cada convênio mantém sua versão configurável.
+`faturamento externo → lote/protocolo → webservice da operadora → retorno TISS → localizar/criar conciliação → análise de conta → pagamento → glosa → recurso → retorno do recurso → conciliação final`
 
-## Domínios ANS centralizados
+O mesmo processador financeiro é usado pelo caminho manual e pelo automático. A automação não mantém uma segunda regra de cálculo.
 
-Os domínios TISS usados por frontend e Edge Functions ficam centralizados em:
+## Regra de segurança para criação automática
 
-- `src/utils/tissDomains.js`
-- `supabase/functions/_shared/tissDomains.ts`
+A conciliação só é criada ou vinculada automaticamente quando o MedSync consegue determinar de forma segura:
 
-### Status de guia/protocolo
+- tenant;
+- convênio;
+- unidade;
+- código/identidade do prestador quando necessário;
+- protocolo e/ou lote;
+- competência ou data segura para inferi-la.
 
-O MedSync normaliza os códigos do domínio ANS em vez de manter mapas por operadora. O conjunto atual inclui códigos 1 a 10 e sua descrição, terminalidade e indicação operacional.
+Se houver duas conciliações possíveis, mais de uma unidade possível, ausência de identidade do prestador ou outro conflito de vínculo, o sistema **não escolhe por aproximação**. A mensagem fica na fila de Retornos TISS para revisão.
 
-### Tipo de demonstrativo
+## Divergências e Liberação
 
-O fluxo de solicitação/retorno distingue explicitamente:
+`Divergências e Liberação` é um controle interno de negócio do MedSync. Ele serve para revisar diferença financeira, justificativa e autorização humana antes da baixa/continuidade quando necessário.
+
+Esses estados **não são códigos TISS da ANS**.
+
+Já `Retornos TISS` é a caixa técnica/auditável de mensagens recebidas da operadora, incluindo erros de processamento, XML sem vínculo e ambiguidades de integração.
+
+## Versões TISS tratadas
+
+- `3.05.00`
+- `4.00.00`
+- `4.00.01`
+- `4.01.00`
+- `4.02.00`
+- `4.03.00`
+
+A versão é configurada por convênio/operadora. Não se presume que toda operadora aceite a versão mais nova suportada pelo MedSync.
+
+## Domínios de demonstrativos
+
+Os tipos seguem a Tabela 53 do padrão TISS:
 
 - `1` — Demonstrativo de pagamento;
 - `2` — Demonstrativo de análise de conta;
 - `3` — Demonstrativo de pagamento odontológico.
 
-Retorno/status de recurso de glosa não é um tipo da mesma tabela: permanece no fluxo TISS próprio de recurso, mas aparece no mesmo histórico financeiro do MedSync.
-
-## Tipos internos de retorno
+Tipos internos usados na fila:
 
 - `DEMONSTRATIVO_ANALISE_CONTA`
 - `DEMONSTRATIVO_PAGAMENTO`
@@ -54,63 +65,64 @@ Retorno/status de recurso de glosa não é um tipo da mesma tabela: permanece no
 - `RETORNO_RECURSO_GLOSA`
 - `STATUS_RECURSO_GLOSA`
 
-## Pipeline de retorno
+## Pipeline técnico
 
-1. `integracao-tiss` ou `tiss-sync-worker` chama o webservice configurado.
-2. O XML retornado é preservado em Storage privado.
-3. `tiss_mensagens_recebidas` registra hash SHA-256, versão, tipo, protocolo, demonstrativo e metadados técnicos sanitizados.
-4. `processar-tiss-retorno` lê o XML privado e normaliza o conteúdo.
-5. O retorno é vinculado à conciliação por identificadores determinísticos (conciliação explícita, protocolo e/ou lote).
-6. Análise de conta alimenta glosas e demonstrativos importados.
-7. Pagamento e pagamento odontológico alimentam histórico de pagamentos/demonstrativos sem duplicar movimentos.
-8. Recurso/status de glosa atualiza `recursos` e totais da conciliação.
-9. `situacaoDemonstrativoRetorno` é persistida como status do pedido de demonstrativo e não deve ser confundida com um demonstrativo financeiro completo.
+### Entrada
 
-## Arquivos principais
+Um retorno pode chegar por:
 
-### Frontend
+- solicitação manual feita pelo usuário;
+- sincronização automática do `tiss-sync-worker`;
+- upload/reprocessamento controlado quando aplicável.
 
-- `src/utils/tissDomains.js`
-- `src/utils/tissRetornoNormalizer.js`
-- `src/services/tissMensagensService.js`
-- `src/pages/app/ConfiguracoesIntegracao.jsx`
+### Persistência
 
-### Edge/shared
+1. O XML é identificado e recebe SHA-256.
+2. A fila `tiss_mensagens_recebidas` impede duplicidade por tenant/hash.
+3. O XML original é preservado no Storage privado `anexos`.
+4. O banco guarda referência, hash e metadata sanitizada; não publica URL do XML.
 
-- `supabase/functions/_shared/tiss.ts`
-- `supabase/functions/_shared/tissDomains.ts`
-- `supabase/functions/_shared/tissRequests.ts`
-- `supabase/functions/_shared/tiss-return.ts`
-- `supabase/functions/_shared/tissQueue.ts`
-- `supabase/functions/_shared/tissTransport.ts`
-- `supabase/functions/integracao-tiss/index.ts`
-- `supabase/functions/processar-tiss-retorno/index.ts`
-- `supabase/functions/tiss-sync-worker/index.ts`
-- `supabase/functions/integracao-orizon/index.ts`
+### Vínculo/criação
 
-## Regras de segurança
+`tissAutoConciliation.ts` tenta localizar uma conciliação existente por identificadores determinísticos. Se não houver uma e o vínculo de unidade/prestador for seguro, cria uma nova conciliação com metadata de origem `webservice_tiss`.
 
-- Nunca registrar segredo em `integracao_logs` ou metadata de fila.
-- URLs precisam usar HTTPS para execução de webservice.
-- URL terminada em `?wsdl` é referência de contrato, não endpoint de POST SOAP; o endpoint operacional deve apontar para o serviço.
-- Funções de diagnóstico devem ser temporárias, restritas, protegidas e desativadas após o teste.
-- `verify_jwt=false` só é permitido quando a função possui autenticação interna explícita ou webhook externo controlado.
-- XML de documentos/imagens que exigir XMLDSIG/XAdES permanece bloqueado até o assinador/certificado ser validado.
+### Aplicação financeira
 
-## Testes reais registrados
+`processar-tiss-retorno` é o processador único para:
 
-- Unimed Seguradora S.A. / ANS 000701 / DIRECT / produção / TISS 4.03.00:
-  - protocolo `1148441958`;
-  - HTTP 200;
-  - situação TISS `6` — Pagamento efetuado;
-  - valida endpoint, autenticação HTTP Basic, geração SOAP e leitura do retorno.
-- Bradesco / Orizon:
-  - foi identificado comportamento incompatível com gzip em consulta de status (`0x1F`);
-  - fallback fica restrito à consulta de status e somente para o fault específico observado;
-  - `RemetenteInvalido` deve ser tratado como resposta de autenticação/elegibilidade do remetente no canal, não como erro de parser local.
+- análise de conta e criação de glosas;
+- pagamento e pagamento odontológico;
+- histórico de pagamentos e idempotência semântica;
+- situação de demonstrativo sem mutação financeira indevida;
+- retorno/status de recurso e atualização dos totais de recurso.
 
-## Documentos relacionados
+No fluxo automático o worker chama esse mesmo processador depois da persistência. Se o vínculo automático tiver pendência de revisão, a chamada financeira não é executada.
 
-- `SUPABASE_RUNTIME.md` — estado de migrations e Edge Functions.
-- `OPERADORAS.md` — configuração operacional por operadora sem segredos.
-- `orizon-wsdl-v40200-notes.md` — observações específicas dos WSDLs Orizon 4.02.
+## Segurança
+
+- Segredos nunca são gravados em GitHub, documentação, logs sanitizados ou metadata funcional.
+- APIs de usuário/admin permanecem com `verify_jwt=true`.
+- `tiss-sync-worker` usa `verify_jwt=false` somente porque exige `x-medsync-sync-key`, validada por RPC no banco.
+- `processar-tiss-retorno` permanece `verify_jwt=true`; a chamada interna do worker usa credencial de serviço e a sync key validada.
+- Endpoints SOAP operacionais não devem usar `?wsdl` ou páginas `?op=...`.
+- Fallback sem gzip da Orizon é restrito ao fault específico observado no status de protocolo; não é regra geral.
+- XMLDSIG/XAdES continua obrigatório onde a operadora/versão exigir assinatura digital; não liberar operação mutável sem assinador validado.
+
+## Operadoras documentadas neste pacote
+
+- Unimed Seguradora — canal DIRECT, TISS 4.03.00, com consulta real de status validada;
+- Bradesco/Orizon e demais canais Orizon configurados — adapter 4.02/4.03;
+- Porto Seguro Saúde / Porto Seguros Itaú Saúde / PortoMed — canal DIRECT, endpoints TISS 4.01.00 pré-configurados e ainda bloqueados para ativação até homologação de identidade/autenticação.
+
+Consulte:
+
+- `OPERADORAS.md`
+- `PORTO.md`
+- `SUPABASE_RUNTIME.md`
+- `orizon-wsdl-v40200-notes.md`
+
+## Rollout
+
+A presença do runtime automático não significa que ele está ligado. A ativação é **por convênio** e depende de `sincronizacao_automatica=true` somente depois de validar identidade, credencial, endpoint e uma operação segura de leitura.
+
+Durante a validação da PR atual, todas as integrações permanecem com sincronização automática desligada e a `main` não deve ser atualizada sem autorização explícita após o Preview.
