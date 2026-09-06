@@ -63,6 +63,8 @@ Por segurança:
 - manter `auth_type = NONE` enquanto o mecanismo não for confirmado;
 - após receber a credencial/instrução correta, configurar o segredo somente no Supabase.
 
+A Porto mantém canal específico de **Conectividade** para dúvidas do Portal TISS/WebService e canal próprio para problemas de acesso/senha. Esse canal deve ser usado para confirmar o mecanismo de autenticação SOAP quando o contrato do prestador não o documentar.
+
 ## Rollout seguro
 
 A migration `20260906013000_tiss_porto_direct_endpoints_seed.sql` pré-configura os três convênios existentes como `DIRECT / PRODUCTION / 4.01.00`, sem credenciais e com:
