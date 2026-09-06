@@ -78,8 +78,8 @@ type ResolvedUnit = {
   criterio: 'codigo_prestador' | 'unica_unidade_convenio'
 }
 
-export const extractAutoConciliationSeeds = (xml: string): AutoConciliationSeed[] => {
-  const normalized = normalizeTissReturnXml(xml)
+export const extractAutoConciliationSeeds = (xml: string, expectedType = ''): AutoConciliationSeed[] => {
+  const normalized = normalizeTissReturnXml(xml, expectedType ? { type: expectedType } : {})
   const payload = normalized?.payload || {}
   const allowed = new Set([
     TISS_RETURN_TYPES.ANALISE_CONTA,
@@ -191,16 +191,27 @@ export async function ensureAutoConciliationsFromXml({
   tenantId,
   convenioId,
   providerCode = '',
+  expectedType = '',
   xml,
 }: {
   admin: any
   tenantId: string
   convenioId: string
   providerCode?: string
+  expectedType?: string
   xml: string
 }) {
-  const seeds = extractAutoConciliationSeeds(xml)
-  if (!seeds.length) return { conciliacoes: [], criadas: 0, existentes: 0, revisao: [] }
+  const seeds = extractAutoConciliationSeeds(xml, expectedType)
+  if (!seeds.length) {
+    return {
+      conciliacoes: [],
+      criadas: 0,
+      existentes: 0,
+      revisao: expectedType
+        ? [{ protocolo: null, lote: null, motivo: 'Retorno TISS sem protocolo/lote financeiro reconhecível para o tipo solicitado.' }]
+        : [],
+    }
+  }
 
   const results: any[] = []
   const review: any[] = []

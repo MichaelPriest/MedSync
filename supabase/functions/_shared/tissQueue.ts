@@ -1,10 +1,18 @@
 import { detectTissMessageType, detectTissVersion, extractXmlTag, sha256Hex } from './tiss.ts'
 
-const classifyDemonstrativeResponse = (xml: string, detectedType: string, expectedType: string) => {
+const EXPECTED_DEMONSTRATIVE_TYPES = new Set([
+  'DEMONSTRATIVO_ANALISE_CONTA',
+  'DEMONSTRATIVO_PAGAMENTO',
+  'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO',
+])
+
+export const classifyDemonstrativeResponse = (xml: string, detectedType: string, expectedType: string) => {
   const source = String(xml || '').toLowerCase()
   if (source.includes('demonstrativopagamentoodonto')) return 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO'
   if (source.includes('situacaodemonstrativoretorno')) return 'SITUACAO_DEMONSTRATIVO_RETORNO'
-  if (detectedType === 'DESCONHECIDO') return expectedType || 'DESCONHECIDO'
+  if (detectedType === 'DESCONHECIDO' || detectedType === 'DEMONSTRATIVOS_RETORNO') {
+    return EXPECTED_DEMONSTRATIVE_TYPES.has(expectedType) ? expectedType : detectedType
+  }
   return detectedType
 }
 

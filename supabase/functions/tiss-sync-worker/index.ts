@@ -95,13 +95,14 @@ async function processQueuedReturn(
 
 const configForCode = (config: any, code: string) => code ? withProviderCode(config, code) : config
 
-const safeAutoConciliation = async (admin: any, convenio: any, config: any, xml: string) => {
+const safeAutoConciliation = async (admin: any, convenio: any, config: any, xml: string, expectedType = '') => {
   try {
     return await ensureAutoConciliationsFromXml({
       admin,
       tenantId: convenio.tenant_id,
       convenioId: convenio.id,
       providerCode: trim(config._codigo_prestador_resolvido || config.codigo_prestador_operadora),
+      expectedType,
       xml,
     })
   } catch (error) {
@@ -184,7 +185,7 @@ async function syncAnalysis(admin: any, config: any, convenio: any, runtime: Pro
       const response = await fetchTiss(endpoint, scopedConfig, request.xml)
       const text = await response.text()
       requireSoap(response, text)
-      const auto = await safeAutoConciliation(admin, convenio, scopedConfig, text)
+      const auto = await safeAutoConciliation(admin, convenio, scopedConfig, text, request.expectedType)
       const reviewCount = asArray(auto.revisao).length
       const linkedId = auto.conciliacoes.length === 1 ? auto.conciliacoes[0].id : null
       const queued = await persistIncomingXml({
@@ -225,25 +226,36 @@ async function syncAnalysis(admin: any, config: any, convenio: any, runtime: Pro
 }
 
 async function syncResources(admin: any, config: any, convenio: any, runtime: ProcessorRuntime) {
+  const { data: concs, error: concError } = await admin.from('conciliacoes')
+    .select('id, codigo_prestador_operadora')
+    .eq('tenant_id', convenio.tenant_id)
+    .eq('convenio_id', convenio.id)
+    .limit(2000)
+  if (concError) throw concError
+
+  const conciliacaoIds = [...new Set((concs || []).map((row: any) => trim(row.id)).filter(Boolean))]
+  if (!conciliacaoIds.length) {
+    return {
+      requisicoes: 0,
+      mensagens: 0,
+      ignorados_sem_codigo: 0,
+      processadas_automaticamente: 0,
+      erros_processamento_automatico: 0,
+      detalhe: 'sem conciliações do convênio elegíveis para consulta de recurso',
+    }
+  }
+
+  const codeByConciliacao = new Map<string, string>()
+  for (const row of concs || []) codeByConciliacao.set(String(row.id), trim(row.codigo_prestador_operadora))
+
   const { data: resources, error } = await admin.from('recursos')
     .select('id, conciliacao_id, numero_protocolo, status, updated_at')
     .eq('tenant_id', convenio.tenant_id)
+    .in('conciliacao_id', conciliacaoIds)
     .not('numero_protocolo', 'is', null)
     .not('status', 'in', '(deferido,indeferido,cancelado)')
     .order('updated_at', { ascending: false }).limit(100)
   if (error) throw error
-
-  const conciliacaoIds = [...new Set((resources || []).map((row: any) => trim(row.conciliacao_id)).filter(Boolean))]
-  const codeByConciliacao = new Map<string, string>()
-  if (conciliacaoIds.length) {
-    const { data: concs, error: concError } = await admin.from('conciliacoes')
-      .select('id, codigo_prestador_operadora')
-      .eq('tenant_id', convenio.tenant_id)
-      .eq('convenio_id', convenio.id)
-      .in('id', conciliacaoIds)
-    if (concError) throw concError
-    for (const row of concs || []) codeByConciliacao.set(String(row.id), trim(row.codigo_prestador_operadora))
-  }
 
   const mappings = configuredProviderCodes(config)
   const canonicalByKey = new Map(mappings.map((item) => [providerKey(item.codigo), item.codigo]))
@@ -326,7 +338,7 @@ async function syncPayments(admin: any, config: any, convenio: any, runtime: Pro
     const response = await fetchTiss(endpoint, scopedConfig, request.xml)
     const text = await response.text()
     requireSoap(response, text)
-    const auto = await safeAutoConciliation(admin, convenio, scopedConfig, text)
+    const auto = await safeAutoConciliation(admin, convenio, scopedConfig, text, request.expectedType)
     const reviewCount = asArray(auto.revisao).length
     const linkedId = auto.conciliacoes.length === 1 ? auto.conciliacoes[0].id : null
     const queued = await persistIncomingXml({

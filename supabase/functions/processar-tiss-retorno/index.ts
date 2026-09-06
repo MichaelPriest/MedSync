@@ -15,7 +15,7 @@ import {
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-09-06.1'
+const PROCESSOR_VERSION = '2026-09-06.2'
 
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
@@ -748,9 +748,17 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
   const queue = await claimMessage(admin, tenantId, messageId)
   try {
     const xml = await readPrivateXml(admin, queue.storage_path)
+    const queueMetadata = asObject(queue.metadata)
+    const expectedType = String(queueMetadata.tipo_esperado || '').trim()
+    const supportedTypes = Object.values(TISS_RETURN_TYPES)
+    const queueType = supportedTypes.includes(queue.tipo_mensagem)
+      ? queue.tipo_mensagem
+      : supportedTypes.includes(expectedType)
+        ? expectedType
+        : undefined
     const normalized = normalizeTissReturnXml(xml, {
       version: queue.versao_tiss || undefined,
-      type: queue.tipo_mensagem || undefined,
+      type: queueType,
     })
 
     let application: any
