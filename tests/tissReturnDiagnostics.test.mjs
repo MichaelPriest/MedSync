@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+
+test('fila TISS classifica retorno técnico sem ação financeira', () => {
+  const source = read('supabase/functions/_shared/tissQueue.ts')
+  assert.match(source, /TECNICO_INFORMATIVO:\s*'tecnico_informativo'/)
+  assert.match(source, /SEM_DADOS:\s*'sem_dados'/)
+  assert.match(source, /ERRO_OPERADORA:\s*'erro_operadora'/)
+  assert.match(source, /REVISAO:\s*'revisao'/)
+  assert.match(source, /status_processamento:\s*classification\.queueStatus/)
+  assert.match(source, /requer_acao_humana:\s*classification\.actionRequired/)
+})
+
+test('HTTP 4xx/5xx da operadora fica na auditoria e não na fila financeira', () => {
+  const source = read('supabase/functions/_shared/tissQueue.ts')
+  assert.match(source, /Number\(httpStatus \|\| 0\) >= 400/)
+  assert.match(source, /ERRO_OPERADORA[\s\S]*queueStatus:\s*'ignorado'[\s\S]*actionRequired:\s*false/)
+})
+
+test('demonstrativo sem conteúdo de negócio é classificado como sem dados', () => {
+  const source = read('supabase/functions/_shared/tissQueue.ts')
+  assert.match(source, /EXPECTED_DEMONSTRATIVE_TYPES\.has\(normalizedType\) && !hasBusinessPayload/)
+  assert.match(source, /SEM_DADOS[\s\S]*queueStatus:\s*'ignorado'/)
+})
+
+test('ambiguidade com conteúdo financeiro continua exigindo revisão humana', () => {
+  const source = read('supabase/functions/_shared/tissQueue.ts')
+  assert.match(source, /autoReview && \(hasBusinessPayload/)
+  assert.match(source, /REVISAO[\s\S]*queueStatus:\s*'pendente'[\s\S]*actionRequired:\s*true/)
+})
+
+test('serviço da caixa abre em modo operacional por padrão', () => {
+  const source = read('src/services/tissMensagensService.js')
+  assert.match(source, /modo = 'acao'/)
+  assert.match(source, /if \(modo === 'auditoria'\) return rows/)
+  assert.match(source, /return rows\.filter\(exigeAcaoHumana\)/)
+})
+
+test('tela oferece alternância explícita entre ação e auditoria', () => {
+  const source = read('src/pages/app/RetornosTiss.jsx')
+  assert.match(source, /useState\('acao'\)/)
+  assert.match(source, />Ação necessária</)
+  assert.match(source, />Auditoria técnica</)
+  assert.match(source, /listarMensagensTiss\(\{ tenantId: tenantAtual\.id, modo: modoAtual \}\)/)
+})
+
+test('fachada de pagamento usa identidade tipada e localizador modular', () => {
+  const facade = read('src/utils/tissPagamento.js')
+  const base = read('src/utils/tissPagamentoBase.js')
+  const locator = read('src/utils/tissPagamentoLocator.js')
+  assert.match(facade, /tissPagamentoLocator\.js/)
+  assert.match(base, /canonical:\s*`\$\{tipo\}:\$\{referencia\}`/)
+  assert.match(base, /canonical:\s*referencia \? `REF:\$\{referencia\}`/)
+  assert.match(locator, /lote_sem_prefixo_ambiguo/)
+  assert.match(locator, /codigo_prestador_divergente/)
+  assert.doesNotMatch(locator, /criterio:\s*'protocolo_producao'/)
+  assert.doesNotMatch(locator, /criterio:\s*'protocolo_recurso_fallback'/)
+})
