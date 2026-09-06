@@ -31,7 +31,7 @@ import { persistIncomingXml } from '../_shared/tissQueue.ts'
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
 const ALLOWED_BASIC_AUTH_MODES = ['HTTP_BASIC', 'TISS_HEADER', 'BOTH']
-const ALLOWED_DEMO_TYPES = ['ANALISE_CONTA', 'PAGAMENTO', 'RETORNO_RECURSO_GLOSA']
+const ALLOWED_DEMO_TYPES = ['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGICO', 'RETORNO_RECURSO_GLOSA']
 const nowIso = () => new Date().toISOString()
 const trim = (value: unknown) => String(value ?? '').trim()
 const digits = (value: unknown) => String(value || '').replace(/\D/g, '')
@@ -127,7 +127,15 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
     ? input.tipos_demonstrativos.filter((item: unknown) => ALLOWED_DEMO_TYPES.includes(String(item)))
     : [...ALLOWED_DEMO_TYPES]
   if (!demoTypes.length) throw new HttpError(400, 'Selecione ao menos um tipo de demonstrativo.')
-  if (Boolean(input?.sincronizacao_automatica) && demoTypes.includes('PAGAMENTO') && !trim(input?.tipo_demonstrativo_pagamento_auto)) {
+  const paymentType = trim(input?.tipo_demonstrativo_pagamento_auto)
+  if (paymentType && !['1', '3'].includes(paymentType)) {
+    throw new HttpError(400, 'Tipo automático de demonstrativo inválido. Use 1 (pagamento) ou 3 (pagamento odontológico), conforme Tabela 53 ANS.')
+  }
+  if (
+    Boolean(input?.sincronizacao_automatica) &&
+    (demoTypes.includes('PAGAMENTO') || demoTypes.includes('PAGAMENTO_ODONTOLOGICO')) &&
+    !paymentType
+  ) {
     throw new HttpError(400, 'Para sincronização automática de pagamento, informe o tipo de demonstrativo aceito pela operadora.')
   }
 
@@ -163,7 +171,7 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
     sincronizacao_automatica: Boolean(input?.sincronizacao_automatica),
     intervalo_sincronizacao_minutos: Math.min(1440, Math.max(15, Number(input?.intervalo_sincronizacao_minutos || 60))),
     tipos_demonstrativos: demoTypes,
-    tipo_demonstrativo_pagamento_auto: trim(input?.tipo_demonstrativo_pagamento_auto),
+    tipo_demonstrativo_pagamento_auto: paymentType,
     updated_at: nowIso(),
   }
   if (providerCodes) payload.prestador_codigos = providerCodes
@@ -323,7 +331,7 @@ Deno.serve(async (req: Request) => {
     }
     if (action === 'reprocessar_mensagem_tiss') return jsonResponse({ success: true, data: await reprocessMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
     if (action === 'ignorar_mensagem_tiss') return jsonResponse({ success: true, data: await ignoreMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
-    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true } }, 200, req)
+    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true } }, 200, req)
     if (action === 'obter_parametros_tiss') {
       const publicConfig = await loadConfig(admin, profile.tenant_id, convenioId)
       return jsonResponse({ success: true, data: { versao_padrao: publicConfig.versao_padrao || TISS_DEFAULT_VERSION, versoes_aceitas: publicConfig.versoes_aceitas || TISS_SUPPORTED_VERSIONS, ativo: publicConfig.ativo !== false, prestador_codigos: configuredProviderCodes(publicConfig) } }, 200, req)
