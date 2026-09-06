@@ -52,6 +52,17 @@ Embora a operadora disponibilize serviços assistenciais e de envio de lote, o M
 
 Os demais endpoints ficam registrados para interoperabilidade TISS e evolução futura, sem transformar o MedSync em módulo de faturamento.
 
+## Autenticação
+
+O documento de endpoints fornecido não informa o mecanismo de autenticação SOAP. A Porto mantém Portal TISS/Conectividade com login e senha para prestadores, porém isso **não é evidência suficiente** de que os WebServices usem HTTP Basic, credencial no cabeçalho TISS ou outro mecanismo.
+
+Por segurança:
+
+- não reutilizar automaticamente credencial do portal no SOAP;
+- não marcar `HTTP_BASIC` ou `TISS_HEADER` sem confirmação do contrato/manual técnico ou teste homologado;
+- manter `auth_type = NONE` enquanto o mecanismo não for confirmado;
+- após receber a credencial/instrução correta, configurar o segredo somente no Supabase.
+
 ## Rollout seguro
 
 A migration `20260906013000_tiss_porto_direct_endpoints_seed.sql` pré-configura os três convênios existentes como `DIRECT / PRODUCTION / 4.01.00`, sem credenciais e com:
@@ -70,7 +81,7 @@ Os três convênios possuem múltiplas unidades no banco e ainda não têm códi
 Antes de ligar a sincronização automática:
 
 1. cadastrar identidade do prestador por unidade/escopo;
-2. configurar a credencial real sem versioná-la;
+2. confirmar e configurar a credencial/mecanismo de autenticação real sem versioná-lo;
 3. testar primeiro uma operação de leitura, preferencialmente `Status do Protocolo` com protocolo real;
 4. validar retorno SOAP/TISS 4.01.00;
 5. validar solicitação de demonstrativo;
