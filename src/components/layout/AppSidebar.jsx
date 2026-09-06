@@ -29,7 +29,6 @@ import {
   Zap
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useLocation as useRouterLocation } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
 import { useNotifications } from '../../contexts/NotificationContext'
@@ -42,7 +41,6 @@ export default function AppSidebar() {
   const { naoLidas: notificacoesNaoLidas } = useNotifications()
   const { hasFeature, planSlug } = useEntitlements()
   const location = useLocation()
-  const routerLocation = useRouterLocation()
 
   const [collapsed, setCollapsed] = useState(false)
   const [logoError, setLogoError] = useState(false)
@@ -96,7 +94,7 @@ export default function AppSidebar() {
 
   useEffect(() => {
     if (isMobile) setMobileOpen(false)
-  }, [routerLocation.pathname, isMobile])
+  }, [location.pathname, isMobile])
 
   const toggleSidebar = useCallback(() => {
     if (isMobile) {
