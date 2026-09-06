@@ -6,12 +6,16 @@ import {
   extrairCodigosPrestador,
   localizarConciliacaoPagamentoTiss,
   normalizarCodigoPrestadorTiss,
-  normalizarLoteTiss
+  normalizarLoteTiss,
 } from '../src/utils/tissPagamento.js'
 
-test('normaliza lote PS/250 para 250', () => {
-  assert.equal(normalizarLoteTiss('PS/250'), '250')
-  assert.equal(normalizarLoteTiss('AMB/000250'), '250')
+test('preserva o tipo do lote na normalização', () => {
+  assert.equal(normalizarLoteTiss('PS/250'), 'PS:250')
+  assert.equal(normalizarLoteTiss('AMB/000250'), 'AMB:250')
+  assert.equal(normalizarLoteTiss('INT/250'), 'INT:250')
+  assert.equal(normalizarLoteTiss('EXA/250'), 'EXA:250')
+  assert.equal(normalizarLoteTiss('SADT/250'), 'SADT:250')
+  assert.equal(normalizarLoteTiss('250'), 'REF:250')
 })
 
 test('normaliza código do prestador com zeros à esquerda', () => {
@@ -22,18 +26,18 @@ test('aceita múltiplos códigos cadastrados no mesmo campo', () => {
   assert.deepEqual(extrairCodigosPrestador('56509, 975249'), ['56509', '975249'])
 })
 
-test('recurso Bradesco encontra PS/250 por convênio e alias 975249', () => {
+test('recurso Bradesco encontra PS/250 por lote e alias do prestador', () => {
   const conciliacao = {
     id: 'c250',
     convenio_id: 'bradesco',
     unidade_id: 'bloomy',
     numero_lote: 'PS/250',
-    protocolo: 'PROTOCOLO-FATURAMENTO'
+    protocolo: 'PROTOCOLO-FATURAMENTO',
   }
   const indices = criarIndicesPagamentoTiss(
     [conciliacao],
     [],
-    [{ convenio_id: 'bradesco', unidade_id: 'bloomy', codigo_prestador: '56509, 975249' }]
+    [{ convenio_id: 'bradesco', unidade_id: 'bloomy', codigo_prestador: '56509, 975249' }],
   )
   const resultado = localizarConciliacaoPagamentoTiss({
     tipoPagamento: TIPO_PAGAMENTO_TISS.RECURSO_GLOSA,
@@ -41,29 +45,65 @@ test('recurso Bradesco encontra PS/250 por convênio e alias 975249', () => {
     numeroLote: '250',
     convenioId: 'bradesco',
     codigoPrestador: '00000000975249',
-    indices
+    indices,
   })
   assert.equal(resultado.conciliacao?.id, 'c250')
   assert.equal(resultado.criterio, 'lote_convenio_prestador')
 })
 
-test('não usa lote sozinho quando há código cadastrado divergente', () => {
+test('código de prestador divergente bloqueia vínculo financeiro', () => {
   const conciliacao = {
-    id: 'c250', convenio_id: 'bradesco', unidade_id: 'bloomy', numero_lote: 'PS/250'
+    id: 'c250', convenio_id: 'bradesco', unidade_id: 'bloomy', numero_lote: 'PS/250',
   }
   const indices = criarIndicesPagamentoTiss(
     [conciliacao],
     [],
-    [{ convenio_id: 'bradesco', unidade_id: 'bloomy', codigo_prestador: '56509' }]
+    [{ convenio_id: 'bradesco', unidade_id: 'bloomy', codigo_prestador: '56509' }],
   )
   const resultado = localizarConciliacaoPagamentoTiss({
     tipoPagamento: '2',
     numeroLote: '250',
     convenioId: 'bradesco',
     codigoPrestador: '975249',
-    indices
+    indices,
   })
-  assert.equal(resultado.conciliacao?.id, 'c250')
-  assert.equal(resultado.criterio, 'lote_convenio_unico_codigo_nao_cadastrado')
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'codigo_prestador_divergente')
   assert.equal(resultado.alerta, 'codigo_prestador_divergente')
+})
+
+test('lote sem prefixo não escolhe entre PS/250 e AMB/250', () => {
+  const conciliacoes = [
+    { id: 'ps250', convenio_id: 'op', unidade_id: 'u1', numero_lote: 'PS/250' },
+    { id: 'amb250', convenio_id: 'op', unidade_id: 'u2', numero_lote: 'AMB/250' },
+  ]
+  const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1', numeroLote: '250', convenioId: 'op', indices,
+  })
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'lote_sem_prefixo_ambiguo')
+})
+
+test('lote tipado só casa com o mesmo prefixo', () => {
+  const conciliacoes = [
+    { id: 'ps250', convenio_id: 'op', unidade_id: 'u1', numero_lote: 'PS/250', protocolo: 'P1' },
+    { id: 'amb250', convenio_id: 'op', unidade_id: 'u2', numero_lote: 'AMB/250', protocolo: 'P2' },
+  ]
+  const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1', numeroLote: 'AMB/250', numeroProtocolo: 'P2', convenioId: 'op', indices,
+  })
+  assert.equal(resultado.conciliacao?.id, 'amb250')
+  assert.equal(resultado.criterio, 'protocolo_lote_producao')
+})
+
+test('lote sozinho não é suficiente para vínculo automático', () => {
+  const conciliacao = { id: 'c1', convenio_id: 'op', unidade_id: 'u1', numero_lote: 'PS/250' }
+  const indices = criarIndicesPagamentoTiss([conciliacao], [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1', numeroLote: 'PS/250', convenioId: 'op', indices,
+  })
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'producao_nao_localizada')
 })
