@@ -24,9 +24,16 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
-      - name: Force JWT verification for integracao-tiss
+      - name: Prepare isolated Supabase project
         shell: bash
         run: |
+          set -euo pipefail
+          rm -rf /tmp/medsync-edge-deploy
+          mkdir -p /tmp/medsync-edge-deploy/supabase/functions
+          cp -R supabase/functions/integracao-tiss /tmp/medsync-edge-deploy/supabase/functions/
+          cp -R supabase/functions/_shared /tmp/medsync-edge-deploy/supabase/functions/
+          cd /tmp/medsync-edge-deploy
+          supabase init
           cat >> supabase/config.toml <<'EOF'
 
           [functions.integracao-tiss]
@@ -34,4 +41,7 @@ jobs:
           EOF
       - name: Deploy integracao-tiss only
         shell: bash
-        run: supabase functions deploy integracao-tiss --project-ref "$SUPABASE_PROJECT_ID"
+        run: |
+          set -euo pipefail
+          cd /tmp/medsync-edge-deploy
+          supabase functions deploy integracao-tiss --project-ref "$SUPABASE_PROJECT_ID"
