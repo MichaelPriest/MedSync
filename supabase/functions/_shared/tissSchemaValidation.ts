@@ -126,15 +126,34 @@ const extractSoapPayload = (xml: string) => {
   return ensureTissNamespaceOnRoot(payload)
 }
 
-const validationLocation = (error: any) => {
+const firstValidationDetail = (error: any) => {
   const details = Array.isArray(error?.details) ? error.details : []
-  const first = details[0] || {}
+  return details[0] || {}
+}
+
+const validationLocation = (error: any) => {
+  const first = firstValidationDetail(error)
   const line = Number(first?.line || 0)
   const xpath = trim(first?.xpath)
   if (line > 0 && xpath) return ` (linha ${line}, elemento ${xpath})`
   if (line > 0) return ` (linha ${line})`
   if (xpath) return ` (elemento ${xpath})`
   return ''
+}
+
+// libxml pode incluir o valor inválido no texto do erro. Nunca devolvemos esses valores,
+// pois cabeçalho TISS pode carregar login/senha. Mantemos somente nomes de elementos/tipos
+// e substituímos conteúdo entre aspas por um marcador neutro.
+const validationHint = (error: any) => {
+  const first = firstValidationDetail(error)
+  const raw = trim(first?.message || first?.msg || '')
+  if (!raw) return ''
+  const sanitized = raw
+    .replace(/'[^']*'/g, "'[valor]'")
+    .replace(/"[^"]*"/g, '"[valor]"')
+    .replace(/\s+/g, ' ')
+    .slice(0, 280)
+  return sanitized ? ` Motivo XSD: ${sanitized}` : ''
 }
 
 export type TissSchemaValidationResult = {
@@ -155,9 +174,10 @@ export const validateTiss401Payload = (xml: string): TissSchemaValidationResult 
     getValidator401().validate(document)
   } catch (error) {
     const location = validationLocation(error)
+    const hint = validationHint(error)
     throw new HttpError(
       400,
-      `XML TISS 4.01.00 inválido conforme o XSD oficial da ANS${location}. Corrija a estrutura antes do envio.`,
+      `XML TISS 4.01.00 inválido conforme o XSD oficial da ANS${location}.${hint} Corrija a estrutura antes do envio.`,
     )
   } finally {
     document.dispose()
