@@ -1,4 +1,4 @@
-name: Deploy TISS Edge runtimes to Supabase
+name: Cleanup temporary TISS Edge runtime
 
 on:
   push:
@@ -12,13 +12,12 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  cleanup:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_REF: ocgewfyozlfrelrfpcer
-      DEPLOY_DIR: /tmp/medsync-edge-deploy
     steps:
       - uses: actions/checkout@v4
 
@@ -26,45 +25,15 @@ jobs:
         with:
           version: latest
 
-      - name: Prepare isolated Supabase deploy workspace
+      - name: Delete temporary loader smoke function
         shell: bash
         run: |
           set -euo pipefail
           test -n "${SUPABASE_ACCESS_TOKEN:-}" || { echo 'SUPABASE_ACCESS_TOKEN ausente'; exit 1; }
-          rm -rf "$DEPLOY_DIR"
-          mkdir -p "$DEPLOY_DIR"
-          cd "$DEPLOY_DIR"
-          supabase init
-          mkdir -p supabase/functions/integracao-tiss supabase/functions/tiss-sync-worker supabase/functions/integracao-orizon
-          cp "$GITHUB_WORKSPACE/.runtime/tiss/integracao-tiss.ts" supabase/functions/integracao-tiss/index.ts
-          cp "$GITHUB_WORKSPACE/.runtime/tiss/tiss-sync-worker.ts" supabase/functions/tiss-sync-worker/index.ts
-          cp "$GITHUB_WORKSPACE/.runtime/tiss/integracao-orizon.ts" supabase/functions/integracao-orizon/index.ts
-          supabase projects list >/dev/null
+          supabase functions delete tiss-loader-smoke --project-ref "$PROJECT_REF" --yes
 
-      - name: Deploy integracao-tiss
+      - name: Verify runtime list
         shell: bash
         run: |
           set -euo pipefail
-          cd "$DEPLOY_DIR"
-          supabase functions deploy integracao-tiss --project-ref "$PROJECT_REF"
-
-      - name: Deploy tiss-sync-worker
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$DEPLOY_DIR"
-          supabase functions deploy tiss-sync-worker --project-ref "$PROJECT_REF" --no-verify-jwt
-
-      - name: Deploy integracao-orizon
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$DEPLOY_DIR"
-          supabase functions deploy integracao-orizon --project-ref "$PROJECT_REF"
-
-      - name: Verify deployed functions
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$DEPLOY_DIR"
           supabase functions list --project-ref "$PROJECT_REF"
