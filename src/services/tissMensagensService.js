@@ -33,6 +33,11 @@ const BASE_SELECT = `
   conciliacoes ( id, numero_lote, protocolo, status )
 `
 
+const ehRegistroTesteIgnorado = (item = {}) => {
+  const metadata = item.metadata || {}
+  return metadata.registro_teste === true || String(metadata.classificacao_retorno || '') === 'teste_ignorado'
+}
+
 const exigeAcaoHumana = (item = {}) => {
   const metadata = item.metadata || {}
   const classificacao = String(metadata.classificacao_retorno || '')
@@ -46,7 +51,7 @@ export async function listarMensagensTiss({ tenantId, limit = 300, modo = 'acao'
   if (!tenantId) return []
   const { data, error } = await supabase.from('tiss_mensagens_recebidas').select(BASE_SELECT).eq('tenant_id', tenantId).order('recebido_em', { ascending: false }).limit(limit)
   if (error) throw error
-  const rows = data || []
+  const rows = (data || []).filter((item) => !ehRegistroTesteIgnorado(item))
   if (modo === 'auditoria') return rows
   return rows.filter(exigeAcaoHumana)
 }
