@@ -1,0 +1,43 @@
+name: Validate TISS 4.01 Runtime
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - schemas/tiss/4.01.00/**
+      - supabase/functions/_shared/tiss.ts
+      - supabase/functions/_shared/tissRequests.ts
+      - supabase/functions/_shared/tissTransport.ts
+      - supabase/functions/_shared/tissSchemaValidation.ts
+      - supabase/functions/_shared/tissSchemas401.generated.ts
+      - supabase/functions/_shared/tissSchemaValidation.test.ts
+      - .github/workflows/validate-tiss-401-runtime.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Verify official XSD integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd schemas/tiss/4.01.00
+          sha256sum --check SHA256SUMS
+
+      - name: Deno XSD runtime regression
+        run: deno test --allow-read supabase/functions/_shared/tissSchemaValidation.test.ts
