@@ -90,12 +90,12 @@ if old_send in text:
     text = text.replace(old_send, new_send, 1)
 
 # 5. Desabilita envio quando não houver item elegível e mostra a quantidade.
-old_attrs = """onClick={() => handleBaixarXml(true)}
-                    className=\"px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1\""" 
-new_attrs = """onClick={() => handleBaixarXml(true)}
+old_attrs = '''onClick={() => handleBaixarXml(true)}
+                    className="px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1"'''
+new_attrs = '''onClick={() => handleBaixarXml(true)}
                     disabled={recursosPendentesEnvio.length === 0}
                     title={recursosPendentesEnvio.length === 0 ? 'Todos os recursos já possuem protocolo ou estão finalizados.' : 'Enviar somente recursos ainda não protocolados.'}
-                    className=\"px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50\""" 
+                    className="px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50"'''
 if "disabled={recursosPendentesEnvio.length === 0}" not in text:
     if old_attrs not in text:
         raise SystemExit('send button attrs not found')
