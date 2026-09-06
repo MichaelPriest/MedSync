@@ -1,0 +1,51 @@
+name: Apply Resource Protocol Fallback
+
+on:
+  push:
+    branches:
+      - feat/tiss-return-diagnostics-dev
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/tiss-return-diagnostics-dev
+          fetch-depth: 0
+
+      - name: Apply processor patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('supabase/functions/processar-tiss-retorno/index.ts')
+          text = path.read_text()
+          replacements = [
+              (
+                  "const PROCESSOR_VERSION = '2026-09-06.2'",
+                  "const PROCESSOR_VERSION = '2026-09-06.3'",
+              ),
+              (
+                  "  const protocol = normalized.numero_protocolo || payload.numero_protocolo\n",
+                  "  const protocol = normalized.numero_protocolo || payload.numero_protocolo || queue.numero_protocolo\n",
+              ),
+          ]
+          for old, new in replacements:
+              count = text.count(old)
+              if count != 1:
+                  raise SystemExit(f'expected exactly one match for {old!r}, found {count}')
+              text = text.replace(old, new, 1)
+          path.write_text(text)
+          PY
+
+          rm .github/workflows/apply-resource-protocol-fallback.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "fix(tiss): reaproveitar protocolo solicitado no retorno de recurso"
+          git push origin HEAD:feat/tiss-return-diagnostics-dev
