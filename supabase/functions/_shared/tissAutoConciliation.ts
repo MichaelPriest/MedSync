@@ -11,12 +11,40 @@ const normalizeIdentifier = (value: unknown) => {
   return text.replace(/\s+/g, ' ')
 }
 
-const normalizeLot = (value: unknown) => {
-  const text = trim(value)
-  if (!text) return ''
-  const numericSuffix = text.match(/(\d+)\s*$/)?.[1]
-  return normalizeIdentifier(numericSuffix || text)
+const LOT_TYPE_ALIASES = [
+  { type: 'PS', aliases: ['PRONTOSOCORRO', 'PS'] },
+  { type: 'INT', aliases: ['INTERNACAO', 'INT'] },
+  { type: 'AMB', aliases: ['AMBULATORIAL', 'AMB'] },
+  { type: 'EXA', aliases: ['EXAMES', 'EXAME', 'EXA'] },
+]
+
+const compactLot = (value: unknown) => trim(value)
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toUpperCase()
+  .replace(/[^A-Z0-9]/g, '')
+
+const normalizeLotReference = (value: unknown) => {
+  const source = compactLot(value)
+  if (!source) return ''
+  return /^\d+$/.test(source) ? source.replace(/^0+(?=\d)/, '') : source
 }
+
+const parseLotIdentity = (value: unknown) => {
+  const source = compactLot(value)
+  if (!source) return { type: '', reference: '', canonical: '' }
+  for (const entry of LOT_TYPE_ALIASES) {
+    for (const alias of [...entry.aliases].sort((a, b) => b.length - a.length)) {
+      if (!source.startsWith(alias) || source.length === alias.length) continue
+      const reference = normalizeLotReference(source.slice(alias.length))
+      if (reference) return { type: entry.type, reference, canonical: `${entry.type}:${reference}` }
+    }
+  }
+  const reference = normalizeLotReference(source)
+  return { type: '', reference, canonical: reference ? `REF:${reference}` : '' }
+}
+
+const normalizeLot = (value: unknown) => parseLotIdentity(value).canonical
 
 const validDate = (value: unknown) => {
   const text = trim(value)
@@ -50,7 +78,7 @@ const protocolsFromConciliation = (row: Record<string, any>) => {
   ].map(normalizeIdentifier).filter(Boolean)
 }
 
-const lotsFromConciliation = (row: Record<string, any>) => {
+const lotIdentitiesFromConciliation = (row: Record<string, any>) => {
   const metadata = row?.metadata && typeof row.metadata === 'object' ? row.metadata : {}
   return [
     row.numero_lote,
@@ -59,7 +87,15 @@ const lotsFromConciliation = (row: Record<string, any>) => {
     metadata.pre_nota,
     metadata.preNota,
     metadata?.xml_processado?.numero_lote,
-  ].map(normalizeLot).filter(Boolean)
+  ].map(parseLotIdentity).filter((item) => item.reference)
+}
+
+const lotMatchesConciliation = (row: Record<string, any>, incomingLot: unknown) => {
+  const incoming = parseLotIdentity(incomingLot)
+  if (!incoming.reference) return false
+  return lotIdentitiesFromConciliation(row).some((candidate) => (
+    candidate.reference === incoming.reference && (!incoming.type || candidate.type === incoming.type)
+  ))
 }
 
 type AutoConciliationSeed = {
@@ -172,16 +208,25 @@ async function findExistingConciliation(admin: any, tenantId: string, convenioId
   if (error) throw error
 
   const normalizedProtocol = normalizeIdentifier(seed.protocol)
-  const normalizedLot = normalizeLot(seed.lot)
-  const matches = (data || []).filter((row: any) => {
-    const protocolMatch = normalizedProtocol && protocolsFromConciliation(row).includes(normalizedProtocol)
-    const lotMatch = normalizedLot && lotsFromConciliation(row).includes(normalizedLot)
-    return Boolean(protocolMatch || lotMatch)
-  })
+  const incomingLot = parseLotIdentity(seed.lot)
+  const rows = data || []
+  const protocolMatches = normalizedProtocol
+    ? rows.filter((row: any) => protocolsFromConciliation(row).includes(normalizedProtocol))
+    : rows
+  const lotMatches = incomingLot.reference
+    ? rows.filter((row: any) => lotMatchesConciliation(row, seed.lot))
+    : rows
+  const matches = rows.filter((row: any) => (
+    (!normalizedProtocol || protocolsFromConciliation(row).includes(normalizedProtocol)) &&
+    (!incomingLot.reference || lotMatchesConciliation(row, seed.lot))
+  ))
 
   if (matches.length === 1) return matches[0]
   if (matches.length > 1) {
     throw new Error(`AUTO_CONCILIACAO_REVISAO: ${matches.length} conciliações já correspondem ao protocolo/lote retornado.`)
+  }
+  if (normalizedProtocol && incomingLot.reference && (protocolMatches.length || lotMatches.length)) {
+    throw new Error('AUTO_CONCILIACAO_REVISAO: protocolo e lote do retorno apontam para conciliações diferentes; vínculo automático bloqueado.')
   }
   return null
 }

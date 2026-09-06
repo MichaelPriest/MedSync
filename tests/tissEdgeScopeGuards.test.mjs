@@ -48,3 +48,20 @@ test('integração TISS resolve credencial compartilhada apenas no servidor', ()
   assert.doesNotMatch(credentials, /console\.log/)
 })
 
+test('lote tipado não perde PS/AMB/INT/EXA no vínculo financeiro', () => {
+  const auto = read('supabase/functions/_shared/tissAutoConciliation.ts')
+  const processor = read('supabase/functions/processar-tiss-retorno/index.ts')
+  for (const source of [auto, processor]) {
+    assert.match(source, /parseLotIdentity/)
+    assert.match(source, /lotMatchesConciliation/)
+    assert.match(source, /candidate\.reference === incoming\.reference/)
+    assert.match(source, /!incoming\.type \|\| candidate\.type === incoming\.type/)
+  }
+  assert.doesNotMatch(processor, /const base = matches\.length \? matches : candidates/)
+})
+
+test('detalhe exibe competência por mês e ano em linguagem humana', () => {
+  const details = read('src/pages/app/DetalhesConciliacao.jsx')
+  assert.match(details, /'Janeiro'.*'Fevereiro'.*'Março'/s)
+  assert.match(details, /MESES_COMPETENCIA\[mes - 1\]/)
+})

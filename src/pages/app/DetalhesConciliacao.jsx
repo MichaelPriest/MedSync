@@ -52,11 +52,18 @@ const formatarData = (dataString) => {
   }
 }
 
+const MESES_COMPETENCIA = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+]
+
 const formatarCompetencia = (value) => {
   if (!value) return 'N/A'
   const match = String(value).trim().match(/^(\d{4})-(\d{2})/)
   if (!match) return 'N/A'
-  return `${match[2]}/${match[1]}`
+  const mes = Number(match[2])
+  if (!Number.isInteger(mes) || mes < 1 || mes > 12) return 'N/A'
+  return `${MESES_COMPETENCIA[mes - 1]}/${match[1]}`
 }
 
 // =============================================
