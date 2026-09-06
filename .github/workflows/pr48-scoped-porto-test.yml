@@ -1,0 +1,37 @@
+name: Apply PR48 scoped Porto test
+
+on:
+  push:
+    branches:
+      - fix/tiss-resource-convenio-scope
+    paths:
+      - .github/workflows/pr48-scoped-porto-test.yml
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/tiss-resource-convenio-scope
+          fetch-depth: 0
+      - name: Apply scoped test patch
+        run: python3 scripts/_apply_pr48_scoped_porto_test.py
+      - name: Run focused regressions
+        run: node --test tests/tissUxIdentity.test.mjs tests/tissEdgeScopeGuards.test.mjs
+      - name: Remove temporary patch machinery
+        run: rm -f scripts/_apply_pr48_scoped_porto_test.py .github/workflows/pr48-scoped-porto-test.yml
+      - name: Commit scoped homologation support
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "feat(tiss): permitir homologação escopada sem ativar auto-sync"
+          git push origin HEAD:fix/tiss-resource-convenio-scope
