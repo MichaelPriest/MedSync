@@ -39,6 +39,14 @@ test('serviço da caixa abre em modo operacional por padrão', () => {
   assert.match(source, /return rows\.filter\(exigeAcaoHumana\)/)
 })
 
+test('registros explicitamente marcados como teste não aparecem nem na ação nem na auditoria', () => {
+  const source = read('src/services/tissMensagensService.js')
+  assert.match(source, /const ehRegistroTesteIgnorado/)
+  assert.match(source, /metadata\.registro_teste === true/)
+  assert.match(source, /classificacao_retorno \|\| ''\) === 'teste_ignorado'/)
+  assert.match(source, /\(data \|\| \[\]\)\.filter\(\(item\) => !ehRegistroTesteIgnorado\(item\)\)/)
+})
+
 test('tela oferece alternância explícita entre ação e auditoria', () => {
   const source = read('src/pages/app/RetornosTiss.jsx')
   assert.match(source, /useState\('acao'\)/)
