@@ -1,0 +1,118 @@
+name: Build TISS 4.01 Runtime Schema Bundle
+
+on:
+  push:
+    branches:
+      - feat/tiss-orizon-completion
+    paths:
+      - schemas/tiss/4.01.00/**
+      - .github/workflows/build-tiss-401-runtime-bundle.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: feat/tiss-orizon-completion
+          fetch-depth: 0
+
+      - name: Verify official schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd schemas/tiss/4.01.00
+          sha256sum --check SHA256SUMS
+
+      - name: Generate runtime bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import base64, hashlib
+
+          root = Path('schemas/tiss/4.01.00')
+          target = Path('supabase/functions/_shared/tissSchemas401.generated.ts')
+          files = [
+              'tissV4_01_00.xsd',
+              'tissSimpleTypesV4_01_00.xsd',
+              'tissComplexTypesV4_01_00.xsd',
+              'tissGuiasV4_01_00.xsd',
+              'tissWebServicesV4_01_00.xsd',
+              'tissAssinaturaDigital_v1.01.xsd',
+              'xmldsig-core-schema.xsd',
+          ]
+
+          missing = [name for name in files if not (root / name).is_file()]
+          if missing:
+              raise SystemExit(f'XSDs 4.01.00 ausentes: {missing}')
+
+          bundle = {}
+          hashes = {}
+          for name in files:
+              raw = (root / name).read_bytes()
+              bundle[name] = base64.b64encode(raw).decode('ascii')
+              hashes[name] = hashlib.sha256(raw).hexdigest()
+
+          source_manifest = (root / 'SHA256SUMS').read_bytes()
+          source_manifest_sha = hashlib.sha256(source_manifest).hexdigest()
+
+          lines = [
+              '// GENERATED FILE — DO NOT EDIT BY HAND.',
+              '// Source: schemas/tiss/4.01.00, verified by SHA256SUMS.',
+              '',
+              "export const TISS_XSD_401_VERSION = '4.01.00' as const",
+              "export const TISS_XSD_401_MAIN = 'tissWebServicesV4_01_00.xsd' as const",
+              f"export const TISS_XSD_401_SOURCE_MANIFEST_SHA256 = '{source_manifest_sha}' as const",
+              '',
+              'export const TISS_XSD_401_BASE64 = Object.freeze({',
+          ]
+          for name in files:
+              lines.append(f"  {name!r}: {bundle[name]!r},")
+          lines += [
+              '} as const)',
+              '',
+              'export const TISS_XSD_401_SHA256 = Object.freeze({',
+          ]
+          for name in files:
+              lines.append(f"  {name!r}: {hashes[name]!r},")
+          lines += [
+              '} as const)',
+              '',
+              'export type TissXsd401Filename = keyof typeof TISS_XSD_401_BASE64',
+              '',
+          ]
+
+          target.write_text('\n'.join(lines), encoding='utf-8', newline='\n')
+          PY
+
+      - name: Verify generated bundle exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s supabase/functions/_shared/tissSchemas401.generated.ts
+          grep -q "TISS_XSD_401_VERSION = '4.01.00'" supabase/functions/_shared/tissSchemas401.generated.ts
+          grep -q "tissWebServicesV4_01_00.xsd" supabase/functions/_shared/tissSchemas401.generated.ts
+
+      - name: Commit runtime bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain -- supabase/functions/_shared/tissSchemas401.generated.ts)" ]; then
+            echo 'Bundle runtime 4.01.00 já está sincronizado.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add supabase/functions/_shared/tissSchemas401.generated.ts
+          git commit -m 'chore(tiss): gerar bundle runtime XSD 4.01.00'
+          git push origin HEAD:feat/tiss-orizon-completion
