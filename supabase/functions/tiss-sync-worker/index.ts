@@ -154,6 +154,8 @@ async function syncResources(admin: any, config: any, convenio: any) {
 async function syncPayments(admin: any, config: any, convenio: any) {
   const paymentType = trim(config.tipo_demonstrativo_pagamento_auto)
   if (!paymentType) return { requisicoes: 0, mensagens: 0, detalhe: 'tipo de demonstrativo de pagamento não configurado' }
+  if (!['1', '3'].includes(paymentType)) throw new Error('Tipo automático de demonstrativo inválido. Use 1 (pagamento) ou 3 (pagamento odontológico), conforme Tabela 53 ANS.')
+  const paymentKind = paymentType === '3' ? 'PAGAMENTO_ODONTOLOGICO' : 'PAGAMENTO'
   const competence = new Date().toISOString().slice(0, 7)
   const mappings = configuredProviderCodes(config)
   const configs = mappings.length > 1 ? mappings.map((item) => withProviderCode(config, item.codigo)) : [config]
@@ -161,7 +163,7 @@ async function syncPayments(admin: any, config: any, convenio: any) {
   let messages = 0
 
   for (const scopedConfig of configs) {
-    const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: 'PAGAMENTO', tipo_demonstrativo: paymentType, competencia: competence })
+    const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: paymentKind, tipo_demonstrativo: paymentType, competencia: competence })
     const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
     const response = await fetchTiss(endpoint, scopedConfig, request.xml)
     const text = await response.text()
@@ -170,7 +172,7 @@ async function syncPayments(admin: any, config: any, convenio: any) {
     requests += 1
     if (!queued?.duplicate) messages += 1
   }
-  return { requisicoes: requests, mensagens: messages, competencia, grupos_prestador: configs.length }
+  return { requisicoes: requests, mensagens: messages, competencia, grupos_prestador: configs.length, tipo_demonstrativo: paymentType, tipo: paymentKind }
 }
 
 async function runConfig(admin: any, config: any) {
