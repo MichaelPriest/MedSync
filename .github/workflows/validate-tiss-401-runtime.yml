@@ -40,4 +40,4 @@ jobs:
           sha256sum --check SHA256SUMS
 
       - name: Deno XSD runtime regression
-        run: deno test --allow-read supabase/functions/_shared/tissSchemaValidation.test.ts
+        run: deno test --node-modules-dir=auto --allow-read supabase/functions/_shared/tissSchemaValidation.test.ts
