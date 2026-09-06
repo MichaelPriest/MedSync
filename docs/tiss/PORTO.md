@@ -38,7 +38,7 @@ O transporte HTTP/SOAP **não é iniciado** quando:
 - o `<Padrao>` informado no XML diverge da versão configurada no convênio;
 - o envelope SOAP não contém um payload TISS utilizável para validação.
 
-A validação está centralizada em `supabase/functions/_shared/tissSchemaValidation.ts` e é aplicada pelo transporte compartilhado `tissTransport.ts`. O conector legado `integracao-convenio` também aplica a mesma barreira antes do `fetch`, evitando um caminho alternativo sem XSD.
+A validação está centralizada em `supabase/functions/_shared/tissSchemaValidation.ts` e é aplicada pelo transporte compartilhado `tissTransport.ts`, utilizado pelo conector operacional atual `integracao-tiss`. O conector legado `integracao-convenio` não pode transmitir mensagens `4.01.00`: ele bloqueia essa tentativa e direciona o fluxo para `integracao-tiss`, evitando qualquer bypass da validação XSD.
 
 O CI executa uma regressão real em Deno/libxml2 com mensagem de status de protocolo gerada pelo próprio MedSync, além de testes de rejeição de XML estruturalmente inválido e de versão incompatível. As mensagens de erro expostas ao usuário são sanitizadas e não reproduzem o XML completo nem credenciais presentes em `loginSenhaPrestador`.
 
