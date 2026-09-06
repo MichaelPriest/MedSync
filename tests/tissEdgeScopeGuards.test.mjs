@@ -20,9 +20,9 @@ test('auto conciliação recebe o tipo esperado do request', () => {
 test('consulta automática de recurso fica restrita às conciliações do convênio', () => {
   const worker = read('supabase/functions/tiss-sync-worker/index.ts')
   const section = worker.slice(worker.indexOf('async function syncResources'), worker.indexOf('async function syncPayments'))
-  assert.match(section, /\.eq\('convenio_id', convenio\.id\)/)
-  assert.match(section, /\.in\('conciliacao_id', conciliacaoIds\)/)
-  assert.doesNotMatch(section, /const conciliacaoIds = \[\.\.\.new Set\(\(resources \|\| \[\]\)/)
+  assert.match(section, /conciliacoes!inner/)
+  assert.match(section, /\.eq\('conciliacoes\.convenio_id', convenio\.id\)/)
+  assert.doesNotMatch(section, /\.in\('conciliacao_id', conciliacaoIds\)/)
 })
 
 test('processador reaproveita tipo esperado de mensagens genéricas antigas', () => {

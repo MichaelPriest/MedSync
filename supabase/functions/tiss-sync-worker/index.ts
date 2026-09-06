@@ -226,32 +226,10 @@ async function syncAnalysis(admin: any, config: any, convenio: any, runtime: Pro
 }
 
 async function syncResources(admin: any, config: any, convenio: any, runtime: ProcessorRuntime) {
-  const { data: concs, error: concError } = await admin.from('conciliacoes')
-    .select('id, codigo_prestador_operadora')
-    .eq('tenant_id', convenio.tenant_id)
-    .eq('convenio_id', convenio.id)
-    .limit(2000)
-  if (concError) throw concError
-
-  const conciliacaoIds = [...new Set((concs || []).map((row: any) => trim(row.id)).filter(Boolean))]
-  if (!conciliacaoIds.length) {
-    return {
-      requisicoes: 0,
-      mensagens: 0,
-      ignorados_sem_codigo: 0,
-      processadas_automaticamente: 0,
-      erros_processamento_automatico: 0,
-      detalhe: 'sem conciliações do convênio elegíveis para consulta de recurso',
-    }
-  }
-
-  const codeByConciliacao = new Map<string, string>()
-  for (const row of concs || []) codeByConciliacao.set(String(row.id), trim(row.codigo_prestador_operadora))
-
   const { data: resources, error } = await admin.from('recursos')
-    .select('id, conciliacao_id, numero_protocolo, status, updated_at')
+    .select('id, conciliacao_id, numero_protocolo, status, updated_at, conciliacoes!inner(id, convenio_id, codigo_prestador_operadora)')
     .eq('tenant_id', convenio.tenant_id)
-    .in('conciliacao_id', conciliacaoIds)
+    .eq('conciliacoes.convenio_id', convenio.id)
     .not('numero_protocolo', 'is', null)
     .not('status', 'in', '(deferido,indeferido,cancelado)')
     .order('updated_at', { ascending: false }).limit(100)
@@ -266,7 +244,8 @@ async function syncResources(admin: any, config: any, convenio: any, runtime: Pr
     const protocol = trim(row.numero_protocolo)
     if (!protocol || unique.has(protocol)) continue
     const conciliacaoId = trim(row.conciliacao_id) || null
-    const rawCode = conciliacaoId ? trim(codeByConciliacao.get(conciliacaoId)) : ''
+    const conciliation = Array.isArray(row.conciliacoes) ? row.conciliacoes[0] : row.conciliacoes
+    const rawCode = trim(conciliation?.codigo_prestador_operadora)
     const key = providerKey(rawCode)
     const code = key ? (canonicalByKey.get(key) || rawCode) : ''
     if (!code && mappings.length > 1) {
