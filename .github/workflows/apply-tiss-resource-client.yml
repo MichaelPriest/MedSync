@@ -24,6 +24,7 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           from pathlib import Path
+          import re
 
           path = Path('src/components/recursos/BatchRecursoModule.jsx')
           text = path.read_text()
@@ -35,101 +36,98 @@ jobs:
           text = text.replace(old_import, new_import, 1)
 
           old_hook = """  const codigosGlosaUnicos = useMemo(() => {
-              const codigos = new Set()
-              itensIndividuais.forEach(item => {
-                if (item.codigo_glosa) codigos.add(item.codigo_glosa)
-              })
-              return Array.from(codigos).sort()
-            }, [itensIndividuais])"""
+            const codigos = new Set()
+            itensIndividuais.forEach(item => {
+              if (item.codigo_glosa) codigos.add(item.codigo_glosa)
+            })
+            return Array.from(codigos).sort()
+          }, [itensIndividuais])"""
           new_hook = old_hook + """
 
-            const recursosPendentesEnvio = useMemo(
-              () => filtrarRecursosPendentesEnvioTiss(recursosSalvos),
-              [recursosSalvos]
-            )"""
+          const recursosPendentesEnvio = useMemo(
+            () => filtrarRecursosPendentesEnvioTiss(recursosSalvos),
+            [recursosSalvos]
+          )"""
           if old_hook not in text:
               raise SystemExit('hook anchor not found')
           text = text.replace(old_hook, new_hook, 1)
 
           old_start = """const handleBaixarXml = async (enviarWebservice = false) => {
-            if (recursosSalvos.length === 0) {
-              notify.error('Nenhum recurso registrado para gerar o XML.')
-              return
-            }
-            
-            try {
-              // Preparar dados"""
+  if (recursosSalvos.length === 0) {
+    notify.error('Nenhum recurso registrado para gerar o XML.')
+    return
+  }
+  
+  try {
+    // Preparar dados"""
           new_start = """const handleBaixarXml = async (enviarWebservice = false) => {
-            if (recursosSalvos.length === 0) {
-              notify.error('Nenhum recurso registrado para gerar o XML.')
-              return
-            }
+  if (recursosSalvos.length === 0) {
+    notify.error('Nenhum recurso registrado para gerar o XML.')
+    return
+  }
 
-            if (enviarWebservice) {
-              if (recursosPendentesEnvio.length === 0) {
-                notify.warning('Não há recurso pendente de envio. Recursos protocolados ou finalizados não são reenviados automaticamente.')
-                return
-              }
-              try {
-                const envio = await integracaoTissService.enviarRecursoGlosa(
-                  conciliacao?.id,
-                  conciliacao?.convenio_id,
-                  recursosPendentesEnvio.map(recurso => recurso.id)
-                )
-                notify.success(envio?.protocolo
-                  ? 'Recurso enviado. Protocolo: ' + envio.protocolo
-                  : `Lote TISS enviado com ${recursosPendentesEnvio.length} recurso(s).`)
-                if (onRefresh) onRefresh()
-              } catch (error) {
-                console.error('Erro ao enviar recurso TISS:', error)
-                notify.error('Erro ao enviar recurso TISS: ' + (error.message || 'Erro desconhecido'))
-              }
-              return
-            }
-            
-            try {
-              // Preparar dados para download manual"""
+  if (enviarWebservice) {
+    if (recursosPendentesEnvio.length === 0) {
+      notify.warning('Não há recurso pendente de envio. Recursos protocolados ou finalizados não são reenviados automaticamente.')
+      return
+    }
+    try {
+      const envio = await integracaoTissService.enviarRecursoGlosa(
+        conciliacao?.id,
+        conciliacao?.convenio_id,
+        recursosPendentesEnvio.map(recurso => recurso.id)
+      )
+      notify.success(envio?.protocolo
+        ? 'Recurso enviado. Protocolo: ' + envio.protocolo
+        : `Lote TISS enviado com ${recursosPendentesEnvio.length} recurso(s).`)
+      if (onRefresh) onRefresh()
+    } catch (error) {
+      console.error('Erro ao enviar recurso TISS:', error)
+      notify.error('Erro ao enviar recurso TISS: ' + (error.message || 'Erro desconhecido'))
+    }
+    return
+  }
+  
+  try {
+    // Preparar dados para download manual"""
           if old_start not in text:
               raise SystemExit('handle start anchor not found')
           text = text.replace(old_start, new_start, 1)
 
           old_send = """    if (enviarWebservice) {
-                const envio = await integracaoTissService.enviarRecursoGlosa(conciliacao?.id, conciliacao?.convenio_id, recursosSalvos.map(recurso => recurso.id))
-                notify.success(envio?.protocolo
-                  ? 'Recurso enviado. Protocolo: ' + envio.protocolo
-                  : 'Recurso enviado à operadora com sucesso.')
-                if (onRefresh) onRefresh()
-                return
-              }
+      const envio = await integracaoTissService.enviarRecursoGlosa(conciliacao?.id, conciliacao?.convenio_id, recursosSalvos.map(recurso => recurso.id))
+      notify.success(envio?.protocolo
+        ? 'Recurso enviado. Protocolo: ' + envio.protocolo
+        : 'Recurso enviado à operadora com sucesso.')
+      if (onRefresh) onRefresh()
+      return
+    }
 
-              // Baixar exatamente em ISO-8859-1, como declarado no XML e usado no hash TISS."""
+    // Baixar exatamente em ISO-8859-1, como declarado no XML e usado no hash TISS."""
           new_send = """    // Baixar exatamente em ISO-8859-1, como declarado no XML e usado no hash TISS."""
           if old_send not in text:
               raise SystemExit('legacy send block not found')
           text = text.replace(old_send, new_send, 1)
 
-          old_button = """                  <button
-                        onClick={() => handleBaixarXml(true)}
-                        className=\"px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1\"
-                      >
-                        <Send className=\"w-3.5 h-3.5\" />
-                        Enviar TISS
-                      </button>"""
-          new_button = """                  <button
-                        onClick={() => handleBaixarXml(true)}
-                        disabled={recursosPendentesEnvio.length === 0}
-                        title={recursosPendentesEnvio.length === 0 ? 'Todos os recursos já possuem protocolo ou estão finalizados.' : 'Enviar somente recursos ainda não protocolados.'}
-                        className=\"px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50\"
-                      >
-                        <Send className=\"w-3.5 h-3.5\" />
-                        Enviar TISS ({recursosPendentesEnvio.length})
-                      </button>"""
-          if old_button not in text:
-              raise SystemExit('send button anchor not found')
-          text = text.replace(old_button, new_button, 1)
+          button_pattern = re.compile(
+              r'<button\s+onClick=\{\(\) => handleBaixarXml\(true\)\}\s+className="px-3 py-1\.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1"\s*>\s*<Send className="w-3\.5 h-3\.5" />\s*Enviar TISS\s*</button>',
+              re.S,
+          )
+          new_button = '''<button
+                    onClick={() => handleBaixarXml(true)}
+                    disabled={recursosPendentesEnvio.length === 0}
+                    title={recursosPendentesEnvio.length === 0 ? 'Todos os recursos já possuem protocolo ou estão finalizados.' : 'Enviar somente recursos ainda não protocolados.'}
+                    className="px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Enviar TISS ({recursosPendentesEnvio.length})
+                  </button>'''
+          text, count = button_pattern.subn(new_button, text, count=1)
+          if count != 1:
+              raise SystemExit(f'send button anchor count={count}')
 
-          old_flow = """                  <strong>Fluxo:</strong> Envie direto pelo TISS para registrar o protocolo automaticamente, ou baixe o XML para envio manual."""
-          new_flow = """                  <strong>Fluxo:</strong> o envio direto usa geração e validação no servidor e inclui somente recursos ainda não protocolados. O download manual continua disponível separadamente."""
+          old_flow = "<strong>Fluxo:</strong> Envie direto pelo TISS para registrar o protocolo automaticamente, ou baixe o XML para envio manual."
+          new_flow = "<strong>Fluxo:</strong> o envio direto usa geração e validação no servidor e inclui somente recursos ainda não protocolados. O download manual continua disponível separadamente."
           if old_flow not in text:
               raise SystemExit('flow text anchor not found')
           text = text.replace(old_flow, new_flow, 1)
