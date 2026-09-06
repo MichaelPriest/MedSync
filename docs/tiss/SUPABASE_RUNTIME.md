@@ -1,6 +1,6 @@
 # Supabase runtime — TISS
 
-Snapshot operacional registrado em 2026-09-05 para o projeto Supabase `ocgewfyozlfrelrfpcer` (`SysConciliação`).
+Snapshot operacional atualizado em 2026-09-05 para o projeto Supabase `ocgewfyozlfrelrfpcer` (`SysConciliação`).
 
 > Este documento não contém segredos. Credenciais, chaves, certificados e tokens não devem ser versionados.
 
@@ -9,14 +9,29 @@ Snapshot operacional registrado em 2026-09-05 para o projeto Supabase `ocgewfyoz
 | Função | Versão | verify_jwt | Papel |
 | --- | ---: | :---: | --- |
 | `integracao-convenio` | 1 | sim | Integração genérica/legada de convênio |
-| `processar-tiss-retorno` | 1 | sim | Processa XML TISS recebido e aplica efeitos na conciliação/glosa/recurso |
-| `integracao-tiss` | 8 | sim | API principal para configuração e operações TISS |
-| `tiss-sync-worker` | 3 | não | Worker interno de sincronização automática; autenticação é feita por chave interna própria |
+| `processar-tiss-retorno` | 3 | sim | Processa XML TISS recebido e aplica efeitos na conciliação/glosa/recurso; aceita fluxo manual autenticado e chamada interna protegida pelo sync key |
+| `integracao-tiss` | 9 | sim | API principal para configuração e operações TISS |
+| `tiss-sync-worker` | 5 | não | Worker interno: consulta operadora, cria/encontra conciliação e chama automaticamente o mesmo processador financeiro; protegido por `x-medsync-sync-key` validada no banco |
 | `integracao-orizon` | 2 | sim | Adapter/configuração operacional Orizon/Fature |
-| `orizon-diagnostico` | 19 | sim | Diagnóstico temporário atualmente neutralizado/desativado logicamente; não usar como API de produção |
-| `unimed-status-diagnostico` | 3 | sim | Diagnóstico temporário atualmente neutralizado/desativado logicamente; não usar como API de produção |
+| `orizon-diagnostico` | 19 | sim | Diagnóstico temporário neutralizado/desativado logicamente; não usar como API de produção |
+| `unimed-status-diagnostico` | 3 | sim | Diagnóstico temporário neutralizado/desativado logicamente; não usar como API de produção |
 
 Outras funções do projeto, como billing/checkout e gestão de usuários, são fora do escopo do pacote TISS e não devem ser alteradas durante este trabalho.
+
+## Pipeline automático atualmente publicado
+
+O runtime já contém a cadeia completa, ainda controlada por opt-in por convênio:
+
+1. `tiss-sync-worker` seleciona somente integrações `ativo=true` e `sincronizacao_automatica=true`;
+2. consulta os demonstrativos/status configurados;
+3. persiste o XML recebido em Storage privado e em `tiss_mensagens_recebidas`;
+4. tenta localizar a conciliação por identificadores determinísticos;
+5. quando necessário e seguro, cria a conciliação automaticamente a partir do retorno TISS;
+6. se houver ambiguidade de unidade/prestador/protocolo/lote, não adivinha o vínculo e deixa a mensagem para revisão;
+7. quando o vínculo é seguro, chama `processar-tiss-retorno` automaticamente;
+8. o mesmo processador usado pelo fluxo manual aplica análise, pagamento, glosa e retorno de recurso.
+
+O fluxo manual continua disponível e não depende do worker.
 
 ## Política de deploy das Edge Functions
 
@@ -25,8 +40,9 @@ Outras funções do projeto, como billing/checkout e gestão de usuários, são 
 3. Mudança em arquivo `_shared` exige revisar todas as Edge Functions que o importam; não assumir que um redeploy de uma única função atualiza as demais.
 4. `verify_jwt` deve permanecer `true` para APIs de usuário/admin.
 5. `tiss-sync-worker` é exceção intencional: `verify_jwt=false` porque usa autenticação interna `x-medsync-sync-key` validada no banco.
-6. Funções temporárias de diagnóstico devem retornar `410`/desativado após o uso e nunca conservar segredos hardcoded.
-7. Antes de merge para `main`, conferir que runtime e branch não divergiram em regras críticas de transporte/autenticação.
+6. `processar-tiss-retorno` permanece `verify_jwt=true`; o worker o chama com credencial interna do Supabase mais a mesma sync key validada no banco. O fluxo manual continua exigindo usuário/perfil autorizado.
+7. Funções temporárias de diagnóstico devem retornar `410`/desativado após o uso e nunca conservar segredos hardcoded.
+8. Antes de merge para `main`, conferir que runtime e branch não divergiram em regras críticas de transporte/autenticação.
 
 ## Migrations TISS aplicadas
 
@@ -48,6 +64,10 @@ Migrations relacionadas ao pacote TISS atualmente registradas no projeto:
 | `20260905204137` | `enforce_orizon_v402_homolog_wsdl_endpoints` |
 | `20260905232357` | `tiss_direct_extended_endpoints` |
 | `20260905232552` | `unimed_direct_endpoints_seed` |
+| `20260906010825` | `conciliacao_manual_review_release` |
+| `20260906013714` | `tiss_porto_direct_endpoints_seed` |
+
+A migration Porto corresponde ao arquivo versionado `20260906013000_tiss_porto_direct_endpoints_seed.sql`; o Supabase atribuiu o timestamp operacional `20260906013714` ao aplicá-la.
 
 As migrations de Storage privado/isolamento de anexos que dão suporte ao XML TISS também estão aplicadas:
 
@@ -82,7 +102,12 @@ Fila idempotente por `tenant_id + hash_sha256` para XML recebido. Registra:
 - protocolo/demonstrativo;
 - caminho privado no Storage;
 - estado de processamento;
-- metadata técnica sanitizada.
+- metadata técnica sanitizada;
+- resultado do vínculo/criação automática e motivo de revisão quando aplicável.
+
+### `conciliacoes`
+
+Além do domínio financeiro, possui os campos de controle interno de revisão e liberação usados pela tela `Divergências e Liberação`. Esses estados são internos do MedSync e não substituem os domínios de situação do TISS.
 
 ### Storage `anexos`
 
@@ -90,16 +115,30 @@ Os XMLs recebidos automaticamente são preservados em caminho privado por tenant
 
 ## Estado operacional atual
 
-- Sincronização automática deve permanecer desativada durante validações manuais iniciais, salvo liberação explícita por convênio.
-- Unimed Seguradora ANS 000701 está validada no canal DIRECT/produção/TISS 4.03.00 para consulta de status de protocolo.
+- O runtime do motor automático está publicado: `processar-tiss-retorno` v3 + `tiss-sync-worker` v5.
+- **Todas as integrações atualmente cadastradas permanecem com `sincronizacao_automatica=false`.** Portanto, publicar o runtime não iniciou consultas automáticas às operadoras.
+- Porto Seguro Saúde ANS `000582`, Porto Seguros Itaú Saúde ANS `312126` e PortoMed ANS `417491` estão pré-configuradas como `DIRECT / PRODUCTION / TISS 4.01.00`, porém `ativo=false` e `sincronizacao_automatica=false` até homologação de identidade/credencial.
+- Os três convênios Porto possuem múltiplas unidades e ainda não têm código do prestador por unidade no snapshot atual; a criação automática deve continuar bloqueando vínculo ambíguo.
+- Unimed Seguradora ANS `000701` está validada no canal DIRECT/produção/TISS 4.03.00 para consulta real de status de protocolo.
 - Orizon/Fature possui particularidade observada de gzip no status de protocolo; o fallback deve continuar extremamente restrito ao fault `0x1F` e não ser generalizado para operações mutáveis.
 - Envio de documentos/imagens com requisitos de XMLDSIG/XAdES deve permanecer bloqueado até validação do assinador/certificado correspondente.
 
+## Checklist antes de colocar cada convênio em operação automática
+
+- [ ] Canal/versão/endpoints homologados para a operadora.
+- [ ] Código do prestador resolvido por unidade/escopo quando houver múltiplas identidades.
+- [ ] Credencial/autenticação configurada sem exposição de segredo.
+- [ ] Consulta somente leitura validada com protocolo real.
+- [ ] Demonstrativo de retorno validado.
+- [ ] Tipo de demonstrativo de pagamento configurado quando aplicável.
+- [ ] Fluxo de divergência/liberação revisado pelos usuários responsáveis.
+- [ ] Só então habilitar `sincronizacao_automatica` naquele convênio.
+
 ## Checklist antes de merge
 
-- [ ] Branch e migrations do GitHub correspondem ao schema aplicado.
-- [ ] Edge Functions ativas correspondem ao código versionado ou divergências estão documentadas.
-- [ ] Nenhum segredo foi adicionado ao repositório/logs.
-- [ ] CI/Quality Gate do HEAD está verde.
-- [ ] Preview validado pelo usuário.
+- [x] Branch e migrations do GitHub correspondem ao schema aplicado para o pacote atual.
+- [x] Runtime das Edge Functions críticas atualizado/documentado (`integracao-tiss` v9, `processar-tiss-retorno` v3, `tiss-sync-worker` v5).
+- [x] Nenhum segredo foi adicionado ao repositório/logs.
+- [x] Quality Gate #260 do HEAD funcional do motor automático ficou verde.
+- [ ] Preview do HEAD final validado pelo usuário.
 - [ ] `main` não recebe promoção sem autorização explícita.
