@@ -46,6 +46,48 @@ Teste de produção realizado pelo próprio fluxo `integracao-tiss`:
 
 Essa evidência valida transporte HTTPS, autenticação HTTP Basic, geração do SOAP TISS 4.03.00 e parsing da resposta de status de protocolo.
 
+## Porto Seguro Saúde / Porto Seguros Itaú Saúde / PortoMed
+
+### Registros ANS
+
+- Porto Seguro Saúde — `000582`
+- Fundação Saúde Itaú / Porto Seguros Itaú Saúde — `312126`
+- PortoMed — `417491`
+
+### Canal
+
+- provider: `DIRECT`
+- TISS documentado pela operadora: `4.01.00`
+- produção: `https://www.saudeportomed.com.br/tiss3/services/4.01.00/`
+- homologação/teste prestador: `https://hml.portoseguro.com.br/tiss3/services/4.01.00/`
+- sincronização automática: **não**
+- integração: pré-configurada, porém mantida inativa até identidade/credencial serem homologadas
+
+### Serviços documentados pela operadora
+
+- Elegibilidade: `TissVerificaElegibilidade.asmx`
+- Solicitação de procedimento: `TissSolicitacaoProcedimento.asmx`
+- Status da autorização: `TissSolicitacaoStatusAutorizacao.asmx`
+- Lote de anexo: `TissLoteAnexo.asmx`
+- Lote de guias: `tissLoteGuias.asmx`
+- Status do protocolo: `TissSolicitacaoStatusProtocolo.asmx`
+- Cancelamento de guia: `TissCancelaGuia.asmx`
+- Demonstrativo de retorno: `TissSolicitacaoDemonstrativoRetorno.asmx`
+- Recurso de glosa: `TissRecursoGlosa.asmx`
+- Status do recurso de glosa: `TissSolicitacaoStatusRecursoGlosa.asmx`
+
+O documento da operadora apresenta os endereços com `?op=...`. Esse parâmetro representa a página de documentação da operação ASMX; a configuração operacional do MedSync usa o endpoint `.asmx` para POST SOAP.
+
+### Escopo prioritário no MedSync
+
+Como o MedSync começa **depois do faturamento**, a automação financeira prioriza status do protocolo, demonstrativos de retorno, recurso de glosa e status do recurso. Os serviços de autorização/envio permanecem cadastrados para interoperabilidade, sem transformar o sistema em módulo de faturamento.
+
+### Bloqueio antes da ativação
+
+No snapshot atual os três convênios Porto possuem múltiplas unidades e ainda não possuem código do prestador por unidade. Portanto, a criação automática de conciliação não pode escolher uma unidade de forma determinística. Também é necessário confirmar a autenticação real exigida pelo contrato Porto. Até isso ocorrer, `sincronizacao_automatica=false` e a configuração sem credencial permanece inativa.
+
+Detalhes: `docs/tiss/PORTO.md`.
+
 ## Bradesco Saúde S/A — ANS 005711
 
 ### Canal
@@ -85,6 +127,7 @@ Regra: não copiar/reutilizar credenciais de ANS 005711 para ANS 421715 sem comp
 ## Regras gerais de configuração
 
 - `?wsdl` é usado para descobrir/validar contrato; não deve permanecer no endpoint operacional de POST SOAP.
+- Parâmetros `?op=...` de páginas ASMX não são armazenados como destino operacional de POST SOAP.
 - Preferir HTTPS mesmo quando o `soap:address` legado do WSDL anunciar HTTP, desde que o endpoint HTTPS oficial responda e seja fornecido pela operadora.
 - O domínio de status e demonstrativos é ANS/TISS; a operadora não ganha mapa de códigos próprio salvo extensão comprovadamente proprietária.
 - Novos endpoints só entram como preset depois de WSDL/manual ou teste confiável; nunca adivinhar URL por semelhança de nome.
