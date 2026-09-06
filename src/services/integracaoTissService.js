@@ -29,8 +29,11 @@ class IntegracaoTissService {
     return invoke({ acao: 'verificar_elegibilidade', convenio_id: convenioId, numero_carteira: numeroCarteira, ...extras })
   }
 
-  async enviarRecursoGlosa(conciliacaoId, convenioId, xmlContent) {
-    return invoke({ acao: 'enviar_recurso_glosa', conciliacao_id: conciliacaoId, convenio_id: convenioId, xml_content: xmlContent })
+  async enviarRecursoGlosa(conciliacaoId, convenioId, recursosOuXml) {
+    const payload = Array.isArray(recursosOuXml)
+      ? { recurso_ids: recursosOuXml }
+      : { xml_content: recursosOuXml }
+    return invoke({ acao: 'enviar_recurso_glosa', conciliacao_id: conciliacaoId, convenio_id: convenioId, ...payload })
   }
 
   async consultarStatusRecurso(convenioId, numeroProtocolo, conciliacaoId = null) {

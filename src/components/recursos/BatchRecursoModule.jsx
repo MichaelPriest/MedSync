@@ -923,7 +923,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
     xml += '</ans:mensagemTISS>'
 
     if (enviarWebservice) {
-      const envio = await integracaoTissService.enviarRecursoGlosa(conciliacao?.id, conciliacao?.convenio_id, xml)
+      const envio = await integracaoTissService.enviarRecursoGlosa(conciliacao?.id, conciliacao?.convenio_id, recursosSalvos.map(recurso => recurso.id))
       notify.success(envio?.protocolo
         ? 'Recurso enviado. Protocolo: ' + envio.protocolo
         : 'Recurso enviado à operadora com sucesso.')

@@ -28,6 +28,8 @@ import {
 } from '../_shared/tissRequests.ts'
 import { persistIncomingXml } from '../_shared/tissQueue.ts'
 import { resolveSharedIntegrationCredentials } from '../_shared/tissCredentials.ts'
+import { buildResourceGlosaRequest } from '../_shared/tissResourceRequest.ts'
+import { loadResourceGlosaInput } from '../_shared/tissResourceData.ts'
 
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
@@ -263,12 +265,16 @@ const requireSoapSuccessOrFault = (response: Response, text: string) => {
   return isSoap
 }
 
-async function updateResourceProtocol(admin: any, tenantId: string, conciliacaoId: string, protocol: string) {
+async function updateResourceProtocol(admin: any, tenantId: string, conciliacaoId: string, protocol: string, resourceIds: string[] = []) {
   if (!protocol) return
   const date = new Date().toISOString().slice(0, 10)
-  const { error } = await admin.from('recursos').update({
+  let query = admin.from('recursos').update({
     numero_protocolo: protocol, data_envio: date, data_protocolo: date, status: 'protocolado', updated_at: nowIso(),
-  }).eq('tenant_id', tenantId).eq('conciliacao_id', conciliacaoId).not('status', 'in', '(deferido,indeferido)')
+  }).eq('tenant_id', tenantId).eq('conciliacao_id', conciliacaoId)
+  query = resourceIds.length
+    ? query.in('id', resourceIds)
+    : query.not('status', 'in', '(deferido,indeferido)')
+  const { error } = await query
   if (error) throw error
 }
 
@@ -431,19 +437,60 @@ Deno.serve(async (req: Request) => {
 
     if (action === 'enviar_recurso_glosa') {
       const conciliacaoId = trim(body?.conciliacao_id)
-      await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId)
-      const xml = trim(body?.xml_content)
-      if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'XML TISS do recurso de glosa não informado.')
-      const xmlVersion = detectTissVersion(xml) || requestedVersion
-      assertTissVersion(xmlVersion)
-      if (Array.isArray(config.versoes_aceitas) && !config.versoes_aceitas.includes(xmlVersion)) throw new HttpError(400, `A operadora não está configurada para aceitar TISS ${xmlVersion}.`)
-      const endpoint = endpointFor(config, 'recurso_glosa')
-      const response = await fetchTiss(endpoint, config, xml)
+      const conciliacao = await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId)
+      const resourceIds = Array.isArray(body?.recurso_ids)
+        ? [...new Set(body.recurso_ids.map(trim).filter(Boolean))]
+        : []
+
+      let xml = ''
+      let xmlVersion = requestedVersion
+      let scopedConfig = configForConciliacao(config, conciliacao, body)
+      let generated: any = null
+
+      if (resourceIds.length) {
+        const loaded = await loadResourceGlosaInput({
+          admin,
+          tenantId: profile.tenant_id,
+          convenioId,
+          conciliation: conciliacao,
+          resourceIds,
+          operatorName: convenio.nome,
+        })
+        if (loaded.providerCode) scopedConfig = withProviderCode(config, loaded.providerCode)
+        generated = buildResourceGlosaRequest(scopedConfig, operatorAns, loaded.input)
+        xml = generated.xml
+        xmlVersion = generated.versao_tiss
+      } else {
+        // Compatibilidade temporária com clientes anteriores. O novo frontend
+        // envia IDs e nunca confia em XML montado pelo navegador.
+        xml = trim(body?.xml_content)
+        if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'Informe recurso_ids para geração segura ou XML TISS legado do recurso de glosa.')
+        xmlVersion = detectTissVersion(xml) || requestedVersion
+        assertTissVersion(xmlVersion)
+      }
+
+      if (Array.isArray(scopedConfig.versoes_aceitas) && !scopedConfig.versoes_aceitas.includes(xmlVersion)) {
+        throw new HttpError(400, `A operadora não está configurada para aceitar TISS ${xmlVersion}.`)
+      }
+      const endpoint = endpointFor(scopedConfig, 'recurso_glosa')
+      const response = await fetchTiss(endpoint, scopedConfig, xml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const protocol = extractXmlTag(text, 'numeroProtocolo') || extractXmlTag(text, 'numeroProtocoloRecebimento') || extractXmlTag(text, 'numeroProtocoloRecurso')
-      await updateResourceProtocol(admin, profile.tenant_id, conciliacaoId, protocol)
+      await updateResourceProtocol(admin, profile.tenant_id, conciliacaoId, protocol, resourceIds)
       await logIntegration(admin, profile.tenant_id, convenioId, 'ENVIO_RECURSO_GLOSA', endpoint, response.status, response.ok, xml.length)
-      return jsonResponse({ success: true, data: { protocolo: protocol, enviado: response.ok, http_status: response.status, versao_tiss: xmlVersion } }, 200, req)
+      return jsonResponse({
+        success: true,
+        data: {
+          protocolo: protocol,
+          enviado: response.ok,
+          http_status: response.status,
+          versao_tiss: xmlVersion,
+          modo_geracao: resourceIds.length ? 'server' : 'legacy_xml',
+          lote_recurso: generated?.numero_lote_recurso || null,
+          lote_cobranca_origem: generated?.numero_lote_cobranca_origem || null,
+          recursos_enviados: resourceIds.length,
+        },
+      }, 200, req)
     }
 
     if (action === 'consultar_status_recurso') {
