@@ -22,11 +22,26 @@ export async function listarProtocolosPendentesTiss({ tenantId, limit = 100 } = 
 
   if (error) throw error
 
-  return (data || []).filter((item) => (
+  const candidatos = (data || []).filter((item) => (
     Boolean(texto(item.protocolo)) &&
     numero(item.valor_pago) === 0 &&
+    !texto(item.data_pagamento) &&
     !texto(item.data_pagamento_realizada)
   ))
+
+  if (!candidatos.length) return []
+
+  const ids = candidatos.map((item) => item.id)
+  const { data: demonstrativos, error: demonstrativosError } = await supabase
+    .from('demonstrativos_importados')
+    .select('conciliacao_id')
+    .eq('tenant_id', tenantId)
+    .in('conciliacao_id', ids)
+
+  if (demonstrativosError) throw demonstrativosError
+  const comDemonstrativo = new Set((demonstrativos || []).map((item) => item.conciliacao_id).filter(Boolean))
+
+  return candidatos.filter((item) => !comDemonstrativo.has(item.id))
 }
 
 export function competenciaTissDaConciliacao(item = {}) {
