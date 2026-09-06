@@ -4,9 +4,10 @@ import {
   xmlRegisterInputProvider,
 } from 'npm:libxml2-wasm@0.7.1'
 import type { XmlInputProvider } from 'npm:libxml2-wasm@0.7.1'
+import { ungzip } from 'npm:pako@2.1.0'
 import { HttpError } from './auth.ts'
 import {
-  TISS_XSD_401_BASE64,
+  TISS_XSD_401_GZIP_BASE64,
   TISS_XSD_401_MAIN,
   TISS_XSD_401_SOURCE_MANIFEST_SHA256,
   TISS_XSD_401_VERSION,
@@ -15,7 +16,7 @@ import {
 
 const TISS_NAMESPACE = 'http://www.ans.gov.br/padroes/tiss/schemas'
 const trim = (value: unknown) => String(value ?? '').trim()
-const schemaNames = new Set<string>(Object.keys(TISS_XSD_401_BASE64))
+const schemaNames = new Set<string>(Object.keys(TISS_XSD_401_GZIP_BASE64))
 const schemaBytes = new Map<string, Uint8Array>()
 const fileDescriptors = new Map<number, { bytes: Uint8Array; offset: number }>()
 let nextDescriptor = 1
@@ -35,8 +36,8 @@ const bytesForSchema = (name: string) => {
   if (!schemaNames.has(file)) return null
   const cached = schemaBytes.get(file)
   if (cached) return cached
-  const encoded = TISS_XSD_401_BASE64[file as TissXsd401Filename]
-  const bytes = decodeBase64(encoded)
+  const encoded = TISS_XSD_401_GZIP_BASE64[file as TissXsd401Filename]
+  const bytes = ungzip(decodeBase64(encoded))
   schemaBytes.set(file, bytes)
   return bytes
 }
