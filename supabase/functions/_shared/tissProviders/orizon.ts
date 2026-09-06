@@ -13,6 +13,8 @@ export const isOrizonProvider = (config: any) => {
   return urls.some((value) => value.includes('orizonbrasil.com.br') || value.includes('orizon.com.br'))
 }
 
+export const orizonRequiresGzip = (config: any) => isOrizonProvider(config)
+
 export const normalizeOrizonEnvironment = (value: unknown): OrizonEnvironment =>
   upper(value) === 'HOMOLOG' ? 'HOMOLOG' : 'PRODUCTION'
 
@@ -46,6 +48,10 @@ export const orizonEndpointPreset = (
   const token = versionToken(version)
   const homolog = environment === 'HOMOLOG'
   const host = homolog ? 'wsp.hom.orizonbrasil.com.br' : 'wsp.orizonbrasil.com.br'
+  // O WSDL 4.02.00 de homologação publicado pela Orizon usa um host distinto
+  // para recurso de glosa e status do recurso: wsp-hom (hífen), sem /fature.
+  // Não extrapolar essa diferença para 4.03 sem o WSDL correspondente.
+  const recursoHost = homolog && version === '4.02.00' ? 'wsp-hom.orizonbrasil.com.br' : host
 
   const endpoints: Record<OrizonEndpointKind, string> = {
     lote_guias: `https://${host}:6281/fature/tiss/v${token}/tissLoteGuias`,
@@ -54,11 +60,9 @@ export const orizonEndpointPreset = (
     comprovante: homolog
       ? `https://${host}:6280/wsGeraPDF/wsGerarProtocolo`
       : `https://${host}:6290/gerapdf/wsGerarProtocolo`,
-    solicitacao_demonstrativo: homolog
-      ? `https://${host}:6281/fature/tiss/v${token}/tissSolicitaDemonstrativo`
-      : `https://${host}:6281/tiss/v${token}/tissSolicitaDemonstrativo`,
-    recurso_glosa: `https://${host}:6281/tiss/v${token}/tissEnviaRecursoGlosa`,
-    status_recurso_glosa: `https://${host}:6281/tiss/v${token}/tissSolicitaStatusRecurso`,
+    solicitacao_demonstrativo: `https://${host}:6281/fature/tiss/v${token}/tissSolicitaDemonstrativo`,
+    recurso_glosa: `https://${recursoHost}:6281/tiss/v${token}/tissEnviaRecursoGlosa`,
+    status_recurso_glosa: `https://${recursoHost}:6281/tiss/v${token}/tissSolicitaStatusRecurso`,
     documentos: homolog
       ? `https://tiss-hml-documentos.orizon.com.br/EnvioDocumentosV${token}.asmx`
       : `https://tiss-documentos.orizon.com.br/EnvioDocumentosV${token}.asmx`,
@@ -95,6 +99,58 @@ export const ORIZON_STATUS_PROTOCOLO: Record<string, { label: string; terminal: 
 export const normalizeOrizonProtocolStatus = (value: unknown) => {
   const code = trim(value)
   return { code, ...(ORIZON_STATUS_PROTOCOLO[code] || { label: code || 'Desconhecido', terminal: false, success: false }) }
+}
+
+const stripXmlText = (value: string) => value.replace(/<[^>]+>/g, '').trim()
+const xmlTagValues = (xml: string, tag: string) => {
+  const pattern = new RegExp(`<(?:[\\w.-]+:)?${tag}\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?${tag}>`, 'gi')
+  return [...String(xml || '').matchAll(pattern)].map((match) => stripXmlText(match[1] || '')).filter(Boolean)
+}
+
+/**
+ * O retorno de protocolo Orizon pode trazer críticas em motivoGlosa. A descrição
+ * usa o formato CODIGO|MENSAGEM ORIZON; mantemos a descrição integral e também
+ * expomos a parte posterior ao pipe para não perder o diagnóstico do Fature.
+ */
+export const extractOrizonGlosaReasons = (xml: string) => {
+  const source = String(xml || '')
+  const blocks = [...source.matchAll(/<(?:[\w.-]+:)?motivoGlosa\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?motivoGlosa>/gi)]
+  return blocks.map((match) => {
+    const block = match[1] || ''
+    const codigoGlosa = xmlTagValues(block, 'codigoGlosa')[0] || ''
+    const descricaoGlosa = xmlTagValues(block, 'descricaoGlosa')[0] || ''
+    const pipe = descricaoGlosa.indexOf('|')
+    return {
+      codigo_glosa: codigoGlosa,
+      descricao_glosa: descricaoGlosa,
+      codigo_orizon: pipe >= 0 ? descricaoGlosa.slice(0, pipe).trim() : '',
+      mensagem_orizon: pipe >= 0 ? descricaoGlosa.slice(pipe + 1).trim() : descricaoGlosa,
+    }
+  }).filter((reason) => reason.codigo_glosa || reason.descricao_glosa)
+}
+
+/**
+ * O manual Fature limita RECURSO_GLOSA a 100 recursos e exige que todas as
+ * guias do arquivo pertençam ao mesmo lote de cobrança.
+ */
+export const inspectOrizonResourceBatch = (xml: string) => {
+  const source = String(xml || '')
+  const resourceCount = [...source.matchAll(/<(?:[\w.-]+:)?recursoGuia\b/gi)].length
+  const lots = [...new Set(xmlTagValues(source, 'numeroLote'))]
+  return {
+    resource_count: resourceCount,
+    lotes: lots,
+    dentro_limite: resourceCount > 0 && resourceCount <= 100,
+    mesmo_lote: lots.length <= 1,
+  }
+}
+
+export const assertOrizonResourceBatch = (xml: string) => {
+  const batch = inspectOrizonResourceBatch(xml)
+  if (!batch.resource_count) throw badRequest('O XML de recurso Orizon não contém recursoGuia.')
+  if (batch.resource_count > 100) throw badRequest('A Orizon aceita no máximo 100 recursos por mensagem RECURSO_GLOSA.')
+  if (!batch.mesmo_lote) throw badRequest('As guias do RECURSO_GLOSA Orizon devem pertencer ao mesmo lote de cobrança.')
+  return batch
 }
 
 export const extractOrizonFault = (xml: string) => {

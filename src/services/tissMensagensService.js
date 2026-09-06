@@ -8,6 +8,8 @@ export const TISS_STATUS_LABELS = Object.freeze({
 export const TISS_TIPO_LABELS = Object.freeze({
   DEMONSTRATIVO_ANALISE_CONTA: 'Demonstrativo de Análise / Glosas',
   DEMONSTRATIVO_PAGAMENTO: 'Demonstrativo de Pagamento',
+  DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO: 'Demonstrativo de Pagamento Odontológico',
+  SITUACAO_DEMONSTRATIVO_RETORNO: 'Situação do Demonstrativo de Retorno',
   RETORNO_RECURSO_GLOSA: 'Retorno de Recurso de Glosa',
   STATUS_RECURSO_GLOSA: 'Status de Recurso de Glosa',
   RECURSO_GLOSA: 'Recurso de Glosa',

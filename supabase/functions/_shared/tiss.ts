@@ -100,22 +100,123 @@ export const sha256Hex = async (value: string) => {
 }
 
 const normalizeDigits = (value: unknown) => String(value || '').replace(/\D/g, '')
+const normalizeProviderCodeKey = (value: unknown) => {
+  const digits = normalizeDigits(value)
+  return digits.replace(/^0+/, '') || digits
+}
+
+export type PrestadorCodigoConfig = {
+  codigo: string
+  escopo?: string
+  descricao?: string
+  ativo?: boolean
+}
+
+export const configuredProviderCodes = (config: any): PrestadorCodigoConfig[] => {
+  const items = Array.isArray(config?.prestador_codigos) ? config.prestador_codigos : []
+  const unique = new Map<string, PrestadorCodigoConfig>()
+  for (const item of items) {
+    const codigo = String(item?.codigo || '').trim()
+    const key = normalizeProviderCodeKey(codigo)
+    if (!codigo || !key || item?.ativo === false || unique.has(key)) continue
+    unique.set(key, {
+      codigo,
+      escopo: String(item?.escopo || '').trim().toUpperCase(),
+      descricao: String(item?.descricao || '').trim(),
+      ativo: true,
+    })
+  }
+  return [...unique.values()]
+}
+
+export const resolveProviderCode = (config: any, requested?: unknown) => {
+  const mappings = configuredProviderCodes(config)
+  const explicit = String(requested ?? config?._codigo_prestador_resolvido ?? '').trim()
+  if (explicit) {
+    const key = normalizeProviderCodeKey(explicit)
+    const mapped = mappings.find((item) => normalizeProviderCodeKey(item.codigo) === key)
+    if (mappings.length && !mapped) {
+      throw Object.assign(new Error(`Código do prestador ${explicit} não está configurado para este convênio.`), { status: 400 })
+    }
+    return mapped?.codigo || explicit
+  }
+
+  const legacy = String(config?.codigo_prestador_operadora || '').trim()
+  if (legacy) {
+    const key = normalizeProviderCodeKey(legacy)
+    const mapped = mappings.find((item) => normalizeProviderCodeKey(item.codigo) === key)
+    return mapped?.codigo || legacy
+  }
+
+  if (mappings.length === 1) return mappings[0].codigo
+  if (mappings.length > 1) {
+    throw Object.assign(new Error('Este convênio possui múltiplos códigos de prestador. Informe o código da guia/conciliação ou o escopo assistencial antes de gerar a mensagem TISS.'), { status: 400 })
+  }
+  return ''
+}
+
+export const resolveProviderCodeByScope = (config: any, scope: unknown) => {
+  const normalizedScope = String(scope || '').trim().toUpperCase()
+  const mappings = configuredProviderCodes(config)
+  if (!normalizedScope) return resolveProviderCode(config)
+  const matches = mappings.filter((item) => item.escopo === normalizedScope)
+  if (matches.length === 1) return matches[0].codigo
+  if (matches.length > 1) {
+    throw Object.assign(new Error(`Há mais de um código de prestador configurado para o escopo ${normalizedScope}.`), { status: 400 })
+  }
+  throw Object.assign(new Error(`Não há código de prestador configurado para o escopo ${normalizedScope}.`), { status: 400 })
+}
+
+export const withProviderCode = (config: any, code: unknown) => ({
+  ...config,
+  _codigo_prestador_resolvido: resolveProviderCode(config, code),
+})
 
 export const providerIdentityXml = (config: any) => {
-  const code = String(config?.codigo_prestador_operadora || '').trim()
+  const code = resolveProviderCode(config)
   const cnpj = normalizeDigits(config?.cnpj_prestador)
   if (code) return { xml: `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>`, values: [code] }
   if (cnpj) return { xml: `<tiss:CNPJ>${escapeXml(cnpj)}</tiss:CNPJ>`, values: [cnpj] }
   throw Object.assign(new Error('Informe o código do prestador na operadora ou o CNPJ do prestador.'), { status: 400 })
 }
 
+/**
+ * ct_contratadoDados mudou no TISS 4.x: nomeContratado foi removido e o tipo
+ * aceita somente uma identificação do contratado. O 3.05 mantém o nome no
+ * corpo legado. Não reutilizar providerIdentityXml para CNPJ no corpo 4.x,
+ * pois o elemento correto ali é cnpjContratado (no cabeçalho continua CNPJ).
+ */
 export const providerContractXml = (config: any) => {
-  const identity = providerIdentityXml(config)
-  const name = String(config?.nome_prestador || '').trim()
-  if (!name) throw Object.assign(new Error('Informe o nome/razão social do prestador para mensagens TISS.'), { status: 400 })
+  const version = assertTissVersion(config?.versao_padrao || TISS_DEFAULT_VERSION)
+  const code = resolveProviderCode(config)
+  const cnpj = normalizeDigits(config?.cnpj_prestador)
+
+  let identityXml = ''
+  let identityValue = ''
+  if (code) {
+    identityXml = `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>`
+    identityValue = code
+  } else if (cnpj) {
+    identityXml = version.startsWith('3.')
+      ? `<tiss:CNPJ>${escapeXml(cnpj)}</tiss:CNPJ>`
+      : `<tiss:cnpjContratado>${escapeXml(cnpj)}</tiss:cnpjContratado>`
+    identityValue = cnpj
+  } else {
+    throw Object.assign(new Error('Informe o código do prestador na operadora ou o CNPJ do prestador.'), { status: 400 })
+  }
+
+  if (version.startsWith('3.')) {
+    const name = String(config?.nome_prestador || '').trim()
+    if (!name) throw Object.assign(new Error('Informe o nome/razão social do prestador para mensagens TISS 3.05.'), { status: 400 })
+    return {
+      xml: `<tiss:dadosPrestador>${identityXml}<tiss:nomeContratado>${escapeXml(name)}</tiss:nomeContratado></tiss:dadosPrestador>`,
+      values: [identityValue, name],
+    }
+  }
+
   return {
-    xml: `<tiss:dadosPrestador>${identity.xml}<tiss:nomeContratado>${escapeXml(name)}</tiss:nomeContratado></tiss:dadosPrestador>`,
-    values: [...identity.values, name],
+    xml: `<tiss:dadosPrestador>${identityXml}</tiss:dadosPrestador>`,
+    values: [identityValue],
   }
 }
 
@@ -147,20 +248,27 @@ export const buildTissHeader = (config: any, operatorAns: string, transactionTyp
 
   let credentialsXml = ''
   let credentialValues: string[] = []
+  const authType = String(config?.auth_type || 'BASIC').toUpperCase()
   if (isOrizonProvider(config)) {
     assertOrizonVersion(version)
-    const authType = String(config?.auth_type || 'BASIC').toUpperCase()
     if (!['BASIC', 'CERTIFICATE'].includes(authType)) {
       throw Object.assign(new Error('A integração Orizon/Fature suporta Login + Chave de Transmissão ou Certificado Digital.'), { status: 400 })
     }
-    // Pelo manual Orizon, o certificado pode substituir login/senha. Quando o canal
-    // usa login, a chave deve viajar no cabeçalho TISS em formato MD5.
     if (authType === 'BASIC') {
       const login = String(config?.login || '').trim()
       if (!login) throw Object.assign(new Error('Login Web Services Orizon não configurado.'), { status: 400 })
       const keyHash = orizonTransmissionKeyHash(config?.senha)
       credentialsXml = `<tiss:loginSenhaPrestador><tiss:loginPrestador>${escapeXml(login)}</tiss:loginPrestador><tiss:senhaPrestador>${keyHash}</tiss:senhaPrestador></tiss:loginSenhaPrestador>`
       credentialValues = [login, keyHash]
+    }
+  } else if (authType === 'BASIC') {
+    const basicMode = String(config?.basic_auth_mode || 'HTTP_BASIC').toUpperCase()
+    if (basicMode === 'TISS_HEADER' || basicMode === 'BOTH') {
+      const login = String(config?.login || '').trim()
+      const password = String(config?.senha || '').trim()
+      if (!login || !password) throw Object.assign(new Error('Login e senha/chave do prestador não configurados para o cabeçalho TISS.'), { status: 400 })
+      credentialsXml = `<tiss:loginSenhaPrestador><tiss:loginPrestador>${escapeXml(login)}</tiss:loginPrestador><tiss:senhaPrestador>${escapeXml(password)}</tiss:senhaPrestador></tiss:loginSenhaPrestador>`
+      credentialValues = [login, password]
     }
   }
 

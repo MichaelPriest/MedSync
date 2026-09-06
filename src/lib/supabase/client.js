@@ -19,6 +19,32 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   }
 })
 
+// O SDK do Supabase encapsula respostas HTTP não-2xx de Edge Functions em
+// FunctionsHttpError e, por padrão, a mensagem visível ao usuário perde o JSON
+// devolvido pela própria função. Enriquecemos apenas a mensagem do erro, sem
+// alterar status, payload de sucesso ou fluxo de autenticação.
+const originalFunctionsInvoke = supabase.functions.invoke.bind(supabase.functions)
+supabase.functions.invoke = async (...args) => {
+  const result = await originalFunctionsInvoke(...args)
+  const context = result?.error?.context
+  if (!result?.error || !context || typeof context.clone !== 'function') return result
+
+  try {
+    const payload = await context.clone().json()
+    const backendMessage = payload?.error || payload?.message
+    if (!backendMessage) return result
+
+    const enrichedError = new Error(String(backendMessage))
+    enrichedError.name = result.error.name || 'FunctionsHttpError'
+    enrichedError.cause = result.error
+    enrichedError.context = context
+    enrichedError.status = Number(context.status || 0) || undefined
+    return { ...result, error: enrichedError }
+  } catch {
+    return result
+  }
+}
+
 const PRIVATE_ATTACHMENT_SCHEME = 'medsync-private://anexos/'
 const LEGACY_PUBLIC_ATTACHMENT_MARKER = '/storage/v1/object/public/anexos/'
 const SIGNED_URL_TTL_SECONDS = 300

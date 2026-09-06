@@ -1,5 +1,13 @@
 import { detectTissMessageType, detectTissVersion, extractXmlTag, sha256Hex } from './tiss.ts'
 
+const classifyDemonstrativeResponse = (xml: string, detectedType: string, expectedType: string) => {
+  const source = String(xml || '').toLowerCase()
+  if (source.includes('demonstrativopagamentoodonto')) return 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO'
+  if (source.includes('situacaodemonstrativoretorno')) return 'SITUACAO_DEMONSTRATIVO_RETORNO'
+  if (detectedType === 'DESCONHECIDO') return expectedType || 'DESCONHECIDO'
+  return detectedType
+}
+
 export async function persistIncomingXml({
   admin,
   userId = null,
@@ -13,6 +21,7 @@ export async function persistIncomingXml({
   requestedVersion,
   xml,
   origem = 'webservice',
+  metadataExtra = {},
 }: any) {
   const hash = await sha256Hex(xml)
   const { data: existing, error: existingError } = await admin
@@ -29,7 +38,7 @@ export async function persistIncomingXml({
   const fileName = `tiss_${expectedType || 'retorno'}_${hash.slice(0, 12)}.xml`
   const version = detectTissVersion(xml) || requestedVersion || null
   const detectedType = detectTissMessageType(xml)
-  const messageType = detectedType === 'DESCONHECIDO' ? (expectedType || 'DESCONHECIDO') : detectedType
+  const messageType = classifyDemonstrativeResponse(xml, detectedType, expectedType)
   const protocol = requestProtocol || extractXmlTag(xml, 'numeroProtocolo') || extractXmlTag(xml, 'numeroProtocoloRecurso')
   const demonstrative = extractXmlTag(xml, 'numeroDemonstrativo')
 
@@ -75,6 +84,7 @@ export async function persistIncomingXml({
       http_status: httpStatus,
       versao_solicitada: requestedVersion,
       tipo_esperado: expectedType,
+      ...metadataExtra,
     },
   }).select('id, status_processamento, storage_path, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo').single()
 

@@ -1,314 +1,230 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  BookOpen,
-  LifeBuoy,
-  LayoutDashboard,
-  FileText,
-  ShieldCheck,
-  Bell,
-  Settings,
-  BarChart3,
-  Building2,
-  CreditCard,
+  AlertTriangle,
   ArrowRight,
+  BarChart3,
+  BookOpen,
+  Building2,
   CheckCircle2,
+  CreditCard,
+  FileText,
+  HelpCircle,
+  Inbox,
+  LayoutDashboard,
+  Network,
+  Scale,
   Search,
-  Wrench,
-  MessageSquare,
-  Send
+  Settings,
+  ShieldCheck,
+  Sparkles
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 
-const fluxoAjuda = [
-  { etapa: '1. Identificar', detalhe: 'Busque o tópico na base de conhecimento ou FAQ.' },
-  { etapa: '2. Executar', detalhe: 'Siga a trilha guiada e aplique os passos sugeridos.' },
-  { etapa: '3. Validar', detalhe: 'Confirme no módulo de origem se o problema foi resolvido.' },
-  { etapa: '4. Escalar', detalhe: 'Se necessário, abra chamado para suporte com contexto.' }
-]
+const TISS_ANS_URL = 'https://www.gov.br/ans/pt-br/assuntos/prestadores/padrao-para-troca-de-informacao-de-saude-suplementar-2013-tiss'
 
 const trilhas = [
   {
-    id: 'conciliacao',
-    titulo: 'Fluxo de Conciliação Completo',
+    id: 'manual',
+    titulo: 'Conciliação Manual',
+    descricao: 'Fluxo operacional para contas já faturadas/apresentadas fora do MedSync.',
     passos: [
-      { titulo: 'Criar conciliação', descricao: 'Importe XML ou preencha manualmente e salve.', rota: '/conciliacao/nova' },
-      { titulo: 'Registrar recebimento', descricao: 'Informe valor e data de pagamento.', rota: '/conciliacao' },
-      { titulo: 'Tratar glosas e recursos', descricao: 'Registre glosa e recurso (individual/lote).', rota: '/conciliacao' },
-      { titulo: 'Anexar evidências', descricao: 'Inclua XML, nota fiscal e protocolo.', rota: '/conciliacao' }
+      { titulo: '1. Criar ou localizar a conciliação', descricao: 'Registre lote, protocolo, competência, convênio, unidade e valor apresentado/cobrado.', rota: '/conciliacao' },
+      { titulo: '2. Anexar evidências', descricao: 'Inclua protocolo, nota fiscal, XML e demais documentos recebidos do faturamento ou da operadora.', rota: '/conciliacao' },
+      { titulo: '3. Registrar o recebimento', descricao: 'Informe pagamento, data efetiva e tributos/retenções. Pagamentos parciais podem ser mantidos no histórico.', rota: '/conciliacao' },
+      { titulo: '4. Conferir os valores', descricao: 'Compare cobrado, tributos, pago e glosa registrada. Diferença não classificada segue para revisão.', rota: '/conciliacao/revisao' },
+      { titulo: '5. Tratar a divergência', descricao: 'Classifique e documente a causa: glosa, retenção, pagamento parcial, ajuste contratual, crédito/débito, erro de cadastro ou outro motivo.', rota: '/conciliacao/revisao' },
+      { titulo: '6. Solicitar a liberação', descricao: 'Quando a diferença estiver explicada ou resolvida, encaminhe a conciliação para o gate de liberação.', rota: '/conciliacao/revisao' },
+      { titulo: '7. Liberar ou devolver', descricao: 'O responsável autorizado libera a conciliação ou devolve para nova análise com justificativa.', rota: '/conciliacao/revisao' },
+      { titulo: '8. Tratar glosa/recurso e finalizar', descricao: 'Se houver glosa, siga para recurso quando aplicável. Sem pendência, a conciliação pode ser finalizada.', rota: '/conciliacao' }
     ]
   },
   {
-    id: 'cadastros',
-    titulo: 'Fluxo de Cadastros Base',
+    id: 'tiss',
+    titulo: 'Conciliação Automática TISS',
+    descricao: 'Automação por webservice que alimenta o mesmo domínio financeiro da conciliação.',
     passos: [
-      { titulo: 'Cadastrar unidades', descricao: 'Configure unidades de atendimento.', rota: '/unidades' },
-      { titulo: 'Cadastrar convênios', descricao: 'Registre operadoras e parâmetros.', rota: '/convenios' },
-      { titulo: 'Revisar configurações', descricao: 'Ajuste aparência, integrações e preferências.', rota: '/configuracoes/sistema' }
+      { titulo: '1. Configurar o convênio', descricao: 'Defina canal, versão TISS, identidade do prestador, endpoints e autenticação da operadora.', rota: '/configuracoes/integracao' },
+      { titulo: '2. Acompanhar protocolo', descricao: 'O MedSync consulta a situação do protocolo quando a integração da operadora disponibiliza esse serviço.', rota: '/integracoes/tiss/retornos' },
+      { titulo: '3. Solicitar demonstrativos', descricao: 'Use o processo TISS de solicitação de demonstrativo de retorno para obter análise de conta, pagamento ou pagamento odontológico, conforme o caso.', rota: '/integracoes/tiss/retornos' },
+      { titulo: '4. Processar o retorno', descricao: 'Demonstrativos recebidos atualizam valores, pagamentos e glosas quando o vínculo com a conciliação é determinístico.', rota: '/conciliacao' },
+      { titulo: '5. Revisar exceções', descricao: 'Se houver ambiguidade de lote, protocolo, unidade ou valores, o sistema não escolhe por aproximação e direciona o caso para revisão humana.', rota: '/conciliacao/revisao' },
+      { titulo: '6. Recurso de glosa', descricao: 'O recurso questiona uma glosa aplicada pela operadora e permanece vinculado à conciliação e ao histórico financeiro.', rota: '/conciliacao' }
     ]
   }
 ]
 
 const modulos = [
-  { titulo: 'Dashboard', descricao: 'Visão geral de volume, valores e status.', icone: LayoutDashboard, rota: '/dashboard' },
-  { titulo: 'Conciliações', descricao: 'Fluxo completo: recebimento, glosa, recurso e baixa.', icone: FileText, rota: '/conciliacao' },
-  { titulo: 'Unidades', descricao: 'Cadastro e gestão de unidades de atendimento.', icone: Building2, rota: '/unidades' },
-  { titulo: 'Convênios', descricao: 'Cadastro de operadoras/convênios e parâmetros.', icone: CreditCard, rota: '/convenios' },
-  { titulo: 'Relatórios', descricao: 'Análises de desempenho financeiro e operacional.', icone: BarChart3, rota: '/relatorios' },
-  { titulo: 'Notificações', descricao: 'Alertas de pendências e atualizações importantes.', icone: Bell, rota: '/notificacoes' }
+  { titulo: 'Dashboard', descricao: 'Indicadores financeiros e operacionais do ciclo pós-faturamento.', rota: '/dashboard', icon: LayoutDashboard },
+  { titulo: 'Conciliações', descricao: 'Cadastro, recebimentos, glosas, recursos e baixa das contas apresentadas.', rota: '/conciliacao', icon: FileText },
+  { titulo: 'Divergências e Liberação', descricao: 'Gate do processo manual para explicar diferenças e aprovar a finalização.', rota: '/conciliacao/revisao', icon: Scale },
+  { titulo: 'Retornos TISS', descricao: 'Auditoria técnica dos XMLs recebidos, processamento, reprocessamento e exceções.', rota: '/integracoes/tiss/retornos', icon: Inbox },
+  { titulo: 'Integração TISS', descricao: 'Configuração de webservice, versão, identidade do prestador e sincronização por convênio.', rota: '/configuracoes/integracao', icon: Network },
+  { titulo: 'Unidades', descricao: 'Cadastro das unidades usadas no vínculo e escopo das conciliações.', rota: '/unidades', icon: Building2 },
+  { titulo: 'Convênios', descricao: 'Operadoras, registro ANS e parâmetros do ciclo de conciliação.', rota: '/convenios', icon: CreditCard },
+  { titulo: 'Relatórios', descricao: 'Análise dos resultados de conciliação, glosas, recursos e recebimentos.', rota: '/relatorios', icon: BarChart3 }
 ]
 
 const faqs = [
   {
-    pergunta: 'Por que alguns botões ficam apagados na Conciliação?',
-    resposta: 'Eles indicam etapas já registradas. Você ainda pode clicar para visualizar, mas o sistema destaca que já existe registro.'
+    pergunta: 'O MedSync faz o faturamento da conta médica?',
+    resposta: 'Não. O MedSync atua depois que o faturamento já gerou/apresentou a conta, lote ou protocolo. A partir daí acompanha análise, pagamento, divergências, glosas, recursos e conciliação final.'
   },
   {
-    pergunta: 'Como usar temas e personalização?',
-    resposta: 'Em Configurações, selecione tema, tamanho da fonte e animações. As preferências são persistidas no navegador.'
+    pergunta: 'Divergência e Liberação são mensagens do padrão TISS?',
+    resposta: 'Não. São etapas internas do processo operacional do MedSync. O padrão TISS define as mensagens eletrônicas trocadas entre prestador e operadora; o MedSync usa Divergência e Liberação como controles internos de conferência e aprovação.'
   },
   {
-    pergunta: 'Como funciona recurso em lote?',
-    resposta: 'No módulo de Recursos, selecione glosas, ajuste justificativas/valores e gere XML TISS para baixar ou registrar em lote.'
+    pergunta: 'Como o MedSync calcula a diferença para revisão?',
+    resposta: 'A tela de revisão parte do valor cobrado, desconta tributos/retenções, compara com o total pago e considera a glosa já registrada. O residual não classificado precisa ser explicado ou resolvido antes da liberação.'
   },
   {
-    pergunta: 'Quando devo abrir chamado para suporte?',
-    resposta: 'Quando o fluxo guiado não resolver ou ocorrer erro persistente em salvamento, upload, integração ou acesso.'
+    pergunta: 'Uma conciliação com pagamento parcial pode ser liberada?',
+    resposta: 'Pode ser analisada e classificada como pagamento parcial, mas a liberação deve refletir a regra operacional da instituição. O sistema mantém o histórico de pagamentos e não trata uma diferença relevante como quitada automaticamente.'
+  },
+  {
+    pergunta: 'A automação TISS substitui o processo manual?',
+    resposta: 'Não. Os dois fluxos convivem. A automação reduz digitação e atualiza a mesma conciliação; o manual continua disponível para todos os casos e também recebe exceções do automático.'
+  },
+  {
+    pergunta: 'O que acontece quando um retorno TISS é ambíguo?',
+    resposta: 'O MedSync não vincula por aproximação. O caso permanece para revisão até que convênio, unidade, lote/protocolo e demais chaves permitam um vínculo seguro.'
+  },
+  {
+    pergunta: 'Quais demonstrativos TISS entram no ciclo financeiro?',
+    resposta: 'O MedSync trata Demonstrativo de Análise da Conta, Demonstrativo de Pagamento e Demonstrativo de Pagamento Odontológico, além da situação do demonstrativo e dos fluxos de recurso de glosa.'
+  },
+  {
+    pergunta: 'Quais versões de comunicação TISS o MedSync considera?',
+    resposta: 'A arquitetura suporta 3.05.00 para integrações/históricos legados e as versões 4.00.00, 4.00.01, 4.01.00, 4.02.00 e 4.03.00. A versão efetivamente utilizada depende do contrato e da disponibilidade da operadora.'
   }
 ]
 
-const problemasComuns = [
-  {
-    id: 'conciliacao',
-    titulo: 'Não consigo avançar na conciliação',
-    acoes: [
-      'Verifique se o recebimento foi registrado.',
-      'Confira se a glosa foi criada antes do recurso.',
-      'Revise notificações de pendências.'
-    ],
-    rota: '/conciliacao'
-  },
-  {
-    id: 'xml',
-    titulo: 'Erro em XML / protocolo',
-    acoes: [
-      'Confirme se o arquivo está completo e válido.',
-      'Verifique se o protocolo já existe (modo visualização).',
-      'Tente reenviar após ajustar dados do lote.'
-    ],
-    rota: '/conciliacao'
-  },
-  {
-    id: 'acesso',
-    titulo: 'Problemas de acesso/permissão',
-    acoes: [
-      'Valide perfil e plano ativo da conta.',
-      'Revise permissões em Configurações.',
-      'Faça logout/login para recarregar contexto.'
-    ],
-    rota: '/configuracoes/sistema'
-  }
+const statusInternos = [
+  ['Divergência não avaliada', 'A conferência financeira ainda não foi concluída.'],
+  ['Em análise', 'Há diferença em investigação ou caso devolvido pelo liberador.'],
+  ['Justificada', 'A causa foi documentada, mas ainda pode exigir ação operacional.'],
+  ['Resolvida', 'A diferença foi tratada e a conciliação pode seguir para liberação.'],
+  ['Aguardando liberação', 'O usuário encaminhou o caso para aprovação.'],
+  ['Liberada', 'O gate interno foi aprovado e a conciliação foi finalizada conforme o resultado financeiro.']
 ]
 
 export default function CentralAjuda() {
   const { profile } = useAuth()
-  const isGestor = profile?.role === 'admin_sistema'
-
-  const [trilhaSelecionada, setTrilhaSelecionada] = useState('conciliacao')
-  const [problemaSelecionado, setProblemaSelecionado] = useState('conciliacao')
+  const isGestor = profile?.role === 'admin_grupo' || profile?.role === 'financeiro'
+  const [trilhaSelecionada, setTrilhaSelecionada] = useState('manual')
   const [busca, setBusca] = useState('')
 
-  const trilhaAtual = trilhas.find((t) => t.id === trilhaSelecionada) || trilhas[0]
-  const problemaAtual = problemasComuns.find((p) => p.id === problemaSelecionado) || problemasComuns[0]
-
-  const baseFiltrada = useMemo(() => {
+  const trilha = trilhas.find((item) => item.id === trilhaSelecionada) || trilhas[0]
+  const resultados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
     if (!termo) return { modulos, faqs }
     return {
-      modulos: modulos.filter((m) => `${m.titulo} ${m.descricao}`.toLowerCase().includes(termo)),
-      faqs: faqs.filter((f) => `${f.pergunta} ${f.resposta}`.toLowerCase().includes(termo))
+      modulos: modulos.filter((item) => `${item.titulo} ${item.descricao}`.toLowerCase().includes(termo)),
+      faqs: faqs.filter((item) => `${item.pergunta} ${item.resposta}`.toLowerCase().includes(termo))
     }
   }, [busca])
 
   return (
-    <div className="p-4 lg:p-6 space-y-6">
-      <section className="bg-white rounded-xl border p-6">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-              <LifeBuoy className="w-6 h-6 text-blue-600" />
-              Central de Ajuda
-            </h1>
-            <p className="text-gray-600 mt-2">
-              Fluxo completo de suporte: localizar, executar, validar e escalar quando necessário.
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Link to="/configuracoes/sistema" className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
-              <Settings className="w-4 h-4" />
-              Configurações
-            </Link>
-            <a href="mailto:suporte@medsync.com.br?subject=Suporte%20MedSync" className="inline-flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">
-              <Send className="w-4 h-4" />
-              Abrir chamado
-            </a>
-          </div>
-        </div>
-      </section>
-
-      <section className="bg-white rounded-xl border p-6">
-        <h2 className="font-semibold text-gray-900 mb-4">Fluxo de Atendimento</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-          {fluxoAjuda.map((item) => (
-            <div key={item.etapa} className="p-4 rounded-lg border bg-gray-50">
-              <p className="font-medium text-gray-900">{item.etapa}</p>
-              <p className="text-sm text-gray-600 mt-1">{item.detalhe}</p>
+    <div className="space-y-6 p-4 lg:p-6">
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 p-6 text-white lg:p-8">
+          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+            <div>
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs"><BookOpen className="h-4 w-4" /> Manual operacional MedSync</div>
+              <h1 className="text-2xl font-bold lg:text-3xl">Central de Ajuda</h1>
+              <p className="mt-2 max-w-3xl text-slate-200">Guia do ciclo de conciliação pós-faturamento, com processo manual, divergências/liberação e integração TISS tratados sem misturar regras internas com os domínios da ANS.</p>
             </div>
-          ))}
+            <Link to="/configuracoes/sistema" className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-slate-900 hover:bg-slate-100"><Settings className="h-4 w-4" /> Configurações</Link>
+          </div>
         </div>
       </section>
 
-      <section className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="bg-white rounded-xl border p-6">
-          <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-4">
-            <BookOpen className="w-5 h-5 text-blue-600" />
-            Trilhas Guiadas
-          </h2>
-          <div className="flex gap-2 mb-4 flex-wrap">
-            {trilhas.map((trilha) => (
-              <button
-                key={trilha.id}
-                type="button"
-                onClick={() => setTrilhaSelecionada(trilha.id)}
-                className={`px-3 py-1.5 rounded-lg text-sm border ${trilhaSelecionada === trilha.id ? 'bg-blue-50 text-blue-700 border-blue-200' : 'hover:bg-gray-50'}`}
-              >
-                {trilha.titulo}
-              </button>
-            ))}
-          </div>
-          <div className="space-y-3">
-            {trilhaAtual.passos.map((passo, index) => (
-              <Link key={passo.titulo} to={passo.rota} className="block p-3 rounded-lg border hover:bg-gray-50">
-                <p className="font-medium text-gray-900">{index + 1}. {passo.titulo}</p>
-                <p className="text-sm text-gray-600">{passo.descricao}</p>
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-xl border p-6">
-          <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-4">
-            <Wrench className="w-5 h-5 text-amber-600" />
-            Assistente de Solução Rápida
-          </h2>
-          <div className="space-y-2 mb-4">
-            {problemasComuns.map((problema) => (
-              <button
-                key={problema.id}
-                type="button"
-                onClick={() => setProblemaSelecionado(problema.id)}
-                className={`w-full text-left px-3 py-2 rounded-lg border text-sm ${problemaSelecionado === problema.id ? 'bg-amber-50 border-amber-200 text-amber-800' : 'hover:bg-gray-50'}`}
-              >
-                {problema.titulo}
-              </button>
-            ))}
-          </div>
-          <ul className="space-y-2 text-sm text-gray-700 mb-4">
-            {problemaAtual.acoes.map((acao) => (
-              <li key={acao} className="flex gap-2">
-                <CheckCircle2 className="w-4 h-4 mt-0.5 text-green-600" />
-                {acao}
-              </li>
-            ))}
-          </ul>
-          <Link to={problemaAtual.rota} className="inline-flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm">
-            Ir para módulo relacionado
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-      </section>
-
-      <section className="bg-white rounded-xl border p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Search className="w-5 h-5 text-gray-500" />
-          <h2 className="font-semibold text-gray-900">Base de Conhecimento</h2>
-        </div>
-        <input
-          type="text"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar por módulo, tema ou problema..."
-          className="w-full px-3 py-2 border rounded-lg mb-4"
-        />
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <section className="rounded-2xl border border-sky-200 bg-sky-50 p-5 lg:p-6">
+        <div className="flex items-start gap-3">
+          <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" />
           <div>
-            <h3 className="font-medium text-gray-900 mb-2">Módulos</h3>
-            <div className="space-y-2">
-              {baseFiltrada.modulos.map((modulo) => {
-                const Icone = modulo.icone
-                return (
-                  <Link key={modulo.titulo} to={modulo.rota} className="block p-3 border rounded-lg hover:bg-gray-50">
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-2">
-                        <Icone className="w-4 h-4 text-blue-600" />
-                        <p className="font-medium text-gray-900">{modulo.titulo}</p>
-                      </div>
-                      <ArrowRight className="w-4 h-4 text-gray-400" />
-                    </div>
-                    <p className="text-sm text-gray-600">{modulo.descricao}</p>
-                  </Link>
-                )
-              })}
-            </div>
-          </div>
-
-          <div>
-            <h3 className="font-medium text-gray-900 mb-2">FAQ</h3>
-            <div className="space-y-2">
-              {baseFiltrada.faqs.map((faq) => (
-                <div key={faq.pergunta} className="border rounded-lg p-3">
-                  <p className="font-medium text-gray-900">{faq.pergunta}</p>
-                  <p className="text-sm text-gray-600 mt-1">{faq.resposta}</p>
-                </div>
+            <h2 className="font-semibold text-sky-950">Onde o MedSync entra no processo</h2>
+            <p className="mt-1 text-sm text-sky-900">O faturamento acontece fora do MedSync. A operação começa com a conta já apresentada e segue até a conciliação financeira final.</p>
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-medium text-sky-950">
+              {['Faturamento externo', 'Lote / protocolo', 'Recebimento', 'Divergência', 'Liberação', 'Glosa / recurso', 'Conciliação final'].map((item, index, arr) => (
+                <span key={item} className="contents"><span className="rounded-full border border-sky-200 bg-white px-3 py-1.5">{item}</span>{index < arr.length - 1 && <ArrowRight className="h-4 w-4" />}</span>
               ))}
             </div>
           </div>
         </div>
       </section>
 
-      <section className="bg-white rounded-xl border p-6">
-        <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-3">
-          <MessageSquare className="w-5 h-5 text-blue-600" />
-          Escalonamento e Contato
-        </h2>
-        <p className="text-sm text-gray-600 mb-4">
-          Se o fluxo guiado não resolver, abra chamado com: tela afetada, ação executada, mensagem de erro e horário do incidente.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <a href="mailto:suporte@medsync.com.br?subject=Suporte%20MedSync%20-%20Incidente" className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">Enviar e-mail ao suporte</a>
-          <Link to="/notificacoes" className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">Revisar notificações</Link>
-          <Link to="/configuracoes/sistema" className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">Revisar configurações</Link>
+      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+          <div>
+            <h2 className="font-semibold text-amber-950">Importante: processo interno ≠ mensagem TISS</h2>
+            <p className="mt-1 text-sm text-amber-900">“Divergência”, “Solicitar liberação”, “Liberada” e “Devolvida” são controles internos do MedSync. No TISS, o ciclo eletrônico utiliza mensagens como solicitação de demonstrativo, demonstrativos de retorno, situação de protocolo e recurso/retorno de glosa.</p>
+          </div>
         </div>
       </section>
 
-      {isGestor && (
-        <section className="bg-white rounded-xl border p-6">
-          <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-3">
-            <ShieldCheck className="w-5 h-5 text-purple-600" />
-            Área do Gestor SaaS
-          </h2>
-          <p className="text-sm text-gray-600 mb-4">
-            Para gestão da plataforma, acompanhe empresas, planos e faturamento no painel SaaS.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Link to="/dashboard-saas" className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">Dashboard SaaS</Link>
-            <Link to="/tenants" className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">Empresas</Link>
-            <Link to="/planos" className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">Planos</Link>
-            <Link to="/faturamento" className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">Faturamento</Link>
+      <section className="grid gap-6 xl:grid-cols-[1.35fr_.65fr]">
+        <div className="rounded-2xl border bg-white p-5 lg:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div><h2 className="flex items-center gap-2 font-semibold text-gray-900"><BookOpen className="h-5 w-5 text-indigo-600" /> Trilhas guiadas</h2><p className="mt-1 text-sm text-gray-500">Selecione o fluxo que está executando.</p></div>
+            <div className="flex gap-2">
+              {trilhas.map((item) => <button key={item.id} type="button" onClick={() => setTrilhaSelecionada(item.id)} className={`rounded-xl border px-3 py-2 text-sm font-medium ${trilhaSelecionada === item.id ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-gray-200 hover:bg-gray-50'}`}>{item.id === 'manual' ? 'Manual' : 'Automático TISS'}</button>)}
+            </div>
           </div>
-        </section>
-      )}
+          <div className="mt-5 rounded-xl bg-gray-50 p-4"><h3 className="font-semibold text-gray-900">{trilha.titulo}</h3><p className="mt-1 text-sm text-gray-600">{trilha.descricao}</p></div>
+          <div className="mt-4 space-y-3">
+            {trilha.passos.map((passo) => (
+              <Link key={passo.titulo} to={passo.rota} className="group flex gap-3 rounded-xl border border-gray-200 p-4 transition hover:border-indigo-200 hover:bg-indigo-50/40">
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
+                <div className="flex-1"><h4 className="font-medium text-gray-900">{passo.titulo}</h4><p className="mt-1 text-sm text-gray-600">{passo.descricao}</p></div>
+                <ArrowRight className="h-4 w-4 text-gray-300 transition group-hover:translate-x-1 group-hover:text-indigo-500" />
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border bg-white p-5 lg:p-6">
+          <h2 className="flex items-center gap-2 font-semibold text-gray-900"><Scale className="h-5 w-5 text-amber-600" /> Status do gate manual</h2>
+          <div className="mt-4 space-y-3">
+            {statusInternos.map(([titulo, descricao]) => <div key={titulo} className="rounded-xl border border-gray-100 bg-gray-50 p-3"><p className="text-sm font-medium text-gray-900">{titulo}</p><p className="mt-1 text-xs text-gray-600">{descricao}</p></div>)}
+          </div>
+          {isGestor && <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><ShieldCheck className="mr-2 inline h-4 w-4" />Seu perfil pode executar a decisão de liberação.</div>}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border bg-white p-5 lg:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div><h2 className="font-semibold text-gray-900">Base de conhecimento por módulo</h2><p className="mt-1 text-sm text-gray-500">Atalhos para as áreas operacionais.</p></div>
+          <div className="relative w-full lg:max-w-md"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no manual..." className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" /></div>
+        </div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {resultados.modulos.map((item) => {
+            const Icon = item.icon
+            return <Link key={item.titulo} to={item.rota} className="rounded-xl border border-gray-200 p-4 transition hover:border-indigo-200 hover:bg-indigo-50/40"><Icon className="h-5 w-5 text-indigo-600" /><h3 className="mt-3 font-medium text-gray-900">{item.titulo}</h3><p className="mt-1 text-sm text-gray-600">{item.descricao}</p></Link>
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border bg-white p-5 lg:p-6">
+        <h2 className="flex items-center gap-2 font-semibold text-gray-900"><HelpCircle className="h-5 w-5 text-sky-600" /> Perguntas frequentes</h2>
+        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          {resultados.faqs.map((item) => <details key={item.pergunta} className="group rounded-xl border border-gray-200 p-4"><summary className="cursor-pointer list-none font-medium text-gray-900">{item.pergunta}</summary><p className="mt-3 text-sm leading-6 text-gray-600">{item.resposta}</p></details>)}
+        </div>
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-violet-200 bg-violet-50 p-5">
+          <h2 className="font-semibold text-violet-950">Padrão TISS — referência ANS</h2>
+          <p className="mt-2 text-sm text-violet-900">A edição julho/2026 mantém no histórico de comunicação as versões 04.00.00, 04.00.01, 04.01.00, 04.02.00 e 04.03.00. A configuração efetiva deve respeitar o contrato da operadora.</p>
+          <a href={TISS_ANS_URL} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-violet-700 hover:underline">Consultar Padrão TISS na ANS <ArrowRight className="h-4 w-4" /></a>
+        </div>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+          <h2 className="font-semibold text-emerald-950">Segurança e rastreabilidade</h2>
+          <p className="mt-2 text-sm text-emerald-900">XMLs recebidos por integração são preservados em armazenamento privado. Ações de divergência e liberação mantêm responsável, data e histórico operacional na conciliação.</p>
+        </div>
+      </section>
     </div>
   )
 }

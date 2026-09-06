@@ -1,9 +1,12 @@
 import forgeImport from 'npm:node-forge@1.3.1'
 import { HttpError } from './auth.ts'
+import { assertTissPayloadBeforeTransport } from './tissSchemaValidation.ts'
 import {
+  assertOrizonResourceBatch,
   extractOrizonFault,
   isOrizonProvider,
   orizonEndpointPreset,
+  orizonRequiresGzip,
   type OrizonEndpointKind,
 } from './tissProviders/orizon.ts'
 
@@ -52,8 +55,6 @@ export const endpointFor = (config: any, kind: string) => {
         `Endpoint Orizon ${kind}`,
       )
     }
-    // O manual Fature fornecido não documenta elegibilidade/status de autorização.
-    // Mantemos suporte somente quando o cliente possuir endpoint explícito da operadora.
     const manualOnly: Record<string, string> = {
       status_autorizacao: 'url_status_autorizacao',
       elegibilidade: 'url_verifica_elegibilidade',
@@ -175,18 +176,26 @@ const requestHeaders = async (config: any, options: TissFetchOptions = {}) => {
   }
 
   const authType = String(config?.auth_type || 'NONE').toUpperCase()
+  const basicAuthMode = String(config?.basic_auth_mode || 'HTTP_BASIC').toUpperCase()
   if (authType === 'BASIC') {
     if (!config?.login || !config?.senha) throw new HttpError(400, orizon
       ? 'Login e Chave de Transmissão Orizon não configurados.'
       : 'Login e senha TISS não configurados.')
-    // Orizon autentica login/chave no cabeçalho da própria mensagem TISS.
-    if (!orizon) headers.Authorization = `Basic ${btoa(`${config.login}:${config.senha}`)}`
+    if (!orizon && ['HTTP_BASIC', 'BOTH'].includes(basicAuthMode)) {
+      headers.Authorization = `Basic ${btoa(`${config.login}:${config.senha}`)}`
+    }
   } else if (authType === 'API_KEY') {
     if (!config?.api_key) throw new HttpError(400, 'API key TISS não configurada.')
     headers[String(config?.api_key_header || 'X-API-Key')] = String(config.api_key)
   } else if (authType === 'OAUTH2') {
     headers.Authorization = `Bearer ${await oauthToken(config)}`
-  } else if (authType === 'CERTIFICATE' && config?.login && config?.senha && !orizon) {
+  } else if (
+    authType === 'CERTIFICATE' &&
+    config?.login &&
+    config?.senha &&
+    !orizon &&
+    ['HTTP_BASIC', 'BOTH'].includes(basicAuthMode)
+  ) {
     headers.Authorization = `Basic ${btoa(`${config.login}:${config.senha}`)}`
   }
   return headers
@@ -198,30 +207,70 @@ const gzipUtf8 = async (value: string) => {
   return new Uint8Array(await new Response(compressed).arrayBuffer())
 }
 
+const validateProviderPayload = (config: any, body: string) => {
+  if (!isOrizonProvider(config)) return
+  if (/<(?:[\w.-]+:)?recursoGuia\b/i.test(body)) assertOrizonResourceBatch(body)
+}
+
+const isOrizonStatusProtocolEndpoint = (endpoint: string) => /tissSolicitacaoStatusProtocolo/i.test(endpoint)
+
+const shouldRetryOrizonStatusWithoutGzip = (endpoint: string, config: any, faultString: string) => {
+  if (!isOrizonProvider(config)) return false
+  if (!['4.02.00', '4.03.00'].includes(String(config?.versao_padrao || ''))) return false
+  if (!isOrizonStatusProtocolEndpoint(endpoint)) return false
+  return /0x1f|hexadecimal value 0x1f|invalid character\.\s*line 1,\s*position 1/i.test(faultString)
+}
+
 export const fetchTiss = async (endpoint: string, config: any, body: string, options: TissFetchOptions = {}) => {
   const controller = new AbortController()
   const timeout = Math.min(180, Math.max(5, Number(config?.timeout_segundos || 60))) * 1000
   const timer = setTimeout(() => controller.abort(), timeout)
   let client: Deno.HttpClient | null = null
   try {
+    assertTissPayloadBeforeTransport(config, body)
+    validateProviderPayload(config, body)
     if (String(config?.auth_type || '').toUpperCase() === 'CERTIFICATE') {
       const { cert, key } = pfxToPem(config)
       client = Deno.createHttpClient({ cert, key })
     }
-    const orizon = isOrizonProvider(config)
-    const init: any = {
-      method: 'POST',
-      headers: await requestHeaders(config, options),
-      body: options.gzip ? await gzipUtf8(body) : body,
-      signal: controller.signal,
-      redirect: 'follow',
+    const effectiveOptions: TissFetchOptions = {
+      ...options,
+      gzip: options.gzip ?? orizonRequiresGzip(config),
     }
-    if (client) init.client = client
-    const response: Response = await (fetch as any)(endpoint, init)
-    if (orizon && options.detectProviderFault !== false) {
-      const responseText = await response.clone().text()
-      const fault = extractOrizonFault(responseText)
-      if (fault) throw new HttpError(response.ok ? 422 : 502, `Orizon: ${fault.message}${fault.code ? ` (${fault.code})` : ''}.`)
+    const orizon = isOrizonProvider(config)
+    const buildInit = async (gzip: boolean) => {
+      const requestOptions: TissFetchOptions = { ...effectiveOptions, gzip }
+      const init: any = {
+        method: 'POST',
+        headers: await requestHeaders(config, requestOptions),
+        body: gzip ? await gzipUtf8(body) : body,
+        signal: controller.signal,
+        redirect: 'follow',
+      }
+      if (client) init.client = client
+      return init
+    }
+
+    let response: Response = await (fetch as any)(endpoint, await buildInit(Boolean(effectiveOptions.gzip)))
+    if (orizon && effectiveOptions.detectProviderFault !== false) {
+      let responseText = await response.clone().text()
+      let fault = extractOrizonFault(responseText)
+
+      if (
+        fault &&
+        Boolean(effectiveOptions.gzip) &&
+        shouldRetryOrizonStatusWithoutGzip(endpoint, config, fault.faultString || fault.message || '')
+      ) {
+        console.warn('Orizon não descompactou Content-Encoding:gzip no status; repetindo uma vez com XML puro.')
+        response = await (fetch as any)(endpoint, await buildInit(false))
+        responseText = await response.clone().text()
+        fault = extractOrizonFault(responseText)
+      }
+
+      if (fault) {
+        const status = isOrizonStatusProtocolEndpoint(endpoint) ? 200 : (response.ok ? 422 : 502)
+        throw new HttpError(status, `Orizon: ${fault.message}${fault.code ? ` (${fault.code})` : ''}.`)
+      }
     }
     return response
   } catch (error) {

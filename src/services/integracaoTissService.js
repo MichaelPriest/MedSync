@@ -43,7 +43,11 @@ class IntegracaoTissService {
   }
 
   async solicitarDemonstrativoPagamento(convenioId, { tipoDemonstrativo, dataPagamento, competencia, conciliacaoId = null } = {}) {
-    return invoke({ acao: 'solicitar_demonstrativo_retorno', tipo: 'PAGAMENTO', convenio_id: convenioId, conciliacao_id: conciliacaoId || undefined, tipo_demonstrativo: tipoDemonstrativo, data_pagamento: dataPagamento || undefined, competencia: competencia || undefined })
+    return invoke({ acao: 'solicitar_demonstrativo_retorno', tipo: 'PAGAMENTO', convenio_id: convenioId, conciliacao_id: conciliacaoId || undefined, tipo_demonstrativo: tipoDemonstrativo || '1', data_pagamento: dataPagamento || undefined, competencia: competencia || undefined })
+  }
+
+  async solicitarDemonstrativoPagamentoOdontologico(convenioId, { dataPagamento, competencia, conciliacaoId = null } = {}) {
+    return invoke({ acao: 'solicitar_demonstrativo_retorno', tipo: 'PAGAMENTO_ODONTOLOGICO', convenio_id: convenioId, conciliacao_id: conciliacaoId || undefined, tipo_demonstrativo: '3', data_pagamento: dataPagamento || undefined, competencia: competencia || undefined })
   }
 
   async reprocessarMensagem(convenioId, mensagemId) { return invoke({ acao: 'reprocessar_mensagem_tiss', convenio_id: convenioId, mensagem_id: mensagemId }) }

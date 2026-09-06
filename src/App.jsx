@@ -47,6 +47,7 @@ import Dashboard from './pages/app/Dashboard'
 import Unidades from './pages/app/Unidades'
 import Convenios from './pages/app/Convenios'
 import Conciliacao from './pages/app/Conciliacao'
+import DivergenciasLiberacoes from './pages/app/DivergenciasLiberacoes'
 import Relatorios from './pages/app/Relatorios'
 import Notificacoes from './pages/Notificacoes'
 import NovaConciliacao from './pages/app/NovaConciliacao'
@@ -165,6 +166,7 @@ const AppRoutes = () => {
           <Route path="/unidades" element={<ProtectedRoute feature="unidades"><Unidades /></ProtectedRoute>} />
           <Route path="/convenios" element={<ProtectedRoute feature="convenios"><Convenios /></ProtectedRoute>} />
           <Route path="/conciliacao" element={<ProtectedRoute feature="conciliacoes"><Conciliacao /></ProtectedRoute>} />
+          <Route path="/conciliacao/revisao" element={<ProtectedRoute feature="conciliacoes"><DivergenciasLiberacoes /></ProtectedRoute>} />
           <Route path="/relatorios" element={<ProtectedRoute feature="relatorios"><Relatorios /></ProtectedRoute>} />
           <Route path="/notificacoes" element={<ProtectedRoute feature="notificacoes"><Notificacoes /></ProtectedRoute>} />
           <Route path="/ajuda" element={<ProtectedRoute><CentralAjuda /></ProtectedRoute>} />
