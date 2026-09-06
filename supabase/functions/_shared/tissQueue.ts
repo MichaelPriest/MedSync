@@ -21,6 +21,7 @@ export async function persistIncomingXml({
   requestedVersion,
   xml,
   origem = 'webservice',
+  metadataExtra = {},
 }: any) {
   const hash = await sha256Hex(xml)
   const { data: existing, error: existingError } = await admin
@@ -83,6 +84,7 @@ export async function persistIncomingXml({
       http_status: httpStatus,
       versao_solicitada: requestedVersion,
       tipo_esperado: expectedType,
+      ...metadataExtra,
     },
   }).select('id, status_processamento, storage_path, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo').single()
 
