@@ -101,7 +101,7 @@ const safeAutoConciliation = async (admin: any, convenio: any, config: any, xml:
       admin,
       tenantId: convenio.tenant_id,
       convenioId: convenio.id,
-      providerCode: trim(config.codigo_prestador_operadora),
+      providerCode: trim(config._codigo_prestador_resolvido || config.codigo_prestador_operadora),
       xml,
     })
   } catch (error) {
