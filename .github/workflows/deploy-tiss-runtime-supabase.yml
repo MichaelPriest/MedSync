@@ -1,0 +1,83 @@
+name: Deploy TISS Edge runtimes to Supabase
+
+on:
+  push:
+    branches:
+      - hotfix/tiss-401-runtime-deploy
+    paths:
+      - .github/workflows/deploy-tiss-runtime-supabase.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-tiss-runtime-supabase
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: ocgewfyozlfrelrfpcer
+      DEPLOY_DIR: /tmp/medsync-edge-deploy
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Bundle Edge runtimes from current main rollout
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --legacy-peer-deps --ignore-scripts --package-lock=false --no-audit --no-fund
+          rm -rf "$DEPLOY_DIR"
+          mkdir -p "$DEPLOY_DIR/supabase/functions"
+          for fn in integracao-tiss tiss-sync-worker integracao-orizon; do
+            mkdir -p "$DEPLOY_DIR/supabase/functions/$fn"
+            node node_modules/esbuild/bin/esbuild \
+              "supabase/functions/${fn}/index.ts" \
+              --bundle --platform=neutral --format=esm \
+              '--external:https://*' '--external:npm:*' \
+              --outfile="$DEPLOY_DIR/supabase/functions/$fn/index.ts"
+          done
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Prepare isolated Supabase workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SUPABASE_ACCESS_TOKEN:-}" || { echo 'SUPABASE_ACCESS_TOKEN ausente'; exit 1; }
+          cd "$DEPLOY_DIR"
+          supabase init
+          cat >> supabase/config.toml <<'EOF'
+
+          [functions.integracao-tiss]
+          verify_jwt = true
+
+          [functions.tiss-sync-worker]
+          verify_jwt = false
+
+          [functions.integracao-orizon]
+          verify_jwt = true
+          EOF
+          supabase projects list >/dev/null
+
+      - name: Deploy integracao-tiss
+        run: cd "$DEPLOY_DIR" && supabase functions deploy integracao-tiss --project-ref "$PROJECT_REF"
+
+      - name: Deploy tiss-sync-worker
+        run: cd "$DEPLOY_DIR" && supabase functions deploy tiss-sync-worker --project-ref "$PROJECT_REF" --no-verify-jwt
+
+      - name: Deploy integracao-orizon
+        run: cd "$DEPLOY_DIR" && supabase functions deploy integracao-orizon --project-ref "$PROJECT_REF"
+
+      - name: Verify deployed functions
+        run: cd "$DEPLOY_DIR" && supabase functions list --project-ref "$PROJECT_REF"
