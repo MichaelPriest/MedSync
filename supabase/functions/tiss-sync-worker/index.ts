@@ -395,14 +395,34 @@ Deno.serve(async (req: Request) => {
       .filter((value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)))]
       .slice(0, 10)
     const scopedForce = body?.force === true && requestedConvenios.length > 0
+    const allowedScopedTypes = new Set(['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGICO', 'RETORNO_RECURSO_GLOSA'])
+    const requestedTypes = [...new Set(asArray(body?.tipos_demonstrativos)
+      .map((value) => trim(value).toUpperCase())
+      .filter((value) => allowedScopedTypes.has(value)))]
+    const requestedPaymentType = trim(body?.tipo_demonstrativo_pagamento_auto)
+    if (scopedForce && requestedPaymentType && !['1', '3'].includes(requestedPaymentType)) {
+      throw new HttpError(400, 'Tipo de demonstrativo de pagamento do teste escopado deve ser 1 ou 3.')
+    }
 
-    let configQuery = admin.from('convenios_integracao').select('*').eq('ativo', true).eq('sincronizacao_automatica', true)
-    if (requestedConvenios.length) configQuery = configQuery.in('convenio_id', requestedConvenios)
+    let configQuery = admin.from('convenios_integracao').select('*')
+    if (scopedForce) {
+      // Execução de homologação é explicitamente escopada por convênio e protegida pela sync key.
+      // Não exige ativar o agendamento global nem muda os flags persistidos da integração.
+      configQuery = configQuery.in('convenio_id', requestedConvenios)
+    } else {
+      configQuery = configQuery.eq('ativo', true).eq('sincronizacao_automatica', true)
+      if (requestedConvenios.length) configQuery = configQuery.in('convenio_id', requestedConvenios)
+    }
     const { data: configs, error } = await configQuery.limit(100)
     if (error) throw error
     const due = scopedForce ? (configs || []) : (configs || []).filter(shouldRun)
     const results: any[] = []
-    for (const config of due) {
+    for (const rawConfig of due) {
+      const config = scopedForce ? {
+        ...rawConfig,
+        ...(requestedTypes.length ? { tipos_demonstrativos: requestedTypes } : {}),
+        ...(requestedPaymentType ? { tipo_demonstrativo_pagamento_auto: requestedPaymentType } : {}),
+      } : rawConfig
       try {
         results.push(await runConfig(admin, config, runtime))
       } catch (error) {
@@ -410,11 +430,19 @@ Deno.serve(async (req: Request) => {
         await admin.from('convenios_integracao').update({
           ultima_sincronizacao_em: nowIso(), ultima_sincronizacao_status: 'erro',
           ultima_sincronizacao_detalhes: { erro: message.slice(0, 1500) }, updated_at: nowIso(),
-        }).eq('id', config.id)
-        results.push({ convenio_id: config.convenio_id, status: 'erro', erro: message })
+        }).eq('id', rawConfig.id)
+        results.push({ convenio_id: rawConfig.convenio_id, status: 'erro', erro: message })
       }
     }
-    return json({ success: true, data: { modo: requestedConvenios.length ? 'escopado' : 'agendado', forcar: scopedForce, elegiveis: due.length, processados: results.length, resultados: results } })
+    return json({ success: true, data: {
+      modo: requestedConvenios.length ? 'escopado' : 'agendado',
+      forcar: scopedForce,
+      tipos_solicitados: scopedForce ? requestedTypes : [],
+      tipo_pagamento_solicitado: scopedForce ? (requestedPaymentType || null) : null,
+      elegiveis: due.length,
+      processados: results.length,
+      resultados: results,
+    } })
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500
     return json({ success: false, error: error instanceof Error ? error.message : 'Erro interno.' }, status)

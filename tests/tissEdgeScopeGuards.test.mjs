@@ -32,12 +32,23 @@ test('processador reaproveita tipo esperado de mensagens genéricas antigas', ()
   assert.match(source, /type: queueType/)
 })
 
-test('worker aceita execução interna escopada sem ampliar automação', () => {
+test('worker aceita homologação interna escopada sem ativar o agendamento global', () => {
   const worker = read('supabase/functions/tiss-sync-worker/index.ts')
   assert.match(worker, /requestedConvenios/)
   assert.match(worker, /scopedForce/)
-  assert.match(worker, /\.in\('convenio_id', requestedConvenios\)/)
+  assert.match(worker, /if \(scopedForce\)[\s\S]*configQuery = configQuery\.in\('convenio_id', requestedConvenios\)/)
+  assert.match(worker, /else \{[\s\S]*\.eq\('ativo', true\)\.eq\('sincronizacao_automatica', true\)/)
+  assert.match(worker, /requestedTypes/)
+  assert.match(worker, /requestedPaymentType/)
   assert.match(worker, /resolveSharedIntegrationCredentials/)
+})
+
+test('teste escopado pode limitar demonstrativos sem persistir flags de automação', () => {
+  const worker = read('supabase/functions/tiss-sync-worker/index.ts')
+  assert.match(worker, /allowedScopedTypes/)
+  assert.match(worker, /tipos_demonstrativos: requestedTypes/)
+  assert.match(worker, /tipo_demonstrativo_pagamento_auto: requestedPaymentType/)
+  assert.doesNotMatch(worker, /sincronizacao_automatica:\s*true/)
 })
 
 test('integração TISS resolve credencial compartilhada apenas no servidor', () => {
