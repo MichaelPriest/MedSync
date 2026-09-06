@@ -1,0 +1,47 @@
+name: Deploy integracao-tiss v15
+
+on:
+  push:
+    branches:
+      - deploy/tiss-pr50-hardening-20260906
+    paths:
+      - '.github/workflows/deploy-integracao-tiss-v15.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_ID: ocgewfyozlfrelrfpcer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: deploy/tiss-pr50-hardening-20260906
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Prepare isolated Supabase project
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/medsync-edge-deploy
+          mkdir -p /tmp/medsync-edge-deploy/supabase/functions
+          cp -R supabase/functions/integracao-tiss /tmp/medsync-edge-deploy/supabase/functions/
+          cp -R supabase/functions/_shared /tmp/medsync-edge-deploy/supabase/functions/
+          cd /tmp/medsync-edge-deploy
+          supabase init
+          cat >> supabase/config.toml <<'EOF'
+
+          [functions.integracao-tiss]
+          verify_jwt = true
+          EOF
+      - name: Deploy integracao-tiss only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp/medsync-edge-deploy
+          supabase functions deploy integracao-tiss --project-ref "$SUPABASE_PROJECT_ID"
