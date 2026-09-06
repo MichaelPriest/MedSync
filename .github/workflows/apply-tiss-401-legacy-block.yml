@@ -1,0 +1,56 @@
+name: Apply TISS 4.01 Legacy Transport Block
+
+on:
+  push:
+    branches:
+      - feat/tiss-orizon-completion
+    paths:
+      - .github/workflows/apply-tiss-401-legacy-block.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: feat/tiss-orizon-completion
+          fetch-depth: 0
+
+      - name: Block legacy 4.01 transport
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('supabase/functions/integracao-convenio/index.ts')
+          text = path.read_text(encoding='utf-8')
+          text = text.replace("import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidation.ts'\n", '')
+          text = text.replace(
+              "  assertTissPayloadBeforeTransport(config, body)\n",
+              "  if (String(config?.versao_padrao || '') === '4.01.00') {\n    throw new HttpError(409, 'Operações TISS 4.01.00 devem usar o conector integracao-tiss, que aplica validação XSD oficial antes do transporte.')\n  }\n",
+              1,
+          )
+          path.write_text(text, encoding='utf-8', newline='\n')
+          PY
+
+      - name: Commit patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- supabase/functions/integracao-convenio/index.ts; then
+            echo 'Legacy connector already blocks direct TISS 4.01 transport.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add supabase/functions/integracao-convenio/index.ts
+          git commit -m 'fix(tiss): bloquear bypass 4.01 no conector legado'
+          git push origin HEAD:feat/tiss-orizon-completion
