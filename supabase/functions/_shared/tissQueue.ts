@@ -17,6 +17,7 @@ export const TISS_RETURN_CLASSIFICATION = Object.freeze({
   SEM_DADOS: 'sem_dados',
   ERRO_OPERADORA: 'erro_operadora',
   REVISAO: 'revisao',
+  TESTE_IGNORADO: 'teste_ignorado',
 })
 
 export const classifyDemonstrativeResponse = (xml: string, detectedType: string, expectedType: string) => {
@@ -41,6 +42,15 @@ export const classifyIncomingTissResponse = ({
 }: any) => {
   const source = String(xml || '')
   const normalizedType = String(expectedType || messageType || '')
+
+  if (metadataExtra?.registro_teste === true) {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.TESTE_IGNORADO,
+      queueStatus: 'ignorado',
+      actionRequired: false,
+      reason: 'Resposta recebida em modo de teste seguro; preservada para diagnóstico sem processamento financeiro automático.',
+    }
+  }
 
   const operatorError = Number(httpStatus || 0) >= 400 ||
     /<(?:[A-Za-z0-9_-]+:)?Fault\b/i.test(source) ||
