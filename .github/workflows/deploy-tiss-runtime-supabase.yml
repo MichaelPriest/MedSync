@@ -1,0 +1,60 @@
+name: Deploy TISS Edge runtimes to Supabase
+
+on:
+  push:
+    branches:
+      - deploy/tiss-runtime-stage-20260906
+    paths:
+      - .github/workflows/deploy-tiss-runtime-supabase.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: ocgewfyozlfrelrfpcer
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Validate deploy credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SUPABASE_ACCESS_TOKEN:-}" || { echo 'SUPABASE_ACCESS_TOKEN ausente'; exit 1; }
+          supabase projects list >/dev/null
+
+      - name: Deploy integracao-tiss
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .runtime/tiss/integracao-tiss.ts supabase/functions/integracao-tiss/index.ts
+          supabase functions deploy integracao-tiss --project-ref "$PROJECT_REF"
+
+      - name: Deploy tiss-sync-worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .runtime/tiss/tiss-sync-worker.ts supabase/functions/tiss-sync-worker/index.ts
+          supabase functions deploy tiss-sync-worker --project-ref "$PROJECT_REF" --no-verify-jwt
+
+      - name: Deploy integracao-orizon
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .runtime/tiss/integracao-orizon.ts supabase/functions/integracao-orizon/index.ts
+          supabase functions deploy integracao-orizon --project-ref "$PROJECT_REF"
+
+      - name: Verify deployed functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase functions list --project-ref "$PROJECT_REF"
