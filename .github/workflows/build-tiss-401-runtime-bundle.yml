@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/tiss-orizon-completion
+      - hotfix/tiss-401-runtime-deploy
     paths:
       - schemas/tiss/4.01.00/**
       - .github/workflows/build-tiss-401-runtime-bundle.yml
@@ -22,7 +23,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: feat/tiss-orizon-completion
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
 
       - name: Verify official schemas
@@ -66,20 +67,25 @@ jobs:
 
           source_manifest = (root / 'SHA256SUMS').read_bytes()
           source_manifest_sha = hashlib.sha256(source_manifest).hexdigest()
+          chunk_size = 1800
 
           lines = [
               '// GENERATED FILE — DO NOT EDIT BY HAND.',
               '// Source: schemas/tiss/4.01.00, verified by SHA256SUMS.',
-              '// Payloads are deterministic gzip(base64) to keep the Edge bundle compact.',
+              '// Payloads are deterministic gzip(base64), split into chunks for Edge deployment.',
               '',
               "export const TISS_XSD_401_VERSION = '4.01.00' as const",
               "export const TISS_XSD_401_MAIN = 'tissWebServicesV4_01_00.xsd' as const",
               f"export const TISS_XSD_401_SOURCE_MANIFEST_SHA256 = '{source_manifest_sha}' as const",
               '',
-              'export const TISS_XSD_401_GZIP_BASE64 = Object.freeze({',
+              'export const TISS_XSD_401_GZIP_BASE64_CHUNKS = Object.freeze({',
           ]
           for name in files:
-              lines.append(f"  {name!r}: {bundle[name]!r},")
+              lines.append(f"  {name!r}: [")
+              value = bundle[name]
+              for index in range(0, len(value), chunk_size):
+                  lines.append(f"    {value[index:index + chunk_size]!r},")
+              lines.append('  ],')
           lines += [
               '} as const)',
               '',
@@ -90,7 +96,7 @@ jobs:
           lines += [
               '} as const)',
               '',
-              'export type TissXsd401Filename = keyof typeof TISS_XSD_401_GZIP_BASE64',
+              'export type TissXsd401Filename = keyof typeof TISS_XSD_401_GZIP_BASE64_CHUNKS',
               '',
           ]
 
@@ -103,7 +109,7 @@ jobs:
           set -euo pipefail
           test -s supabase/functions/_shared/tissSchemas401.generated.ts
           grep -q "TISS_XSD_401_VERSION = '4.01.00'" supabase/functions/_shared/tissSchemas401.generated.ts
-          grep -q "TISS_XSD_401_GZIP_BASE64" supabase/functions/_shared/tissSchemas401.generated.ts
+          grep -q "TISS_XSD_401_GZIP_BASE64_CHUNKS" supabase/functions/_shared/tissSchemas401.generated.ts
           grep -q "tissWebServicesV4_01_00.xsd" supabase/functions/_shared/tissSchemas401.generated.ts
 
       - name: Commit runtime bundle
@@ -117,5 +123,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add supabase/functions/_shared/tissSchemas401.generated.ts
-          git commit -m 'chore(tiss): compactar bundle runtime XSD 4.01.00'
-          git push origin HEAD:feat/tiss-orizon-completion
+          git commit -m 'chore(tiss): dividir bundle runtime XSD 4.01.00'
+          git push origin HEAD:${{ github.ref_name }}
