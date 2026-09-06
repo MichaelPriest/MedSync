@@ -6,7 +6,7 @@ Este diretório documenta a camada TISS do MedSync. O MedSync **não executa o f
 
 ### Manual
 
-O fluxo manual permanece disponível para criação/importação de conciliação, registro de recebimentos, glosas, recursos, anexos, divergências e liberações.
+O fluxo manual permanece disponível para criação/importação de conciliação, registro de recebimentos, glosas, recursos, anexos, conferência e fechamento.
 
 ### Automático por WebService TISS
 
@@ -29,9 +29,9 @@ A conciliação só é criada ou vinculada automaticamente quando o MedSync cons
 
 Se houver duas conciliações possíveis, mais de uma unidade possível, ausência de identidade do prestador ou outro conflito de vínculo, o sistema **não escolhe por aproximação**. A mensagem fica na fila de Retornos TISS para revisão.
 
-## Divergências e Liberação
+## Conferência e Fechamento
 
-`Divergências e Liberação` é um controle interno de negócio do MedSync. Ele serve para revisar diferença financeira, justificativa e autorização humana antes da baixa/continuidade quando necessário.
+`Conferência e Fechamento` é o controle interno de encerramento da conciliação. Uma conta sem recebimento ainda não é divergência; depois do recebimento, o MedSync confere pagamento, retenções e glosa, direciona diferenças para ajuste e bloqueia o fechamento enquanto houver recurso em aberto. Usuários autorizados podem concluir diretamente; os demais enviam para aprovação.
 
 Esses estados **não são códigos TISS da ANS**.
 
