@@ -10,6 +10,7 @@ import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
 import { requestDemonstrative, requestStatusResource } from '../_shared/tissRequests.ts'
 import { persistIncomingXml } from '../_shared/tissQueue.ts'
 import { ensureAutoConciliationsFromXml } from '../_shared/tissAutoConciliation.ts'
+import { resolveSharedIntegrationCredentials } from '../_shared/tissCredentials.ts'
 
 const nowIso = () => new Date().toISOString()
 const trim = (value: unknown) => String(value ?? '').trim()
@@ -358,6 +359,7 @@ async function syncPayments(admin: any, config: any, convenio: any, runtime: Pro
 }
 
 async function runConfig(admin: any, config: any, runtime: ProcessorRuntime) {
+  config = await resolveSharedIntegrationCredentials(admin, config)
   assertTissVersion(config.versao_padrao || TISS_DEFAULT_VERSION)
   const { data: convenio, error } = await admin.from('convenios').select('id, tenant_id, nome, registro_ans, codigo_ans').eq('id', config.convenio_id).maybeSingle()
   if (error) throw error
@@ -387,9 +389,18 @@ Deno.serve(async (req: Request) => {
     if (!supabaseUrl || !serviceRoleKey) throw new HttpError(500, 'Configuração interna do Supabase indisponível.')
     const syncKey = await verifyKey(admin, req)
     const runtime: ProcessorRuntime = { supabaseUrl, serviceRoleKey, syncKey }
-    const { data: configs, error } = await admin.from('convenios_integracao').select('*').eq('ativo', true).eq('sincronizacao_automatica', true).limit(100)
+    const body = await req.json().catch(() => ({}))
+    const requestedConvenios = [...new Set(asArray(body?.convenio_ids)
+      .map((value) => trim(value))
+      .filter((value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)))]
+      .slice(0, 10)
+    const scopedForce = body?.force === true && requestedConvenios.length > 0
+
+    let configQuery = admin.from('convenios_integracao').select('*').eq('ativo', true).eq('sincronizacao_automatica', true)
+    if (requestedConvenios.length) configQuery = configQuery.in('convenio_id', requestedConvenios)
+    const { data: configs, error } = await configQuery.limit(100)
     if (error) throw error
-    const due = (configs || []).filter(shouldRun)
+    const due = scopedForce ? (configs || []) : (configs || []).filter(shouldRun)
     const results: any[] = []
     for (const config of due) {
       try {
@@ -403,7 +414,7 @@ Deno.serve(async (req: Request) => {
         results.push({ convenio_id: config.convenio_id, status: 'erro', erro: message })
       }
     }
-    return json({ success: true, data: { elegiveis: due.length, processados: results.length, resultados: results } })
+    return json({ success: true, data: { modo: requestedConvenios.length ? 'escopado' : 'agendado', forcar: scopedForce, elegiveis: due.length, processados: results.length, resultados: results } })
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500
     return json({ success: false, error: error instanceof Error ? error.message : 'Erro interno.' }, status)

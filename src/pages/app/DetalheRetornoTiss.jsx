@@ -30,6 +30,7 @@ import {
   TISS_STATUS_LABELS,
   TISS_TIPO_LABELS,
 } from '../../services/tissMensagensService'
+import { obterLeituraHumanaTiss, TISS_STATUS_HUMAN_LABELS } from '../../utils/tissRetornoHumano'
 
 const STATUS_STYLES = {
   pendente: 'border-amber-200 bg-amber-50 text-amber-800',
@@ -37,6 +38,14 @@ const STATUS_STYLES = {
   processado: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   ignorado: 'border-gray-200 bg-gray-100 text-gray-700',
   erro: 'border-red-200 bg-red-50 text-red-800',
+}
+
+const READING_STYLES = {
+  success: 'border-emerald-200 bg-emerald-50 text-emerald-950',
+  danger: 'border-red-200 bg-red-50 text-red-950',
+  warning: 'border-amber-200 bg-amber-50 text-amber-950',
+  info: 'border-blue-200 bg-blue-50 text-blue-950',
+  neutral: 'border-gray-200 bg-gray-50 text-gray-900',
 }
 
 const formatDateTime = (value) => {
@@ -90,6 +99,7 @@ export default function DetalheRetornoTiss() {
   }, [tenantAtual?.id, id])
 
   const metadata = mensagem?.metadata && typeof mensagem.metadata === 'object' ? mensagem.metadata : {}
+  const leitura = useMemo(() => obterLeituraHumanaTiss(mensagem || {}), [mensagem])
   const metadataEntries = useMemo(
     () => Object.entries(metadata).filter(([, value]) => value !== null && value !== undefined && value !== ''),
     [metadata],
@@ -190,10 +200,10 @@ export default function DetalheRetornoTiss() {
         <div>
           <Link to="/integracoes/tiss/retornos" className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-900"><ArrowLeft className="h-4 w-4" />Caixa de Retornos TISS</Link>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold text-gray-900">{TISS_TIPO_LABELS[mensagem.tipo_mensagem] || mensagem.tipo_mensagem}</h1>
-            <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyle}`}>{TISS_STATUS_LABELS[mensagem.status_processamento] || mensagem.status_processamento}</span>
+            <h1 className="text-2xl font-bold text-gray-900">{leitura.title}</h1>
+            <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyle}`}>{TISS_STATUS_HUMAN_LABELS[mensagem.status_processamento] || TISS_STATUS_LABELS[mensagem.status_processamento] || mensagem.status_processamento}</span>
           </div>
-          <p className="mt-2 text-sm text-gray-500">Recebido em {formatDateTime(mensagem.recebido_em)} · TISS {mensagem.versao_tiss || 'não identificada'}</p>
+          <p className="mt-2 text-sm text-gray-500">{TISS_TIPO_LABELS[mensagem.tipo_mensagem] || mensagem.tipo_mensagem} · Recebido em {formatDateTime(mensagem.recebido_em)} · TISS {mensagem.versao_tiss || 'não identificada'}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -205,13 +215,23 @@ export default function DetalheRetornoTiss() {
         </div>
       </div>
 
-      {mensagem.status_processamento === 'erro' && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 flex-none text-red-600" />
-            <div><h2 className="font-semibold text-red-900">Falha no processamento</h2><p className="mt-1 whitespace-pre-wrap text-sm text-red-800">{mensagem.erro_processamento || 'O processador marcou esta mensagem com erro sem detalhe adicional.'}</p></div>
+      <div className={`rounded-2xl border p-5 ${READING_STYLES[leitura.tone] || READING_STYLES.neutral}`}>
+        <div className="flex items-start gap-3">
+          {leitura.tone === 'success' ? <ShieldCheck className="mt-0.5 h-5 w-5 flex-none text-emerald-600" /> : <AlertTriangle className="mt-0.5 h-5 w-5 flex-none" />}
+          <div className="min-w-0">
+            <h2 className="font-semibold">{leitura.title}</h2>
+            <p className="mt-1 text-sm leading-6">{leitura.summary}</p>
+            <div className="mt-3 rounded-xl bg-white/70 p-3 text-sm"><strong>Próximo passo:</strong> {leitura.nextAction}</div>
+            {leitura.effect && <p className="mt-2 text-xs font-semibold">Efeito financeiro: {leitura.effect}</p>}
           </div>
         </div>
+      </div>
+
+      {leitura.technicalDetail && (
+        <details className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-700">
+          <summary className="cursor-pointer font-medium text-gray-800">Ver detalhe técnico</summary>
+          <p className="mt-3 whitespace-pre-wrap font-mono text-xs leading-5 text-gray-600">{leitura.technicalDetail}</p>
+        </details>
       )}
 
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
@@ -251,7 +271,7 @@ export default function DetalheRetornoTiss() {
         <div className="space-y-6">
           <Section title="Processamento" icon={History}>
             <dl className="space-y-5">
-              <Info label="Status atual"><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyle}`}>{TISS_STATUS_LABELS[mensagem.status_processamento] || mensagem.status_processamento}</span></Info>
+              <Info label="Status atual"><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyle}`}>{TISS_STATUS_HUMAN_LABELS[mensagem.status_processamento] || TISS_STATUS_LABELS[mensagem.status_processamento] || mensagem.status_processamento}</span></Info>
               <Info label="Tentativas" value={String(mensagem.tentativas || 0)} />
               <Info label="Recebido em" value={formatDateTime(mensagem.recebido_em)} />
               <Info label="Processado em" value={formatDateTime(mensagem.processado_em)} />

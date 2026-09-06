@@ -31,3 +31,20 @@ test('processador reaproveita tipo esperado de mensagens genéricas antigas', ()
   assert.match(source, /supportedTypes\.includes\(expectedType\)/)
   assert.match(source, /type: queueType/)
 })
+
+test('worker aceita execução interna escopada sem ampliar automação', () => {
+  const worker = read('supabase/functions/tiss-sync-worker/index.ts')
+  assert.match(worker, /requestedConvenios/)
+  assert.match(worker, /scopedForce/)
+  assert.match(worker, /\.in\('convenio_id', requestedConvenios\)/)
+  assert.match(worker, /resolveSharedIntegrationCredentials/)
+})
+
+test('integração TISS resolve credencial compartilhada apenas no servidor', () => {
+  const integration = read('supabase/functions/integracao-tiss/index.ts')
+  const credentials = read('supabase/functions/_shared/tissCredentials.ts')
+  assert.match(integration, /resolveSharedIntegrationCredentials/)
+  assert.match(credentials, /Campos cadastrados diretamente na integração sempre têm/)
+  assert.doesNotMatch(credentials, /console\.log/)
+})
+

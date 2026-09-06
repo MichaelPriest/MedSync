@@ -27,6 +27,7 @@ import {
   requestStatusResource,
 } from '../_shared/tissRequests.ts'
 import { persistIncomingXml } from '../_shared/tissQueue.ts'
+import { resolveSharedIntegrationCredentials } from '../_shared/tissCredentials.ts'
 
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
@@ -54,7 +55,7 @@ async function loadConfig(admin: any, tenantId: string, convenioId: string) {
   const { data, error } = await admin.from('convenios_integracao').select('*').eq('convenio_id', convenioId).maybeSingle()
   if (error) throw error
   if (!data) throw new HttpError(404, 'Integração TISS ainda não configurada para este convênio.')
-  return data
+  return resolveSharedIntegrationCredentials(admin, data)
 }
 
 const sanitizeConfig = (config: any) => ({
@@ -72,6 +73,7 @@ const sanitizeConfig = (config: any) => ({
   basic_auth_mode: config.basic_auth_mode || 'HTTP_BASIC',
   login: '',
   login_configurado: Boolean(config.login),
+  credencial_compartilhada_configurada: Boolean(config.credential_source_integration_id),
   senha: '',
   api_key: '',
   api_key_header: config.api_key_header || 'X-API-Key',
@@ -141,6 +143,7 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
 
   const { data: existing, error: existingError } = await admin.from('convenios_integracao').select('*').eq('convenio_id', convenioId).maybeSingle()
   if (existingError) throw existingError
+  const existingResolved = existing ? await resolveSharedIntegrationCredentials(admin, existing) : existing
   const providerCodes = sanitizeProviderCodes(input?.prestador_codigos)
 
   const payload: Record<string, unknown> = {
@@ -182,11 +185,11 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
   if (input?.certificado_senha) payload.certificado_senha = String(input.certificado_senha)
   if (input?.oauth_client_secret) payload.oauth_client_secret = String(input.oauth_client_secret)
 
-  if (authType === 'BASIC' && (!(trim(input?.login) || trim(existing?.login)) || (!input?.senha && !existing?.senha))) throw new HttpError(400, 'Informe login e senha para Basic Authentication.')
-  if (authType === 'API_KEY' && (!input?.api_key && !existing?.api_key)) throw new HttpError(400, 'Informe a API Key.')
-  if (authType === 'CERTIFICATE' && (!input?.certificado_base64 && !existing?.certificado_base64)) throw new HttpError(400, 'Informe o certificado digital PFX/P12 ou PEM.')
+  if (authType === 'BASIC' && (!(trim(input?.login) || trim(existingResolved?.login)) || (!input?.senha && !existingResolved?.senha))) throw new HttpError(400, 'Informe login e senha para Basic Authentication.')
+  if (authType === 'API_KEY' && (!input?.api_key && !existingResolved?.api_key)) throw new HttpError(400, 'Informe a API Key.')
+  if (authType === 'CERTIFICATE' && (!input?.certificado_base64 && !existingResolved?.certificado_base64)) throw new HttpError(400, 'Informe o certificado digital PFX/P12 ou PEM.')
   if (authType === 'OAUTH2') {
-    if (!payload.oauth_token_url || !payload.oauth_client_id || (!input?.oauth_client_secret && !existing?.oauth_client_secret)) {
+    if (!payload.oauth_token_url || !payload.oauth_client_id || (!input?.oauth_client_secret && !existingResolved?.oauth_client_secret)) {
       throw new HttpError(400, 'Informe token endpoint, Client ID e Client Secret OAuth2.')
     }
   }
@@ -194,7 +197,7 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
   const query = existing ? admin.from('convenios_integracao').update(payload).eq('id', existing.id) : admin.from('convenios_integracao').insert(payload)
   const { data, error } = await query.select('*').single()
   if (error) throw error
-  return sanitizeConfig(data)
+  return sanitizeConfig(await resolveSharedIntegrationCredentials(admin, data))
 }
 
 async function requireConciliacao(admin: any, tenantId: string, conciliacaoId: string, convenioId: string) {

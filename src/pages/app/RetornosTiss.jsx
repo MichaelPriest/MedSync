@@ -21,6 +21,7 @@ import {
   TISS_STATUS_LABELS,
   TISS_TIPO_LABELS,
 } from '../../services/tissMensagensService'
+import { obterLeituraHumanaTiss, TISS_STATUS_HUMAN_LABELS } from '../../utils/tissRetornoHumano'
 
 const STATUS_STYLES = {
   pendente: 'border-amber-200 bg-amber-50 text-amber-800',
@@ -54,7 +55,7 @@ const SummaryCard = ({ icon: Icon, label, value, helper, iconClass }) => (
 
 const StatusBadge = ({ value }) => (
   <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[value] || STATUS_STYLES.ignorado}`}>
-    {TISS_STATUS_LABELS[value] || value}
+    {TISS_STATUS_HUMAN_LABELS[value] || TISS_STATUS_LABELS[value] || value}
   </span>
 )
 
@@ -119,6 +120,7 @@ export default function RetornosTiss() {
       if (tipo !== 'todos' && item.tipo_mensagem !== tipo) return false
       if (versao !== 'todas' && item.versao_tiss !== versao) return false
       if (convenio !== 'todos' && item.convenio_id !== convenio) return false
+      const leitura = obterLeituraHumanaTiss(item)
       if (!termo) return true
 
       return [
@@ -131,6 +133,9 @@ export default function RetornosTiss() {
         item.convenios?.registro_ans,
         item.conciliacoes?.numero_lote,
         item.erro_processamento,
+        leitura.title,
+        leitura.summary,
+        leitura.nextAction,
       ].filter(Boolean).join(' ').toLowerCase().includes(termo)
     })
   }, [mensagens, status, tipo, versao, convenio, search])
@@ -239,11 +244,11 @@ export default function RetornosTiss() {
                     <tr key={item.id} className="hover:bg-gray-50/80">
                       <td className="whitespace-nowrap px-5 py-4 text-sm text-gray-600">{formatDateTime(item.recebido_em)}</td>
                       <td className="px-5 py-4"><div className="text-sm font-medium text-gray-900">{item.convenios?.nome || '—'}</div><div className="mt-0.5 text-xs text-gray-500">ANS {item.convenios?.registro_ans || item.convenios?.codigo_ans || '—'}</div></td>
-                      <td className="max-w-[280px] px-5 py-4"><div className="text-sm font-medium text-gray-900">{TISS_TIPO_LABELS[item.tipo_mensagem] || item.tipo_mensagem}</div><div className="mt-0.5 font-mono text-[11px] text-gray-400" title={item.hash_sha256}>{shortHash(item.hash_sha256)}</div></td>
+                      <td className="max-w-[360px] px-5 py-4"><div className="text-sm font-semibold text-gray-900">{obterLeituraHumanaTiss(item).title}</div><div className="mt-1 text-xs leading-5 text-gray-600">{obterLeituraHumanaTiss(item).summary}</div><div className="mt-1 text-[11px] text-gray-400">{TISS_TIPO_LABELS[item.tipo_mensagem] || item.tipo_mensagem} · <span className="font-mono" title={item.hash_sha256}>{shortHash(item.hash_sha256)}</span></div></td>
                       <td className="px-5 py-4"><div className="text-sm text-gray-800">{item.numero_protocolo || '—'}</div><div className="mt-0.5 text-xs text-gray-500">{item.numero_demonstrativo ? `Demo ${item.numero_demonstrativo}` : 'Sem nº de demonstrativo'}</div></td>
                       <td className="whitespace-nowrap px-5 py-4 text-sm font-medium text-gray-700">{item.versao_tiss || '—'}</td>
                       <td className="px-5 py-4"><StatusBadge value={item.status_processamento} />{item.tentativas > 0 && <div className="mt-1 text-[11px] text-gray-400">{item.tentativas} tentativa(s)</div>}</td>
-                      <td className="px-5 py-4"><div className="text-sm text-gray-800">{item.conciliacoes?.numero_lote || 'Não vinculada'}</div>{item.conciliacoes?.status && <div className="mt-0.5 text-xs text-gray-500">{item.conciliacoes.status}</div>}</td>
+                      <td className="px-5 py-4"><div className="text-sm text-gray-800">{item.conciliacoes?.numero_lote || 'Não vinculada'}</div>{item.conciliacoes?.status && <div className="mt-0.5 text-xs text-gray-500">{item.conciliacoes.status}</div>}<div className="mt-1 text-xs font-medium text-indigo-600">{obterLeituraHumanaTiss(item).effect}</div></td>
                       <td className="px-5 py-4 text-right"><Link to={`/integracoes/tiss/retornos/${item.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Eye className="h-3.5 w-3.5" />Detalhes</Link></td>
                     </tr>
                   ))}
@@ -255,7 +260,7 @@ export default function RetornosTiss() {
               {filtradas.map((item) => (
                 <article key={item.id} className="space-y-3 p-4">
                   <div className="flex items-start justify-between gap-3"><div><p className="font-medium text-gray-900">{item.convenios?.nome || 'Operadora'}</p><p className="mt-0.5 text-xs text-gray-500">{formatDateTime(item.recebido_em)}</p></div><StatusBadge value={item.status_processamento} /></div>
-                  <div><p className="text-sm font-medium text-gray-800">{TISS_TIPO_LABELS[item.tipo_mensagem] || item.tipo_mensagem}</p><p className="mt-1 text-xs text-gray-500">Protocolo {item.numero_protocolo || '—'} · TISS {item.versao_tiss || '—'}</p></div>
+                  <div><p className="text-sm font-semibold text-gray-900">{obterLeituraHumanaTiss(item).title}</p><p className="mt-1 text-xs leading-5 text-gray-600">{obterLeituraHumanaTiss(item).summary}</p><p className="mt-1 text-xs text-gray-500">Protocolo {item.numero_protocolo || '—'} · TISS {item.versao_tiss || '—'}</p></div>
                   <div className="flex items-center justify-between gap-3"><span className="font-mono text-[11px] text-gray-400">{shortHash(item.hash_sha256)}</span><Link to={`/integracoes/tiss/retornos/${item.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700"><Eye className="h-3.5 w-3.5" />Detalhes</Link></div>
                 </article>
               ))}

@@ -5,6 +5,7 @@ import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import { atendimentoFromPreNotaType, buildConciliationLot, canonicalConciliationLot, inferPreNotaTypeFromXml } from '../../utils/conciliacaoIdentity'
 import { 
   Save, 
   X, 
@@ -595,7 +596,8 @@ const ModalImportarXML = ({ isOpen, onClose, onPreview }) => {
         codigoPrestador: cabecalho.codigoPrestador,
         cnpjPrestador: cabecalho.cnpjPrestador,
         razaoSocialPrestador: cabecalho.razaoSocialPrestador,
-        xmlDoc: xmlDoc
+        xmlDoc: xmlDoc,
+        guiaTipos: guiasList.map((guia) => guia.tipo).filter(Boolean)
       })
       setShowPreview(true)
       
@@ -779,7 +781,7 @@ export default function NovaConciliacao() {
   const [guiasPreviewCount, setGuiasPreviewCount] = useState(0)
   
   const [formData, setFormData] = useState({
-    pre_nota_tipo: 'PS',
+    pre_nota_tipo: '',
     pre_nota_numero: '',
     convenio_id: '',
     unidade_id: unidadeAtual?.id || '',
@@ -805,13 +807,7 @@ export default function NovaConciliacao() {
   }, [tenantAtual])
 
   useEffect(() => {
-    if (formData.pre_nota_tipo === 'PS') {
-      setFormData(prev => ({ ...prev, tipo_atendimento: 'Pronto Socorro' }))
-    } else if (formData.pre_nota_tipo === 'INT') {
-      setFormData(prev => ({ ...prev, tipo_atendimento: 'Internação' }))
-    } else if (formData.pre_nota_tipo === 'AMB') {
-      setFormData(prev => ({ ...prev, tipo_atendimento: 'Ambulatorial' }))
-    }
+    setFormData(prev => ({ ...prev, tipo_atendimento: atendimentoFromPreNotaType(formData.pre_nota_tipo) }))
   }, [formData.pre_nota_tipo])
 
   const carregarConvenios = async () => {
@@ -988,8 +984,15 @@ export default function NovaConciliacao() {
         }
       }
       
+      const inferenciaTipo = inferPreNotaTypeFromXml({ numeroLote: previewData.numeroLote, guiaTipos: previewData.guiaTipos })
+      if (!inferenciaTipo.type && !formData.pre_nota_tipo) {
+        alertType = 'warning'
+        alertMessage += ' | Selecione PS, AMB ou EXA: uma guia SP/SADT não define essa categoria sozinha.'
+      }
+
       setFormData(prev => ({
         ...prev,
+        pre_nota_tipo: inferenciaTipo.type || prev.pre_nota_tipo,
         pre_nota_numero: previewData.numeroLote || prev.pre_nota_numero,
         qtd_contas: previewData.qtdGuias.toString(),
         valor_apresentado: valorTotal.toString(),
@@ -1047,7 +1050,7 @@ export default function NovaConciliacao() {
 
   const handleLimparFormulario = () => {
     setFormData({
-      pre_nota_tipo: 'PS',
+      pre_nota_tipo: '',
       pre_nota_numero: '',
       convenio_id: '',
       unidade_id: unidadeAtual?.id || '',
@@ -1233,6 +1236,7 @@ export default function NovaConciliacao() {
 
   const validarFormulario = () => {
     const newErrors = {}
+    if (!formData.pre_nota_tipo) newErrors.pre_nota_tipo = 'Selecione PS, INT, AMB ou EXA'
     if (!formData.pre_nota_numero.trim()) newErrors.pre_nota_numero = 'Pré-nota é obrigatória'
     if (!formData.convenio_id) newErrors.convenio_id = 'Convênio é obrigatório'
     if (!formData.unidade_id) newErrors.unidade_id = 'Unidade é obrigatória'
@@ -1255,12 +1259,26 @@ export default function NovaConciliacao() {
     setAlert(null)
     
     try {
-      const preNotaCompleta = `${formData.pre_nota_tipo}/${formData.pre_nota_numero}`
+      const preNotaCompleta = buildConciliationLot(formData.pre_nota_tipo, formData.pre_nota_numero)
       let dataCompetencia = null
       if (formData.competencia_mes && formData.competencia_ano) {
         dataCompetencia = `${formData.competencia_ano}-${formData.competencia_mes.padStart(2, '0')}-01`
       }
       
+      const { data: duplicadas, error: duplicateError } = await supabase.rpc('find_conciliacao_duplicate', {
+        p_tenant_id: tenantAtual.id,
+        p_convenio_id: formData.convenio_id,
+        p_unidade_id: formData.unidade_id,
+        p_numero_lote: preNotaCompleta,
+        p_exclude_id: null
+      })
+      if (duplicateError) throw duplicateError
+      if (duplicadas?.length) {
+        const existente = duplicadas[0]
+        setAlert({ type: 'error', message: `Esta conciliação já existe (${existente.numero_lote}, status ${existente.status || 'N/A'}). O cadastro duplicado foi bloqueado.` })
+        return
+      }
+
       const conciliacaoData = {
         tenant_id: tenantAtual.id,
         unidade_id: formData.unidade_id,
@@ -1277,6 +1295,8 @@ export default function NovaConciliacao() {
         observacoes: `Qtd Contas: ${formData.qtd_contas}${formData.protocolo ? ` | Protocolo: ${formData.protocolo}` : ''}${formData.nota_fiscal ? ` | Nota Fiscal: ${formData.nota_fiscal}` : ''}${formData.observacoes ? ' | ' + formData.observacoes : ''}`,
         metadata: {
           tipo_atendimento: formData.tipo_atendimento,
+          tipo_pre_nota: formData.pre_nota_tipo,
+          identidade_lote: canonicalConciliationLot(preNotaCompleta),
           qtd_contas: parseInt(formData.qtd_contas),
           protocolo: formData.protocolo,
           nota_fiscal: formData.nota_fiscal,
@@ -1298,7 +1318,8 @@ export default function NovaConciliacao() {
       setTimeout(() => navigate('/conciliacao'), 2000)
     } catch (error) {
       console.error('Erro ao criar conciliação:', error)
-      setAlert({ type: 'error', message: `Erro ao criar conciliação: ${error.message}` })
+      if (error?.code === '23505') setAlert({ type: 'error', message: 'Esta conciliação já está cadastrada para a mesma operadora, unidade e lote/pré-nota.' })
+      else setAlert({ type: 'error', message: `Erro ao criar conciliação: ${error.message}` })
     } finally {
       setLoading(false)
     }
@@ -1448,6 +1469,7 @@ export default function NovaConciliacao() {
                       onChange={(e) => handleInputChange('pre_nota_tipo', e.target.value)} 
                       className="w-24 px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 bg-gray-50"
                     >
+                      <option value="">Selecione</option>
                       <option value="PS">PS</option>
                       <option value="INT">INT</option>
                       <option value="AMB">AMB</option>
