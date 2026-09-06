@@ -121,8 +121,18 @@ Consulte:
 - `SUPABASE_RUNTIME.md`
 - `orizon-wsdl-v40200-notes.md`
 
+## Estado do runtime
+
+O motor automático está publicado no Supabase com:
+
+- `integracao-tiss` v9 / `verify_jwt=true`;
+- `processar-tiss-retorno` v3 / `verify_jwt=true`;
+- `tiss-sync-worker` v5 / `verify_jwt=false`, protegido por chave interna validada no banco.
+
+A publicação do motor **não o ativa automaticamente**. No snapshot operacional atual, todas as integrações permanecem com `sincronizacao_automatica=false`.
+
 ## Rollout
 
-A presença do runtime automático não significa que ele está ligado. A ativação é **por convênio** e depende de `sincronizacao_automatica=true` somente depois de validar identidade, credencial, endpoint e uma operação segura de leitura.
+A ativação é **por convênio** e depende de `sincronizacao_automatica=true` somente depois de validar identidade, credencial, endpoint e uma operação segura de leitura.
 
 Durante a validação da PR atual, todas as integrações permanecem com sincronização automática desligada e a `main` não deve ser atualizada sem autorização explícita após o Preview.
