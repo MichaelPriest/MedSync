@@ -40,17 +40,42 @@ class IntegracaoTissService {
     return invoke({ acao: 'consultar_status_recurso', convenio_id: convenioId, numero_protocolo: numeroProtocolo, conciliacao_id: conciliacaoId || undefined })
   }
 
-  async solicitarDemonstrativoAnaliseConta(convenioId, protocolos, conciliacaoId = null) {
+  async solicitarDemonstrativoAnaliseConta(convenioId, protocolos, conciliacaoId = null, { modoTeste = false } = {}) {
     const lista = Array.isArray(protocolos) ? protocolos : [protocolos]
-    return invoke({ acao: 'solicitar_demonstrativo_retorno', tipo: 'ANALISE_CONTA', convenio_id: convenioId, conciliacao_id: conciliacaoId || undefined, protocolos: lista.filter(Boolean) })
+    return invoke({
+      acao: 'solicitar_demonstrativo_retorno',
+      tipo: 'ANALISE_CONTA',
+      convenio_id: convenioId,
+      conciliacao_id: conciliacaoId || undefined,
+      protocolos: lista.filter(Boolean),
+      modo_teste: Boolean(modoTeste),
+    })
   }
 
-  async solicitarDemonstrativoPagamento(convenioId, { tipoDemonstrativo, dataPagamento, competencia, conciliacaoId = null } = {}) {
-    return invoke({ acao: 'solicitar_demonstrativo_retorno', tipo: 'PAGAMENTO', convenio_id: convenioId, conciliacao_id: conciliacaoId || undefined, tipo_demonstrativo: tipoDemonstrativo || '1', data_pagamento: dataPagamento || undefined, competencia: competencia || undefined })
+  async solicitarDemonstrativoPagamento(convenioId, { tipoDemonstrativo, dataPagamento, competencia, conciliacaoId = null, modoTeste = false } = {}) {
+    return invoke({
+      acao: 'solicitar_demonstrativo_retorno',
+      tipo: 'PAGAMENTO',
+      convenio_id: convenioId,
+      conciliacao_id: conciliacaoId || undefined,
+      tipo_demonstrativo: tipoDemonstrativo || '1',
+      data_pagamento: dataPagamento || undefined,
+      competencia: competencia || undefined,
+      modo_teste: Boolean(modoTeste),
+    })
   }
 
-  async solicitarDemonstrativoPagamentoOdontologico(convenioId, { dataPagamento, competencia, conciliacaoId = null } = {}) {
-    return invoke({ acao: 'solicitar_demonstrativo_retorno', tipo: 'PAGAMENTO_ODONTOLOGICO', convenio_id: convenioId, conciliacao_id: conciliacaoId || undefined, tipo_demonstrativo: '3', data_pagamento: dataPagamento || undefined, competencia: competencia || undefined })
+  async solicitarDemonstrativoPagamentoOdontologico(convenioId, { dataPagamento, competencia, conciliacaoId = null, modoTeste = false } = {}) {
+    return invoke({
+      acao: 'solicitar_demonstrativo_retorno',
+      tipo: 'PAGAMENTO_ODONTOLOGICO',
+      convenio_id: convenioId,
+      conciliacao_id: conciliacaoId || undefined,
+      tipo_demonstrativo: '3',
+      data_pagamento: dataPagamento || undefined,
+      competencia: competencia || undefined,
+      modo_teste: Boolean(modoTeste),
+    })
   }
 
   async reprocessarMensagem(convenioId, mensagemId) { return invoke({ acao: 'reprocessar_mensagem_tiss', convenio_id: convenioId, mensagem_id: mensagemId }) }
