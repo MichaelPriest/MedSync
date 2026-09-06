@@ -1,0 +1,118 @@
+name: Cleanup empty TISS returns
+
+on:
+  push:
+    branches:
+      - deploy/tiss-pr48-runtime-20260906
+    paths:
+      - .github/workflows/cleanup-empty-tiss-returns.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cleanup-empty-tiss-returns
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: ocgewfyozlfrelrfpcer
+      CUTOFF: '2026-09-06T18:25:00.000Z'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Install Supabase client
+        run: npm install @supabase/supabase-js@2.102.1 --no-save --ignore-scripts --package-lock=false --no-audit --no-fund
+
+      - name: Remove protocol-less demonstratives and their private XMLs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SUPABASE_ACCESS_TOKEN:-}" || { echo 'SUPABASE_ACCESS_TOKEN ausente'; exit 1; }
+          supabase projects api-keys --project-ref "$PROJECT_REF" -o json > /tmp/api-keys.json
+          SERVICE_ROLE_KEY="$(node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          const payload = JSON.parse(fs.readFileSync('/tmp/api-keys.json', 'utf8'))
+          const list = Array.isArray(payload) ? payload : (payload?.keys || payload?.data || [])
+          const entry = list.find((item) => String(item?.name || item?.type || item?.role || '').toLowerCase() === 'service_role')
+            || list.find((item) => /service.?role/i.test(String(item?.name || item?.description || item?.type || '')))
+          const key = entry?.api_key || entry?.key || entry?.value || ''
+          if (!key) process.exit(2)
+          process.stdout.write(String(key))
+          NODE
+          )"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export SERVICE_ROLE_KEY
+          export SUPABASE_URL="https://${PROJECT_REF}.supabase.co"
+
+          node --input-type=module <<'NODE'
+          import { createClient } from '@supabase/supabase-js'
+
+          const client = createClient(process.env.SUPABASE_URL, process.env.SERVICE_ROLE_KEY, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          })
+          const cutoff = process.env.CUTOFF
+          const types = [
+            'DEMONSTRATIVO_ANALISE_CONTA',
+            'DEMONSTRATIVO_PAGAMENTO',
+            'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO',
+            'DEMONSTRATIVOS_RETORNO',
+          ]
+
+          const { data: rows, error } = await client
+            .from('tiss_mensagens_recebidas')
+            .select('id,storage_path,metadata,numero_protocolo,tipo_mensagem,recebido_em')
+            .in('tipo_mensagem', types)
+            .lte('recebido_em', cutoff)
+            .order('recebido_em', { ascending: true })
+          if (error) throw error
+
+          const targets = (rows || []).filter((row) => !String(row.numero_protocolo || '').trim())
+          const paths = [...new Set(targets.map((row) => String(row.storage_path || '').trim()).filter(Boolean))]
+          const messageIds = targets.map((row) => row.id)
+          const attachmentIds = [...new Set(targets.map((row) => row?.metadata?.anexo_id).filter(Boolean))]
+
+          for (let i = 0; i < paths.length; i += 100) {
+            const { error: storageError } = await client.storage.from('anexos').remove(paths.slice(i, i + 100))
+            if (storageError) throw storageError
+          }
+          for (let i = 0; i < attachmentIds.length; i += 100) {
+            const { error: attachmentError } = await client.from('anexos').delete().in('id', attachmentIds.slice(i, i + 100))
+            if (attachmentError) throw attachmentError
+          }
+          for (let i = 0; i < messageIds.length; i += 100) {
+            const { error: queueError } = await client.from('tiss_mensagens_recebidas').delete().in('id', messageIds.slice(i, i + 100))
+            if (queueError) throw queueError
+          }
+
+          const { count: remaining, error: verifyError } = await client
+            .from('tiss_mensagens_recebidas')
+            .select('id', { head: true, count: 'exact' })
+            .in('tipo_mensagem', types)
+            .lte('recebido_em', cutoff)
+            .is('numero_protocolo', null)
+          if (verifyError) throw verifyError
+
+          console.log(JSON.stringify({
+            success: true,
+            removed: {
+              messages: messageIds.length,
+              attachments: attachmentIds.length,
+              storage_objects: paths.length,
+            },
+            remaining_protocol_less_until_cutoff: remaining || 0,
+          }))
+          NODE
