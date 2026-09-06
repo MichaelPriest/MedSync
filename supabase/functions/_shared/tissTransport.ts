@@ -175,17 +175,26 @@ const requestHeaders = async (config: any, options: TissFetchOptions = {}) => {
   }
 
   const authType = String(config?.auth_type || 'NONE').toUpperCase()
+  const basicAuthMode = String(config?.basic_auth_mode || 'HTTP_BASIC').toUpperCase()
   if (authType === 'BASIC') {
     if (!config?.login || !config?.senha) throw new HttpError(400, orizon
       ? 'Login e Chave de Transmissão Orizon não configurados.'
       : 'Login e senha TISS não configurados.')
-    if (!orizon) headers.Authorization = `Basic ${btoa(`${config.login}:${config.senha}`)}`
+    if (!orizon && ['HTTP_BASIC', 'BOTH'].includes(basicAuthMode)) {
+      headers.Authorization = `Basic ${btoa(`${config.login}:${config.senha}`)}`
+    }
   } else if (authType === 'API_KEY') {
     if (!config?.api_key) throw new HttpError(400, 'API key TISS não configurada.')
     headers[String(config?.api_key_header || 'X-API-Key')] = String(config.api_key)
   } else if (authType === 'OAUTH2') {
     headers.Authorization = `Bearer ${await oauthToken(config)}`
-  } else if (authType === 'CERTIFICATE' && config?.login && config?.senha && !orizon) {
+  } else if (
+    authType === 'CERTIFICATE' &&
+    config?.login &&
+    config?.senha &&
+    !orizon &&
+    ['HTTP_BASIC', 'BOTH'].includes(basicAuthMode)
+  ) {
     headers.Authorization = `Basic ${btoa(`${config.login}:${config.senha}`)}`
   }
   return headers
