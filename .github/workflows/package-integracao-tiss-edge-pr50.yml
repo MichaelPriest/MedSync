@@ -1,0 +1,38 @@
+name: Package TISS Edge runtime PR50
+
+on:
+  push:
+    branches:
+      - feat/tiss-return-diagnostics-dev
+    paths:
+      - '.github/workflows/package-integracao-tiss-edge-pr50.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --legacy-peer-deps --ignore-scripts --package-lock=false --no-audit --no-fund
+      - name: Bundle integracao-tiss
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/tiss-edge-runtime
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/integracao-tiss/index.ts \
+            --bundle --platform=neutral --format=esm \
+            '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/tiss-edge-runtime/integracao-tiss.ts
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: integracao-tiss-pr50
+          path: /tmp/tiss-edge-runtime/integracao-tiss.ts
+          if-no-files-found: error
+          retention-days: 1
