@@ -24,7 +24,6 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           from pathlib import Path
-          import re
 
           path = Path('src/components/recursos/BatchRecursoModule.jsx')
           text = path.read_text()
@@ -79,7 +78,7 @@ jobs:
       )
       notify.success(envio?.protocolo
         ? 'Recurso enviado. Protocolo: ' + envio.protocolo
-        : `Lote TISS enviado com ${recursosPendentesEnvio.length} recurso(s).`)
+        : 'Lote TISS enviado com ' + recursosPendentesEnvio.length + ' recurso(s).')
       if (onRefresh) onRefresh()
     } catch (error) {
       console.error('Erro ao enviar recurso TISS:', error)
@@ -109,25 +108,26 @@ jobs:
               raise SystemExit('legacy send block not found')
           text = text.replace(old_send, new_send, 1)
 
-          button_pattern = re.compile(
-              r'<button\s+onClick=\{\(\) => handleBaixarXml\(true\)\}\s+className="px-3 py-1\.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1"\s*>\s*<Send className="w-3\.5 h-3\.5" />\s*Enviar TISS\s*</button>',
-              re.S,
-          )
-          new_button = '''<button
-                    onClick={() => handleBaixarXml(true)}
+          old_attrs = '''onClick={() => handleBaixarXml(true)}
+                    className="px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1"'''
+          new_attrs = '''onClick={() => handleBaixarXml(true)}
                     disabled={recursosPendentesEnvio.length === 0}
                     title={recursosPendentesEnvio.length === 0 ? 'Todos os recursos já possuem protocolo ou estão finalizados.' : 'Enviar somente recursos ainda não protocolados.'}
-                    className="px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    Enviar TISS ({recursosPendentesEnvio.length})
-                  </button>'''
-          text, count = button_pattern.subn(new_button, text, count=1)
-          if count != 1:
-              raise SystemExit(f'send button anchor count={count}')
+                    className="px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50"'''
+          if old_attrs not in text:
+              raise SystemExit('send button attrs not found')
+          text = text.replace(old_attrs, new_attrs, 1)
 
-          old_flow = "<strong>Fluxo:</strong> Envie direto pelo TISS para registrar o protocolo automaticamente, ou baixe o XML para envio manual."
-          new_flow = "<strong>Fluxo:</strong> o envio direto usa geração e validação no servidor e inclui somente recursos ainda não protocolados. O download manual continua disponível separadamente."
+          old_label = '''                    Enviar TISS
+                  </button>'''
+          new_label = '''                    Enviar TISS ({recursosPendentesEnvio.length})
+                  </button>'''
+          if old_label not in text:
+              raise SystemExit('send button label not found')
+          text = text.replace(old_label, new_label, 1)
+
+          old_flow = '<strong>Fluxo:</strong> Envie direto pelo TISS para registrar o protocolo automaticamente, ou baixe o XML para envio manual.'
+          new_flow = '<strong>Fluxo:</strong> o envio direto usa geração e validação no servidor e inclui somente recursos ainda não protocolados. O download manual continua disponível separadamente.'
           if old_flow not in text:
               raise SystemExit('flow text anchor not found')
           text = text.replace(old_flow, new_flow, 1)
