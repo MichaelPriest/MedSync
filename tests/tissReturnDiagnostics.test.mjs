@@ -32,6 +32,19 @@ test('ambiguidade com conteúdo financeiro continua exigindo revisão humana', (
   assert.match(source, /REVISAO[\s\S]*queueStatus:\s*'pendente'[\s\S]*actionRequired:\s*true/)
 })
 
+test('modo de teste seguro nasce ignorado e nunca exige ação humana', () => {
+  const queue = read('supabase/functions/_shared/tissQueue.ts')
+  const integration = read('supabase/functions/integracao-tiss/index.ts')
+  const service = read('src/services/integracaoTissService.js')
+  assert.match(queue, /TESTE_IGNORADO:\s*'teste_ignorado'/)
+  assert.match(queue, /metadataExtra\?\.registro_teste === true/)
+  assert.match(queue, /TESTE_IGNORADO[\s\S]*queueStatus:\s*'ignorado'[\s\S]*actionRequired:\s*false/)
+  assert.match(integration, /const testMode = body\?\.modo_teste === true/)
+  assert.match(integration, /registro_teste:\s*true/)
+  assert.match(integration, /origem_teste:\s*'consulta_manual_segura'/)
+  assert.match(service, /modo_teste:\s*Boolean\(modoTeste\)/)
+})
+
 test('serviço da caixa abre em modo operacional por padrão', () => {
   const source = read('src/services/tissMensagensService.js')
   assert.match(source, /modo = 'acao'/)
