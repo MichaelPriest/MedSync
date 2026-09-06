@@ -1,0 +1,595 @@
+name: Apply TISS Return Diagnostics
+
+on:
+  push:
+    branches:
+      - feat/tiss-return-diagnostics
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: ${{ !contains(github.event.head_commit.message, '[skip tiss-diagnostics]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/tiss-return-diagnostics
+          fetch-depth: 0
+
+      - name: Apply deterministic patch
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path, old, new):
+              p = Path(path)
+              text = p.read_text()
+              count = text.count(old)
+              if count != 1:
+                  raise SystemExit(f'{path}: expected exactly one match, found {count}')
+              p.write_text(text.replace(old, new, 1))
+
+          # 1) Preserve typed lot identity everywhere in the browser-side payment locator.
+          replace_once('src/utils/tissPagamento.js', '''export const normalizarLoteTiss = (valor) => {
+            const texto = String(valor ?? '').trim()
+            if (!texto) return ''
+            const sufixoNumerico = texto.match(/(\\d+)\\s*$/)?.[1]
+            return normalizarIdentificadorTiss(sufixoNumerico || texto)
+          }
+          ''', '''const LOT_PREFIX_ALIASES = Object.freeze({
+            PRONTOSOCORRO: 'PS',
+            INTERNACAO: 'INT',
+            AMBULATORIAL: 'AMB',
+            EXAMES: 'EXA',
+            EXAME: 'EXA'
+          })
+
+          const compactarLoteTiss = (valor) => String(valor ?? '').trim()
+            .normalize('NFD')
+            .replace(/[\\u0300-\\u036f]/g, '')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '')
+
+          const normalizarReferenciaLoteTiss = (valor) => {
+            const texto = String(valor ?? '').trim().toUpperCase()
+            if (!texto) return ''
+            return /^\\d+$/.test(texto) ? texto.replace(/^0+(?=\\d)/, '') : texto
+          }
+
+          export const decomporLoteTiss = (valor) => {
+            const source = compactarLoteTiss(valor)
+            if (!source) return { tipo: '', referencia: '', canonical: '' }
+
+            for (const [alias, tipo] of Object.entries(LOT_PREFIX_ALIASES).sort((a, b) => b[0].length - a[0].length)) {
+              if (!source.startsWith(alias) || source.length === alias.length) continue
+              const referencia = normalizarReferenciaLoteTiss(source.slice(alias.length))
+              if (referencia) return { tipo, referencia, canonical: `${tipo}:${referencia}` }
+            }
+
+            const tipado = source.match(/^([A-Z]+)(\\d+)$/)
+            if (tipado) {
+              const tipo = LOT_PREFIX_ALIASES[tipado[1]] || tipado[1]
+              const referencia = normalizarReferenciaLoteTiss(tipado[2])
+              return { tipo, referencia, canonical: `${tipo}:${referencia}` }
+            }
+
+            const referencia = normalizarReferenciaLoteTiss(source)
+            return { tipo: '', referencia, canonical: referencia ? `REF:${referencia}` : '' }
+          }
+
+          export const normalizarLoteTiss = (valor) => decomporLoteTiss(valor).canonical
+          ''')
+
+          replace_once('src/utils/tissPagamento.js', '''const obterLotesConciliacao = (conciliacao = {}) => [
+            conciliacao?.numero_lote,
+            conciliacao?.metadata?.numero_lote,
+            conciliacao?.metadata?.lote,
+            conciliacao?.metadata?.xml_processado?.numero_lote,
+            conciliacao?.metadata?.pre_nota,
+            conciliacao?.metadata?.preNota
+          ].map(normalizarLoteTiss).filter(Boolean)
+          ''', '''const obterIdentidadesLoteConciliacao = (conciliacao = {}) => [
+            conciliacao?.numero_lote,
+            conciliacao?.metadata?.numero_lote,
+            conciliacao?.metadata?.lote,
+            conciliacao?.metadata?.xml_processado?.numero_lote,
+            conciliacao?.metadata?.pre_nota,
+            conciliacao?.metadata?.preNota
+          ].map(decomporLoteTiss).filter(item => item.referencia)
+
+          const obterLotesConciliacao = (conciliacao = {}) => obterIdentidadesLoteConciliacao(conciliacao)
+            .map(item => item.canonical)
+            .filter(Boolean)
+          ''')
+
+          replace_once('src/utils/tissPagamento.js', '''  const porLote = new Map()
+            const porLoteConvenio = new Map()
+            const porGuiaPrestador = new Map()
+          ''', '''  const porLote = new Map()
+            const porLoteConvenio = new Map()
+            const porLoteReferencia = new Map()
+            const porLoteReferenciaConvenio = new Map()
+            const porGuiaPrestador = new Map()
+          ''')
+
+          replace_once('src/utils/tissPagamento.js', '''    for (const lote of obterLotesConciliacao(conciliacao)) {
+              adicionarMapa(porLote, lote, conciliacao, normalizarLoteTiss)
+              if (conciliacao?.convenio_id) {
+                adicionarMapaComposto(porLoteConvenio, [String(conciliacao.convenio_id), lote], conciliacao)
+              }
+            }
+          ''', '''    for (const identidade of obterIdentidadesLoteConciliacao(conciliacao)) {
+              const lote = identidade.canonical
+              adicionarMapa(porLote, lote, conciliacao, normalizarLoteTiss)
+              adicionarMapa(porLoteReferencia, identidade.referencia, conciliacao, normalizarIdentificadorTiss)
+              if (conciliacao?.convenio_id) {
+                adicionarMapaComposto(porLoteConvenio, [String(conciliacao.convenio_id), lote], conciliacao)
+                adicionarMapaComposto(porLoteReferenciaConvenio, [String(conciliacao.convenio_id), identidade.referencia], conciliacao)
+              }
+            }
+          ''')
+
+          replace_once('src/utils/tissPagamento.js', '''    porLote,
+              porLoteConvenio,
+              porGuiaPrestador,
+          ''', '''    porLote,
+              porLoteConvenio,
+              porLoteReferencia,
+              porLoteReferenciaConvenio,
+              porGuiaPrestador,
+          ''')
+
+          replace_once('src/utils/tissPagamento.js', '''  const tipo = classificarTipoPagamentoTiss(tipoPagamento)
+            const protocolo = normalizarIdentificadorTiss(numeroProtocolo)
+            const lote = normalizarLoteTiss(numeroLote)
+            const porGuia = candidatosUnicosPorGuias(guias, indices)
+            const porLote = lote ? (indices.porLote.get(lote) || []) : []
+            const porLoteConvenio = lote && convenioId
+              ? (indices.porLoteConvenio.get(`${String(convenioId)}|${lote}`) || [])
+              : porLote
+            const porProtocolo = protocolo ? (indices.porProtocolo.get(protocolo) || []) : []
+            const prestador = filtrarPorCodigoPrestador(porLoteConvenio, codigoPrestador, indices)
+          ''', '''  const tipo = classificarTipoPagamentoTiss(tipoPagamento)
+            const protocolo = normalizarIdentificadorTiss(numeroProtocolo)
+            const identidadeLote = decomporLoteTiss(numeroLote)
+            const lote = identidadeLote.canonical
+            const porGuia = candidatosUnicosPorGuias(guias, indices)
+            const porLoteTipado = lote ? (indices.porLote.get(lote) || []) : []
+            const porLoteReferencia = identidadeLote.referencia
+              ? (indices.porLoteReferencia?.get(identidadeLote.referencia) || [])
+              : []
+            const porLote = identidadeLote.tipo ? porLoteTipado : porLoteReferencia
+            const porLoteConvenio = identidadeLote.referencia && convenioId
+              ? (identidadeLote.tipo
+                ? (indices.porLoteConvenio.get(`${String(convenioId)}|${lote}`) || [])
+                : (indices.porLoteReferenciaConvenio?.get(`${String(convenioId)}|${identidadeLote.referencia}`) || []))
+              : porLote
+            const porProtocolo = protocolo ? (indices.porProtocolo.get(protocolo) || []) : []
+
+            if (identidadeLote.referencia && !identidadeLote.tipo && porLoteConvenio.length > 1) {
+              return {
+                conciliacao: null,
+                criterio: 'lote_sem_prefixo_ambiguo',
+                tipo,
+                candidatos: { porGuia, porLote, porLoteConvenio, porProtocolo }
+              }
+            }
+
+            const prestador = filtrarPorCodigoPrestador(porLoteConvenio, codigoPrestador, indices)
+          ''')
+
+          replace_once('src/utils/tissPagamento.js', '''    const protocoloNoConvenio = convenioId
+              ? porProtocolo.filter(item => String(item?.convenio_id) === String(convenioId))
+              : porProtocolo
+            const protocoloUnico = unico(protocoloNoConvenio)
+            if (protocoloUnico) return { conciliacao: protocoloUnico, criterio: 'protocolo_recurso_fallback', tipo }
+
+          ''', '')
+
+          replace_once('src/utils/tissPagamento.js', '''  const protocoloNoConvenio = convenioId
+              ? porProtocolo.filter(item => String(item?.convenio_id) === String(convenioId))
+              : porProtocolo
+            const protocoloUnico = unico(protocoloNoConvenio)
+            if (protocoloUnico) return { conciliacao: protocoloUnico, criterio: 'protocolo_producao', tipo }
+
+            const prestadorUnico = unico(prestador.compativeis)
+          ''', '''  const protocoloNoConvenio = convenioId
+              ? porProtocolo.filter(item => String(item?.convenio_id) === String(convenioId))
+              : porProtocolo
+
+            if (protocolo && porLoteConvenio.length) {
+              const confirmados = intersectarCandidatos(porLoteConvenio, protocoloNoConvenio)
+              const confirmado = unico(confirmados)
+              if (confirmado) return { conciliacao: confirmado, criterio: 'protocolo_lote_producao', tipo }
+              if (protocoloNoConvenio.length) {
+                return {
+                  conciliacao: null,
+                  criterio: 'protocolo_lote_conflitantes',
+                  tipo,
+                  candidatos: { porGuia, porLote, porLoteConvenio, porProtocolo }
+                }
+              }
+            }
+
+            if (protocolo && porGuia.length) {
+              const confirmados = intersectarCandidatos(porGuia, protocoloNoConvenio)
+              const confirmado = unico(confirmados)
+              if (confirmado) return { conciliacao: confirmado, criterio: 'protocolo_guia_producao', tipo }
+            }
+
+            const prestadorUnico = unico(prestador.compativeis)
+          ''')
+
+          # 2) Tests for typed lots and protocol corroboration.
+          replace_once('tests/tissPagamentoLocator.test.mjs', '''test('normaliza lote PS/250 para 250', () => {
+            assert.equal(normalizarLoteTiss('PS/250'), '250')
+            assert.equal(normalizarLoteTiss('AMB/000250'), '250')
+          })
+          ''', '''test('preserva o tipo do lote na normalização', () => {
+            assert.equal(normalizarLoteTiss('PS/250'), 'PS:250')
+            assert.equal(normalizarLoteTiss('AMB/000250'), 'AMB:250')
+            assert.equal(normalizarLoteTiss('INT/250'), 'INT:250')
+            assert.equal(normalizarLoteTiss('EXA/250'), 'EXA:250')
+            assert.equal(normalizarLoteTiss('SADT/250'), 'SADT:250')
+            assert.equal(normalizarLoteTiss('250'), 'REF:250')
+          })
+          ''')
+
+          locator_path = Path('tests/tissPagamentoLocator.test.mjs')
+          locator = locator_path.read_text()
+          locator += '''
+
+test('lote sem prefixo não escolhe entre PS/250 e AMB/250', () => {
+  const conciliacoes = [
+    { id: 'ps250', convenio_id: 'op', unidade_id: 'u1', numero_lote: 'PS/250' },
+    { id: 'amb250', convenio_id: 'op', unidade_id: 'u2', numero_lote: 'AMB/250' }
+  ]
+  const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1', numeroLote: '250', convenioId: 'op', indices
+  })
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'lote_sem_prefixo_ambiguo')
+})
+
+test('lote tipado só casa com o mesmo prefixo', () => {
+  const conciliacoes = [
+    { id: 'ps250', convenio_id: 'op', unidade_id: 'u1', numero_lote: 'PS/250' },
+    { id: 'amb250', convenio_id: 'op', unidade_id: 'u2', numero_lote: 'AMB/250' }
+  ]
+  const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1', numeroLote: 'AMB/250', convenioId: 'op', indices
+  })
+  assert.equal(resultado.conciliacao?.id, 'amb250')
+})
+'''
+          locator_path.write_text(locator)
+
+          replace_once('tests/tissPagamento.test.mjs', '''test('produção médica prioriza protocolo de faturamento', () => {
+            const conciliacao = { id: 'c1', numero_lote: '250', protocolo: 'P-FAT' }
+            const indices = criarIndicesPagamentoTiss([conciliacao], [])
+            const resultado = localizarConciliacaoPagamentoTiss({
+              tipoPagamento: '1', numeroProtocolo: 'P-FAT', numeroLote: '999', indices
+            })
+            assert.equal(resultado.conciliacao?.id, 'c1')
+            assert.equal(resultado.criterio, 'protocolo_producao')
+          })
+          ''', '''test('produção médica não ignora conflito entre protocolo e lote', () => {
+            const conciliacoes = [
+              { id: 'c1', numero_lote: 'PS/250', protocolo: 'P-FAT' },
+              { id: 'c2', numero_lote: 'PS/999', protocolo: 'P-OUTRO' }
+            ]
+            const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+            const resultado = localizarConciliacaoPagamentoTiss({
+              tipoPagamento: '1', numeroProtocolo: 'P-FAT', numeroLote: 'PS/999', indices
+            })
+            assert.equal(resultado.conciliacao, null)
+            assert.equal(resultado.criterio, 'protocolo_lote_conflitantes')
+          })
+
+          test('protocolo sozinho não é chave suficiente para produção médica', () => {
+            const conciliacao = { id: 'c1', numero_lote: 'PS/250', protocolo: 'P-FAT' }
+            const indices = criarIndicesPagamentoTiss([conciliacao], [])
+            const resultado = localizarConciliacaoPagamentoTiss({
+              tipoPagamento: '1', numeroProtocolo: 'P-FAT', indices
+            })
+            assert.equal(resultado.conciliacao, null)
+            assert.equal(resultado.criterio, 'producao_nao_localizada')
+          })
+          ''')
+
+          replace_once('tests/tissPagamento.test.mjs', '''test('chave de pagamento da conciliação ignora o número do demonstrativo para o mesmo movimento', () => {
+            const antigo = chaveMovimentoPagamentoConciliacao({
+              numero_demonstrativo: '519606930', numero_lote: 'AMB/250', data_pagamento: '2026-07-10',
+              tipo_pagamento_tiss: '2', guias_movimento: ['1617365470']
+            })
+            const novo = chaveMovimentoPagamentoConciliacao({
+              numero_demonstrativo: '519624997', numero_lote: '250', data_pagamento: '2026-07-10',
+              tipo_pagamento_tiss: '2', guias_movimento: ['1617365470']
+            })
+            assert.equal(antigo, novo)
+          })
+          ''', '''test('chave de pagamento não mistura lote tipado com referência sem prefixo', () => {
+            const tipado = chaveMovimentoPagamentoConciliacao({
+              numero_demonstrativo: '519606930', numero_lote: 'AMB/250', data_pagamento: '2026-07-10',
+              tipo_pagamento_tiss: '2', guias_movimento: ['1617365470']
+            })
+            const semPrefixo = chaveMovimentoPagamentoConciliacao({
+              numero_demonstrativo: '519624997', numero_lote: '250', data_pagamento: '2026-07-10',
+              tipo_pagamento_tiss: '2', guias_movimento: ['1617365470']
+            })
+            assert.notEqual(tipado, semPrefixo)
+          })
+          ''')
+
+          # 3) Classify webservice responses before putting them in the operational inbox.
+          queue_path = Path('supabase/functions/_shared/tissQueue.ts')
+          queue = queue_path.read_text()
+          marker = '''export const classifyDemonstrativeResponse = (xml: string, detectedType: string, expectedType: string) => {
+            const source = String(xml || '').toLowerCase()
+            if (source.includes('demonstrativopagamentoodonto')) return 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO'
+            if (source.includes('situacaodemonstrativoretorno')) return 'SITUACAO_DEMONSTRATIVO_RETORNO'
+            if (detectedType === 'DESCONHECIDO' || detectedType === 'DEMONSTRATIVOS_RETORNO') {
+              return EXPECTED_DEMONSTRATIVE_TYPES.has(expectedType) ? expectedType : detectedType
+            }
+            return detectedType
+          }
+          '''
+          if marker not in queue:
+              raise SystemExit('tissQueue.ts: classifier insertion marker not found')
+          classifier = marker + '''
+          export const TISS_RETURN_CLASSIFICATION = Object.freeze({
+            FINANCEIRO_VALIDO: 'financeiro_valido',
+            TECNICO_INFORMATIVO: 'tecnico_informativo',
+            SEM_DADOS: 'sem_dados',
+            ERRO_OPERADORA: 'erro_operadora',
+            REVISAO: 'revisao',
+          })
+
+          export const classifyIncomingTissResponse = ({
+            xml,
+            httpStatus,
+            messageType,
+            expectedType,
+            requestProtocol,
+            responseProtocol,
+            demonstrative,
+            metadataExtra = {},
+          }: any) => {
+            const source = String(xml || '')
+            const operatorError = Number(httpStatus || 0) >= 400 ||
+              /<(?:[A-Za-z0-9_-]+:)?Fault\\b/i.test(source) ||
+              /<(?:[A-Za-z0-9_-]+:)?(?:codigoErro|mensagemErro|codigoFalha)\\b/i.test(source)
+            if (operatorError) {
+              return {
+                code: TISS_RETURN_CLASSIFICATION.ERRO_OPERADORA,
+                queueStatus: 'erro',
+                actionRequired: false,
+                reason: `Resposta técnica da operadora (HTTP ${Number(httpStatus || 0) || 'desconhecido'}).`,
+              }
+            }
+
+            const responseLot = extractXmlTag(source, 'numeroLote') || extractXmlTag(source, 'numeroLotePrestador')
+            const hasFinancialValue = /<(?:[A-Za-z0-9_-]+:)?(?:valorInformado|valorProcessado|valorLiberado|valorGlosa|valorPago|valorTotal|valorRecursado|valorDeferido|valorIndeferido)\\b/i.test(source)
+            const hasResponseIdentity = Boolean(responseProtocol || demonstrative || responseLot)
+            const hasBusinessPayload = hasResponseIdentity || hasFinancialValue
+            const autoReview = Array.isArray(metadataExtra?.auto_conciliacao?.revisao) && metadataExtra.auto_conciliacao.revisao.length > 0
+            const resourceType = ['STATUS_RECURSO_GLOSA', 'RETORNO_RECURSO_GLOSA'].includes(String(expectedType || messageType || ''))
+
+            if (messageType === 'SITUACAO_DEMONSTRATIVO_RETORNO' && !hasFinancialValue) {
+              return {
+                code: TISS_RETURN_CLASSIFICATION.TECNICO_INFORMATIVO,
+                queueStatus: 'ignorado',
+                actionRequired: false,
+                reason: 'Resposta de situação/informação sem movimento financeiro para aplicar.',
+              }
+            }
+
+            if (EXPECTED_DEMONSTRATIVE_TYPES.has(String(expectedType || messageType || '')) && !hasBusinessPayload) {
+              return {
+                code: TISS_RETURN_CLASSIFICATION.SEM_DADOS,
+                queueStatus: 'ignorado',
+                actionRequired: false,
+                reason: 'A operadora respondeu, mas não enviou demonstrativo, protocolo, lote ou valor financeiro aplicável.',
+              }
+            }
+
+            if (resourceType && !requestProtocol && !responseProtocol && !hasBusinessPayload) {
+              return {
+                code: TISS_RETURN_CLASSIFICATION.SEM_DADOS,
+                queueStatus: 'ignorado',
+                actionRequired: false,
+                reason: 'Retorno de recurso sem protocolo ou conteúdo de negócio aplicável.',
+              }
+            }
+
+            if (autoReview && (hasBusinessPayload || (resourceType && Boolean(requestProtocol || responseProtocol)))) {
+              return {
+                code: TISS_RETURN_CLASSIFICATION.REVISAO,
+                queueStatus: 'pendente',
+                actionRequired: true,
+                reason: String(metadataExtra?.auto_conciliacao?.revisao?.[0]?.motivo || 'O retorno exige vínculo ou conferência humana.').slice(0, 500),
+              }
+            }
+
+            if (hasBusinessPayload || (resourceType && Boolean(requestProtocol || responseProtocol))) {
+              return {
+                code: TISS_RETURN_CLASSIFICATION.FINANCEIRO_VALIDO,
+                queueStatus: 'pendente',
+                actionRequired: false,
+                reason: 'Retorno com conteúdo de negócio suficiente para processamento automático.',
+              }
+            }
+
+            return {
+              code: TISS_RETURN_CLASSIFICATION.TECNICO_INFORMATIVO,
+              queueStatus: 'ignorado',
+              actionRequired: false,
+              reason: 'Resposta técnica registrada apenas para auditoria.',
+            }
+          }
+          '''
+          queue = queue.replace(marker, classifier, 1)
+          old_extract = '''  const messageType = classifyDemonstrativeResponse(xml, detectedType, expectedType)
+            const protocol = requestProtocol || extractXmlTag(xml, 'numeroProtocolo') || extractXmlTag(xml, 'numeroProtocoloRecurso')
+            const demonstrative = extractXmlTag(xml, 'numeroDemonstrativo')
+          '''
+          new_extract = '''  const messageType = classifyDemonstrativeResponse(xml, detectedType, expectedType)
+            const responseProtocol = extractXmlTag(xml, 'numeroProtocolo') || extractXmlTag(xml, 'numeroProtocoloRecurso')
+            const protocol = requestProtocol || responseProtocol
+            const demonstrative = extractXmlTag(xml, 'numeroDemonstrativo')
+            const classification = classifyIncomingTissResponse({
+              xml,
+              httpStatus,
+              messageType,
+              expectedType,
+              requestProtocol,
+              responseProtocol,
+              demonstrative,
+              metadataExtra,
+            })
+          '''
+          if old_extract not in queue:
+              raise SystemExit('tissQueue.ts: extract block not found')
+          queue = queue.replace(old_extract, new_extract, 1)
+          old_status = '''    status_processamento: 'pendente',
+              metadata: {
+                anexo_id: attachment.id,
+                endpoint,
+                http_status: httpStatus,
+                versao_solicitada: requestedVersion,
+                tipo_esperado: expectedType,
+                ...metadataExtra,
+              },
+          '''
+          new_status = '''    status_processamento: classification.queueStatus,
+              processado_em: classification.queueStatus === 'ignorado' ? new Date().toISOString() : null,
+              erro_processamento: classification.queueStatus === 'erro' ? classification.reason : null,
+              metadata: {
+                anexo_id: attachment.id,
+                endpoint,
+                http_status: httpStatus,
+                versao_solicitada: requestedVersion,
+                tipo_esperado: expectedType,
+                classificacao_retorno: classification.code,
+                requer_acao_humana: classification.actionRequired,
+                motivo_classificacao: classification.reason,
+                protocolo_origem: responseProtocol ? 'resposta' : (requestProtocol ? 'solicitacao' : null),
+                ...metadataExtra,
+              },
+          '''
+          if old_status not in queue:
+              raise SystemExit('tissQueue.ts: queue status block not found')
+          queue = queue.replace(old_status, new_status, 1)
+          queue_path.write_text(queue)
+
+          # 4) Ignored informational responses must short-circuit before auto-review accounting.
+          replace_once('supabase/functions/tiss-sync-worker/index.ts', '''  if (!queued?.id) return { status: 'erro', erro: 'Mensagem TISS não foi persistida para processamento.' }
+            if (!allow) return { status: 'revisao' }
+
+            const currentStatus = trim(queued.status_processamento)
+            if (currentStatus === 'processado') return { status: 'ja_processado' }
+            if (currentStatus === 'ignorado') return { status: 'ignorado' }
+            if (currentStatus === 'processando') return { status: 'processando' }
+          ''', '''  if (!queued?.id) return { status: 'erro', erro: 'Mensagem TISS não foi persistida para processamento.' }
+
+            const currentStatus = trim(queued.status_processamento)
+            if (currentStatus === 'processado') return { status: 'ja_processado' }
+            if (currentStatus === 'ignorado') return { status: 'ignorado' }
+            if (currentStatus === 'processando') return { status: 'processando' }
+            if (!allow) return { status: 'revisao' }
+          ''')
+
+          # 5) Operational inbox defaults to human-action items; audit mode still returns everything.
+          replace_once('src/services/tissMensagensService.js', '''export async function listarMensagensTiss({ tenantId, limit = 300 } = {}) {
+            if (!tenantId) return []
+            const { data, error } = await supabase.from('tiss_mensagens_recebidas').select(BASE_SELECT).eq('tenant_id', tenantId).order('recebido_em', { ascending: false }).limit(limit)
+            if (error) throw error
+            return data || []
+          }
+          ''', '''export async function listarMensagensTiss({ tenantId, limit = 300, modo = 'acao' } = {}) {
+            if (!tenantId) return []
+            const { data, error } = await supabase.from('tiss_mensagens_recebidas').select(BASE_SELECT).eq('tenant_id', tenantId).order('recebido_em', { ascending: false }).limit(limit)
+            if (error) throw error
+            const rows = data || []
+            if (modo === 'auditoria') return rows
+
+            return rows.filter((item) => {
+              const metadata = item.metadata || {}
+              const classificacao = String(metadata.classificacao_retorno || '')
+              if (metadata.requer_acao_humana === true) return true
+              if (item.status_processamento === 'erro' && classificacao !== 'erro_operadora') return true
+              if (classificacao) return false
+              return ['pendente', 'erro'].includes(item.status_processamento)
+            })
+          }
+          ''')
+
+          page_path = Path('src/pages/app/RetornosTiss.jsx')
+          page = page_path.read_text()
+          page = page.replace("  const [convenio, setConvenio] = useState('todos')\n", "  const [convenio, setConvenio] = useState('todos')\n  const [visao, setVisao] = useState('acao')\n", 1)
+          page = page.replace("setMensagens(await listarMensagensTiss({ tenantId: tenantAtual.id }))", "setMensagens(await listarMensagensTiss({ tenantId: tenantAtual.id, modo: visao }))", 1)
+          page = page.replace("  }, [tenantAtual?.id])\n", "  }, [tenantAtual?.id, visao])\n", 1)
+          header_buttons = '''        <div className="flex flex-wrap gap-2">
+              <Link to="/configuracoes/integracao"'''
+          header_replacement = '''        <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setVisao('acao')} className={`rounded-xl border px-4 py-2.5 text-sm font-medium ${visao === 'acao' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}>Ação necessária</button>
+              <button type="button" onClick={() => setVisao('auditoria')} className={`rounded-xl border px-4 py-2.5 text-sm font-medium ${visao === 'auditoria' ? 'border-slate-700 bg-slate-800 text-white' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}>Auditoria técnica</button>
+              <Link to="/configuracoes/integracao"'''
+          if header_buttons not in page:
+              raise SystemExit('RetornosTiss.jsx: header action block not found')
+          page = page.replace(header_buttons, header_replacement, 1)
+          page = page.replace('Demonstrativos, pagamentos e respostas de recursos recebidos das operadoras, com rastreabilidade até a conciliação.', "{visao === 'acao' ? 'Somente retornos que exigem intervenção humana. Respostas vazias e informativas ficam fora desta fila.' : 'Histórico técnico completo dos retornos recebidos, inclusive respostas sem movimento e erros de operadora.'}", 1)
+          page_path.write_text(page)
+
+          # 6) Regression guards.
+          guard_path = Path('tests/tissEdgeScopeGuards.test.mjs')
+          guard = guard_path.read_text()
+          guard += '''
+
+test('retorno sem dados é classificado para auditoria sem poluir a caixa operacional', () => {
+  const queue = read('supabase/functions/_shared/tissQueue.ts')
+  const service = read('src/services/tissMensagensService.js')
+  const page = read('src/pages/app/RetornosTiss.jsx')
+  assert.match(queue, /SEM_DADOS: 'sem_dados'/)
+  assert.match(queue, /TECNICO_INFORMATIVO: 'tecnico_informativo'/)
+  assert.match(queue, /ERRO_OPERADORA: 'erro_operadora'/)
+  assert.match(queue, /REVISAO: 'revisao'/)
+  assert.match(queue, /requer_acao_humana: classification\.actionRequired/)
+  assert.match(queue, /classification\.queueStatus === 'ignorado'/)
+  assert.match(service, /modo === 'auditoria'/)
+  assert.match(service, /metadata\.requer_acao_humana === true/)
+  assert.match(page, /Ação necessária/)
+  assert.match(page, /Auditoria técnica/)
+})
+
+test('normalização browser-side também preserva prefixos de lote', () => {
+  const source = read('src/utils/tissPagamento.js')
+  assert.match(source, /decomporLoteTiss/)
+  assert.match(source, /lote_sem_prefixo_ambiguo/)
+  assert.match(source, /protocolo_lote_conflitantes/)
+  assert.doesNotMatch(source, /sufixoNumerico/)
+})
+'''
+          guard_path.write_text(guard)
+          PY
+
+      - name: Run focused regressions
+        run: node --test tests/tissPagamentoLocator.test.mjs tests/tissPagamento.test.mjs tests/tissEdgeScopeGuards.test.mjs
+
+      - name: Commit patched package
+        shell: bash
+        run: |
+          if git diff --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/utils/tissPagamento.js src/services/tissMensagensService.js src/pages/app/RetornosTiss.jsx supabase/functions/_shared/tissQueue.ts supabase/functions/tiss-sync-worker/index.ts tests/tissPagamentoLocator.test.mjs tests/tissPagamento.test.mjs tests/tissEdgeScopeGuards.test.mjs
+          git commit -m "fix(tiss): classificar retornos e preservar identidade de lote [skip tiss-diagnostics]"
+          git push origin HEAD:feat/tiss-return-diagnostics
