@@ -1,4 +1,4 @@
-import { normalizeTissDemonstrativeType, normalizeTissProtocolStatus } from './tissDomains'
+import { normalizeTissDemonstrativeType, normalizeTissProtocolStatus } from './tissDomains.js'
 
 export const TISS_RETURN_VERSIONS = Object.freeze([
   '3.05.00',
