@@ -11,6 +11,17 @@ import { tissDemonstrativeCodeForKind } from './tissDomains.ts'
 const trim = (value: unknown) => String(value ?? '').trim()
 const digits = (value: unknown) => String(value || '').replace(/\D/g, '')
 
+const normalizePaymentCompetence = (value: unknown) => {
+  const raw = trim(value)
+  if (!raw) return ''
+  const match = raw.match(/^(\d{4})[-/]?(\d{2})$/)
+  if (!match) throw new HttpError(400, 'Competência inválida. Informe no formato AAAA-MM ou AAAAMM.')
+  const month = Number(match[2])
+  if (month < 1 || month > 12) throw new HttpError(400, 'Competência inválida. O mês deve estar entre 01 e 12.')
+  // O simple type de competência do TISS 4.01 exige exatamente AAAAMM ([0-9]{4}[0-9]{2}).
+  return `${match[1]}${match[2]}`
+}
+
 export const requestStatusProtocol = (config: any, operatorAns: string, protocol: string) => {
   const provider = providerContractXml(config)
   const header = buildTissHeader(config, operatorAns, 'SOLIC_STATUS_PROTOCOLO')
@@ -104,9 +115,10 @@ export const requestDemonstrative = (config: any, operatorAns: string, input: an
     if (type === 'PAGAMENTO_ODONTOLOGICO' && paymentType !== '3') throw new HttpError(400, 'PAGAMENTO_ODONTOLOGICO deve usar o código 3 da Tabela 53 ANS.')
 
     const paymentDate = trim(input?.data_pagamento)
-    const competence = trim(input?.competencia)
-    if (!paymentDate && !competence) throw new HttpError(400, 'Informe data_pagamento ou competencia para solicitar demonstrativo de pagamento.')
-    if (paymentDate && competence) throw new HttpError(400, 'Informe apenas data_pagamento ou competencia, não ambos.')
+    const competenceInput = trim(input?.competencia)
+    if (!paymentDate && !competenceInput) throw new HttpError(400, 'Informe data_pagamento ou competencia para solicitar demonstrativo de pagamento.')
+    if (paymentDate && competenceInput) throw new HttpError(400, 'Informe apenas data_pagamento ou competencia, não ambos.')
+    const competence = competenceInput ? normalizePaymentCompetence(competenceInput) : ''
     const periodXml = paymentDate ? `<tiss:dataPagamento>${escapeXml(paymentDate)}</tiss:dataPagamento>` : `<tiss:competencia>${escapeXml(competence)}</tiss:competencia>`
     const periodValue = paymentDate || competence
     return {
