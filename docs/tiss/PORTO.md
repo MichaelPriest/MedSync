@@ -1,6 +1,6 @@
 # Porto Seguro Saúde / Fundação Saúde Itaú / PortoMed — TISS 4.01.00
 
-Fonte operacional: documento **Endereços dos WebServices** fornecido para o projeto em 05/09/2026.
+Fonte operacional: documento **Endereços dos WebServices** e exemplos XML operacionais fornecidos para o projeto em 05/09/2026.
 
 ## Operadoras cobertas pelo mesmo conjunto de serviços
 
@@ -8,7 +8,25 @@ Fonte operacional: documento **Endereços dos WebServices** fornecido para o pro
 - Fundação Saúde Itaú / Porto Seguros Itaú Saúde — ANS `312126`
 - PortoMed — ANS `417491`
 
-O documento informa padrão de comunicação **TISS 4.01.00** e apresenta os mesmos serviços para homologação e produção.
+O material informa padrão de comunicação **TISS 4.01.00** e apresenta os mesmos serviços para homologação e produção.
+
+## Schema oficial ANS 4.01.00
+
+O conjunto de XSDs oficial do Componente de Comunicação 4.01.00 está versionado no MedSync em:
+
+`schemas/tiss/4.01.00/`
+
+O pacote foi extraído diretamente do ZIP oficial publicado pela ANS e preserva:
+
+- `tissV4_01_00.xsd`;
+- `tissSimpleTypesV4_01_00.xsd`;
+- `tissComplexTypesV4_01_00.xsd`;
+- `tissGuiasV4_01_00.xsd`;
+- `tissWebServicesV4_01_00.xsd`;
+- `tissAssinaturaDigital_v1.01.xsd`;
+- `xmldsig-core-schema.xsd`.
+
+A pasta contém `SHA256SUMS` para verificação de integridade. Os XSDs não devem ser reformatados ou convertidos. A versão 4.01.00 deve usar este conjunto como referência de schema; não reutilizar XSD 4.02/4.03 por semelhança de estrutura.
 
 ## Ambientes
 
@@ -52,39 +70,44 @@ Embora a operadora disponibilize serviços assistenciais e de envio de lote, o M
 
 Os demais endpoints ficam registrados para interoperabilidade TISS e evolução futura, sem transformar o MedSync em módulo de faturamento.
 
-## Autenticação
+## Identidade do prestador e autenticação
 
-O documento de endpoints fornecido não informa o mecanismo de autenticação SOAP. A Porto mantém Portal TISS/Conectividade com login e senha para prestadores, porém isso **não é evidência suficiente** de que os WebServices usem HTTP Basic, credencial no cabeçalho TISS ou outro mecanismo.
+Os exemplos XML operacionais confirmaram que a credencial da Porto é enviada em `loginSenhaPrestador` **dentro do cabeçalho TISS**, e não deve ser presumida como HTTP Basic no transporte. No MedSync o modo correto é `BASIC + TISS_HEADER`.
 
-Por segurança:
+Identidades confirmadas pelos XMLs fornecidos:
 
-- não reutilizar automaticamente credencial do portal no SOAP;
-- não marcar `HTTP_BASIC` ou `TISS_HEADER` sem confirmação do contrato/manual técnico ou teste homologado;
-- manter `auth_type = NONE` enquanto o mecanismo não for confirmado;
-- após receber a credencial/instrução correta, configurar o segredo somente no Supabase.
+| Operadora | ANS | Código do prestador na operadora |
+| --- | --- | --- |
+| Porto Seguro Saúde | `000582` | `00542600-15` |
+| Porto Seguros Itaú Saúde | `312126` | `00542600-15` |
+| PortoMed | `417491` | `00542600-2` |
 
-A Porto mantém canal específico de **Conectividade** para dúvidas do Portal TISS/WebService e canal próprio para problemas de acesso/senha. Esse canal deve ser usado para confirmar o mecanismo de autenticação SOAP quando o contrato do prestador não o documentar.
+Login e senha/chave de transmissão são segredos operacionais: não ficam neste documento, em migrations, commits ou logs. Devem ser provisionados apenas na configuração segura do Supabase.
+
+A migration `20260906020500_tiss_porto_provider_identity.sql` registra somente os códigos não secretos, versão `4.01.00`, canal `DIRECT` e modo `TISS_HEADER`.
 
 ## Rollout seguro
 
-A migration `20260906013000_tiss_porto_direct_endpoints_seed.sql` pré-configura os três convênios existentes como `DIRECT / PRODUCTION / 4.01.00`, sem credenciais e com:
+A migration de endpoints pré-configura os três convênios como `DIRECT / PRODUCTION / 4.01.00`. A migration de identidade complementa a configuração sem versionar credenciais. Em ambos os casos:
 
-- `ativo = false` quando a configuração ainda não existia;
-- `sincronizacao_automatica = false`;
-- nenhum segredo versionado;
-- nenhum código de prestador inferido.
+- a integração automática permanece desligada;
+- nenhum segredo é versionado;
+- a ativação depende de validação real do webservice;
+- não é permitido inferir unidade por aproximação.
 
 ### Bloqueio atual antes da ativação
 
-Os três convênios possuem múltiplas unidades no banco e ainda não têm código do prestador configurado por unidade. A criação automática de conciliações **não pode escolher unidade por aproximação**. Antes da ativação deve ser definido o vínculo real `convênio + unidade + código do prestador na operadora` e confirmada a forma de autenticação exigida pelo webservice Porto.
+Os três convênios possuem múltiplas unidades no banco. Embora os códigos de prestador por operadora estejam confirmados, o vínculo `convênio + unidade + código do prestador` ainda precisa ser comprovado quando houver mais de uma unidade possível. A criação automática de conciliações não deve escolher uma unidade apenas porque o código existe no nível do convênio.
 
 ## Validação necessária
 
 Antes de ligar a sincronização automática:
 
-1. cadastrar identidade do prestador por unidade/escopo;
-2. confirmar e configurar a credencial/mecanismo de autenticação real sem versioná-lo;
-3. testar primeiro uma operação de leitura, preferencialmente `Status do Protocolo` com protocolo real;
-4. validar retorno SOAP/TISS 4.01.00;
-5. validar solicitação de demonstrativo;
-6. só depois habilitar `sincronizacao_automatica` por convênio.
+1. aplicar/confirmar a migration de identidade Porto no ambiente;
+2. provisionar login e senha/chave exclusivamente no Supabase;
+3. confirmar o vínculo de código do prestador por unidade quando necessário;
+4. validar XML 4.01.00 contra o conjunto de XSDs versionado;
+5. testar uma operação de leitura, preferencialmente `Status do Protocolo` com protocolo real;
+6. validar retorno SOAP/TISS 4.01.00;
+7. validar solicitação de demonstrativo;
+8. somente depois habilitar `sincronizacao_automatica` por convênio.
