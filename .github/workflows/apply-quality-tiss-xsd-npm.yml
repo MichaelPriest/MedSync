@@ -1,0 +1,64 @@
+name: Apply Quality TISS XSD npm External
+
+on:
+  push:
+    branches:
+      - feat/tiss-orizon-completion
+    paths:
+      - .github/workflows/apply-quality-tiss-xsd-npm.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: feat/tiss-orizon-completion
+          fetch-depth: 0
+
+      - name: Patch quality bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('.github/workflows/quality.yml')
+          text = path.read_text(encoding='utf-8')
+          old = """          node node_modules/esbuild/bin/esbuild \\
+            supabase/functions/integracao-convenio/index.ts \\
+            --bundle --platform=neutral --format=esm '--external:https://*' \\
+            --outfile=/tmp/integracao-convenio.js
+"""
+          new = """          node node_modules/esbuild/bin/esbuild \\
+            supabase/functions/integracao-convenio/index.ts \\
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \\
+            --outfile=/tmp/integracao-convenio.js
+"""
+          if new in text:
+              raise SystemExit(0)
+          if old not in text:
+              raise SystemExit('Quality marker not found')
+          path.write_text(text.replace(old, new, 1), encoding='utf-8', newline='\n')
+          PY
+
+      - name: Commit patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- .github/workflows/quality.yml; then
+            echo 'Quality already supports npm externals for integracao-convenio.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/workflows/quality.yml
+          git commit -m 'ci(tiss): permitir npm wasm no bundle do conector'
+          git push origin HEAD:feat/tiss-orizon-completion
