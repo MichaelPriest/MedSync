@@ -33,7 +33,17 @@ jobs:
             --user-agent 'MedSync-TISS-Schema-Sync/1.0' \
             "$URL" -o /tmp/tiss-communication.zip
           test -s /tmp/tiss-communication.zip
+          rm -rf /tmp/tiss-communication /tmp/tiss-401
+          mkdir -p /tmp/tiss-communication /tmp/tiss-401
           unzip -q /tmp/tiss-communication.zip -d /tmp/tiss-communication
+
+          INNER="$(find /tmp/tiss-communication -type f -name '*040100.zip' -print -quit)"
+          if [ -z "$INNER" ]; then
+            echo 'Pacote interno TISS Comunicação 040100 não encontrado no ZIP oficial da ANS.' >&2
+            find /tmp/tiss-communication -maxdepth 2 -type f -print >&2
+            exit 1
+          fi
+          unzip -q "$INNER" -d /tmp/tiss-401
 
       - name: Extract TISS 4.01.00 schemas
         shell: bash
@@ -49,19 +59,23 @@ jobs:
             'tissComplexTypesV4_01_00.xsd'
             'tissGuiasV4_01_00.xsd'
             'tissWebServicesV4_01_00.xsd'
-            'tissAssinaturaDigital_v1.01.xsd'
             'xmldsig-core-schema.xsd'
           )
 
           for file in "${required[@]}"; do
-            source_file="$(find /tmp/tiss-communication -type f -name "$file" -print -quit)"
+            source_file="$(find /tmp/tiss-401 -type f -name "$file" -print -quit)"
             if [ -z "$source_file" ]; then
-              echo "Schema obrigatório não encontrado no pacote ANS: $file" >&2
-              find /tmp/tiss-communication -maxdepth 4 -type f -print >&2
+              echo "Schema obrigatório não encontrado no pacote ANS 040100: $file" >&2
+              find /tmp/tiss-401 -maxdepth 4 -type f -print >&2
               exit 1
             fi
             cp "$source_file" "$TARGET/$file"
           done
+
+          assinatura="$(find /tmp/tiss-401 -type f -name 'tissAssinaturaDigital*.xsd' -print -quit)"
+          if [ -n "$assinatura" ]; then
+            cp "$assinatura" "$TARGET/$(basename "$assinatura")"
+          fi
 
           grep -q 'tissSimpleTypesV4_01_00.xsd' "$TARGET/tissV4_01_00.xsd"
           grep -q 'tissComplexTypesV4_01_00.xsd' "$TARGET/tissV4_01_00.xsd"
@@ -71,37 +85,31 @@ jobs:
 
           (
             cd "$TARGET"
-            sha256sum \
-              tissV4_01_00.xsd \
-              tissSimpleTypesV4_01_00.xsd \
-              tissComplexTypesV4_01_00.xsd \
-              tissGuiasV4_01_00.xsd \
-              tissWebServicesV4_01_00.xsd \
-              tissAssinaturaDigital_v1.01.xsd \
-              xmldsig-core-schema.xsd > SHA256SUMS
+            find . -maxdepth 1 -type f -name '*.xsd' -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
           )
 
           cat > "$TARGET/README.md" <<'EOF'
           # TISS Comunicação 4.01.00 — XSD
 
-          Schemas preservados a partir do pacote oficial do Componente de Comunicação do Padrão TISS publicado pela ANS.
+          Schemas preservados diretamente do pacote oficial do Componente de Comunicação do Padrão TISS publicado pela ANS.
 
           Fonte normativa:
-          - Agência Nacional de Saúde Suplementar — Padrão TISS, Componente de Comunicação 04.01.00.
-          - Pacote: `PadroTISSComunicao202301.zip`.
+          - Agência Nacional de Saúde Suplementar — Padrão TISS, Componente de Comunicação `04.01.00`;
+          - pacote externo `PadroTISSComunicao202301.zip`;
+          - pacote interno `Padrão TISS Comunicação 040100.zip`.
 
-          Arquivos versionados:
+          Arquivos-base versionados:
           - `tissV4_01_00.xsd` — schema principal das mensagens TISS;
           - `tissSimpleTypesV4_01_00.xsd` — tipos simples e domínios;
           - `tissComplexTypesV4_01_00.xsd` — tipos complexos;
           - `tissGuiasV4_01_00.xsd` — estruturas das guias;
-          - `tissWebServicesV4_01_00.xsd` — estruturas usadas nos webservices;
-          - `tissAssinaturaDigital_v1.01.xsd` — assinatura digital referenciada pelo pacote;
-          - `xmldsig-core-schema.xsd` — XML Digital Signature.
+          - `tissWebServicesV4_01_00.xsd` — estruturas dos webservices;
+          - `xmldsig-core-schema.xsd` — XML Digital Signature referenciada pelo schema principal;
+          - `tissAssinaturaDigital*.xsd`, quando presente no pacote 040100 da ANS.
 
-          Os arquivos XSD originais usam a codificação definida pela ANS e não devem ser reformatados, convertidos ou alterados manualmente. `SHA256SUMS` registra a integridade dos bytes obtidos do pacote oficial.
+          Os XSDs são mantidos nos bytes fornecidos pela ANS. Não devem ser reformatados ou convertidos. `SHA256SUMS` registra a integridade do conjunto versionado.
 
-          No MedSync, esta pasta é a referência de schema da versão TISS `4.01.00`, incluindo as integrações Porto Seguro Saúde (ANS 000582), Porto Seguros Itaú Saúde (ANS 312126) e PortoMed (ANS 417491). A presença do schema no repositório não ativa a sincronização automática de nenhum convênio.
+          No MedSync, esta pasta é a referência de schema da versão TISS `4.01.00`, inclusive para Porto Seguro Saúde (ANS 000582), Porto Seguros Itaú Saúde (ANS 312126) e PortoMed (ANS 417491). A presença do schema no repositório não ativa a sincronização automática de nenhum convênio.
           EOF
 
       - name: Verify package integrity
@@ -110,7 +118,12 @@ jobs:
           set -euo pipefail
           cd schemas/tiss/4.01.00
           sha256sum --check SHA256SUMS
-          test "$(find . -maxdepth 1 -name '*.xsd' | wc -l)" -eq 7
+          test -f tissV4_01_00.xsd
+          test -f tissSimpleTypesV4_01_00.xsd
+          test -f tissComplexTypesV4_01_00.xsd
+          test -f tissGuiasV4_01_00.xsd
+          test -f tissWebServicesV4_01_00.xsd
+          test -f xmldsig-core-schema.xsd
 
       - name: Commit schemas
         shell: bash
