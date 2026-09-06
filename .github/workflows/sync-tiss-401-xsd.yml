@@ -81,7 +81,7 @@ jobs:
           grep -q 'tissComplexTypesV4_01_00.xsd' "$TARGET/tissV4_01_00.xsd"
           grep -q 'tissGuiasV4_01_00.xsd' "$TARGET/tissV4_01_00.xsd"
           grep -q 'xmldsig-core-schema.xsd' "$TARGET/tissV4_01_00.xsd"
-          grep -q '04.01.00' "$TARGET/tissV4_01_00.xsd"
+          grep -q '4.01.00' "$TARGET/tissV4_01_00.xsd"
 
           (
             cd "$TARGET"
