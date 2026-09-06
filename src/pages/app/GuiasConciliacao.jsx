@@ -20,7 +20,7 @@ import {
   Sun, Moon, Monitor, Cloud, CloudOff, Database, HardDrive,
   Share, Bookmark, BookmarkCheck, FolderOpen, FolderSync,
   DownloadCloud, UploadCloud, ArrowRightLeft, Merge, Split,
-  Hand, Handshake
+  Hand
 } from 'lucide-react'
 
 // =============================================
