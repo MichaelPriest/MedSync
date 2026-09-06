@@ -1,4 +1,4 @@
-import { requestStatusProtocol } from './tissRequests.ts'
+import { requestDemonstrative, requestStatusProtocol } from './tissRequests.ts'
 import {
   assertTissPayloadBeforeTransport,
   validateTiss401Payload,
@@ -25,6 +25,42 @@ Deno.test('TISS 4.01: status de protocolo gerado pelo MedSync valida no XSD ANS'
   assert(result.version === '4.01.00', 'Versão validada deveria ser 4.01.00.')
   assert(result.schema === 'tissWebServicesV4_01_00.xsd', 'Schema de WebServices 4.01.00 deveria ser usado.')
   assert(result.root?.endsWith('solicitacaoStatusProtocoloWS'), 'Wrapper TISS inesperado.')
+})
+
+Deno.test('TISS 4.01: solicitação de análise de conta valida no XSD ANS', () => {
+  const request = requestDemonstrative(portoConfig, '000582', {
+    tipo: 'ANALISE_CONTA',
+    protocolos: ['12345678', '87654321'],
+  })
+  const result = validateTiss401Payload(request.xml)
+  assert(result.validated, 'Solicitação de análise deveria validar no XSD 4.01.00.')
+  assert(result.root?.endsWith('solicitacaoDemonstrativoRetornoWS'), 'Wrapper de demonstrativo inesperado.')
+})
+
+Deno.test('TISS 4.01: solicitação de pagamento por competência valida no XSD ANS', () => {
+  const request = requestDemonstrative(portoConfig, '000582', {
+    tipo: 'PAGAMENTO',
+    tipo_demonstrativo: '1',
+    competencia: '2026-09',
+  })
+  assert(request.xml.includes('<tiss:competencia>202609</tiss:competencia>'), 'Competência deve ser serializada como AAAAMM no XML TISS.')
+  assert(!request.xml.includes('<tiss:competencia>2026-09</tiss:competencia>'), 'Formato visual AAAA-MM não pode ser enviado ao webservice TISS.')
+  const result = validateTiss401Payload(request.xml)
+  assert(result.validated, 'Solicitação de pagamento deveria validar no XSD 4.01.00.')
+})
+
+Deno.test('TISS: competência inválida é bloqueada antes de gerar o demonstrativo', () => {
+  let rejected = false
+  try {
+    requestDemonstrative(portoConfig, '000582', {
+      tipo: 'PAGAMENTO',
+      tipo_demonstrativo: '1',
+      competencia: '2026-13',
+    })
+  } catch (error) {
+    rejected = /competência inválida/i.test(String((error as Error)?.message || ''))
+  }
+  assert(rejected, 'Competência com mês fora de 01 a 12 deveria ser rejeitada.')
 })
 
 Deno.test('TISS 4.01: XML estruturalmente inválido é bloqueado antes do transporte', () => {
