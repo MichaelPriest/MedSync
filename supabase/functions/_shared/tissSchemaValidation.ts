@@ -141,18 +141,20 @@ const validationLocation = (error: any) => {
   return ''
 }
 
-// libxml pode incluir o valor inválido no texto do erro. Nunca devolvemos esses valores,
-// pois cabeçalho TISS pode carregar login/senha. Mantemos somente nomes de elementos/tipos
-// e substituímos conteúdo entre aspas por um marcador neutro.
+// O libxml pode incluir o conteúdo inválido no texto do erro. Redigimos somente
+// o valor rejeitado, preservando nome do elemento, facet e pattern para diagnóstico.
+// Assim nenhum login/senha TISS é devolvido mesmo quando a falha ocorre no cabeçalho.
 const validationHint = (error: any) => {
   const first = firstValidationDetail(error)
   const raw = trim(first?.message || first?.msg || '')
   if (!raw) return ''
   const sanitized = raw
-    .replace(/'[^']*'/g, "'[valor]'")
-    .replace(/"[^"]*"/g, '"[valor]"')
+    .replace(/(The value\s+)'[^']*'/gi, "$1'[valor]'")
+    .replace(/(The value\s+)"[^"]*"/gi, '$1"[valor]"')
+    .replace(/(value\s+)'[^']*'/gi, "$1'[valor]'")
+    .replace(/(value\s+)"[^"]*"/gi, '$1"[valor]"')
     .replace(/\s+/g, ' ')
-    .slice(0, 280)
+    .slice(0, 400)
   return sanitized ? ` Motivo XSD: ${sanitized}` : ''
 }
 
