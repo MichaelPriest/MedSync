@@ -129,7 +129,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if git diff --quiet -- schemas/tiss/4.01.00; then
+          if [ -z "$(git status --porcelain -- schemas/tiss/4.01.00)" ]; then
             echo 'Schemas 4.01.00 já estão sincronizados.'
             exit 0
           fi
