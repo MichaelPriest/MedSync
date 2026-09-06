@@ -15,7 +15,7 @@ import {
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-09-05.2'
+const PROCESSOR_VERSION = '2026-09-06.1'
 
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
@@ -815,6 +815,25 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
   }
 }
 
+async function verifyInternalSyncKey(admin: any, req: Request) {
+  const key = String(req.headers.get('x-medsync-sync-key') || '').trim()
+  if (!key) return false
+  const { data, error } = await admin.rpc('verify_tiss_sync_key', { p_key: key })
+  if (error || data !== true) throw new HttpError(403, 'Chave interna de sincronização inválida.')
+  return true
+}
+
+async function tenantForInternalMessage(admin: any, messageId: string) {
+  const { data, error } = await admin
+    .from('tiss_mensagens_recebidas')
+    .select('tenant_id')
+    .eq('id', messageId)
+    .maybeSingle()
+  if (error) throw error
+  if (!data?.tenant_id) throw new HttpError(404, 'Mensagem TISS não encontrada para processamento interno.')
+  return String(data.tenant_id)
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     if (!assertAllowedOrigin) return new Response(null, { status: 204, headers: corsHeadersForRequest(req) })
@@ -836,14 +855,22 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
-    const { profile } = await requireActiveProfile(req, admin)
-    requireRole(profile, ADMIN_ROLES)
 
     const body = await req.json().catch(() => ({}))
     const messageId = String(body?.mensagem_id || '').trim()
     if (!messageId) throw new HttpError(400, 'mensagem_id é obrigatório.')
 
-    const data = await processMessage(admin, profile.tenant_id, messageId)
+    const internal = await verifyInternalSyncKey(admin, req)
+    let tenantId = ''
+    if (internal) {
+      tenantId = await tenantForInternalMessage(admin, messageId)
+    } else {
+      const { profile } = await requireActiveProfile(req, admin)
+      requireRole(profile, ADMIN_ROLES)
+      tenantId = profile.tenant_id
+    }
+
+    const data = await processMessage(admin, tenantId, messageId)
     return jsonResponse({ success: true, data }, 200, req)
   } catch (error) {
     return errorResponse(error, req)
