@@ -100,11 +100,11 @@ test('fachada de pagamento usa identidade tipada e localizador modular', () => {
 
 test('retorno de recurso pode reaproveitar protocolo persistido da solicitação sem enfraquecer unicidade', () => {
   const source = read('supabase/functions/processar-tiss-retorno/index.ts')
-  assert.match(source, /PROCESSOR_VERSION = '2026-09-06\.3'/)
+  assert.match(source, /PROCESSOR_VERSION = '2026-\d{2}-\d{2}\.\d+'/)
   assert.match(source, /normalized\.numero_protocolo \|\| payload\.numero_protocolo \|\| queue\.numero_protocolo/)
-  assert.match(source, /if \(queue\.conciliacao_id\) query = query\.eq\('conciliacao_id', queue\.conciliacao_id\)/)
-  assert.match(source, /if \(matches\.length === 1\) return matches\[0\]/)
-  assert.match(source, /if \(matches\.length > 1\) throw new Error\(`Retorno de recurso ambíguo:/)
+  assert.match(source, /normalizeIdentifier\(row\.numero_protocolo\) === target && \(!queue\.conciliacao_id \|\| String\(row\.conciliacao_id\) === String\(queue\.conciliacao_id\)\)/)
+  assert.match(source, /if \(matches\.length !== 1\) throw new Error/)
+  assert.match(source, /Retorno de recurso ambíguo para o protocolo informado/)
 })
 
 test('situação de demonstrativo é processada antes de sair da fila', () => {

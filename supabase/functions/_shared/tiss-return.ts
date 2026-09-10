@@ -97,6 +97,7 @@ const normalizeGuide = (xml) => ({
   numero_guia_prestador: first(xml, ['numeroGuiaPrestador', 'numeroGuiaOrigem']),
   numero_guia_operadora: first(xml, ['numeroGuiaOperadora']),
   numero_carteira: first(xml, ['numeroCarteira', 'carteiraBeneficiario']),
+  nome_beneficiario: first(xml, ['nomeBeneficiario']),
   valor_informado: firstMoney(xml, ['valorInformadoGuia', 'valorTotalInformadoGuia', 'valorInformado']),
   valor_processado: firstMoney(xml, ['valorProcessadoGuia', 'valorTotalProcessadoGuia', 'valorProcessado']),
   valor_liberado: firstMoney(xml, ['valorLiberadoGuia', 'valorTotalLiberadoGuia', 'valorLiberado']),
@@ -125,7 +126,19 @@ const normalizeAnalysis = (xml) => {
   const valorInformado = firstMoney(scope, ['valorInformadoGeral', 'valorInformadoProtocolo', 'valorTotalInformado', 'valorInformado'])
   const valorLiberado = firstMoney(scope, ['valorLiberadoGeral', 'valorLiberadoProtocolo', 'valorTotalLiberado', 'valorLiberado'])
   const valorGlosa = firstMoney(scope, ['valorGlosaGeral', 'valorGlosaProtocolo', 'valorTotalGlosa', 'valorGlosa'])
-  const guias = blocks(scope, ['relacaoGuias', 'dadosGuia', 'guia', 'guiasTISS']).map(normalizeGuide).filter((guia) => guia.numero_guia_prestador || guia.numero_guia_operadora || guia.valor_informado || guia.valor_glosa)
+  const guideBlocks = blocks(scope, ['relacaoGuias', 'dadosGuia', 'guia', 'guiasTISS'])
+  const guias = []
+  const glosas = []
+  for (const guideBlock of guideBlocks) {
+    const guide = normalizeGuide(guideBlock)
+    if (guide.numero_guia_prestador || guide.numero_guia_operadora || guide.valor_informado || guide.valor_glosa) guias.push(guide)
+    glosas.push(...normalizeGlosaItems(guideBlock).map((item) => ({
+      ...item,
+      numero_guia_prestador: guide.numero_guia_prestador,
+      numero_guia_operadora: guide.numero_guia_operadora,
+    })))
+  }
+  if (!glosas.length) glosas.push(...normalizeGlosaItems(scope))
   return {
     tipo_demonstrativo_ans: '2',
     numero_protocolo: first(scope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
@@ -140,7 +153,7 @@ const normalizeAnalysis = (xml) => {
       valor_glosa: valorGlosa || Math.max(0, valorInformado - valorLiberado),
     },
     guias,
-    glosas: normalizeGlosaItems(scope),
+    glosas,
   }
 }
 

@@ -5,29 +5,24 @@ import { useAuth } from './contexts/AuthContext'
 import { useTenant } from './contexts/TenantContext'
 import { initializeTheme, getSavedTheme, applyTheme, applyFontSize, getSavedFontSize, applyAnimations, getSavedAnimations } from './lib/theme'
 
-// Contextos
 import { AuthProvider } from './contexts/AuthContext'
 import { TenantProvider } from './contexts/TenantContext'
 import { EntitlementsProvider, useEntitlements } from './contexts/EntitlementsContext'
 
-// Layouts
 import AuthLayout from './layouts/AuthLayout'
 import AppLayout from './layouts/AppLayout'
 import SaasLayout from './layouts/SaasLayout'
 
-// Landing Page
 import LandingPage from './pages/LandingPage'
 import Termos from './pages/legal/Termos'
 import Privacidade from './pages/legal/Privacidade'
 import Lgpd from './pages/legal/Lgpd'
 
-// Páginas Públicas
 import Login from './pages/auth/Login'
 import Registro from './pages/auth/Registro'
 import EsqueciSenha from './pages/auth/EsqueciSenha'
 import ResetPassword from './pages/auth/ResetPassword'
 
-// Páginas SaaS
 import SelecionarTenant from './pages/saas/SelecionarTenant'
 import ConfiguracoesConta from './pages/saas/ConfiguracoesConta'
 import Planos from './pages/saas/Planos'
@@ -42,7 +37,6 @@ import BillingOperacaoSaaS from './pages/saas/BillingOperacao'
 import LeadsSaaS from './pages/saas/Leads'
 import AdministradoresSaaS from './pages/saas/Administradores'
 
-// Páginas do Sistema
 import Dashboard from './pages/app/Dashboard'
 import Unidades from './pages/app/Unidades'
 import Convenios from './pages/app/Convenios'
@@ -70,8 +64,6 @@ import RetornosTiss from './pages/app/RetornosTiss'
 import DetalheRetornoTiss from './pages/app/DetalheRetornoTiss'
 import CentralAjuda from './pages/app/CentralAjuda'
 import ImportarDemonstrativo from './pages/app/ImportarDemonstrativo'
-
-// Página de Teste
 import TesteSaaS from './pages/TesteSaaS'
 
 const ADMIN_ROLES = ['admin_grupo']
@@ -87,18 +79,49 @@ const AccessBlocked = ({ message, onLogout }) => (
   </div>
 )
 
+const RouteLoading = () => (
+  <div className="min-h-screen flex items-center justify-center">
+    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600" />
+  </div>
+)
+
 const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, feature = null, platformAdminOnly = false }) => {
   const { user, profile, profileError, loading, logout, isPlatformAdmin, platformAccessLoading } = useAuth()
-  const { tenantAtual, loading: tenantLoading } = useTenant()
-  const { hasFeature, loading: entitlementsLoading, planSlug } = useEntitlements()
+  const { tenantAtual, loading: tenantLoading, tenantError } = useTenant()
+  const { hasFeature, loading: entitlementsLoading, planSlug, source: entitlementSource } = useEntitlements()
 
-  if (loading || (user && profile && platformAdminOnly && platformAccessLoading) || (user && profile && ((requiredPlan && tenantLoading) || (feature && entitlementsLoading)))) {
-    return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div></div>
+  // Na restauração da sessão existe um render em que o profile já está pronto,
+  // mas o efeito do TenantProvider ainda não iniciou. Sem esta espera, os
+  // entitlements ainda vazios eram interpretados como acesso negado e o F5
+  // redirecionava a rota atual para /dashboard.
+  const tenantRestoring = Boolean(
+    user &&
+    profile?.tenant_id &&
+    !tenantError &&
+    (tenantLoading || !tenantAtual)
+  )
+  const entitlementsRestoring = Boolean(
+    user &&
+    profile &&
+    feature &&
+    (entitlementsLoading || (tenantAtual?.id && entitlementSource === 'initial'))
+  )
+
+  if (
+    loading ||
+    tenantRestoring ||
+    entitlementsRestoring ||
+    (user && profile && platformAdminOnly && platformAccessLoading) ||
+    (user && profile && requiredPlan && (tenantLoading || entitlementsLoading))
+  ) {
+    return <RouteLoading />
   }
+
   if (!user) return <Navigate to="/login" replace />
   if (!profile) return <AccessBlocked message={profileError || 'Seu usuário não possui um perfil de acesso configurado. Procure um administrador.'} onLogout={logout} />
   if (profile.status && profile.status !== 'ativo') return <AccessBlocked message="Seu usuário está inativo. Procure um administrador." onLogout={logout} />
   if (!profile.tenant_id) return <AccessBlocked message="Seu usuário não está associado a uma organização." onLogout={logout} />
+  if (tenantError) return <AccessBlocked message={`Não foi possível restaurar sua organização: ${tenantError}`} onLogout={logout} />
   if (platformAdminOnly && !isPlatformAdmin) return <Navigate to="/dashboard" replace state={{ denied: true, platformAdminRequired: true }} />
   if (requiredRoles?.length && !requiredRoles.includes(profile.role)) return <Navigate to="/dashboard" replace state={{ denied: true }} />
   if (feature && !hasFeature(feature)) return <Navigate to="/dashboard" replace state={{ requiredFeature: feature, denied: true }} />
