@@ -2,13 +2,39 @@
 
 Fonte operacional: documento **Endereços dos WebServices** e exemplos XML operacionais fornecidos para o projeto em 05/09/2026.
 
-## Operadoras cobertas pelo mesmo conjunto de serviços
+## Operadoras cobertas pelo material técnico
 
 - Porto Seguro Saúde — ANS `000582`
 - Fundação Saúde Itaú / Porto Seguros Itaú Saúde — ANS `312126`
 - PortoMed — ANS `417491`
 
-O material informa padrão de comunicação **TISS 4.01.00** e apresenta os mesmos serviços para homologação e produção.
+O material técnico apresenta padrão de comunicação TISS 4.01.00 e a mesma família de serviços. Isso **não significa homologação automática das três operadoras**: cada registro ANS precisa ter endpoint, identidade, credencial e retorno real validados separadamente.
+
+## Estado observado em 2026-09-10
+
+### Porto Seguro Saúde — ANS 000582
+
+- integração `DIRECT / PRODUCTION / 4.01.00`;
+- sincronização automática atualmente ligada;
+- chamadas reais chegaram ao WebService e retornaram HTTP 200;
+- demonstrativos sem lote/protocolo financeiro reconhecível permaneceram em revisão e não alteraram conciliações;
+- essa evidência vale somente para ANS `000582`.
+
+### Porto Seguros Itaú Saúde — ANS 312126
+
+- integração e sincronização automática permanecem desligadas;
+- não existe retorno TISS recebido registrado na fila operacional até o snapshot de 2026-09-10;
+- testes do WebService foram relatados com erro;
+- **não considerar o endpoint homologado** até obter uma resposta real TISS/SOAP válida com protocolo da própria operadora.
+
+### PortoMed — ANS 417491
+
+- integração e sincronização automática permanecem desligadas;
+- não existe retorno TISS recebido registrado na fila operacional até o snapshot de 2026-09-10;
+- testes do WebService foram relatados com erro;
+- **não considerar o endpoint homologado** até obter uma resposta real TISS/SOAP válida com protocolo da própria operadora.
+
+Enquanto Itaú e PortoMed não forem homologadas, a evidência da Porto Seguro Saúde não pode ser reutilizada para liberar sincronização automática nelas.
 
 ## Schema oficial ANS 4.01.00
 
@@ -56,6 +82,8 @@ Base informada pela operadora:
 
 `https://www.saudeportomed.com.br/tiss3/services/4.01.00/`
 
+Essas bases são referências do material técnico. Para ANS `312126` e `417491`, o uso operacional continua condicionado à validação real separada.
+
 ## Endpoints operacionais usados pelo MedSync
 
 Os endereços publicados no documento terminam em `?op=<operacao>` porque apontam para a página de documentação da operação ASMX. O MedSync persiste o serviço `.asmx` para o POST SOAP operacional.
@@ -86,9 +114,9 @@ Os demais endpoints ficam registrados para interoperabilidade TISS e evolução 
 
 ## Identidade do prestador e autenticação
 
-Os exemplos XML operacionais confirmaram que a credencial da Porto é enviada em `loginSenhaPrestador` **dentro do cabeçalho TISS**, e não deve ser presumida como HTTP Basic no transporte. No MedSync o modo correto é `BASIC + TISS_HEADER`.
+Os exemplos XML operacionais confirmaram que a credencial da família Porto é enviada em `loginSenhaPrestador` **dentro do cabeçalho TISS**, e não deve ser presumida como HTTP Basic no transporte. No MedSync o modo configurado é `BASIC + TISS_HEADER`.
 
-Identidades confirmadas pelos XMLs fornecidos:
+Identidades fornecidas pelos XMLs:
 
 | Operadora | ANS | Código do prestador na operadora |
 | --- | --- | --- |
@@ -96,32 +124,31 @@ Identidades confirmadas pelos XMLs fornecidos:
 | Porto Seguros Itaú Saúde | `312126` | `00542600-15` |
 | PortoMed | `417491` | `00542600-2` |
 
-Login e senha/chave de transmissão são segredos operacionais: não ficam neste documento, em migrations, commits ou logs. Devem ser provisionados apenas na configuração segura do Supabase.
+Esses códigos não substituem a homologação individual do WebService. Login e senha/chave de transmissão são segredos operacionais: não ficam neste documento, em migrations, commits ou logs. Devem ser provisionados apenas na configuração segura do Supabase.
 
 A migration `20260906020500_tiss_porto_provider_identity.sql` registra somente os códigos não secretos, versão `4.01.00`, canal `DIRECT` e modo `TISS_HEADER`.
 
 ## Rollout seguro
 
-A migration de endpoints pré-configura os três convênios como `DIRECT / PRODUCTION / 4.01.00`. A migration de identidade complementa a configuração sem versionar credenciais. Em ambos os casos:
+A migration de endpoints pré-configura os três convênios como `DIRECT / PRODUCTION / 4.01.00`. A migration de identidade complementa a configuração sem versionar credenciais. A pré-configuração **não é evidência de que o WebService está funcional** para cada ANS.
 
-- a integração automática permanece desligada;
 - nenhum segredo é versionado;
-- a ativação depende de validação real do webservice;
-- não é permitido inferir unidade por aproximação.
+- não é permitido inferir unidade por aproximação;
+- Itaú e PortoMed permanecem sem sincronização automática até homologação real;
+- qualquer erro de WebService deve manter o financeiro intacto e ser tratado como falha técnica/auditoria.
 
-### Bloqueio atual antes da ativação
+## Validação necessária por operadora
 
-Os três convênios possuem múltiplas unidades no banco. Embora os códigos de prestador por operadora estejam confirmados, o vínculo `convênio + unidade + código do prestador` ainda precisa ser comprovado quando houver mais de uma unidade possível. A criação automática de conciliações não deve escolher uma unidade apenas porque o código existe no nível do convênio.
+Antes de ligar a sincronização automática de cada registro ANS:
 
-## Validação necessária
-
-Antes de ligar a sincronização automática:
-
-1. aplicar/confirmar a migration de identidade Porto no ambiente;
-2. provisionar login e senha/chave exclusivamente no Supabase;
-3. confirmar o vínculo de código do prestador por unidade quando necessário;
+1. confirmar URL e operação ASMX específicas fornecidas para aquele contrato/operadora;
+2. confirmar login/senha ou chave válidos para aquele registro ANS;
+3. confirmar o código do prestador e o vínculo com unidade/escopo;
 4. confirmar o gate de XSD 4.01.00 em runtime;
-5. testar uma operação de leitura, preferencialmente `Status do Protocolo` com protocolo real;
-6. validar retorno SOAP/TISS 4.01.00;
-7. validar solicitação de demonstrativo;
-8. somente depois habilitar `sincronizacao_automatica` por convênio.
+5. testar `Status do Protocolo` com protocolo real da própria operadora;
+6. exigir uma resposta SOAP/TISS reconhecível, não apenas HTTP 200;
+7. validar solicitação de demonstrativo de análise e pagamento;
+8. confirmar que lote/protocolo retornado identifica uma conciliação de forma determinística;
+9. somente depois habilitar `sincronizacao_automatica` naquele convênio.
+
+No caso de Porto Seguros Itaú Saúde e PortoMed, os passos 5–8 ainda estão pendentes no snapshot de 2026-09-10.
