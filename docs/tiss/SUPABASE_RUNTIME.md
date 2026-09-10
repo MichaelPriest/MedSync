@@ -107,7 +107,7 @@ Fila idempotente por `tenant_id + hash_sha256` para XML recebido. Registra:
 
 ### `conciliacoes`
 
-Além do domínio financeiro, possui os campos de controle interno de revisão e liberação usados pela tela `Divergências e Liberação`. Esses estados são internos do MedSync e não substituem os domínios de situação do TISS.
+Além do domínio financeiro, possui os campos legados `divergencia_*` e `liberacao_*`, agora usados pela tela `Conferência e Fechamento`. Os nomes físicos foram preservados por compatibilidade; os estados são internos do MedSync e não substituem os domínios de situação do TISS.
 
 ### Storage `anexos`
 

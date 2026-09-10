@@ -29,8 +29,8 @@ const recursos = [
   },
   {
     icon: Scale,
-    titulo: 'Divergências e Liberação',
-    descricao: 'Conferência financeira com classificação da diferença, justificativa, aprovação, devolução e trilha de responsabilidade.'
+    titulo: 'Conferência e Fechamento',
+    descricao: 'Confere recebimentos, trata diferenças, respeita recursos pendentes e registra a decisão final com trilha de responsabilidade.'
   },
   {
     icon: Network,
@@ -58,7 +58,7 @@ const fluxo = [
   { numero: '01', titulo: 'Faturamento externo', texto: 'A conta é faturada e apresentada no sistema/processo já utilizado pela instituição.' },
   { numero: '02', titulo: 'Lote e protocolo', texto: 'O MedSync recebe os identificadores, valores e evidências do ciclo apresentado.' },
   { numero: '03', titulo: 'Pagamento e análise', texto: 'O recebimento pode ser lançado manualmente ou atualizado por demonstrativos TISS.' },
-  { numero: '04', titulo: 'Divergência e liberação', texto: 'Diferenças são explicadas e passam por um gate interno antes da baixa final.' },
+  { numero: '04', titulo: 'Conferência e fechamento', texto: 'Após o recebimento, diferenças são tratadas e o fechamento só ocorre sem pendência financeira ou recurso em aberto.' },
   { numero: '05', titulo: 'Glosa e recurso', texto: 'Glosas seguem para aceite ou recurso, com retorno e recuperação vinculados à conciliação.' },
   { numero: '06', titulo: 'Conciliação final', texto: 'O histórico financeiro e operacional permanece rastreável em uma única visão.' }
 ]
@@ -69,7 +69,7 @@ const beneficios = [
   'Vínculo determinístico: ambiguidades não são conciliadas por aproximação',
   'Pagamentos parciais e múltiplos recebimentos no histórico',
   'XMLs e anexos operacionais mantidos em armazenamento privado',
-  'Trilha de auditoria para divergência, liberação, glosa e recurso'
+  'Trilha de auditoria para conferência, fechamento, glosa e recurso'
 ]
 
 function Navbar() {

@@ -6,7 +6,7 @@ Este diretório documenta a camada TISS do MedSync. O MedSync **não executa o f
 
 ### Manual
 
-O fluxo manual permanece disponível para criação/importação de conciliação, registro de recebimentos, glosas, recursos, anexos, divergências e liberações.
+O fluxo manual permanece disponível para criação/importação de conciliação, registro de recebimentos, glosas, recursos, anexos, conferência e fechamento.
 
 ### Automático por WebService TISS
 
@@ -15,6 +15,17 @@ Quando habilitado por convênio, o pipeline operacional é:
 `faturamento externo → lote/protocolo → webservice da operadora → retorno TISS → localizar/criar conciliação → análise de conta → pagamento → glosa → recurso → retorno do recurso → conciliação final`
 
 O mesmo processador financeiro é usado pelo caminho manual e pelo automático. A automação não mantém uma segunda regra de cálculo.
+
+## Ordem obrigatória de atualização do lote
+
+1. **Lote apresentado:** o lote nasce no faturamento externo e entra no MedSync com sua identidade tipada (por exemplo, PS, AMB, INT, EXA ou SADT).
+2. **Protocolo:** a situação do protocolo é consultada sem alterar o financeiro.
+3. **Análise de conta:** o demonstrativo atualiza guias analisadas, valores aprovados e glosas.
+4. **Pagamento:** o demonstrativo de pagamento registra recebimentos, retenções e data efetiva.
+5. **Glosa e recurso:** recursos só avançam depois da glosa correspondente e seus retornos atualizam o histórico vinculado.
+6. **Conferência e fechamento:** ocorre apenas depois do recebimento, sem diferença financeira pendente e sem recurso aberto.
+
+Cada estágio é idempotente. Um retorno repetido não duplica movimentos e um retorno posterior não pode apagar evidências válidas de um estágio anterior. A identidade do crédito de recurso tolera a reemissão do mesmo lote em formato legado (`250`) ou tipado (`AMB/250`) quando guia e data confirmam o mesmo movimento. Respostas vazias ou ambíguas permanecem na Caixa de Retornos TISS sem mutação financeira.
 
 ## Regra de segurança para criação automática
 
@@ -29,9 +40,9 @@ A conciliação só é criada ou vinculada automaticamente quando o MedSync cons
 
 Se houver duas conciliações possíveis, mais de uma unidade possível, ausência de identidade do prestador ou outro conflito de vínculo, o sistema **não escolhe por aproximação**. A mensagem fica na fila de Retornos TISS para revisão.
 
-## Divergências e Liberação
+## Conferência e Fechamento
 
-`Divergências e Liberação` é um controle interno de negócio do MedSync. Ele serve para revisar diferença financeira, justificativa e autorização humana antes da baixa/continuidade quando necessário.
+`Conferência e Fechamento` é o controle interno de encerramento da conciliação. Uma conta sem recebimento ainda não é divergência; depois do recebimento, o MedSync confere pagamento, retenções e glosa, direciona diferenças para ajuste e bloqueia o fechamento enquanto houver recurso em aberto. Usuários autorizados podem concluir diretamente; os demais enviam para aprovação.
 
 Esses estados **não são códigos TISS da ANS**.
 
@@ -96,7 +107,7 @@ Um retorno pode chegar por:
 - situação de demonstrativo sem mutação financeira indevida;
 - retorno/status de recurso e atualização dos totais de recurso.
 
-No fluxo automático o worker chama esse mesmo processador depois da persistência. Se o vínculo automático tiver pendência de revisão, a chamada financeira não é executada.
+No fluxo automático o worker chama esse mesmo processador depois da persistência. Respostas de situação do demonstrativo passam pelo processador para registrar o histórico técnico antes de serem arquivadas. No fluxo manual, um retorno financeiro pendente permanece na visão **Ação necessária** até ser processado. Se o vínculo automático tiver pendência de revisão, a chamada financeira não é executada.
 
 ## Segurança
 
@@ -135,4 +146,4 @@ A publicação do motor **não o ativa automaticamente**. No snapshot operaciona
 
 A ativação é **por convênio** e depende de `sincronizacao_automatica=true` somente depois de validar identidade, credencial, endpoint e uma operação segura de leitura.
 
-Durante a validação da PR atual, todas as integrações permanecem com sincronização automática desligada e a `main` não deve ser atualizada sem autorização explícita após o Preview.
+Durante a validação da PR atual, todas as integrações permanecem com sincronização automática desligada e a `main` não deve ser atualizada sem autorização explícita após o Preview. Para preservar a cota da Vercel, correções, testes e documentação são consolidados em um único pacote antes de cada Preview.

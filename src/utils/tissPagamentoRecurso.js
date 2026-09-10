@@ -11,7 +11,9 @@ const chavePagamentoRecurso = (pagamento = {}) => {
   )
   const data = String(pagamento.data_pagamento || pagamento.dataPagamento || '').trim()
 
-  if (guia && data) return `REC|${lote}|${guia}|${data}`
+  // Com guia e data, a grafia tipada ou legada do lote não muda a identidade
+  // do mesmo crédito de recurso reemitido pela operadora.
+  if (guia && data) return `REC|GUIA:${guia}|${data}`
   if (pagamento?.chave_movimento) return String(pagamento.chave_movimento)
 
   return [

@@ -106,3 +106,13 @@ test('retorno de recurso pode reaproveitar protocolo persistido da solicitação
   assert.match(source, /if \(matches\.length === 1\) return matches\[0\]/)
   assert.match(source, /if \(matches\.length > 1\) throw new Error\(`Retorno de recurso ambíguo:/)
 })
+
+test('situação de demonstrativo é processada antes de sair da fila', () => {
+  const source = read('supabase/functions/_shared/tissQueue.ts')
+  assert.match(source, /messageType === 'SITUACAO_DEMONSTRATIVO_RETORNO'[\s\S]*queueStatus:\s*'pendente'/)
+})
+
+test('retorno financeiro manual pendente permanece na visão de ação', () => {
+  const source = read('src/services/tissMensagensService.js')
+  assert.match(source, /status_processamento === 'pendente' && classificacao === 'financeiro_valido'/)
+})

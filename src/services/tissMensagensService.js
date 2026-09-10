@@ -43,6 +43,9 @@ const exigeAcaoHumana = (item = {}) => {
   const classificacao = String(metadata.classificacao_retorno || '')
   if (metadata.requer_acao_humana === true) return true
   if (item.status_processamento === 'erro' && classificacao !== 'erro_operadora') return true
+  // Retornos financeiros pedidos manualmente não passam pelo worker automático.
+  // Enquanto estiverem pendentes, precisam continuar visíveis para processamento.
+  if (item.status_processamento === 'pendente' && classificacao === 'financeiro_valido') return true
   if (classificacao) return false
   return ['pendente', 'erro'].includes(item.status_processamento)
 }

@@ -247,3 +247,22 @@ test('importação não duplica deferimento já incorporado pela resposta de rec
   assert.equal(estado.valorGlosaGuia, 0)
   assert.equal(estado.valorRecursoDeferido, 300)
 })
+
+test('reemitir pagamento de recurso com lote legado e tipado não duplica crédito', () => {
+  const base = {
+    numero_demonstrativo: '519606930',
+    numero_guia_prestador: '1617365470',
+    data_pagamento: '2026-07-10',
+    data_emissao: '2026-09-04',
+    valor_pago: 300,
+  }
+  const primeira = upsertPagamentoRecurso([], { ...base, numero_lote: '250' })
+  const segunda = upsertPagamentoRecurso(primeira, {
+    ...base,
+    numero_demonstrativo: '519624997',
+    numero_lote: 'AMB/250',
+  })
+
+  assert.equal(segunda.length, 1)
+  assert.equal(segunda[0].qtd_importacoes, 2)
+})

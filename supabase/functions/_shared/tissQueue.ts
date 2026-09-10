@@ -75,9 +75,11 @@ export const classifyIncomingTissResponse = ({
   if (messageType === 'SITUACAO_DEMONSTRATIVO_RETORNO' && !hasFinancialValue) {
     return {
       code: TISS_RETURN_CLASSIFICATION.TECNICO_INFORMATIVO,
-      queueStatus: 'ignorado',
+      // A situação não movimenta valores, mas precisa passar pelo processador
+      // para atualizar situacoes_demonstrativos_tiss e o último status.
+      queueStatus: 'pendente',
       actionRequired: false,
-      reason: 'Resposta de situação/informação sem movimento financeiro para aplicar.',
+      reason: 'Resposta de situação aguardando atualização do histórico técnico antes do arquivamento.',
     }
   }
 
