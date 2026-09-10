@@ -28,6 +28,21 @@ A seleção da identidade do prestador para o WebService segue estas regras dete
 4. Um código selecionado explicitamente por guia, conciliação ou escopo pode ser usado em `dadosPrestador` no corpo da mensagem sem substituir a identidade global do remetente no cabeçalho.
 5. Sem CNPJ, código global ou contexto suficiente para resolver múltiplos códigos, a mensagem não é gerada automaticamente; o sistema exige contexto em vez de escolher por aproximação.
 
+## Cadastro Orizon/Fature confirmado em 10/09/2026
+
+| Operadora | ANS | Identificação no WebService | Identificador |
+| --- | --- | --- | --- |
+| BRADESCO SAÚDE OPERADORA DE PLANOS | `421715` | Código na operadora | `975249` ou `56509` |
+| BRADESCO SAÚDE S/A | `005711` | Código na operadora | `975249` ou `56509` |
+| MEDISERVICE ADMINISTRADORA/OPERADORA DE PLANOS DE SAÚDE | `333689` | CNPJ | `20384928000124` |
+| OMINT SERVIÇOS DE SAÚDE LTDA | `359661` | CNPJ | `20384928000124` |
+
+### Regras específicas da Orizon
+
+- Nos Bradesco, o MedSync não grava um dos dois códigos como identidade global porque existem duas identificações válidas. A operação deve usar o código determinado pela guia, unidade, conciliação ou seleção explícita. Se o contexto não determinar qual código usar, a chamada é bloqueada para revisão em vez de escolher automaticamente.
+- No Mediservice e no Omint, `20384928000124` é tratado como **CNPJ do prestador**, portanto o cabeçalho envia `<tiss:CNPJ>20384928000124</tiss:CNPJ>` e nunca `<tiss:codigoPrestadorNaOperadora>20384928000124</tiss:codigoPrestadorNaOperadora>`.
+- O cadastro da identidade não ativa sincronização automática nem altera credenciais, conciliações ou valores financeiros.
+
 ## Exemplos
 
 ### Operadora identifica o remetente por CNPJ
