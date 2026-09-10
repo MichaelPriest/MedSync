@@ -20,8 +20,10 @@ A associação automática exige tenant, convênio, unidade, identidade do prest
 ## Segurança e consistência
 
 - XML recebido é deduplicado por SHA-256 e preservado em Storage privado.
-- Reprocessamento não pode duplicar pagamento, glosa ou recurso.
-- Resposta vazia, técnica ou com erro permanece na auditoria sem atualizar o financeiro.
+- Reprocessamento não pode duplicar pagamento, glosa ou recurso, mesmo quando a operadora alterna o lote entre formato legado (`250`) e tipado (`AMB/250`).
+- Situações de demonstrativo atualizam primeiro o histórico técnico e depois saem da fila operacional.
+- Resposta vazia ou com erro permanece na auditoria sem atualizar o financeiro.
+- Retorno financeiro solicitado manualmente permanece visível até ser processado.
 - O fluxo manual continua disponível.
 - Segredos e credenciais não são versionados.
 - A sincronização automática é ativada por convênio somente após homologação.

@@ -15,7 +15,7 @@ import {
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-09-06.2'
+const PROCESSOR_VERSION = '2026-09-06.3'
 
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
@@ -654,7 +654,7 @@ async function refreshResourceTotals(admin: any, tenantId: string, conciliationI
 
 async function applyResourceReturn(admin: any, queue: any, normalized: any) {
   const payload = normalized.payload || {}
-  const protocol = normalized.numero_protocolo || payload.numero_protocolo
+  const protocol = normalized.numero_protocolo || payload.numero_protocolo || queue.numero_protocolo
   const resource = await findResource(admin, queue, protocol)
   const isFullResponse = normalized.tipo_mensagem === TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA
   const deferred = Math.max(0, asNumber(payload.valor_deferido))

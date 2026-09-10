@@ -6,6 +6,20 @@ const EXPECTED_DEMONSTRATIVE_TYPES = new Set([
   'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO',
 ])
 
+const RESOURCE_RETURN_TYPES = new Set([
+  'STATUS_RECURSO_GLOSA',
+  'RETORNO_RECURSO_GLOSA',
+])
+
+export const TISS_RETURN_CLASSIFICATION = Object.freeze({
+  FINANCEIRO_VALIDO: 'financeiro_valido',
+  TECNICO_INFORMATIVO: 'tecnico_informativo',
+  SEM_DADOS: 'sem_dados',
+  ERRO_OPERADORA: 'erro_operadora',
+  REVISAO: 'revisao',
+  TESTE_IGNORADO: 'teste_ignorado',
+})
+
 export const classifyDemonstrativeResponse = (xml: string, detectedType: string, expectedType: string) => {
   const source = String(xml || '').toLowerCase()
   if (source.includes('demonstrativopagamentoodonto')) return 'DEMONSTRATIVO_PAGAMENTO_ODONTOLOGICO'
@@ -14,6 +28,103 @@ export const classifyDemonstrativeResponse = (xml: string, detectedType: string,
     return EXPECTED_DEMONSTRATIVE_TYPES.has(expectedType) ? expectedType : detectedType
   }
   return detectedType
+}
+
+export const classifyIncomingTissResponse = ({
+  xml,
+  httpStatus,
+  messageType,
+  expectedType,
+  requestProtocol,
+  responseProtocol,
+  demonstrative,
+  metadataExtra = {},
+}: any) => {
+  const source = String(xml || '')
+  const normalizedType = String(expectedType || messageType || '')
+
+  if (metadataExtra?.registro_teste === true) {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.TESTE_IGNORADO,
+      queueStatus: 'ignorado',
+      actionRequired: false,
+      reason: 'Resposta recebida em modo de teste seguro; preservada para diagnóstico sem processamento financeiro automático.',
+    }
+  }
+
+  const operatorError = Number(httpStatus || 0) >= 400 ||
+    /<(?:[A-Za-z0-9_-]+:)?Fault\b/i.test(source) ||
+    /<(?:[A-Za-z0-9_-]+:)?(?:codigoErro|mensagemErro|codigoFalha)\b/i.test(source)
+
+  if (operatorError) {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.ERRO_OPERADORA,
+      queueStatus: 'ignorado',
+      actionRequired: false,
+      reason: `Resposta técnica da operadora (HTTP ${Number(httpStatus || 0) || 'desconhecido'}), sem aplicação financeira automática.`,
+    }
+  }
+
+  const responseLot = extractXmlTag(source, 'numeroLote') || extractXmlTag(source, 'numeroLotePrestador')
+  const hasFinancialValue = /<(?:[A-Za-z0-9_-]+:)?(?:valorInformado|valorProcessado|valorLiberado|valorGlosa|valorPago|valorTotal|valorRecursado|valorDeferido|valorIndeferido)\b/i.test(source)
+  const hasResponseIdentity = Boolean(responseProtocol || demonstrative || responseLot)
+  const hasBusinessPayload = hasResponseIdentity || hasFinancialValue
+  const autoReview = Array.isArray(metadataExtra?.auto_conciliacao?.revisao) && metadataExtra.auto_conciliacao.revisao.length > 0
+  const resourceType = RESOURCE_RETURN_TYPES.has(normalizedType)
+
+  if (messageType === 'SITUACAO_DEMONSTRATIVO_RETORNO' && !hasFinancialValue) {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.TECNICO_INFORMATIVO,
+      // A situação não movimenta valores, mas precisa passar pelo processador
+      // para atualizar situacoes_demonstrativos_tiss e o último status.
+      queueStatus: 'pendente',
+      actionRequired: false,
+      reason: 'Resposta de situação aguardando atualização do histórico técnico antes do arquivamento.',
+    }
+  }
+
+  if (EXPECTED_DEMONSTRATIVE_TYPES.has(normalizedType) && !hasBusinessPayload) {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.SEM_DADOS,
+      queueStatus: 'ignorado',
+      actionRequired: false,
+      reason: 'A operadora respondeu, mas não enviou demonstrativo, protocolo, lote ou valor financeiro aplicável.',
+    }
+  }
+
+  if (resourceType && !requestProtocol && !responseProtocol && !hasBusinessPayload) {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.SEM_DADOS,
+      queueStatus: 'ignorado',
+      actionRequired: false,
+      reason: 'Retorno de recurso sem protocolo ou conteúdo de negócio aplicável.',
+    }
+  }
+
+  if (autoReview && (hasBusinessPayload || (resourceType && Boolean(requestProtocol || responseProtocol)))) {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.REVISAO,
+      queueStatus: 'pendente',
+      actionRequired: true,
+      reason: String(metadataExtra?.auto_conciliacao?.revisao?.[0]?.motivo || 'O retorno exige vínculo ou conferência humana.').slice(0, 500),
+    }
+  }
+
+  if (hasBusinessPayload || (resourceType && Boolean(requestProtocol || responseProtocol))) {
+    return {
+      code: TISS_RETURN_CLASSIFICATION.FINANCEIRO_VALIDO,
+      queueStatus: 'pendente',
+      actionRequired: false,
+      reason: 'Retorno com conteúdo de negócio suficiente para processamento automático.',
+    }
+  }
+
+  return {
+    code: TISS_RETURN_CLASSIFICATION.TECNICO_INFORMATIVO,
+    queueStatus: 'ignorado',
+    actionRequired: false,
+    reason: 'Resposta técnica registrada apenas para auditoria.',
+  }
 }
 
 export async function persistIncomingXml({
@@ -47,8 +158,19 @@ export async function persistIncomingXml({
   const version = detectTissVersion(xml) || requestedVersion || null
   const detectedType = detectTissMessageType(xml)
   const messageType = classifyDemonstrativeResponse(xml, detectedType, expectedType)
-  const protocol = requestProtocol || extractXmlTag(xml, 'numeroProtocolo') || extractXmlTag(xml, 'numeroProtocoloRecurso')
+  const responseProtocol = extractXmlTag(xml, 'numeroProtocolo') || extractXmlTag(xml, 'numeroProtocoloRecurso')
+  const protocol = requestProtocol || responseProtocol
   const demonstrative = extractXmlTag(xml, 'numeroDemonstrativo')
+  const classification = classifyIncomingTissResponse({
+    xml,
+    httpStatus,
+    messageType,
+    expectedType,
+    requestProtocol,
+    responseProtocol,
+    demonstrative,
+    metadataExtra,
+  })
 
   const { error: uploadError } = await admin.storage.from('anexos').upload(
     storagePath,
@@ -85,13 +207,18 @@ export async function persistIncomingXml({
     numero_demonstrativo: demonstrative || null,
     hash_sha256: hash,
     storage_path: storagePath,
-    status_processamento: 'pendente',
+    status_processamento: classification.queueStatus,
+    processado_em: classification.queueStatus === 'ignorado' ? new Date().toISOString() : null,
     metadata: {
       anexo_id: attachment.id,
       endpoint,
       http_status: httpStatus,
       versao_solicitada: requestedVersion,
       tipo_esperado: expectedType,
+      classificacao_retorno: classification.code,
+      requer_acao_humana: classification.actionRequired,
+      motivo_classificacao: classification.reason,
+      protocolo_origem: responseProtocol ? 'resposta' : (requestProtocol ? 'solicitacao' : null),
       ...metadataExtra,
     },
   }).select('id, status_processamento, storage_path, tipo_mensagem, versao_tiss, numero_protocolo, numero_demonstrativo').single()

@@ -8,6 +8,7 @@ import {
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import { integracaoTissService } from '../../services/integracaoTissService'
+import { filtrarRecursosPendentesEnvioTiss } from '../../utils/recursoEnvioTiss'
 
 const escapeXml = (value = '') => String(value || '')
   .replace(/&/g, '&amp;')
@@ -525,6 +526,11 @@ export default function BatchRecursoModule({
     return Array.from(codigos).sort()
   }, [itensIndividuais])
 
+  const recursosPendentesEnvio = useMemo(
+    () => filtrarRecursosPendentesEnvioTiss(recursosSalvos),
+    [recursosSalvos]
+  )
+
   // =============================================
   // HANDLERS DE ACEITE
   // =============================================
@@ -767,9 +773,31 @@ const handleBaixarXml = async (enviarWebservice = false) => {
     notify.error('Nenhum recurso registrado para gerar o XML.')
     return
   }
+
+  if (enviarWebservice) {
+    if (recursosPendentesEnvio.length === 0) {
+      notify.warning('Não há recurso pendente de envio. Recursos protocolados ou finalizados não são reenviados automaticamente.')
+      return
+    }
+    try {
+      const envio = await integracaoTissService.enviarRecursoGlosa(
+        conciliacao?.id,
+        conciliacao?.convenio_id,
+        recursosPendentesEnvio.map(recurso => recurso.id)
+      )
+      notify.success(envio?.protocolo
+        ? 'Recurso enviado. Protocolo: ' + envio.protocolo
+        : 'Lote TISS enviado com ' + recursosPendentesEnvio.length + ' recurso(s).')
+      if (onRefresh) onRefresh()
+    } catch (error) {
+      console.error('Erro ao enviar recurso TISS:', error)
+      notify.error('Erro ao enviar recurso TISS: ' + (error.message || 'Erro desconhecido'))
+    }
+    return
+  }
   
   try {
-    // Preparar dados
+    // Preparar dados para download manual
     const recursosData = recursosSalvos.map(recurso => ({
       numeroGuia: getGuiaVinculadaAoRecurso(recurso).numeroPrestador,
       numeroGuiaOperadora: getGuiaVinculadaAoRecurso(recurso).numeroOperadora,
@@ -921,15 +949,6 @@ const handleBaixarXml = async (enviarWebservice = false) => {
     xml += '    <ans:hash>' + hashTiss + '</ans:hash>\n'
     xml += '  </ans:epilogo>\n'
     xml += '</ans:mensagemTISS>'
-
-    if (enviarWebservice) {
-      const envio = await integracaoTissService.enviarRecursoGlosa(conciliacao?.id, conciliacao?.convenio_id, xml)
-      notify.success(envio?.protocolo
-        ? 'Recurso enviado. Protocolo: ' + envio.protocolo
-        : 'Recurso enviado à operadora com sucesso.')
-      if (onRefresh) onRefresh()
-      return
-    }
 
     // Baixar exatamente em ISO-8859-1, como declarado no XML e usado no hash TISS.
     const xmlBytes = Uint8Array.from(Array.from(xml).map((char) => {
@@ -1141,10 +1160,12 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleBaixarXml(true)}
-                    className="px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1"
+                    disabled={recursosPendentesEnvio.length === 0}
+                    title={recursosPendentesEnvio.length === 0 ? 'Todos os recursos já possuem protocolo ou estão finalizados.' : 'Enviar somente recursos ainda não protocolados.'}
+                    className="px-3 py-1.5 text-xs bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    Enviar TISS
+                    Enviar TISS ({recursosPendentesEnvio.length})
                   </button>
                   <button
                     onClick={() => handleBaixarXml(false)}
@@ -1173,7 +1194,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
               <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>
-                  <strong>Fluxo:</strong> Envie direto pelo TISS para registrar o protocolo automaticamente, ou baixe o XML para envio manual.
+                  <strong>Fluxo:</strong> o envio direto usa geração e validação no servidor e inclui somente recursos ainda não protocolados. O download manual continua disponível separadamente.
                 </span>
               </div>
               

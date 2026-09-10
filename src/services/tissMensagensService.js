@@ -5,6 +5,14 @@ export const TISS_STATUS_LABELS = Object.freeze({
   pendente: 'Pendente', processando: 'Processando', processado: 'Processado', ignorado: 'Ignorado', erro: 'Erro',
 })
 
+export const TISS_CLASSIFICACAO_LABELS = Object.freeze({
+  financeiro_valido: 'Retorno financeiro válido',
+  tecnico_informativo: 'Retorno técnico / informativo',
+  sem_dados: 'Nenhum dado disponível',
+  erro_operadora: 'Erro da operadora',
+  revisao: 'Exige revisão',
+})
+
 export const TISS_TIPO_LABELS = Object.freeze({
   DEMONSTRATIVO_ANALISE_CONTA: 'Demonstrativo de Análise / Glosas',
   DEMONSTRATIVO_PAGAMENTO: 'Demonstrativo de Pagamento',
@@ -25,11 +33,30 @@ const BASE_SELECT = `
   conciliacoes ( id, numero_lote, protocolo, status )
 `
 
-export async function listarMensagensTiss({ tenantId, limit = 300 } = {}) {
+const ehRegistroTesteIgnorado = (item = {}) => {
+  const metadata = item.metadata || {}
+  return metadata.registro_teste === true || String(metadata.classificacao_retorno || '') === 'teste_ignorado'
+}
+
+const exigeAcaoHumana = (item = {}) => {
+  const metadata = item.metadata || {}
+  const classificacao = String(metadata.classificacao_retorno || '')
+  if (metadata.requer_acao_humana === true) return true
+  if (item.status_processamento === 'erro' && classificacao !== 'erro_operadora') return true
+  // Retornos financeiros pedidos manualmente não passam pelo worker automático.
+  // Enquanto estiverem pendentes, precisam continuar visíveis para processamento.
+  if (item.status_processamento === 'pendente' && classificacao === 'financeiro_valido') return true
+  if (classificacao) return false
+  return ['pendente', 'erro'].includes(item.status_processamento)
+}
+
+export async function listarMensagensTiss({ tenantId, limit = 300, modo = 'acao' } = {}) {
   if (!tenantId) return []
   const { data, error } = await supabase.from('tiss_mensagens_recebidas').select(BASE_SELECT).eq('tenant_id', tenantId).order('recebido_em', { ascending: false }).limit(limit)
   if (error) throw error
-  return data || []
+  const rows = (data || []).filter((item) => !ehRegistroTesteIgnorado(item))
+  if (modo === 'auditoria') return rows
+  return rows.filter(exigeAcaoHumana)
 }
 
 export async function obterMensagemTiss(id, tenantId) {

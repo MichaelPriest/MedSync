@@ -25,7 +25,7 @@ O mesmo processador financeiro é usado pelo caminho manual e pelo automático. 
 5. **Glosa e recurso:** recursos só avançam depois da glosa correspondente e seus retornos atualizam o histórico vinculado.
 6. **Conferência e fechamento:** ocorre apenas depois do recebimento, sem diferença financeira pendente e sem recurso aberto.
 
-Cada estágio é idempotente. Um retorno repetido não duplica movimentos e um retorno posterior não pode apagar evidências válidas de um estágio anterior. Respostas técnicas, vazias ou ambíguas permanecem na Caixa de Retornos TISS sem mutação financeira.
+Cada estágio é idempotente. Um retorno repetido não duplica movimentos e um retorno posterior não pode apagar evidências válidas de um estágio anterior. A identidade do crédito de recurso tolera a reemissão do mesmo lote em formato legado (`250`) ou tipado (`AMB/250`) quando guia e data confirmam o mesmo movimento. Respostas vazias ou ambíguas permanecem na Caixa de Retornos TISS sem mutação financeira.
 
 ## Regra de segurança para criação automática
 
@@ -107,7 +107,7 @@ Um retorno pode chegar por:
 - situação de demonstrativo sem mutação financeira indevida;
 - retorno/status de recurso e atualização dos totais de recurso.
 
-No fluxo automático o worker chama esse mesmo processador depois da persistência. Se o vínculo automático tiver pendência de revisão, a chamada financeira não é executada.
+No fluxo automático o worker chama esse mesmo processador depois da persistência. Respostas de situação do demonstrativo passam pelo processador para registrar o histórico técnico antes de serem arquivadas. No fluxo manual, um retorno financeiro pendente permanece na visão **Ação necessária** até ser processado. Se o vínculo automático tiver pendência de revisão, a chamada financeira não é executada.
 
 ## Segurança
 

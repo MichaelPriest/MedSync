@@ -11,7 +11,7 @@ import {
   localizarConciliacaoPagamentoTiss,
   obterDataEmissaoNotaFiscal,
   obterValorPagoRecursoConciliacao,
-  upsertPagamentoRecurso
+  upsertPagamentoRecurso,
 } from '../src/utils/tissPagamento.js'
 
 test('TISS tipoPagamento 1 é produção médica e 2 é recurso de glosa', () => {
@@ -26,7 +26,7 @@ test('pagamento de recurso prioriza guia/lote mesmo com protocolo diferente do f
     conciliacao_id: 'c250',
     numero_guia_prestador: '1617365470',
     numero_guia_operadora: '24000000000859157387',
-    numero_carteira: 'CARTEIRA-1'
+    numero_carteira: 'CARTEIRA-1',
   }])
 
   const resultado = localizarConciliacaoPagamentoTiss({
@@ -34,21 +34,34 @@ test('pagamento de recurso prioriza guia/lote mesmo com protocolo diferente do f
     numeroProtocolo: '740016322696',
     numeroLote: '250',
     guias: [{ numeroGuiaPrestador: '1617365470', numeroGuiaOperadora: '24000000000859157387' }],
-    indices
+    indices,
   })
 
   assert.equal(resultado.conciliacao?.id, 'c250')
   assert.equal(resultado.criterio, 'lote_convenio_guia')
 })
 
-test('produção médica prioriza protocolo de faturamento', () => {
-  const conciliacao = { id: 'c1', numero_lote: '250', protocolo: 'P-FAT' }
+test('produção médica rejeita conflito entre protocolo e lote', () => {
+  const conciliacoes = [
+    { id: 'c1', numero_lote: 'PS/250', protocolo: 'P-FAT' },
+    { id: 'c2', numero_lote: 'PS/999', protocolo: 'P-OUTRO' },
+  ]
+  const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1', numeroProtocolo: 'P-FAT', numeroLote: 'PS/999', indices,
+  })
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'protocolo_lote_conflitantes')
+})
+
+test('protocolo sozinho não é chave suficiente para produção médica', () => {
+  const conciliacao = { id: 'c1', numero_lote: 'PS/250', protocolo: 'P-FAT' }
   const indices = criarIndicesPagamentoTiss([conciliacao], [])
   const resultado = localizarConciliacaoPagamentoTiss({
-    tipoPagamento: '1', numeroProtocolo: 'P-FAT', numeroLote: '999', indices
+    tipoPagamento: '1', numeroProtocolo: 'P-FAT', indices,
   })
-  assert.equal(resultado.conciliacao?.id, 'c1')
-  assert.equal(resultado.criterio, 'protocolo_producao')
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'producao_nao_localizada')
 })
 
 test('saldo a receber usa explicitamente glosa aceita e valor recursado', () => {
@@ -56,7 +69,7 @@ test('saldo a receber usa explicitamente glosa aceita e valor recursado', () => 
     valorApresentado: 1000,
     valorPagoBruto: 700,
     valorGlosaAceita: 100,
-    valorRecursado: 150
+    valorRecursado: 150,
   }), 50)
 })
 
@@ -66,7 +79,7 @@ test('saldo não subtrai duas vezes pagamento efetivo de recurso', () => {
     valorPagoBruto: 850,
     valorPagoRecurso: 150,
     valorGlosaAceita: 100,
-    valorRecursado: 300
+    valorRecursado: 300,
   }), 100)
 })
 
@@ -77,37 +90,37 @@ test('valor pago em recurso é deduplicado pelo movimento mesmo com número de d
         { numero_demonstrativo: '519606930', numero_lote: '250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', guias_movimento: ['1617365470'], valor_liberado: 300 },
         { numero_demonstrativo: '519624997', numero_lote: '250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', guias_movimento: ['1617365470'], valor_liberado: 300 },
         { numero_demonstrativo: '519624942', numero_lote: '332', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', guias_movimento: ['1673749809'], valor_liberado: 160 },
-        { numero_demonstrativo: '519606931', numero_lote: '251', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '1', valor_liberado: 500 }
-      ]
-    }
+        { numero_demonstrativo: '519606931', numero_lote: '251', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '1', valor_liberado: 500 },
+      ],
+    },
   }
   assert.equal(obterValorPagoRecursoConciliacao(conciliacao), 460)
 })
 
-test('chave de pagamento da conciliação ignora o número do demonstrativo para o mesmo movimento', () => {
+test('chave de pagamento ignora variação de grafia do lote quando a guia identifica o mesmo movimento', () => {
   const antigo = chaveMovimentoPagamentoConciliacao({
     numero_demonstrativo: '519606930', numero_lote: 'AMB/250', data_pagamento: '2026-07-10',
-    tipo_pagamento_tiss: '2', guias_movimento: ['1617365470']
+    tipo_pagamento_tiss: '2', guias_movimento: ['1617365470'],
   })
   const novo = chaveMovimentoPagamentoConciliacao({
     numero_demonstrativo: '519624997', numero_lote: '250', data_pagamento: '2026-07-10',
-    tipo_pagamento_tiss: '2', guias_movimento: ['1617365470']
+    tipo_pagamento_tiss: '2', guias_movimento: ['1617365470'],
   })
   assert.equal(antigo, novo)
 })
 
 test('data de emissão da nota fiscal é extraída do metadata importado', () => {
   assert.equal(obterDataEmissaoNotaFiscal({
-    metadata: { nota_fiscal: { numero: '113', data_emissao: '2026-08-20' } }
+    metadata: { nota_fiscal: { numero: '113', data_emissao: '2026-08-20' } },
   }), '2026-08-20')
 })
 
 test('data de emissão da nota fiscal aceita formatos históricos alternativos', () => {
   assert.equal(obterDataEmissaoNotaFiscal({
-    metadata: { data_emissao_nota_fiscal: '2026-07-15', nota_fiscal: '113' }
+    metadata: { data_emissao_nota_fiscal: '2026-07-15', nota_fiscal: '113' },
   }), '2026-07-15')
   assert.equal(obterDataEmissaoNotaFiscal({
-    metadata: { notaFiscal: { numero: '114', dataEmissao: '2026-07-16' } }
+    metadata: { notaFiscal: { numero: '114', dataEmissao: '2026-07-16' } },
   }), '2026-07-16')
 })
 
@@ -123,7 +136,7 @@ test('pagamento de recurso soma ao pagamento de produção e reduz a glosa', () 
     valor_pago_guia: 700,
     valor_glosa_guia: 300,
     valor_recurso_deferido: 0,
-    metadata: {}
+    metadata: {},
   }, {
     numero_demonstrativo: '519606930',
     numero_protocolo: '740016322696',
@@ -131,7 +144,7 @@ test('pagamento de recurso soma ao pagamento de produção e reduz a glosa', () 
     numero_guia_prestador: '1617365470',
     data_pagamento: '2026-07-10',
     data_emissao: '2026-08-20',
-    valor_pago: 300
+    valor_pago: 300,
   })
   assert.equal(estado.valorPagoGuia, 1000)
   assert.equal(estado.valorGlosaGuia, 0)
@@ -147,13 +160,13 @@ test('reemitir o mesmo pagamento de recurso com outro demonstrativo atualiza sem
     data_pagamento: '2026-07-10',
     data_emissao: '2026-08-20',
     data_processamento: '2026-08-20T10:00:00Z',
-    valor_pago: 300
+    valor_pago: 300,
   }
   const novo = {
     ...antigo,
     numero_demonstrativo: '519624997',
     data_emissao: '2026-09-04',
-    data_processamento: '2026-09-04T13:37:54Z'
+    data_processamento: '2026-09-04T13:37:54Z',
   }
 
   const primeira = calcularEstadoGuiaAposPagamentoRecurso({
@@ -161,7 +174,7 @@ test('reemitir o mesmo pagamento de recurso com outro demonstrativo atualiza sem
     valor_pago_guia: 700,
     valor_glosa_guia: 300,
     valor_recurso_deferido: 0,
-    metadata: {}
+    metadata: {},
   }, antigo)
 
   const segunda = calcularEstadoGuiaAposPagamentoRecurso({
@@ -169,7 +182,7 @@ test('reemitir o mesmo pagamento de recurso com outro demonstrativo atualiza sem
     valor_pago_guia: primeira.valorPagoGuia,
     valor_glosa_guia: primeira.valorGlosaGuia,
     valor_recurso_deferido: primeira.valorRecursoDeferido,
-    metadata: { pagamentos_recurso: primeira.pagamentosRecurso }
+    metadata: { pagamentos_recurso: primeira.pagamentosRecurso },
   }, novo)
 
   assert.equal(segunda.valorPagoGuia, 1000)
@@ -190,7 +203,7 @@ test('reimportar exatamente o mesmo pagamento incrementa auditoria sem criar ver
     data_pagamento: '2026-07-10',
     data_emissao: '2026-09-04',
     data_processamento: '2026-09-04T13:37:54Z',
-    valor_pago: 300
+    valor_pago: 300,
   }
   const primeira = upsertPagamentoRecurso([], pagamento)
   const segunda = upsertPagamentoRecurso(primeira, { ...pagamento, data_processamento: '2026-09-04T14:00:00Z' })
@@ -203,11 +216,11 @@ test('reimportar exatamente o mesmo pagamento incrementa auditoria sem criar ver
 test('demonstrativo de recurso mais antigo importado depois não substitui a versão corrente', () => {
   const atual = upsertPagamentoRecurso([], {
     numero_demonstrativo: '519624997', numero_lote: '250', numero_guia_prestador: '1617365470',
-    data_pagamento: '2026-07-10', data_emissao: '2026-09-04', valor_pago: 300
+    data_pagamento: '2026-07-10', data_emissao: '2026-09-04', valor_pago: 300,
   })
   const depois = upsertPagamentoRecurso(atual, {
     numero_demonstrativo: '519606930', numero_lote: '250', numero_guia_prestador: '1617365470',
-    data_pagamento: '2026-07-10', data_emissao: '2026-08-20', valor_pago: 300
+    data_pagamento: '2026-07-10', data_emissao: '2026-08-20', valor_pago: 300,
   })
 
   assert.equal(depois.length, 1)
@@ -221,16 +234,35 @@ test('importação não duplica deferimento já incorporado pela resposta de rec
     valor_pago_guia: 1000,
     valor_glosa_guia: 0,
     valor_recurso_deferido: 300,
-    metadata: {}
+    metadata: {},
   }, {
     numero_demonstrativo: '519606930',
     numero_protocolo: '740016322696',
     numero_lote: '250',
     numero_guia_prestador: '1617365470',
     data_pagamento: '2026-07-10',
-    valor_pago: 300
+    valor_pago: 300,
   })
   assert.equal(estado.valorPagoGuia, 1000)
   assert.equal(estado.valorGlosaGuia, 0)
   assert.equal(estado.valorRecursoDeferido, 300)
+})
+
+test('reemitir pagamento de recurso com lote legado e tipado não duplica crédito', () => {
+  const base = {
+    numero_demonstrativo: '519606930',
+    numero_guia_prestador: '1617365470',
+    data_pagamento: '2026-07-10',
+    data_emissao: '2026-09-04',
+    valor_pago: 300,
+  }
+  const primeira = upsertPagamentoRecurso([], { ...base, numero_lote: '250' })
+  const segunda = upsertPagamentoRecurso(primeira, {
+    ...base,
+    numero_demonstrativo: '519624997',
+    numero_lote: 'AMB/250',
+  })
+
+  assert.equal(segunda.length, 1)
+  assert.equal(segunda[0].qtd_importacoes, 2)
 })

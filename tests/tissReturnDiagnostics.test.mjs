@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+
+test('fila TISS classifica retorno técnico sem ação financeira', () => {
+  const source = read('supabase/functions/_shared/tissQueue.ts')
+  assert.match(source, /TECNICO_INFORMATIVO:\s*'tecnico_informativo'/)
+  assert.match(source, /SEM_DADOS:\s*'sem_dados'/)
+  assert.match(source, /ERRO_OPERADORA:\s*'erro_operadora'/)
+  assert.match(source, /REVISAO:\s*'revisao'/)
+  assert.match(source, /status_processamento:\s*classification\.queueStatus/)
+  assert.match(source, /requer_acao_humana:\s*classification\.actionRequired/)
+})
+
+test('HTTP 4xx/5xx da operadora fica na auditoria e não na fila financeira', () => {
+  const source = read('supabase/functions/_shared/tissQueue.ts')
+  assert.match(source, /Number\(httpStatus \|\| 0\) >= 400/)
+  assert.match(source, /ERRO_OPERADORA[\s\S]*queueStatus:\s*'ignorado'[\s\S]*actionRequired:\s*false/)
+})
+
+test('demonstrativo sem conteúdo de negócio é classificado como sem dados', () => {
+  const source = read('supabase/functions/_shared/tissQueue.ts')
+  assert.match(source, /EXPECTED_DEMONSTRATIVE_TYPES\.has\(normalizedType\) && !hasBusinessPayload/)
+  assert.match(source, /SEM_DADOS[\s\S]*queueStatus:\s*'ignorado'/)
+})
+
+test('ambiguidade com conteúdo financeiro continua exigindo revisão humana', () => {
+  const source = read('supabase/functions/_shared/tissQueue.ts')
+  assert.match(source, /autoReview && \(hasBusinessPayload/)
+  assert.match(source, /REVISAO[\s\S]*queueStatus:\s*'pendente'[\s\S]*actionRequired:\s*true/)
+})
+
+test('modo de teste seguro nasce ignorado e nunca exige ação humana', () => {
+  const queue = read('supabase/functions/_shared/tissQueue.ts')
+  const integration = read('supabase/functions/integracao-tiss/index.ts')
+  const service = read('src/services/integracaoTissService.js')
+  assert.match(queue, /TESTE_IGNORADO:\s*'teste_ignorado'/)
+  assert.match(queue, /metadataExtra\?\.registro_teste === true/)
+  assert.match(queue, /TESTE_IGNORADO[\s\S]*queueStatus:\s*'ignorado'[\s\S]*actionRequired:\s*false/)
+  assert.match(integration, /const testMode = body\?\.modo_teste === true/)
+  assert.match(integration, /registro_teste:\s*true/)
+  assert.match(integration, /origem_teste:\s*'consulta_manual_segura'/)
+  assert.match(service, /modo_teste:\s*Boolean\(modoTeste\)/)
+})
+
+test('painel seguro lista somente conciliações pendentes sem análise importada ou pagamento realizado', () => {
+  const page = read('src/pages/app/RetornosTiss.jsx')
+  const panel = read('src/components/tiss/ConsultaProtocolosPendentesTiss.jsx')
+  const pendingService = read('src/services/tissProtocolosPendentesService.js')
+  assert.match(page, /ConsultaProtocolosPendentesTiss/)
+  assert.match(page, /tenantId=\{tenantAtual\?\.id\}/)
+  assert.match(pendingService, /\.eq\('status', 'pendente'\)/)
+  assert.match(pendingService, /numero\(item\.valor_pago\) === 0/)
+  assert.match(pendingService, /!texto\(item\.data_pagamento_realizada\)/)
+  assert.doesNotMatch(pendingService, /!texto\(item\.data_pagamento\)/)
+  assert.match(pendingService, /\.from\('demonstrativos_importados'\)/)
+  assert.match(pendingService, /comDemonstrativo\.has\(item\.id\)/)
+  assert.match(panel, /solicitarDemonstrativoAnaliseConta[\s\S]*\{ modoTeste: true \}/)
+  assert.match(panel, /solicitarDemonstrativoPagamento[\s\S]*modoTeste: true/)
+  assert.match(panel, /Registros de teste não aparecem na Caixa de Retorno/)
+})
+
+test('serviço da caixa abre em modo operacional por padrão', () => {
+  const source = read('src/services/tissMensagensService.js')
+  assert.match(source, /modo = 'acao'/)
+  assert.match(source, /if \(modo === 'auditoria'\) return rows/)
+  assert.match(source, /return rows\.filter\(exigeAcaoHumana\)/)
+})
+
+test('registros explicitamente marcados como teste não aparecem nem na ação nem na auditoria', () => {
+  const source = read('src/services/tissMensagensService.js')
+  assert.match(source, /const ehRegistroTesteIgnorado/)
+  assert.match(source, /metadata\.registro_teste === true/)
+  assert.match(source, /classificacao_retorno \|\| ''\) === 'teste_ignorado'/)
+  assert.match(source, /\(data \|\| \[\]\)\.filter\(\(item\) => !ehRegistroTesteIgnorado\(item\)\)/)
+})
+
+test('tela oferece alternância explícita entre ação e auditoria', () => {
+  const source = read('src/pages/app/RetornosTiss.jsx')
+  assert.match(source, /useState\('acao'\)/)
+  assert.match(source, />Ação necessária</)
+  assert.match(source, />Auditoria técnica</)
+  assert.match(source, /listarMensagensTiss\(\{ tenantId: tenantAtual\.id, modo: modoAtual \}\)/)
+})
+
+test('fachada de pagamento usa identidade tipada e localizador modular', () => {
+  const facade = read('src/utils/tissPagamento.js')
+  const base = read('src/utils/tissPagamentoBase.js')
+  const locator = read('src/utils/tissPagamentoLocator.js')
+  assert.match(facade, /tissPagamentoLocator\.js/)
+  assert.match(base, /canonical:\s*`\$\{tipo\}:\$\{referencia\}`/)
+  assert.match(base, /canonical:\s*referencia \? `REF:\$\{referencia\}`/)
+  assert.match(locator, /lote_sem_prefixo_ambiguo/)
+  assert.match(locator, /codigo_prestador_divergente/)
+  assert.doesNotMatch(locator, /criterio:\s*'protocolo_producao'/)
+  assert.doesNotMatch(locator, /criterio:\s*'protocolo_recurso_fallback'/)
+})
+
+test('retorno de recurso pode reaproveitar protocolo persistido da solicitação sem enfraquecer unicidade', () => {
+  const source = read('supabase/functions/processar-tiss-retorno/index.ts')
+  assert.match(source, /PROCESSOR_VERSION = '2026-09-06\.3'/)
+  assert.match(source, /normalized\.numero_protocolo \|\| payload\.numero_protocolo \|\| queue\.numero_protocolo/)
+  assert.match(source, /if \(queue\.conciliacao_id\) query = query\.eq\('conciliacao_id', queue\.conciliacao_id\)/)
+  assert.match(source, /if \(matches\.length === 1\) return matches\[0\]/)
+  assert.match(source, /if \(matches\.length > 1\) throw new Error\(`Retorno de recurso ambíguo:/)
+})
+
+test('situação de demonstrativo é processada antes de sair da fila', () => {
+  const source = read('supabase/functions/_shared/tissQueue.ts')
+  assert.match(source, /messageType === 'SITUACAO_DEMONSTRATIVO_RETORNO'[\s\S]*queueStatus:\s*'pendente'/)
+})
+
+test('retorno financeiro manual pendente permanece na visão de ação', () => {
+  const source = read('src/services/tissMensagensService.js')
+  assert.match(source, /status_processamento === 'pendente' && classificacao === 'financeiro_valido'/)
+})
