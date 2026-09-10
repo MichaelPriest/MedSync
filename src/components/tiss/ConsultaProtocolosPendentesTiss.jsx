@@ -152,7 +152,7 @@ export default function ConsultaProtocolosPendentesTiss({ tenantId, onConsultaCo
 
           <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
             <ShieldCheck className="mt-0.5 h-4 w-4 flex-none" />
-            <span><strong>Proteção ativa:</strong> o retorno do teste é gravado como <code>teste_ignorado</code>, não entra no worker financeiro e não aparece na Caixa operacional.</span>
+            <span><strong>Proteção ativa:</strong> o retorno do teste é gravado como <code>teste_ignorado</code> e não entra no worker financeiro. Registros de teste não aparecem na Caixa de Retorno.</span>
           </div>
 
           {resultado && (
