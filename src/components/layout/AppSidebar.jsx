@@ -145,7 +145,7 @@ export default function AppSidebar() {
       items: [
         { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, color: 'text-sky-600', description: 'Visão geral do sistema', feature: 'dashboard' },
         { href: '/conciliacao', label: 'Conciliações', icon: FileText, color: 'text-indigo-600', description: 'Gerenciar conciliações', feature: 'conciliacoes' },
-        { href: '/conciliacao/revisao', label: 'Divergências e Liberação', icon: Scale, color: 'text-amber-600', description: 'Revisar diferenças e liberar conciliações', feature: 'conciliacoes' },
+        { href: '/conciliacao/revisao', label: 'Conferência e Fechamento', icon: Scale, color: 'text-amber-600', description: 'Conferir recebimentos e encerrar conciliações', feature: 'conciliacoes' },
         { href: '/conciliacao/importar-demonstrativo', label: 'Importar Demonstrativo', icon: FileSpreadsheet, color: 'text-cyan-600', description: 'Importar arquivos de demonstrativo', feature: 'importar_demonstrativo' },
         { href: '/integracoes/tiss/retornos', label: 'Retornos TISS', icon: Inbox, color: 'text-violet-600', description: 'Auditoria e exceções do webservice', feature: 'tiss_retornos' }
       ]

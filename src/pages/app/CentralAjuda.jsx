@@ -34,9 +34,9 @@ const trilhas = [
       { titulo: '3. Registrar o recebimento', descricao: 'Informe pagamento, data efetiva e tributos/retenções. Pagamentos parciais podem ser mantidos no histórico.', rota: '/conciliacao' },
       { titulo: '4. Conferir os valores', descricao: 'Compare cobrado, tributos, pago e glosa registrada. Diferença não classificada segue para revisão.', rota: '/conciliacao/revisao' },
       { titulo: '5. Tratar a divergência', descricao: 'Classifique e documente a causa: glosa, retenção, pagamento parcial, ajuste contratual, crédito/débito, erro de cadastro ou outro motivo.', rota: '/conciliacao/revisao' },
-      { titulo: '6. Solicitar a liberação', descricao: 'Quando a diferença estiver explicada ou resolvida, encaminhe a conciliação para o gate de liberação.', rota: '/conciliacao/revisao' },
-      { titulo: '7. Liberar ou devolver', descricao: 'O responsável autorizado libera a conciliação ou devolve para nova análise com justificativa.', rota: '/conciliacao/revisao' },
-      { titulo: '8. Tratar glosa/recurso e finalizar', descricao: 'Se houver glosa, siga para recurso quando aplicável. Sem pendência, a conciliação pode ser finalizada.', rota: '/conciliacao' }
+      { titulo: '6. Acompanhar glosa e recurso', descricao: 'Se houver glosa com recurso em andamento, acompanhe o resultado antes do fechamento final.', rota: '/conciliacao/revisao' },
+      { titulo: '7. Concluir ou enviar para aprovação', descricao: 'Com os valores reconciliados e sem recurso pendente, conclua diretamente ou envie para aprovação conforme o perfil.', rota: '/conciliacao/revisao' },
+      { titulo: '8. Aprovar ou devolver', descricao: 'O aprovador confirma o fechamento ou devolve com motivo para correção. A baixa só ocorre após essa etapa quando houver segregação de função.', rota: '/conciliacao/revisao' }
     ]
   },
   {
@@ -48,7 +48,7 @@ const trilhas = [
       { titulo: '2. Acompanhar protocolo', descricao: 'O MedSync consulta a situação do protocolo quando a integração da operadora disponibiliza esse serviço.', rota: '/integracoes/tiss/retornos' },
       { titulo: '3. Solicitar demonstrativos', descricao: 'Use o processo TISS de solicitação de demonstrativo de retorno para obter análise de conta, pagamento ou pagamento odontológico, conforme o caso.', rota: '/integracoes/tiss/retornos' },
       { titulo: '4. Processar o retorno', descricao: 'Demonstrativos recebidos atualizam valores, pagamentos e glosas quando o vínculo com a conciliação é determinístico.', rota: '/conciliacao' },
-      { titulo: '5. Revisar exceções', descricao: 'Se houver ambiguidade de lote, protocolo, unidade ou valores, o sistema não escolhe por aproximação e direciona o caso para revisão humana.', rota: '/conciliacao/revisao' },
+      { titulo: '5. Revisar exceções técnicas', descricao: 'Ambiguidade de lote, protocolo, unidade ou XML sem vínculo permanece na Caixa de Retornos TISS; o sistema nunca escolhe por aproximação.', rota: '/integracoes/tiss/retornos' },
       { titulo: '6. Recurso de glosa', descricao: 'O recurso questiona uma glosa aplicada pela operadora e permanece vinculado à conciliação e ao histórico financeiro.', rota: '/conciliacao' }
     ]
   }
@@ -57,7 +57,7 @@ const trilhas = [
 const modulos = [
   { titulo: 'Dashboard', descricao: 'Indicadores financeiros e operacionais do ciclo pós-faturamento.', rota: '/dashboard', icon: LayoutDashboard },
   { titulo: 'Conciliações', descricao: 'Cadastro, recebimentos, glosas, recursos e baixa das contas apresentadas.', rota: '/conciliacao', icon: FileText },
-  { titulo: 'Divergências e Liberação', descricao: 'Gate do processo manual para explicar diferenças e aprovar a finalização.', rota: '/conciliacao/revisao', icon: Scale },
+  { titulo: 'Conferência e Fechamento', descricao: 'Confere recebimentos, diferenças, recursos pendentes e a aprovação final da conciliação.', rota: '/conciliacao/revisao', icon: Scale },
   { titulo: 'Retornos TISS', descricao: 'Auditoria técnica dos XMLs recebidos, processamento, reprocessamento e exceções.', rota: '/integracoes/tiss/retornos', icon: Inbox },
   { titulo: 'Integração TISS', descricao: 'Configuração de webservice, versão, identidade do prestador e sincronização por convênio.', rota: '/configuracoes/integracao', icon: Network },
   { titulo: 'Unidades', descricao: 'Cadastro das unidades usadas no vínculo e escopo das conciliações.', rota: '/unidades', icon: Building2 },
@@ -71,16 +71,16 @@ const faqs = [
     resposta: 'Não. O MedSync atua depois que o faturamento já gerou/apresentou a conta, lote ou protocolo. A partir daí acompanha análise, pagamento, divergências, glosas, recursos e conciliação final.'
   },
   {
-    pergunta: 'Divergência e Liberação são mensagens do padrão TISS?',
-    resposta: 'Não. São etapas internas do processo operacional do MedSync. O padrão TISS define as mensagens eletrônicas trocadas entre prestador e operadora; o MedSync usa Divergência e Liberação como controles internos de conferência e aprovação.'
+    pergunta: 'Conferência e Fechamento é uma mensagem do padrão TISS?',
+    resposta: 'Não. É um controle interno do MedSync para conferir o recebimento e encerrar a conciliação. Mensagens TISS e exceções técnicas continuam separadas na Caixa de Retornos TISS.'
   },
   {
-    pergunta: 'Como o MedSync calcula a diferença para revisão?',
-    resposta: 'A tela de revisão parte do valor cobrado, desconta tributos/retenções, compara com o total pago e considera a glosa já registrada. O residual não classificado precisa ser explicado ou resolvido antes da liberação.'
+    pergunta: 'Quando uma conciliação vira diferença para ajuste?',
+    resposta: 'Somente depois que existe recebimento registrado. O MedSync compara valor apresentado, pagamento, retenções e glosa e considera os dois padrões históricos de valor pago — líquido ou bruto — para não criar divergências artificiais.'
   },
   {
-    pergunta: 'Uma conciliação com pagamento parcial pode ser liberada?',
-    resposta: 'Pode ser analisada e classificada como pagamento parcial, mas a liberação deve refletir a regra operacional da instituição. O sistema mantém o histórico de pagamentos e não trata uma diferença relevante como quitada automaticamente.'
+    pergunta: 'Uma conciliação com pagamento parcial pode ser fechada?',
+    resposta: 'Não enquanto existir diferença financeira sem tratamento. O complemento precisa ser recebido, ou a diferença deve ser absorvida por glosa/ajuste válido. Recurso em aberto também bloqueia o fechamento final.'
   },
   {
     pergunta: 'A automação TISS substitui o processo manual?',
@@ -133,7 +133,7 @@ export default function CentralAjuda() {
             <div>
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs"><BookOpen className="h-4 w-4" /> Manual operacional MedSync</div>
               <h1 className="text-2xl font-bold lg:text-3xl">Central de Ajuda</h1>
-              <p className="mt-2 max-w-3xl text-slate-200">Guia do ciclo de conciliação pós-faturamento, com processo manual, divergências/liberação e integração TISS tratados sem misturar regras internas com os domínios da ANS.</p>
+              <p className="mt-2 max-w-3xl text-slate-200">Guia do ciclo de conciliação pós-faturamento, com processo manual, conferência/fechamento e integração TISS sem misturar controles internos com os domínios da ANS.</p>
             </div>
             <Link to="/configuracoes/sistema" className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-slate-900 hover:bg-slate-100"><Settings className="h-4 w-4" /> Configurações</Link>
           </div>
@@ -147,7 +147,7 @@ export default function CentralAjuda() {
             <h2 className="font-semibold text-sky-950">Onde o MedSync entra no processo</h2>
             <p className="mt-1 text-sm text-sky-900">O faturamento acontece fora do MedSync. A operação começa com a conta já apresentada e segue até a conciliação financeira final.</p>
             <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-medium text-sky-950">
-              {['Faturamento externo', 'Lote / protocolo', 'Recebimento', 'Divergência', 'Liberação', 'Glosa / recurso', 'Conciliação final'].map((item, index, arr) => (
+              {['Faturamento externo', 'Lote / protocolo', 'Recebimento', 'Conferência', 'Glosa / recurso', 'Fechamento'].map((item, index, arr) => (
                 <span key={item} className="contents"><span className="rounded-full border border-sky-200 bg-white px-3 py-1.5">{item}</span>{index < arr.length - 1 && <ArrowRight className="h-4 w-4" />}</span>
               ))}
             </div>
@@ -160,7 +160,7 @@ export default function CentralAjuda() {
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
           <div>
             <h2 className="font-semibold text-amber-950">Importante: processo interno ≠ mensagem TISS</h2>
-            <p className="mt-1 text-sm text-amber-900">“Divergência”, “Solicitar liberação”, “Liberada” e “Devolvida” são controles internos do MedSync. No TISS, o ciclo eletrônico utiliza mensagens como solicitação de demonstrativo, demonstrativos de retorno, situação de protocolo e recurso/retorno de glosa.</p>
+            <p className="mt-1 text-sm text-amber-900">“Conferência”, “Aprovação de fechamento” e “Devolvida para ajuste” são controles internos do MedSync. No TISS, o ciclo eletrônico utiliza mensagens como solicitação de demonstrativo, demonstrativos de retorno, situação de protocolo e recurso/retorno de glosa.</p>
           </div>
         </div>
       </section>
