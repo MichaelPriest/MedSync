@@ -187,7 +187,7 @@ async function syncPayments(admin: any, config: any, convenio: any, runtime: Pro
     const scopedConfig = configForCode(config, code)
     for (const competence of [...competenceSet].sort().slice(-4)) {
       requestedCompetencies.push(`${code || 'prestador'}:${competence}`)
-      const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: paymentKind, tipo_demonstrativo: paymentType, competencia })
+      const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), { tipo: paymentKind, tipo_demonstrativo: paymentType, competencia: competence })
       const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
       const response = await fetchTiss(endpoint, scopedConfig, request.xml)
       const text = await response.text(); requireSoap(response, text)
