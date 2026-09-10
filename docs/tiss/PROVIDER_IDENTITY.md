@@ -1,0 +1,81 @@
+# Identificação do prestador no WebService TISS
+
+## Regra da ANS
+
+No Componente de Comunicação TISS 4.03.00, a identificação do prestador não é um campo único que sempre represente o código cadastrado na operadora.
+
+No cabeçalho, `cabecalho/origem/identificacaoPrestador` usa o tipo `ct_prestadorIdentificacao`, definido como `choice` entre:
+
+- `CNPJ`;
+- `CPF`;
+- `codigoPrestadorNaOperadora`.
+
+No corpo das mensagens TISS 4.x que usam `ct_contratadoDados`, a identificação também é um `choice` entre:
+
+- `cnpjContratado`;
+- `cpfContratado`;
+- `codigoPrestadorNaOperadora`.
+
+Portanto, CNPJ e código na operadora são alternativas de identificação. O CNPJ não deve ser escrito dentro de `codigoPrestadorNaOperadora` apenas porque ambos podem ter até 14 posições.
+
+## Regra do MedSync
+
+A seleção da identidade do prestador para o WebService segue estas regras determinísticas:
+
+1. Se existe `codigo_prestador_operadora` global e ele é diferente do `cnpj_prestador`, o código da operadora é usado como identidade global.
+2. Se `codigo_prestador_operadora` contém exatamente o mesmo identificador do CNPJ cadastrado, o valor é tratado como CNPJ para compatibilidade com cadastros legados.
+3. Se existe CNPJ e não existe código global distinto, o cabeçalho envia `CNPJ`, mesmo que o convênio possua vários códigos assistenciais em `prestador_codigos`.
+4. Um código selecionado explicitamente por guia, conciliação ou escopo pode ser usado em `dadosPrestador` no corpo da mensagem sem substituir a identidade global do remetente no cabeçalho.
+5. Sem CNPJ, código global ou contexto suficiente para resolver múltiplos códigos, a mensagem não é gerada automaticamente; o sistema exige contexto em vez de escolher por aproximação.
+
+## Exemplos
+
+### Operadora identifica o remetente por CNPJ
+
+Configuração:
+
+- CNPJ: `20384928000124`
+- Código na operadora: vazio ou igual ao próprio CNPJ
+
+Cabeçalho TISS:
+
+```xml
+<tiss:identificacaoPrestador>
+  <tiss:CNPJ>20384928000124</tiss:CNPJ>
+</tiss:identificacaoPrestador>
+```
+
+Corpo TISS 4.x:
+
+```xml
+<tiss:dadosPrestador>
+  <tiss:cnpjContratado>20384928000124</tiss:cnpjContratado>
+</tiss:dadosPrestador>
+```
+
+### Operadora possui código próprio do prestador
+
+Configuração:
+
+- CNPJ: `20384928000124`
+- Código na operadora: `09888000108027`
+
+A identidade enviada é:
+
+```xml
+<tiss:codigoPrestadorNaOperadora>09888000108027</tiss:codigoPrestadorNaOperadora>
+```
+
+### CNPJ global com códigos por escopo
+
+Um convênio pode reconhecer o remetente pelo CNPJ e, ao mesmo tempo, ter códigos diferentes para consulta, terapia ou outro escopo assistencial. Nesse cenário:
+
+- o cabeçalho continua identificando o remetente pelo CNPJ;
+- o código do escopo pode ser usado no corpo quando a operação tiver contexto determinístico;
+- o MedSync nunca escolhe automaticamente entre dois códigos assistenciais sem esse contexto.
+
+## Segurança operacional
+
+Esta regra altera somente a construção da identidade XML enviada ao WebService. Ela não lança pagamentos, glosas ou recursos e não altera conciliações por inferência. O retorno continua passando pelo mesmo pipeline auditável e pelas regras de vínculo por tenant, convênio, unidade, prestador, lote e protocolo.
+
+Referência normativa: Padrão TISS da ANS, Componente de Comunicação 04.03.00 e respectivos schemas XML vigentes em 2026.
