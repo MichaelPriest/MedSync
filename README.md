@@ -60,8 +60,10 @@ O código em `main` é a referência do runtime TISS. Quando uma mudança em `su
 
 As APIs TISS usadas por usuário/admin mantêm `verify_jwt=true`. As funções internas `tiss-sync-worker` e `tiss-orizon-smoke` usam `verify_jwt=false` somente porque exigem `x-medsync-sync-key`, validada no banco. A regra é coberta por regressão; o smoke Orizon é estritamente somente leitura.
 
+A identidade do prestador no WebService respeita o `choice` da ANS: CNPJ e `codigoPrestadorNaOperadora` são alternativas e nunca são serializados como se fossem o mesmo campo. No cadastro Orizon confirmado em 10/09/2026, Bradesco ANS `421715` e `005711` usam código na operadora (`975249` ou `56509`), enquanto Mediservice ANS `333689` e Omint ANS `359661` usam o CNPJ `20384928000124`. Quando há mais de um código válido e o contexto não determina qual utilizar, o MedSync bloqueia a chamada em vez de escolher por aproximação.
+
 Porto Seguros Itaú Saúde (ANS `312126`) e PortoMed (ANS `417491`) permanecem fora da sincronização automática enquanto os respectivos WebServices não tiverem retorno real TISS validado. A evidência da Porto Seguro Saúde (ANS `000582`) não deve ser reaproveitada como homologação das outras duas operadoras.
 
 ## Documentação
 
-A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
+A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). A identificação CNPJ/código do prestador e a matriz Orizon ficam em [docs/tiss/PROVIDER_IDENTITY.md](docs/tiss/PROVIDER_IDENTITY.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
