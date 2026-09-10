@@ -115,15 +115,16 @@ No fluxo automático o worker chama esse mesmo processador depois da persistênc
 - APIs de usuário/admin permanecem com `verify_jwt=true`.
 - `tiss-sync-worker` usa `verify_jwt=false` somente porque exige `x-medsync-sync-key`, validada por RPC no banco.
 - `processar-tiss-retorno` permanece `verify_jwt=true`; a chamada interna do worker usa credencial de serviço e a sync key validada.
+- `supabase/config.toml` não pode definir `verify_jwt=false` globalmente; as exceções precisam ser explícitas por função e são cobertas por teste de regressão.
 - Endpoints SOAP operacionais não devem usar `?wsdl` ou páginas `?op=...`.
 - Fallback sem gzip da Orizon é restrito ao fault específico observado no status de protocolo; não é regra geral.
 - XMLDSIG/XAdES continua obrigatório onde a operadora/versão exigir assinatura digital; não liberar operação mutável sem assinador validado.
 
 ## Operadoras documentadas neste pacote
 
-- Unimed Seguradora — canal DIRECT, TISS 4.03.00, com consulta real de status validada;
+- Unimed Seguradora — canal DIRECT, TISS 4.03.00, com consulta real de status e demonstrativo de análise vinculando conciliação existente;
 - Bradesco/Orizon e demais canais Orizon configurados — adapter 4.02/4.03;
-- Porto Seguro Saúde / Porto Seguros Itaú Saúde / PortoMed — canal DIRECT, endpoints TISS 4.01.00 pré-configurados e ainda bloqueados para ativação até homologação de identidade/autenticação.
+- Porto Seguro Saúde / Porto Seguros Itaú Saúde / PortoMed — canal DIRECT, endpoints TISS 4.01.00; ativação e comportamento variam por convênio conforme o runtime.
 
 Consulte:
 
@@ -134,16 +135,37 @@ Consulte:
 
 ## Estado do runtime
 
-O motor automático está publicado no Supabase com:
+O código-fonte em `main` é a referência. As Edge Functions críticas são publicadas pelo workflow `.github/workflows/deploy-tiss-runtime.yml` quando mudanças do núcleo TISS chegam à `main`, incluindo alterações em `_shared` e em `supabase/config.toml`.
 
-- `integracao-tiss` v9 / `verify_jwt=true`;
-- `processar-tiss-retorno` v3 / `verify_jwt=true`;
-- `tiss-sync-worker` v5 / `verify_jwt=false`, protegido por chave interna validada no banco.
+Snapshot observado em **2026-09-10 antes do deploy da PR 51**:
 
-A publicação do motor **não o ativa automaticamente**. No snapshot operacional atual, todas as integrações permanecem com `sincronizacao_automatica=false`.
+- `integracao-convenio` v1 / `verify_jwt=true`;
+- `processar-tiss-retorno` v4 / `verify_jwt=true`;
+- `integracao-tiss` v15 / `verify_jwt=true`;
+- `tiss-sync-worker` v9 / `verify_jwt=false`;
+- `integracao-orizon` v4 / `verify_jwt=true`.
+
+Esses números de versão são apenas fotografia operacional e aumentam a cada deploy; não devem ser usados como contrato de aplicação.
+
+### Sincronização automática observada em 2026-09-10
+
+- **Unimed Seguradora ANS 000701:** `sincronizacao_automatica=true`; retorno de análise recebido por WebService foi vinculado a uma conciliação existente e processado com sucesso.
+- **Porto Seguro Seguro Saúde ANS 000582:** `sincronizacao_automatica=true`; respostas HTTP 200 sem lote/protocolo financeiro reconhecível permaneceram em revisão/pendência e não alteraram o financeiro.
+- Demais integrações cadastradas permaneciam com sincronização automática desligada no snapshot consultado.
+
+Ativação automática não significa autorização para vínculo aproximado: cada retorno ainda precisa satisfazer as regras determinísticas de tenant, convênio, unidade, prestador e lote/protocolo antes de qualquer mutação financeira.
+
+## Deploy do runtime TISS
+
+1. Toda mudança do núcleo TISS passa pelo Quality Gate da PR.
+2. Após merge em `main`, o workflow `Deploy TISS Edge Runtime` publica sequencialmente `integracao-convenio`, `integracao-tiss`, `integracao-orizon`, `processar-tiss-retorno` e `tiss-sync-worker`.
+3. As quatro APIs de usuário/admin são publicadas com JWT obrigatório.
+4. Somente `tiss-sync-worker` recebe `--no-verify-jwt`, pois possui autenticação interna própria por sync key.
+5. Se qualquer deploy falhar, o job interrompe imediatamente; não deve ser considerado runtime sincronizado até todas as funções terminarem com sucesso.
+6. Depois do deploy, validar no Supabase a versão/data ativa e observar ao menos um ciclo seguro de leitura antes de ampliar a ativação por convênio.
 
 ## Rollout
 
 A ativação é **por convênio** e depende de `sincronizacao_automatica=true` somente depois de validar identidade, credencial, endpoint e uma operação segura de leitura.
 
-Durante a validação da PR atual, todas as integrações permanecem com sincronização automática desligada e a `main` não deve ser atualizada sem autorização explícita após o Preview. Para preservar a cota da Vercel, correções, testes e documentação são consolidados em um único pacote antes de cada Preview.
+Para preservar a cota da Vercel, correções, testes e documentação são consolidados em pacotes antes de cada Preview. O deploy das Edge Functions no Supabase ocorre somente depois do merge do pacote aprovado em `main`.

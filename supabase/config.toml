@@ -1,9 +1,20 @@
-[functions]
-verify_jwt = false
-
 [functions.integracao-convenio]
+verify_jwt = true
+
+[functions.integracao-tiss]
+verify_jwt = true
+
+[functions.integracao-orizon]
+verify_jwt = true
+
+[functions.processar-tiss-retorno]
+verify_jwt = true
+
+# Exceção intencional: worker interno autenticado por x-medsync-sync-key validada no banco.
+[functions.tiss-sync-worker]
 verify_jwt = false
 
+# Billing recebe chamadas server-to-server/webhook e mantém autenticação própria.
 [functions.billing-asaas]
 verify_jwt = false
 

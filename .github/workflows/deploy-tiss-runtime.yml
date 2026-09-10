@@ -1,0 +1,60 @@
+name: Deploy TISS Edge Runtime
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'supabase/config.toml'
+      - 'supabase/functions/_shared/**'
+      - 'supabase/functions/integracao-convenio/**'
+      - 'supabase/functions/integracao-tiss/**'
+      - 'supabase/functions/integracao-orizon/**'
+      - 'supabase/functions/processar-tiss-retorno/**'
+      - 'supabase/functions/tiss-sync-worker/**'
+      - '.github/workflows/deploy-tiss-runtime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-tiss-runtime-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ocgewfyozlfrelrfpcer
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Validate deploy credentials
+        shell: bash
+        run: |
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "SUPABASE_ACCESS_TOKEN não configurado no GitHub Actions."; exit 1; }
+
+      - name: Deploy protected TISS functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase functions deploy integracao-convenio --project-ref "$SUPABASE_PROJECT_REF" --use-api
+          supabase functions deploy integracao-tiss --project-ref "$SUPABASE_PROJECT_REF" --use-api
+          supabase functions deploy integracao-orizon --project-ref "$SUPABASE_PROJECT_REF" --use-api
+          supabase functions deploy processar-tiss-retorno --project-ref "$SUPABASE_PROJECT_REF" --use-api
+
+      - name: Deploy internal sync worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase functions deploy tiss-sync-worker --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt

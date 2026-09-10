@@ -45,6 +45,14 @@ npm run dev
 
 Antes de integrar uma PR, execute os testes e o build definidos no projeto. As mudanças são agrupadas em pacotes para reduzir builds de Preview na Vercel: revisão e testes locais, um único push do pacote, validação do Preview e somente então merge.
 
+### Runtime TISS
+
+O código em `main` é a referência do runtime TISS. Quando uma mudança em `supabase/functions`, `_shared` ou `supabase/config.toml` chega à `main`, o workflow `.github/workflows/deploy-tiss-runtime.yml` publica sequencialmente as Edge Functions TISS no projeto Supabase de produção.
+
+As APIs TISS usadas por usuário/admin mantêm `verify_jwt=true`. A única exceção do núcleo de conciliação é `tiss-sync-worker`, que usa `verify_jwt=false` porque é autenticado pela chave interna `x-medsync-sync-key`, validada no banco. Essa regra é coberta por teste de regressão.
+
+Porto Seguros Itaú Saúde (ANS `312126`) e PortoMed (ANS `417491`) permanecem fora da sincronização automática enquanto os respectivos WebServices não tiverem retorno real TISS validado. A evidência da Porto Seguro Saúde (ANS `000582`) não deve ser reaproveitada como homologação das outras duas operadoras.
+
 ## Documentação
 
 A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
