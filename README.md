@@ -10,8 +10,8 @@ O MedSync não substitui o sistema de faturamento assistencial. Ele recebe ou lo
 
 1. O faturamento externo apresenta o lote e registra o protocolo.
 2. O MedSync consulta a situação do protocolo.
-3. O demonstrativo de análise atualiza guias, valores analisados e glosas.
-4. O demonstrativo de pagamento atualiza recebimentos, retenções e data efetiva.
+3. O demonstrativo de análise materializa/atualiza as guias TISS, valores analisados/liberados e glosas vinculadas às respectivas guias.
+4. O demonstrativo de pagamento atualiza valor recebido/pago, retenções e data efetiva. **Análise de conta nunca é convertida em pagamento por inferência.**
 5. Havendo glosa, o recurso e seu retorno permanecem vinculados à conciliação.
 6. A Conferência e Fechamento só libera o encerramento sem diferença financeira e sem recurso aberto.
 
@@ -21,13 +21,20 @@ A associação automática exige tenant, convênio, unidade, identidade do prest
 
 - XML recebido é deduplicado por SHA-256 e preservado em Storage privado.
 - Reprocessamento não pode duplicar pagamento, glosa ou recurso, mesmo quando a operadora alterna o lote entre formato legado (`250`) e tipado (`AMB/250`).
+- Reemissões do mesmo demonstrativo de análise são deduplicadas semanticamente por protocolo e totais financeiros; a troca do número técnico do demonstrativo não soma glosa novamente.
+- Guias vindas da análise são atualizadas de forma idempotente pelos números da guia do prestador/operadora.
 - Situações de demonstrativo atualizam primeiro o histórico técnico e depois saem da fila operacional.
 - Resposta vazia ou com erro permanece na auditoria sem atualizar o financeiro.
 - Retorno financeiro solicitado manualmente permanece visível até ser processado.
 - Testes de WebService usam operações somente leitura ou retornos marcados como teste, sem aplicar valores financeiros.
+- O worker de pagamento deriva a competência das conciliações ainda pendentes de recebimento, priorizando `data_pagamento`; não consulta somente o mês corrente.
 - O fluxo manual continua disponível.
 - Segredos e credenciais não são versionados.
 - A sincronização automática é ativada por convênio somente após homologação.
+
+## Aplicação Web
+
+As rotas protegidas aguardam a restauração completa de sessão, tenant e entitlements antes de avaliar acesso. Isso preserva a URL atual em recargas/F5 e evita redirecionamento transitório para `/dashboard` durante a inicialização dos contextos.
 
 ## Tecnologias
 
@@ -57,4 +64,4 @@ Porto Seguros Itaú Saúde (ANS `312126`) e PortoMed (ANS `417491`) permanecem f
 
 ## Documentação
 
-A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
+A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.

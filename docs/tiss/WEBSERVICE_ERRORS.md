@@ -1,0 +1,39 @@
+# Catálogo de erros do WebService TISS
+
+A interface do MedSync traduz falhas técnicas do WebService para mensagens operacionais, sem esconder o código original necessário para suporte.
+
+## Regra de exibição
+
+O SweetAlert mostra primeiro uma explicação clara do problema. Quando houver tradução, o rodapé **Detalhe técnico** preserva o código/HTTP e a mensagem original sanitizada. XML bruto, login, senha, chave de transmissão, API Key e certificado nunca devem aparecer no alerta.
+
+O cliente Supabase também tenta recuperar o JSON retornado pela Edge Function quando o SDK gera `FunctionsHttpError`. Isso evita que a interface mostre apenas `Edge Function returned a non-2xx status code` quando o backend forneceu uma causa mais específica.
+
+## Códigos operacionais do frontend
+
+| Código | Significado para o usuário | Ação esperada |
+| --- | --- | --- |
+| `REMETENTE_INVALIDO` | Prestador/remetente não reconhecido | Conferir CNPJ, código do prestador e identidade no cabeçalho TISS |
+| `DESTINATARIO_INVALIDO` | Operadora/destinatário não reconhecido | Conferir registro ANS e endpoint |
+| `LOGIN_INVALIDO` | Credencial recusada | Conferir login, senha/chave, API Key ou credencial configurada |
+| `CERTIFICADO_INVALIDO` | Certificado não aceito | Conferir arquivo, senha, validade e mTLS |
+| `VERSAO_TISS_INVALIDA` | Versão TISS incompatível | Conferir versão homologada e endpoint correspondente |
+| `SCHEMA_TISS_INVALIDO` | Layout XML/TISS recusado | Conferir schema, transação e campos obrigatórios |
+| `PROTOCOLO_NAO_LOCALIZADO` | Protocolo não encontrado | Conferir número, prestador e ambiente |
+| `IDENTIDADE_AMBIGUA` | Mais de um código de prestador possível | Exigir escolha explícita; nunca adivinhar |
+| `TIMEOUT_WEBSERVICE` | Operadora demorou para responder | Repetir depois e verificar disponibilidade/timeout |
+| `ENDPOINT_NAO_ENCONTRADO` | URL não corresponde ao serviço | Conferir URL, versão e ambiente |
+| `LIMITE_REQUISICOES` | Muitas chamadas | Reduzir frequência e repetir depois |
+| `TRANSPORTE_TISS` | Falha HTTPS/SOAP ou operadora indisponível | Conferir TLS, DNS, endpoint e disponibilidade |
+| `REQUISICAO_TISS_RECUSADA` | Operadora recebeu mas recusou os dados | Conferir detalhe técnico e parâmetros TISS |
+| `ERRO_INTERNO_MEDSYNC` | Backend não concluiu a operação | Investigar runtime antes de alterar configuração da operadora |
+| `EDGE_FUNCTION_HTTP_ERROR` | SDK ocultou a causa detalhada do non-2xx | Consultar detalhe/log; o cliente tenta substituir pelo JSON real |
+
+## Orizon/Fature
+
+Os faults conhecidos `SchemaInvalido`, `DestinatarioInvalido`, `RemetenteInvalido`, `LoginInvalido` e `VersaoInvalida` são traduzidos para as categorias acima. O código original continua visível no detalhe técnico.
+
+Um HTTP 200 isolado não significa sucesso de negócio: SOAP Fault ou fault do provider continua sendo tratado como falha operacional. Do mesmo modo, um HTTP não-2xx não deve ser mostrado ao usuário apenas como erro genérico do SDK quando existe mensagem estruturada do backend.
+
+## Segurança
+
+A tradução é somente de apresentação. Ela não muda status financeiro, não reprocessa mensagem, não altera credenciais e não relaxa as regras determinísticas de vínculo de tenant, convênio, unidade, prestador, lote ou protocolo.

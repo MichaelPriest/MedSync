@@ -1,5 +1,6 @@
 import Swal from 'sweetalert2'
 import 'sweetalert2/dist/sweetalert2.min.css'
+import { explainTissWebserviceError, formatTissTechnicalDetail } from './tissWebserviceErrors'
 
 const common = {
   confirmButtonColor: '#111827',
@@ -7,6 +8,13 @@ const common = {
   reverseButtons: true,
   focusCancel: true,
 }
+
+const escapeHtml = (value = '') => String(value)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#039;')
 
 export const swalConfirm = async ({
   title,
@@ -49,14 +57,21 @@ export const swalSuccess = (title, text = '') => Swal.fire({
   focusCancel: false,
 })
 
-export const swalError = (title, text = '') => Swal.fire({
-  ...common,
-  icon: 'error',
-  title,
-  text,
-  confirmButtonText: 'Entendi',
-  focusCancel: false,
-})
+export const swalError = (title, text = '') => {
+  const details = explainTissWebserviceError(text)
+  const technical = formatTissTechnicalDetail(details)
+  return Swal.fire({
+    ...common,
+    icon: 'error',
+    title: title || details.title,
+    text: details.message,
+    footer: details.translated && technical
+      ? `<div style="max-width:100%;overflow-wrap:anywhere;text-align:left;font-size:12px;color:#64748b"><strong>Detalhe técnico:</strong> ${escapeHtml(technical)}</div>`
+      : undefined,
+    confirmButtonText: 'Entendi',
+    focusCancel: false,
+  })
+}
 
 export const swalInfo = (title, text = '') => Swal.fire({
   ...common,
