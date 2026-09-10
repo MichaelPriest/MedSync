@@ -25,9 +25,11 @@ export const recursoEstaAberto = (recurso = {}) => {
   return !STATUS_RECURSO_TERMINAIS.has(status)
 }
 
-export const temRecursoEmAberto = (conciliacao = {}, recursos = []) => {
-  if (numero(conciliacao.valor_recurso_em_aberto) > TOLERANCIA_FECHAMENTO) return true
-  return array(recursos).some(recursoEstaAberto)
+export const temRecursoEmAberto = (conciliacao = {}, recursos) => {
+  // Quando as linhas foram carregadas, elas são a fonte atual de verdade. O
+  // agregado pode ficar defasado após uma baixa manual de recurso.
+  if (Array.isArray(recursos)) return recursos.some(recursoEstaAberto)
+  return numero(conciliacao.valor_recurso_em_aberto) > TOLERANCIA_FECHAMENTO
 }
 
 export const calcularConferenciaFinanceira = (conciliacao = {}) => {
@@ -60,11 +62,16 @@ export const calcularConferenciaFinanceira = (conciliacao = {}) => {
 }
 
 export const conciliacaoJaFinalizada = (conciliacao = {}) => {
-  if (texto(conciliacao.liberacao_status) === 'liberada') return true
+  const liberacao = texto(conciliacao.liberacao_status)
+  if (liberacao === 'liberada') return true
+
+  // Processadores financeiros também usam estes status antes do gate humano.
+  // Para histórico legado, exigimos evidência de que houve decisão de liberação.
   return ['conciliada', 'conciliada_com_glosa'].includes(texto(conciliacao.status))
+    && Boolean(texto(conciliacao.liberacao_decidida_em))
 }
 
-export const classificarEtapaFechamento = (conciliacao = {}, recursos = []) => {
+export const classificarEtapaFechamento = (conciliacao = {}, recursos) => {
   const financeiro = calcularConferenciaFinanceira(conciliacao)
   const recebeu = temRecebimentoRegistrado(conciliacao)
   const recursoAberto = temRecursoEmAberto(conciliacao, recursos)

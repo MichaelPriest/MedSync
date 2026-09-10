@@ -127,3 +127,30 @@ test('status histórico liberado não oculta recurso ainda aberto', () => {
   assert.equal(estado.etapa, 'em_recurso')
   assert.equal(estado.podeFechar, false)
 })
+
+test('status financeiro sozinho não pula a aprovação de fechamento', () => {
+  const conciliacao = {
+    status: 'conciliada',
+    valor_cobrado: 1000,
+    valor_pago: 1000,
+    data_pagamento_realizada: '2026-09-01',
+    liberacao_status: 'nao_solicitada',
+  }
+  const estado = classificarEtapaFechamento(conciliacao, [])
+  assert.equal(estado.etapa, 'pronta')
+  assert.equal(estado.podeFechar, true)
+})
+
+test('linhas terminais de recurso prevalecem sobre agregado antigo positivo', () => {
+  const conciliacao = {
+    status: 'processada',
+    valor_cobrado: 1000,
+    valor_pago: 900,
+    valor_glosa: 100,
+    valor_recurso_em_aberto: 100,
+    data_pagamento_realizada: '2026-09-01',
+  }
+  const estado = classificarEtapaFechamento(conciliacao, [{ status: 'deferido' }])
+  assert.equal(estado.etapa, 'pronta')
+  assert.equal(estado.recursoAberto, false)
+})

@@ -16,6 +16,17 @@ Quando habilitado por convênio, o pipeline operacional é:
 
 O mesmo processador financeiro é usado pelo caminho manual e pelo automático. A automação não mantém uma segunda regra de cálculo.
 
+## Ordem obrigatória de atualização do lote
+
+1. **Lote apresentado:** o lote nasce no faturamento externo e entra no MedSync com sua identidade tipada (por exemplo, PS, AMB, INT, EXA ou SADT).
+2. **Protocolo:** a situação do protocolo é consultada sem alterar o financeiro.
+3. **Análise de conta:** o demonstrativo atualiza guias analisadas, valores aprovados e glosas.
+4. **Pagamento:** o demonstrativo de pagamento registra recebimentos, retenções e data efetiva.
+5. **Glosa e recurso:** recursos só avançam depois da glosa correspondente e seus retornos atualizam o histórico vinculado.
+6. **Conferência e fechamento:** ocorre apenas depois do recebimento, sem diferença financeira pendente e sem recurso aberto.
+
+Cada estágio é idempotente. Um retorno repetido não duplica movimentos e um retorno posterior não pode apagar evidências válidas de um estágio anterior. Respostas técnicas, vazias ou ambíguas permanecem na Caixa de Retornos TISS sem mutação financeira.
+
 ## Regra de segurança para criação automática
 
 A conciliação só é criada ou vinculada automaticamente quando o MedSync consegue determinar de forma segura:
@@ -135,4 +146,4 @@ A publicação do motor **não o ativa automaticamente**. No snapshot operaciona
 
 A ativação é **por convênio** e depende de `sincronizacao_automatica=true` somente depois de validar identidade, credencial, endpoint e uma operação segura de leitura.
 
-Durante a validação da PR atual, todas as integrações permanecem com sincronização automática desligada e a `main` não deve ser atualizada sem autorização explícita após o Preview.
+Durante a validação da PR atual, todas as integrações permanecem com sincronização automática desligada e a `main` não deve ser atualizada sem autorização explícita após o Preview. Para preservar a cota da Vercel, correções, testes e documentação são consolidados em um único pacote antes de cada Preview.
