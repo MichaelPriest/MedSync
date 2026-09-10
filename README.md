@@ -24,6 +24,7 @@ A associação automática exige tenant, convênio, unidade, identidade do prest
 - Situações de demonstrativo atualizam primeiro o histórico técnico e depois saem da fila operacional.
 - Resposta vazia ou com erro permanece na auditoria sem atualizar o financeiro.
 - Retorno financeiro solicitado manualmente permanece visível até ser processado.
+- Testes de WebService usam operações somente leitura ou retornos marcados como teste, sem aplicar valores financeiros.
 - O fluxo manual continua disponível.
 - Segredos e credenciais não são versionados.
 - A sincronização automática é ativada por convênio somente após homologação.
@@ -35,6 +36,7 @@ A associação automática exige tenant, convênio, unidade, identidade do prest
 - Tailwind CSS
 - Supabase
 - Recharts
+- SweetAlert2
 
 ## Desenvolvimento
 
@@ -49,10 +51,10 @@ Antes de integrar uma PR, execute os testes e o build definidos no projeto. As m
 
 O código em `main` é a referência do runtime TISS. Quando uma mudança em `supabase/functions`, `_shared` ou `supabase/config.toml` chega à `main`, o workflow `.github/workflows/deploy-tiss-runtime.yml` publica sequencialmente as Edge Functions TISS no projeto Supabase de produção.
 
-As APIs TISS usadas por usuário/admin mantêm `verify_jwt=true`. A única exceção do núcleo de conciliação é `tiss-sync-worker`, que usa `verify_jwt=false` porque é autenticado pela chave interna `x-medsync-sync-key`, validada no banco. Essa regra é coberta por teste de regressão.
+As APIs TISS usadas por usuário/admin mantêm `verify_jwt=true`. As funções internas `tiss-sync-worker` e `tiss-orizon-smoke` usam `verify_jwt=false` somente porque exigem `x-medsync-sync-key`, validada no banco. A regra é coberta por regressão; o smoke Orizon é estritamente somente leitura.
 
 Porto Seguros Itaú Saúde (ANS `312126`) e PortoMed (ANS `417491`) permanecem fora da sincronização automática enquanto os respectivos WebServices não tiverem retorno real TISS validado. A evidência da Porto Seguro Saúde (ANS `000582`) não deve ser reaproveitada como homologação das outras duas operadoras.
 
 ## Documentação
 
-A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
+A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.

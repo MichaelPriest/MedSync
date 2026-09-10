@@ -40,6 +40,12 @@ test('APIs TISS de usuário permanecem protegidas por JWT', () => {
   }
 })
 
-test('somente o worker TISS usa exceção de JWT no núcleo de conciliação', () => {
+test('funções TISS internas sem JWT exigem autenticação própria', () => {
   assert.equal(auth('tiss-sync-worker'), 'false')
+  assert.equal(auth('tiss-orizon-smoke'), 'false')
+
+  const worker = fs.readFileSync(new URL('../supabase/functions/tiss-sync-worker/index.ts', import.meta.url), 'utf8')
+  const smoke = fs.readFileSync(new URL('../supabase/functions/tiss-orizon-smoke/index.ts', import.meta.url), 'utf8')
+  assert.match(worker, /verify_tiss_sync_key/)
+  assert.match(smoke, /verify_tiss_sync_key/)
 })

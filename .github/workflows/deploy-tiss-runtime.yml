@@ -12,6 +12,7 @@ on:
       - 'supabase/functions/integracao-orizon/**'
       - 'supabase/functions/processar-tiss-retorno/**'
       - 'supabase/functions/tiss-sync-worker/**'
+      - 'supabase/functions/tiss-orizon-smoke/**'
       - '.github/workflows/deploy-tiss-runtime.yml'
   workflow_dispatch:
 
@@ -53,8 +54,9 @@ jobs:
           supabase functions deploy integracao-orizon --project-ref "$SUPABASE_PROJECT_REF" --use-api
           supabase functions deploy processar-tiss-retorno --project-ref "$SUPABASE_PROJECT_REF" --use-api
 
-      - name: Deploy internal sync worker
+      - name: Deploy internal TISS functions
         shell: bash
         run: |
           set -euo pipefail
           supabase functions deploy tiss-sync-worker --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt
+          supabase functions deploy tiss-orizon-smoke --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt

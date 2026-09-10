@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CreditCard, FlaskConical, Loader2, RefreshCw, SearchCheck, ShieldCheck } from 'lucide-react'
-import { notify } from '../../lib/notify'
 import { integracaoTissService } from '../../services/integracaoTissService'
+import {
+  swalClose,
+  swalConfirm,
+  swalError,
+  swalLoading,
+  swalSuccess,
+} from '../../lib/swal'
 import {
   competenciaTissDaConciliacao,
   listarProtocolosPendentesTiss,
@@ -31,7 +37,7 @@ export default function ConsultaProtocolosPendentesTiss({ tenantId, onConsultaCo
       setSelecionadoId((atual) => rows.some((item) => item.id === atual) ? atual : (rows[0]?.id || ''))
     } catch (error) {
       console.error('Erro ao listar protocolos pendentes TISS:', error)
-      notify.error(error?.message || 'Não foi possível listar os protocolos pendentes.')
+      void swalError('Não foi possível carregar os protocolos', error?.message || 'Tente novamente em instantes.')
     } finally {
       setLoading(false)
     }
@@ -50,8 +56,19 @@ export default function ConsultaProtocolosPendentesTiss({ tenantId, onConsultaCo
   const executar = async (tipo) => {
     if (!selecionado) return
     const competencia = competenciaTissDaConciliacao(selecionado)
+    const operadora = operadoraDo(selecionado)?.nome || 'operadora'
+    const nomeTeste = tipo === 'analise' ? 'análise de conta' : 'pagamento'
+    const confirmado = await swalConfirm({
+      title: `Testar ${nomeTeste}?`,
+      text: `Será feita uma consulta real e somente leitura em ${operadora}, usando o protocolo ${selecionado.protocolo}. O retorno será marcado como teste e não atualizará valores financeiros.`,
+      confirmText: 'Executar teste seguro',
+      icon: 'info',
+    })
+    if (!confirmado) return
+
     setConsultando(tipo)
     setResultado(null)
+    void swalLoading(`Consultando ${operadora}`, `Teste TISS de ${nomeTeste} em andamento. Nenhum valor financeiro será aplicado.`)
     try {
       const data = tipo === 'analise'
         ? await integracaoTissService.solicitarDemonstrativoAnaliseConta(
@@ -65,12 +82,18 @@ export default function ConsultaProtocolosPendentesTiss({ tenantId, onConsultaCo
           { competencia, conciliacaoId: selecionado.id, modoTeste: true },
         )
 
-      setResultado({ tipo, data, protocolo: selecionado.protocolo, lote: selecionado.numero_lote, competencia })
-      notify.success(`Consulta TISS de teste concluída${data?.http_status ? ` — HTTP ${data.http_status}` : ''}. Nenhum valor financeiro foi aplicado.`)
+      const novoResultado = { tipo, data, protocolo: selecionado.protocolo, lote: selecionado.numero_lote, competencia }
+      setResultado(novoResultado)
+      swalClose()
+      await swalSuccess(
+        'Teste TISS concluído',
+        `HTTP ${data?.http_status ?? 'N/A'} · protocolo ${selecionado.protocolo} · nenhum valor financeiro foi aplicado.`,
+      )
       onConsultaConcluida?.()
     } catch (error) {
       console.error('Erro na consulta TISS segura:', error)
-      notify.error(error?.message || 'A consulta TISS de teste falhou.')
+      swalClose()
+      await swalError('Falha no teste TISS', error?.message || 'A operadora não respondeu de forma válida ao teste seguro.')
     } finally {
       setConsultando('')
     }
@@ -82,9 +105,12 @@ export default function ConsultaProtocolosPendentesTiss({ tenantId, onConsultaCo
         <div className="flex items-start gap-3">
           <div className="rounded-xl bg-violet-50 p-2.5 text-violet-700"><FlaskConical className="h-5 w-5" /></div>
           <div>
-            <h2 className="font-semibold text-gray-900">Consultar protocolo pendente — modo de teste seguro</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-semibold text-gray-900">Laboratório de retorno TISS</h2>
+              <span className="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-700">MODO SEGURO</span>
+            </div>
             <p className="mt-1 max-w-3xl text-sm text-gray-500">
-              Consulta a operadora com dados reais, preserva XML/hash para diagnóstico e impede processamento financeiro automático. Registros de teste não aparecem na Caixa de Retorno.
+              Consulte protocolos reais sem alterar pagamento, glosa ou conciliação. O SweetAlert confirma cada operação e mostra o resultado do WebService de forma clara.
             </p>
           </div>
         </div>
@@ -107,7 +133,7 @@ export default function ConsultaProtocolosPendentesTiss({ tenantId, onConsultaCo
               })}
             </select>
             <button type="button" onClick={() => executar('analise')} disabled={!selecionado || Boolean(consultando)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-800 disabled:opacity-50">
-              {consultando === 'analise' ? <Loader2 className="h-4 w-4 animate-spin" /> : <SearchCheck className="h-4 w-4" />}Testar análise de conta
+              {consultando === 'analise' ? <Loader2 className="h-4 w-4 animate-spin" /> : <SearchCheck className="h-4 w-4" />}Testar análise
             </button>
             <button type="button" onClick={() => executar('pagamento')} disabled={!selecionado || Boolean(consultando) || !competenciaTissDaConciliacao(selecionado)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-semibold text-violet-800 hover:bg-violet-100 disabled:opacity-50">
               {consultando === 'pagamento' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}Testar pagamento
@@ -126,12 +152,12 @@ export default function ConsultaProtocolosPendentesTiss({ tenantId, onConsultaCo
 
           <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
             <ShieldCheck className="mt-0.5 h-4 w-4 flex-none" />
-            <span><strong>Proteção ativa:</strong> o retorno do teste é gravado como <code>teste_ignorado</code>, não entra no worker financeiro e não aparece na Caixa operacional ou na auditoria técnica.</span>
+            <span><strong>Proteção ativa:</strong> o retorno do teste é gravado como <code>teste_ignorado</code>, não entra no worker financeiro e não aparece na Caixa operacional.</span>
           </div>
 
           {resultado && (
             <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
-              <p className="font-semibold">Teste {resultado.tipo === 'analise' ? 'de análise de conta' : 'de pagamento'} concluído</p>
+              <p className="font-semibold">Último teste: {resultado.tipo === 'analise' ? 'análise de conta' : 'pagamento'}</p>
               <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                 <span>HTTP: <strong>{resultado.data?.http_status ?? '—'}</strong></span>
                 <span>Protocolo: <strong>{resultado.protocolo}</strong></span>
