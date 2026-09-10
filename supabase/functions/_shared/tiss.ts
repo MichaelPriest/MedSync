@@ -105,6 +105,22 @@ const normalizeProviderCodeKey = (value: unknown) => {
   return digits.replace(/^0+/, '') || digits
 }
 
+const providerCnpj = (config: any) => normalizeDigits(config?.cnpj_prestador)
+const globalProviderCode = (config: any) => String(config?.codigo_prestador_operadora || '').trim()
+const explicitProviderCode = (config: any) => String(config?._codigo_prestador_resolvido || '').trim()
+const sameProviderIdentity = (code: unknown, cnpj: string) => {
+  const normalizedCode = normalizeDigits(code)
+  return Boolean(cnpj && cnpj.length === 14 && normalizedCode === cnpj)
+}
+const providerCodeIdentity = (code: string) => ({
+  xml: `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>`,
+  values: [code],
+})
+const providerCnpjIdentity = (cnpj: string) => ({
+  xml: `<tiss:CNPJ>${escapeXml(cnpj)}</tiss:CNPJ>`,
+  values: [cnpj],
+})
+
 export type PrestadorCodigoConfig = {
   codigo: string
   escopo?: string
@@ -141,7 +157,7 @@ export const resolveProviderCode = (config: any, requested?: unknown) => {
     return mapped?.codigo || explicit
   }
 
-  const legacy = String(config?.codigo_prestador_operadora || '').trim()
+  const legacy = globalProviderCode(config)
   if (legacy) {
     const key = normalizeProviderCodeKey(legacy)
     const mapped = mappings.find((item) => normalizeProviderCodeKey(item.codigo) === key)
@@ -172,24 +188,51 @@ export const withProviderCode = (config: any, code: unknown) => ({
   _codigo_prestador_resolvido: resolveProviderCode(config, code),
 })
 
+/**
+ * ANS TISS: cabecalho/origem/identificacaoPrestador usa ct_prestadorIdentificacao,
+ * que é um choice entre CNPJ, CPF ou codigoPrestadorNaOperadora. O WebService
+ * deve enviar exatamente a identidade homologada pela operadora, nunca o CNPJ
+ * dentro do elemento codigoPrestadorNaOperadora.
+ *
+ * Regras MedSync:
+ * - código global distinto do CNPJ = identidade global por código;
+ * - código global igual ao CNPJ = CNPJ (corrige cadastros legados);
+ * - CNPJ sem código global = CNPJ no cabeçalho, mesmo com códigos assistenciais
+ *   por escopo; esses códigos pertencem à guia/contrato, não substituem o remetente;
+ * - sem identidade global, mantém a resolução segura por código e rejeita ambiguidade.
+ */
 export const providerIdentityXml = (config: any) => {
+  const cnpj = providerCnpj(config)
+  const globalCode = globalProviderCode(config)
+
+  if (globalCode && !sameProviderIdentity(globalCode, cnpj)) return providerCodeIdentity(globalCode)
+  if (cnpj) return providerCnpjIdentity(cnpj)
+
   const code = resolveProviderCode(config)
-  const cnpj = normalizeDigits(config?.cnpj_prestador)
-  if (code) return { xml: `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>`, values: [code] }
-  if (cnpj) return { xml: `<tiss:CNPJ>${escapeXml(cnpj)}</tiss:CNPJ>`, values: [cnpj] }
+  if (code) return providerCodeIdentity(code)
   throw Object.assign(new Error('Informe o código do prestador na operadora ou o CNPJ do prestador.'), { status: 400 })
 }
 
 /**
- * ct_contratadoDados mudou no TISS 4.x: nomeContratado foi removido e o tipo
- * aceita somente uma identificação do contratado. O 3.05 mantém o nome no
- * corpo legado. Não reutilizar providerIdentityXml para CNPJ no corpo 4.x,
- * pois o elemento correto ali é cnpjContratado (no cabeçalho continua CNPJ).
+ * ct_contratadoDados no TISS 4.x também é um choice: codigoPrestadorNaOperadora,
+ * cpfContratado ou cnpjContratado. O 3.05 mantém o CNPJ/nome no corpo legado.
+ * Um código selecionado explicitamente para a guia/escopo pode ser usado no corpo,
+ * enquanto o cabeçalho continua usando o CNPJ global quando esse for o remetente.
  */
 export const providerContractXml = (config: any) => {
   const version = assertTissVersion(config?.versao_padrao || TISS_DEFAULT_VERSION)
-  const code = resolveProviderCode(config)
-  const cnpj = normalizeDigits(config?.cnpj_prestador)
+  const cnpj = providerCnpj(config)
+  const explicitCode = explicitProviderCode(config)
+  const globalCode = globalProviderCode(config)
+
+  let code = ''
+  if (explicitCode && !sameProviderIdentity(explicitCode, cnpj)) {
+    code = resolveProviderCode(config, explicitCode)
+  } else if (globalCode && !sameProviderIdentity(globalCode, cnpj)) {
+    code = resolveProviderCode(config, globalCode)
+  } else if (!cnpj) {
+    code = resolveProviderCode(config)
+  }
 
   let identityXml = ''
   let identityValue = ''
