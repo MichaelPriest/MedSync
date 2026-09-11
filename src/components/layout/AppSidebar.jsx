@@ -13,7 +13,6 @@ import {
   FileSpreadsheet,
   FileText,
   Heart,
-  HelpCircle,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -169,10 +168,9 @@ export default function AppSidebar() {
   ], [notificacoesNaoLidas])
 
   const userMenuItems = useMemo(() => [
-    { href: '/perfil', label: 'Meu Perfil', icon: User },
-    { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema' },
-    { href: '/ajuda', label: 'Ajuda e Suporte', icon: HelpCircle },
-    { href: '/documentacao', label: 'Documentação', icon: BookOpen }
+    { href: '/configuracoes/conta', label: 'Meu Perfil', icon: User },
+    { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema', roles: ['admin_grupo'] },
+    { href: '/ajuda', label: 'Ajuda e Documentação', icon: BookOpen }
   ], [])
 
   const isActive = useCallback((href) => {
@@ -246,13 +244,13 @@ export default function AppSidebar() {
         {!collapsed && profile && (
           <div className="relative mb-3">
             <button type="button" onClick={() => setShowUserMenu((prev) => !prev)} className="group flex w-full items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-gray-50">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 font-bold text-white shadow-md">{profile.nome?.[0]?.toUpperCase() || 'U'}</div>
-              <div className="min-w-0 flex-1 text-left"><p className="truncate text-sm font-medium text-gray-900">{profile.nome || 'Usuário'}</p><p className="truncate text-xs text-gray-500">{profile.email || ''}</p></div>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 font-bold text-white shadow-md">{(profile.nome_completo || profile.nome)?.[0]?.toUpperCase() || 'U'}</div>
+              <div className="min-w-0 flex-1 text-left"><p className="truncate text-sm font-medium text-gray-900">{profile.nome_completo || profile.nome || 'Usuário'}</p><p className="truncate text-xs text-gray-500">{profile.email || ''}</p></div>
               <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${showUserMenu ? 'rotate-180' : ''}`} />
             </button>
             {showUserMenu && (
               <div className="absolute bottom-full left-0 right-0 z-50 mb-2 rounded-xl border border-gray-100 bg-white py-2 shadow-lg">
-                {userMenuItems.filter((item) => !item.feature || hasFeature(item.feature)).map((item) => {
+                {userMenuItems.filter((item) => (!item.feature || hasFeature(item.feature)) && (!item.roles || item.roles.includes(profile?.role))).map((item) => {
                   const Icon = item.icon
                   return <NavLink key={item.href} to={item.href} onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 transition hover:bg-gray-50"><Icon className="h-4 w-4 text-gray-400" />{item.label}</NavLink>
                 })}

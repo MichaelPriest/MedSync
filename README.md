@@ -37,6 +37,8 @@ A associação automática exige tenant, convênio, unidade, identidade do prest
 
 As rotas protegidas aguardam a restauração completa de sessão, tenant e entitlements antes de avaliar acesso. Isso preserva a URL atual em recargas/F5 e evita redirecionamento transitório para `/dashboard` durante a inicialização dos contextos.
 
+A auditoria funcional das páginas mantém menus e atalhos alinhados às rotas protegidas, papéis e entitlements, evitando ações visíveis que apenas redirecionem o usuário por falta de permissão.
+
 ## Tecnologias
 
 - React 18
@@ -73,4 +75,4 @@ O envio usa **Gmail SMTP na Vercel**. As credenciais ficam somente nas Environme
 
 ## Documentação
 
-A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). As notificações automáticas por e-mail estão em [docs/tiss/EMAIL_NOTIFICATIONS.md](docs/tiss/EMAIL_NOTIFICATIONS.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). A identificação CNPJ/código do prestador e a matriz Orizon ficam em [docs/tiss/PROVIDER_IDENTITY.md](docs/tiss/PROVIDER_IDENTITY.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
+A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). As notificações automáticas por e-mail estão em [docs/tiss/EMAIL_NOTIFICATIONS.md](docs/tiss/EMAIL_NOTIFICATIONS.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). A identificação CNPJ/código do prestador e a matriz Orizon ficam em [docs/tiss/PROVIDER_IDENTITY.md](docs/tiss/PROVIDER_IDENTITY.md). A auditoria completa das páginas e o inventário de findings ficam em [docs/AUDITORIA_PAGINAS.md](docs/AUDITORIA_PAGINAS.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
