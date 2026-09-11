@@ -1900,7 +1900,7 @@ export default function Glosas() {
     navigate(`/conciliacao/recursos/${id}`)
   }
 
-  const handleVoltar = () => {
+  const handleVoltar = async () => {
     if (glosas.length > 0) {
       if (await swalConfirmText('Glosas adicionadas. Deseja registrar um recurso agora?')) {
         navigate(`/conciliacao/recursos/${id}`)

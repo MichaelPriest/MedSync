@@ -1059,7 +1059,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                 </div>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       if (!await swalConfirmText(`Deseja aceitar todas as ${totalGlosasParaAceite} glosas?`)) return
                       glosasParaAceite.forEach(g => {
                         handleAceitarGlosa(g.id, g.valor || 0, g.descricao || '')
@@ -1072,7 +1072,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                     Aceitar Todas
                   </button>
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       if (!await swalConfirmText(`Deseja rejeitar todas as ${totalGlosasParaAceite} glosas?`)) return
                       glosasParaAceite.forEach(g => {
                         handleRejeitarGlosa(g.id, g.valor || 0, g.descricao || '')
