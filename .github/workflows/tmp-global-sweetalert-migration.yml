@@ -1,0 +1,96 @@
+name: TEMP Global SweetAlert Migration
+
+on:
+  push:
+    branches:
+      - audit/global-sweetalert-tiss-ux
+
+permissions:
+  contents: write
+
+jobs:
+  migrate:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: audit/global-sweetalert-tiss-ux
+          fetch-depth: 0
+
+      - name: Replace native browser dialogs
+        shell: bash
+        run: |
+          node <<'NODE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+
+          const root = 'src'
+          const extensions = new Set(['.js', '.jsx', '.ts', '.tsx'])
+
+          const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+            const full = path.join(dir, entry.name)
+            if (entry.isDirectory()) return walk(full)
+            return extensions.has(path.extname(entry.name)) ? [full] : []
+          })
+
+          const ensureSwalImport = (source, file, names) => {
+            if (!names.size) return source
+            const existing = source.match(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]*\/lib\/swal)['"]/m)
+            if (existing) {
+              const current = existing[1].split(',').map((item) => item.trim()).filter(Boolean)
+              const merged = [...new Set([...current, ...names])].sort()
+              return source.replace(existing[0], `import { ${merged.join(', ')} } from '${existing[2]}'`)
+            }
+
+            let relative = path.relative(path.dirname(file), path.join(root, 'lib', 'swal')).replaceAll('\\', '/')
+            if (!relative.startsWith('.')) relative = `./${relative}`
+            return `import { ${[...names].sort().join(', ')} } from '${relative}'\n${source}`
+          }
+
+          let changedFiles = 0
+          for (const file of walk(root)) {
+            let source = fs.readFileSync(file, 'utf8')
+            const before = source
+            const needed = new Set()
+
+            source = source.replace(/(?:window\.)?\balert\s*\(/g, () => {
+              needed.add('swalInfo')
+              return "void swalInfo('Aviso', "
+            })
+            source = source.replace(/(?:window\.)?\bconfirm\s*\(/g, () => {
+              needed.add('swalConfirmText')
+              return 'await swalConfirmText('
+            })
+            source = source.replace(/(?:window\.)?\bprompt\s*\(/g, () => {
+              needed.add('swalPromptText')
+              return 'await swalPromptText('
+            })
+
+            if (file.endsWith('src/pages/app/Conciliacao.jsx') && source.includes('const handleSalvarFiltro = () => {')) {
+              source = source.replace('const handleSalvarFiltro = () => {', 'const handleSalvarFiltro = async () => {')
+            }
+
+            if (source !== before) {
+              source = ensureSwalImport(source, file, needed)
+              fs.writeFileSync(file, source)
+              changedFiles += 1
+              console.log(`Migrated ${file}`)
+            }
+          }
+
+          console.log(`Changed ${changedFiles} source files.`)
+          NODE
+
+      - name: Commit migration
+        shell: bash
+        run: |
+          if git diff --quiet -- src; then
+            echo "No source changes"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src
+          git commit -m "refactor(ui): substituir diálogos nativos por SweetAlert"
+          git push origin HEAD:audit/global-sweetalert-tiss-ux
