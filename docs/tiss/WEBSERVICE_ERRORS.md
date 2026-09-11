@@ -12,6 +12,7 @@ O cliente Supabase também tenta recuperar o JSON retornado pela Edge Function q
 
 | Código | Significado para o usuário | Ação esperada |
 | --- | --- | --- |
+| `ORIZON_REMETENTE_INVALIDO` | Orizon/Fature não validou a elegibilidade do remetente para aquele serviço/protocolo | Confirmar vínculo do protocolo com o código do prestador e habilitação do Login Web Services no Fature; não trocar credencial por tentativa |
 | `REMETENTE_INVALIDO` | Prestador/remetente não reconhecido | Conferir CNPJ, código do prestador e identidade no cabeçalho TISS |
 | `DESTINATARIO_INVALIDO` | Operadora/destinatário não reconhecido | Conferir registro ANS e endpoint |
 | `LOGIN_INVALIDO` | Credencial recusada | Conferir login, senha/chave, API Key ou credencial configurada |
@@ -30,7 +31,9 @@ O cliente Supabase também tenta recuperar o JSON retornado pela Edge Function q
 
 ## Orizon/Fature
 
-Os faults conhecidos `SchemaInvalido`, `DestinatarioInvalido`, `RemetenteInvalido`, `LoginInvalido` e `VersaoInvalida` são traduzidos para as categorias acima. O código original continua visível no detalhe técnico.
+Os faults conhecidos `SchemaInvalido`, `DestinatarioInvalido`, `RemetenteInvalido`, `LoginInvalido` e `VersaoInvalida` são traduzidos para categorias operacionais. O código original continua visível no detalhe técnico.
+
+`RemetenteInvalido` da Orizon tem tratamento próprio porque representa falha de **elegibilidade do remetente no serviço**, e não prova sozinho que login ou Chave de Transmissão estejam incorretos. Quando a mesma credencial já funciona em outro serviço Orizon, a orientação é confirmar se o protocolo pertence ao mesmo código de prestador e se o Login Web Services está habilitado no módulo Fature/status antes de substituir qualquer credencial.
 
 Um HTTP 200 isolado não significa sucesso de negócio: SOAP Fault ou fault do provider continua sendo tratado como falha operacional. Do mesmo modo, um HTTP não-2xx não deve ser mostrado ao usuário apenas como erro genérico do SDK quando existe mensagem estruturada do backend.
 
