@@ -99,12 +99,16 @@ test('fachada de pagamento usa identidade tipada e localizador modular', () => {
 })
 
 test('retorno de recurso pode reaproveitar protocolo persistido da solicitação sem enfraquecer unicidade', () => {
-  const source = read('supabase/functions/processar-tiss-retorno/index.ts')
-  assert.match(source, /PROCESSOR_VERSION = '2026-\d{2}-\d{2}\.\d+'/)
-  assert.match(source, /normalized\.numero_protocolo \|\| payload\.numero_protocolo \|\| queue\.numero_protocolo/)
-  assert.match(source, /normalizeIdentifier\(row\.numero_protocolo\) === target && \(!queue\.conciliacao_id \|\| String\(row\.conciliacao_id\) === String\(queue\.conciliacao_id\)\)/)
-  assert.match(source, /if \(matches\.length !== 1\) throw new Error/)
-  assert.match(source, /Retorno de recurso ambíguo para o protocolo informado/)
+  const processor = read('supabase/functions/processar-tiss-retorno/index.ts')
+  const application = read('supabase/functions/_shared/tissResourceApplication.ts')
+  assert.match(processor, /PROCESSOR_VERSION = '2026-\d{2}-\d{2}\.\d+'/)
+  assert.match(processor, /applyResourceReturnGroups\(\{ admin, queue, normalized, xml \}\)/)
+  assert.match(application, /group\.numero_protocolo \|\| normalized\?\.numero_protocolo \|\| queue\?\.numero_protocolo/)
+  assert.match(application, /normalizeIdentifier\(row\.numero_protocolo\) === protocol/)
+  assert.match(application, /resourceMatchesItem\(row, item, guidesById\)/)
+  assert.match(application, /if \(matches\.length !== 1\)/)
+  assert.match(application, /Retorno de recurso ambíguo para a guia/)
+  assert.match(application, /não trouxe detalhamento suficiente para distribuir os valores com segurança/)
 })
 
 test('situação de demonstrativo é processada antes de sair da fila', () => {

@@ -131,17 +131,29 @@ export const extractAutoConciliationSeeds = (xml: string, expectedType = ''): Au
   }
 
   if (normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA) {
-    const protocol = trim(normalized.numero_protocolo || payload.numero_protocolo)
-    const lot = trim(payload.numero_lote)
-    if (!protocol && !lot) return []
-    return [{
-      ...common,
-      protocol,
-      lot,
-      sourceDate: validDate(payload.data_emissao),
-      processingDate: validDate(payload.data_emissao),
-      chargedValue: Math.max(0, asNumber(payload?.totais?.valor_informado)),
+    const groups = asArray(payload.analises)
+    const rawSeeds = groups.length ? groups : [{
+      numero_protocolo: normalized.numero_protocolo || payload.numero_protocolo,
+      numero_lote: payload.numero_lote,
+      totais: payload.totais,
     }]
+    const unique = new Map<string, AutoConciliationSeed>()
+    for (const group of rawSeeds) {
+      const protocol = trim(group?.numero_protocolo || normalized.numero_protocolo || payload.numero_protocolo)
+      const lot = trim(group?.numero_lote || payload.numero_lote)
+      if (!protocol && !lot) continue
+      const key = `${normalizeIdentifier(protocol)}|${normalizeLot(lot)}`
+      if (!key || key === '|') continue
+      unique.set(key, {
+        ...common,
+        protocol,
+        lot,
+        sourceDate: validDate(payload.data_emissao),
+        processingDate: validDate(payload.data_emissao),
+        chargedValue: Math.max(0, asNumber(group?.totais?.valor_informado || payload?.totais?.valor_informado)),
+      })
+    }
+    return [...unique.values()]
   }
 
   const movements = asArray(payload.movimentos)
@@ -277,8 +289,6 @@ export async function ensureAutoConciliationsFromXml({
 
   for (const seed of seeds) {
     try {
-      // Uma conciliação já existente já possui unidade definida e segura. A resolução
-      // de unidade só é necessária quando o retorno realmente precisa criar uma nova.
       const existing = await findExistingConciliation(admin, tenantId, convenioId, seed)
       if (existing) {
         results.push({ id: existing.id, criada: false, protocolo: seed.protocol || null, lote: seed.lot || null })

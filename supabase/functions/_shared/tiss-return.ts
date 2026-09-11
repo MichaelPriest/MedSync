@@ -68,6 +68,7 @@ const money = (value) => {
   return Number.isFinite(parsed) ? parsed : 0
 }
 const firstMoney = (xml, tags) => money(first(xml, tags))
+const sumMoney = (items, field) => items.reduce((sum, item) => sum + money(item?.[field]), 0)
 
 export const detectTissReturnVersion = (xml) => {
   const explicit = canonicalVersion(first(xml, ['Padrao', 'padrao', 'versaoPadrao', 'versaoTISS']))
@@ -121,12 +122,16 @@ const normalizeGlosaItems = (xml) => blocks(xml, ['procedimentosRealizados', 'pr
   }
 }).filter(Boolean)
 
-const normalizeAnalysis = (xml) => {
-  const scope = blocks(xml, ['demonstrativoAnaliseConta'])[0] || xml
-  const valorInformado = firstMoney(scope, ['valorInformadoGeral', 'valorInformadoProtocolo', 'valorTotalInformado', 'valorInformado'])
-  const valorLiberado = firstMoney(scope, ['valorLiberadoGeral', 'valorLiberadoProtocolo', 'valorTotalLiberado', 'valorLiberado'])
-  const valorGlosa = firstMoney(scope, ['valorGlosaGeral', 'valorGlosaProtocolo', 'valorTotalGlosa', 'valorGlosa'])
-  const guideBlocks = blocks(scope, ['relacaoGuias', 'dadosGuia', 'guia', 'guiasTISS'])
+const guideBlocksInside = (xml) => {
+  const relation = blocks(xml, ['relacaoGuias'])
+  if (relation.length) return relation
+  const direct = blocks(xml, ['dadosGuia', 'guiasTISS'])
+  return direct.length ? direct : blocks(xml, ['guia'])
+}
+
+const normalizeAnalysisGroup = (xml) => {
+  const protocolScope = blocks(xml, ['dadosProtocolo'])[0] || xml
+  const guideBlocks = guideBlocksInside(xml)
   const guias = []
   const glosas = []
   for (const guideBlock of guideBlocks) {
@@ -138,17 +143,19 @@ const normalizeAnalysis = (xml) => {
       numero_guia_operadora: guide.numero_guia_operadora,
     })))
   }
-  if (!glosas.length) glosas.push(...normalizeGlosaItems(scope))
+  if (!glosas.length) glosas.push(...normalizeGlosaItems(xml))
+  const valorInformado = firstMoney(protocolScope, ['valorInformadoProtocolo', 'valorTotalInformado', 'valorInformado']) || sumMoney(guias, 'valor_informado')
+  const valorProcessado = firstMoney(protocolScope, ['valorProcessadoProtocolo', 'valorTotalProcessado', 'valorProcessado']) || sumMoney(guias, 'valor_processado')
+  const valorLiberado = firstMoney(protocolScope, ['valorLiberadoProtocolo', 'valorTotalLiberado', 'valorLiberado']) || sumMoney(guias, 'valor_liberado')
+  const valorGlosa = firstMoney(protocolScope, ['valorGlosaProtocolo', 'valorTotalGlosa', 'valorGlosa']) || sumMoney(guias, 'valor_glosa')
   return {
-    tipo_demonstrativo_ans: '2',
-    numero_protocolo: first(scope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
-    numero_demonstrativo: first(scope, ['numeroDemonstrativoAnaliseConta', 'numeroDemonstrativo']),
-    numero_lote: first(scope, ['numeroLote', 'numeroLotePrestador']),
-    data_emissao: first(scope, ['dataEmissao', 'dataEmissaoDemonstrativo']),
-    observacao: first(scope, ['observacao']),
+    numero_protocolo: first(protocolScope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
+    numero_lote: first(protocolScope, ['numeroLotePrestador', 'numeroLote']),
+    data_protocolo: first(protocolScope, ['dataProtocolo']),
+    situacao_protocolo: first(protocolScope, ['situacaoProtocolo']),
     totais: {
       valor_informado: valorInformado,
-      valor_processado: firstMoney(scope, ['valorProcessadoGeral', 'valorProcessadoProtocolo', 'valorTotalProcessado', 'valorProcessado']),
+      valor_processado: valorProcessado,
       valor_liberado: valorLiberado,
       valor_glosa: valorGlosa || Math.max(0, valorInformado - valorLiberado),
     },
@@ -157,38 +164,124 @@ const normalizeAnalysis = (xml) => {
   }
 }
 
+const normalizeAnalysis = (xml) => {
+  const scope = blocks(xml, ['demonstrativoAnaliseConta'])[0] || xml
+  const accountBlocks = blocks(scope, ['dadosConta'])
+  let analises = accountBlocks.map(normalizeAnalysisGroup).filter((item) => item.numero_protocolo || item.numero_lote || item.guias.length)
+  if (!analises.length) analises = [normalizeAnalysisGroup(scope)]
+
+  const guias = analises.flatMap((item) => item.guias)
+  const glosas = analises.flatMap((item) => item.glosas)
+  const valorInformadoSomado = analises.reduce((sum, item) => sum + money(item.totais.valor_informado), 0)
+  const valorProcessadoSomado = analises.reduce((sum, item) => sum + money(item.totais.valor_processado), 0)
+  const valorLiberadoSomado = analises.reduce((sum, item) => sum + money(item.totais.valor_liberado), 0)
+  const valorGlosaSomado = analises.reduce((sum, item) => sum + money(item.totais.valor_glosa), 0)
+  const valorInformado = firstMoney(scope, ['valorInformadoGeral']) || valorInformadoSomado
+  const valorProcessado = firstMoney(scope, ['valorProcessadoGeral']) || valorProcessadoSomado
+  const valorLiberado = firstMoney(scope, ['valorLiberadoGeral']) || valorLiberadoSomado
+  const valorGlosa = firstMoney(scope, ['valorGlosaGeral']) || valorGlosaSomado
+  const firstGroup = analises[0] || {}
+
+  return {
+    tipo_demonstrativo_ans: '2',
+    numero_protocolo: firstGroup.numero_protocolo || first(scope, ['numeroProtocolo', 'numeroProtocoloPrestador']),
+    numero_demonstrativo: first(scope, ['numeroDemonstrativoAnaliseConta', 'numeroDemonstrativo']),
+    numero_lote: firstGroup.numero_lote || first(scope, ['numeroLote', 'numeroLotePrestador']),
+    data_emissao: first(scope, ['dataEmissao', 'dataEmissaoDemonstrativo']),
+    observacao: first(scope, ['observacao']),
+    totais: {
+      valor_informado: valorInformado,
+      valor_processado: valorProcessado,
+      valor_liberado: valorLiberado,
+      valor_glosa: valorGlosa || Math.max(0, valorInformado - valorLiberado),
+    },
+    analises,
+    guias,
+    glosas,
+  }
+}
+
 const normalizePayment = (xml) => {
   const scope = blocks(xml, ['demonstrativoPagamento'])[0] || xml
-  const movimentos = blocks(scope, ['dadosPagamento', 'pagamento', 'dadosLote', 'loteGuias']).map((item) => ({
-    numero_lote: first(item, ['numeroLote', 'numeroLotePrestador']),
-    numero_protocolo: first(item, ['numeroProtocolo']),
-    tipo_pagamento_tiss: first(item, ['tipoPagamento']),
-    data_pagamento: first(item, ['dataPagamento']),
-    valor_informado: firstMoney(item, ['valorInformado', 'valorInformadoLote']),
-    valor_processado: firstMoney(item, ['valorProcessado', 'valorProcessadoLote']),
-    valor_liberado: firstMoney(item, ['valorLiberado', 'valorLiberadoLote', 'valorPagamento']),
-    valor_glosa: firstMoney(item, ['valorGlosa', 'valorGlosaLote']),
-  })).filter((item) => item.numero_lote || item.numero_protocolo || item.valor_liberado)
+  const movimentos = []
+  const guias = []
+  const paymentGroups = blocks(scope, ['pagamentosPorData'])
+
+  for (const group of paymentGroups) {
+    const paymentData = blocks(group, ['dadosPagamento'])[0] || group
+    const dataPagamento = first(paymentData, ['dataPagamento'])
+    const protocolBlocks = blocks(group, ['relacaoProtocolos'])
+    for (const protocol of protocolBlocks) {
+      const numeroLote = first(protocol, ['numeroLote', 'numeroLotePrestador'])
+      const numeroProtocolo = first(protocol, ['numeroProtocolo'])
+      const guideBlocks = blocks(protocol, ['guiasDoLote'])
+      const movementGuides = guideBlocks.map((guideXml) => {
+        const normalizedGuide = normalizeGuide(guideXml)
+        return {
+          ...normalizedGuide,
+          numero_lote: numeroLote,
+          numero_protocolo: numeroProtocolo,
+          data_pagamento: dataPagamento,
+          tipo_pagamento_tiss: first(guideXml, ['tipoPagamento']),
+        }
+      }).filter((guide) => guide.numero_guia_prestador || guide.numero_guia_operadora || guide.valor_liberado)
+      guias.push(...movementGuides)
+      movimentos.push({
+        numero_lote: numeroLote,
+        numero_protocolo: numeroProtocolo,
+        tipo_pagamento_tiss: first(protocol, ['tipoPagamento']) || movementGuides[0]?.tipo_pagamento_tiss || first(group, ['tipoPagamento']),
+        data_pagamento: dataPagamento,
+        valor_informado: firstMoney(protocol, ['valorInformado', 'valorInformadoLote']),
+        valor_processado: firstMoney(protocol, ['valorProcessado', 'valorProcessadoLote']),
+        valor_liberado: firstMoney(protocol, ['valorLiberado', 'valorLiberadoLote', 'valorPagamento']),
+        valor_glosa: firstMoney(protocol, ['valorGlosa', 'valorGlosaLote']),
+        guias: movementGuides,
+      })
+    }
+  }
+
+  if (!movimentos.length) {
+    movimentos.push(...blocks(scope, ['dadosPagamento', 'pagamento', 'dadosLote', 'loteGuias']).map((item) => ({
+      numero_lote: first(item, ['numeroLote', 'numeroLotePrestador']),
+      numero_protocolo: first(item, ['numeroProtocolo']),
+      tipo_pagamento_tiss: first(item, ['tipoPagamento']),
+      data_pagamento: first(item, ['dataPagamento']),
+      valor_informado: firstMoney(item, ['valorInformado', 'valorInformadoLote']),
+      valor_processado: firstMoney(item, ['valorProcessado', 'valorProcessadoLote']),
+      valor_liberado: firstMoney(item, ['valorLiberado', 'valorLiberadoLote', 'valorPagamento']),
+      valor_glosa: firstMoney(item, ['valorGlosa', 'valorGlosaLote']),
+      guias: [],
+    })).filter((item) => item.numero_lote || item.numero_protocolo || item.valor_liberado))
+  }
+
+  const totalsScope = blocks(scope, ['totaisDemonstrativo'])[0] || scope
+  const valorInformadoMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_informado), 0)
+  const valorProcessadoMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_processado), 0)
+  const valorLiberadoMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_liberado), 0)
+  const valorGlosaMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_glosa), 0)
   const debitos_creditos = blocks(scope, ['debitosCreditos', 'debitosCreditosContratado']).map((item) => ({
     indicador: first(item, ['indicador']),
     tipo: first(item, ['tipoDebitoCredito']),
     descricao: first(item, ['descricaoDbCr', 'descricaoDebitoCredito']),
     valor: firstMoney(item, ['valorDbCr', 'valorDebitoCredito']),
   }))
+  const firstMovement = movimentos[0] || {}
+
   return {
     tipo_demonstrativo_ans: '1',
-    numero_protocolo: first(scope, ['numeroProtocolo']),
+    numero_protocolo: firstMovement.numero_protocolo || first(scope, ['numeroProtocolo']),
     numero_demonstrativo: first(scope, ['numeroDemonstrativoPagamento', 'numeroDemonstrativo']),
     data_emissao: first(scope, ['dataEmissao', 'dataEmissaoDemonstrativo']),
-    data_pagamento: first(scope, ['dataPagamento']),
-    tipo_pagamento_tiss: first(scope, ['tipoPagamento']),
+    data_pagamento: firstMovement.data_pagamento || first(scope, ['dataPagamento']),
+    tipo_pagamento_tiss: firstMovement.tipo_pagamento_tiss || first(scope, ['tipoPagamento']),
     totais: {
-      valor_informado: firstMoney(scope, ['valorInformado', 'valorTotalInformado', 'valorInformadoGeral']),
-      valor_processado: firstMoney(scope, ['valorProcessado', 'valorTotalProcessado', 'valorProcessadoGeral']),
-      valor_liberado: firstMoney(scope, ['valorLiberado', 'valorTotalLiberado', 'valorPagamento', 'valorLiberadoGeral']),
-      valor_glosa: firstMoney(scope, ['valorGlosa', 'valorTotalGlosa', 'valorGlosaGeral']),
+      valor_informado: firstMoney(totalsScope, ['valorInformadoBruto', 'valorTotalInformado', 'valorInformadoGeral']) || valorInformadoMovimentos,
+      valor_processado: firstMoney(totalsScope, ['valorProcessadoBruto', 'valorTotalProcessado', 'valorProcessadoGeral']) || valorProcessadoMovimentos,
+      valor_liberado: firstMoney(totalsScope, ['valorLiberadoBruto', 'valorLiberadoDemonstrativo', 'valorTotalLiberado', 'valorLiberadoGeral']) || valorLiberadoMovimentos,
+      valor_glosa: firstMoney(totalsScope, ['valorGlosaBruto', 'valorTotalGlosa', 'valorGlosaGeral']) || valorGlosaMovimentos,
     },
     movimentos,
+    guias,
     debitos_creditos,
   }
 }
@@ -206,6 +299,14 @@ const normalizeDentalPayment = (xml) => {
       const numeroLote = first(protocol, ['numeroLote'])
       const numeroProtocolo = first(protocol, ['numeroProtocolo'])
       const protocolTotals = blocks(protocol, ['totaisPorProtocolo'])[0] || protocol
+      const movementGuides = []
+      for (const guide of blocks(protocol, ['dadosPagamentoGuia'])) {
+        const normalizedGuide = normalizeGuide(guide)
+        const enrichedGuide = { ...normalizedGuide, numero_lote: numeroLote, numero_protocolo: numeroProtocolo, data_pagamento: dataPagamento }
+        guias.push(enrichedGuide)
+        movementGuides.push(enrichedGuide)
+        glosas.push(...normalizeGlosaItems(guide).map((item) => ({ ...item, numero_guia_prestador: normalizedGuide.numero_guia_prestador, numero_guia_operadora: normalizedGuide.numero_guia_operadora })))
+      }
       movimentos.push({
         numero_lote: numeroLote,
         numero_protocolo: numeroProtocolo,
@@ -215,12 +316,8 @@ const normalizeDentalPayment = (xml) => {
         valor_processado: firstMoney(protocolTotals, ['valorTotalProcessadoPorProtocolo']),
         valor_liberado: firstMoney(protocolTotals, ['valorTotalLiberadoPorProtocolo']),
         valor_glosa: firstMoney(protocolTotals, ['valorTotalGlosaPorProtocolo']),
+        guias: movementGuides,
       })
-      for (const guide of blocks(protocol, ['dadosPagamentoGuia'])) {
-        const normalizedGuide = normalizeGuide(guide)
-        guias.push({ ...normalizedGuide, numero_lote: numeroLote, numero_protocolo: numeroProtocolo, data_pagamento: dataPagamento })
-        glosas.push(...normalizeGlosaItems(guide).map((item) => ({ ...item, numero_guia_prestador: normalizedGuide.numero_guia_prestador, numero_guia_operadora: normalizedGuide.numero_guia_operadora })))
-      }
     }
   }
 

@@ -15,10 +15,11 @@ import {
   materializeAnalysisGuides,
   semanticAnalysisKey,
 } from '../_shared/tissAnalysisApplication.ts'
+import { applyResourceReturnGroups } from '../_shared/tissResourceApplication.ts'
 
 const ADMIN_ROLES = ['admin_grupo']
 const STORAGE_BUCKET = 'anexos'
-const PROCESSOR_VERSION = '2026-09-10.4'
+const PROCESSOR_VERSION = '2026-09-10.5'
 const nowIso = () => new Date().toISOString()
 const asNumber = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -155,7 +156,8 @@ async function ensureImportedDemonstrative({ admin, queue, conciliation, normali
       origem: 'webservice_tiss', tiss_mensagem_id: queue.id, tiss_hash_sha256: queue.hash_sha256,
       tiss_storage_path: queue.storage_path, versao_tiss: normalized.versao_tiss,
       tipo_mensagem: normalized.tipo_mensagem, tipo_demonstrativo_ans: payload.tipo_demonstrativo_ans || null,
-      numero_protocolo: normalized.numero_protocolo || null, totais: totals, xml_preservado_storage_privado: true,
+      numero_protocolo: normalized.numero_protocolo || null, numero_lote: payload.numero_lote || null,
+      totais: totals, xml_preservado_storage_privado: true,
     },
   }).select('id').single()
   if (error) throw error
@@ -288,6 +290,26 @@ async function applyPaymentGuides(admin: any, queue: any, conciliation: any, pay
   return { atualizadas: updated }
 }
 
+const paymentGroupPayload = (payload: Record<string, any>, movements: any[], paymentDate: string | null) => {
+  const guias = movements.flatMap((movement) => asArray(movement?.guias))
+  const totals = {
+    valor_informado: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_informado)), 0),
+    valor_processado: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_processado)), 0),
+    valor_liberado: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_liberado)), 0),
+    valor_glosa: movements.reduce((sum, item) => sum + Math.max(0, asNumber(item?.valor_glosa)), 0),
+  }
+  return {
+    ...payload,
+    numero_protocolo: movements[0]?.numero_protocolo || payload.numero_protocolo || null,
+    numero_lote: movements[0]?.numero_lote || payload.numero_lote || null,
+    data_pagamento: paymentDate || movements[0]?.data_pagamento || payload.data_pagamento || null,
+    tipo_pagamento_tiss: movements[0]?.tipo_pagamento_tiss || payload.tipo_pagamento_tiss || null,
+    totais,
+    movimentos,
+    guias,
+  }
+}
+
 async function applyPaymentReturn(admin: any, queue: any, normalized: any) {
   const candidates = await loadConciliationCandidates(admin, queue.tenant_id, queue.convenio_id)
   const payload = asObject(normalized.payload)
@@ -298,6 +320,7 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any) {
     tipo_pagamento_tiss: payload.tipo_pagamento_tiss || (isDental ? '3' : ''), data_pagamento: payload.data_pagamento,
     valor_informado: asNumber(payload?.totais?.valor_informado), valor_processado: asNumber(payload?.totais?.valor_processado),
     valor_liberado: asNumber(payload?.totais?.valor_liberado || payload?.totais?.valor_recebido), valor_glosa: asNumber(payload?.totais?.valor_glosa),
+    guias: asArray(payload.guias),
   }]
   const groups = new Map<string, { conciliation: any; criterion: string; movements: any[] }>()
   for (const movement of movements) {
@@ -312,7 +335,7 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any) {
     const conciliation = group.conciliation
     const metadata = asObject(conciliation.metadata)
     const incoming = group.movements.map((movement) => ({
-      origem: 'webservice_tiss', tiss_mensagem_id: queue.id, numero_demonstrativo: normalized.numero_demonstrativo || null,
+      origem: 'webservice_tiss', tiss_mensagem_id: queue.id, numero_demonstrativo: movement.numero_demonstrativo || normalized.numero_demonstrativo || null,
       numero_protocolo: movement.numero_protocolo || normalized.numero_protocolo || null, numero_lote: movement.numero_lote || null,
       tipo_pagamento_tiss: String(movement.tipo_pagamento_tiss || payload.tipo_pagamento_tiss || (isDental ? '3' : '')),
       tipo_demonstrativo_ans: payload.tipo_demonstrativo_ans || (isDental ? '3' : '1'),
@@ -352,8 +375,10 @@ async function applyPaymentReturn(admin: any, queue: any, normalized: any) {
     }).eq('id', conciliation.id).eq('tenant_id', queue.tenant_id)
     if (updateError) throw updateError
 
-    const guidePayment = await applyPaymentGuides(admin, queue, conciliation, payload, paymentDate)
-    const demonstrative = await ensureImportedDemonstrative({ admin, queue, conciliation, normalized })
+    const scopedPayload = paymentGroupPayload(payload, group.movements, paymentDate)
+    const guidePayment = await applyPaymentGuides(admin, queue, conciliation, scopedPayload, paymentDate)
+    const scopedNormalized = { ...normalized, numero_protocolo: scopedPayload.numero_protocolo, payload: scopedPayload }
+    const demonstrative = await ensureImportedDemonstrative({ admin, queue, conciliation, normalized: scopedNormalized })
     applied.push({ conciliacao_id: conciliation.id, criterio_vinculo: group.criterion, movimentos_novos: trulyNew.length, valor_pago_adicionado: newPaid, valor_glosa_retorno: returnedGlosa, guias_pagamento_atualizadas: guidePayment.atualizadas, demonstrativo_importado_id: demonstrative.id })
   }
   return { tipo: isDental ? 'pagamento_odontologico' : 'pagamento', conciliacoes: applied.map((item) => item.conciliacao_id), aplicacoes: applied }
@@ -381,54 +406,6 @@ async function applyDemonstrativeSituation(admin: any, queue: any, normalized: a
   const { error } = await admin.from('conciliacoes').update({ metadata: { ...metadata, situacoes_demonstrativos_tiss: history, ultimo_status_demonstrativo_tiss: entry, ultimo_retorno_tiss_em: nowIso() }, updated_at: nowIso() }).eq('id', resolved.row.id).eq('tenant_id', queue.tenant_id)
   if (error) throw error
   return { tipo: 'situacao_demonstrativo', conciliacoes: [resolved.row.id], criterio_vinculo: resolved.criterion, vinculado: true, status: entry.status, status_label: entry.status_label, tipo_demonstrativo: entry.tipo_demonstrativo }
-}
-
-const mapResourceStatus = (raw: unknown, deferred: number, denied: number) => {
-  const text = String(raw ?? '').trim().toUpperCase()
-  if (text.includes('INDEFER')) return 'indeferido'
-  if (text.includes('DEFER') || deferred > 0) return 'deferido'
-  if (text.includes('PROTOCO') || text.includes('ANALIS') || text.includes('PROCESS')) return 'protocolado'
-  if (denied > 0 && deferred <= 0) return 'indeferido'
-  return null
-}
-
-async function applyResourceReturn(admin: any, queue: any, normalized: any) {
-  const payload = asObject(normalized.payload)
-  const protocol = normalized.numero_protocolo || payload.numero_protocolo || queue.numero_protocolo
-  const { data: resources, error } = await admin.from('recursos').select('id, conciliacao_id, numero_protocolo, valor_solicitado, valor_deferido, valor_indeferido, status, metadata, parecer')
-    .eq('tenant_id', queue.tenant_id).limit(2000)
-  if (error) throw error
-  const target = normalizeIdentifier(protocol)
-  const matches = (resources || []).filter((row: any) => normalizeIdentifier(row.numero_protocolo) === target && (!queue.conciliacao_id || String(row.conciliacao_id) === String(queue.conciliacao_id)))
-  if (matches.length !== 1) throw new Error(matches.length > 1 ? 'Retorno de recurso ambíguo para o protocolo informado.' : 'Nenhum recurso de glosa foi localizado para o protocolo retornado pela operadora.')
-  const resource = matches[0]
-  const full = normalized.tipo_mensagem === TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA
-  const deferred = Math.max(0, asNumber(payload.valor_deferido))
-  const denied = Math.max(0, asNumber(payload.valor_indeferido))
-  const mappedStatus = mapResourceStatus(payload.status, deferred, denied)
-  const responseEntry = { origem: 'webservice_tiss', tiss_mensagem_id: queue.id, versao_tiss: normalized.versao_tiss, tipo_mensagem: normalized.tipo_mensagem, numero_protocolo: protocol, data_resposta: payload.data_resposta || null, status_operadora: payload.status || null, valor_recursado: asNumber(payload.valor_recursado), valor_deferido: deferred, valor_indeferido: denied, itens: asArray(payload.itens), storage_path: queue.storage_path }
-  const metadata = asObject(resource.metadata)
-  const patch: Record<string, any> = {
-    status: mappedStatus || resource.status,
-    data_resposta: validDate(payload.data_resposta) || undefined,
-    parecer: asArray(payload.itens).map((item) => String(item?.justificativa || '').trim()).filter(Boolean).join(' | ').slice(0, 10000) || resource.parecer,
-    metadata: { ...metadata, retornos_tiss: appendUnique(asArray(metadata.retornos_tiss), [responseEntry], (item) => String(item?.tiss_mensagem_id || `${item?.numero_protocolo || ''}|${item?.data_resposta || ''}|${item?.status_operadora || ''}`)), ultimo_retorno_tiss_em: nowIso() },
-    updated_at: nowIso(),
-  }
-  if (full) { patch.valor_deferido = deferred; patch.valor_indeferido = denied }
-  const { error: updateError } = await admin.from('recursos').update(patch).eq('id', resource.id).eq('tenant_id', queue.tenant_id)
-  if (updateError) throw updateError
-
-  if (resource.conciliacao_id) {
-    const { data: allResources, error: totalsError } = await admin.from('recursos').select('valor_solicitado, valor_deferido, valor_indeferido, status').eq('tenant_id', queue.tenant_id).eq('conciliacao_id', resource.conciliacao_id)
-    if (totalsError) throw totalsError
-    const totalDeferred = (allResources || []).reduce((sum: number, item: any) => sum + Math.max(0, asNumber(item.valor_deferido)), 0)
-    const totalDenied = (allResources || []).reduce((sum: number, item: any) => sum + Math.max(0, asNumber(item.valor_indeferido)), 0)
-    const open = (allResources || []).filter((item: any) => !['deferido', 'indeferido'].includes(String(item.status || ''))).reduce((sum: number, item: any) => sum + Math.max(0, asNumber(item.valor_solicitado)), 0)
-    const { error: concError } = await admin.from('conciliacoes').update({ valor_recurso_deferido: totalDeferred, valor_recurso_indeferido: totalDenied, valor_recurso_em_aberto: open, updated_at: nowIso() }).eq('id', resource.conciliacao_id).eq('tenant_id', queue.tenant_id)
-    if (concError) throw concError
-  }
-  return { tipo: 'recurso_glosa', recurso_id: resource.id, conciliacoes: resource.conciliacao_id ? [resource.conciliacao_id] : [], status: mappedStatus || resource.status, valor_deferido: full ? deferred : asNumber(resource.valor_deferido), valor_indeferido: full ? denied : asNumber(resource.valor_indeferido) }
 }
 
 async function claimMessage(admin: any, tenantId: string, messageId: string) {
@@ -468,10 +445,38 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
     const queueType = supported.includes(queue.tipo_mensagem) ? queue.tipo_mensagem : supported.includes(expectedType) ? expectedType : undefined
     const normalized = normalizeTissReturnXml(xml, { version: queue.versao_tiss || undefined, type: queueType })
     let application: any
-    if (normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA) application = await applyAnalysisReturn(admin, queue, normalized)
+    if (normalized.tipo_mensagem === TISS_RETURN_TYPES.ANALISE_CONTA) {
+      const payload = asObject(normalized.payload)
+      const analysisGroups = asArray(payload.analises)
+      if (analysisGroups.length > 1) {
+        const applications: any[] = []
+        const multiQueue = { ...queue, conciliacao_id: null }
+        for (const rawGroup of analysisGroups) {
+          const group = asObject(rawGroup)
+          const scopedPayload = {
+            ...payload,
+            numero_protocolo: group.numero_protocolo || null,
+            numero_lote: group.numero_lote || null,
+            totais: asObject(group.totais),
+            guias: asArray(group.guias),
+            glosas: asArray(group.glosas),
+            analises: [group],
+          }
+          const scopedNormalized = { ...normalized, numero_protocolo: group.numero_protocolo || null, payload: scopedPayload }
+          applications.push(await applyAnalysisReturn(admin, multiQueue, scopedNormalized))
+        }
+        application = {
+          tipo: 'analise_conta',
+          conciliacoes: [...new Set(applications.flatMap((item) => asArray(item?.conciliacoes)))],
+          aplicacoes: applications,
+        }
+      } else {
+        application = await applyAnalysisReturn(admin, queue, normalized)
+      }
+    }
     else if ([TISS_RETURN_TYPES.PAGAMENTO, TISS_RETURN_TYPES.PAGAMENTO_ODONTOLOGICO].includes(normalized.tipo_mensagem)) application = await applyPaymentReturn(admin, queue, normalized)
     else if (normalized.tipo_mensagem === TISS_RETURN_TYPES.SITUACAO_DEMONSTRATIVO_RETORNO) application = await applyDemonstrativeSituation(admin, queue, normalized)
-    else if ([TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA, TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA].includes(normalized.tipo_mensagem)) application = await applyResourceReturn(admin, queue, normalized)
+    else if ([TISS_RETURN_TYPES.RETORNO_RECURSO_GLOSA, TISS_RETURN_TYPES.STATUS_RECURSO_GLOSA].includes(normalized.tipo_mensagem)) application = await applyResourceReturnGroups({ admin, queue, normalized, xml })
     else throw new Error(`Tipo TISS ainda não aplicável pelo processador: ${normalized.tipo_mensagem}.`)
 
     const completedAt = nowIso()
@@ -480,6 +485,8 @@ async function processMessage(admin: any, tenantId: string, messageId: string) {
       numero_protocolo: normalized.numero_protocolo || null, numero_demonstrativo: normalized.numero_demonstrativo || null,
       totais: asObject(normalized.payload?.totais), quantidade_guias: asArray(normalized.payload?.guias).length,
       quantidade_glosas: asArray(normalized.payload?.glosas).length, quantidade_movimentos: asArray(normalized.payload?.movimentos).length,
+      quantidade_analises: asArray(normalized.payload?.analises).length,
+      quantidade_grupos_recurso: Number(application?.grupos_processados || 0),
       quantidade_itens_recurso: asArray(normalized.payload?.itens).length, status_demonstrativo: normalized.payload?.status || null,
       status_demonstrativo_label: normalized.payload?.status_label || null, tipo_demonstrativo_ans: normalized.payload?.tipo_demonstrativo_ans || null,
     }

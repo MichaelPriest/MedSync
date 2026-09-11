@@ -70,15 +70,18 @@ Isso evita perder pagamentos previstos em mês anterior apenas porque a data atu
 
 ## 6. Retorno de recurso de glosa
 
-O retorno é vinculado pelo protocolo do recurso e atualiza o próprio recurso. Depois, os totais da conciliação são recalculados:
+O retorno é vinculado pelo protocolo do recurso e atualiza os itens correspondentes do próprio recurso. Um mesmo protocolo pode possuir vários itens/guias e isso não é, por si só, ambiguidade. Quando o retorno contém detalhe, a associação é feita por protocolo do recurso + guia + procedimento/sequencial disponível. Depois, os totais da conciliação são recalculados:
 
+- valor solicitado;
 - valor deferido;
 - valor indeferido;
 - valor ainda em aberto.
 
+A resposta de recurso **não aumenta `valor_pago`**. Recuperação financeira só é reconhecida quando chegar no demonstrativo de pagamento.
+
 ## 7. Segurança de vínculo
 
-Nenhum retorno financeiro pode ser aplicado quando houver ambiguidade de tenant, convênio, unidade, prestador, protocolo ou lote. O sistema deve preferir revisão humana a um lançamento aproximado.
+Nenhum retorno financeiro pode ser aplicado quando houver ambiguidade de tenant, convênio, unidade, prestador, protocolo, lote, guia ou item. O sistema deve preferir revisão humana a um lançamento aproximado.
 
 ## 8. Caso de referência da Unimed Seguradora
 
@@ -90,3 +93,29 @@ O protocolo `1148441958` demonstrou duas falhas que originaram a regressão da P
 O comportamento esperado após a correção é:
 
 `retorno de análise → guia materializada + resumo analisado/liberado + glosa se houver → consulta da competência de pagamento pendente → demonstrativo de pagamento → valor_pago/data efetiva`.
+
+## 9. Demonstrativos agregados com vários lotes/protocolos
+
+Operadoras podem devolver um único XML contendo vários movimentos de negócio. O total do demonstrativo é apenas uma conferência global; ele nunca deve ser aplicado integralmente à primeira conciliação encontrada.
+
+### Análise de contas
+
+Cada `dadosConta`/`dadosProtocolo` é normalizado como um grupo independente, preservando `numeroProtocolo`, `numeroLotePrestador`, totais, guias e glosas daquele grupo. Cada grupo é então resolvido contra sua própria conciliação por protocolo+lote.
+
+### Pagamento
+
+Cada `pagamentosPorData` e cada `relacaoProtocolos` geram movimentos independentes, preservando data de pagamento, protocolo, lote, valores e guias. Se um demonstrativo totaliza R$ 18.780,00 porque contém dois lotes de R$ 9.390,00, cada conciliação recebe somente seu movimento de R$ 9.390,00.
+
+Caso de referência PortoMed, demonstrativo `15695324`:
+
+- protocolo `20138568`, lote `87`/`AMB/87`, pagamento `2026-05-05`: R$ 9.390,00;
+- protocolo `20177452`, lote `95`/`AMB/95`, pagamento `2026-05-25`: R$ 9.390,00;
+- total do demonstrativo: R$ 18.780,00, usado apenas para conferência global.
+
+### Recursos de glosa
+
+Retornos agregados são separados pelo protocolo do recurso. Dentro de cada protocolo, itens são vinculados à guia e ao procedimento/sequencial quando presentes. Se o retorno não trouxer detalhe suficiente para distribuir valores entre vários itens, o processamento vai para revisão em vez de ratear ou escolher um item arbitrariamente.
+
+### Reprocessamento e reparo
+
+Correções de dados históricos devem reutilizar o XML original preservado no Storage, manter registro de auditoria e só alterar registros cujo vínculo possa ser comprovado por protocolo+lote+guia. Registros corretos de outros lotes não devem ser apagados ou movidos por aproximação.
