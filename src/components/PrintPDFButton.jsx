@@ -3,6 +3,7 @@
 // =============================================
 import React from 'react'
 import { Printer } from 'lucide-react'
+import { swalError, swalInfo } from '../lib/swal'
 
 export const PrintPDFButton = ({ 
   template, 
@@ -15,7 +16,7 @@ export const PrintPDFButton = ({
   const handlePrint = () => {
     const printWindow = window.open('', '_blank', 'width=1200,height=800')
     if (!printWindow) {
-      alert('Por favor, permita pop-ups para imprimir o relatório.')
+      void swalInfo('Pop-up bloqueado', 'Permita pop-ups para o MedSync para imprimir ou gerar o relatório em PDF.')
       return
     }
 
@@ -40,14 +41,16 @@ export const PrintPDFButton = ({
           htmlContent = module.TemplateProtocolosPDF({ data, periodo, tenant, unidade })
           break
         default:
-          alert('Template não encontrado')
+          printWindow.close()
+          void swalError('Relatório indisponível', 'O modelo solicitado não foi encontrado.')
           return
       }
       
       renderPrint(printWindow, htmlContent)
     }).catch(error => {
       console.error('Erro ao carregar template:', error)
-      alert('Erro ao gerar o relatório. Tente novamente.')
+      if (!printWindow.closed) printWindow.close()
+      void swalError('Erro ao gerar relatório', error?.message || 'Não foi possível preparar o relatório. Tente novamente.')
     })
   }
 
@@ -67,7 +70,7 @@ export const PrintPDFButton = ({
     <button
       onClick={handlePrint}
       className="flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition text-gray-700 text-sm shadow-sm"
-      title="Imprimir / Gerar PDF"
+      title={title ? `Imprimir ${title}` : 'Imprimir / Gerar PDF'}
     >
       <Printer className="w-4 h-4" />
       Imprimir PDF
