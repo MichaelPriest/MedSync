@@ -2,11 +2,20 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { explainTissWebserviceError, formatTissTechnicalDetail } from '../src/lib/tissWebserviceErrors.js'
 
-test('traduz RemetenteInvalido sem perder detalhe técnico', () => {
+test('traduz RemetenteInvalido Orizon como elegibilidade do Fature sem sugerir troca cega de credencial', () => {
   const result = explainTissWebserviceError('Orizon: Remetente inválido (RemetenteInvalido).')
+  assert.equal(result.code, 'ORIZON_REMETENTE_INVALIDO')
+  assert.match(result.title, /Orizon\/Fature/i)
+  assert.match(result.message, /elegibilidade do prestador\/remetente/i)
+  assert.match(result.message, /Login Web Services/i)
+  assert.match(result.message, /não altere login ou Chave de Transmissão apenas por este fault/i)
+  assert.match(formatTissTechnicalDetail(result), /RemetenteInvalido/)
+})
+
+test('mantém tradução genérica de RemetenteInvalido para outros providers', () => {
+  const result = explainTissWebserviceError('Remetente inválido (RemetenteInvalido).')
   assert.equal(result.code, 'REMETENTE_INVALIDO')
   assert.match(result.message, /não reconheceu o prestador\/remetente/i)
-  assert.match(formatTissTechnicalDetail(result), /RemetenteInvalido/)
 })
 
 test('traduz erro genérico non-2xx da Edge Function', () => {
