@@ -3,11 +3,21 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const migrationUrl = new URL('../supabase/migrations/20260911034500_guard_tiss_payment_evidence_insert.sql', import.meta.url)
+const triggerFixUrl = new URL('../supabase/migrations/20260911035500_fix_payment_evidence_insert_triggers.sql', import.meta.url)
 const migration = await readFile(migrationUrl, 'utf8')
+const triggerFix = await readFile(triggerFixUrl, 'utf8')
 
-test('triggers financeiros protegem INSERT e UPDATE', () => {
-  assert.match(migration, /before insert or update of valor_pago, data_pagamento_realizada on public\.conciliacoes/i)
-  assert.match(migration, /before insert or update of valor_pago_guia, data_pagamento, data_pagamento_realizada on public\.guias_tiss/i)
+test('migration define lógica de INSERT e UPDATE nas funções financeiras', () => {
+  assert.match(migration, /if tg_op = 'INSERT' then/i)
+  assert.match(migration, /guard_conciliacao_payment_evidence/i)
+  assert.match(migration, /guard_guia_tiss_payment_evidence/i)
+})
+
+test('triggers de INSERT e UPDATE são separados explicitamente', () => {
+  assert.match(triggerFix, /trg_guard_conciliacao_payment_evidence_insert[\s\S]*before insert on public\.conciliacoes/i)
+  assert.match(triggerFix, /trg_guard_conciliacao_payment_evidence_update[\s\S]*before update of valor_pago, data_pagamento_realizada on public\.conciliacoes/i)
+  assert.match(triggerFix, /trg_guard_guia_tiss_payment_evidence_insert[\s\S]*before insert on public\.guias_tiss/i)
+  assert.match(triggerFix, /trg_guard_guia_tiss_payment_evidence_update[\s\S]*before update of valor_pago_guia, data_pagamento, data_pagamento_realizada on public\.guias_tiss/i)
 })
 
 test('insert sem demonstrativo é sanitizado sem presumir pagamento', () => {
