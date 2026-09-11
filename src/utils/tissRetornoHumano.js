@@ -1,4 +1,4 @@
-import { explainTissWebserviceError } from '../lib/tissWebserviceErrors'
+import { explainTissWebserviceError } from '../lib/tissWebserviceErrors.js'
 
 const asObject = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 const asArray = (value) => Array.isArray(value) ? value : []
