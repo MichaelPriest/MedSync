@@ -28,7 +28,8 @@ A associação automática exige tenant, convênio, unidade, identidade do prest
 - Retorno financeiro solicitado manualmente permanece visível até ser processado.
 - Testes de WebService usam operações somente leitura ou retornos marcados como teste, sem aplicar valores financeiros.
 - O worker de pagamento deriva a competência das conciliações ainda pendentes de recebimento, priorizando `data_pagamento`; não consulta somente o mês corrente.
-- Atualizações automáticas TISS processadas geram uma notificação de e-mail durável e idempotente para os usuários ativos do tenant; falha no provedor de e-mail nunca desfaz a conciliação.
+- Atualizações automáticas TISS processadas geram uma notificação de e-mail durável e idempotente para os usuários ativos do tenant; o mesmo lote só entra novamente no e-mail quando seu estado operacional/financeiro realmente muda.
+- Falha no provedor de e-mail nunca desfaz a conciliação.
 - O fluxo manual continua disponível.
 - Segredos e credenciais não são versionados.
 - A sincronização automática é ativada por convênio somente após homologação.
@@ -69,7 +70,9 @@ Porto Seguros Itaú Saúde (ANS `312126`) e PortoMed (ANS `417491`) permanecem f
 
 ### Notificações por e-mail do WebService
 
-Quando uma mensagem coletada automaticamente muda para `processado`, o MedSync cria um evento por `tiss_mensagem_id`. Se o XML atualizou vários lotes, todos são agrupados no mesmo evento e cada usuário ativo recebe um único e-mail contendo lote/protocolo, status, cobrado, pago, glosa, retenções, líquido, guias, recursos e link para cada conciliação.
+Quando uma mensagem coletada automaticamente muda para `processado`, o MedSync avalia cada conciliação/lote efetivamente afetado. Além da idempotência por `tiss_mensagem_id`, a fila mantém um fingerprint do estado operacional/financeiro de cada lote. Se a operadora devolver outro número técnico de demonstrativo, mas o lote continuar com os mesmos valores, status, guias e recursos, esse lote não entra em um novo e-mail. Se houver mudança real posterior, o fingerprint muda e o lote pode ser notificado novamente.
+
+Quando um XML atualiza vários lotes, somente os lotes cujo estado mudou são agrupados no evento. Cada usuário ativo recebe um único e-mail contendo lote/protocolo, status, cobrado, pago, glosa, retenções, líquido, guias, recursos e link para cada conciliação realmente alterada.
 
 O envio usa **Gmail SMTP na Vercel**. As credenciais ficam somente nas Environment Variables do projeto `med-sync`: `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD` e `MEDSYNC_EMAIL_FROM`. O Supabase não recebe a senha do Gmail; ele mantém a fila e chama o relay protegido da Vercel. Se houver falha de envio, o evento permanece em `tiss_email_notificacoes` e o retry roda a cada 5 minutos. Usuários podem ser excluídos do recebimento com `preferencias.notificacoes_tiss_email = false`.
 
