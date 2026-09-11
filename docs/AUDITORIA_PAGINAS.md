@@ -1,0 +1,73 @@
+# Auditoria completa de páginas — MedSync
+
+Este documento acompanha a revisão funcional, de segurança, integridade de dados, UX, performance e consistência das páginas do MedSync.
+
+## Regras da auditoria
+
+Prioridade: bugs → segurança → integridade de dados → experiência do usuário → performance → melhorias visuais.
+
+Regras financeiras permanecem invariáveis durante a auditoria:
+
+- nunca inferir pagamento a partir de status, análise ou total agregado;
+- `valor_pago` só pode ser atualizado a partir de demonstrativo de pagamento;
+- ambiguidades de protocolo, lote, convênio, unidade ou prestador devem permanecer para revisão humana;
+- nenhuma correção visual deve alterar regras financeiras ou vínculos TISS por aproximação.
+
+## Grupos
+
+1. Estrutura global — App, layouts, sidebar, header, contexts, autenticação, tenant, entitlements e notificações.
+2. Conciliação — Dashboard, conciliações, detalhes, guias e conferência/fechamento.
+3. Financeiro/TISS — recebimentos, glosas, recursos, demonstrativos, retornos e integração.
+4. Cadastros/configurações — unidades, convênios e configurações de conta/sistema.
+5. SaaS/backoffice — tenants, planos, assinaturas, faturamento, funcionalidades, uso, billing, leads e administradores.
+6. Público/autenticação — landing, login, registro, recuperação, termos, privacidade e LGPD.
+
+## Grupo 1 — estrutura global
+
+Status: em andamento.
+
+### Corrigidos no primeiro pacote
+
+- **Médio — rotas inexistentes no menu do usuário:** `/perfil` e `/documentacao` não existiam no `App.jsx` e caíam no wildcard. `Meu Perfil` passou a apontar para `/configuracoes/conta` e Ajuda/Documentação foi consolidada na rota existente `/ajuda`.
+- **Médio — ação sem autorização visual:** o atalho de Configurações do Sistema aparecia para usuários sem `admin_grupo`, apesar de a rota exigir esse papel. Sidebar e header agora aplicam o mesmo requisito de papel; o header também respeita o entitlement `configuracoes_sistema`.
+- **Médio — loading incorreto do seletor de unidade:** `AppHeader` tentava ler `loadingUnidades`, propriedade que não existia no `TenantContext`. O header agora usa `loading` do contexto com alias explícito.
+- **Melhoria — identificação do usuário:** o sidebar usava `profile.nome`, enquanto o perfil atual usa `nome_completo`. Foi adicionado fallback compatível para os dois campos.
+- **Médio — atalho de notificações:** o header passa a respeitar o entitlement `notificacoes`, em linha com a rota protegida.
+
+### Em investigação / não alterar cegamente
+
+- **Alto — arquivos de ambiente rastreados:** existem arquivos `.env*` versionados no repositório apesar das regras do `.gitignore`. O conteúdo não deve ser exposto nem removido sem validar se o build atual depende desses arquivos e se os valores necessários já estão configurados nos ambientes de deploy.
+- **Alto — granularidade de Configurações da Conta:** `/configuracoes/conta` é acessível a usuário autenticado e a tela reúne preferências pessoais e áreas administrativas do tenant. A auditoria do Grupo 4 deve separar claramente o que é perfil pessoal do que exige privilégio administrativo, validando também RLS antes de mudar o comportamento.
+- **Médio — Central de Ajuda:** há links para áreas administrativas dentro do conteúdo operacional. O Grupo 4 deve alinhar a exibição desses atalhos aos papéis/entitlements sem reduzir o conteúdo de ajuda disponível ao usuário comum.
+
+## Inventário de alertas nativos
+
+A busca global encontrou usos de `alert()`/`confirm()` em componentes e páginas de conciliação, financeiro/TISS, cadastros, notificações e backoffice SaaS. A substituição será feita por grupo, usando SweetAlert2 apenas para confirmações, ações irreversíveis e erros/sucessos relevantes; mensagens pequenas continuarão não bloqueantes.
+
+## Advisors Supabase — snapshot 10/09/2026
+
+Os advisors foram executados novamente após a PR #62. A RPC temporária de autorização de e-mail não aparece mais nos findings.
+
+### Segurança
+
+- `rls_enabled_no_policy`: 22 findings (INFO), incluindo tabelas de backup e algumas tabelas internas/operacionais;
+- `function_search_path_mutable`: 10 findings (WARN);
+- `authenticated_security_definer_function_executable`: 13 findings (WARN);
+- proteção contra senhas vazadas: desabilitada (WARN).
+
+Nenhum finding será corrigido em massa. Cada função/policy será cruzada com seus chamadores e fluxo de autorização antes de migration.
+
+### Performance
+
+- foreign keys sem índice de cobertura: 32;
+- RLS com reavaliação de `auth.*` por linha: 86;
+- tabelas sem primary key: 14, predominantemente backups;
+- índices não utilizados: 38;
+- permissive policies duplicadas: 6;
+- índices duplicados: 10.
+
+Esses itens serão tratados somente quando houver ganho claro e baixo risco de regressão.
+
+## Quality Gate
+
+Cada pacote da auditoria deve executar `npm run check` (lint + testes + build) no CI antes do merge e validar o Vercel Preview quando houver alteração no frontend.
