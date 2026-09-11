@@ -393,7 +393,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   const isXmlRealizado = arquivo_xml_url || isConciliada
   const isFinalizarRealizado = !podeFinalizar || isConciliada
 
-  const confirmarAcao = (acao, mensagem, callback) => {
+  const confirmarAcao = async (acao, mensagem, callback) => {
     if (!await swalConfirmText(`⚠️ ${mensagem}\n\nDeseja continuar?`)) return
     callback()
   }
