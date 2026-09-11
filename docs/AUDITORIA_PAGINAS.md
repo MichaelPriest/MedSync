@@ -24,7 +24,7 @@ Regras financeiras permanecem invariáveis durante a auditoria:
 
 ## Grupo 1 — estrutura global
 
-Status: em andamento.
+Status: concluído no primeiro pacote da auditoria (PR #63).
 
 ### Corrigidos no primeiro pacote
 
@@ -39,6 +39,35 @@ Status: em andamento.
 - **Alto — arquivos de ambiente rastreados:** existem arquivos `.env*` versionados no repositório apesar das regras do `.gitignore`. O conteúdo não deve ser exposto nem removido sem validar se o build atual depende desses arquivos e se os valores necessários já estão configurados nos ambientes de deploy.
 - **Alto — granularidade de Configurações da Conta:** `/configuracoes/conta` é acessível a usuário autenticado e a tela reúne preferências pessoais e áreas administrativas do tenant. A auditoria do Grupo 4 deve separar claramente o que é perfil pessoal do que exige privilégio administrativo, validando também RLS antes de mudar o comportamento.
 - **Médio — Central de Ajuda:** há links para áreas administrativas dentro do conteúdo operacional. O Grupo 4 deve alinhar a exibição desses atalhos aos papéis/entitlements sem reduzir o conteúdo de ajuda disponível ao usuário comum.
+
+## Grupo 2 — conciliação
+
+Status: em andamento.
+
+### Críticos encontrados
+
+- `Conciliacao.jsx` finalizava a conciliação gravando `data_pagamento_realizada` com a data atual, criando uma evidência de pagamento que não veio de demonstrativo.
+- `conciliacaoFechamento.js` tratava `data_pagamento` — que representa previsão — como evidência de recebimento.
+- `EditarConciliacao.jsx` permite editar diretamente `valor_pago` e a data real de pagamento.
+- `DetalhesGuia.jsx`, `GuiasConciliacao.jsx` e `ListarConciliacoes.jsx` possuem fluxos legados que gravam `valor_pago_guia` e data de pagamento manualmente; alguns recalculam `conciliacoes.valor_pago` a partir dessas gravações.
+- `GuiasConciliacao.jsx` também possui ações que inferem pagamento a partir de `valor_informado - glosa` ao conciliar guias/status.
+
+### Proteções do pacote de integridade financeira
+
+- `temRecebimentoRegistrado()` deixou de considerar `data_pagamento` como recebimento; somente valor pago, data real ou histórico de pagamento persistido podem indicar recebimento.
+- foi adicionada regressão garantindo que uma previsão de pagamento isolada permaneça em `aguardando_recebimento`.
+- foi adicionada proteção de banco para impedir alterações futuras de `conciliacoes.valor_pago`, `conciliacoes.data_pagamento_realizada`, `guias_tiss.valor_pago_guia` e datas reais da guia sem evidência persistida de demonstrativo TISS.
+- a proteção aceita os marcadores usados pelos fluxos válidos atuais: histórico de pagamentos, demonstrativo persistido e marcadores do WebService TISS.
+- para compatibilidade temporária, o fechamento legado pode continuar alterando o status, mas qualquer tentativa de preencher automaticamente a data real sem demonstrativo é descartada e a data anterior é preservada.
+- nenhum valor financeiro existente é reescrito pela migration; o guard protege apenas atualizações futuras.
+
+### Próximas correções do Grupo 2
+
+- retirar das telas os controles manuais de pagamento/baixa que agora são bloqueados pelo guard, substituindo-os por navegação para o fluxo correto de demonstrativo;
+- impedir status em massa que implique pagamento ou encerramento sem passar pelo gate de fechamento;
+- corrigir o botão de exportação do Dashboard que hoje anuncia sucesso sem gerar arquivo;
+- revisar anexos de guia para usar o serviço privado existente em vez de persistir `getPublicUrl()` de bucket privado;
+- padronizar `alert()`/`confirm()` relevantes com SweetAlert2 sem transformar mensagens leves em modal.
 
 ## Inventário de alertas nativos
 
