@@ -28,6 +28,7 @@ A associação automática exige tenant, convênio, unidade, identidade do prest
 - Retorno financeiro solicitado manualmente permanece visível até ser processado.
 - Testes de WebService usam operações somente leitura ou retornos marcados como teste, sem aplicar valores financeiros.
 - O worker de pagamento deriva a competência das conciliações ainda pendentes de recebimento, priorizando `data_pagamento`; não consulta somente o mês corrente.
+- Atualizações automáticas TISS processadas geram uma notificação de e-mail durável e idempotente para os usuários ativos do tenant; falha no provedor de e-mail nunca desfaz a conciliação.
 - O fluxo manual continua disponível.
 - Segredos e credenciais não são versionados.
 - A sincronização automática é ativada por convênio somente após homologação.
@@ -58,12 +59,18 @@ Antes de integrar uma PR, execute os testes e o build definidos no projeto. As m
 
 O código em `main` é a referência do runtime TISS. Quando uma mudança em `supabase/functions`, `_shared` ou `supabase/config.toml` chega à `main`, o workflow `.github/workflows/deploy-tiss-runtime.yml` publica sequencialmente as Edge Functions TISS no projeto Supabase de produção.
 
-As APIs TISS usadas por usuário/admin mantêm `verify_jwt=true`. As funções internas `tiss-sync-worker` e `tiss-orizon-smoke` usam `verify_jwt=false` somente porque exigem `x-medsync-sync-key`, validada no banco. A regra é coberta por regressão; o smoke Orizon é estritamente somente leitura.
+As APIs TISS usadas por usuário/admin mantêm `verify_jwt=true`. As funções internas `tiss-sync-worker` e `tiss-orizon-smoke` usam `verify_jwt=false` somente porque exigem `x-medsync-sync-key`, validada no banco. `tiss-email-notifier` também não usa JWT, mas só aceita um `evento_id` acompanhado do token de capacidade aleatório persistido para aquele evento; tenant, destinatário e conteúdo são sempre reconstruídos no servidor. A regra é coberta por regressão.
 
 A identidade do prestador no WebService respeita o `choice` da ANS: CNPJ e `codigoPrestadorNaOperadora` são alternativas e nunca são serializados como se fossem o mesmo campo. No cadastro Orizon confirmado em 10/09/2026, Bradesco ANS `421715` e `005711` usam código na operadora (`975249` ou `56509`), enquanto Mediservice ANS `333689` e Omint ANS `359661` usam o CNPJ `20384928000124`. Quando há mais de um código válido e o contexto não determina qual utilizar, o MedSync bloqueia a chamada em vez de escolher por aproximação.
 
 Porto Seguros Itaú Saúde (ANS `312126`) e PortoMed (ANS `417491`) permanecem fora da sincronização automática enquanto os respectivos WebServices não tiverem retorno real TISS validado. A evidência da Porto Seguro Saúde (ANS `000582`) não deve ser reaproveitada como homologação das outras duas operadoras.
 
+### Notificações por e-mail do WebService
+
+Quando uma mensagem coletada automaticamente muda para `processado`, o MedSync cria um evento por `tiss_mensagem_id`. Se o XML atualizou vários lotes, todos são agrupados no mesmo evento e cada usuário ativo recebe um único e-mail contendo lote/protocolo, status, cobrado, pago, glosa, retenções, líquido, guias, recursos e link para cada conciliação.
+
+O envio usa o provedor transacional Resend e exige `RESEND_API_KEY` e `MEDSYNC_EMAIL_FROM` nos secrets de produção. Se o provedor estiver sem configuração ou indisponível, o evento permanece na fila `tiss_email_notificacoes`; um job de retry roda a cada 5 minutos. Usuários podem ser excluídos do recebimento com `preferencias.notificacoes_tiss_email = false`.
+
 ## Documentação
 
-A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). A identificação CNPJ/código do prestador e a matriz Orizon ficam em [docs/tiss/PROVIDER_IDENTITY.md](docs/tiss/PROVIDER_IDENTITY.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
+A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). As notificações automáticas por e-mail estão em [docs/tiss/EMAIL_NOTIFICATIONS.md](docs/tiss/EMAIL_NOTIFICATIONS.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). A identificação CNPJ/código do prestador e a matriz Orizon ficam em [docs/tiss/PROVIDER_IDENTITY.md](docs/tiss/PROVIDER_IDENTITY.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
