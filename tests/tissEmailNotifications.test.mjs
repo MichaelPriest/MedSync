@@ -4,8 +4,9 @@ import fs from 'node:fs'
 
 const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const migration = read('supabase/migrations/20260911004500_tiss_email_notifications.sql')
-const gmailMigration = read('supabase/migrations/20260911013000_tiss_email_gmail_relay.sql')
+const cleanupMigration = read('supabase/migrations/20260911015000_tiss_email_authorize_edge.sql')
 const notifier = read('supabase/functions/tiss-email-notifier/index.ts')
+const authorize = read('supabase/functions/tiss-email-authorize/index.ts')
 const relay = read('api/tiss-email-send.js')
 const config = read('supabase/config.toml')
 const workflow = read('.github/workflows/deploy-tiss-runtime.yml')
@@ -40,7 +41,7 @@ test('email traz os detalhes financeiros, guias, recursos e link da conciliaçã
   assert.match(notifier, /Glosa informada neste retorno/)
 })
 
-test('envio usa relay Gmail da Vercel sem levar senha SMTP para o Supabase', () => {
+test('envio usa Gmail SMTP da Vercel e não depende de chaves Supabase na Vercel', () => {
   assert.match(notifier, /MEDSYNC_EMAIL_RELAY_URL/)
   assert.match(notifier, /\/api\/tiss-email-send/)
   assert.match(notifier, /gmail_smtp_vercel/)
@@ -51,25 +52,28 @@ test('envio usa relay Gmail da Vercel sem levar senha SMTP para o Supabase', () 
   assert.match(relay, /MEDSYNC_EMAIL_FROM/)
   assert.match(relay, /STARTTLS/)
   assert.match(relay, /AUTH LOGIN/)
+  assert.match(relay, /tiss-email-authorize/)
+  assert.doesNotMatch(relay, /VITE_SUPABASE_URL|VITE_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY/)
   assert.match(migration, /O processamento financeiro nunca depende do envio do e-mail/)
 })
 
-test('relay só entrega para usuário ativo do tenant autorizado pelo token do evento', () => {
-  assert.match(gmailMigration, /authorize_tiss_email_delivery/)
-  assert.match(gmailMigration, /n\.status = 'enviando'/)
-  assert.match(gmailMigration, /p\.status = 'ativo'/)
-  assert.match(gmailMigration, /p\.tenant_id = n\.tenant_id/)
-  assert.match(gmailMigration, /notificacoes_tiss_email/)
-  assert.match(gmailMigration, /digest\(coalesce\(n\.dispatch_token/)
-  assert.match(relay, /authorize_tiss_email_delivery/)
+test('Edge de autorização só libera usuário ativo do mesmo tenant com token do evento', () => {
+  assert.match(authorize, /\.from\('tiss_email_notificacoes'\)/)
+  assert.match(authorize, /\.eq\('dispatch_token', dispatchToken\)/)
+  assert.match(authorize, /event\.status !== 'enviando'/)
+  assert.match(authorize, /\.from\('profiles'\)/)
+  assert.match(authorize, /\.eq\('tenant_id', event\.tenant_id\)/)
+  assert.match(authorize, /\.eq\('status', 'ativo'\)/)
+  assert.match(authorize, /preferences\.notificacoes_tiss_email === false/)
   assert.match(relay, /Entrega não autorizada/)
   assert.match(relay, /subject\.startsWith\('\[MedSync\]'\)/)
+  assert.match(cleanupMigration, /drop function if exists public\.authorize_tiss_email_delivery/)
 })
 
-test('função interna continua publicada sem JWT e workflow não depende mais de Resend', () => {
+test('funções internas são publicadas sem JWT e workflow não depende de Resend', () => {
   assert.match(config, /\[functions\.tiss-email-notifier\][\s\S]*verify_jwt = false/)
-  assert.match(notifier, /dispatch_token/)
-  assert.match(notifier, /\^\[0-9a-f\]\{48\}\$/i)
+  assert.match(config, /\[functions\.tiss-email-authorize\][\s\S]*verify_jwt = false/)
   assert.match(workflow, /supabase functions deploy tiss-email-notifier/)
+  assert.match(workflow, /supabase functions deploy tiss-email-authorize/)
   assert.doesNotMatch(workflow, /RESEND_API_KEY|Configure transactional email secrets/)
 })

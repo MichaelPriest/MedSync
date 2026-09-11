@@ -48,25 +48,20 @@ O e-mail não inclui nome de beneficiário, carteira, CNS, XML bruto, credenciai
 
 A tabela interna `tiss_email_notificacoes` guarda um evento por mensagem TISS. O disparo inicial ocorre assim que o processamento automático termina. Um job `pg_cron` chamado `medsync-tiss-email-retry` revisita a fila a cada 5 minutos.
 
-Estados possíveis:
-
-- `pendente`: aguardando tentativa;
-- `enviando`: claim temporário do worker;
-- `parcial`: alguns destinatários receberam e outros ainda não;
-- `erro`: falha transitória;
-- `aguardando_configuracao`: estado legado mantido para compatibilidade;
-- `enviado`: todos os destinatários receberam;
-- `sem_destinatarios`: não havia perfil elegível.
-
-Claims `enviando` abandonados por mais de 15 minutos são liberados automaticamente para nova tentativa.
+Estados possíveis: `pendente`, `enviando`, `parcial`, `erro`, `aguardando_configuracao` (legado), `enviado` e `sem_destinatarios`. Claims `enviando` abandonados por mais de 15 minutos são liberados automaticamente para nova tentativa.
 
 ## Segurança e idempotência
 
-`tiss-email-notifier` roda no Supabase e continua sendo o responsável por montar o resumo a partir dos dados persistidos. Ele recebe apenas `evento_id` e um `dispatch_token` aleatório de 192 bits gerado para aquele evento, valida ambos no banco e reconstrói destinatários/conteúdo sem aceitar tenant arbitrário do chamador.
+`tiss-email-notifier` roda no Supabase e é responsável por montar o resumo a partir dos dados persistidos. Ele recebe apenas `evento_id` e um `dispatch_token` aleatório de 192 bits gerado para aquele evento, valida ambos no banco e reconstrói destinatários/conteúdo sem aceitar tenant arbitrário do chamador.
 
-O envio SMTP não ocorre dentro do Supabase. O notifier chama o relay Node da Vercel em `/api/tiss-email-send`, enviando evento, token, destinatário e o conteúdo já sanitizado. Antes de abrir uma conexão com o Gmail, o relay chama `authorize_tiss_email_delivery`: a entrega só é autorizada quando o evento está em `enviando`, o token confere por hash e o e-mail pertence a um perfil ativo do mesmo tenant que não optou por sair das notificações.
+O envio SMTP não ocorre dentro do Supabase. O notifier chama o relay Node da Vercel em `/api/tiss-email-send`, enviando evento, token, destinatário e conteúdo já sanitizado. Antes de abrir conexão com o Gmail, o relay chama a Edge Function interna `tiss-email-authorize`. Essa função usa o runtime de serviço do próprio Supabase para conferir o evento e só retorna `allowed=true` quando:
 
-O mapa `provider_message_ids` permanece na fila e permite retomar envios parciais sem repetir destinatários já confirmados pelo provider.
+- o `evento_id` existe e o `dispatch_token` corresponde;
+- o evento está em `enviando`;
+- o destinatário pertence a um perfil ativo do mesmo tenant;
+- o usuário não definiu `preferencias.notificacoes_tiss_email=false`.
+
+Assim, a Vercel não precisa armazenar `SUPABASE_SERVICE_ROLE_KEY`, `VITE_SUPABASE_URL` nem `VITE_SUPABASE_ANON_KEY` para o relay de e-mail. O mapa `provider_message_ids` permanece na fila e permite retomar envios parciais sem repetir destinatários já confirmados.
 
 ## Gmail SMTP na Vercel
 
@@ -77,7 +72,5 @@ As credenciais ficam exclusivamente nas Environment Variables do projeto `med-sy
 - `MEDSYNC_EMAIL_FROM` — remetente do e-mail. O endereço deve ser o mesmo de `GMAIL_SMTP_USER`; pode ser informado como `MedSync <conta@gmail.com>`.
 
 O relay usa `smtp.gmail.com`, porta `587`, `STARTTLS` e `AUTH LOGIN`. A senha normal da conta Google não deve ser usada nem versionada.
-
-A função da Vercel também usa `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` somente para chamar a RPC de autorização. Esses valores já são públicos no frontend; nenhum `service_role` é armazenado na Vercel para o relay.
 
 O endereço do sistema nos links usa `MEDSYNC_APP_URL` no Supabase quando definido e, como fallback de produção, `https://medsyncconciliacao.vercel.app`.

@@ -1,8 +1,7 @@
 import net from 'node:net'
 import tls from 'node:tls'
 
-const SUPABASE_URL = String(process.env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
-const SUPABASE_ANON_KEY = String(process.env.VITE_SUPABASE_ANON_KEY || '')
+const AUTHORIZATION_URL = 'https://ocgewfyozlfrelrfpcer.supabase.co/functions/v1/tiss-email-authorize'
 const SMTP_USER = String(process.env.GMAIL_SMTP_USER || '').trim()
 const SMTP_PASSWORD = String(process.env.GMAIL_SMTP_APP_PASSWORD || '').replace(/\s+/g, '')
 const EMAIL_FROM = String(process.env.MEDSYNC_EMAIL_FROM || '').trim()
@@ -21,21 +20,17 @@ const extractAddress = (value) => {
   const match = text.match(/<([^<>\s]+@[^<>\s]+)>/)
   return match ? match[1] : text
 }
-const gmailConfigured = () => Boolean(SMTP_USER && SMTP_PASSWORD && EMAIL_FROM && SUPABASE_URL && SUPABASE_ANON_KEY)
+const gmailConfigured = () => Boolean(SMTP_USER && SMTP_PASSWORD && EMAIL_FROM)
 
 async function authorizeDelivery({ eventoId, dispatchToken, email }) {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error('Configuração pública do Supabase ausente na Vercel.')
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/authorize_tiss_email_delivery`, {
+  const response = await fetch(AUTHORIZATION_URL, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-    },
-    body: JSON.stringify({ p_evento_id: eventoId, p_dispatch_token: dispatchToken, p_email: email }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ evento_id: eventoId, dispatch_token: dispatchToken, email }),
   })
   if (!response.ok) throw new Error(`Falha ao validar autorização do e-mail (${response.status}).`)
-  return (await response.json()) === true
+  const payload = await response.json().catch(() => null)
+  return payload?.success === true && payload?.allowed === true
 }
 
 function smtpConversation() {
@@ -81,7 +76,7 @@ function smtpConversation() {
 }
 
 async function sendGmail({ to, subject, html, text }) {
-  if (!gmailConfigured()) throw new Error('GMAIL_SMTP_USER, GMAIL_SMTP_APP_PASSWORD, MEDSYNC_EMAIL_FROM ou Supabase público ausente na Vercel.')
+  if (!gmailConfigured()) throw new Error('GMAIL_SMTP_USER, GMAIL_SMTP_APP_PASSWORD ou MEDSYNC_EMAIL_FROM ausente na Vercel.')
   const fromAddress = extractAddress(EMAIL_FROM)
   if (!validEmail(fromAddress)) throw new Error('MEDSYNC_EMAIL_FROM não contém um endereço de e-mail válido.')
   if (fromAddress.toLowerCase() !== SMTP_USER.toLowerCase()) throw new Error('MEDSYNC_EMAIL_FROM deve usar o mesmo Gmail configurado em GMAIL_SMTP_USER.')
@@ -162,7 +157,7 @@ export default async function handler(req, res) {
       smtp_user: Boolean(SMTP_USER),
       app_password: Boolean(SMTP_PASSWORD),
       email_from: Boolean(EMAIL_FROM),
-      supabase: Boolean(SUPABASE_URL && SUPABASE_ANON_KEY),
+      authorization: 'tiss-email-authorize',
     })
   }
   if (req.method !== 'POST') return json(res, 405, { success: false, error: 'Método não permitido.' })
