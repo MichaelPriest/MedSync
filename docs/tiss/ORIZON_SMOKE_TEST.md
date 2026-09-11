@@ -11,6 +11,12 @@ Validar conectividade, credencial, identidade do prestador e resposta TISS do en
 
 Nos dois caminhos a operação é somente leitura.
 
+## Overrides diagnósticos
+
+O `tiss-orizon-smoke` aceita, exclusivamente para diagnóstico interno, `versao_tiss` e `ambiente` (`HOMOLOG` ou `PRODUCTION`). Esses campos alteram somente o payload/endpoint da execução corrente. A configuração de `convenios_integracao` não é persistida nem modificada.
+
+Isso permite comparar o mesmo protocolo/código em homologação e produção sem trocar o cadastro da integração.
+
 ## Regras de segurança
 
 - nunca devolver login, chave, certificado ou XML bruto ao cliente;
@@ -25,9 +31,10 @@ Nos dois caminhos a operação é somente leitura.
 
 HTTP 200 isoladamente não é suficiente. O teste precisa receber XML TISS/SOAP reconhecível e, quando disponível, situação de protocolo normalizada. Fault de autenticação, remetente, destinatário ou schema mantém a integração sem liberação automática.
 
-## Estado observado em 2026-09-10
+## Estado observado em 2026-09-11
 
-- Bradesco Saúde ANS `005711`: Orizon/HOMOLOG/TISS 4.03.00, com login e chave configurados; há dois códigos de prestador (`56509` CONSULTA e `975249` TERAPIA), portanto o smoke test exige código explícito.
-- Bradesco Saúde ANS `421715`: Orizon/HOMOLOG/TISS 4.03.00, porém sem login/chave configurados no snapshot; não testar até completar credencial.
-- Omint ANS `359661`: Orizon/PRODUCTION/TISS 4.03.00, com login/chave e identidade única configurados; elegível para smoke test de status.
-- Mediservice ANS `333689`: configuração ainda incompleta; não elegível para teste operacional.
+- Bradesco Saúde ANS `005711`: existem dois códigos de prestador (`56509` CONSULTA e `975249` TERAPIA); protocolos reais de ambos os escopos foram testados em HOMOLOG e retornaram `RemetenteInvalido`, portanto o erro não decorre de troca artificial entre os dois códigos.
+- A próxima comparação operacional é o mesmo protocolo/código contra PRODUCTION via override somente leitura; nenhuma configuração salva será alterada.
+- Bradesco Saúde ANS `421715`: também possui múltiplos códigos; não escolher um deles por aproximação.
+- Omint ANS `359661`: Orizon/PRODUCTION/TISS 4.03.00 com identidade única configurada.
+- Mediservice ANS `333689`: configuração ainda incompleta no snapshot auditado.
