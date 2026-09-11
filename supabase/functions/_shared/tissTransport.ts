@@ -45,15 +45,36 @@ const ORIZON_KIND_MAP: Record<string, [string, OrizonEndpointKind]> = {
   documentos: ['url_documentos', 'documentos'],
 }
 
+const isManagedOrizonEndpoint = (value: string) => {
+  try {
+    const host = new URL(value).hostname.toLowerCase()
+    return host === 'wsp.hom.orizonbrasil.com.br'
+      || host === 'wsp.orizonbrasil.com.br'
+      || host === 'wsp-hom.orizonbrasil.com.br'
+      || host === 'tiss-hml-documentos.orizon.com.br'
+      || host === 'tiss-documentos.orizon.com.br'
+  } catch {
+    return false
+  }
+}
+
+const effectiveOrizonEndpoint = (config: any, field: string, kind: OrizonEndpointKind) => {
+  const canonical = orizonEndpointPreset(config?.versao_padrao, config?.integration_environment, kind)
+  const explicit = trim(config?.[field])
+  if (!explicit) return canonical
+  const validated = assertHttpsOrRelative(explicit, `Endpoint Orizon ${kind}`)
+  // Endpoints oficiais da Orizon são derivados sempre de ambiente + versão.
+  // Isso evita que um URL de HOMOLOG salvo anteriormente seja reutilizado após
+  // a integração ser promovida para PRODUCTION (ou vice-versa). Overrides em
+  // hosts próprios/proxy continuam possíveis e são preservados.
+  return isManagedOrizonEndpoint(validated) ? canonical : validated
+}
+
 export const endpointFor = (config: any, kind: string) => {
   if (isOrizonProvider(config)) {
     const mapped = ORIZON_KIND_MAP[kind]
     if (mapped) {
-      const explicit = trim(config?.[mapped[0]])
-      return assertHttpsOrRelative(
-        explicit || orizonEndpointPreset(config?.versao_padrao, config?.integration_environment, mapped[1]),
-        `Endpoint Orizon ${kind}`,
-      )
+      return effectiveOrizonEndpoint(config, mapped[0], mapped[1])
     }
     const manualOnly: Record<string, string> = {
       status_autorizacao: 'url_status_autorizacao',
@@ -229,7 +250,14 @@ export const fetchTiss = async (endpoint: string, config: any, body: string, opt
   try {
     assertTissPayloadBeforeTransport(config, body)
     validateProviderPayload(config, body)
-    if (String(config?.auth_type || '').toUpperCase() === 'CERTIFICATE') {
+    const orizon = isOrizonProvider(config)
+    if (orizon) {
+      if (!trim(config?.certificado_base64)) {
+        throw new HttpError(400, 'Certificado digital Orizon não configurado. O WebService exige autenticação cliente mTLS com certificado previamente cadastrado na Orizon.')
+      }
+      const { cert, key } = pfxToPem(config)
+      client = Deno.createHttpClient({ cert, key })
+    } else if (String(config?.auth_type || '').toUpperCase() === 'CERTIFICATE') {
       const { cert, key } = pfxToPem(config)
       client = Deno.createHttpClient({ cert, key })
     }
@@ -237,7 +265,6 @@ export const fetchTiss = async (endpoint: string, config: any, body: string, opt
       ...options,
       gzip: options.gzip ?? orizonRequiresGzip(config),
     }
-    const orizon = isOrizonProvider(config)
     const buildInit = async (gzip: boolean) => {
       const requestOptions: TissFetchOptions = { ...effectiveOptions, gzip }
       const init: any = {
