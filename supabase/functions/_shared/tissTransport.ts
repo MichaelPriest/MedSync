@@ -251,13 +251,14 @@ export const fetchTiss = async (endpoint: string, config: any, body: string, opt
     assertTissPayloadBeforeTransport(config, body)
     validateProviderPayload(config, body)
     const orizon = isOrizonProvider(config)
-    if (orizon) {
+    const authType = String(config?.auth_type || 'BASIC').toUpperCase()
+    if (orizon && authType === 'CERTIFICATE') {
       if (!trim(config?.certificado_base64)) {
-        throw new HttpError(400, 'Certificado digital Orizon não configurado. O WebService exige autenticação cliente mTLS com certificado previamente cadastrado na Orizon.')
+        throw new HttpError(400, 'Certificado digital Orizon não configurado para o modo de autenticação por certificado.')
       }
       const { cert, key } = pfxToPem(config)
       client = Deno.createHttpClient({ cert, key })
-    } else if (String(config?.auth_type || '').toUpperCase() === 'CERTIFICATE') {
+    } else if (!orizon && authType === 'CERTIFICATE') {
       const { cert, key } = pfxToPem(config)
       client = Deno.createHttpClient({ cert, key })
     }

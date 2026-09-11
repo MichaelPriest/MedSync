@@ -204,7 +204,12 @@ export const withProviderCode = (config: any, code: unknown) => ({
 export const providerIdentityXml = (config: any) => {
   const cnpj = providerCnpj(config)
   const globalCode = globalProviderCode(config)
+  const explicitCode = explicitProviderCode(config)
 
+  // O manual Orizon/Fature usa codigoPrestadorNaOperadora no remetente e no corpo.
+  // Quando o fluxo já resolveu uma identidade explícita (guia/lote/protocolo),
+  // ela deve prevalecer no cabeçalho Orizon mesmo que exista CNPJ global.
+  if (isOrizonProvider(config) && explicitCode) return providerCodeIdentity(resolveProviderCode(config, explicitCode))
   if (globalCode && !sameProviderIdentity(globalCode, cnpj)) return providerCodeIdentity(globalCode)
   if (cnpj) return providerCnpjIdentity(cnpj)
 

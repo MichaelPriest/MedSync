@@ -67,6 +67,7 @@ const safeProviderConfig = (config: any) => ({
   integration_provider: isOrizonProvider(config) ? 'ORIZON' : String(config?.integration_provider || 'DIRECT').toUpperCase(),
   integration_environment: normalizeOrizonEnvironment(config?.integration_environment),
   versao_padrao: config?.versao_padrao || '4.03.00',
+  auth_type: String(config?.auth_type || 'BASIC').toUpperCase(),
   url_lote_guias: config?.url_lote_guias || '',
   url_status_protocolo: config?.url_status_protocolo || '',
   url_cancelamento: config?.url_cancelamento || '',

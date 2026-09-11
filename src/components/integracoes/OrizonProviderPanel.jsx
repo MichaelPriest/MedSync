@@ -233,7 +233,11 @@ export default function OrizonProviderPanel({ convenioId, onApplied, onProviderC
 
   const capabilities = useMemo(() => provider?.capabilities || {}, [provider])
   const active = provider?.integration_provider === 'ORIZON'
-  const credentialsReady = Boolean(provider?.certificado_configurado && provider?.login_configurado && provider?.chave_transmissao_configurada)
+  const authType = String(provider?.auth_type || 'BASIC').toUpperCase()
+  const credentialsReady = authType === 'CERTIFICATE'
+    ? Boolean(provider?.certificado_configurado)
+    : Boolean(provider?.login_configurado && provider?.chave_transmissao_configurada)
+  const credentialModeLabel = authType === 'CERTIFICATE' ? 'Certificado digital' : 'Login + Chave MD5'
   const multipleCodes = providerCodes.length > 1
   const testReady = Boolean(active && credentialsReady && testProtocol.trim() && (!multipleCodes || testProviderCode.trim()))
   const busy = loading || applying || switching || savingCodes || testing
@@ -264,7 +268,7 @@ export default function OrizonProviderPanel({ convenioId, onApplied, onProviderC
         </button>
         <button type="button" onClick={() => setMode('ORIZON')} disabled={busy} className={`flex items-start gap-3 rounded-xl border p-4 text-left transition disabled:opacity-50 ${mode === 'ORIZON' ? 'border-blue-300 bg-blue-50' : 'border-gray-200 bg-white hover:border-gray-300'}`}>
           <Network className={`mt-0.5 h-5 w-5 flex-none ${mode === 'ORIZON' ? 'text-blue-700' : 'text-gray-500'}`} />
-          <span><span className="block text-sm font-semibold text-gray-900">Orizon / Fature</span><span className="mt-1 block text-xs text-gray-600">Presets 4.02/4.03, gzip, login/chave TISS e certificado cliente mTLS.</span></span>
+          <span><span className="block text-sm font-semibold text-gray-900">Orizon / Fature</span><span className="mt-1 block text-xs text-gray-600">Presets 4.02/4.03, gzip e autenticação por Login + Chave MD5 ou Certificado Digital, conforme homologação.</span></span>
         </button>
       </div>
 
@@ -286,7 +290,7 @@ export default function OrizonProviderPanel({ convenioId, onApplied, onProviderC
           <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-2 rounded-xl bg-white p-3 text-xs text-gray-600">
               <ShieldCheck className="mt-0.5 h-4 w-4 flex-none text-emerald-600" />
-              <span>Login + Chave de Transmissão entram no cabeçalho TISS e o certificado digital cliente autentica a conexão TLS. Os três itens são necessários para o canal Orizon; a chave é convertida para MD5 no servidor.</span>
+              <span>O manual Orizon permite Login + Chave de Transmissão (MD5 no cabeçalho TISS) ou Certificado Digital previamente homologado. O MedSync usa somente o modo selecionado na configuração.</span>
             </div>
             <button type="button" onClick={apply} disabled={busy} className="inline-flex min-w-[190px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50">
               {applying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Aplicar preset
@@ -307,6 +311,7 @@ export default function OrizonProviderPanel({ convenioId, onApplied, onProviderC
                   <span className={`rounded-lg px-2 py-1 font-semibold ${credentialsReady ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{credentialsReady ? 'Credencial pronta' : 'Credencial incompleta'}</span>
                   <span className="rounded-lg bg-white px-2 py-1 text-gray-700">{provider.integration_environment === 'PRODUCTION' ? 'Produção' : 'Homologação'}</span>
                   <span className="rounded-lg bg-white px-2 py-1 text-gray-700">TISS {provider.versao_padrao}</span>
+                  <span className="rounded-lg bg-white px-2 py-1 text-gray-700">{credentialModeLabel}</span>
                 </div>
               </div>
 
@@ -317,7 +322,7 @@ export default function OrizonProviderPanel({ convenioId, onApplied, onProviderC
               </div>
 
               {testReference && <p className="mt-2 text-[11px] text-gray-500">Referência sugerida pela última conciliação: lote {testReference.lote || '—'}.</p>}
-              {!credentialsReady && <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"><AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />Cadastre Login + Chave de Transmissão e certificado digital cliente antes de testar.</div>}
+              {!credentialsReady && <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"><AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />{authType === 'CERTIFICATE' ? 'Cadastre o Certificado Digital homologado na Orizon antes de testar.' : 'Cadastre Login e Chave de Transmissão antes de testar.'}</div>}
               {multipleCodes && !testProviderCode && <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />Há mais de uma identidade de prestador. Selecione o código correto; o MedSync não adivinha.</div>}
               {lastTest && <div className={`mt-3 rounded-xl border p-3 text-xs ${lastTest.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800'}`}>{lastTest.ok ? `Último teste: HTTP ${lastTest.http_status ?? 'N/A'} · ${lastTest.situacao_label || lastTest.situacao || 'resposta TISS recebida'}.` : `Último teste falhou: ${lastTest.error}`}</div>}
             </div>
