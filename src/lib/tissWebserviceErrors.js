@@ -13,6 +13,12 @@ const rule = (code, title, message, test) => ({ code, title, message, test })
 
 const RULES = [
   rule(
+    'ORIZON_REMETENTE_INVALIDO',
+    'Prestador não habilitado no Orizon/Fature',
+    'A Orizon recebeu a chamada, mas não conseguiu validar a elegibilidade do prestador/remetente para este serviço ou protocolo no Fature. Confirme se o protocolo pertence ao mesmo código do prestador e se o Login Web Services está habilitado no Fature. Não altere login ou Chave de Transmissão apenas por este fault.',
+    (text) => /orizon/.test(text) && /remetenteinvalido|remetente invalido/.test(text),
+  ),
+  rule(
     'REMETENTE_INVALIDO',
     'Prestador não reconhecido',
     'O WebService foi alcançado, mas não reconheceu o prestador/remetente. Confira CNPJ, código do prestador na operadora e a identidade usada no cabeçalho TISS.',
