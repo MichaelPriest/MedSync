@@ -6,6 +6,9 @@
 -- marcador de retorno WebService).
 --
 -- O guard não altera dados existentes; ele protege somente UPDATEs futuros.
+-- O fechamento legado que tenta preencher a data real com CURRENT_DATE é
+-- mantido funcional, mas a data fabricada é descartada e o valor anterior é
+-- preservado.
 
 create or replace function public.guard_conciliacao_payment_evidence()
 returns trigger
@@ -56,6 +59,18 @@ begin
     );
 
   if not (history_evidence or metadata_evidence) then
+    -- Compatibilidade temporária com o botão legado de finalizar: ele altera o
+    -- status e tentava gravar "hoje" como data real. O fechamento continua,
+    -- porém a data real somente poderá vir de um demonstrativo de pagamento.
+    if old.valor_pago is not distinct from new.valor_pago
+      and old.data_pagamento_realizada is distinct from new.data_pagamento_realizada
+      and coalesce(old.status, '') not in ('conciliada', 'conciliada_com_glosa')
+      and coalesce(new.status, '') in ('conciliada', 'conciliada_com_glosa')
+    then
+      new.data_pagamento_realizada := old.data_pagamento_realizada;
+      return new;
+    end if;
+
     raise exception using
       errcode = '23514',
       message = 'Pagamento só pode ser alterado por demonstrativo de pagamento TISS.',
