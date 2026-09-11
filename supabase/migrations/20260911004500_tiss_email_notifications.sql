@@ -33,7 +33,7 @@ create table if not exists public.tiss_email_notificacoes (
 
 create index if not exists idx_tiss_email_notificacoes_retry
   on public.tiss_email_notificacoes (status, proxima_tentativa_em)
-  where status in ('pendente','parcial','erro','aguardando_configuracao');
+  where status in ('pendente','parcial','erro','aguardando_configuracao','enviando');
 create index if not exists idx_tiss_email_notificacoes_tenant
   on public.tiss_email_notificacoes (tenant_id, created_at desc);
 
@@ -57,6 +57,7 @@ declare
   v_evento_id uuid;
   v_dispatch_token text;
   v_item text;
+  v_application_ids jsonb;
 begin
   if new.status_processamento <> 'processado'
      or old.status_processamento is not distinct from 'processado'
@@ -64,9 +65,12 @@ begin
     return new;
   end if;
 
-  for v_item in
-    select value
-    from jsonb_array_elements_text(coalesce(new.metadata #> '{aplicacao,conciliacoes}', '[]'::jsonb))
+  v_application_ids := new.metadata #> '{aplicacao,conciliacoes}';
+  if jsonb_typeof(v_application_ids) <> 'array' then
+    v_application_ids := '[]'::jsonb;
+  end if;
+
+  for v_item in select value from jsonb_array_elements_text(v_application_ids)
   loop
     if v_item ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
       v_ids := array_append(v_ids, v_item::uuid);
@@ -77,8 +81,7 @@ begin
     v_ids := array[new.conciliacao_id];
   end if;
 
-  select coalesce(array_agg(distinct x), '{}'::uuid[])
-    into v_ids
+  select coalesce(array_agg(distinct x), '{}'::uuid[]) into v_ids
   from unnest(v_ids) as x;
 
   if cardinality(v_ids) = 0 then
@@ -141,6 +144,15 @@ declare
   v_row record;
   v_count integer := 0;
 begin
+  -- Recupera claims abandonados por timeout/crash da Edge Function.
+  update public.tiss_email_notificacoes
+  set status = 'erro',
+      ultimo_erro = coalesce(ultimo_erro, 'Envio anterior não concluiu; liberado automaticamente para nova tentativa.'),
+      proxima_tentativa_em = now(),
+      updated_at = now()
+  where status = 'enviando'
+    and updated_at < now() - interval '15 minutes';
+
   for v_row in
     select id, dispatch_token
     from public.tiss_email_notificacoes
