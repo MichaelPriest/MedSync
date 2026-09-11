@@ -15,8 +15,25 @@ test('traduz erro genérico non-2xx da Edge Function', () => {
   assert.match(result.message, /backend do WebService recusou/i)
 })
 
-test('prioriza timeout e indisponibilidade por HTTP', () => {
+test('explica certificado ausente e reset de conexão Orizon', () => {
+  const missing = explainTissWebserviceError('Certificado digital Orizon não configurado. O WebService exige autenticação cliente mTLS.')
+  assert.equal(missing.code, 'CERTIFICADO_NAO_CONFIGURADO')
+  assert.match(missing.message, /certificado digital cliente/i)
+
+  const reset = explainTissWebserviceError('Connection reset by peer (os error 104)')
+  assert.equal(reset.code, 'CONEXAO_RESETADA')
+  assert.match(reset.message, /ponta remota/i)
+})
+
+test('diferencia DNS, TLS e ambiente inconsistente', () => {
+  assert.equal(explainTissWebserviceError('getaddrinfo ENOTFOUND wsp.operadora.com.br').code, 'FALHA_DNS')
+  assert.equal(explainTissWebserviceError('TLS handshake failed: unknown CA').code, 'FALHA_TLS')
+  assert.equal(explainTissWebserviceError('Ambiente inconsistente: PRODUCTION usando endpoint de homologação').code, 'AMBIENTE_INCONSISTENTE')
+})
+
+test('prioriza timeout, autenticação e indisponibilidade por HTTP', () => {
   assert.equal(explainTissWebserviceError('Tempo limite excedido ao chamar o webservice da operadora.').code, 'TIMEOUT_WEBSERVICE')
+  assert.equal(explainTissWebserviceError('Operadora respondeu HTTP 401.').code, 'LOGIN_INVALIDO')
   assert.equal(explainTissWebserviceError('Operadora respondeu HTTP 503.').code, 'TRANSPORTE_TISS')
 })
 
