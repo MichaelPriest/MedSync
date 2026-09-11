@@ -125,6 +125,14 @@ No fluxo automático o worker chama esse mesmo processador depois da persistênc
 
 O teste de protocolo é de diagnóstico: ele não lança pagamento. Se o status técnico indicar pagamento efetuado, o valor financeiro só é atualizado quando o demonstrativo de pagamento for recebido e aplicado.
 
+## Orizon/Fature — ambiente, gzip e certificado cliente
+
+Para integrações `ORIZON`, os endpoints oficiais são derivados de **versão TISS + ambiente** em tempo de execução. Um endereço oficial Orizon salvo anteriormente não pode manter o worker em HOMOLOG depois que a integração estiver marcada como PRODUCTION, nem o inverso. Endpoints externos/proxy explicitamente configurados continuam sendo preservados.
+
+Os manuais Orizon 4.02/4.03 exigem `Content-Encoding: gzip` nas mensagens e certificado digital cliente para estabelecer a conexão segura. O certificado deve estar previamente cadastrado na Orizon, incluindo o número de série. Login Web Services e Chave de Transmissão continuam compondo a autenticação TISS; o certificado protege/autentica a camada TLS.
+
+Por segurança operacional, a coleta automática Orizon fica suspensa com status `aguardando_configuracao` enquanto não houver certificado cliente cadastrado no MedSync. Isso evita ciclos repetidos de `connection reset by peer` e deixa explícito que o bloqueio é de configuração TLS, não de conteúdo financeiro.
+
 ## Restauração de rota no frontend
 
 As rotas protegidas aguardam sessão, tenant e entitlements antes de avaliar permissão. Existe um intervalo de renderização em que o perfil já pode estar disponível e o `TenantProvider` ainda não iniciou o carregamento; esse estado deve ser tratado como **restauração**, não como acesso negado. Assim, atualizar/F5 preserva a URL atual em vez de redirecionar transitoriamente para `/dashboard`.
@@ -184,6 +192,6 @@ A PR 54 corrige os dois pontos sem transformar análise em pagamento e adiciona 
 
 ## Rollout
 
-A ativação é **por convênio** e depende de `sincronizacao_automatica=true` somente depois de validar identidade, credencial, endpoint e uma operação segura de leitura.
+A ativação é **por convênio** e depende de `sincronizacao_automatica=true` somente depois de validar identidade, credencial, endpoint, **certificado cliente quando exigido pelo canal**, e uma operação segura de leitura.
 
 Para preservar a cota da Vercel, correções, testes e documentação são consolidados em pacotes antes de cada Preview. O deploy das Edge Functions no Supabase ocorre somente depois do merge do pacote aprovado em `main`.
