@@ -10,9 +10,16 @@ Uma falha no provedor de e-mail **nunca desfaz, bloqueia ou altera** a concilia�
 
 O evento nasce somente quando `tiss_mensagens_recebidas.status_processamento` muda para `processado` e a mensagem possui `metadata.coleta_automatica = true`. Retornos importados manualmente não entram nesse gatilho.
 
-A chave de idempotência de negócio é `tiss_mensagem_id`: reprocessar ou redisparar o mesmo XML não cria um novo evento de e-mail.
+Existem duas camadas de idempotência:
 
-Quando um mesmo XML atualiza vários protocolos/lotes, os IDs presentes em `metadata.aplicacao.conciliacoes` são mantidos no mesmo evento. Assim, cada usuário recebe um único e-mail com todos os lotes afetados por aquele retorno.
+1. `tiss_mensagem_id` impede que o mesmo XML/mensagem crie o mesmo evento novamente;
+2. cada conciliação/lote recebe um fingerprint do estado efetivamente aplicado. Se a operadora devolver outro número técnico de demonstrativo, mas o lote continuar com os mesmos valores, status, guias e recursos, esse lote não entra em um novo e-mail.
+
+O fingerprint considera o estado operacional/financeiro persistido da conciliação, incluindo lote/protocolo, competência, status, valores de cobrança/pagamento/glosa/tributos, data real de pagamento, quantidade/valores das guias e totais de recursos. Campos técnicos como `numero_demonstrativo`, `updated_at` ou o ID da nova mensagem não fazem parte da identidade semântica.
+
+Isso significa que **lote repetido sem mudança real é auditado no TISS, mas não é reenviado por e-mail**. Se um retorno posterior realmente alterar o lote — por exemplo pagamento, glosa, status, guias ou recurso — o fingerprint muda e um novo e-mail é permitido.
+
+Quando um mesmo XML atualiza vários protocolos/lotes, somente os lotes cujo fingerprint mudou entram no evento. Os demais são suprimidos individualmente. Os IDs restantes são agrupados no mesmo evento, para que cada usuário receba um único e-mail com as alterações efetivas daquele retorno.
 
 ## Destinatários
 
@@ -46,9 +53,11 @@ O e-mail não inclui nome de beneficiário, carteira, CNS, XML bruto, credenciai
 
 ## Fila e retry
 
-A tabela interna `tiss_email_notificacoes` guarda um evento por mensagem TISS. O disparo inicial ocorre assim que o processamento automático termina. Um job `pg_cron` chamado `medsync-tiss-email-retry` revisita a fila a cada 5 minutos.
+A tabela interna `tiss_email_notificacoes` guarda um evento por mensagem TISS. O campo `conciliacao_fingerprints` mantém o mapa `conciliacao_id -> fingerprint` usado pela deduplicação semântica. O disparo inicial ocorre assim que o processamento automático termina. Um job `pg_cron` chamado `medsync-tiss-email-retry` revisita a fila a cada 5 minutos.
 
 Estados possíveis: `pendente`, `enviando`, `parcial`, `erro`, `aguardando_configuracao` (legado), `enviado` e `sem_destinatarios`. Claims `enviando` abandonados por mais de 15 minutos são liberados automaticamente para nova tentativa.
+
+A deduplicação acontece **antes** da criação de um novo evento. Uma trava transacional por tenant/conciliação impede duas mensagens simultâneas de enfileirarem o mesmo estado do lote em paralelo. O retry continua atuando sobre o evento original e não cria outro evento equivalente.
 
 ## Segurança e idempotência
 
