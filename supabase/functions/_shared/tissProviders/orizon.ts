@@ -48,10 +48,13 @@ export const orizonEndpointPreset = (
   const token = versionToken(version)
   const homolog = environment === 'HOMOLOG'
   const host = homolog ? 'wsp.hom.orizonbrasil.com.br' : 'wsp.orizonbrasil.com.br'
-  // O WSDL 4.02.00 de homologação publicado pela Orizon usa um host distinto
-  // para recurso de glosa e status do recurso: wsp-hom (hífen), sem /fature.
-  // Não extrapolar essa diferença para 4.03 sem o WSDL correspondente.
-  const recursoHost = homolog && version === '4.02.00' ? 'wsp-hom.orizonbrasil.com.br' : host
+
+  // Manuais Fature TISS 4.02.00 (out/2025) e 4.03.00 (mai/2026):
+  // - homologação usa wsp.hom.orizonbrasil.com.br para cobrança, demonstrativos
+  //   e recurso de glosa;
+  // - em produção, a solicitação de demonstrativo fica em /tiss (sem /fature),
+  //   enquanto lote/status de protocolo permanecem em /fature/tiss.
+  const demonstrativeBase = homolog ? 'fature/tiss' : 'tiss'
 
   const endpoints: Record<OrizonEndpointKind, string> = {
     lote_guias: `https://${host}:6281/fature/tiss/v${token}/tissLoteGuias`,
@@ -60,9 +63,9 @@ export const orizonEndpointPreset = (
     comprovante: homolog
       ? `https://${host}:6280/wsGeraPDF/wsGerarProtocolo`
       : `https://${host}:6290/gerapdf/wsGerarProtocolo`,
-    solicitacao_demonstrativo: `https://${host}:6281/fature/tiss/v${token}/tissSolicitaDemonstrativo`,
-    recurso_glosa: `https://${recursoHost}:6281/tiss/v${token}/tissEnviaRecursoGlosa`,
-    status_recurso_glosa: `https://${recursoHost}:6281/tiss/v${token}/tissSolicitaStatusRecurso`,
+    solicitacao_demonstrativo: `https://${host}:6281/${demonstrativeBase}/v${token}/tissSolicitaDemonstrativo`,
+    recurso_glosa: `https://${host}:6281/tiss/v${token}/tissEnviaRecursoGlosa`,
+    status_recurso_glosa: `https://${host}:6281/tiss/v${token}/tissSolicitaStatusRecurso`,
     documentos: homolog
       ? `https://tiss-hml-documentos.orizon.com.br/EnvioDocumentosV${token}.asmx`
       : `https://tiss-documentos.orizon.com.br/EnvioDocumentosV${token}.asmx`,

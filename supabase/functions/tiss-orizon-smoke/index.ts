@@ -38,6 +38,15 @@ const requireRecognizableSoap = (response: Response, xml: string) => {
   if (!response.ok) throw new HttpError(502, `Orizon respondeu HTTP ${response.status}.`)
 }
 
+const normalizeDiagnosticEnvironment = (value: unknown) => {
+  const environment = trim(value).toUpperCase()
+  if (!environment) return ''
+  if (!['HOMOLOG', 'PRODUCTION'].includes(environment)) {
+    throw new HttpError(400, 'Ambiente diagnóstico inválido. Use HOMOLOG ou PRODUCTION.')
+  }
+  return environment
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ success: false, error: 'Método não permitido.' }, 405)
 
@@ -53,6 +62,7 @@ Deno.serve(async (req: Request) => {
     const protocolo = trim(body?.numero_protocolo)
     const providerCode = trim(body?.codigo_prestador_operadora)
     const versionOverride = trim(body?.versao_tiss)
+    const environmentOverride = normalizeDiagnosticEnvironment(body?.ambiente)
 
     if (!uuid(convenioId)) throw new HttpError(400, 'Convênio inválido para diagnóstico Orizon.')
     if (!protocolo || protocolo.length > 80) throw new HttpError(400, 'Informe um protocolo real para o diagnóstico Orizon.')
@@ -73,16 +83,18 @@ Deno.serve(async (req: Request) => {
 
     let config = await resolveSharedIntegrationCredentials(admin, rawConfig)
     const configuredVersion = trim(config.versao_padrao || TISS_DEFAULT_VERSION)
-    if (versionOverride) {
-      const diagnosticVersion = assertOrizonVersion(versionOverride)
+    const configuredEnvironment = normalizeDiagnosticEnvironment(config.integration_environment || 'HOMOLOG')
+    const diagnosticVersion = versionOverride ? assertOrizonVersion(versionOverride) : configuredVersion
+    const diagnosticEnvironment = environmentOverride || configuredEnvironment
+
+    if (versionOverride || environmentOverride) {
       config = {
         ...config,
         versao_padrao: diagnosticVersion,
-        // O override é exclusivo do smoke interno e não persiste configuração.
-        // O endpoint precisa acompanhar a versão para não misturar payload e contrato.
+        integration_environment: diagnosticEnvironment,
         url_status_protocolo: orizonEndpointPreset(
           diagnosticVersion,
-          config.integration_environment,
+          diagnosticEnvironment,
           'status_protocolo',
         ),
       }
@@ -111,11 +123,12 @@ Deno.serve(async (req: Request) => {
       modo: 'somente_leitura',
       persistiu_retorno: false,
       alterou_financeiro: false,
-      override_diagnostico: Boolean(versionOverride),
+      override_diagnostico: Boolean(versionOverride || environmentOverride),
       convenio_id: convenio.id,
       operadora: convenio.nome,
       registro_ans: operatorAns,
-      ambiente: config.integration_environment || null,
+      ambiente_configurado: configuredEnvironment,
+      ambiente: diagnosticEnvironment,
       versao_configurada: configuredVersion,
       versao_tiss: config.versao_padrao || TISS_DEFAULT_VERSION,
       endpoint,

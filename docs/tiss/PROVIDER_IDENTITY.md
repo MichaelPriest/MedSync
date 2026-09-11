@@ -28,7 +28,7 @@ A seleção da identidade do prestador para o WebService segue estas regras dete
 4. Um código selecionado explicitamente por guia, conciliação ou escopo pode ser usado em `dadosPrestador` no corpo da mensagem sem substituir a identidade global do remetente no cabeçalho.
 5. Sem CNPJ, código global ou contexto suficiente para resolver múltiplos códigos, a mensagem não é gerada automaticamente; o sistema exige contexto em vez de escolher por aproximação.
 
-## Cadastro Orizon/Fature confirmado em 10/09/2026
+## Cadastro Orizon/Fature confirmado em setembro/2026
 
 | Operadora | ANS | Identificação no WebService | Identificador |
 | --- | --- | --- | --- |
@@ -39,9 +39,21 @@ A seleção da identidade do prestador para o WebService segue estas regras dete
 
 ### Regras específicas da Orizon
 
-- Nos Bradesco, o MedSync não grava um dos dois códigos como identidade global porque existem duas identificações válidas. A operação deve usar o código determinado pela guia, unidade, conciliação ou seleção explícita. Se o contexto não determinar qual código usar, a chamada é bloqueada para revisão em vez de escolher automaticamente.
+- Nos Bradesco, o MedSync não grava um dos dois códigos como identidade global porque existem duas identificações válidas. A operação deve usar o código determinado pela guia, procedimento, conciliação ou seleção explícita. Se o contexto não determinar qual código usar, a chamada é bloqueada para revisão em vez de escolher automaticamente.
 - No Mediservice e no Omint, `20384928000124` é tratado como **CNPJ do prestador**, portanto o cabeçalho envia `<tiss:CNPJ>20384928000124</tiss:CNPJ>` e nunca `<tiss:codigoPrestadorNaOperadora>20384928000124</tiss:codigoPrestadorNaOperadora>`.
 - O cadastro da identidade não ativa sincronização automática nem altera credenciais, conciliações ou valores financeiros.
+
+### Unidade, contrato, procedimento e vigência
+
+Os códigos de prestador não devem ser inferidos apenas pelo nome da unidade. O contrato e o escopo efetivamente usados no atendimento fazem parte da identidade TISS.
+
+- A regra pode ser específica por `unidade_id` e por período de vigência.
+- Regra específica da unidade prevalece sobre a regra fallback do convênio.
+- Regra sem `unidade_id` funciona como fallback/default e preserva compatibilidade com contratos compartilhados.
+- A data do atendimento é usada para manter a identidade histórica correta quando um contrato muda.
+- Se houver mais de uma regra igualmente aplicável com códigos diferentes, o MedSync interrompe a resolução automática e exige revisão.
+
+A evidência operacional revisada em 11/09/2026 mostra que **Santana e Tatuapé usam os dois códigos conforme o escopo**, portanto a unidade, sozinha, não distingue `56509` de `975249`. Nos XMLs de consulta revisados, os procedimentos `10101012`, `10101020` e `10101028` usam `56509` em origem, solicitante e executante. Nos XMLs de terapia já mapeados, os procedimentos `84250267`, `84250917`, `84250925`, `84250933` e `84250950` usam `975249` em origem/executante e `56509` como solicitante. Regras por unidade/vigência permanecem disponíveis para futura divergência contratual, mas não devem substituir a evidência por procedimento.
 
 ## Exemplos
 

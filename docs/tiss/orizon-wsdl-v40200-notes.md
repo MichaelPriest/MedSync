@@ -1,26 +1,39 @@
-# Orizon/Fature — WSDL homologação TISS 4.02.00
+# Orizon/Fature — TISS 4.02.00
 
-Referência operacional recebida para homologação do Bradesco/Bloomy.
+Referência operacional para homologação do Bradesco/Bloomy.
 
-## SOAP addresses confirmados
+> Atualização de 11/09/2026: o manual oficial **Fature Integração Técnica Webservice — TISS 4.02.00**, versão emitida em outubro/2025, passa a prevalecer sobre a anotação antiga extraída de um WSDL isolado.
 
-| Serviço | SOAP address |
+## Endpoints oficiais — homologação
+
+| Serviço | Endpoint |
 |---|---|
 | Lote de guias | `https://wsp.hom.orizonbrasil.com.br:6281/fature/tiss/v40200/tissLoteGuias` |
 | Status do protocolo | `https://wsp.hom.orizonbrasil.com.br:6281/fature/tiss/v40200/tissSolicitacaoStatusProtocolo` |
-| Recurso de glosa | `https://wsp-hom.orizonbrasil.com.br:6281/tiss/v40200/tissEnviaRecursoGlosa` |
-| Status do recurso | `https://wsp-hom.orizonbrasil.com.br:6281/tiss/v40200/tissSolicitaStatusRecurso` |
+| Demonstrativos | `https://wsp.hom.orizonbrasil.com.br:6281/fature/tiss/v40200/tissSolicitaDemonstrativo` |
+| Recurso de glosa | `https://wsp.hom.orizonbrasil.com.br:6281/tiss/v40200/tissEnviaRecursoGlosa` |
+| Status do recurso | `https://wsp.hom.orizonbrasil.com.br:6281/tiss/v40200/tissSolicitaStatusRecurso` |
 
-## Binding observado
+## Endpoints oficiais — produção
 
-- SOAP 1.1 (`http://schemas.xmlsoap.org/soap/http`)
-- estilo `document`
-- `soapAction=""`
-- `soap:body use="literal"`
-- namespace de schema TISS: `http://www.ans.gov.br/padroes/tiss/schemas`
+| Serviço | Endpoint |
+|---|---|
+| Lote de guias | `https://wsp.orizonbrasil.com.br:6281/fature/tiss/v40200/tissLoteGuias` |
+| Status do protocolo | `https://wsp.orizonbrasil.com.br:6281/fature/tiss/v40200/tissSolicitacaoStatusProtocolo` |
+| Demonstrativos | `https://wsp.orizonbrasil.com.br:6281/tiss/v40200/tissSolicitaDemonstrativo` |
+| Recurso de glosa | `https://wsp.orizonbrasil.com.br:6281/tiss/v40200/tissEnviaRecursoGlosa` |
+| Status do recurso | `https://wsp.orizonbrasil.com.br:6281/tiss/v40200/tissSolicitaStatusRecurso` |
 
-## Observação importante
+## Contrato observado
 
-No WSDL 4.02.00 de homologação, recurso de glosa e status do recurso usam o host `wsp-hom.orizonbrasil.com.br` (com hífen), enquanto lote e status de protocolo usam `wsp.hom.orizonbrasil.com.br` e o prefixo `/fature`.
+- SOAP 1.1;
+- estilo `document` / `literal`;
+- namespace TISS `http://www.ans.gov.br/padroes/tiss/schemas`;
+- login Web Services + Chave de Transmissão no `loginSenhaPrestador`;
+- a Chave de Transmissão deve ser enviada como MD5;
+- mensagens Orizon usam `Content-Encoding: gzip` conforme o manual;
+- no exemplo oficial de `SOLIC_STATUS_PROTOCOLO`, `codigoPrestadorNaOperadora` aparece tanto no remetente do cabeçalho quanto em `dadosPrestador` no corpo.
 
-Essa diferença foi aplicada somente ao preset **4.02.00/HOMOLOG**. Não deve ser extrapolada para 4.03.00 ou produção sem WSDL correspondente.
+## Correção da referência antiga
+
+A anotação anterior indicava `wsp-hom.orizonbrasil.com.br` (com hífen) para recurso de glosa. O manual oficial 4.02.00 atual usa **`wsp.hom.orizonbrasil.com.br`** (com ponto) para todos esses serviços de homologação. O adapter e o trigger de configuração foram atualizados para seguir o manual atual.
