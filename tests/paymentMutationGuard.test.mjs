@@ -43,6 +43,18 @@ test('status financeiro terminal da guia sem demonstrativo é bloqueado', () => 
   assert.equal(result.action, 'block')
 })
 
+test('fechamento liberado sem mutação de pagamento passa sem aviso financeiro', () => {
+  const values = {
+    status: 'conciliada',
+    liberacao_status: 'liberada',
+    liberacao_decidida_em: '2026-09-11T03:00:00Z',
+  }
+  const result = guardPaymentMutation('conciliacoes', 'update', values)
+
+  assert.equal(result.action, 'allow')
+  assert.deepEqual(result.values, values)
+})
+
 test('fechamento liberado preserva status mas descarta data real fabricada', () => {
   const result = guardPaymentMutation('conciliacoes', 'update', {
     status: 'conciliada',
