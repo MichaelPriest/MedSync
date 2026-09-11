@@ -51,6 +51,7 @@ Status: em andamento.
 - `EditarConciliacao.jsx` permite editar diretamente `valor_pago` e a data real de pagamento.
 - `DetalhesGuia.jsx`, `GuiasConciliacao.jsx` e `ListarConciliacoes.jsx` possuem fluxos legados que gravam `valor_pago_guia` e data de pagamento manualmente; alguns recalculam `conciliacoes.valor_pago` a partir dessas gravações.
 - `GuiasConciliacao.jsx` também possui ações que inferem pagamento a partir de `valor_informado - glosa` ao conciliar guias/status.
+- `UploadXML.jsx` pode receber `valorLiberadoGuia` em XML e criar a guia já com `valor_pago_guia`, embora valor liberado/analisado não seja evidência de recebimento financeiro.
 
 ### Proteções do pacote de integridade financeira
 
@@ -59,12 +60,21 @@ Status: em andamento.
 - foi adicionada proteção de banco para impedir alterações futuras de `conciliacoes.valor_pago`, `conciliacoes.data_pagamento_realizada`, `guias_tiss.valor_pago_guia` e datas reais da guia sem evidência persistida de demonstrativo TISS.
 - a proteção aceita os marcadores usados pelos fluxos válidos atuais: histórico de pagamentos, demonstrativo persistido e marcadores do WebService TISS.
 - para compatibilidade temporária, o fechamento legado pode continuar alterando o status, mas qualquer tentativa de preencher automaticamente a data real sem demonstrativo é descartada e a data anterior é preservada.
-- nenhum valor financeiro existente é reescrito pela migration; o guard protege apenas atualizações futuras.
+- nenhum valor financeiro existente foi reescrito pelo primeiro guard; ele protege atualizações futuras.
+
+### Defesa complementar de mutações financeiras
+
+- o cliente Supabase passa a aplicar o mesmo gate antes de `insert`, `update` e `upsert` em `conciliacoes` e `guias_tiss`;
+- updates manuais exclusivos de pagamento/status financeiro terminal são bloqueados no navegador com orientação para `Financeiro > Importar Demonstrativo`;
+- formulários administrativos amplos podem continuar salvando campos não financeiros, mas `valor_pago` e data real são removidos do payload quando não há evidência TISS;
+- status `conciliada` de guia sem demonstrativo é neutralizado; fechamento de conciliação só preserva status terminal quando passou pelo gate de liberação;
+- inserts/upserts que tragam valor liberado como se fosse pagamento são sanitizados conservadoramente: o valor liberado permanece, porém pagamento/data real são zerados/nulados e o status financeiro volta ao estado não conciliado;
+- a camada PostgreSQL também passa a cobrir `INSERT OR UPDATE`, impedindo que criação direta ou upsert contorne a regra aplicada aos updates.
 
 ### Próximas correções do Grupo 2
 
-- retirar das telas os controles manuais de pagamento/baixa que agora são bloqueados pelo guard, substituindo-os por navegação para o fluxo correto de demonstrativo;
-- impedir status em massa que implique pagamento ou encerramento sem passar pelo gate de fechamento;
+- retirar visualmente das telas os controles manuais de pagamento/baixa já neutralizados, substituindo-os por navegação para o fluxo correto de demonstrativo;
+- revisar ações em massa restantes para que a interface deixe explícito quando um status depende do gate de fechamento;
 - corrigir o botão de exportação do Dashboard que hoje anuncia sucesso sem gerar arquivo;
 - revisar anexos de guia para usar o serviço privado existente em vez de persistir `getPublicUrl()` de bucket privado;
 - padronizar `alert()`/`confirm()` relevantes com SweetAlert2 sem transformar mensagens leves em modal.
