@@ -1,3 +1,4 @@
+import { swalConfirmText } from '../../lib/swal'
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Building2, Mail, MessageSquare, Plus, RefreshCw, Search, Trash2, UserRound } from 'lucide-react'
@@ -53,7 +54,7 @@ export default function LeadsSaaS() {
   }
 
   const remove = async (lead) => {
-    if (!window.confirm(`Excluir o lead ${lead.nome}?`)) return
+    if (!await swalConfirmText(`Excluir o lead ${lead.nome}?`)) return
     try { await saasAdminService.deleteLead(lead.id); setLeads((current) => current.filter((item) => item.id !== lead.id)); toast.success('Lead excluído.') }
     catch (error) { console.error(error); toast.error('Falha ao excluir lead.') }
   }

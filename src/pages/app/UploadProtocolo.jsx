@@ -1,3 +1,4 @@
+import { swalInfo } from '../../lib/swal'
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -297,7 +298,7 @@ export default function UploadProtocolo() {
       console.log(texto.substring(0, 500))
       
       if (!texto || texto.trim().length === 0) {
-        alert('Não foi possível extrair texto da imagem. Tente uma imagem mais nítida.')
+        void swalInfo('Aviso', 'Não foi possível extrair texto da imagem. Tente uma imagem mais nítida.')
         return {}
       }
       
@@ -310,7 +311,7 @@ export default function UploadProtocolo() {
       const temDados = Object.values(todosDados).some(arr => arr.length > 0)
       
       if (!temDados) {
-        alert('Nenhum dado relevante (protocolo, lote, etc.) foi encontrado na imagem.\n\nVerifique se a imagem está legível e contém números de protocolo.')
+        void swalInfo('Aviso', 'Nenhum dado relevante (protocolo, lote, etc.) foi encontrado na imagem.\n\nVerifique se a imagem está legível e contém números de protocolo.')
         return {}
       }
       
@@ -335,7 +336,7 @@ export default function UploadProtocolo() {
       
     } catch (error) {
       console.error('❌ Erro no Tesseract:', error)
-      alert(`Erro ao processar OCR: ${error.message}\n\nTente uma imagem mais simples ou em formato JPG/PNG.`)
+      void swalInfo('Aviso', `Erro ao processar OCR: ${error.message}\n\nTente uma imagem mais simples ou em formato JPG/PNG.`)
       return {}
     } finally {
       setProcessing(false)
@@ -352,7 +353,7 @@ export default function UploadProtocolo() {
     const validExtensions = ['.pdf', '.xml', '.jpg', '.jpeg', '.png', '.bmp', '.tiff', '.gif']
     
     if (!validExtensions.includes(ext)) {
-      alert('Por favor, selecione um arquivo de imagem (JPG, PNG, BMP, TIFF, GIF), PDF ou XML')
+      void swalInfo('Aviso', 'Por favor, selecione um arquivo de imagem (JPG, PNG, BMP, TIFF, GIF), PDF ou XML')
       return
     }
     
@@ -373,7 +374,7 @@ export default function UploadProtocolo() {
         }
       } catch (error) {
         console.error('Erro ao ler XML:', error)
-        alert('Erro ao processar arquivo XML')
+        void swalInfo('Aviso', 'Erro ao processar arquivo XML')
       }
     } else {
       // Processar imagem/PDF com Tesseract OCR (gratuito)
@@ -439,7 +440,7 @@ export default function UploadProtocolo() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!protocolo.trim()) {
-      alert('Informe o número do protocolo')
+      void swalInfo('Aviso', 'Informe o número do protocolo')
       return
     }
     
@@ -493,11 +494,11 @@ export default function UploadProtocolo() {
         .update({ protocolo, metadata, updated_at: new Date() })
         .eq('id', id)
       
-      alert(`Protocolo ${protocolo} adicionado com sucesso!`)
+      void swalInfo('Aviso', `Protocolo ${protocolo} adicionado com sucesso!`)
       navigate('/conciliacao')
     } catch (error) {
       console.error('Erro ao salvar:', error)
-      alert('Erro ao adicionar protocolo')
+      void swalInfo('Aviso', 'Erro ao adicionar protocolo')
     } finally {
       setSaving(false)
     }

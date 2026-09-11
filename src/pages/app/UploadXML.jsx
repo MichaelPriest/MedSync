@@ -1,3 +1,4 @@
+import { swalInfo } from '../../lib/swal'
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -1280,7 +1281,7 @@ export default function UploadXML() {
     if (!file) return
     
     if (!file.name.toLowerCase().endsWith('.xml')) {
-      alert('Por favor, selecione um arquivo XML válido')
+      void swalInfo('Aviso', 'Por favor, selecione um arquivo XML válido')
       return
     }
     
@@ -1301,7 +1302,7 @@ export default function UploadXML() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!arquivo) {
-      alert('Selecione um arquivo XML')
+      void swalInfo('Aviso', 'Selecione um arquivo XML')
       return
     }
 
@@ -1514,7 +1515,7 @@ export default function UploadXML() {
         `Valor Glosa: R$ ${(resultado.valorTotalGlosa || 0).toFixed(2)}\n` +
         `Valor Tributos: R$ ${(resultado.valorTotalTributos || 0).toFixed(2)}`
       
-      alert(mensagem)
+      void swalInfo('Aviso', mensagem)
       
       setTimeout(() => {
         navigate(`/conciliacao/guias/${id}`)
@@ -1524,7 +1525,7 @@ export default function UploadXML() {
       console.error('❌ Erro ao processar:', error)
       setProcessingError(error.message)
       addLog(`❌ ERRO: ${error.message}`, 'error')
-      alert('Erro ao processar arquivo XML: ' + error.message)
+      void swalInfo('Aviso', 'Erro ao processar arquivo XML: ' + error.message)
     } finally {
       setSaving(false)
     }
@@ -1547,7 +1548,7 @@ export default function UploadXML() {
       }
       reader.readAsText(file)
     } else {
-      alert('Por favor, selecione um arquivo XML válido')
+      void swalInfo('Aviso', 'Por favor, selecione um arquivo XML válido')
     }
   }
 

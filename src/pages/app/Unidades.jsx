@@ -1,3 +1,4 @@
+import { swalConfirmText } from '../../lib/swal'
 import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
@@ -653,7 +654,7 @@ export default function Unidades() {
   }
 
   const handleDelete = async (id) => {
-    if (!confirm('⚠️ Atenção!\n\nTem certeza que deseja excluir esta unidade?\n\nEsta ação não pode ser desfeita.')) return
+    if (!await swalConfirmText('⚠️ Atenção!\n\nTem certeza que deseja excluir esta unidade?\n\nEsta ação não pode ser desfeita.')) return
     
     try {
       const { error } = await supabase.from('unidades').delete().eq('id', id)

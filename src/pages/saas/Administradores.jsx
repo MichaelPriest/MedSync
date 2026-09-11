@@ -1,3 +1,4 @@
+import { swalConfirmText } from '../../lib/swal'
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { RefreshCw, Search, ShieldCheck, ShieldOff, UserPlus, Users } from 'lucide-react'
@@ -52,7 +53,7 @@ export default function AdministradoresSaaS() {
 
   const toggleAdmin = async (admin, active) => {
     if (admin.user_id === user?.id && !active) return toast.error('Você não pode remover o próprio acesso global.')
-    if (!window.confirm(`${active ? 'Reativar' : 'Desativar'} o acesso global de ${admin.nome_completo || admin.email}?`)) return
+    if (!await swalConfirmText(`${active ? 'Reativar' : 'Desativar'} o acesso global de ${admin.nome_completo || admin.email}?`)) return
     try {
       await saasAdminService.setPlatformAdmin(admin.user_id, active, admin.notes || null)
       toast.success(active ? 'Acesso reativado.' : 'Acesso global desativado.')

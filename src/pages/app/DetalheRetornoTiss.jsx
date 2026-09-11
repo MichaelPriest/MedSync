@@ -1,3 +1,4 @@
+import { swalConfirmText } from '../../lib/swal'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -134,7 +135,7 @@ export default function DetalheRetornoTiss() {
   }
 
   const processar = async () => {
-    if (!window.confirm('Processar este retorno TISS agora? O motor só aplicará valores quando encontrar uma vinculação única e válida.')) return
+    if (!await swalConfirmText('Processar este retorno TISS agora? O motor só aplicará valores quando encontrar uma vinculação única e válida.')) return
     try {
       setActionLoading('processar')
       await processarMensagemTiss({ mensagemId: mensagem.id })
@@ -149,7 +150,7 @@ export default function DetalheRetornoTiss() {
   }
 
   const reativarEProcessar = async () => {
-    if (!window.confirm('Reativar esta mensagem ignorada e processá-la agora? O XML original será preservado.')) return
+    if (!await swalConfirmText('Reativar esta mensagem ignorada e processá-la agora? O XML original será preservado.')) return
     try {
       setActionLoading('reativar')
       await reativarEProcessarMensagemTiss({ mensagemId: mensagem.id, convenioId: mensagem.convenio_id })
@@ -164,7 +165,7 @@ export default function DetalheRetornoTiss() {
   }
 
   const ignorar = async () => {
-    if (!window.confirm('Marcar esta mensagem como ignorada? O XML continuará preservado para auditoria.')) return
+    if (!await swalConfirmText('Marcar esta mensagem como ignorada? O XML continuará preservado para auditoria.')) return
     try {
       setActionLoading('ignorar')
       await ignorarMensagemTiss({ mensagemId: mensagem.id, convenioId: mensagem.convenio_id })

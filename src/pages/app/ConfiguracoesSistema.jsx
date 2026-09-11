@@ -1,3 +1,4 @@
+import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
@@ -200,12 +201,12 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
     if (!file) return
     
     if (!file.type.startsWith('image/')) {
-      alert('Selecione uma imagem válida')
+      void swalInfo('Aviso', 'Selecione uma imagem válida')
       return
     }
     
     if (file.size > 2 * 1024 * 1024) {
-      alert('A imagem deve ter no máximo 2MB')
+      void swalInfo('Aviso', 'A imagem deve ter no máximo 2MB')
       return
     }
     
@@ -241,7 +242,7 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
       
     } catch (error) {
       console.error('Erro ao fazer upload:', error)
-      alert('Erro ao enviar logo')
+      void swalInfo('Aviso', 'Erro ao enviar logo')
     } finally {
       setUploadingLogo(false)
     }
@@ -536,12 +537,12 @@ const UnidadesTab = ({ tenant, setShowSuccess }) => {
       setFormData({ nome: '', cidade: '', uf: '', endereco: '', bairro: '', cep: '', telefone: '', email: '', status: 'ativo' })
       carregarUnidades()
     } catch (error) {
-      alert('Erro ao salvar')
+      void swalInfo('Aviso', 'Erro ao salvar')
     }
   }
 
   const handleExcluir = async (id) => {
-    if (confirm('Excluir esta unidade?')) {
+    if (await swalConfirmText('Excluir esta unidade?')) {
       await supabase.from('unidades').delete().eq('id', id)
       setShowSuccess('Unidade excluída!')
       carregarUnidades()
@@ -671,12 +672,12 @@ const ConveniosTab = ({ tenant, setShowSuccess }) => {
       setFormData({ nome: '', codigo: '', registro_ans: '', status: 'ativo' })
       carregarConvenios()
     } catch (error) {
-      alert('Erro ao salvar')
+      void swalInfo('Aviso', 'Erro ao salvar')
     }
   }
 
   const handleExcluir = async (id) => {
-    if (confirm('Excluir este convênio?')) {
+    if (await swalConfirmText('Excluir este convênio?')) {
       await supabase.from('convenios').delete().eq('id', id)
       setShowSuccess('Convênio excluído!')
       carregarConvenios()
@@ -798,12 +799,12 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
     if (!file) return
     
     if (!file.type.startsWith('image/')) {
-      alert('Selecione uma imagem válida')
+      void swalInfo('Aviso', 'Selecione uma imagem válida')
       return
     }
     
     if (file.size > 2 * 1024 * 1024) {
-      alert('A imagem deve ter no máximo 2MB')
+      void swalInfo('Aviso', 'A imagem deve ter no máximo 2MB')
       return
     }
     
@@ -831,7 +832,7 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
       
     } catch (error) {
       console.error('Erro ao fazer upload:', error)
-      alert('Erro ao enviar foto: ' + error.message)
+      void swalInfo('Aviso', 'Erro ao enviar foto: ' + error.message)
     } finally {
       setUploadingAvatar(false)
     }
@@ -857,7 +858,7 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
       setShowSuccess('Perfil atualizado com sucesso!')
     } catch (error) {
       console.error('Erro ao atualizar perfil:', error)
-      alert('Erro ao atualizar perfil: ' + error.message)
+      void swalInfo('Aviso', 'Erro ao atualizar perfil: ' + error.message)
     } finally {
       setLoading(false)
     }
@@ -1041,7 +1042,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
       setUsuarios(data || [])
     } catch (error) {
       console.error('Erro ao carregar usuários:', error)
-      alert('Erro ao carregar usuários')
+      void swalInfo('Aviso', 'Erro ao carregar usuários')
     } finally {
       setLoading(false)
     }
@@ -1083,7 +1084,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
       await carregarUsuarios()
     } catch (error) {
       console.error('Erro ao salvar usuário:', error)
-      alert('Erro ao salvar usuário: ' + (error?.message || 'Falha desconhecida'))
+      void swalInfo('Aviso', 'Erro ao salvar usuário: ' + (error?.message || 'Falha desconhecida'))
     } finally {
       setLoading(false)
     }
@@ -1115,14 +1116,14 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
   }
 
   const handleExcluir = async (id) => {
-    if (!confirm('Tem certeza que deseja excluir este usuário?')) return
+    if (!await swalConfirmText('Tem certeza que deseja excluir este usuário?')) return
     try {
       await invokeAdminUser('delete-user', { user_id: id })
       setShowSuccess('Usuário excluído com segurança!')
       await carregarUsuarios()
     } catch (error) {
       console.error('Erro ao excluir usuário:', error)
-      alert('Erro ao excluir usuário: ' + (error?.message || 'Falha desconhecida'))
+      void swalInfo('Aviso', 'Erro ao excluir usuário: ' + (error?.message || 'Falha desconhecida'))
     }
   }
 
@@ -1134,7 +1135,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
       await carregarUsuarios()
     } catch (error) {
       console.error('Erro ao alterar status:', error)
-      alert('Erro ao alterar status do usuário: ' + (error?.message || 'Falha desconhecida'))
+      void swalInfo('Aviso', 'Erro ao alterar status do usuário: ' + (error?.message || 'Falha desconhecida'))
     }
   }
 

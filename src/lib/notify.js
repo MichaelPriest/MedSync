@@ -1,8 +1,9 @@
+import { swalConfirmText } from './swal'
 import toast from 'react-hot-toast'
 
 export const notify = {
   success: (message) => toast.success(message),
   error: (message) => toast.error(message),
   info: (message) => toast(message),
-  confirm: (message) => window.confirm(message)
+  confirm: (message) => await swalConfirmText(message)
 }

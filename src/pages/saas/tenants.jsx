@@ -1,3 +1,4 @@
+import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase/client'
 import { 
@@ -87,12 +88,12 @@ export default function AdminTenants() {
       carregarTenants()
     } catch (error) {
       console.error('Erro ao salvar tenant:', error)
-      alert('Erro ao salvar empresa. Verifique os dados e tente novamente.')
+      void swalInfo('Aviso', 'Erro ao salvar empresa. Verifique os dados e tente novamente.')
     }
   }
 
   const handleDelete = async (tenant) => {
-    if (confirm(`Deseja realmente excluir a empresa "${tenant.nome}"?`)) {
+    if (await swalConfirmText(`Deseja realmente excluir a empresa "${tenant.nome}"?`)) {
       try {
         const { error } = await supabase
           .from('tenants')
@@ -103,7 +104,7 @@ export default function AdminTenants() {
         carregarTenants()
       } catch (error) {
         console.error('Erro ao excluir tenant:', error)
-        alert('Erro ao excluir empresa')
+        void swalInfo('Aviso', 'Erro ao excluir empresa')
       }
     }
   }

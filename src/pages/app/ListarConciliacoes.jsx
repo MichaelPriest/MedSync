@@ -1,3 +1,4 @@
+import { swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -144,11 +145,11 @@ const ModalBaixaParcial = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const handleConfirm = () => {
     const valor = parseFloat(valorPago)
     if (isNaN(valor) || valor <= 0) {
-      alert('Informe um valor válido')
+      void swalInfo('Aviso', 'Informe um valor válido')
       return
     }
     if (valor > valorPendente) {
-      alert(`Valor não pode ser maior que o pendente (R$ ${valorPendente.toLocaleString('pt-BR')})`)
+      void swalInfo('Aviso', `Valor não pode ser maior que o pendente (R$ ${valorPendente.toLocaleString('pt-BR')})`)
       return
     }
     onConfirm(guia.id, valor, observacao)
@@ -1059,10 +1060,10 @@ export default function ListarConciliacoes() {
         .eq('id', id)
       
       await carregarDados()
-      alert(`Baixa parcial de R$ ${valor.toLocaleString('pt-BR')} registrada com sucesso!${estaPaga ? ' Guia totalmente paga.' : ''}`)
+      void swalInfo('Aviso', `Baixa parcial de R$ ${valor.toLocaleString('pt-BR')} registrada com sucesso!${estaPaga ? ' Guia totalmente paga.' : ''}`)
     } catch (error) {
       console.error('Erro ao registrar baixa parcial:', error)
-      alert('Erro ao registrar baixa parcial')
+      void swalInfo('Aviso', 'Erro ao registrar baixa parcial')
     } finally {
       setProcessing(false)
     }

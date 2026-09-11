@@ -1,3 +1,4 @@
+import { swalConfirmText } from '../../lib/swal'
 import { useMemo, useState, useEffect } from 'react'
 import { 
   CheckSquare, Square, FileText, Send, ChevronDown, ChevronRight, 
@@ -754,7 +755,7 @@ export default function BatchRecursoModule({
 
     const semJustificativa = selecionadas.filter((item) => !item.justificativa)
     if (semJustificativa.length > 0) {
-      const confirmar = window.confirm(`${semJustificativa.length} item(ns) sem justificativa. Deseja continuar assim mesmo?`)
+      const confirmar = await swalConfirmText(`${semJustificativa.length} item(ns) sem justificativa. Deseja continuar assim mesmo?`)
       if (!confirmar) return
     }
     
@@ -1059,7 +1060,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => {
-                      if (!confirm(`Deseja aceitar todas as ${totalGlosasParaAceite} glosas?`)) return
+                      if (!await swalConfirmText(`Deseja aceitar todas as ${totalGlosasParaAceite} glosas?`)) return
                       glosasParaAceite.forEach(g => {
                         handleAceitarGlosa(g.id, g.valor || 0, g.descricao || '')
                       })
@@ -1072,7 +1073,7 @@ const handleBaixarXml = async (enviarWebservice = false) => {
                   </button>
                   <button
                     onClick={() => {
-                      if (!confirm(`Deseja rejeitar todas as ${totalGlosasParaAceite} glosas?`)) return
+                      if (!await swalConfirmText(`Deseja rejeitar todas as ${totalGlosasParaAceite} glosas?`)) return
                       glosasParaAceite.forEach(g => {
                         handleRejeitarGlosa(g.id, g.valor || 0, g.descricao || '')
                       })

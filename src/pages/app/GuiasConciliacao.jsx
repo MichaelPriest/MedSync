@@ -1,3 +1,4 @@
+import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -650,12 +651,12 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
     const valor = parseFloat(valorPago)
     
     if (isNaN(valor) || valor < 0) {
-      alert('Informe um valor válido')
+      void swalInfo('Aviso', 'Informe um valor válido')
       return
     }
     
     if (valor > valorMaximo && valorMaximo > 0) {
-      alert(`Valor não pode ser maior que R$ ${valorMaximo.toLocaleString('pt-BR')}`)
+      void swalInfo('Aviso', `Valor não pode ser maior que R$ ${valorMaximo.toLocaleString('pt-BR')}`)
       return
     }
     
@@ -849,17 +850,17 @@ const ModalRecursoGlosa = ({ isOpen, onClose, onConfirm, guia, loading }) => {
     const valor = parseFloat(valorRecurso)
     
     if (isNaN(valor) || valor <= 0) {
-      alert('Informe um valor válido para o recurso')
+      void swalInfo('Aviso', 'Informe um valor válido para o recurso')
       return
     }
     
     if (valor > valorGlosa) {
-      alert(`Valor do recurso não pode ser maior que a glosa (R$ ${valorGlosa.toLocaleString('pt-BR')})`)
+      void swalInfo('Aviso', `Valor do recurso não pode ser maior que a glosa (R$ ${valorGlosa.toLocaleString('pt-BR')})`)
       return
     }
     
     if (!motivoRecurso.trim()) {
-      alert('Informe o motivo do recurso')
+      void swalInfo('Aviso', 'Informe o motivo do recurso')
       return
     }
     
@@ -1379,7 +1380,7 @@ export default function GuiasConciliacao() {
       return
     }
     
-    if (!confirm(`Deseja conciliar ${idsParaConciliar.length} guia(s) com o valor líquido (informado - glosa)?`)) {
+    if (!await swalConfirmText(`Deseja conciliar ${idsParaConciliar.length} guia(s) com o valor líquido (informado - glosa)?`)) {
       return
     }
     
