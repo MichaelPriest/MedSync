@@ -1,0 +1,93 @@
+name: TEMP Move TISS Lab
+
+on:
+  push:
+    branches:
+      - audit/global-sweetalert-tiss-ux
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: audit/global-sweetalert-tiss-ux
+          fetch-depth: 0
+      - name: Move TISS lab out of return inbox
+        run: |
+          node <<'NODE'
+          import fs from 'node:fs'
+
+          const replaceOnce = (file, from, to) => {
+            let source = fs.readFileSync(file, 'utf8')
+            const count = source.split(from).length - 1
+            if (count !== 1) throw new Error(`${file}: esperava 1 ocorrência, encontrei ${count}`)
+            source = source.replace(from, to)
+            fs.writeFileSync(file, source)
+          }
+
+          replaceOnce(
+            'src/pages/app/RetornosTiss.jsx',
+            "import ConsultaProtocolosPendentesTiss from '../../components/tiss/ConsultaProtocolosPendentesTiss'\n",
+            '',
+          )
+          replaceOnce(
+            'src/pages/app/RetornosTiss.jsx',
+            `      <ConsultaProtocolosPendentesTiss
+        tenantId={tenantAtual?.id}
+        onConsultaConcluida={() => carregar({ silencioso: true, modoAtual: modo })}
+      />
+
+`,
+            '',
+          )
+
+          replaceOnce(
+            'src/pages/app/ConfiguracoesIntegracao.jsx',
+            "import OrizonProviderPanel from '../../components/integracoes/OrizonProviderPanel'\n",
+            "import OrizonProviderPanel from '../../components/integracoes/OrizonProviderPanel'\nimport ConsultaProtocolosPendentesTiss from '../../components/tiss/ConsultaProtocolosPendentesTiss'\n",
+          )
+          replaceOnce(
+            'src/pages/app/ConfiguracoesIntegracao.jsx',
+            `      {convenioId && (
+        <div className="sticky bottom-4 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">`,
+            `      <ConsultaProtocolosPendentesTiss tenantId={tenantAtual?.id} />
+
+      {convenioId && (
+        <div className="sticky bottom-4 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">`,
+          )
+
+          const testFile = 'tests/tissReturnDiagnostics.test.mjs'
+          let tests = fs.readFileSync(testFile, 'utf8')
+          const oldBlock = `test('painel seguro lista somente conciliações pendentes sem análise importada ou pagamento realizado', () => {
+  const page = read('src/pages/app/RetornosTiss.jsx')
+  const panel = read('src/components/tiss/ConsultaProtocolosPendentesTiss.jsx')
+  const pendingService = read('src/services/tissProtocolosPendentesService.js')
+  assert.match(page, /ConsultaProtocolosPendentesTiss/)
+  assert.match(page, /tenantId=\\{tenantAtual\\?\\.id\\}/)
+`
+          const newBlock = `test('laboratório seguro fica em Configurações > Integração e fora da Caixa de Retornos', () => {
+  const page = read('src/pages/app/ConfiguracoesIntegracao.jsx')
+  const inbox = read('src/pages/app/RetornosTiss.jsx')
+  const panel = read('src/components/tiss/ConsultaProtocolosPendentesTiss.jsx')
+  const pendingService = read('src/services/tissProtocolosPendentesService.js')
+  assert.match(page, /ConsultaProtocolosPendentesTiss/)
+  assert.match(page, /tenantId=\\{tenantAtual\\?\\.id\\}/)
+  assert.doesNotMatch(inbox, /ConsultaProtocolosPendentesTiss/)
+`
+          const count = tests.split(oldBlock).length - 1
+          if (count !== 1) throw new Error(`tests: bloco do laboratório não encontrado de forma única (${count})`)
+          tests = tests.replace(oldBlock, newBlock)
+          fs.writeFileSync(testFile, tests)
+          NODE
+      - name: Commit patch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/pages/app/RetornosTiss.jsx src/pages/app/ConfiguracoesIntegracao.jsx tests/tissReturnDiagnostics.test.mjs
+          git commit -m "refactor(tiss): mover laboratório para configurações de integração"
+          git push origin HEAD:audit/global-sweetalert-tiss-ux
