@@ -119,3 +119,11 @@ Retornos agregados são separados pelo protocolo do recurso. Dentro de cada prot
 ### Reprocessamento e reparo
 
 Correções de dados históricos devem reutilizar o XML original preservado no Storage, manter registro de auditoria e só alterar registros cujo vínculo possa ser comprovado por protocolo+lote+guia. Registros corretos de outros lotes não devem ser apagados ou movidos por aproximação.
+
+## 10. Diagnóstico interno antes do reparo histórico
+
+O runtime inclui `tiss-return-diagnostic`, uma função interna e somente leitura usada para inspecionar retornos já preservados no Storage antes de qualquer reparo. Ela exige a mesma chave interna de sincronização validada no banco e não é uma API de usuário.
+
+O diagnóstico devolve somente a estrutura normalizada necessária para auditoria: tipo/versão, demonstrativo, totais, grupos de análise, movimentos de pagamento e grupos de recurso com protocolo, lote, datas, valores e identificadores técnicos de guia/procedimento. O XML bruto, credenciais, certificados, dados bancários e dados pessoais não são devolvidos.
+
+Nenhum reparo histórico de retorno agregado deve ser executado sem que todos os grupos relevantes possam ser ligados de forma determinística às conciliações/recursos existentes. Se um único grupo permanecer ambíguo, ele fica fora do reparo automático e segue para revisão.
