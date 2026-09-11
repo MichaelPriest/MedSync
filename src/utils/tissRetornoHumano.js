@@ -1,3 +1,5 @@
+import { explainTissWebserviceError } from '../lib/tissWebserviceErrors.js'
+
 const asObject = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 const asArray = (value) => Array.isArray(value) ? value : []
 const asNumber = (value) => Number.isFinite(Number(value)) ? Number(value) : 0
@@ -14,6 +16,29 @@ export const formatCurrencyTiss = (value) => asNumber(value).toLocaleString('pt-
   style: 'currency',
   currency: 'BRL',
 })
+
+const nextActionForWebserviceError = (code) => ({
+  CERTIFICADO_NAO_CONFIGURADO: 'Abra Configurações > Integração, cadastre o certificado cliente e confirme a habilitação dele com a operadora antes de reativar a sincronização.',
+  CERTIFICADO_INVALIDO: 'Revise arquivo, senha, validade e cadeia do certificado. Se a operadora usa mTLS, confirme também que o certificado está habilitado no WebService.',
+  CONEXAO_RESETADA: 'Confira certificado/TLS e disponibilidade do serviço da operadora. Não altere dados financeiros nem códigos de prestador apenas por causa deste erro de transporte.',
+  FALHA_TLS: 'Revise certificado cliente, senha, validade e cadeia TLS. Depois repita um teste somente de leitura.',
+  FALHA_DNS: 'Revise o domínio/endpoint configurado e a disponibilidade do WebService antes de alterar credenciais.',
+  AMBIENTE_INCONSISTENTE: 'Confira se a integração está em homologação ou produção e mantenha todos os endpoints no mesmo ambiente.',
+  REMETENTE_INVALIDO: 'Confira o código/CNPJ do prestador usado no cabeçalho TISS e o vínculo correto do protocolo. Em caso de múltiplos códigos, não escolha por aproximação.',
+  DESTINATARIO_INVALIDO: 'Confira o registro ANS e o endpoint da operadora antes de repetir o teste.',
+  LOGIN_INVALIDO: 'Revise login, chave de transmissão ou outra credencial cadastrada e confirme que ela está habilitada para o ambiente selecionado.',
+  PROTOCOLO_NAO_LOCALIZADO: 'Confira número do protocolo, código do prestador e ambiente. Um protocolo de produção não deve ser consultado em homologação.',
+  IDENTIDADE_AMBIGUA: 'Selecione ou corrija a identidade do prestador vinculada à guia/lote. O MedSync não fará escolha automática quando houver mais de uma possibilidade.',
+  VERSAO_TISS_INVALIDA: 'Confira a versão TISS homologada para a operadora e o endpoint correspondente antes de repetir o teste.',
+  SCHEMA_TISS_INVALIDO: 'Revise o layout XML, versão TISS e campos obrigatórios do serviço antes de reenviar.',
+  ENDPOINT_NAO_ENCONTRADO: 'Revise o endpoint, a versão TISS e o ambiente configurado. Não altere o financeiro por causa desta falha técnica.',
+  TIMEOUT_WEBSERVICE: 'Tente novamente mais tarde. Se persistir, valide a disponibilidade do WebService com a operadora.',
+  LIMITE_REQUISICOES: 'Aguarde antes de repetir a chamada; não aumente a frequência de sincronização para contornar o limite.',
+  TRANSPORTE_TISS: 'Confira endpoint, TLS/certificado e disponibilidade da operadora e repita um teste somente de leitura.',
+  REQUISICAO_TISS_RECUSADA: 'Abra os detalhes técnicos e revise os parâmetros TISS enviados. Nenhum valor financeiro deve ser corrigido por suposição.',
+  ERRO_INTERNO_MEDSYNC: 'Revise o detalhe técnico/log da integração antes de alterar a configuração da operadora.',
+  EDGE_FUNCTION_HTTP_ERROR: 'Repita o teste após conferir configuração e logs. Se o backend devolver um detalhe mais específico, ele será exibido aqui automaticamente.',
+}[code] || 'Abra os detalhes técnicos, revise a configuração do WebService e repita um teste somente de leitura.')
 
 const friendlyFailure = (message = '') => {
   const text = String(message || '').trim()
@@ -58,6 +83,15 @@ const friendlyFailure = (message = '') => {
     return {
       summary: 'O retorno não trouxe uma data suficiente para definir a competência com segurança.',
       nextAction: 'Revise a competência antes de permitir a criação automática da conciliação.',
+    }
+  }
+
+  const webservice = explainTissWebserviceError(text)
+  if (webservice.translated) {
+    return {
+      summary: webservice.message,
+      nextAction: nextActionForWebserviceError(webservice.code),
+      webserviceCode: webservice.code,
     }
   }
 

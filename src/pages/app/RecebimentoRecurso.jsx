@@ -1,3 +1,4 @@
+import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -267,17 +268,17 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
     const valor = parseFloat(valorPago)
     
     if (isNaN(valor) || valor < 0) {
-      alert('Informe um valor válido')
+      void swalInfo('Aviso', 'Informe um valor válido')
       return
     }
     
     if (valor > valorMaximo && valorMaximo > 0) {
-      alert(`Valor não pode ser maior que R$ ${valorMaximo.toLocaleString('pt-BR')}`)
+      void swalInfo('Aviso', `Valor não pode ser maior que R$ ${valorMaximo.toLocaleString('pt-BR')}`)
       return
     }
     
     if (valor > 0 && !numeroProtocolo.trim()) {
-      alert('Informe o número do protocolo de recebimento')
+      void swalInfo('Aviso', 'Informe o número do protocolo de recebimento')
       return
     }
     
@@ -1961,7 +1962,7 @@ export default function RecebimentoRecurso() {
       return
     }
     
-    if (!window.confirm(`Deseja conciliar ${idsParaConciliar.length} guia(s) com o valor líquido (informado - glosa)?`)) {
+    if (!await swalConfirmText(`Deseja conciliar ${idsParaConciliar.length} guia(s) com o valor líquido (informado - glosa)?`)) {
       return
     }
     

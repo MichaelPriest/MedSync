@@ -1,3 +1,4 @@
+import { swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -477,7 +478,7 @@ Saldo a Receber: R$ ${(conciliacao?.valor_cobrado - conciliacao?.valor_pago).toL
 Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%
     `.trim()
     navigator.clipboard.writeText(texto)
-    alert('Resumo copiado para área de transferência!')
+    void swalInfo('Aviso', 'Resumo copiado para área de transferência!')
   }
 
   const handleGerarPDF = async () => {

@@ -1,3 +1,4 @@
+import { swalConfirmText } from '../../lib/swal'
 // =============================================
 // Recursos.jsx - COMPLETO COM TODOS OS COMPONENTES
 // =============================================
@@ -2735,7 +2736,7 @@ export default function Recursos() {
                                     )}
                                     <button
                                       onClick={async () => {
-                                        if (!confirm('Excluir este recurso?')) return
+                                        if (!await swalConfirmText('Excluir este recurso?')) return
                                         try {
                                           const { error } = await supabase.from('recursos').delete().eq('id', recurso.id)
                                           if (error) throw error

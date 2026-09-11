@@ -1,3 +1,4 @@
+import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
@@ -177,12 +178,12 @@ const GeralTab = ({ tenant, onSave, loading, setShowSuccess }) => {
     if (!file) return
     
     if (!file.type.startsWith('image/')) {
-      alert('Selecione uma imagem válida (PNG, JPG, SVG)')
+      void swalInfo('Aviso', 'Selecione uma imagem válida (PNG, JPG, SVG)')
       return
     }
     
     if (file.size > 2 * 1024 * 1024) {
-      alert('A imagem deve ter no máximo 2MB')
+      void swalInfo('Aviso', 'A imagem deve ter no máximo 2MB')
       return
     }
     
@@ -226,7 +227,7 @@ const GeralTab = ({ tenant, onSave, loading, setShowSuccess }) => {
       
     } catch (error) {
       console.error('Erro ao fazer upload:', error)
-      alert('Erro ao enviar logo: ' + error.message)
+      void swalInfo('Aviso', 'Erro ao enviar logo: ' + error.message)
     } finally {
       setUploadingLogo(false)
     }
@@ -1402,7 +1403,7 @@ const UsuariosTab = ({ setShowSuccess }) => {
   }
 
   const handleRemoveUser = async (userId) => {
-    if (confirm('Deseja remover este usuário?')) {
+    if (await swalConfirmText('Deseja remover este usuário?')) {
       setShowSuccess('Usuário removido com sucesso!')
     }
   }

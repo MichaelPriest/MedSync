@@ -1,3 +1,4 @@
+import { swalConfirmText, swalPromptText } from '../../lib/swal'
 // src/pages/app/Conciliacao.jsx
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -345,7 +346,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
       notify.error('Não é possível finalizar: Existem glosas ou recursos pendentes'); 
       return 
     }
-    if (!confirm('Confirmar finalização?')) return
+    if (!await swalConfirmText('Confirmar finalização?')) return
     try { 
       const dataHoje = new Date().toISOString().split('T')[0]
       await supabase.from('conciliacoes').update({ 
@@ -364,7 +365,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
       notify.error('Não é possível excluir uma conciliação já finalizada'); 
       return 
     }
-    if (!confirm('Excluir conciliação?')) return
+    if (!await swalConfirmText('Excluir conciliação?')) return
     try { 
       await supabase.from('conciliacoes').delete().eq('id', id)
       onRefresh() 
@@ -392,8 +393,8 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   const isXmlRealizado = arquivo_xml_url || isConciliada
   const isFinalizarRealizado = !podeFinalizar || isConciliada
 
-  const confirmarAcao = (acao, mensagem, callback) => {
-    if (!confirm(`⚠️ ${mensagem}\n\nDeseja continuar?`)) return
+  const confirmarAcao = async (acao, mensagem, callback) => {
+    if (!await swalConfirmText(`⚠️ ${mensagem}\n\nDeseja continuar?`)) return
     callback()
   }
 
@@ -1867,7 +1868,7 @@ export default function Conciliacao() {
   const handleMassExport = () => handleExport()
   const handleMassDelete = async () => {
     if (selectedRows.size === 0) return notify.error('Nenhuma conciliação selecionada')
-    if (!confirm(`Excluir ${selectedRows.size} conciliação(ões)?`)) return
+    if (!await swalConfirmText(`Excluir ${selectedRows.size} conciliação(ões)?`)) return
     try {
       for (const id of selectedRows) await supabase.from('conciliacoes').delete().eq('id', id)
       notify.success(`${selectedRows.size} conciliação(ões) excluída(s)!`)
@@ -1878,7 +1879,7 @@ export default function Conciliacao() {
   
   const handleMassArchive = async () => {
     if (selectedRows.size === 0) return notify.error('Nenhuma conciliação selecionada')
-    if (!confirm(`Arquivar ${selectedRows.size} conciliação(ões)?`)) return
+    if (!await swalConfirmText(`Arquivar ${selectedRows.size} conciliação(ões)?`)) return
     try {
       for (const id of selectedRows) await supabase.from('conciliacoes').update({ status: 'cancelada' }).eq('id', id)
       notify.success(`${selectedRows.size} conciliação(ões) arquivada(s)!`)
@@ -1938,8 +1939,8 @@ Tributos: R$ ${totalTributos.toLocaleString('pt-BR')}
   const handleFilterChange = (key, value) => setFilters(prev => ({ ...prev, [key]: value }))
   const handleClearFilters = () => { setFilters({}); setSearchTerm(''); setStatusFilter('todas'); setNotaFilter('todas'); setProtocoloFilter('todas'); setDateFilter('todos'); setActiveFilter(null) }
   
-  const handleSalvarFiltro = () => {
-    const nome = prompt('Nome do filtro:')
+  const handleSalvarFiltro = async () => {
+    const nome = await swalPromptText('Nome do filtro:')
     if (nome) {
       const novoFiltro = { id: Date.now(), nome, filters: { searchTerm, statusFilter, notaFilter, protocoloFilter, dateFilter, ...filters } }
       setFiltrosSalvos([...filtrosSalvos, novoFiltro])

@@ -1,3 +1,4 @@
+import { swalInfo } from '../../lib/swal'
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -965,11 +966,11 @@ export default function UploadNotaFiscal() {
           setShowPreview(true)
         }
       } else {
-        alert('Nenhum dado relevante foi encontrado no arquivo. Verifique se a imagem está legível.')
+        void swalInfo('Aviso', 'Nenhum dado relevante foi encontrado no arquivo. Verifique se a imagem está legível.')
       }
     } catch (error) {
       console.error('Erro no processamento:', error)
-      alert('Erro ao processar o arquivo: ' + error.message)
+      void swalInfo('Aviso', 'Erro ao processar o arquivo: ' + error.message)
     } finally {
       setProcessing(false)
       setOcrProgress(0)
@@ -1012,7 +1013,7 @@ export default function UploadNotaFiscal() {
     e.preventDefault()
     
     if (!formData.nota_fiscal) {
-      alert('Informe o número da nota fiscal')
+      void swalInfo('Aviso', 'Informe o número da nota fiscal')
       return
     }
     
@@ -1134,12 +1135,12 @@ export default function UploadNotaFiscal() {
         }
       }
       
-      alert(`Nota fiscal ${formData.nota_fiscal} salva!\n${conciliacoesAtualizadas} conciliação(ões) atualizada(s).`)
+      void swalInfo('Aviso', `Nota fiscal ${formData.nota_fiscal} salva!\n${conciliacoesAtualizadas} conciliação(ões) atualizada(s).`)
       navigate('/conciliacao')
       
     } catch (error) {
       console.error('❌ Erro ao salvar:', error)
-      alert('Erro ao salvar nota fiscal: ' + error.message)
+      void swalInfo('Aviso', 'Erro ao salvar nota fiscal: ' + error.message)
     } finally {
       setSaving(false)
     }

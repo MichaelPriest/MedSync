@@ -45,12 +45,14 @@ test('modo de teste seguro nasce ignorado e nunca exige ação humana', () => {
   assert.match(service, /modo_teste:\s*Boolean\(modoTeste\)/)
 })
 
-test('painel seguro lista somente conciliações pendentes sem análise importada ou pagamento realizado', () => {
-  const page = read('src/pages/app/RetornosTiss.jsx')
+test('laboratório seguro fica em Configurações > Integração e fora da Caixa de Retornos', () => {
+  const page = read('src/pages/app/ConfiguracoesIntegracao.jsx')
+  const inbox = read('src/pages/app/RetornosTiss.jsx')
   const panel = read('src/components/tiss/ConsultaProtocolosPendentesTiss.jsx')
   const pendingService = read('src/services/tissProtocolosPendentesService.js')
   assert.match(page, /ConsultaProtocolosPendentesTiss/)
   assert.match(page, /tenantId=\{tenantAtual\?\.id\}/)
+  assert.doesNotMatch(inbox, /ConsultaProtocolosPendentesTiss/)
   assert.match(pendingService, /\.eq\('status', 'pendente'\)/)
   assert.match(pendingService, /numero\(item\.valor_pago\) === 0/)
   assert.match(pendingService, /!texto\(item\.data_pagamento_realizada\)/)

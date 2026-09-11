@@ -1,3 +1,4 @@
+import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -105,7 +106,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
 
   const handleUploadMultiplos = async () => {
     if (arquivosSelecionados.length === 0) {
-      alert('Selecione pelo menos um arquivo')
+      void swalInfo('Aviso', 'Selecione pelo menos um arquivo')
       return
     }
 
@@ -180,9 +181,9 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
       onRefresh()
 
       if (sucesso > 0) {
-        alert(`${sucesso} arquivo(s) enviado(s) com sucesso!${falhas > 0 ? ` ${falhas} falha(s).` : ''}`)
+        void swalInfo('Aviso', `${sucesso} arquivo(s) enviado(s) com sucesso!${falhas > 0 ? ` ${falhas} falha(s).` : ''}`)
       } else {
-        alert(`Falha ao enviar ${falhas} arquivo(s)`)
+        void swalInfo('Aviso', `Falha ao enviar ${falhas} arquivo(s)`)
       }
     }, 1500)
 
@@ -264,7 +265,7 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                   </div>
                   <div className="flex w-full items-center justify-end gap-1 opacity-100 transition sm:w-auto sm:opacity-0 sm:group-hover:opacity-100">
                     <button
-                      onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); alert('Não foi possível abrir o anexo.') })}
+                      onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); void swalInfo('Aviso', 'Não foi possível abrir o anexo.') })}
                       className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded transition"
                       title="Visualizar"
                     >
@@ -272,13 +273,13 @@ const SecaoAnexos = ({ anexos, guiaId, tenantId, onRefresh }) => {
                     </button>
                     <button
                       onClick={async () => {
-                        if (confirm(`Excluir "${anexo.nome}"?`)) {
+                        if (await swalConfirmText(`Excluir "${anexo.nome}"?`)) {
                           const { error } = await supabase
                             .from('anexos')
                             .delete()
                             .eq('id', anexo.id)
                           if (error) {
-                            alert('Erro ao excluir: ' + error.message)
+                            void swalInfo('Aviso', 'Erro ao excluir: ' + error.message)
                           } else {
                             onRefresh()
                           }
@@ -452,11 +453,11 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
   const handleConfirm = () => {
     const valor = parseFloat(valorPago)
     if (isNaN(valor) || valor <= 0) {
-      alert('Informe um valor válido')
+      void swalInfo('Aviso', 'Informe um valor válido')
       return
     }
     if (valor > valorMaximo) {
-      alert(`Valor não pode ser maior que R$ ${valorMaximo.toLocaleString('pt-BR')}`)
+      void swalInfo('Aviso', `Valor não pode ser maior que R$ ${valorMaximo.toLocaleString('pt-BR')}`)
       return
     }
     onConfirm(guia.id, valor)
@@ -724,10 +725,10 @@ export default function DetalhesGuia() {
       await recalcularTotaisConciliacao()
       await carregarDados()
       setModalPagamentoOpen(false)
-      alert('Pagamento registrado com sucesso!')
+      void swalInfo('Aviso', 'Pagamento registrado com sucesso!')
     } catch (error) {
       console.error('Erro ao registrar pagamento:', error)
-      alert('Erro ao registrar pagamento')
+      void swalInfo('Aviso', 'Erro ao registrar pagamento')
     } finally {
       setSaving(false)
     }
@@ -776,12 +777,12 @@ export default function DetalhesGuia() {
         }
       }
 
-      alert('Guia atualizada com sucesso!')
+      void swalInfo('Aviso', 'Guia atualizada com sucesso!')
       carregarDados()
       setEditMode(false)
     } catch (error) {
       console.error('Erro ao salvar:', error)
-      alert('Erro ao salvar alterações')
+      void swalInfo('Aviso', 'Erro ao salvar alterações')
     } finally {
       setSaving(false)
     }

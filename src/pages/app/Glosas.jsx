@@ -1,3 +1,4 @@
+import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -658,7 +659,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId }) => {
       onUploaded()
     } catch (error) {
       console.error('Erro ao enviar:', error)
-      alert('Erro ao enviar arquivo')
+      void swalInfo('Aviso', 'Erro ao enviar arquivo')
     } finally {
       setUploading(false)
     }
@@ -731,11 +732,11 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    <button onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); alert('Não foi possível abrir o anexo.') })} className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded">
+                    <button onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); void swalInfo('Aviso', 'Não foi possível abrir o anexo.') })} className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded">
                       <Eye className="w-4 h-4" />
                     </button>
                     <button onClick={async () => {
-                      if (confirm('Excluir este anexo?')) {
+                      if (await swalConfirmText('Excluir este anexo?')) {
                         await supabase.from('anexos').delete().eq('id', anexo.id)
                         onRefresh()
                       }
@@ -1192,7 +1193,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
     if (!file) return
 
     if (!file.name.toLowerCase().endsWith('.xml')) {
-      alert('Por favor, selecione um arquivo XML válido')
+      void swalInfo('Aviso', 'Por favor, selecione um arquivo XML válido')
       return
     }
 
@@ -1206,7 +1207,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       setShowPreview(true)
     } catch (error) {
       console.error('Erro ao processar XML:', error)
-      alert(`Erro ao processar XML: ${error.message}`)
+      void swalInfo('Aviso', `Erro ao processar XML: ${error.message}`)
     } finally {
       setUploading(false)
     }
@@ -1214,13 +1215,13 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
 
   const handleConfirmarImportacao = async () => {
     if (!preview || glosasEncontradas.length === 0) {
-      alert('Nenhuma glosa para importar')
+      void swalInfo('Aviso', 'Nenhuma glosa para importar')
       return
     }
 
     const tolerancia = 0.01
     if (preview.valorTotalGlosas - valorDisponivel > tolerancia) {
-      alert(`Valor total das glosas (R$ ${preview.valorTotalGlosas.toFixed(2)}) excede o valor disponível (R$ ${valorDisponivel.toFixed(2)})`)
+      void swalInfo('Aviso', `Valor total das glosas (R$ ${preview.valorTotalGlosas.toFixed(2)}) excede o valor disponível (R$ ${valorDisponivel.toFixed(2)})`)
       return
     }
 
@@ -1395,7 +1396,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
       mensagem.push(`Versão: ${versaoPadrao}`)
       mensagem.push(`Total de glosas: R$ ${totalImportado.toFixed(2)}`)
 
-      alert(mensagem.join('\n'))
+      void swalInfo('Aviso', mensagem.join('\n'))
 
       setShowPreview(false)
       setPreview(null)
@@ -1406,7 +1407,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
 
     } catch (error) {
       console.error('Erro na importação:', error)
-      alert(`Erro na importação: ${error.message}`)
+      void swalInfo('Aviso', `Erro na importação: ${error.message}`)
     } finally {
       setProcessing(false)
     }
@@ -1742,27 +1743,27 @@ export default function Glosas() {
     const valorDisponivelCalc = (conciliacao?.valor_cobrado || 0) - (conciliacao?.valor_pago || 0)
 
     if (isNaN(valor) || valor <= 0) {
-      alert('Valor inválido')
+      void swalInfo('Aviso', 'Valor inválido')
       return
     }
 
     if (valor > valorDisponivelCalc) {
-      alert(`Valor excede o disponível (R$ ${valorDisponivelCalc.toFixed(2)})`)
+      void swalInfo('Aviso', `Valor excede o disponível (R$ ${valorDisponivelCalc.toFixed(2)})`)
       return
     }
 
     if (!formData.codigo_glosa.trim()) {
-      alert('Código da glosa é obrigatório')
+      void swalInfo('Aviso', 'Código da glosa é obrigatório')
       return
     }
 
     if (!formData.descricao.trim()) {
-      alert('Descrição da glosa é obrigatória')
+      void swalInfo('Aviso', 'Descrição da glosa é obrigatória')
       return
     }
 
     if (!formData.numero_guia_prestador.trim()) {
-      alert('Número da Guia é obrigatório')
+      void swalInfo('Aviso', 'Número da Guia é obrigatório')
       return
     }
 
@@ -1849,7 +1850,7 @@ export default function Glosas() {
         .update({ valor_glosa: novoTotal, status: 'pendente' })
         .eq('id', id)
 
-      alert('Glosa adicionada com sucesso!')
+      void swalInfo('Aviso', 'Glosa adicionada com sucesso!')
 
       setFormData({
         numero_guia_prestador: '',
@@ -1871,12 +1872,12 @@ export default function Glosas() {
       carregarDados()
     } catch (error) {
       console.error('Erro:', error)
-      alert(`Erro: ${error.message}`)
+      void swalInfo('Aviso', `Erro: ${error.message}`)
     }
   }
 
   const handleRemoverGlosa = async (glosaId, valor) => {
-    if (!confirm('Remover esta glosa?')) return
+    if (!await swalConfirmText('Remover esta glosa?')) return
     try {
       await supabase.from('glosas').delete().eq('id', glosaId)
       const novoTotal = (conciliacao.valor_glosa || 0) - valor
@@ -1887,7 +1888,7 @@ export default function Glosas() {
       carregarDados()
     } catch (error) {
       console.error('Erro:', error)
-      alert('Erro ao remover')
+      void swalInfo('Aviso', 'Erro ao remover')
     }
   }
 
@@ -1899,9 +1900,9 @@ export default function Glosas() {
     navigate(`/conciliacao/recursos/${id}`)
   }
 
-  const handleVoltar = () => {
+  const handleVoltar = async () => {
     if (glosas.length > 0) {
-      if (confirm('Glosas adicionadas. Deseja registrar um recurso agora?')) {
+      if (await swalConfirmText('Glosas adicionadas. Deseja registrar um recurso agora?')) {
         navigate(`/conciliacao/recursos/${id}`)
       } else {
         navigate('/conciliacao')

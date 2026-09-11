@@ -1,3 +1,4 @@
+import { swalConfirmText } from '../lib/swal'
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useTenant } from '../contexts/TenantContext'
@@ -71,7 +72,7 @@ export default function Notificacoes() {
   }
 
   const handleMarcarTodasComoLidas = async () => {
-    if (confirm('Marcar todas as notificações como lidas?')) {
+    if (await swalConfirmText('Marcar todas as notificações como lidas?')) {
       await notificacaoService.marcarTodasComoLidas(profile.id, tenantAtual.id)
       carregarNotificacoes()
       carregarEstatisticas()
@@ -79,7 +80,7 @@ export default function Notificacoes() {
   }
 
   const handleMarcarPorTipo = async (tipo) => {
-    if (confirm(`Marcar todas as notificações do tipo "${tipo}" como lidas?`)) {
+    if (await swalConfirmText(`Marcar todas as notificações do tipo "${tipo}" como lidas?`)) {
       await notificacaoService.marcarPorTipoComoLidas(profile.id, tenantAtual.id, tipo)
       carregarNotificacoes()
       carregarEstatisticas()
@@ -87,7 +88,7 @@ export default function Notificacoes() {
   }
 
   const handleDeletar = async (id) => {
-    if (confirm('Excluir esta notificação?')) {
+    if (await swalConfirmText('Excluir esta notificação?')) {
       await notificacaoService.deletarNotificacao(id)
       carregarNotificacoes()
       carregarEstatisticas()
@@ -95,7 +96,7 @@ export default function Notificacoes() {
   }
 
   const handleDeletarAntigas = async () => {
-    if (confirm('Excluir todas as notificações lidas com mais de 30 dias?')) {
+    if (await swalConfirmText('Excluir todas as notificações lidas com mais de 30 dias?')) {
       await notificacaoService.deletarNotificacoesAntigas(tenantAtual.id, 30)
       carregarNotificacoes()
       carregarEstatisticas()

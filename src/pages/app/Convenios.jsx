@@ -1,3 +1,4 @@
+import { swalConfirmText } from '../../lib/swal'
 import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
@@ -1236,7 +1237,7 @@ export default function Convenios() {
   }
 
   const handleDelete = async (id) => {
-    if (!confirm('⚠️ Atenção!\n\nTem certeza que deseja excluir este convênio?\n\nEsta ação não pode ser desfeita.')) return
+    if (!await swalConfirmText('⚠️ Atenção!\n\nTem certeza que deseja excluir este convênio?\n\nEsta ação não pode ser desfeita.')) return
     
     try {
       await supabase.from('convenios_unidades').delete().eq('convenio_id', id)

@@ -1,3 +1,4 @@
+import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
@@ -38,7 +39,7 @@ const UploadAnexo = ({ conciliacaoId, categoria, onUploaded, tenantId, readOnly 
       const { data: { publicUrl } } = supabase.storage.from('anexos').getPublicUrl(fileName)
       await supabase.from('anexos').insert({ tenant_id: tenantId, conciliacao_id: conciliacaoId, categoria, nome: file.name, descricao, url: publicUrl, tipo: file.type, tamanho: file.size })
       setDescricao(''); setShowForm(false); onUploaded()
-    } catch (error) { alert('Erro ao enviar arquivo') } finally { setUploading(false) }
+    } catch (error) { void swalInfo('Aviso', 'Erro ao enviar arquivo') } finally { setUploading(false) }
   }
   return (
     <div>
@@ -94,8 +95,8 @@ const SecaoAnexos = ({ titulo, categoria, anexos, conciliacaoId, tenantId, onRef
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    <button onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); alert('Não foi possível abrir o anexo.') })} className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"><Eye className="w-4 h-4" /></button>
-                    {!readOnly && <button onClick={async () => { if (confirm('Excluir?')) { await supabase.from('anexos').delete().eq('id', anexo.id); onRefresh() } }} className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4" /></button>}
+                    <button onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); void swalInfo('Aviso', 'Não foi possível abrir o anexo.') })} className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"><Eye className="w-4 h-4" /></button>
+                    {!readOnly && <button onClick={async () => { if (await swalConfirmText('Excluir?')) { await supabase.from('anexos').delete().eq('id', anexo.id); onRefresh() } }} className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4" /></button>}
                   </div>
                 </div>
               ))}
@@ -162,11 +163,11 @@ export default function Recebimento() {
         observacoes
       }).eq('id', id)
       if (error) throw error
-      alert(editando ? 'Recebimento atualizado!' : 'Recebimento registrado!')
+      void swalInfo('Aviso', editando ? 'Recebimento atualizado!' : 'Recebimento registrado!')
       navigate('/conciliacao')
     } catch (error) {
       console.error('Erro ao salvar recebimento:', error)
-      alert('Erro ao registrar')
+      void swalInfo('Aviso', 'Erro ao registrar')
     } finally {
       setSaving(false)
     }

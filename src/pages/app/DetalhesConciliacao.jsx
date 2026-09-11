@@ -1,3 +1,4 @@
+import { swalConfirmText, swalInfo } from '../../lib/swal'
 // src/pages/app/DetalhesConciliacao.jsx
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
@@ -775,7 +776,7 @@ const SecaoAnexos = ({ titulo, categoria, categorias = null, anexos, conciliacao
                   </div>
                   <div className="flex shrink-0 items-center gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100">
                     <button
-                      onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); alert('Não foi possível abrir o anexo.') })}
+                      onClick={() => abrirAnexoPrivado(anexo).catch((error) => { console.error('Erro ao abrir anexo:', error); void swalInfo('Aviso', 'Não foi possível abrir o anexo.') })}
                       className="p-1.5 text-gray-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition"
                       title="Visualizar"
                     >
@@ -783,7 +784,7 @@ const SecaoAnexos = ({ titulo, categoria, categorias = null, anexos, conciliacao
                     </button>
                     <button
                       onClick={async () => {
-                        if (confirm(`Excluir "${anexo.nome}"?`)) {
+                        if (await swalConfirmText(`Excluir "${anexo.nome}"?`)) {
                           await supabase.from('anexos').delete().eq('id', anexo.id)
                           onRefresh()
                           notify.success('Anexo excluído')
@@ -1677,7 +1678,7 @@ const exportToPDF = () => {
                         )}
                         {notaFiscal.url_arquivo && (
                           <a
-                            href="#" onClick={(event) => { event.preventDefault(); abrirAnexoPrivado(notaFiscal.url_arquivo).catch((error) => { console.error('Erro ao abrir nota fiscal:', error); alert('Não foi possível abrir a nota fiscal.') }) }}
+                            href="#" onClick={(event) => { event.preventDefault(); abrirAnexoPrivado(notaFiscal.url_arquivo).catch((error) => { console.error('Erro ao abrir nota fiscal:', error); void swalInfo('Aviso', 'Não foi possível abrir a nota fiscal.') }) }}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="mt-3 inline-flex items-center gap-2 px-4 py-2 bg-sky-50 text-sky-700 rounded-xl hover:bg-sky-100 transition text-sm font-medium"

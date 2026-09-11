@@ -22,7 +22,6 @@ import {
   TISS_STATUS_LABELS,
   TISS_TIPO_LABELS,
 } from '../../services/tissMensagensService'
-import ConsultaProtocolosPendentesTiss from '../../components/tiss/ConsultaProtocolosPendentesTiss'
 import { obterLeituraHumanaTiss, TISS_STATUS_HUMAN_LABELS } from '../../utils/tissRetornoHumano'
 
 const STATUS_STYLES = {
@@ -186,11 +185,6 @@ export default function RetornosTiss() {
           </button>
         </div>
       </header>
-
-      <ConsultaProtocolosPendentesTiss
-        tenantId={tenantAtual?.id}
-        onConsultaConcluida={() => carregar({ silencioso: true, modoAtual: modo })}
-      />
 
       <section className="rounded-2xl border border-gray-200 bg-white p-2 shadow-sm">
         <div className="grid gap-2 sm:grid-cols-2">
