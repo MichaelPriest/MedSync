@@ -43,6 +43,18 @@ A seleção da identidade do prestador para o WebService segue estas regras dete
 - No Mediservice e no Omint, `20384928000124` é tratado como **CNPJ do prestador**, portanto o cabeçalho envia `<tiss:CNPJ>20384928000124</tiss:CNPJ>` e nunca `<tiss:codigoPrestadorNaOperadora>20384928000124</tiss:codigoPrestadorNaOperadora>`.
 - O cadastro da identidade não ativa sincronização automática nem altera credenciais, conciliações ou valores financeiros.
 
+### Unidade, contrato e vigência
+
+Os códigos de prestador não devem ser inferidos apenas pelo nome da unidade. O contrato efetivamente usado no atendimento é parte da identidade TISS.
+
+- A regra pode ser específica por `unidade_id` e por período de vigência.
+- Regra específica da unidade prevalece sobre a regra fallback do convênio.
+- Regra sem `unidade_id` funciona como fallback temporário/default e preserva compatibilidade com contratos compartilhados.
+- A data do atendimento é usada para manter a identidade histórica correta quando um contrato muda.
+- Se houver mais de uma regra igualmente aplicável com códigos diferentes, o MedSync interrompe a resolução automática e exige revisão.
+
+No cenário atual do Bradesco, **Bloomy Santana ainda utiliza o contrato/códigos operacionais de Bloomy Tatuapé porque o contrato próprio de Santana ainda está em implantação**. Portanto, os códigos observados nos XMLs de Santana não devem ser tratados como códigos permanentes da unidade. Quando o contrato próprio entrar em vigor, devem ser cadastradas regras específicas para Santana com a respectiva `vigencia_inicio`; as guias anteriores continuam sendo resolvidas pela regra histórica/fallback.
+
 ## Exemplos
 
 ### Operadora identifica o remetente por CNPJ
