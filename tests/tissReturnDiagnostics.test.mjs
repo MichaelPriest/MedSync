@@ -120,3 +120,13 @@ test('retorno financeiro manual pendente permanece na visão de ação', () => {
   const source = read('src/services/tissMensagensService.js')
   assert.match(source, /status_processamento === 'pendente' && classificacao === 'financeiro_valido'/)
 })
+
+test('retorno órfão sem protocolo demonstrativo ou vínculo fica fora da ação e preservado na auditoria', () => {
+  const source = read('src/services/tissMensagensService.js')
+  assert.match(source, /const ehRetornoOrfaoSemReferencia/)
+  assert.match(source, /!texto\(item\.numero_protocolo\)/)
+  assert.match(source, /!texto\(item\.numero_demonstrativo\)/)
+  assert.match(source, /!texto\(item\.conciliacao_id\)/)
+  assert.match(source, /if \(ehRetornoOrfaoSemReferencia\(item\)\) return false/)
+  assert.match(source, /if \(modo === 'auditoria'\) return rows/)
+})
