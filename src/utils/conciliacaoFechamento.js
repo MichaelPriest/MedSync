@@ -15,7 +15,7 @@ const STATUS_RECURSO_TERMINAIS = new Set([
 
 export const temRecebimentoRegistrado = (conciliacao = {}) => {
   if (numero(conciliacao.valor_pago) > TOLERANCIA_FECHAMENTO) return true
-  if (texto(conciliacao.data_pagamento_realizada || conciliacao.data_pagamento)) return true
+  if (texto(conciliacao.data_pagamento_realizada)) return true
   return array(conciliacao.historico_pagamentos).length > 0
 }
 

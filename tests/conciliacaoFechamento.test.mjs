@@ -19,6 +19,25 @@ test('conciliação sem recebimento não é classificada como divergência', () 
   assert.equal(classificarEtapaFechamento(conciliacao).etapa, 'aguardando_recebimento')
 })
 
+test('previsão de pagamento não é evidência de recebimento', () => {
+  const conciliacao = {
+    status: 'processada',
+    valor_cobrado: 1000,
+    valor_pago: 0,
+    valor_tributos: 0,
+    valor_glosa: 0,
+    data_pagamento: '2026-09-15',
+    liberacao_status: 'nao_solicitada',
+  }
+  assert.equal(temRecebimentoRegistrado(conciliacao), false)
+  assert.equal(classificarEtapaFechamento(conciliacao).etapa, 'aguardando_recebimento')
+})
+
+test('data real ou histórico de demonstrativo continuam sendo evidência de recebimento', () => {
+  assert.equal(temRecebimentoRegistrado({ data_pagamento_realizada: '2026-09-10' }), true)
+  assert.equal(temRecebimentoRegistrado({ historico_pagamentos: [{ numero_demonstrativo: 'D1' }] }), true)
+})
+
 test('pagamento líquido com retenção é conciliado sem gerar divergência artificial', () => {
   const financeiro = calcularConferenciaFinanceira({
     valor_cobrado: 2600,
