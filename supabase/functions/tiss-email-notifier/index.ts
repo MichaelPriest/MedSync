@@ -1,9 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.102.1'
 
 const APP_URL = (Deno.env.get('MEDSYNC_APP_URL') || 'https://medsyncconciliacao.vercel.app').replace(/\/$/, '')
-const RESEND_API_KEY = String(Deno.env.get('RESEND_API_KEY') || '').trim()
-const EMAIL_FROM = String(Deno.env.get('MEDSYNC_EMAIL_FROM') || '').trim()
-const RESEND_ENDPOINT = 'https://api.resend.com/emails'
+const EMAIL_RELAY_URL = String(Deno.env.get('MEDSYNC_EMAIL_RELAY_URL') || `${APP_URL}/api/tiss-email-send`).trim()
 
 const asArray = (value: unknown): any[] => Array.isArray(value) ? value : []
 const asObject = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}
@@ -183,15 +181,6 @@ Deno.serve(async (req: Request) => {
     if (claimError) throw claimError
     if (!event) return json({ success: true, status: 'em_processamento', idempotente: true }, 202)
 
-    if (!RESEND_API_KEY || !EMAIL_FROM) {
-      await admin.from('tiss_email_notificacoes').update({
-        status: 'aguardando_configuracao', provider: 'resend',
-        ultimo_erro: 'Envio aguardando configuração de RESEND_API_KEY e MEDSYNC_EMAIL_FROM.',
-        proxima_tentativa_em: retryAt(60), updated_at: nowIso(),
-      }).eq('id', event.id)
-      return json({ success: true, status: 'aguardando_configuracao', queued: true }, 202)
-    }
-
     const { data: message, error: messageError } = await admin.from('tiss_mensagens_recebidas')
       .select('id, tenant_id, tipo_mensagem, numero_demonstrativo, numero_protocolo, status_processamento, metadata')
       .eq('id', event.tiss_mensagem_id).eq('tenant_id', event.tenant_id).maybeSingle()
@@ -260,7 +249,7 @@ Deno.serve(async (req: Request) => {
     if (!recipients.length) {
       await admin.from('tiss_email_notificacoes').update({
         status: 'sem_destinatarios', destinatarios_total: 0, destinatarios_enviados: 0,
-        provider: 'resend', ultimo_erro: null, enviado_em: nowIso(), updated_at: nowIso(),
+        provider: 'gmail_smtp_vercel', ultimo_erro: null, enviado_em: nowIso(), updated_at: nowIso(),
       }).eq('id', event.id)
       return json({ success: true, status: 'sem_destinatarios' })
     }
@@ -278,27 +267,23 @@ Deno.serve(async (req: Request) => {
         convenioNames, unidadeNames, guideStats, resourceStats, application,
       })
       try {
-        const response = await fetch(RESEND_ENDPOINT, {
+        const response = await fetch(EMAIL_RELAY_URL, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${RESEND_API_KEY}`,
-            'Idempotency-Key': `tiss/${message.id}/${recipient.id}`,
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            from: EMAIL_FROM,
-            to: [trim(recipient.email)],
+            evento_id: event.id,
+            dispatch_token: event.dispatch_token,
+            to: trim(recipient.email),
             subject: rendered.subject,
             html: rendered.html,
             text: rendered.text,
-            tags: [{ name: 'category', value: 'tiss_update' }],
           }),
         })
         const responseText = await response.text()
         let payload: any = null
         try { payload = responseText ? JSON.parse(responseText) : null } catch { payload = null }
-        if (!response.ok) throw new Error(trim(payload?.message || payload?.error || responseText || `HTTP ${response.status}`).slice(0, 500))
-        sentMap[recipient.id] = trim(payload?.id) || `sent:${nowIso()}`
+        if (!response.ok || payload?.success !== true) throw new Error(trim(payload?.error || responseText || `HTTP ${response.status}`).slice(0, 500))
+        sentMap[recipient.id] = trim(payload?.id) || `gmail:${nowIso()}`
       } catch (error) {
         failures.push(`${recipient.id}: ${(error instanceof Error ? error.message : 'Falha no envio').slice(0, 500)}`)
       }
@@ -308,7 +293,7 @@ Deno.serve(async (req: Request) => {
     const complete = delivered === recipients.length
     await admin.from('tiss_email_notificacoes').update({
       status: complete ? 'enviado' : (delivered > 0 ? 'parcial' : 'erro'),
-      provider: 'resend', provider_message_ids: sentMap,
+      provider: 'gmail_smtp_vercel', provider_message_ids: sentMap,
       destinatarios_total: recipients.length, destinatarios_enviados: delivered,
       ultimo_erro: failures.length ? failures.join(' | ').slice(0, 1500) : null,
       proxima_tentativa_em: complete ? nowIso() : retryAt(10),

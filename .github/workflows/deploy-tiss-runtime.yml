@@ -32,8 +32,6 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_REF: ocgewfyozlfrelrfpcer
-      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-      MEDSYNC_EMAIL_FROM: ${{ secrets.MEDSYNC_EMAIL_FROM }}
 
     steps:
       - name: Checkout
@@ -48,19 +46,6 @@ jobs:
         shell: bash
         run: |
           test -n "$SUPABASE_ACCESS_TOKEN" || { echo "SUPABASE_ACCESS_TOKEN não configurado no GitHub Actions."; exit 1; }
-
-      - name: Configure transactional email secrets
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -n "${RESEND_API_KEY:-}" ] && [ -n "${MEDSYNC_EMAIL_FROM:-}" ]; then
-            supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" \
-              RESEND_API_KEY="$RESEND_API_KEY" \
-              MEDSYNC_EMAIL_FROM="$MEDSYNC_EMAIL_FROM"
-            echo "Provedor transacional de e-mail configurado no runtime Supabase."
-          else
-            echo "RESEND_API_KEY/MEDSYNC_EMAIL_FROM não configurados no GitHub; notificações TISS permanecerão na fila sem afetar a conciliação."
-          fi
 
       - name: Deploy protected TISS functions
         shell: bash
