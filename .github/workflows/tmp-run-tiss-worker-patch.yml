@@ -1,0 +1,26 @@
+name: TEMP Run TISS Worker Patch
+
+on:
+  push:
+    branches:
+      - audit/grupo-3-tiss-worker-orquestracao
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: audit/grupo-3-tiss-worker-orquestracao
+          fetch-depth: 0
+      - run: node scripts/patch-tiss-worker-orchestration.mjs
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add supabase/functions/tiss-sync-worker/index.ts
+          git commit -m "feat(tiss): orquestrar etapas e status do worker"
+          git push origin HEAD:audit/grupo-3-tiss-worker-orquestracao
