@@ -10,8 +10,10 @@ import { requestStatusProtocol } from '../_shared/tissRequests.ts'
 import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
 import { resolveSharedIntegrationCredentials } from '../_shared/tissCredentials.ts'
 import {
+  assertOrizonVersion,
   isOrizonProvider,
   normalizeOrizonProtocolStatus,
+  orizonEndpointPreset,
 } from '../_shared/tissProviders/orizon.ts'
 
 const trim = (value: unknown) => String(value ?? '').trim()
@@ -50,6 +52,7 @@ Deno.serve(async (req: Request) => {
     const convenioId = trim(body?.convenio_id)
     const protocolo = trim(body?.numero_protocolo)
     const providerCode = trim(body?.codigo_prestador_operadora)
+    const versionOverride = trim(body?.versao_tiss)
 
     if (!uuid(convenioId)) throw new HttpError(400, 'Convênio inválido para diagnóstico Orizon.')
     if (!protocolo || protocolo.length > 80) throw new HttpError(400, 'Informe um protocolo real para o diagnóstico Orizon.')
@@ -69,6 +72,22 @@ Deno.serve(async (req: Request) => {
     if (!rawConfig || !isOrizonProvider(rawConfig)) throw new HttpError(409, 'Convênio não está configurado no provider Orizon/Fature.')
 
     let config = await resolveSharedIntegrationCredentials(admin, rawConfig)
+    const configuredVersion = trim(config.versao_padrao || TISS_DEFAULT_VERSION)
+    if (versionOverride) {
+      const diagnosticVersion = assertOrizonVersion(versionOverride)
+      config = {
+        ...config,
+        versao_padrao: diagnosticVersion,
+        // O override é exclusivo do smoke interno e não persiste configuração.
+        // O endpoint precisa acompanhar a versão para não misturar payload e contrato.
+        url_status_protocolo: orizonEndpointPreset(
+          diagnosticVersion,
+          config.integration_environment,
+          'status_protocolo',
+        ),
+      }
+    }
+
     const mappings = configuredProviderCodes(config)
     if (providerCode) {
       config = withProviderCode(config, providerCode)
@@ -92,10 +111,12 @@ Deno.serve(async (req: Request) => {
       modo: 'somente_leitura',
       persistiu_retorno: false,
       alterou_financeiro: false,
+      override_diagnostico: Boolean(versionOverride),
       convenio_id: convenio.id,
       operadora: convenio.nome,
       registro_ans: operatorAns,
       ambiente: config.integration_environment || null,
+      versao_configurada: configuredVersion,
       versao_tiss: config.versao_padrao || TISS_DEFAULT_VERSION,
       endpoint,
       protocolo_solicitado: protocolo,
