@@ -93,9 +93,39 @@ set
       end
     else ci.url_documentos
   end,
+  -- Na Orizon o login/chave permanecem no cabeçalho TISS e o certificado é
+  -- adicional, usado na autenticação cliente TLS. Não são alternativas.
+  auth_type = 'BASIC',
+  basic_auth_mode = 'TISS_HEADER',
   updated_at = now()
 from target t
 where ci.id = t.id;
+
+-- Impede futuras edições da tela de transformar o certificado cliente em um
+-- modo de autenticação excludente. O PFX/P12/PEM permanece em certificado_base64,
+-- enquanto auth_type BASIC mantém loginSenhaPrestador no cabeçalho TISS.
+create or replace function private.normalize_orizon_authentication_mode()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public, private
+as $$
+begin
+  if upper(coalesce(new.integration_provider, '')) = 'ORIZON' then
+    new.auth_type := 'BASIC';
+    new.basic_auth_mode := 'TISS_HEADER';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.normalize_orizon_authentication_mode()
+  from public, anon, authenticated;
+
+drop trigger if exists trg_normalize_orizon_authentication_mode on public.convenios_integracao;
+create trigger trg_normalize_orizon_authentication_mode
+before insert or update of integration_provider, auth_type, basic_auth_mode, certificado_base64
+on public.convenios_integracao
+for each row execute function private.normalize_orizon_authentication_mode();
 
 -- O manual Orizon exige certificado cliente mTLS previamente cadastrado.
 -- Enquanto o certificado não existir, suspendemos somente a coleta automática
