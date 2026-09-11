@@ -24,6 +24,15 @@ test('smoke Orizon exige código explícito quando há múltiplas identidades', 
   assert.match(source, /withProviderCode/)
 })
 
+test('override diagnóstico compara 4.02 e 4.03 sem persistir configuração', () => {
+  assert.match(source, /const versionOverride = trim\(body\?\.versao_tiss\)/)
+  assert.match(source, /assertOrizonVersion\(versionOverride\)/)
+  assert.match(source, /orizonEndpointPreset\(/)
+  assert.match(source, /override_diagnostico:\s*Boolean\(versionOverride\)/)
+  assert.match(source, /versao_configurada:\s*configuredVersion/)
+  assert.doesNotMatch(source, /\.from\(['"]convenios_integracao['"]\)\.update/)
+})
+
 test('Edge Function de smoke Orizon gera bundle válido', () => {
   const out = path.join(os.tmpdir(), `medsync-orizon-smoke-${process.pid}.mjs`)
   const result = spawnSync(process.execPath, [
