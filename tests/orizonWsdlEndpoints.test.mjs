@@ -9,8 +9,9 @@ test('preset Orizon homolog 4.02 preserva host Fature para lote e status', () =>
   assert.match(source, /status_protocolo:\s*`https:\/\/\$\{host\}:6281\/fature\/tiss\/v\$\{token\}\/tissSolicitacaoStatusProtocolo`/)
 })
 
-test('preset Orizon homolog 4.02 usa wsp-hom somente em recurso e status de recurso', () => {
-  assert.match(source, /const recursoHost = homolog && version === '4\.02\.00' \? 'wsp-hom\.orizonbrasil\.com\.br' : host/)
-  assert.match(source, /recurso_glosa:\s*`https:\/\/\$\{recursoHost\}:6281\/tiss\/v\$\{token\}\/tissEnviaRecursoGlosa`/)
-  assert.match(source, /status_recurso_glosa:\s*`https:\/\/\$\{recursoHost\}:6281\/tiss\/v\$\{token\}\/tissSolicitaStatusRecurso`/)
+test('preset Orizon homolog usa wsp.hom também em recurso e status de recurso', () => {
+  assert.match(source, /const host = homolog \? 'wsp\.hom\.orizonbrasil\.com\.br' : 'wsp\.orizonbrasil\.com\.br'/)
+  assert.match(source, /recurso_glosa:\s*`https:\/\/\$\{host\}:6281\/tiss\/v\$\{token\}\/tissEnviaRecursoGlosa`/)
+  assert.match(source, /status_recurso_glosa:\s*`https:\/\/\$\{host\}:6281\/tiss\/v\$\{token\}\/tissSolicitaStatusRecurso`/)
+  assert.doesNotMatch(source, /wsp-hom\.orizonbrasil\.com\.br/)
 })
