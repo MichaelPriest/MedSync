@@ -106,11 +106,11 @@ export default function ConsultaProtocolosPendentesTiss({ tenantId, onConsultaCo
           <div className="rounded-xl bg-violet-50 p-2.5 text-violet-700"><FlaskConical className="h-5 w-5" /></div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold text-gray-900">Laboratório de retorno TISS</h2>
+              <h2 className="font-semibold text-gray-900">Laboratório TISS — diagnóstico seguro</h2>
               <span className="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-700">MODO SEGURO</span>
             </div>
             <p className="mt-1 max-w-3xl text-sm text-gray-500">
-              Consulte protocolos reais sem alterar pagamento, glosa ou conciliação. O SweetAlert confirma cada operação e mostra o resultado do WebService de forma clara.
+              Ferramenta de diagnóstico das integrações. Consulte protocolos reais sem alterar pagamento, glosa ou conciliação; os testes ficam separados da Caixa de Retornos operacional.
             </p>
           </div>
         </div>

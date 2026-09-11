@@ -22,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react'
 import OrizonProviderPanel from '../../components/integracoes/OrizonProviderPanel'
+import ConsultaProtocolosPendentesTiss from '../../components/tiss/ConsultaProtocolosPendentesTiss'
 import { TISS_VERSOES_SUPORTADAS, TISS_VERSAO_PREFERENCIAL_ATUAL } from '../../utils/tissVersionRegistry'
 import { swalClose, swalConfirm, swalError, swalInfo, swalLoading, swalSuccess } from '../../lib/swal'
 
@@ -476,6 +477,8 @@ export default function ConfiguracoesIntegracao() {
           {!canTest && <div className="mx-5 mb-5 flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertCircle className="h-4 w-4 flex-none" />Configure e salve um endpoint de status antes do teste.</div>}
         </section>
       )}
+
+      <ConsultaProtocolosPendentesTiss tenantId={tenantAtual?.id} />
 
       {convenioId && (
         <div className="sticky bottom-4 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
