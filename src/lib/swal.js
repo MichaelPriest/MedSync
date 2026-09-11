@@ -37,6 +37,48 @@ export const swalConfirm = async ({
   return result.isConfirmed
 }
 
+export const swalConfirmText = (text, {
+  title = 'Confirmar ação?',
+  confirmText = 'Confirmar',
+  cancelText = 'Cancelar',
+  icon = 'question',
+  danger = false,
+} = {}) => swalConfirm({ title, text: String(text || ''), confirmText, cancelText, icon, danger })
+
+export const swalDelete = (text = 'Esta ação não pode ser desfeita.', title = 'Confirmar exclusão?') => swalConfirm({
+  title,
+  text,
+  confirmText: 'Excluir',
+  cancelText: 'Cancelar',
+  icon: 'warning',
+  danger: true,
+})
+
+export const swalPromptText = async (title, {
+  text = '',
+  value = '',
+  placeholder = '',
+  confirmText = 'Confirmar',
+  cancelText = 'Cancelar',
+  required = false,
+} = {}) => {
+  const result = await Swal.fire({
+    ...common,
+    title,
+    text,
+    input: 'text',
+    inputValue: value,
+    inputPlaceholder: placeholder,
+    showCancelButton: true,
+    confirmButtonText: confirmText,
+    cancelButtonText: cancelText,
+    inputValidator: required
+      ? (inputValue) => String(inputValue || '').trim() ? undefined : 'Preencha este campo para continuar.'
+      : undefined,
+  })
+  return result.isConfirmed ? String(result.value ?? '') : null
+}
+
 export const swalLoading = (title, text = '') => Swal.fire({
   title,
   text,
@@ -72,6 +114,15 @@ export const swalError = (title, text = '') => {
     focusCancel: false,
   })
 }
+
+export const swalWarning = (title, text = '') => Swal.fire({
+  ...common,
+  icon: 'warning',
+  title,
+  text,
+  confirmButtonText: 'Entendi',
+  focusCancel: false,
+})
 
 export const swalInfo = (title, text = '') => Swal.fire({
   ...common,
