@@ -29,9 +29,10 @@ begin
   end if;
 
   history_evidence :=
-    jsonb_typeof(new_history) = 'array'
-    and jsonb_array_length(new_history) > 0
-    and old_history is distinct from new_history;
+    old_history is distinct from new_history
+    and new_history <> '[]'::jsonb
+    and new_history <> '{}'::jsonb
+    and new_history <> 'null'::jsonb;
 
   metadata_evidence :=
     (
@@ -102,9 +103,10 @@ begin
   end if;
 
   history_evidence :=
-    jsonb_typeof(new_history) = 'array'
-    and jsonb_array_length(new_history) > 0
-    and old_history is distinct from new_history;
+    old_history is distinct from new_history
+    and new_history <> '[]'::jsonb
+    and new_history <> '{}'::jsonb
+    and new_history <> 'null'::jsonb;
 
   demonstrative_evidence :=
     new.demonstrativo_pagamento is not null
