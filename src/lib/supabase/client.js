@@ -21,6 +21,50 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   }
 })
 
+const PRIVATE_ATTACHMENT_SCHEME = 'medsync-private://anexos/'
+const ATTACHMENT_STORAGE_MARKERS = [
+  '/storage/v1/object/public/anexos/',
+  '/storage/v1/object/sign/anexos/',
+  '/storage/v1/object/authenticated/anexos/'
+]
+const SIGNED_URL_TTL_SECONDS = 300
+
+const extrairPathAnexoPrivado = (valor) => {
+  if (!valor || typeof valor !== 'string') return ''
+  if (valor.startsWith(PRIVATE_ATTACHMENT_SCHEME)) {
+    return decodeURIComponent(valor.slice(PRIVATE_ATTACHMENT_SCHEME.length).split('?')[0])
+  }
+  for (const marcador of ATTACHMENT_STORAGE_MARKERS) {
+    const indice = valor.indexOf(marcador)
+    if (indice >= 0) {
+      return decodeURIComponent(valor.slice(indice + marcador.length).split('?')[0])
+    }
+  }
+  return ''
+}
+
+const criarLocalizadorPrivadoAnexo = (path) => `${PRIVATE_ATTACHMENT_SCHEME}${encodeURI(String(path || '').replace(/^\/+/, ''))}`
+
+// O bucket `anexos` é privado. Algumas telas legadas ainda chamam getPublicUrl()
+// antes de persistir o registro em `anexos`; devolver um localizador interno evita
+// que novas gravações armazenem uma URL pública que não representa autorização.
+// Outros buckets (como `logos`) continuam usando o comportamento padrão do SDK.
+const originalStorageFrom = supabase.storage.from.bind(supabase.storage)
+supabase.storage.from = (bucket) => {
+  const storageBucket = originalStorageFrom(bucket)
+  if (bucket !== 'anexos') return storageBucket
+
+  return new Proxy(storageBucket, {
+    get(target, property, receiver) {
+      if (property === 'getPublicUrl') {
+        return (path) => ({ data: { publicUrl: criarLocalizadorPrivadoAnexo(path) } })
+      }
+      const original = Reflect.get(target, property, receiver)
+      return typeof original === 'function' ? original.bind(target) : original
+    }
+  })
+}
+
 // Defesa em profundidade para telas legadas: pagamentos continuam sendo
 // persistidos somente quando o mesmo payload carrega evidência de demonstrativo
 // TISS. Updates exclusivamente financeiros são bloqueados; formulários maiores
@@ -90,44 +134,56 @@ supabase.functions.invoke = async (...args) => {
   }
 }
 
-const PRIVATE_ATTACHMENT_SCHEME = 'medsync-private://anexos/'
-const LEGACY_PUBLIC_ATTACHMENT_MARKER = '/storage/v1/object/public/anexos/'
-const SIGNED_URL_TTL_SECONDS = 300
+const abrirPathAnexoPrivado = (path, target = '_blank', features = 'noopener,noreferrer') => {
+  if (!path || typeof window === 'undefined') return null
+  const originalOpen = window.__medsyncOriginalWindowOpen || window.open.bind(window)
+  const normalizedTarget = target || '_blank'
+  const sameWindow = normalizedTarget === '_self'
+  const popup = sameWindow ? null : originalOpen('', normalizedTarget, features || 'noopener,noreferrer')
 
-const extrairPathAnexoPrivado = (valor) => {
-  if (!valor || typeof valor !== 'string') return ''
-  if (valor.startsWith(PRIVATE_ATTACHMENT_SCHEME)) {
-    return decodeURIComponent(valor.slice(PRIVATE_ATTACHMENT_SCHEME.length).split('?')[0])
-  }
-  const indice = valor.indexOf(LEGACY_PUBLIC_ATTACHMENT_MARKER)
-  if (indice >= 0) {
-    return decodeURIComponent(valor.slice(indice + LEGACY_PUBLIC_ATTACHMENT_MARKER.length).split('?')[0])
-  }
-  return ''
+  originalStorageFrom('anexos').createSignedUrl(path, SIGNED_URL_TTL_SECONDS)
+    .then(({ data, error }) => {
+      if (error || !data?.signedUrl) throw error || new Error('URL assinada não gerada')
+      if (sameWindow) window.location.assign(data.signedUrl)
+      else if (popup && !popup.closed) popup.location.replace(data.signedUrl)
+      else originalOpen(data.signedUrl, normalizedTarget, features || 'noopener,noreferrer')
+    })
+    .catch((error) => {
+      console.error('Não foi possível abrir anexo privado:', error)
+      if (popup && !popup.closed) popup.close()
+      notify.error('Não foi possível abrir o anexo. Tente novamente.')
+    })
+
+  return sameWindow ? window : popup
 }
 
-// Compatibilidade temporária para telas legadas que ainda usam window.open(anexo.url).
-// O localizador persistido não concede acesso ao objeto: antes de abrir, ele é trocado
-// por uma URL assinada curta do bucket privado.
+// Compatibilidade temporária para telas legadas que ainda usam
+// window.open(anexo.url). O localizador persistido não concede acesso ao objeto:
+// antes de abrir, ele é trocado por uma URL assinada curta do bucket privado.
 if (typeof window !== 'undefined' && !window.__medsyncPrivateAttachmentOpenInstalled) {
   const originalOpen = window.open.bind(window)
+  window.__medsyncOriginalWindowOpen = originalOpen
   window.__medsyncPrivateAttachmentOpenInstalled = true
   window.open = (url, target, features) => {
     const path = extrairPathAnexoPrivado(url)
     if (!path) return originalOpen(url, target, features)
-
-    const popup = originalOpen('', target || '_blank', features || 'noopener,noreferrer')
-    supabase.storage.from('anexos').createSignedUrl(path, SIGNED_URL_TTL_SECONDS)
-      .then(({ data, error }) => {
-        if (error || !data?.signedUrl) throw error || new Error('URL assinada não gerada')
-        if (popup && !popup.closed) popup.location.replace(data.signedUrl)
-        else originalOpen(data.signedUrl, target || '_blank', features || 'noopener,noreferrer')
-      })
-      .catch((error) => {
-        console.error('Não foi possível abrir anexo privado:', error)
-        if (popup && !popup.closed) popup.close()
-      })
-
-    return popup
+    return abrirPathAnexoPrivado(path, target, features)
   }
+}
+
+// Algumas telas antigas renderizam <a href={anexo.url}> em vez de window.open.
+// Interceptamos somente URLs do bucket privado; navegação normal permanece intacta.
+if (typeof document !== 'undefined' && !window.__medsyncPrivateAttachmentClickInstalled) {
+  window.__medsyncPrivateAttachmentClickInstalled = true
+  document.addEventListener('click', (event) => {
+    const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
+    if (!anchor) return
+    const href = anchor.getAttribute('href') || ''
+    const path = extrairPathAnexoPrivado(href)
+    if (!path) return
+
+    event.preventDefault()
+    event.stopPropagation()
+    abrirPathAnexoPrivado(path, anchor.getAttribute('target') || '_self', 'noopener,noreferrer')
+  }, true)
 }

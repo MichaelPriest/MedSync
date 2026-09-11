@@ -71,13 +71,22 @@ Status: em andamento.
 - inserts/upserts que tragam valor liberado como se fosse pagamento são sanitizados conservadoramente: o valor liberado permanece, porém pagamento/data real são zerados/nulados e o status financeiro volta ao estado não conciliado;
 - a camada PostgreSQL também passa a cobrir `INSERT OR UPDATE`, impedindo que criação direta ou upsert contorne a regra aplicada aos updates.
 
+### Anexos privados e notificações visuais
+
+- o bucket `anexos` permanece privado no Supabase; `logos` permanece público para os usos visuais esperados;
+- o cliente passa a neutralizar chamadas legadas a `getPublicUrl()` somente no bucket `anexos`, persistindo um localizador `medsync-private://` em vez de uma falsa URL pública;
+- acessos legados por `window.open()` e por links `<a href>` são convertidos em URL assinada com TTL curto no momento do clique;
+- o mecanismo reconhece também URLs públicas/assinadas/autenticadas antigas do bucket para manter compatibilidade sem tornar o bucket público;
+- auditoria de produção confirmou que os 857 registros atuais de `public.anexos` já possuem `storage_path` e localizador privado; não havia URL pública persistida a corrigir;
+- `PrintPDFButton` deixou de usar `alert()` nativo para pop-up bloqueado/template ausente/erro e passou a usar o padrão SweetAlert2 compartilhado.
+
 ### Próximas correções do Grupo 2
 
 - retirar visualmente das telas os controles manuais de pagamento/baixa já neutralizados, substituindo-os por navegação para o fluxo correto de demonstrativo;
 - revisar ações em massa restantes para que a interface deixe explícito quando um status depende do gate de fechamento;
 - corrigir o botão de exportação do Dashboard que hoje anuncia sucesso sem gerar arquivo;
-- revisar anexos de guia para usar o serviço privado existente em vez de persistir `getPublicUrl()` de bucket privado;
-- padronizar `alert()`/`confirm()` relevantes com SweetAlert2 sem transformar mensagens leves em modal.
+- revisar as telas de guia/conciliação que ainda renderizam ações legadas de anexos e pagamento, agora apoiadas pelo guard central;
+- continuar a padronização de `alert()`/`confirm()` relevantes com SweetAlert2 sem transformar mensagens leves em modal.
 
 ## Inventário de alertas nativos
 
