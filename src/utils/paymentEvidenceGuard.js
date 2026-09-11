@@ -54,6 +54,11 @@ const hasMeaningfulPayment = (table, values = {}) => {
 
 const touchesAny = (values, fields) => fields.some((field) => hasOwn(values, field))
 
+const passedConciliationReleaseGate = (values = {}) => (
+  Boolean(values.liberacao_decidida_em)
+  || String(values.liberacao_status || '').trim() === 'liberada'
+)
+
 const sanitizeInsert = (table, values) => {
   const next = { ...values }
   if (table === 'conciliacoes') {
@@ -76,8 +81,7 @@ const removeProtectedUpdateFields = (table, values) => {
 
   if (table === 'conciliacoes') {
     const status = String(next.status || '').trim()
-    const passedReleaseGate = Boolean(next.liberacao_decidida_em) || String(next.liberacao_status || '').trim() === 'liberada'
-    if (CONCILIACAO_TERMINAL_STATUS.has(status) && !passedReleaseGate) delete next.status
+    if (CONCILIACAO_TERMINAL_STATUS.has(status) && !passedConciliationReleaseGate(next)) delete next.status
   } else if (GUIA_TERMINAL_STATUS.has(String(next.status_conciliacao || '').trim())) {
     delete next.status_conciliacao
   }
@@ -107,6 +111,10 @@ const guardOne = (table, operation, rawValues = {}) => {
       values: sanitizeInsert(table, values),
       message: PAYMENT_EVIDENCE_MESSAGE,
     }
+  }
+
+  if (table === 'conciliacoes' && terminalStatus && !touchesPayment && passedConciliationReleaseGate(values)) {
+    return { action: 'allow', values }
   }
 
   if (!touchesPayment && !terminalStatus) return { action: 'allow', values }
