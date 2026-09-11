@@ -19,6 +19,8 @@ import {
   Percent, Calculator, Briefcase, PieChart as PieChartIcon
 } from 'lucide-react'
 import { PrintPDFButton } from '../../components/PrintPDFButton'
+import { notify } from '../../lib/notify'
+import { calcularTempoMedioPagamentoRealizado, gerarCsvDashboard, nomeArquivoDashboard } from '../../utils/dashboardFinance'
 
 // =============================================
 // CONSTANTES
@@ -132,25 +134,13 @@ const BarChart = ({ data, title, onDataPointClick, anosDisponiveis, anoSeleciona
     )
   }
 
-  const dadosFiltrados = data.filter(d => {
+  const dadosParaGrafico = data.filter(d => {
     if (!d.mes) return false
     const partes = d.mes.split('/')
     if (partes.length !== 2) return false
     const ano = parseInt(partes[1])
     return ano === anoSelecionado
   })
-
-  let dadosParaGrafico = dadosFiltrados
-  if (dadosParaGrafico.length === 0 && data.length > 0) {
-    const primeiroAno = parseInt(data[0].mes.split('/')[1])
-    if (setAnoSelecionado) {
-      setAnoSelecionado(primeiroAno)
-    }
-    dadosParaGrafico = data.filter(d => {
-      const partes = d.mes.split('/')
-      return parseInt(partes[1]) === primeiroAno
-    })
-  }
 
   if (dadosParaGrafico.length === 0) {
     return (
@@ -1403,6 +1393,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
         data_competencia,
         data_processamento,
         data_pagamento,
+        data_pagamento_realizada,
         status,
         protocolo,
         metadata,
@@ -1672,6 +1663,7 @@ export default function Dashboard() {
         data_competencia,
         data_processamento,
         data_pagamento,
+        data_pagamento_realizada,
         status,
         observacoes,
         protocolo,
@@ -2096,6 +2088,7 @@ export default function Dashboard() {
           data_competencia,
           data_processamento,
           data_pagamento,
+          data_pagamento_realizada,
           status,
           unidades (id, nome),
           convenios (id, nome)
@@ -2176,18 +2169,7 @@ export default function Dashboard() {
       const totalPago = conciliacoes?.reduce((sum, c) => sum + (c.valor_pago || 0), 0) || 0
       const eficienciaConciliacao = totalCobrado > 0 ? (totalPago / totalCobrado) * 100 : 0
       
-      let tempoMedioPagamento = 0
-      const conciliacoesComPagamento = conciliacoes?.filter(c => c.data_processamento && c.data_pagamento) || []
-      if (conciliacoesComPagamento.length > 0) {
-        const totalDias = conciliacoesComPagamento.reduce((sum, c) => {
-          const processamento = new Date(c.data_processamento)
-          const pagamento = new Date(c.data_pagamento)
-          const diffTime = Math.abs(pagamento - processamento)
-          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-          return sum + diffDays
-        }, 0)
-        tempoMedioPagamento = totalDias / conciliacoesComPagamento.length
-      }
+      const tempoMedioPagamento = calcularTempoMedioPagamentoRealizado(conciliacoes || [])
       
       const glosasPorConvenioMap = new Map()
       conciliacoes?.forEach(c => {
@@ -2326,9 +2308,38 @@ export default function Dashboard() {
     carregarDados()
   }
 
-  const handleExportar = () => {
-    console.log('Exportando relatório...')
-    alert('Relatório exportado com sucesso!')
+  const handleExportar = async () => {
+    try {
+      if (!tenantAtual?.id) {
+        notify.error('Organização não identificada para exportação.')
+        return
+      }
+
+      const conciliacoes = await buscarConciliacoesPorPeriodo(tenantAtual.id, unidadeAtual?.id)
+      if (!conciliacoes.length) {
+        notify.info('Não há conciliações no período selecionado para exportar.')
+        return
+      }
+
+      const csv = '\uFEFF' + gerarCsvDashboard(conciliacoes)
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = nomeArquivoDashboard({
+        ano: anoSelecionado,
+        mes: mesSelecionado,
+        unidadeNome: unidadeAtual?.nome,
+      })
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      notify.success('Relatório CSV exportado com sucesso.')
+    } catch (error) {
+      console.error('Erro ao exportar Dashboard:', error)
+      notify.error(error?.message || 'Não foi possível exportar o relatório.')
+    }
   }
 
   const handleViewConciliacao = (conciliacao) => {
@@ -2878,7 +2889,7 @@ export default function Dashboard() {
           value={`${metricasAvancadas.tempoMedioPagamento.toFixed(0)} dias`}
           icon={Clock}
           color="orange"
-          subtitle="após processamento"
+          subtitle="pagamento efetivo após processamento"
         />
       </div>
 
