@@ -126,7 +126,8 @@ jobs:
           if (header.xml.includes('>segredo<')) throw new Error('Chave Orizon em texto puro vazou no XML.');
           if (!orizon.orizonEndpointPreset('4.02.00', 'HOMOLOG', 'lote_guias').includes('/v40200/tissLoteGuias')) throw new Error('Preset Orizon 4.02 incorreto.');
           if (!orizon.orizonEndpointPreset('4.03.00', 'PRODUCTION', 'recurso_glosa').includes('/v40300/tissEnviaRecursoGlosa')) throw new Error('Preset Orizon 4.03 incorreto.');
-          if (orizon.orizonEndpointPreset('4.03.00', 'PRODUCTION', 'solicitacao_demonstrativo') !== 'https://wsp.orizonbrasil.com.br:6281/fature/tiss/v40300/tissSolicitaDemonstrativo') throw new Error('Endpoint de demonstrativos Orizon 4.03 produção incorreto.');
+          if (orizon.orizonEndpointPreset('4.02.00', 'PRODUCTION', 'solicitacao_demonstrativo') !== 'https://wsp.orizonbrasil.com.br:6281/tiss/v40200/tissSolicitaDemonstrativo') throw new Error('Endpoint de demonstrativos Orizon 4.02 produção incorreto.');
+          if (orizon.orizonEndpointPreset('4.03.00', 'PRODUCTION', 'solicitacao_demonstrativo') !== 'https://wsp.orizonbrasil.com.br:6281/tiss/v40300/tissSolicitaDemonstrativo') throw new Error('Endpoint de demonstrativos Orizon 4.03 produção incorreto.');
           if (orizon.orizonEndpointPreset('4.03.00', 'PRODUCTION', 'documentos') !== 'https://tiss-documentos.orizon.com.br/EnvioDocumentosV40300.asmx') throw new Error('Endpoint de documentos Orizon 4.03 incorreto.');
           if (!orizon.orizonRequiresGzip(cfg)) throw new Error('Provider Orizon deve usar gzip por padrão.');
           if (orizon.orizonRequiresGzip({ integration_provider: 'DIRECT', url_base: 'https://operadora.example/tiss' })) throw new Error('Provider direto não deve herdar gzip Orizon.');
