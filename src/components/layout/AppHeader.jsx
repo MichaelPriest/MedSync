@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTenant } from '../../contexts/TenantContext'
+import { useEntitlements } from '../../contexts/EntitlementsContext'
 import { 
   Bell, 
   ChevronDown, 
@@ -27,7 +28,8 @@ import NotificationDropdown from '../notificacoes/NotificationDropdown'
 export default function AppHeader() {
   const navigate = useNavigate()
   const { profile, logout, isPlatformAdmin } = useAuth()
-  const { tenantAtual, unidades, unidadeAtual, setUnidadeAtual, loadingUnidades } = useTenant()
+  const { tenantAtual, unidades, unidadeAtual, setUnidadeAtual, loading: loadingUnidades } = useTenant()
+  const { hasFeature } = useEntitlements()
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [showUnidadeMenu, setShowUnidadeMenu] = useState(false)
   const [avatarError, setAvatarError] = useState(false)
@@ -326,15 +328,17 @@ export default function AppHeader() {
                       <span className="text-gray-700 group-hover:text-gray-900">Dashboard</span>
                     </button>
                     
-                    <button 
-                      onClick={() => { navigate('/configuracoes/sistema'); setShowUserMenu(false) }}
-                      className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
-                    >
-                      <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
-                        <Settings className="w-4 h-4" />
-                      </div>
-                      <span className="text-gray-700 group-hover:text-gray-900">Configurações do Sistema</span>
-                    </button>
+                    {isTenantAdmin && hasFeature('configuracoes_sistema') && (
+                      <button 
+                        onClick={() => { navigate('/configuracoes/sistema'); setShowUserMenu(false) }}
+                        className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
+                      >
+                        <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
+                          <Settings className="w-4 h-4" />
+                        </div>
+                        <span className="text-gray-700 group-hover:text-gray-900">Configurações do Sistema</span>
+                      </button>
+                    )}
                   </>
                 )}
                 
@@ -384,15 +388,17 @@ export default function AppHeader() {
                 )}
                 
                 {/* Opções comuns */}
-                <button 
-                  onClick={() => { navigate('/notificacoes'); setShowUserMenu(false) }}
-                  className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
-                >
-                  <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
-                    <Bell className="w-4 h-4" />
-                  </div>
-                  <span className="text-gray-700 group-hover:text-gray-900">Notificações</span>
-                </button>
+                {hasFeature('notificacoes') && (
+                  <button 
+                    onClick={() => { navigate('/notificacoes'); setShowUserMenu(false) }}
+                    className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 transition flex items-center gap-3 group"
+                  >
+                    <div className="p-1.5 rounded-lg bg-gray-100 text-gray-600 group-hover:bg-sky-100 group-hover:text-sky-600 transition">
+                      <Bell className="w-4 h-4" />
+                    </div>
+                    <span className="text-gray-700 group-hover:text-gray-900">Notificações</span>
+                  </button>
+                )}
                 
                 <button 
                   onClick={() => { navigate('/ajuda'); setShowUserMenu(false) }}
