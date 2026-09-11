@@ -17,6 +17,9 @@ verify_jwt = false
 [functions.tiss-orizon-smoke]
 verify_jwt = false
 
+[functions.tiss-return-diagnostic]
+verify_jwt = false
+
 # Billing recebe chamadas server-to-server/webhook e mantém autenticação própria.
 [functions.billing-asaas]
 verify_jwt = false

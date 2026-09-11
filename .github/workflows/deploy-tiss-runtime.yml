@@ -13,6 +13,7 @@ on:
       - 'supabase/functions/processar-tiss-retorno/**'
       - 'supabase/functions/tiss-sync-worker/**'
       - 'supabase/functions/tiss-orizon-smoke/**'
+      - 'supabase/functions/tiss-return-diagnostic/**'
       - '.github/workflows/deploy-tiss-runtime.yml'
   workflow_dispatch:
 
@@ -60,3 +61,4 @@ jobs:
           set -euo pipefail
           supabase functions deploy tiss-sync-worker --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt
           supabase functions deploy tiss-orizon-smoke --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt
+          supabase functions deploy tiss-return-diagnostic --project-ref "$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt
