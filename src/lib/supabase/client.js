@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
+import { notify } from '../notify'
+import { guardPaymentMutation, PAYMENT_EVIDENCE_MESSAGE } from '../../utils/paymentEvidenceGuard'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -18,6 +20,49 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     schema: 'public'
   }
 })
+
+// Defesa em profundidade para telas legadas: pagamentos continuam sendo
+// persistidos somente quando o mesmo payload carrega evidência de demonstrativo
+// TISS. Updates exclusivamente financeiros são bloqueados; formulários maiores
+// têm os campos financeiros protegidos removidos para não impedir alterações
+// administrativas não financeiras.
+const originalFrom = supabase.from.bind(supabase)
+const PAYMENT_MUTATION_METHODS = new Set(['insert', 'update', 'upsert'])
+
+const showPaymentGuardMessage = (message) => {
+  if (typeof window === 'undefined') return
+  notify.info(message || PAYMENT_EVIDENCE_MESSAGE)
+}
+
+const createPaymentGuardError = (message) => {
+  const error = new Error(message || PAYMENT_EVIDENCE_MESSAGE)
+  error.name = 'PaymentEvidenceRequiredError'
+  error.code = 'MEDSYNC_PAYMENT_EVIDENCE_REQUIRED'
+  return error
+}
+
+supabase.from = (relation) => {
+  const builder = originalFrom(relation)
+
+  return new Proxy(builder, {
+    get(target, property, receiver) {
+      const original = Reflect.get(target, property, receiver)
+      if (!PAYMENT_MUTATION_METHODS.has(property) || typeof original !== 'function') {
+        return typeof original === 'function' ? original.bind(target) : original
+      }
+
+      return (values, options) => {
+        const guarded = guardPaymentMutation(relation, property, values)
+        if (guarded.action === 'block') {
+          showPaymentGuardMessage(guarded.message)
+          throw createPaymentGuardError(guarded.message)
+        }
+        if (guarded.action === 'sanitize') showPaymentGuardMessage(guarded.message)
+        return original.call(target, guarded.values, options)
+      }
+    }
+  })
+}
 
 // O SDK do Supabase encapsula respostas HTTP não-2xx de Edge Functions em
 // FunctionsHttpError e, por padrão, a mensagem visível ao usuário perde o JSON
