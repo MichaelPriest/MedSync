@@ -1,0 +1,53 @@
+name: One-off TISS center access fix
+
+on:
+  push:
+    branches:
+      - feature/tiss-manual-refresh-center
+    paths:
+      - '.github/workflows/oneoff-tiss-center-access.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/tiss-manual-refresh-center
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Apply access-safe config read
+        shell: python
+        run: |
+          from pathlib import Path
+          page = Path('src/pages/app/AtualizacaoTiss.jsx')
+          text = page.read_text()
+          text = text.replace('integracaoTissService.obterConfiguracao(convenioId)', 'integracaoTissService.obterParametros(convenioId)')
+          text = text.replace("  const demonstrativoReady = integrationReady && Boolean(config?.url_solicitacao_demonstrativo)\n  const recursoReady = integrationReady && Boolean(config?.url_status_recurso_glosa)", "  const demonstrativoReady = integrationReady\n  const recursoReady = integrationReady")
+          old = """              <span className={`rounded-full px-2.5 py-1 font-medium ${config.url_solicitacao_demonstrativo ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-600'}`}>Demonstrativos {config.url_solicitacao_demonstrativo ? 'configurados' : 'sem endpoint'}</span>\n              <span className={`rounded-full px-2.5 py-1 font-medium ${config.url_status_recurso_glosa ? 'bg-violet-100 text-violet-700' : 'bg-gray-100 text-gray-600'}`}>Status recurso {config.url_status_recurso_glosa ? 'configurado' : 'sem endpoint'}</span>"""
+          new = """              <span className=\"rounded-full bg-indigo-100 px-2.5 py-1 font-medium text-indigo-700\">Demonstrativos via webservice</span>\n              <span className=\"rounded-full bg-violet-100 px-2.5 py-1 font-medium text-violet-700\">Status de recurso via webservice</span>"""
+          if old not in text:
+              raise SystemExit('endpoint badge anchor not found')
+          page.write_text(text.replace(old, new, 1))
+
+          test = Path('tests/tissManualRefreshCenter.test.mjs')
+          current = test.read_text()
+          marker = "test('central está protegida e acessível pela navegação', () => {"
+          insert = "test('central lê somente parâmetros públicos da integração para usuários autorizados', () => {\n  assert.match(page, /obterParametros\\(convenioId\\)/)\n  assert.doesNotMatch(page, /obterConfiguracao\\(convenioId\\)/)\n})\n\n"
+          if "parâmetros públicos da integração" not in current:
+              current = current.replace(marker, insert + marker, 1)
+              test.write_text(current)
+      - name: Focused tests
+        run: node --test tests/tissManualRefreshCenter.test.mjs
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm .github/workflows/oneoff-tiss-center-access.yml
+          git add src/pages/app/AtualizacaoTiss.jsx tests/tissManualRefreshCenter.test.mjs
+          git commit -m "fix(tiss): usar parâmetros públicos na central manual"
+          git push origin HEAD:feature/tiss-manual-refresh-center
