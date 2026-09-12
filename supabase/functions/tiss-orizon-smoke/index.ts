@@ -8,6 +8,7 @@ import {
 } from '../_shared/tiss.ts'
 import { requestStatusProtocol } from '../_shared/tissRequests.ts'
 import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
+import { buildStatusProtocolRequestDiagnostic, type StatusProtocolRequestDiagnostic } from '../_shared/tissStatusProtocolDiagnostic.ts'
 import { resolveSharedIntegrationCredentials } from '../_shared/tissCredentials.ts'
 import {
   assertOrizonVersion,
@@ -53,6 +54,7 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || ''
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  let requestDiagnostic: StatusProtocolRequestDiagnostic | null = null
 
   try {
     if (!supabaseUrl || !serviceRoleKey) throw new HttpError(500, 'Configuração interna do Supabase indisponível.')
@@ -112,6 +114,14 @@ Deno.serve(async (req: Request) => {
     const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
     const endpoint = endpointFor(config, 'status_protocolo')
     const requestXml = requestStatusProtocol(config, operatorAns, protocolo)
+    requestDiagnostic = buildStatusProtocolRequestDiagnostic({
+      config,
+      operatorAns,
+      protocol: protocolo,
+      endpoint,
+      requestXml,
+    })
+
     const response = await fetchTiss(endpoint, config, requestXml)
     const responseXml = await response.text()
     requireRecognizableSoap(response, responseXml)
@@ -134,6 +144,7 @@ Deno.serve(async (req: Request) => {
       endpoint,
       protocolo_solicitado: protocolo,
       codigo_prestador_operadora: trim(config._codigo_prestador_resolvido || config.codigo_prestador_operadora) || null,
+      diagnostico_request: requestDiagnostic,
       http_status: response.status,
       situacao: status.code || rawStatus || null,
       situacao_label: status.label || null,
@@ -143,6 +154,10 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500
     const message = error instanceof Error ? error.message : 'Falha interna no diagnóstico Orizon.'
-    return json({ success: false, error: message.slice(0, 1500) }, status)
+    return json({
+      success: false,
+      error: message.slice(0, 1500),
+      ...(requestDiagnostic ? { diagnostico_request: requestDiagnostic } : {}),
+    }, status)
   }
 })
