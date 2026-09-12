@@ -40,6 +40,8 @@ jobs:
           src/components/layout/AppSidebar.jsx
           src/components/notificacoes/NotificationDropdown.jsx
           src/components/integracoes/OrizonProviderPanel.jsx
+          src/components/tiss/ConciliacaoWebserviceAssist.jsx
+          src/pages/app/NovaConciliacao.jsx
           src/contexts/NotificationContext.jsx
           src/layouts/AppLayout.jsx
           src/pages/app/UploadNotaFiscal.jsx
@@ -65,6 +67,7 @@ jobs:
           tests/tissPagamento.test.mjs
           tests/tissPagamentoLocator.test.mjs
           tests/tissTributos.test.mjs
+          tests/tissConciliationPrefill.test.mjs
           --rule 'no-unused-vars: off'
           --rule 'no-useless-escape: off'
           --rule 'react-hooks/exhaustive-deps: off'
@@ -88,6 +91,10 @@ jobs:
             supabase/functions/integracao-orizon/index.ts \
             --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
             --outfile=/tmp/integracao-orizon.js
+          node node_modules/esbuild/bin/esbuild \
+            supabase/functions/tiss-conciliation-prefill/index.ts \
+            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
+            --outfile=/tmp/tiss-conciliation-prefill.js
           node node_modules/esbuild/bin/esbuild \
             supabase/functions/tiss-sync-worker/index.ts \
             --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \
