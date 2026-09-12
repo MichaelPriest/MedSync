@@ -25,6 +25,11 @@ test('central usa operações TISS existentes e não inventa tipo de glosa', () 
   assert.doesNotMatch(page, /solicitarDemonstrativoGlosa/)
 })
 
+test('central lê somente parâmetros públicos da integração para usuários autorizados', () => {
+  assert.match(page, /obterParametros\(convenioId\)/)
+  assert.doesNotMatch(page, /obterConfiguracao\(convenioId\)/)
+})
+
 test('central está protegida e acessível pela navegação', () => {
   assert.match(app, /integracoes\/tiss\/atualizacao/)
   assert.match(app, /feature="tiss_retornos"/)

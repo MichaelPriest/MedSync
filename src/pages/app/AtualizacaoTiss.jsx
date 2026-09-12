@@ -88,7 +88,7 @@ export default function AtualizacaoTiss() {
 
     let mounted = true
     Promise.all([
-      integracaoTissService.obterConfiguracao(convenioId),
+      integracaoTissService.obterParametros(convenioId),
       supabase
         .from('conciliacoes')
         .select('id, numero_lote, protocolo, data_competencia, status, unidade_id, codigo_prestador_operadora')
@@ -127,8 +127,8 @@ export default function AtualizacaoTiss() {
   }, [conciliacaoAtual])
 
   const integrationReady = Boolean(config?.ativo && convenioId)
-  const demonstrativoReady = integrationReady && Boolean(config?.url_solicitacao_demonstrativo)
-  const recursoReady = integrationReady && Boolean(config?.url_status_recurso_glosa)
+  const demonstrativoReady = integrationReady
+  const recursoReady = integrationReady
 
   const executar = async (key, action) => {
     setLoadingKey(key)
@@ -212,8 +212,8 @@ export default function AtualizacaoTiss() {
           {config && (
             <div className="mt-4 flex flex-wrap gap-2 text-xs">
               <span className={`rounded-full px-2.5 py-1 font-medium ${config.ativo ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{config.ativo ? 'Integração ativa' : 'Integração inativa'}</span>
-              <span className={`rounded-full px-2.5 py-1 font-medium ${config.url_solicitacao_demonstrativo ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-600'}`}>Demonstrativos {config.url_solicitacao_demonstrativo ? 'configurados' : 'sem endpoint'}</span>
-              <span className={`rounded-full px-2.5 py-1 font-medium ${config.url_status_recurso_glosa ? 'bg-violet-100 text-violet-700' : 'bg-gray-100 text-gray-600'}`}>Status recurso {config.url_status_recurso_glosa ? 'configurado' : 'sem endpoint'}</span>
+              <span className="rounded-full bg-indigo-100 px-2.5 py-1 font-medium text-indigo-700">Demonstrativos via webservice</span>
+              <span className="rounded-full bg-violet-100 px-2.5 py-1 font-medium text-violet-700">Status de recurso via webservice</span>
               <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">TISS {config.versao_padrao || '—'}</span>
             </div>
           )}
