@@ -1,8 +1,29 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Loader2, SearchCheck, ShieldCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
+import { explainTissWebserviceError, formatTissTechnicalDetail } from '../../lib/tissWebserviceErrors'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+const extrairErroInvoke = async (error) => {
+  let technical = String(error?.message || 'Não foi possível consultar o WebService desta operadora.').trim()
+  let status = Number(error?.status || error?.context?.status || 0) || null
+  const context = error?.context
+
+  if (context && typeof context.clone === 'function') {
+    try {
+      const response = context.clone()
+      status = Number(response.status || status || 0) || null
+      const body = await response.json()
+      const backendMessage = String(body?.error || body?.message || '').trim()
+      if (backendMessage) technical = backendMessage
+    } catch {
+      // O catálogo abaixo ainda traduz a mensagem técnica original do SDK.
+    }
+  }
+
+  return explainTissWebserviceError(technical, status)
+}
 
 export default function ConciliacaoWebserviceAssist({
   convenioId,
@@ -13,7 +34,7 @@ export default function ConciliacaoWebserviceAssist({
 }) {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(null)
 
   const ready = useMemo(() => Boolean(
     String(convenioId || '').trim() &&
@@ -24,14 +45,14 @@ export default function ConciliacaoWebserviceAssist({
 
   useEffect(() => {
     setResult(null)
-    setError('')
+    setError(null)
   }, [convenioId, unidadeId, preNota, protocolo])
 
   const consultar = async () => {
     if (!ready || loading) return
     setLoading(true)
     setResult(null)
-    setError('')
+    setError(null)
     try {
       const { data, error: invokeError } = await supabase.functions.invoke('tiss-conciliation-prefill', {
         body: {
@@ -46,8 +67,12 @@ export default function ConciliacaoWebserviceAssist({
       const payload = data?.data ?? data
       setResult(payload)
     } catch (requestError) {
-      const message = requestError?.message || 'Não foi possível consultar o WebService desta operadora.'
-      setError(message)
+      const details = await extrairErroInvoke(requestError)
+      setError({
+        title: details.title,
+        message: details.message,
+        technical: formatTissTechnicalDetail(details),
+      })
     } finally {
       setLoading(false)
     }
@@ -97,7 +122,12 @@ export default function ConciliacaoWebserviceAssist({
       {error && (
         <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />
-          <span><strong>Consulta não concluída:</strong> {error} Você ainda pode seguir com o cadastro manual.</span>
+          <div>
+            <p><strong>{error.title}:</strong> {error.message} Você ainda pode seguir com o cadastro manual.</p>
+            {error.technical && (
+              <p className="mt-1 text-xs text-amber-800"><strong>Detalhe técnico:</strong> {error.technical}</p>
+            )}
+          </div>
         </div>
       )}
 
