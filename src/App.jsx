@@ -62,6 +62,7 @@ import ConfiguracoesSistema from './pages/app/ConfiguracoesSistema'
 import ConfiguracoesIntegracao from './pages/app/ConfiguracoesIntegracao'
 import RetornosTiss from './pages/app/RetornosTiss'
 import DetalheRetornoTiss from './pages/app/DetalheRetornoTiss'
+import AtualizacaoTiss from './pages/app/AtualizacaoTiss'
 import CentralAjuda from './pages/app/CentralAjuda'
 import ImportarDemonstrativo from './pages/app/ImportarDemonstrativo'
 import TesteSaaS from './pages/TesteSaaS'
@@ -210,6 +211,7 @@ const AppRoutes = () => {
           <Route path="/conciliacao/guia/:guiaId" element={<ProtectedRoute feature="conciliacoes"><DetalhesGuia /></ProtectedRoute>} />
           <Route path="/integracoes/tiss/retornos" element={<ProtectedRoute feature="tiss_retornos"><RetornosTiss /></ProtectedRoute>} />
           <Route path="/integracoes/tiss/retornos/:id" element={<ProtectedRoute feature="tiss_retornos"><DetalheRetornoTiss /></ProtectedRoute>} />
+          <Route path="/integracoes/tiss/atualizacao" element={<ProtectedRoute feature="tiss_retornos"><AtualizacaoTiss /></ProtectedRoute>} />
           <Route path="/configuracoes/integracao" element={<ProtectedRoute feature="configuracoes_integracao" requiredRoles={ADMIN_ROLES}><ConfiguracoesIntegracao /></ProtectedRoute>} />
           <Route path="/configuracoes/sistema" element={<ProtectedRoute feature="configuracoes_sistema" requiredRoles={ADMIN_ROLES}><ConfiguracoesSistema /></ProtectedRoute>} />
         </Route>
