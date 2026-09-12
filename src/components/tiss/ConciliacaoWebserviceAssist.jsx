@@ -1,0 +1,137 @@
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, CheckCircle2, Loader2, SearchCheck, ShieldCheck } from 'lucide-react'
+import { supabase } from '../../lib/supabase/client'
+
+const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+export default function ConciliacaoWebserviceAssist({
+  convenioId,
+  unidadeId,
+  preNota,
+  protocolo,
+  onApply,
+}) {
+  const [loading, setLoading] = useState(false)
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
+
+  const ready = useMemo(() => Boolean(
+    String(convenioId || '').trim() &&
+    String(unidadeId || '').trim() &&
+    String(preNota || '').trim() &&
+    String(protocolo || '').trim()
+  ), [convenioId, unidadeId, preNota, protocolo])
+
+  useEffect(() => {
+    setResult(null)
+    setError('')
+  }, [convenioId, unidadeId, preNota, protocolo])
+
+  const consultar = async () => {
+    if (!ready || loading) return
+    setLoading(true)
+    setResult(null)
+    setError('')
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('tiss-conciliation-prefill', {
+        body: {
+          convenio_id: convenioId,
+          unidade_id: unidadeId,
+          numero_lote: preNota,
+          numero_protocolo: protocolo,
+        },
+      })
+      if (invokeError) throw invokeError
+      if (data?.success === false) throw new Error(data.error || 'A operadora recusou a consulta.')
+      const payload = data?.data ?? data
+      setResult(payload)
+    } catch (requestError) {
+      const message = requestError?.message || 'Não foi possível consultar o WebService desta operadora.'
+      setError(message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const loteConfere = result?.correspondencia?.lote
+  const protocoloConfere = result?.correspondencia?.protocolo
+  const canApply = Boolean(result && protocoloConfere !== false && loteConfere !== false)
+
+  return (
+    <section className="rounded-2xl border border-sky-200 bg-sky-50/50 p-4 sm:p-5">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl bg-sky-100 p-2.5 text-sky-700"><SearchCheck className="h-5 w-5" /></div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold text-gray-900">Conferir no WebService antes de cadastrar</h3>
+              <span className="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-700">SOMENTE LEITURA</span>
+            </div>
+            <p className="mt-1 max-w-3xl text-sm text-gray-600">
+              Depois de informar unidade, convênio, pré-nota e protocolo, consulte a operadora. O MedSync mostra o que o WebService devolveu e só preenche o formulário se você escolher usar esses dados.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={consultar}
+          disabled={!ready || loading}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <SearchCheck className="h-4 w-4" />}
+          {loading ? 'Consultando...' : 'Consultar WebService'}
+        </button>
+      </div>
+
+      {!ready && (
+        <div className="mt-4 rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-600">
+          Preencha <strong>unidade, convênio, pré-nota e protocolo</strong> para habilitar a consulta.
+        </div>
+      )}
+
+      {error && (
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />
+          <span><strong>Consulta não concluída:</strong> {error} Você ainda pode seguir com o cadastro manual.</span>
+        </div>
+      )}
+
+      {result && (
+        <div className="mt-4 space-y-3">
+          <div className="grid gap-3 rounded-xl border border-sky-200 bg-white p-4 text-sm sm:grid-cols-2 xl:grid-cols-4">
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">Protocolo retornado</p><p className="mt-1 font-semibold text-gray-900">{result.protocolo || '—'}</p></div>
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">Lote / pré-nota retornado</p><p className="mt-1 font-semibold text-gray-900">{result.numero_lote || '—'}</p></div>
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">Situação TISS</p><p className="mt-1 font-semibold text-gray-900">{result.status_label || '—'}{result.status_protocolo ? ` (${result.status_protocolo})` : ''}</p></div>
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">Código do prestador</p><p className="mt-1 font-semibold text-gray-900">{result.codigo_prestador_operadora || '—'}</p></div>
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">Data do protocolo</p><p className="mt-1 font-medium text-gray-900">{result.data_protocolo || '—'}</p></div>
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">Guias encontradas</p><p className="mt-1 font-medium text-gray-900">{Number(result.quantidade_guias || 0)}</p></div>
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">Valor informado/apresentado</p><p className="mt-1 font-medium text-gray-900">{result.valor_apresentado ? dinheiro(result.valor_apresentado) : '—'}</p></div>
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">TISS / HTTP</p><p className="mt-1 font-medium text-gray-900">{result.versao_tiss || '—'} · HTTP {result.http_status ?? '—'}</p></div>
+          </div>
+
+          {(loteConfere === false || protocoloConfere === false) && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />
+              <span>O retorno não corresponde integralmente ao protocolo/pré-nota informados. O preenchimento automático foi bloqueado para evitar vincular outro lote.</span>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2 text-sm text-emerald-950">
+              <ShieldCheck className="mt-0.5 h-4 w-4 flex-none" />
+              <span><strong>Proteção financeira:</strong> situação de protocolo e valor informado não comprovam pagamento. Esta consulta não altera valor pago, glosa ou conciliação.</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onApply?.(result)}
+              disabled={!canApply}
+              className="inline-flex flex-none items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <CheckCircle2 className="h-4 w-4" /> Usar dados do WebService
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
