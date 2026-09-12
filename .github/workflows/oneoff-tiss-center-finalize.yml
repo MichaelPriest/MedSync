@@ -1,0 +1,49 @@
+name: One-off finalize TISS refresh center
+
+on:
+  push:
+    branches:
+      - feature/tiss-manual-refresh-center
+    paths:
+      - '.github/workflows/oneoff-tiss-center-finalize.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  finalize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/tiss-manual-refresh-center
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Apply final fix
+        shell: python
+        run: |
+          from pathlib import Path
+          page = Path('src/pages/app/AtualizacaoTiss.jsx')
+          text = page.read_text()
+          text = text.replace("      competencia: `${competencia}-01`,", "      competencia,")
+          page.write_text(text)
+
+          test = Path('tests/tissManualRefreshCenter.test.mjs')
+          current = test.read_text()
+          marker = "test('central usa operações TISS existentes e não inventa tipo de glosa', () => {"
+          insert = "test('competência de pagamento usa o formato AAAA-MM aceito pelo request TISS', () => {\n  assert.match(page, /competencia,/)\n  assert.doesNotMatch(page, /competencia: `\\$\\{competencia\\}-01`/)\n})\n\n"
+          if "competência de pagamento usa o formato AAAA-MM" not in current:
+              current = current.replace(marker, insert + marker, 1)
+              test.write_text(current)
+      - name: Focused tests
+        run: node --test tests/tissManualRefreshCenter.test.mjs
+      - name: Commit final state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f .github/workflows/oneoff-tiss-center-finalize.yml .github/workflows/oneoff-tiss-center-fix.yml 2>/dev/null || true
+          git add src/pages/app/AtualizacaoTiss.jsx tests/tissManualRefreshCenter.test.mjs docs/tiss/MANUAL_REFRESH_CENTER.md src/App.jsx src/components/layout/AppSidebar.jsx
+          git commit -m "feat(tiss): finalizar central de atualização manual"
+          git push origin HEAD:feature/tiss-manual-refresh-center
