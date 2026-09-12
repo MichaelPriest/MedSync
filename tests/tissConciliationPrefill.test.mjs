@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { URL } from 'node:url'
 
 const edge = fs.readFileSync(new URL('../supabase/functions/tiss-conciliation-prefill/index.ts', import.meta.url), 'utf8')
 const ui = fs.readFileSync(new URL('../src/components/tiss/ConciliacaoWebserviceAssist.jsx', import.meta.url), 'utf8')
