@@ -306,7 +306,7 @@ const parseAnalysisDemonstrative = (xml: string, requestedProtocol: string, info
     numero_demonstrativo: first(scope, ['numeroDemonstrativoAnaliseConta', 'numeroDemonstrativo']) || null,
     protocolo: responseProtocol || null,
     numero_lote: returnedLot || null,
-    guias,
+    guias: guides,
     quantidade_guias: guides.length || guideCount(target),
     totais: {
       valor_informado: explicitInformed || sumGuides(guides, 'valor_informado'),
