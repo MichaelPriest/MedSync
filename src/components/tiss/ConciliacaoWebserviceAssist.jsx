@@ -80,6 +80,8 @@ export default function ConciliacaoWebserviceAssist({
 
   const loteConfere = result?.correspondencia?.lote
   const protocoloConfere = result?.correspondencia?.protocolo
+  const guias = Array.isArray(result?.guias) ? result.guias : []
+  const analise = result?.analise_conta
   const canApply = Boolean(
     result?.encontrado &&
     protocoloConfere === true &&
@@ -98,7 +100,7 @@ export default function ConciliacaoWebserviceAssist({
               <span className="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-700">SOMENTE LEITURA</span>
             </div>
             <p className="mt-1 max-w-3xl text-sm text-gray-600">
-              Funciona para qualquer convênio com integração TISS configurada. Depois de informar unidade, convênio, pré-nota e protocolo, o MedSync consulta o canal técnico correto, mostra o retorno e só preenche o formulário quando protocolo e lote correspondem exatamente.
+              O MedSync consulta primeiro o status do protocolo e, quando disponível, solicita também o demonstrativo de análise de conta para trazer lote, guias e valores informados sem cadastrar ou alterar dados financeiros.
             </p>
           </div>
         </div>
@@ -142,8 +144,58 @@ export default function ConciliacaoWebserviceAssist({
             <div><p className="text-xs uppercase tracking-wide text-gray-500">Data do protocolo</p><p className="mt-1 font-medium text-gray-900">{result.data_protocolo || '—'}</p></div>
             <div><p className="text-xs uppercase tracking-wide text-gray-500">Guias encontradas</p><p className="mt-1 font-medium text-gray-900">{Number(result.quantidade_guias || 0)}</p></div>
             <div><p className="text-xs uppercase tracking-wide text-gray-500">Valor informado/apresentado</p><p className="mt-1 font-medium text-gray-900">{result.valor_apresentado ? dinheiro(result.valor_apresentado) : '—'}</p></div>
-            <div><p className="text-xs uppercase tracking-wide text-gray-500">TISS / HTTP</p><p className="mt-1 font-medium text-gray-900">{result.versao_tiss || '—'} · HTTP {result.http_status ?? '—'}</p></div>
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">TISS / HTTP status</p><p className="mt-1 font-medium text-gray-900">{result.versao_tiss || '—'} · HTTP {result.http_status ?? '—'}</p></div>
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">Origem dos detalhes</p><p className="mt-1 font-medium text-gray-900">{analise?.disponivel ? 'Demonstrativo de análise' : 'Status do protocolo'}</p></div>
           </div>
+
+          {analise?.disponivel && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-indigo-950">Demonstrativo de análise de conta</p>
+                  <p className="text-xs text-indigo-800">Valores de análise; não representam pagamento recebido.</p>
+                </div>
+                {analise.numero_demonstrativo && <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-indigo-800">Nº {analise.numero_demonstrativo}</span>}
+              </div>
+              <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <div><p className="text-xs uppercase tracking-wide text-indigo-700">Informado</p><p className="mt-1 font-semibold text-gray-900">{analise.valor_informado ? dinheiro(analise.valor_informado) : '—'}</p></div>
+                <div><p className="text-xs uppercase tracking-wide text-indigo-700">Processado</p><p className="mt-1 font-semibold text-gray-900">{analise.valor_processado ? dinheiro(analise.valor_processado) : '—'}</p></div>
+                <div><p className="text-xs uppercase tracking-wide text-indigo-700">Liberado na análise</p><p className="mt-1 font-semibold text-gray-900">{analise.valor_liberado ? dinheiro(analise.valor_liberado) : '—'}</p></div>
+                <div><p className="text-xs uppercase tracking-wide text-indigo-700">Glosa na análise</p><p className="mt-1 font-semibold text-gray-900">{analise.valor_glosa ? dinheiro(analise.valor_glosa) : '—'}</p></div>
+              </div>
+            </div>
+          )}
+
+          {analise?.consultada && !analise?.disponivel && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />
+              <div>
+                <p><strong>Status encontrado, mas os detalhes de análise não vieram nesta chamada.</strong></p>
+                {(analise.situacao || analise.erro) && <p className="mt-1 text-xs">{analise.situacao || analise.erro}</p>}
+              </div>
+            </div>
+          )}
+
+          {guias.length > 0 && (
+            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+              <div className="border-b border-gray-100 px-4 py-3">
+                <p className="text-sm font-semibold text-gray-900">Guias retornadas ({guias.length})</p>
+                <p className="text-xs text-gray-500">Dados sanitizados do demonstrativo de análise.</p>
+              </div>
+              <div className="divide-y divide-gray-100">
+                {guias.slice(0, 20).map((guia, index) => (
+                  <div key={`${guia.numero_guia_prestador || guia.numero_guia_operadora || 'guia'}-${index}`} className="grid gap-2 px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+                    <div><p className="text-xs text-gray-500">Guia prestador</p><p className="font-medium text-gray-900">{guia.numero_guia_prestador || '—'}</p></div>
+                    <div><p className="text-xs text-gray-500">Guia operadora</p><p className="font-medium text-gray-900">{guia.numero_guia_operadora || '—'}</p></div>
+                    <div><p className="text-xs text-gray-500">Informado</p><p className="font-medium text-gray-900">{guia.valor_informado ? dinheiro(guia.valor_informado) : '—'}</p></div>
+                    <div><p className="text-xs text-gray-500">Processado</p><p className="font-medium text-gray-900">{guia.valor_processado ? dinheiro(guia.valor_processado) : '—'}</p></div>
+                    <div><p className="text-xs text-gray-500">Glosa análise</p><p className="font-medium text-gray-900">{guia.valor_glosa ? dinheiro(guia.valor_glosa) : '—'}</p></div>
+                  </div>
+                ))}
+              </div>
+              {guias.length > 20 && <p className="border-t border-gray-100 px-4 py-2 text-xs text-gray-500">Exibindo as primeiras 20 de {guias.length} guias.</p>}
+            </div>
+          )}
 
           {(loteConfere === false || protocoloConfere === false) && (
             <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
@@ -162,7 +214,7 @@ export default function ConciliacaoWebserviceAssist({
           <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2 text-sm text-emerald-950">
               <ShieldCheck className="mt-0.5 h-4 w-4 flex-none" />
-              <span><strong>Proteção financeira:</strong> situação de protocolo e valor informado não comprovam pagamento. Esta consulta não altera valor pago, glosa ou conciliação.</span>
+              <span><strong>Proteção financeira:</strong> status e demonstrativo de análise não comprovam pagamento. Esta consulta não altera valor pago, glosa ou conciliação.</span>
             </div>
             <button
               type="button"

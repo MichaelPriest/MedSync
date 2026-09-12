@@ -13,7 +13,7 @@ import {
   withProviderCode,
 } from '../_shared/tiss.ts'
 import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
-import { requestStatusProtocol } from '../_shared/tissRequests.ts'
+import { requestDemonstrative, requestStatusProtocol } from '../_shared/tissRequests.ts'
 import { resolveSharedIntegrationCredentials } from '../_shared/tissCredentials.ts'
 import { normalizeTissProtocolStatus } from '../_shared/tissDomains.ts'
 import {
@@ -99,6 +99,11 @@ const lotReference = (value: unknown) => {
 const validDate = (value: unknown) => {
   const text = trim(value).slice(0, 10)
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null
+}
+
+const safeErrorMessage = (error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error || 'Demonstrativo de análise indisponível.')
+  return trim(message).slice(0, 500) || 'Demonstrativo de análise indisponível.'
 }
 
 async function loadContext(admin: any, tenantId: string, convenioId: string, unidadeId: string) {
@@ -204,7 +209,7 @@ const requireProviderSuccess = (provider: string, response: Response, xml: strin
     }
   }
 
-  const recognizable = /<[^>]*(Envelope|Fault|situacaoProtocolo|statusProtocolo|protocolo)[^>]*>/i.test(xml)
+  const recognizable = /<[^>]*(Envelope|Fault|situacaoProtocolo|statusProtocolo|protocolo|demonstrativo)[^>]*>/i.test(xml)
   if (!response.ok && !recognizable) {
     throw new HttpError(502, `Operadora respondeu HTTP ${response.status} sem XML TISS/SOAP reconhecível.`)
   }
@@ -213,6 +218,150 @@ const requireProviderSuccess = (provider: string, response: Response, xml: strin
   if (hasFault) {
     const fault = first(xml, ['faultstring', 'Text', 'mensagemErro', 'descricaoErro']) || `SOAP Fault HTTP ${response.status}`
     throw new HttpError(502, `WebService da operadora recusou a consulta: ${fault.slice(0, 500)}`)
+  }
+}
+
+type GuideSummary = {
+  numero_guia_prestador: string | null
+  numero_guia_operadora: string | null
+  numero_carteira: string | null
+  valor_informado: number
+  valor_processado: number
+  valor_liberado: number
+  valor_glosa: number
+}
+
+const extractGuideSummaries = (xml: string): GuideSummary[] => {
+  const candidates = blocks(xml, ['relacaoGuias', 'dadosGuia', 'guiasTISS', 'guia'])
+  const unique = new Map<string, GuideSummary>()
+
+  for (const candidate of candidates) {
+    const providerGuide = first(candidate, ['numeroGuiaPrestador', 'numeroGuiaOrigem'])
+    const operatorGuide = first(candidate, ['numeroGuiaOperadora'])
+    const card = first(candidate, ['numeroCarteira', 'carteiraBeneficiario'])
+    const informed = money(first(candidate, ['valorInformadoGuia', 'valorTotalInformadoGuia', 'valorInformado']))
+    const processed = money(first(candidate, ['valorProcessadoGuia', 'valorTotalProcessadoGuia', 'valorProcessado']))
+    const released = money(first(candidate, ['valorLiberadoGuia', 'valorTotalLiberadoGuia', 'valorLiberado']))
+    const denied = money(first(candidate, ['valorGlosaGuia', 'valorTotalGlosaGuia', 'valorGlosa']))
+
+    if (!providerGuide && !operatorGuide && !informed && !processed && !released && !denied) continue
+
+    const key = `${compact(providerGuide)}|${compact(operatorGuide)}` || `${unique.size}`
+    const summary: GuideSummary = {
+      numero_guia_prestador: providerGuide || null,
+      numero_guia_operadora: operatorGuide || null,
+      numero_carteira: card || null,
+      valor_informado: informed,
+      valor_processado: processed,
+      valor_liberado: released,
+      valor_glosa: denied,
+    }
+    const previous = unique.get(key)
+    if (!previous) {
+      unique.set(key, summary)
+      continue
+    }
+    const richness = (item: GuideSummary) => Object.values(item).filter((value) => value !== null && value !== '' && value !== 0).length
+    if (richness(summary) > richness(previous)) unique.set(key, summary)
+  }
+
+  return [...unique.values()].slice(0, 200)
+}
+
+const sumGuides = (guides: GuideSummary[], field: keyof Pick<GuideSummary, 'valor_informado' | 'valor_processado' | 'valor_liberado' | 'valor_glosa'>) => Number(
+  guides.reduce((total, guide) => total + Number(guide[field] || 0), 0).toFixed(2),
+)
+
+const parseAnalysisDemonstrative = (xml: string, requestedProtocol: string, informedLot: string) => {
+  const scopes = blocks(xml, ['demonstrativoAnaliseConta'])
+  if (!scopes.length) {
+    return {
+      disponivel: false,
+      situacao: first(xml, ['situacaoDemonstrativo', 'situacaoDemonstrativoRetorno', 'statusDemonstrativo']) || null,
+      numero_demonstrativo: first(xml, ['numeroDemonstrativoAnaliseConta', 'numeroDemonstrativo']) || null,
+      protocolo: null,
+      numero_lote: null,
+      guias: [] as GuideSummary[],
+      quantidade_guias: 0,
+      totais: { valor_informado: 0, valor_processado: 0, valor_liberado: 0, valor_glosa: 0 },
+      correspondencia: { protocolo: null as boolean | null, lote: null as boolean | null },
+    }
+  }
+
+  const scope = scopes[0]
+  const protocolBlocks = blocks(scope, ['dadosProtocolo', 'relacaoProtocolos'])
+  const requested = normalizeProtocol(requestedProtocol)
+  const target = protocolBlocks.find((item) => normalizeProtocol(first(item, ['numeroProtocolo', 'numeroProtocoloPrestador'])) === requested) || scope
+  const responseProtocol = first(target, ['numeroProtocolo', 'numeroProtocoloPrestador']) || first(scope, ['numeroProtocolo', 'numeroProtocoloPrestador'])
+  const returnedLot = first(target, ['numeroLotePrestador', 'numeroLote']) || first(scope, ['numeroLotePrestador', 'numeroLote'])
+  const guides = extractGuideSummaries(target)
+  const explicitInformed = money(first(target, ['valorInformadoGeral', 'valorInformadoProtocolo', 'valorTotalInformado', 'valorInformado']))
+  const explicitProcessed = money(first(target, ['valorProcessadoGeral', 'valorProcessadoProtocolo', 'valorTotalProcessado', 'valorProcessado']))
+  const explicitReleased = money(first(target, ['valorLiberadoGeral', 'valorLiberadoProtocolo', 'valorTotalLiberado', 'valorLiberado']))
+  const explicitDenied = money(first(target, ['valorGlosaGeral', 'valorGlosaProtocolo', 'valorTotalGlosa', 'valorGlosa']))
+
+  return {
+    disponivel: true,
+    situacao: null,
+    numero_demonstrativo: first(scope, ['numeroDemonstrativoAnaliseConta', 'numeroDemonstrativo']) || null,
+    protocolo: responseProtocol || null,
+    numero_lote: returnedLot || null,
+    guias,
+    quantidade_guias: guides.length || guideCount(target),
+    totais: {
+      valor_informado: explicitInformed || sumGuides(guides, 'valor_informado'),
+      valor_processado: explicitProcessed || sumGuides(guides, 'valor_processado'),
+      valor_liberado: explicitReleased || sumGuides(guides, 'valor_liberado'),
+      valor_glosa: explicitDenied || sumGuides(guides, 'valor_glosa'),
+    },
+    correspondencia: {
+      protocolo: responseProtocol ? normalizeProtocol(responseProtocol) === normalizeProtocol(requestedProtocol) : null,
+      lote: returnedLot ? lotReference(returnedLot) === lotReference(informedLot) : null,
+    },
+  }
+}
+
+const fetchAnalysisEnrichment = async ({
+  provider,
+  config,
+  operatorAns,
+  protocol,
+  informedLot,
+}: {
+  provider: string
+  config: any
+  operatorAns: string
+  protocol: string
+  informedLot: string
+}) => {
+  try {
+    const request = requestDemonstrative(config, operatorAns, { tipo: 'ANALISE_CONTA', protocolos: [protocol] })
+    const endpoint = endpointFor(config, 'solicitacao_demonstrativo')
+    const response = await fetchTiss(endpoint, config, request.xml)
+    const xml = await response.text()
+    requireProviderSuccess(provider, response, xml)
+    const parsed = parseAnalysisDemonstrative(xml, protocol, informedLot)
+    return {
+      consultado: true,
+      http_status: response.status,
+      ...parsed,
+      erro: null,
+    }
+  } catch (error) {
+    return {
+      consultado: true,
+      disponivel: false,
+      http_status: null,
+      situacao: null,
+      numero_demonstrativo: null,
+      protocolo: null,
+      numero_lote: null,
+      guias: [] as GuideSummary[],
+      quantidade_guias: 0,
+      totais: { valor_informado: 0, valor_processado: 0, valor_liberado: 0, valor_glosa: 0 },
+      correspondencia: { protocolo: null as boolean | null, lote: null as boolean | null },
+      erro: safeErrorMessage(error),
+    }
   }
 }
 
@@ -255,38 +404,81 @@ Deno.serve(async (req: Request) => {
     const detail = selectProtocolDetail(xml, protocol)
     const actualResponseProtocol = first(detail, ['numeroProtocolo', 'numeroProtocoloPrestador'])
     const responseProtocol = actualResponseProtocol || protocol
-    const returnedLot = first(detail, ['numeroLotePrestador', 'numeroLote'])
+    const returnedLotStatus = first(detail, ['numeroLotePrestador', 'numeroLote'])
     const statusCode = first(detail, ['statusProtocolo', 'situacaoProtocolo']) || first(xml, ['statusProtocolo'])
     const status = context.provider === 'ORIZON'
       ? normalizeOrizonProtocolStatus(statusCode)
       : normalizeTissProtocolStatus(statusCode)
-    const informedValue = money(first(detail, ['valorInformadoProtocolo', 'valorInformadoLote', 'valorInformado']))
+    const statusInformedValue = money(first(detail, ['valorInformadoProtocolo', 'valorInformadoLote', 'valorInformado']))
     const protocolDate = validDate(first(detail, ['dataProtocolo', 'dataRecebimento', 'dataRegistroTransacao']))
     const chosenProviderCode = trim(context.config?._codigo_prestador_resolvido || context.config?.codigo_prestador_operadora)
-    const protocolMatches = actualResponseProtocol
+    const statusProtocolMatches = actualResponseProtocol
       ? normalizeProtocol(actualResponseProtocol) === normalizeProtocol(protocol)
       : null
-    const lotMatches = returnedLot
-      ? lotReference(returnedLot) === lotReference(informedLot)
+    const statusLotMatches = returnedLotStatus
+      ? lotReference(returnedLotStatus) === lotReference(informedLot)
       : null
+
+    const analysis = statusProtocolMatches === false
+      ? {
+          consultado: false,
+          disponivel: false,
+          http_status: null,
+          situacao: null,
+          numero_demonstrativo: null,
+          protocolo: null,
+          numero_lote: null,
+          guias: [] as GuideSummary[],
+          quantidade_guias: 0,
+          totais: { valor_informado: 0, valor_processado: 0, valor_liberado: 0, valor_glosa: 0 },
+          correspondencia: { protocolo: null as boolean | null, lote: null as boolean | null },
+          erro: 'Demonstrativo de análise não consultado porque o protocolo retornado divergiu do solicitado.',
+        }
+      : await fetchAnalysisEnrichment({
+          provider: context.provider,
+          config: context.config,
+          operatorAns,
+          protocol,
+          informedLot,
+        })
+
+    const returnedLot = analysis.numero_lote || returnedLotStatus
+    const protocolMatches = analysis.correspondencia.protocolo ?? statusProtocolMatches
+    const lotMatches = analysis.correspondencia.lote ?? statusLotMatches
+    const informedValue = analysis.totais.valor_informado || statusInformedValue
+    const quantity = analysis.quantidade_guias || guideCount(detail)
+    const enriched = Boolean(analysis.disponivel && (analysis.quantidade_guias || analysis.totais.valor_informado || analysis.numero_lote))
 
     return jsonResponse({
       success: true,
       data: {
-        encontrado: Boolean(returnedLot || statusCode || actualResponseProtocol),
-        origem: 'STATUS_PROTOCOLO_TISS',
+        encontrado: Boolean(returnedLot || statusCode || actualResponseProtocol || analysis.disponivel),
+        origem: enriched ? 'STATUS_PROTOCOLO_TISS+DEMONSTRATIVO_ANALISE_CONTA' : 'STATUS_PROTOCOLO_TISS',
         somente_leitura: true,
         provider_tecnico: context.provider,
         http_status: response.status,
         versao_tiss: trim(context.config?.versao_padrao) || TISS_DEFAULT_VERSION,
         registro_ans: operatorAns,
-        protocolo: responseProtocol,
+        protocolo: analysis.protocolo || responseProtocol,
         numero_lote: returnedLot || null,
         status_protocolo: status.code || null,
         status_label: status.label,
         data_protocolo: protocolDate,
         valor_apresentado: informedValue > 0 ? informedValue : null,
-        quantidade_guias: guideCount(detail),
+        quantidade_guias: quantity,
+        guias: analysis.guias,
+        analise_conta: {
+          consultada: analysis.consultado,
+          disponivel: analysis.disponivel,
+          http_status: analysis.http_status,
+          numero_demonstrativo: analysis.numero_demonstrativo,
+          situacao: analysis.situacao,
+          valor_informado: analysis.totais.valor_informado || null,
+          valor_processado: analysis.totais.valor_processado || null,
+          valor_liberado: analysis.totais.valor_liberado || null,
+          valor_glosa: analysis.totais.valor_glosa || null,
+          erro: analysis.erro,
+        },
         codigo_prestador_operadora: chosenProviderCode || null,
         identidade_origem: context.identitySource,
         correspondencia: {
@@ -294,7 +486,7 @@ Deno.serve(async (req: Request) => {
           lote: lotMatches,
         },
         pagamento_materializavel: false,
-        aviso_financeiro: 'Status de protocolo não é evidência de pagamento. Nenhum valor pago, glosa ou conciliação foi alterado por esta consulta.',
+        aviso_financeiro: 'Status de protocolo e demonstrativo de análise de conta não são evidência de pagamento. Nenhum valor pago, glosa ou conciliação foi alterado por esta consulta.',
       },
     }, 200, req)
   } catch (error) {
