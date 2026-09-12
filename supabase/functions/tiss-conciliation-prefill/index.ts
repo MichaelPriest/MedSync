@@ -16,6 +16,11 @@ import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
 import { requestStatusProtocol } from '../_shared/tissRequests.ts'
 import { resolveSharedIntegrationCredentials } from '../_shared/tissCredentials.ts'
 import { normalizeTissProtocolStatus } from '../_shared/tissDomains.ts'
+import {
+  extractOrizonFault,
+  isOrizonProvider,
+  normalizeOrizonProtocolStatus,
+} from '../_shared/tissProviders/orizon.ts'
 
 const trim = (value: unknown) => String(value ?? '').trim()
 const digits = (value: unknown) => trim(value).replace(/\D/g, '')
@@ -152,7 +157,13 @@ async function loadContext(admin: any, tenantId: string, convenioId: string, uni
     throw new HttpError(409, 'A unidade selecionada não possui código de prestador determinístico para este convênio. Configure o código antes da consulta.')
   }
 
-  return { convenio, unidade, config: scopedConfig, identitySource }
+  return {
+    convenio,
+    unidade,
+    config: scopedConfig,
+    identitySource,
+    provider: isOrizonProvider(scopedConfig) ? 'ORIZON' : 'DIRECT',
+  }
 }
 
 const selectProtocolDetail = (xml: string, requestedProtocol: string) => {
@@ -175,6 +186,29 @@ const guideCount = (xml: string) => {
   if (numbers.size) return numbers.size
   const guideBlocks = blocks(xml, ['guiasTISS'])
   return guideBlocks.length
+}
+
+const requireProviderSuccess = (provider: string, response: Response, xml: string) => {
+  if (provider === 'ORIZON') {
+    const fault = extractOrizonFault(xml)
+    if (fault) {
+      throw new HttpError(
+        response.ok ? 422 : 502,
+        `Orizon/Fature recusou a consulta: ${fault.message}${fault.code ? ` (${fault.code})` : ''}.`,
+      )
+    }
+  }
+
+  const recognizable = /<[^>]*(Envelope|Fault|situacaoProtocolo|statusProtocolo|protocolo)[^>]*>/i.test(xml)
+  if (!response.ok && !recognizable) {
+    throw new HttpError(502, `Operadora respondeu HTTP ${response.status} sem XML TISS/SOAP reconhecível.`)
+  }
+
+  const hasFault = /<(?:[A-Za-z_][\w.-]*:)?Fault\b/i.test(xml)
+  if (hasFault) {
+    const fault = first(xml, ['faultstring', 'Text', 'mensagemErro', 'descricaoErro']) || `SOAP Fault HTTP ${response.status}`
+    throw new HttpError(502, `WebService da operadora recusou a consulta: ${fault.slice(0, 500)}`)
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -205,27 +239,21 @@ Deno.serve(async (req: Request) => {
 
     const context = await loadContext(admin, profile.tenant_id, convenioId, unidadeId)
     const operatorAns = digits(context.convenio.registro_ans || context.convenio.codigo_ans)
+    if (!operatorAns) throw new HttpError(409, 'O convênio não possui registro ANS válido para consulta TISS.')
+
     const endpoint = endpointFor(context.config, 'status_protocolo')
     const requestXml = requestStatusProtocol(context.config, operatorAns, protocol)
     const response = await fetchTiss(endpoint, context.config, requestXml)
     const xml = await response.text()
-
-    const recognizable = /<[^>]*(Envelope|Fault|situacaoProtocolo|statusProtocolo|protocolo)[^>]*>/i.test(xml)
-    if (!response.ok && !recognizable) {
-      throw new HttpError(502, `Operadora respondeu HTTP ${response.status} sem XML TISS/SOAP reconhecível.`)
-    }
-
-    const hasFault = /<(?:[A-Za-z_][\w.-]*:)?Fault\b/i.test(xml)
-    if (hasFault) {
-      const fault = first(xml, ['faultstring', 'Text', 'mensagemErro', 'descricaoErro']) || `SOAP Fault HTTP ${response.status}`
-      throw new HttpError(502, `WebService da operadora recusou a consulta: ${fault.slice(0, 500)}`)
-    }
+    requireProviderSuccess(context.provider, response, xml)
 
     const detail = selectProtocolDetail(xml, protocol)
     const responseProtocol = first(detail, ['numeroProtocolo', 'numeroProtocoloPrestador']) || protocol
     const returnedLot = first(detail, ['numeroLotePrestador', 'numeroLote'])
     const statusCode = first(detail, ['statusProtocolo', 'situacaoProtocolo']) || first(xml, ['statusProtocolo'])
-    const status = normalizeTissProtocolStatus(statusCode)
+    const status = context.provider === 'ORIZON'
+      ? normalizeOrizonProtocolStatus(statusCode)
+      : normalizeTissProtocolStatus(statusCode)
     const informedValue = money(first(detail, ['valorInformadoProtocolo', 'valorInformadoLote', 'valorInformado']))
     const protocolDate = validDate(first(detail, ['dataProtocolo', 'dataRecebimento', 'dataRegistroTransacao']))
     const chosenProviderCode = trim(context.config?._codigo_prestador_resolvido || context.config?.codigo_prestador_operadora)
@@ -238,6 +266,7 @@ Deno.serve(async (req: Request) => {
         encontrado: Boolean(returnedLot || statusCode || responseProtocol),
         origem: 'STATUS_PROTOCOLO_TISS',
         somente_leitura: true,
+        provider_tecnico: context.provider,
         http_status: response.status,
         versao_tiss: trim(context.config?.versao_padrao) || TISS_DEFAULT_VERSION,
         registro_ans: operatorAns,
