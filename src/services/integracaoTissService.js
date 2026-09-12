@@ -7,11 +7,31 @@ const invoke = async (body) => {
   return data?.data ?? data
 }
 
+const invokeLotDiscovery = async (body) => {
+  const { data, error } = await supabase.functions.invoke('tiss-lot-discovery', { body })
+  if (error) throw error
+  if (data?.success === false) throw new Error(data.error || 'Falha no diagnóstico de descoberta de lotes.')
+  return data?.data ?? data
+}
+
 class IntegracaoTissService {
   async obterConfiguracao(convenioId) { return invoke({ acao: 'obter_configuracao', convenio_id: convenioId }) }
   async obterParametros(convenioId) { return invoke({ acao: 'obter_parametros_tiss', convenio_id: convenioId }) }
   async salvarConfiguracao(convenioId, config) { return invoke({ acao: 'salvar_configuracao', convenio_id: convenioId, config }) }
   async testarConexao(convenioId) { return invoke({ acao: 'testar_conexao', convenio_id: convenioId }) }
+
+  async listarOperadorasDescobertaLotes() {
+    return invokeLotDiscovery({ acao: 'listar_operadoras' })
+  }
+
+  async diagnosticarDescobertaLotes(convenioId, competencia, codigoPrestadorOperadora = '') {
+    return invokeLotDiscovery({
+      acao: 'diagnosticar',
+      convenio_id: convenioId,
+      competencia,
+      codigo_prestador_operadora: codigoPrestadorOperadora || undefined,
+    })
+  }
 
   async enviarLoteGuias(conciliacaoId, convenioId, xmlContent) {
     return invoke({ acao: 'enviar_lote', conciliacao_id: conciliacaoId, convenio_id: convenioId, xml_content: xmlContent })
