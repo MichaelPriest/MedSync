@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calcularTributosOperadora, ratearValorEmCentavos, somarValoresMonetarios } from '../src/utils/tissTributos.js'
+import { calcularTributosOperadora, ratearTributosPorNatureza, ratearValorEmCentavos, somarValoresMonetarios } from '../src/utils/tissTributos.js'
 
 test('tributos da operadora usam somente débitos tributários TISS do XML', () => {
   const resultado = calcularTributosOperadora([
@@ -22,6 +22,14 @@ test('tributos da operadora usam somente débitos tributários TISS do XML', () 
     '05': 42,
     '06': 14
   })
+  assert.deepEqual(resultado.detalhamentoPorNatureza, {
+    irrf: 21,
+    iss: 0,
+    inss: 0,
+    pis: 9.1,
+    cofins: 42,
+    csll: 14
+  })
 })
 
 test('não inventa 6,15% quando XML não informa tributos tributários', () => {
@@ -29,6 +37,14 @@ test('não inventa 6,15% quando XML não informa tributos tributários', () => {
     { indicador: 'D', tipo_debito_credito: '07', valor: 100 }
   ])
   assert.equal(resultado.total, 0)
+  assert.deepEqual(resultado.detalhamentoPorNatureza, {
+    irrf: 0,
+    iss: 0,
+    inss: 0,
+    pis: 0,
+    cofins: 0,
+    csll: 0
+  })
 })
 
 test('rateio do XML 519626312 fecha exatamente R$ 86,10', () => {
@@ -40,4 +56,16 @@ test('rateio do XML 519626312 fecha exatamente R$ 86,10', () => {
 test('rateio em centavos preserva o total mesmo com arredondamento', () => {
   const rateio = ratearValorEmCentavos(10, [1, 1, 1])
   assert.equal(somarValoresMonetarios(rateio), 10)
+})
+
+test('rateia cada natureza separadamente e preserva fechamento por tributo', () => {
+  const tributos = { irrf: 21, iss: 0, inss: 0, pis: 9.1, cofins: 42, csll: 14 }
+  const rateio = ratearTributosPorNatureza(tributos, [280, 140, 140, 840])
+
+  assert.equal(rateio.length, 4)
+  assert.equal(somarValoresMonetarios(rateio.map(item => item.irrf)), 21)
+  assert.equal(somarValoresMonetarios(rateio.map(item => item.pis)), 9.1)
+  assert.equal(somarValoresMonetarios(rateio.map(item => item.cofins)), 42)
+  assert.equal(somarValoresMonetarios(rateio.map(item => item.csll)), 14)
+  assert.equal(somarValoresMonetarios(rateio.map(item => item.valor_tributos)), 86.1)
 })
