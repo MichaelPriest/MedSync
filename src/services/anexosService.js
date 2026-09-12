@@ -44,22 +44,19 @@ export const criarUrlAssinadaAnexo = async (anexoOuPath, expiresIn = SIGNED_URL_
 }
 
 export const abrirAnexoPrivado = async (anexo, { newTab = true } = {}) => {
-  let popup = null
-  if (newTab && typeof window !== 'undefined') {
-    popup = window.open('', '_blank', 'noopener,noreferrer')
+  const path = obterStoragePathAnexo(anexo)
+
+  // O client instala um interceptor para localizadores medsync-private:// que abre
+  // uma única aba no gesto do usuário e resolve a signed URL nessa mesma aba.
+  // Usá-lo aqui evita criar um segundo about:blank antes da resolução assíncrona.
+  if (newTab && typeof window !== 'undefined' && path) {
+    window.open(criarLocalizadorPrivadoAnexo(path), '_blank', 'noopener,noreferrer')
+    return criarLocalizadorPrivadoAnexo(path)
   }
 
-  try {
-    const url = await criarUrlAssinadaAnexo(anexo)
-    if (newTab && typeof window !== 'undefined') {
-      if (popup && !popup.closed) popup.location.replace(url)
-      else window.open(url, '_blank', 'noopener,noreferrer')
-    }
-    return url
-  } catch (error) {
-    if (popup && !popup.closed) popup.close()
-    throw error
-  }
+  const url = await criarUrlAssinadaAnexo(anexo)
+  if (newTab && typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer')
+  return url
 }
 
 export const uploadAnexoPrivado = async ({ tenantId, conciliacaoId = null, guiaId = null, categoria = 'documentos', file, descricao = '', metadata = {}, upsert = false }) => {
