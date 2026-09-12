@@ -35,7 +35,7 @@ test('não existe default global verify_jwt=false para Edge Functions', () => {
 })
 
 test('APIs TISS de usuário permanecem protegidas por JWT', () => {
-  for (const name of ['integracao-convenio', 'integracao-tiss', 'integracao-orizon', 'processar-tiss-retorno']) {
+  for (const name of ['integracao-convenio', 'integracao-tiss', 'integracao-orizon', 'processar-tiss-retorno', 'tiss-conciliation-prefill']) {
     assert.equal(auth(name), 'true', `${name} deve manter verify_jwt=true`)
   }
 })
