@@ -33,8 +33,10 @@ export default function ConciliacaoWebserviceAssist({
   onApply,
 }) {
   const [loading, setLoading] = useState(false)
+  const [applying, setApplying] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
+  const [applyFeedback, setApplyFeedback] = useState(null)
 
   const ready = useMemo(() => Boolean(
     String(convenioId || '').trim() &&
@@ -46,6 +48,7 @@ export default function ConciliacaoWebserviceAssist({
   useEffect(() => {
     setResult(null)
     setError(null)
+    setApplyFeedback(null)
   }, [convenioId, unidadeId, preNota, protocolo])
 
   const consultar = async () => {
@@ -53,6 +56,7 @@ export default function ConciliacaoWebserviceAssist({
     setLoading(true)
     setResult(null)
     setError(null)
+    setApplyFeedback(null)
     try {
       const { data, error: invokeError } = await supabase.functions.invoke('tiss-conciliation-prefill', {
         body: {
@@ -88,6 +92,52 @@ export default function ConciliacaoWebserviceAssist({
     loteConfere === true
   )
   const retornoIncompleto = Boolean(result && !canApply && loteConfere !== false && protocoloConfere !== false)
+
+  const aplicarResultado = async () => {
+    if (!canApply || applying || !result) return
+    setApplying(true)
+    setApplyFeedback(null)
+
+    try {
+      if (guias.length > 0) {
+        const { data: stagedData, error: stagedError } = await supabase.rpc('stage_tiss_prefill_guides', {
+          p_convenio_id: convenioId,
+          p_unidade_id: unidadeId,
+          p_numero_lote: result.numero_lote || preNota,
+          p_protocolo: result.protocolo || protocolo,
+          p_guias: guias,
+          p_numero_demonstrativo: analise?.numero_demonstrativo || null,
+          p_registro_ans: result.registro_ans || null,
+          p_codigo_prestador_operadora: result.codigo_prestador_operadora || null,
+        })
+        if (stagedError) throw stagedError
+
+        const stageInfo = Array.isArray(stagedData) ? stagedData[0] : stagedData
+        const imported = Number(stageInfo?.imported || 0)
+        const staged = Number(stageInfo?.staged || guias.length)
+        setApplyFeedback({
+          type: 'success',
+          message: imported > 0
+            ? `${imported} guia(s) foram importadas na conciliação já existente. Nenhum pagamento ou glosa foi materializado.`
+            : `${staged} guia(s) ficaram preparadas para serem vinculadas automaticamente quando a conciliação for salva.`,
+        })
+      } else if (Number(result.quantidade_guias || 0) > 0) {
+        setApplyFeedback({
+          type: 'warning',
+          message: `A operadora informou ${Number(result.quantidade_guias || 0)} conta(s), mas não devolveu identificadores individuais de guia. Nenhuma guia será inventada pelo MedSync.`,
+        })
+      }
+
+      onApply?.(result)
+    } catch (applyError) {
+      setApplyFeedback({
+        type: 'error',
+        message: `Os dados foram consultados, mas as guias não puderam ser preparadas para importação: ${String(applyError?.message || 'erro desconhecido')}`,
+      })
+    } finally {
+      setApplying(false)
+    }
+  }
 
   return (
     <section className="rounded-2xl border border-sky-200 bg-sky-50/50 p-4 sm:p-5">
@@ -211,18 +261,34 @@ export default function ConciliacaoWebserviceAssist({
             </div>
           )}
 
+          {applyFeedback && (
+            <div className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${
+              applyFeedback.type === 'error'
+                ? 'border-rose-200 bg-rose-50 text-rose-900'
+                : applyFeedback.type === 'warning'
+                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-950'
+            }`}>
+              {applyFeedback.type === 'success'
+                ? <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none" />
+                : <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />}
+              <span>{applyFeedback.message}</span>
+            </div>
+          )}
+
           <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2 text-sm text-emerald-950">
               <ShieldCheck className="mt-0.5 h-4 w-4 flex-none" />
-              <span><strong>Proteção financeira:</strong> status e demonstrativo de análise não comprovam pagamento. Esta consulta não altera valor pago, glosa ou conciliação.</span>
+              <span><strong>Proteção financeira:</strong> status e demonstrativo de análise não comprovam pagamento. A consulta não altera valor pago ou glosa; ao usar os dados, somente as identidades das guias e o valor informado podem ser preparados para a conciliação.</span>
             </div>
             <button
               type="button"
-              onClick={() => onApply?.(result)}
-              disabled={!canApply}
+              onClick={aplicarResultado}
+              disabled={!canApply || applying}
               className="inline-flex flex-none items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <CheckCircle2 className="h-4 w-4" /> Usar dados do WebService
+              {applying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+              {applying ? 'Preparando guias...' : 'Usar dados do WebService'}
             </button>
           </div>
         </div>
