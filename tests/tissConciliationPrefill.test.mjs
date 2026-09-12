@@ -7,6 +7,7 @@ const edge = fs.readFileSync(new URL('../supabase/functions/tiss-conciliation-pr
 const ui = fs.readFileSync(new URL('../src/components/tiss/ConciliacaoWebserviceAssist.jsx', import.meta.url), 'utf8')
 const page = fs.readFileSync(new URL('../src/pages/app/NovaConciliacao.jsx', import.meta.url), 'utf8')
 const config = fs.readFileSync(new URL('../supabase/config.toml', import.meta.url), 'utf8')
+const stagingMigration = fs.readFileSync(new URL('../supabase/migrations/20260912155000_tiss_prefill_guide_staging.sql', import.meta.url), 'utf8')
 
 test('pré-cadastro consulta WebService sem mutar conciliações ou financeiro', () => {
   assert.match(edge, /somente_leitura:\s*true/)
@@ -70,32 +71,38 @@ test('Nova Conciliação persiste protocolo confirmado sem criar evidência de p
   assert.match(page, /valor_glosa:\s*0/)
 })
 
-test('Nova Conciliação guarda e importa guias retornadas pelo demonstrativo de análise', () => {
-  assert.match(page, /guiasWebserviceParaImportar/)
-  assert.match(page, /setGuiasWebserviceParaImportar/)
-  assert.match(page, /normalizarGuiasWebservice/)
-  assert.match(page, /importarGuiasWebserviceAposSalvar/)
-  assert.match(page, /\.from\(['"]guias_tiss['"]\)\.insert\(novasGuias\)/)
-  assert.match(page, /valor_informado_guia:\s*guia\.valor_informado/)
-  assert.match(page, /somente_identificacao:\s*true/)
-  assert.match(page, /analise_webservice/)
+test('Usar dados prepara as guias retornadas e repara conciliação já existente', () => {
+  assert.match(ui, /stage_tiss_prefill_guides/)
+  assert.match(ui, /p_guias:\s*guias/)
+  assert.match(ui, /p_numero_lote:\s*result\.numero_lote\s*\|\|\s*preNota/)
+  assert.match(ui, /p_protocolo:\s*result\.protocolo\s*\|\|\s*protocolo/)
+  assert.match(ui, /imported\s*>\s*0/)
+  assert.match(ui, /foram importadas na conciliação já existente/)
+  assert.match(stagingMigration, /create or replace function public\.stage_tiss_prefill_guides/)
+  assert.match(stagingMigration, /medsync_attach_tiss_prefill_guides/)
+  assert.match(stagingMigration, /trg_attach_tiss_prefill_guides_after_insert/)
+  assert.match(stagingMigration, /medsync_normalize_conciliacao_lote/)
 })
 
-test('guias do pré-cadastro não materializam valores financeiros de análise', () => {
-  assert.doesNotMatch(page, /valor_pago_guia:\s*guia\./)
-  assert.doesNotMatch(page, /valor_liberado_guia:\s*guia\./)
-  assert.doesNotMatch(page, /valor_glosa_guia:\s*guia\./)
-  assert.match(page, /valor_processado:\s*guia\.valor_processado/)
-  assert.match(page, /valor_liberado:\s*guia\.valor_liberado/)
-  assert.match(page, /valor_glosa:\s*guia\.valor_glosa/)
+test('guias do pré-cadastro materializam somente identidade e valor informado', () => {
+  assert.match(stagingMigration, /valor_informado_guia/)
+  assert.match(stagingMigration, /status_conciliacao/)
+  assert.match(stagingMigration, /'pendente'/)
+  assert.match(stagingMigration, /'somente_identificacao', true/)
+  assert.match(stagingMigration, /'analise_webservice'/)
+  assert.doesNotMatch(stagingMigration, /valor_pago_guia/)
+  assert.doesNotMatch(stagingMigration, /valor_liberado_guia/)
+  assert.doesNotMatch(stagingMigration, /valor_glosa_guia/)
 })
 
-test('duplicata sem guias pode ser reparada pelo mesmo protocolo/lote do WebService', () => {
-  assert.match(page, /protocoloMesmo/)
-  assert.match(page, /loteMesmo/)
-  assert.match(page, /count:\s*'exact'/)
-  assert.match(page, /guiasWebserviceParaImportar\.length\s*>\s*0/)
-  assert.match(page, /A conciliação já existia e/)
+test('estágio de guias é isolado por tenant, usuário e identidade da cobrança', () => {
+  assert.match(stagingMigration, /auth\.uid\(\)/)
+  assert.match(stagingMigration, /p\.tenant_id/)
+  assert.match(stagingMigration, /s\.user_id = p_user_id/)
+  assert.match(stagingMigration, /s\.convenio_id = v_conc\.convenio_id/)
+  assert.match(stagingMigration, /s\.unidade_id = v_conc\.unidade_id/)
+  assert.match(stagingMigration, /btrim\(s\.protocolo\) = btrim/)
+  assert.match(stagingMigration, /expires_at > now\(\)/)
 })
 
 test('Edge Function de pré-cadastro exige JWT', () => {
