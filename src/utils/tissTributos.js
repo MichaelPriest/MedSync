@@ -1,5 +1,14 @@
 const CODIGOS_TRIBUTOS_OPERADORA = new Set(['01', '02', '03', '04', '05', '06'])
 
+export const NATUREZAS_TRIBUTOS_TISS = Object.freeze({
+  '01': 'irrf',
+  '02': 'iss',
+  '03': 'inss',
+  '04': 'pis',
+  '05': 'cofins',
+  '06': 'csll'
+})
+
 const normalizarNumero = (valor) => {
   const numero = Number(valor)
   return Number.isFinite(numero) ? numero : 0
@@ -7,8 +16,18 @@ const normalizarNumero = (valor) => {
 
 const arredondarCentavos = (valor) => Number(normalizarNumero(valor).toFixed(2))
 
+const criarDetalhamentoVazio = () => ({
+  irrf: 0,
+  iss: 0,
+  inss: 0,
+  pis: 0,
+  cofins: 0,
+  csll: 0
+})
+
 export const calcularTributosOperadora = (debitosCreditos = []) => {
   const detalhamento = {}
+  const detalhamentoPorNatureza = criarDetalhamentoVazio()
   let total = 0
 
   for (const item of Array.isArray(debitosCreditos) ? debitosCreditos : []) {
@@ -19,12 +38,15 @@ export const calcularTributosOperadora = (debitosCreditos = []) => {
 
     const valor = Math.max(0, normalizarNumero(item?.valor))
     detalhamento[tipo] = arredondarCentavos((detalhamento[tipo] || 0) + valor)
+    const natureza = NATUREZAS_TRIBUTOS_TISS[tipo]
+    detalhamentoPorNatureza[natureza] = arredondarCentavos(detalhamentoPorNatureza[natureza] + valor)
     total += valor
   }
 
   return {
     total: arredondarCentavos(total),
     detalhamento,
+    detalhamentoPorNatureza,
     fonte: 'xml_debitos_creditos'
   }
 }
@@ -50,6 +72,23 @@ export const ratearValorEmCentavos = (total, bases = []) => {
   }
 
   return centavos.map(valor => Number((valor / 100).toFixed(2)))
+}
+
+export const ratearTributosPorNatureza = (tributos = {}, bases = []) => {
+  const resultado = (Array.isArray(bases) ? bases : []).map(() => criarDetalhamentoVazio())
+  if (resultado.length === 0) return []
+
+  for (const natureza of Object.values(NATUREZAS_TRIBUTOS_TISS)) {
+    const rateio = ratearValorEmCentavos(tributos?.[natureza] || 0, bases)
+    rateio.forEach((valor, indice) => {
+      resultado[indice][natureza] = valor
+    })
+  }
+
+  return resultado.map(item => ({
+    ...item,
+    valor_tributos: arredondarCentavos(Object.values(item).reduce((soma, valor) => soma + normalizarNumero(valor), 0))
+  }))
 }
 
 export const somarValoresMonetarios = (valores = []) => arredondarCentavos(
