@@ -43,10 +43,97 @@ export const criarUrlAssinadaAnexo = async (anexoOuPath, expiresIn = SIGNED_URL_
   return data.signedUrl
 }
 
+export const ehAnexoXml = (anexo) => {
+  const nome = String(anexo?.nome || anexo?.name || '').toLowerCase()
+  const tipo = String(anexo?.tipo || anexo?.type || '').toLowerCase()
+  return nome.endsWith('.xml') || tipo.includes('xml')
+}
+
+export const formatarXmlParaVisualizacao = (xml) => {
+  const fonte = String(xml || '').replace(/>\s*</g, '><').trim()
+  if (!fonte) return ''
+
+  const tokens = fonte.replace(/></g, '>\n<').split('\n')
+  let nivel = 0
+  const linhas = []
+
+  for (const tokenBruto of tokens) {
+    const token = tokenBruto.trim()
+    if (!token) continue
+
+    const fechamento = /^<\//.test(token)
+    const declaracaoOuComentario = /^<\?|^<!/.test(token)
+    const autoFechamento = /\/>$/.test(token) || declaracaoOuComentario
+    const abreEFechaNaMesmaLinha = /^<[^!?/][^>]*>.*<\/[^>]+>$/.test(token)
+
+    if (fechamento) nivel = Math.max(0, nivel - 1)
+    linhas.push(`${'  '.repeat(nivel)}${token}`)
+    if (!fechamento && !autoFechamento && !abreEFechaNaMesmaLinha) nivel += 1
+  }
+
+  return linhas.join('\n')
+}
+
+const prepararPopup = (titulo = 'Visualização de anexo') => {
+  if (typeof window === 'undefined') return null
+  const abrir = window.__medsyncOriginalWindowOpen || window.open.bind(window)
+  const popup = abrir('', '_blank')
+  if (!popup) return null
+  try { popup.opener = null } catch { /* noop */ }
+  try {
+    popup.document.title = titulo
+    popup.document.body.innerHTML = '<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;padding:24px;color:#475569">Carregando anexo...</div>'
+  } catch { /* o navegador ainda pode navegar normalmente */ }
+  return popup
+}
+
+const renderizarXmlNoPopup = (popup, xml, anexo, urlOriginal) => {
+  if (!popup || popup.closed) return false
+  const titulo = anexo?.nome || 'Documento XML'
+  const formatado = formatarXmlParaVisualizacao(xml)
+  const doc = popup.document
+  doc.open()
+  doc.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title></title><style>body{margin:0;background:#f8fafc;color:#0f172a;font-family:system-ui,-apple-system,Segoe UI,sans-serif}.bar{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:#fff;border-bottom:1px solid #e2e8f0}.name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.actions{display:flex;gap:8px}.actions a{font-size:13px;color:#2563eb;text-decoration:none;border:1px solid #bfdbfe;border-radius:8px;padding:7px 10px;background:#eff6ff}.wrap{padding:16px}.xml{margin:0;white-space:pre;overflow:auto;background:#0f172a;color:#e2e8f0;border-radius:10px;padding:16px;line-height:1.5;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2}</style></head><body><div class="bar"><div class="name" id="xml-title"></div><div class="actions"><a id="xml-original" target="_self">Ver XML original</a></div></div><div class="wrap"><pre class="xml" id="xml-content"></pre></div></body></html>')
+  doc.close()
+  doc.title = titulo
+  doc.getElementById('xml-title').textContent = titulo
+  doc.getElementById('xml-content').textContent = formatado
+  doc.getElementById('xml-original').href = urlOriginal
+  return true
+}
+
 export const abrirAnexoPrivado = async (anexo, { newTab = true } = {}) => {
-  const url = await criarUrlAssinadaAnexo(anexo)
-  if (newTab && typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer')
-  return url
+  const popup = newTab ? prepararPopup(anexo?.nome || 'Visualização de anexo') : null
+
+  try {
+    const url = await criarUrlAssinadaAnexo(anexo)
+
+    if (!newTab || typeof window === 'undefined') return url
+
+    if (ehAnexoXml(anexo)) {
+      const resposta = await fetch(url)
+      if (!resposta.ok) throw new Error(`Falha ao carregar XML (${resposta.status})`)
+      const xml = await resposta.text()
+      if (popup && !popup.closed) {
+        renderizarXmlNoPopup(popup, xml, anexo, url)
+      } else {
+        const abrir = window.__medsyncOriginalWindowOpen || window.open.bind(window)
+        const fallback = abrir('', '_blank')
+        if (!renderizarXmlNoPopup(fallback, xml, anexo, url)) throw new Error('O navegador bloqueou a abertura do XML.')
+      }
+      return url
+    }
+
+    if (popup && !popup.closed) popup.location.replace(url)
+    else {
+      const abrir = window.__medsyncOriginalWindowOpen || window.open.bind(window)
+      abrir(url, '_blank', 'noopener,noreferrer')
+    }
+    return url
+  } catch (error) {
+    if (popup && !popup.closed) popup.close()
+    throw error
+  }
 }
 
 export const uploadAnexoPrivado = async ({ tenantId, conciliacaoId = null, guiaId = null, categoria = 'documentos', file, descricao = '', metadata = {}, upsert = false }) => {
