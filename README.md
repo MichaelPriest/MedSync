@@ -27,6 +27,7 @@ A associação automática exige tenant, convênio, unidade, identidade do prest
 - Resposta vazia ou com erro permanece na auditoria sem atualizar o financeiro.
 - Retorno financeiro solicitado manualmente permanece visível até ser processado.
 - Testes de WebService usam operações somente leitura ou retornos marcados como teste, sem aplicar valores financeiros.
+- A Nova Conciliação pode consultar qualquer convênio com integração TISS ativa antes do cadastro; unidade + convênio resolvem a identidade do prestador e o preenchimento automático só é liberado quando protocolo e lote retornados correspondem exatamente ao informado.
 - O worker de pagamento deriva a competência das conciliações ainda pendentes de recebimento, priorizando `data_pagamento`; não consulta somente o mês corrente.
 - Atualizações automáticas TISS processadas geram uma notificação de e-mail durável e idempotente para os usuários ativos do tenant; o mesmo lote só entra novamente no e-mail quando seu estado operacional/financeiro realmente muda.
 - Falha no provedor de e-mail nunca desfaz a conciliação.

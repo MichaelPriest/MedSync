@@ -5,7 +5,8 @@ import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import { atendimentoFromPreNotaType, buildConciliationLot, canonicalConciliationLot, inferPreNotaTypeFromXml } from '../../utils/conciliacaoIdentity'
+import { atendimentoFromPreNotaType, buildConciliationLot, canonicalConciliationLot, inferPreNotaTypeFromXml, parseConciliationReference } from '../../utils/conciliacaoIdentity'
+import ConciliacaoWebserviceAssist from '../../components/tiss/ConciliacaoWebserviceAssist'
 import { 
   Save, 
   X, 
@@ -779,6 +780,7 @@ export default function NovaConciliacao() {
   const [previewData, setPreviewData] = useState(null)
   const [totalValor, setTotalValor] = useState(0)
   const [guiasPreviewCount, setGuiasPreviewCount] = useState(0)
+  const [webserviceAplicado, setWebserviceAplicado] = useState(null)
   
   const [formData, setFormData] = useState({
     pre_nota_tipo: '',
@@ -1033,7 +1035,44 @@ export default function NovaConciliacao() {
 
   const handleInputChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }))
+    if (['convenio_id', 'unidade_id', 'pre_nota_tipo', 'pre_nota_numero', 'protocolo'].includes(field)) {
+      setWebserviceAplicado(null)
+    }
     if (errors[field]) setErrors(prev => ({ ...prev, [field]: null }))
+  }
+
+  const aplicarDadosWebservice = (dados) => {
+    if (!dados) return
+    const lote = parseConciliationReference(dados.numero_lote || '')
+    const valorInformado = Number(dados.valor_apresentado || 0)
+    const quantidadeGuias = Number(dados.quantidade_guias || 0)
+
+    setFormData(prev => ({
+      ...prev,
+      pre_nota_tipo: lote.type || prev.pre_nota_tipo,
+      pre_nota_numero: lote.reference || prev.pre_nota_numero,
+      protocolo: dados.protocolo || prev.protocolo,
+      qtd_contas: quantidadeGuias > 0 ? String(quantidadeGuias) : prev.qtd_contas,
+      valor_apresentado: valorInformado > 0 ? String(valorInformado) : prev.valor_apresentado,
+      data_apresentacao: dados.data_protocolo || prev.data_apresentacao,
+    }))
+    if (valorInformado > 0) {
+      setValorFormatado(valorInformado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
+    }
+    setWebserviceAplicado({
+      origem: dados.origem || 'STATUS_PROTOCOLO_TISS',
+      protocolo: dados.protocolo || null,
+      numero_lote: dados.numero_lote || null,
+      status_protocolo: dados.status_protocolo || null,
+      status_label: dados.status_label || null,
+      versao_tiss: dados.versao_tiss || null,
+      codigo_prestador_operadora: dados.codigo_prestador_operadora || null,
+      consultado_em: new Date().toISOString(),
+    })
+    setAlert({
+      type: 'success',
+      message: 'Dados do WebService aplicados ao formulário. Revise antes de salvar. Status de protocolo não altera pagamento ou glosa.',
+    })
   }
 
   const handleValorChange = (value) => {
@@ -1072,6 +1111,7 @@ export default function NovaConciliacao() {
     setPreviewData(null)
     setTotalValor(0)
     setGuiasPreviewCount(0)
+    setWebserviceAplicado(null)
     setAlert({ type: 'info', message: 'Formulário limpo com sucesso!' })
     setTimeout(() => setAlert(null), 3000)
   }
@@ -1284,6 +1324,8 @@ export default function NovaConciliacao() {
         unidade_id: formData.unidade_id,
         convenio_id: formData.convenio_id,
         numero_lote: preNotaCompleta,
+        protocolo: formData.protocolo.trim() || null,
+        codigo_prestador_operadora: webserviceAplicado?.codigo_prestador_operadora || null,
         data_competencia: dataCompetencia,
         data_processamento: formData.data_apresentacao,
         data_pagamento: formData.data_previsao_pagamento || null,
@@ -1300,7 +1342,17 @@ export default function NovaConciliacao() {
           qtd_contas: parseInt(formData.qtd_contas),
           protocolo: formData.protocolo,
           nota_fiscal: formData.nota_fiscal,
-          ano: formData.ano
+          ano: formData.ano,
+          pre_cadastro_webservice: webserviceAplicado ? {
+            origem: webserviceAplicado.origem,
+            consultado_em: webserviceAplicado.consultado_em,
+            status_protocolo: webserviceAplicado.status_protocolo,
+            status_label: webserviceAplicado.status_label,
+            protocolo_confirmado: webserviceAplicado.protocolo,
+            lote_confirmado: webserviceAplicado.numero_lote,
+            versao_tiss: webserviceAplicado.versao_tiss,
+            codigo_prestador_operadora: webserviceAplicado.codigo_prestador_operadora,
+          } : null,
         },
         created_by: profile?.id
       }
@@ -1557,6 +1609,14 @@ export default function NovaConciliacao() {
                   />
                 </div>
               </div>
+
+              <ConciliacaoWebserviceAssist
+                convenioId={formData.convenio_id}
+                unidadeId={formData.unidade_id}
+                preNota={buildConciliationLot(formData.pre_nota_tipo, formData.pre_nota_numero)}
+                protocolo={formData.protocolo}
+                onApply={aplicarDadosWebservice}
+              />
 
               {/* Linha 4: Competência e Ano */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
