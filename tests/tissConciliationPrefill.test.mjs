@@ -7,7 +7,7 @@ const edge = fs.readFileSync(new URL('../supabase/functions/tiss-conciliation-pr
 const ui = fs.readFileSync(new URL('../src/components/tiss/ConciliacaoWebserviceAssist.jsx', import.meta.url), 'utf8')
 const page = fs.readFileSync(new URL('../src/pages/app/NovaConciliacao.jsx', import.meta.url), 'utf8')
 const config = fs.readFileSync(new URL('../supabase/config.toml', import.meta.url), 'utf8')
-const stagingMigration = fs.readFileSync(new URL('../supabase/migrations/20260912155000_tiss_prefill_guide_staging.sql', import.meta.url), 'utf8')
+const stagingMigration = fs.readFileSync(new URL('../supabase/migrations/20260912190420_tiss_prefill_guide_staging.sql', import.meta.url), 'utf8')
 
 test('pré-cadastro consulta WebService sem mutar conciliações ou financeiro', () => {
   assert.match(edge, /somente_leitura:\s*true/)
