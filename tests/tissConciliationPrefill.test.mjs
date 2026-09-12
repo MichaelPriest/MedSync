@@ -11,10 +11,31 @@ const config = fs.readFileSync(new URL('../supabase/config.toml', import.meta.ur
 test('pré-cadastro consulta WebService sem mutar conciliações ou financeiro', () => {
   assert.match(edge, /somente_leitura:\s*true/)
   assert.match(edge, /pagamento_materializavel:\s*false/)
-  assert.match(edge, /Status de protocolo não é evidência de pagamento/)
+  assert.match(edge, /não são evidência de pagamento/)
   assert.doesNotMatch(edge, /\.from\(['"]conciliacoes['"]\)\s*\.\s*(?:insert|update|upsert|delete)/s)
   assert.doesNotMatch(edge, /valor_pago\s*:/)
-  assert.doesNotMatch(edge, /valor_glosa\s*:/)
+})
+
+test('pré-cadastro enriquece status com demonstrativo de análise para obter lote, guias e valores', () => {
+  assert.match(edge, /requestDemonstrative/)
+  assert.match(edge, /tipo:\s*'ANALISE_CONTA'/)
+  assert.match(edge, /solicitacao_demonstrativo/)
+  assert.match(edge, /parseAnalysisDemonstrative/)
+  assert.match(edge, /extractGuideSummaries/)
+  assert.match(edge, /quantidade_guias/)
+  assert.match(edge, /valor_apresentado/)
+  assert.match(edge, /STATUS_PROTOCOLO_TISS\+DEMONSTRATIVO_ANALISE_CONTA/)
+  assert.match(edge, /valor_processado/)
+  assert.match(edge, /valor_liberado/)
+  assert.match(edge, /valor_glosa/)
+})
+
+test('falha ou indisponibilidade do demonstrativo de análise não transforma status em pagamento', () => {
+  assert.match(edge, /fetchAnalysisEnrichment/)
+  assert.match(edge, /disponivel:\s*false/)
+  assert.match(edge, /Demonstrativo de análise indisponível/)
+  assert.match(edge, /pagamento_materializavel:\s*false/)
+  assert.match(edge, /demonstrativo de análise de conta não são evidência de pagamento/)
 })
 
 test('pré-cadastro é genérico e resolve identidade pela unidade/convênio', () => {
