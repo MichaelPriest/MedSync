@@ -126,28 +126,58 @@ const getProtocoloLote = (conciliacao) => {
   return 'N/A'
 }
 
-const obterDatasPagamento = (conciliacao) => {
-  const metadata = conciliacao?.metadata || {}
-  const datasSet = new Set()
-  if (metadata.demonstrativos_pagamento && Array.isArray(metadata.demonstrativos_pagamento)) {
-    metadata.demonstrativos_pagamento.forEach(demo => {
-      if (demo.data_pagamento) {
-        const partes = String(demo.data_pagamento).split(',').map(d => d.trim()).filter(d => d)
-        partes.forEach(p => datasSet.add(p))
+const obterHistoricoPagamentoReal = (conciliacao) => {
+  const historico = Array.isArray(conciliacao?.historico_pagamentos)
+    ? conciliacao.historico_pagamentos
+    : []
+
+  return historico
+    .map((item, index) => {
+      const data = String(
+        item?.data_pagamento_realizada ||
+        item?.data_pagamento ||
+        item?.data_recebimento ||
+        item?.data ||
+        ''
+      ).trim()
+      const valorBruto = Number(
+        item?.valor_pago_bruto ??
+        item?.valor_bruto ??
+        item?.valor_pago ??
+        item?.valor ??
+        0
+      ) || 0
+      const valorTributos = Number(item?.valor_tributos ?? item?.tributos ?? 0) || 0
+      const valorLiquidoInformado = Number(item?.valor_liquido ?? item?.valor_pago_liquido ?? 0) || 0
+      const valorLiquido = valorLiquidoInformado > 0
+        ? valorLiquidoInformado
+        : Math.max(0, valorBruto - valorTributos)
+
+      return {
+        id: item?.id || `historico-${index}`,
+        data,
+        valorBruto,
+        valorTributos,
+        valorLiquido,
+        origem: item?.origem || item?.tipo || 'historico_pagamentos'
       }
     })
-    if (datasSet.size > 0) return Array.from(datasSet)
-  }
+    .filter(item => item.data)
+}
+
+const obterDatasPagamento = (conciliacao) => {
+  const datasHistorico = obterHistoricoPagamentoReal(conciliacao)
+    .map(item => item.data)
+    .filter(Boolean)
+  if (datasHistorico.length > 0) return [...new Set(datasHistorico)]
+
   const dataString = conciliacao?.data_pagamento_realizada
   if (dataString && typeof dataString === 'string') {
-    const partes = dataString.split(',').map(d => d.trim()).filter(d => d)
-    partes.forEach(p => datasSet.add(p))
-    if (datasSet.size > 0) return Array.from(datasSet)
+    return [...new Set(dataString.split(',').map(d => d.trim()).filter(Boolean))]
   }
-  if (conciliacao?.data_pagamento) {
-    const d = String(conciliacao.data_pagamento).trim()
-    if (d) return [d]
-  }
+
+  // data_pagamento é previsão. Demonstrativo é evidência documental, mas não
+  // substitui o campo/histórico de recebimento real para este relatório.
   return []
 }
 
@@ -155,7 +185,7 @@ const obterDatasPagamento = (conciliacao) => {
 // FUNÇÃO CORRIGIDA: extrairPagamentosPorDemonstrativo
 // Rateia os valores entre as datas de pagamento
 // =============================================
-const extrairPagamentosPorDemonstrativo = (metadata) => {
+const extrairPagamentosPorDemonstrativo = (metadata, datasPagamentoReal = []) => {
   const pagamentos = []
   
   if (!metadata || typeof metadata !== 'object') {
@@ -192,10 +222,8 @@ const extrairPagamentosPorDemonstrativo = (metadata) => {
       : Math.max(0, valorInformado - valorGlosa)
     const valorLiquido = Math.max(0, valorBruto - valorTributos)
 
-    const datasString = demo.data_pagamento_original || demo.data_pagamento || ''
-    const datas = datasString 
-      ? datasString.split(',').map(d => d.trim()).filter(d => d && d.length > 0) 
-      : []
+    const datas = [...new Set((datasPagamentoReal || []).map(d => String(d).trim()).filter(Boolean))]
+    const datasString = datas.join(', ')
 
     if (datas.length === 0) {
       return
@@ -973,7 +1001,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     <div>
       <ReportHeader
         title="Pagamentos por Data"
-        subtitle="Valores reais pagos em cada data, rateados entre as datas de pagamento do demonstrativo"
+        subtitle="Valores recebidos agrupados exclusivamente pela data real registrada no histórico ou no recebimento"
         periodo={periodo}
       />
 
@@ -1488,12 +1516,32 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       const tributos = Number(c.valor_tributos || 0)
       const tributosNF = Number((valor * TAXA_TRIBUTOS_NF).toFixed(2))
 
-      const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo(metadata)
+      const historicoPagamentoReal = obterHistoricoPagamentoReal(c)
+      const datasPagamentoReal = obterDatasPagamento(c)
+      const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo(
+        metadata,
+        datasPagamentoReal.length === 1 ? datasPagamentoReal : []
+      )
       let valorPago = 0
       let valorPagoBruto = 0
       const pagamentosPorData = []
 
-      if (pagamentosPorDemonstrativo.length > 0) {
+      const historicoComValores = historicoPagamentoReal.filter(item => item.valorBruto > 0 || item.valorLiquido > 0)
+
+      if (historicoComValores.length > 0) {
+        historicoComValores.forEach(item => {
+          valorPago += Number(item.valorLiquido) || 0
+          valorPagoBruto += Number(item.valorBruto) || Number(item.valorLiquido) || 0
+          pagamentosPorData.push({
+            data: item.data,
+            datas: [item.data],
+            valorLiquido: Number(item.valorLiquido) || 0,
+            valorBruto: Number(item.valorBruto) || Number(item.valorLiquido) || 0,
+            valorTributos: Number(item.valorTributos) || 0,
+            origemData: 'historico_pagamentos'
+          })
+        })
+      } else if (pagamentosPorDemonstrativo.length > 0) {
         pagamentosPorDemonstrativo.forEach(item => {
           // O Demonstrativo TISS é a fonte financeira. Não reduzir proporcionalmente
           // valores/tributos para caber no valor da conciliação.
@@ -2855,23 +2903,26 @@ export default function Relatorios() {
               totalTributosNFGeral += tributosNF
             })
           } else if (p.pagamentoReal) {
-            const datas = p.pagamentoReal.split(',').map(d => d.trim()).filter(d => d)
-            datas.forEach(data => {
+            const datas = [...new Set(p.pagamentoReal.split(',').map(d => d.trim()).filter(Boolean))]
+            // Sem histórico por pagamento, só é seguro atribuir o valor quando existe
+            // exatamente uma data real. Com múltiplas datas, não inventamos rateio.
+            if (datas.length === 1) {
+              const data = datas[0]
               const valorBruto = p.valorPagoBruto || 0
               const tributosOperadora = p.tributos || 0
               const tributosNF = calcularTributoNF(valorBruto)
               const valorLiquidoOperadora = Math.max(0, valorBruto - tributosOperadora)
               const valorLiquidoNF = Math.max(0, valorBruto - tributosNF)
-              
+
               pagamentosPorData.push({
-                data: data,
+                data,
                 valorLiquido: p.valorPago || 0,
-                valorBruto: valorBruto,
+                valorBruto,
                 valorTributos: tributosOperadora,
-                tributosOperadora: tributosOperadora,
-                tributosNF: tributosNF,
-                valorLiquidoOperadora: valorLiquidoOperadora,
-                valorLiquidoNF: valorLiquidoNF,
+                tributosOperadora,
+                tributosNF,
+                valorLiquidoOperadora,
+                valorLiquidoNF,
                 convenio: p.convenio,
                 lote: p.lote,
                 qtdGuias: p.qtdGuias,
@@ -2886,7 +2937,7 @@ export default function Relatorios() {
               totalBrutoGeral += valorBruto
               totalTributosOperadoraGeral += tributosOperadora
               totalTributosNFGeral += tributosNF
-            })
+            }
           }
         })
         const pagamentosPorDataFiltrados = pagamentosPorData.filter(item => {
