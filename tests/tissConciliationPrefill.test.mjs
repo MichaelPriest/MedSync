@@ -21,6 +21,8 @@ test('pré-cadastro é genérico e resolve identidade pela unidade/convênio', (
   assert.match(edge, /convenios_unidades/)
   assert.match(edge, /configuredProviderCodes/)
   assert.match(edge, /withProviderCode/)
+  assert.match(edge, /providerKey/)
+  assert.match(edge, /unidade_convenio_codigo_canonico/)
   assert.match(edge, /provider:\s*isOrizonProvider\(scopedConfig\)\s*\?\s*'ORIZON'\s*:\s*'DIRECT'/)
   assert.match(edge, /extractOrizonFault/)
   assert.match(edge, /normalizeOrizonProtocolStatus/)

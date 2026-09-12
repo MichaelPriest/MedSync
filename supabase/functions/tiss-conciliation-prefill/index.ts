@@ -144,12 +144,17 @@ async function loadContext(admin: any, tenantId: string, convenioId: string, uni
 
   const configuredCodes = configuredProviderCodes(config)
   const unitCode = trim(association?.codigo_prestador)
+  const globalCode = trim(config?.codigo_prestador_operadora)
+  const providerKey = (value: unknown) => digits(value).replace(/^0+(?=\d)/, '')
   let scopedConfig = config
   let identitySource = 'configuracao_convenio'
 
   if (unitCode) {
-    scopedConfig = withProviderCode(config, unitCode)
-    identitySource = 'unidade_convenio'
+    const canonicalUnitCode = globalCode && providerKey(globalCode) === providerKey(unitCode)
+      ? globalCode
+      : unitCode
+    scopedConfig = withProviderCode(config, canonicalUnitCode)
+    identitySource = canonicalUnitCode !== unitCode ? 'unidade_convenio_codigo_canonico' : 'unidade_convenio'
   } else if (configuredCodes.length === 1) {
     scopedConfig = withProviderCode(config, configuredCodes[0].codigo)
     identitySource = 'codigo_unico_configurado'
