@@ -150,7 +150,7 @@ export default function AtualizacaoTiss() {
     if (!competencia) throw new Error('Informe a competência do pagamento.')
     return integracaoTissService.solicitarDemonstrativoPagamento(convenioId, {
       tipoDemonstrativo: config?.tipo_demonstrativo_pagamento_auto || '1',
-      competencia: `${competencia}-01`,
+      competencia,
       conciliacaoId: conciliacaoId || null,
     })
   })

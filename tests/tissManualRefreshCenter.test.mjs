@@ -13,6 +13,11 @@ test('central TISS oferece as quatro atualizações solicitadas', () => {
   assert.match(page, /Status de recurso de glosa/)
 })
 
+test('competência de pagamento usa o formato AAAA-MM aceito pelo request TISS', () => {
+  assert.match(page, /competencia,/)
+  assert.doesNotMatch(page, /competencia: `\$\{competencia\}-01`/)
+})
+
 test('central usa operações TISS existentes e não inventa tipo de glosa', () => {
   assert.match(page, /solicitarDemonstrativoPagamento/)
   assert.match(page, /solicitarDemonstrativoAnaliseConta/)
