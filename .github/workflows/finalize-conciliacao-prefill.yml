@@ -1,0 +1,82 @@
+name: Finalize conciliation prefill package
+
+on:
+  push:
+    branches:
+      - feat/conciliacao-webservice-prefill
+    paths:
+      - '.github/workflows/finalize-conciliacao-prefill.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/conciliacao-webservice-prefill
+
+      - name: Apply final package patches
+        shell: python
+        run: |
+          from pathlib import Path
+
+          def replace_once(path, old, new):
+              p = Path(path)
+              text = p.read_text(encoding='utf-8')
+              count = text.count(old)
+              if count != 1:
+                  raise SystemExit(f'{path}: expected one occurrence, found {count}: {old[:100]!r}')
+              p.write_text(text.replace(old, new, 1), encoding='utf-8')
+
+          replace_once(
+              'supabase/functions/tiss-conciliation-prefill/index.ts',
+              "    const detail = selectProtocolDetail(xml, protocol)\n    const responseProtocol = first(detail, ['numeroProtocolo', 'numeroProtocoloPrestador']) || protocol\n    const returnedLot = first(detail, ['numeroLotePrestador', 'numeroLote'])",
+              "    const detail = selectProtocolDetail(xml, protocol)\n    const actualResponseProtocol = first(detail, ['numeroProtocolo', 'numeroProtocoloPrestador'])\n    const responseProtocol = actualResponseProtocol || protocol\n    const returnedLot = first(detail, ['numeroLotePrestador', 'numeroLote'])",
+          )
+          replace_once(
+              'supabase/functions/tiss-conciliation-prefill/index.ts',
+              "    const protocolMatches = normalizeProtocol(responseProtocol) === normalizeProtocol(protocol)\n    const lotMatches = Boolean(returnedLot) && lotReference(returnedLot) === lotReference(informedLot)",
+              "    const protocolMatches = actualResponseProtocol\n      ? normalizeProtocol(actualResponseProtocol) === normalizeProtocol(protocol)\n      : null\n    const lotMatches = returnedLot\n      ? lotReference(returnedLot) === lotReference(informedLot)\n      : null",
+          )
+          replace_once(
+              'supabase/functions/tiss-conciliation-prefill/index.ts',
+              "        encontrado: Boolean(returnedLot || statusCode || responseProtocol),",
+              "        encontrado: Boolean(returnedLot || statusCode || actualResponseProtocol),",
+          )
+
+          replace_once(
+              '.github/workflows/quality.yml',
+              "          src/components/integracoes/OrizonProviderPanel.jsx\n          src/contexts/NotificationContext.jsx",
+              "          src/components/integracoes/OrizonProviderPanel.jsx\n          src/components/tiss/ConciliacaoWebserviceAssist.jsx\n          src/pages/app/NovaConciliacao.jsx\n          src/contexts/NotificationContext.jsx",
+          )
+          replace_once(
+              '.github/workflows/quality.yml',
+              "          node node_modules/esbuild/bin/esbuild \\\n            supabase/functions/integracao-orizon/index.ts \\\n            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \\\n            --outfile=/tmp/integracao-orizon.js\n          node node_modules/esbuild/bin/esbuild \\\n            supabase/functions/tiss-sync-worker/index.ts",
+              "          node node_modules/esbuild/bin/esbuild \\\n            supabase/functions/integracao-orizon/index.ts \\\n            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \\\n            --outfile=/tmp/integracao-orizon.js\n          node node_modules/esbuild/bin/esbuild \\\n            supabase/functions/tiss-conciliation-prefill/index.ts \\\n            --bundle --platform=neutral --format=esm '--external:https://*' '--external:npm:*' \\\n            --outfile=/tmp/tiss-conciliation-prefill.js\n          node node_modules/esbuild/bin/esbuild \\\n            supabase/functions/tiss-sync-worker/index.ts",
+          )
+
+          replace_once(
+              'docs/tiss/README.md',
+              "## Ordem obrigatória de atualização do lote\n",
+              "## Cadastro assistido por WebService\n\nNa tela **Nova Conciliação**, qualquer convênio com integração TISS ativa pode ser consultado antes do cadastro. O usuário informa unidade, convênio, pré-nota/lote e protocolo; o MedSync resolve a identidade do prestador pelo vínculo unidade/convênio e chama o canal técnico configurado (`DIRECT` ou `ORIZON`).\n\nA consulta é somente leitura. O botão **Usar dados do WebService** só é liberado quando o retorno confirma o mesmo protocolo e o mesmo lote/pré-nota. Se a operadora responder sem identificadores suficientes, com outro lote, ou se houver múltiplos códigos de prestador sem contexto determinístico, o preenchimento automático é bloqueado e o cadastro manual continua disponível. Status de protocolo e valor informado nunca materializam pagamento ou glosa.\n\n## Ordem obrigatória de atualização do lote\n",
+          )
+
+          replace_once(
+              'README.md',
+              "- Testes de WebService usam operações somente leitura ou retornos marcados como teste, sem aplicar valores financeiros.\n",
+              "- Testes de WebService usam operações somente leitura ou retornos marcados como teste, sem aplicar valores financeiros.\n- A Nova Conciliação pode consultar qualquer convênio com integração TISS ativa antes do cadastro; unidade + convênio resolvem a identidade do prestador e o preenchimento automático só é liberado quando protocolo e lote retornados correspondem exatamente ao informado.\n",
+          )
+
+      - name: Remove temporary workflow
+        run: rm .github/workflows/finalize-conciliacao-prefill.yml
+
+      - name: Commit final package
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add supabase/functions/tiss-conciliation-prefill/index.ts .github/workflows/quality.yml docs/tiss/README.md README.md .github/workflows/finalize-conciliacao-prefill.yml
+          git commit -m "test(tiss): fechar pre-cadastro seguro para todos convenios"
+          git push origin HEAD:feat/conciliacao-webservice-prefill
