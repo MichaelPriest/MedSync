@@ -1,0 +1,29 @@
+name: One-off report and topbar fix
+on:
+  push:
+    branches: [fix/payment-report-actual-date]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/payment-report-actual-date
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Apply fixes
+        run: node scripts/oneoff-fix-report-topbar.mjs
+      - name: Run focused tests
+        run: node --test tests/paymentReportActualDate.test.mjs tests/topbarUnitSelector.test.mjs
+      - name: Clean helper and commit
+        run: |
+          rm -f scripts/oneoff-fix-report-topbar.mjs .github/workflows/oneoff-report-topbar-fix.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "fix(reports): exibir lotes pagos sem data real e restaurar seletor de unidade"
+          git push origin HEAD:fix/payment-report-actual-date
