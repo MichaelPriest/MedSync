@@ -13,6 +13,8 @@ A rota `/integracoes/tiss/atualizacao` permite solicitar manualmente atualizaç�
 
 A tela permite selecionar convênio, unidade e, opcionalmente, uma conciliação/lote. Quando uma conciliação é selecionada, o protocolo existente é usado para facilitar as consultas de análise/glosa e o backend resolve o código de prestador correspondente à conciliação.
 
+A leitura inicial usa apenas os parâmetros públicos da integração necessários para habilitar a tela. Endpoints, credenciais e demais configurações administrativas permanecem no backend; a própria operação TISS valida no servidor se o serviço solicitado está disponível para o convênio.
+
 ## Segurança financeira
 
 A tela apenas dispara operações já autenticadas na Edge Function `integracao-tiss`. O navegador não recebe credenciais da operadora.
