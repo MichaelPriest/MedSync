@@ -55,7 +55,12 @@ export default function ConciliacaoWebserviceAssist({
 
   const loteConfere = result?.correspondencia?.lote
   const protocoloConfere = result?.correspondencia?.protocolo
-  const canApply = Boolean(result && protocoloConfere !== false && loteConfere !== false)
+  const canApply = Boolean(
+    result?.encontrado &&
+    protocoloConfere === true &&
+    loteConfere === true
+  )
+  const retornoIncompleto = Boolean(result && !canApply && loteConfere !== false && protocoloConfere !== false)
 
   return (
     <section className="rounded-2xl border border-sky-200 bg-sky-50/50 p-4 sm:p-5">
@@ -68,7 +73,7 @@ export default function ConciliacaoWebserviceAssist({
               <span className="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-700">SOMENTE LEITURA</span>
             </div>
             <p className="mt-1 max-w-3xl text-sm text-gray-600">
-              Depois de informar unidade, convênio, pré-nota e protocolo, consulte a operadora. O MedSync mostra o que o WebService devolveu e só preenche o formulário se você escolher usar esses dados.
+              Funciona para qualquer convênio com integração TISS configurada. Depois de informar unidade, convênio, pré-nota e protocolo, o MedSync consulta o canal técnico correto, mostra o retorno e só preenche o formulário quando protocolo e lote correspondem exatamente.
             </p>
           </div>
         </div>
@@ -102,6 +107,7 @@ export default function ConciliacaoWebserviceAssist({
             <div><p className="text-xs uppercase tracking-wide text-gray-500">Protocolo retornado</p><p className="mt-1 font-semibold text-gray-900">{result.protocolo || '—'}</p></div>
             <div><p className="text-xs uppercase tracking-wide text-gray-500">Lote / pré-nota retornado</p><p className="mt-1 font-semibold text-gray-900">{result.numero_lote || '—'}</p></div>
             <div><p className="text-xs uppercase tracking-wide text-gray-500">Situação TISS</p><p className="mt-1 font-semibold text-gray-900">{result.status_label || '—'}{result.status_protocolo ? ` (${result.status_protocolo})` : ''}</p></div>
+            <div><p className="text-xs uppercase tracking-wide text-gray-500">Canal técnico</p><p className="mt-1 font-semibold text-gray-900">{result.provider_tecnico || 'DIRECT'}</p></div>
             <div><p className="text-xs uppercase tracking-wide text-gray-500">Código do prestador</p><p className="mt-1 font-semibold text-gray-900">{result.codigo_prestador_operadora || '—'}</p></div>
             <div><p className="text-xs uppercase tracking-wide text-gray-500">Data do protocolo</p><p className="mt-1 font-medium text-gray-900">{result.data_protocolo || '—'}</p></div>
             <div><p className="text-xs uppercase tracking-wide text-gray-500">Guias encontradas</p><p className="mt-1 font-medium text-gray-900">{Number(result.quantidade_guias || 0)}</p></div>
@@ -113,6 +119,13 @@ export default function ConciliacaoWebserviceAssist({
             <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
               <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />
               <span>O retorno não corresponde integralmente ao protocolo/pré-nota informados. O preenchimento automático foi bloqueado para evitar vincular outro lote.</span>
+            </div>
+          )}
+
+          {retornoIncompleto && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />
+              <span>A operadora respondeu, mas não devolveu protocolo e lote suficientes para confirmar a identidade da cobrança. O retorno pode ser consultado, porém o preenchimento automático permanece bloqueado.</span>
             </div>
           )}
 
