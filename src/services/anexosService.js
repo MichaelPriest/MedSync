@@ -44,9 +44,22 @@ export const criarUrlAssinadaAnexo = async (anexoOuPath, expiresIn = SIGNED_URL_
 }
 
 export const abrirAnexoPrivado = async (anexo, { newTab = true } = {}) => {
-  const url = await criarUrlAssinadaAnexo(anexo)
-  if (newTab && typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer')
-  return url
+  let popup = null
+  if (newTab && typeof window !== 'undefined') {
+    popup = window.open('', '_blank', 'noopener,noreferrer')
+  }
+
+  try {
+    const url = await criarUrlAssinadaAnexo(anexo)
+    if (newTab && typeof window !== 'undefined') {
+      if (popup && !popup.closed) popup.location.replace(url)
+      else window.open(url, '_blank', 'noopener,noreferrer')
+    }
+    return url
+  } catch (error) {
+    if (popup && !popup.closed) popup.close()
+    throw error
+  }
 }
 
 export const uploadAnexoPrivado = async ({ tenantId, conciliacaoId = null, guiaId = null, categoria = 'documentos', file, descricao = '', metadata = {}, upsert = false }) => {
