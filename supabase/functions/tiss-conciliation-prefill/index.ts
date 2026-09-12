@@ -248,7 +248,8 @@ Deno.serve(async (req: Request) => {
     requireProviderSuccess(context.provider, response, xml)
 
     const detail = selectProtocolDetail(xml, protocol)
-    const responseProtocol = first(detail, ['numeroProtocolo', 'numeroProtocoloPrestador']) || protocol
+    const actualResponseProtocol = first(detail, ['numeroProtocolo', 'numeroProtocoloPrestador'])
+    const responseProtocol = actualResponseProtocol || protocol
     const returnedLot = first(detail, ['numeroLotePrestador', 'numeroLote'])
     const statusCode = first(detail, ['statusProtocolo', 'situacaoProtocolo']) || first(xml, ['statusProtocolo'])
     const status = context.provider === 'ORIZON'
@@ -257,13 +258,17 @@ Deno.serve(async (req: Request) => {
     const informedValue = money(first(detail, ['valorInformadoProtocolo', 'valorInformadoLote', 'valorInformado']))
     const protocolDate = validDate(first(detail, ['dataProtocolo', 'dataRecebimento', 'dataRegistroTransacao']))
     const chosenProviderCode = trim(context.config?._codigo_prestador_resolvido || context.config?.codigo_prestador_operadora)
-    const protocolMatches = normalizeProtocol(responseProtocol) === normalizeProtocol(protocol)
-    const lotMatches = Boolean(returnedLot) && lotReference(returnedLot) === lotReference(informedLot)
+    const protocolMatches = actualResponseProtocol
+      ? normalizeProtocol(actualResponseProtocol) === normalizeProtocol(protocol)
+      : null
+    const lotMatches = returnedLot
+      ? lotReference(returnedLot) === lotReference(informedLot)
+      : null
 
     return jsonResponse({
       success: true,
       data: {
-        encontrado: Boolean(returnedLot || statusCode || responseProtocol),
+        encontrado: Boolean(returnedLot || statusCode || actualResponseProtocol),
         origem: 'STATUS_PROTOCOLO_TISS',
         somente_leitura: true,
         provider_tecnico: context.provider,
@@ -281,7 +286,7 @@ Deno.serve(async (req: Request) => {
         identidade_origem: context.identitySource,
         correspondencia: {
           protocolo: protocolMatches,
-          lote: returnedLot ? lotMatches : null,
+          lote: lotMatches,
         },
         pagamento_materializavel: false,
         aviso_financeiro: 'Status de protocolo não é evidência de pagamento. Nenhum valor pago, glosa ou conciliação foi alterado por esta consulta.',
