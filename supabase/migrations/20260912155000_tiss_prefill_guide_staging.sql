@@ -50,6 +50,10 @@ declare
   v_lote_normalizado text;
   v_importadas integer := 0;
 begin
+  if p_user_id is null then
+    return 0;
+  end if;
+
   select * into v_conc
   from public.conciliacoes
   where id = p_conciliacao_id;
@@ -69,7 +73,7 @@ begin
       and s.lote_normalizado = v_lote_normalizado
       and btrim(s.protocolo) = btrim(coalesce(v_conc.protocolo, ''))
       and s.expires_at > now()
-      and (p_user_id is null or s.user_id = p_user_id)
+      and s.user_id = p_user_id
   ), inserted as (
     insert into public.guias_tiss (
       tenant_id,
@@ -126,7 +130,7 @@ begin
     and s.unidade_id = v_conc.unidade_id
     and s.lote_normalizado = v_lote_normalizado
     and btrim(s.protocolo) = btrim(coalesce(v_conc.protocolo, ''))
-    and (p_user_id is null or s.user_id = p_user_id);
+    and s.user_id = p_user_id;
 
   return v_importadas;
 end;
@@ -289,7 +293,9 @@ security definer
 set search_path = public
 as $$
 begin
-  perform public.medsync_attach_tiss_prefill_guides(new.id, new.created_by);
+  if new.created_by is not null then
+    perform public.medsync_attach_tiss_prefill_guides(new.id, new.created_by);
+  end if;
   return new;
 end;
 $$;
