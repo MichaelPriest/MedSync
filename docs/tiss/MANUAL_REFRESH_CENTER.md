@@ -1,0 +1,26 @@
+# Central de Atualização TISS via Webservice
+
+A rota `/integracoes/tiss/atualizacao` permite solicitar manualmente atualizações ao webservice da operadora sem substituir o fluxo automático.
+
+## Operações disponíveis
+
+1. **Demonstrativo de pagamentos** — usa `SOLIC_DEMONSTRATIVO_RETORNO` com tipo TISS de pagamento e competência informada.
+2. **Contas médicas / análise de conta** — solicita `DEMONSTRATIVO_ANALISE_CONTA` para o protocolo da operadora.
+3. **Demonstrativo de glosas** — usa o mesmo Demonstrativo de Análise de Conta, pois as glosas são retornadas nesse documento no fluxo TISS; não existe um tipo sintético de demonstrativo criado pelo MedSync.
+4. **Status de recurso de glosa** — usa a operação oficial de solicitação de status do recurso pelo protocolo informado.
+
+## Escopo
+
+A tela permite selecionar convênio, unidade e, opcionalmente, uma conciliação/lote. Quando uma conciliação é selecionada, o protocolo existente é usado para facilitar as consultas de análise/glosa e o backend resolve o código de prestador correspondente à conciliação.
+
+## Segurança financeira
+
+A tela apenas dispara operações já autenticadas na Edge Function `integracao-tiss`. O navegador não recebe credenciais da operadora.
+
+Respostas de transporte, falhas de endpoint ou ausência de conteúdo financeiro não criam valores. Pagamento, glosa, guias e recursos só podem ser atualizados pelo processador TISS quando a resposta persistida contém evidência compatível com a operação recebida.
+
+`data_pagamento` continua sendo previsão. Pagamento realizado depende de evidência real e dos campos/histórico de recebimento definidos pelo fluxo financeiro.
+
+## Auditoria
+
+Os XMLs recebidos seguem para a fila TISS existente e podem ser acompanhados na **Caixa de Retornos TISS** (`/integracoes/tiss/retornos`).
