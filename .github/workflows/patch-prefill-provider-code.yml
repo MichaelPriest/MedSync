@@ -1,0 +1,51 @@
+name: Patch prefill provider code
+
+on:
+  push:
+    branches:
+      - feat/conciliacao-webservice-prefill
+    paths:
+      - '.github/workflows/patch-prefill-provider-code.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/conciliacao-webservice-prefill
+
+      - name: Canonicalize provider code safely
+        shell: python
+        run: |
+          from pathlib import Path
+          path = Path('supabase/functions/tiss-conciliation-prefill/index.ts')
+          text = path.read_text(encoding='utf-8')
+
+          old = """  const configuredCodes = configuredProviderCodes(config)\n  const unitCode = trim(association?.codigo_prestador)\n  let scopedConfig = config\n  let identitySource = 'configuracao_convenio'\n\n  if (unitCode) {\n    scopedConfig = withProviderCode(config, unitCode)\n    identitySource = 'unidade_convenio'\n  } else if (configuredCodes.length === 1) {"""
+          new = """  const configuredCodes = configuredProviderCodes(config)\n  const unitCode = trim(association?.codigo_prestador)\n  const globalCode = trim(config?.codigo_prestador_operadora)\n  const providerKey = (value: unknown) => digits(value).replace(/^0+(?=\\d)/, '')\n  let scopedConfig = config\n  let identitySource = 'configuracao_convenio'\n\n  if (unitCode) {\n    const canonicalUnitCode = globalCode && providerKey(globalCode) === providerKey(unitCode)\n      ? globalCode\n      : unitCode\n    scopedConfig = withProviderCode(config, canonicalUnitCode)\n    identitySource = canonicalUnitCode !== unitCode ? 'unidade_convenio_codigo_canonico' : 'unidade_convenio'\n  } else if (configuredCodes.length === 1) {"""
+          if text.count(old) != 1:
+              raise SystemExit('Trecho de identidade não encontrado exatamente uma vez.')
+          path.write_text(text.replace(old, new, 1), encoding='utf-8')
+
+          test_path = Path('tests/tissConciliationPrefill.test.mjs')
+          tests = test_path.read_text(encoding='utf-8')
+          marker = "  assert.match(edge, /withProviderCode/)\n"
+          replacement = marker + "  assert.match(edge, /providerKey/)\n  assert.match(edge, /unidade_convenio_codigo_canonico/)\n"
+          if tests.count(marker) != 1:
+              raise SystemExit('Marcador de teste não encontrado exatamente uma vez.')
+          test_path.write_text(tests.replace(marker, replacement, 1), encoding='utf-8')
+
+      - name: Remove temporary workflow
+        run: rm .github/workflows/patch-prefill-provider-code.yml
+
+      - name: Commit patch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add supabase/functions/tiss-conciliation-prefill/index.ts tests/tissConciliationPrefill.test.mjs .github/workflows/patch-prefill-provider-code.yml
+          git commit -m "fix(tiss): canonicalizar identidade da unidade no pre-cadastro"
+          git push origin HEAD:feat/conciliacao-webservice-prefill
