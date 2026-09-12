@@ -155,8 +155,8 @@ export default function AppHeader() {
         </div>
         
         <div className="flex items-center gap-2 lg:gap-3">
-          {/* Seletor de Unidade - Apenas para clientes */}
-          {!isSystemAdmin && unidades.length > 0 && (
+          {/* Seletor de Unidade - disponível sempre que houver contexto de unidades */}
+          {unidades.length > 0 && (
             <div className="relative" ref={unidadeMenuRef}>
               <button
                 onClick={() => setShowUnidadeMenu(!showUnidadeMenu)}
