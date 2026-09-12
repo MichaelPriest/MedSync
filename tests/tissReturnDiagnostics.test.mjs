@@ -61,7 +61,7 @@ test('laboratório seguro fica em Configurações > Integração e fora da Caixa
   assert.match(pendingService, /comDemonstrativo\.has\(item\.id\)/)
   assert.match(panel, /solicitarDemonstrativoAnaliseConta[\s\S]*\{ modoTeste: true \}/)
   assert.match(panel, /solicitarDemonstrativoPagamento[\s\S]*modoTeste: true/)
-  assert.match(panel, /Registros de teste não aparecem na Caixa de Retorno/)
+  assert.match(panel, /testes por protocolo continuam separados da Caixa de Retorno/)
 })
 
 test('serviço da caixa abre em modo operacional por padrão', () => {
