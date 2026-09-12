@@ -745,10 +745,10 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     const chavesUnicas = new Map()
 
     data.pagamentosPorData.forEach(item => {
-      const dataPrincipal = item.data
-      if (!dataPrincipal) return
+      const dataPrincipal = item.data || null
+      const chaveData = dataPrincipal || '__SEM_DATA_REAL__'
 
-      const chave = `${dataPrincipal}|${item.lote || 'N/A'}|${item.numeroDemonstrativo || ''}`
+      const chave = `${chaveData}|${item.lote || 'N/A'}|${item.numeroDemonstrativo || ''}`
 
       if (!chavesUnicas.has(chave)) {
         const valorBruto = Number(item.valorBruto) || 0
@@ -759,12 +759,14 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
 
         chavesUnicas.set(chave, {
           data: dataPrincipal,
-          dataFormatada: formatarDataRelatorio(dataPrincipal),
+          dataFormatada: dataPrincipal ? formatarDataRelatorio(dataPrincipal) : 'Data real não registrada',
+          semDataReal: !dataPrincipal,
           unidade: item.unidade || 'N/A',
           convenio: item.convenio || 'N/A',
           lote: item.lote || 'N/A',
           numeroDemonstrativo: item.numeroDemonstrativo || '',
           notaFiscal: item.notaFiscal || 'N/A',
+          dataEmissaoNotaFiscal: item.dataEmissaoNotaFiscal || null,
           valorApresentado: Number(item.valorApresentado) || 0,
           valorGlosado: Number(item.valorGlosado) || 0,
           valorBruto: valorBruto,
@@ -785,6 +787,9 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
         if (item.status && !existente.status) {
           existente.status = item.status
         }
+        if (!existente.dataEmissaoNotaFiscal && item.dataEmissaoNotaFiscal) {
+          existente.dataEmissaoNotaFiscal = item.dataEmissaoNotaFiscal
+        }
         existente.valorApresentado += Number(item.valorApresentado) || 0
         existente.valorGlosado += Number(item.valorGlosado) || 0
         if (item.valorBruto) {
@@ -799,7 +804,12 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     })
 
     return Array.from(chavesUnicas.values())
-      .sort((a, b) => a.data.localeCompare(b.data))
+      .sort((a, b) => {
+        if (!a.data && !b.data) return 0
+        if (!a.data) return 1
+        if (!b.data) return -1
+        return a.data.localeCompare(b.data)
+      })
   }, [data])
 
   // 🔥 PASSO 2: Aplicar filtros
@@ -848,6 +858,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
   const chartData = useMemo(() => {
     const mapa = {}
     dadosFiltrados.forEach(row => {
+      if (!row.data) return
       if (!mapa[row.data]) {
         mapa[row.data] = {
           data: row.data,
@@ -1001,7 +1012,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     <div>
       <ReportHeader
         title="Pagamentos por Data"
-        subtitle="Valores recebidos agrupados exclusivamente pela data real registrada no histórico ou no recebimento"
+        subtitle="Valores recebidos por data real; lotes pagos sem data efetiva permanecem visíveis como pendência de data"
         periodo={periodo}
       />
 
@@ -2938,6 +2949,36 @@ export default function Relatorios() {
               totalTributosOperadoraGeral += tributosOperadora
               totalTributosNFGeral += tributosNF
             }
+          } else if ((Number(p.valorPagoBruto) || Number(p.valorPago) || 0) > 0) {
+            // Há evidência de valor recebido, mas não há data real registrada.
+            // Mantemos o lote visível sem transformar a previsão em pagamento realizado.
+            const valorBruto = Number(p.valorPagoBruto) || Number(p.valorPago) || 0
+            const tributosOperadora = Number(p.tributos) || 0
+            const tributosNF = calcularTributoNF(valorBruto)
+            pagamentosPorData.push({
+              data: null,
+              semDataReal: true,
+              valorLiquido: Number(p.valorPago) || Math.max(0, valorBruto - tributosOperadora),
+              valorBruto,
+              valorTributos: tributosOperadora,
+              tributosOperadora,
+              tributosNF,
+              valorLiquidoOperadora: Math.max(0, valorBruto - tributosOperadora),
+              valorLiquidoNF: Math.max(0, valorBruto - tributosNF),
+              convenio: p.convenio,
+              lote: p.lote,
+              qtdGuias: p.qtdGuias,
+              unidade: p.unidade,
+              notaFiscal: p.notaFiscal || 'N/A',
+              dataEmissaoNotaFiscal: p.dataEmissaoNotaFiscal || null,
+              valorApresentado: Number(p.valor) || 0,
+              valorGlosado: Number(p.valorGlosado) || 0,
+              numeroDemonstrativo: '',
+              status: p.status || 'N/A'
+            })
+            totalBrutoGeral += valorBruto
+            totalTributosOperadoraGeral += tributosOperadora
+            totalTributosNFGeral += tributosNF
           }
         })
         const pagamentosPorDataFiltrados = pagamentosPorData.filter(item => {

@@ -24,3 +24,15 @@ test('múltiplos pagamentos usam valores do histórico sem rateio inventado', ()
   assert.match(source, /if \(datas\.length === 1\)/)
   assert.doesNotMatch(source, /datas\.forEach\(data => \{\s*const valorBruto = p\.valorPagoBruto/)
 })
+
+
+test('lote pago sem data real permanece visível sem usar previsão', () => {
+  assert.match(source, /Data real não registrada/)
+  assert.match(source, /semDataReal: true/)
+  assert.match(source, /data: null/)
+  assert.match(source, /Number\(p\.valorPagoBruto\).*Number\(p\.valorPago\)/)
+})
+
+test('data de emissão da nota fiscal é preservada na linha do pagamento por data', () => {
+  assert.match(source, /dataEmissaoNotaFiscal: item\.dataEmissaoNotaFiscal \|\| null/)
+})
