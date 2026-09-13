@@ -65,6 +65,7 @@ import DetalheRetornoTiss from './pages/app/DetalheRetornoTiss'
 import AtualizacaoTiss from './pages/app/AtualizacaoTiss'
 import CentralPendencias from './pages/app/CentralPendencias'
 import ConciliacaoBancaria from './pages/app/ConciliacaoBancaria'
+import CentralGlosasRecursos from './pages/app/CentralGlosasRecursos'
 import CentralAjuda from './pages/app/CentralAjuda'
 import ImportarDemonstrativo from './pages/app/ImportarDemonstrativo'
 import TesteSaaS from './pages/TesteSaaS'
@@ -191,6 +192,7 @@ const AppRoutes = () => {
           <Route path="/conciliacao/revisao" element={<ProtectedRoute feature="conciliacoes"><DivergenciasLiberacoes /></ProtectedRoute>} />
           <Route path="/conciliacao/pendencias" element={<ProtectedRoute feature="conciliacoes"><CentralPendencias /></ProtectedRoute>} />
           <Route path="/conciliacao/bancaria" element={<ProtectedRoute feature="conciliacoes"><ConciliacaoBancaria /></ProtectedRoute>} />
+          <Route path="/conciliacao/glosas-recursos" element={<ProtectedRoute feature="conciliacoes"><CentralGlosasRecursos /></ProtectedRoute>} />
           <Route path="/relatorios" element={<ProtectedRoute feature="relatorios"><Relatorios /></ProtectedRoute>} />
           <Route path="/notificacoes" element={<ProtectedRoute feature="notificacoes"><Notificacoes /></ProtectedRoute>} />
           <Route path="/ajuda" element={<ProtectedRoute><CentralAjuda /></ProtectedRoute>} />

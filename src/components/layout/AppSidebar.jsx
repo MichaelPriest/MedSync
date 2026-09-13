@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ChevronUp,
   CreditCard,
+  CircleDollarSign,
   Landmark,
   FileSpreadsheet,
   FileText,
@@ -149,6 +150,7 @@ export default function AppSidebar() {
         { href: '/conciliacao/revisao', label: 'Conferência e Fechamento', icon: Scale, color: 'text-amber-600', description: 'Conferir recebimentos e encerrar conciliações', feature: 'conciliacoes' },
         { href: '/conciliacao/pendencias', label: 'Central de Pendências', icon: ListTodo, color: 'text-rose-600', description: 'Priorizar pendências operacionais', feature: 'conciliacoes' },
         { href: '/conciliacao/bancaria', label: 'Conciliação Bancária', icon: Landmark, color: 'text-emerald-600', description: 'Comparar créditos bancários com conciliações', feature: 'conciliacoes' },
+        { href: '/conciliacao/glosas-recursos', label: 'Glosas e Recursos', icon: CircleDollarSign, color: 'text-orange-600', description: 'Acompanhar glosas, recursos e recuperação', feature: 'conciliacoes' },
         { href: '/conciliacao/importar-demonstrativo', label: 'Importar Demonstrativo', icon: FileSpreadsheet, color: 'text-cyan-600', description: 'Importar arquivos de demonstrativo', feature: 'importar_demonstrativo' },
         { href: '/integracoes/tiss/retornos', label: 'Retornos TISS', icon: Inbox, color: 'text-violet-600', description: 'Auditoria e exceções do webservice', feature: 'tiss_retornos' },
         { href: '/integracoes/tiss/atualizacao', label: 'Atualização TISS', icon: Zap, color: 'text-indigo-600', description: 'Solicitar demonstrativos e status via webservice', feature: 'tiss_retornos' }
