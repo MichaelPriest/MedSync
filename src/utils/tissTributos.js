@@ -129,6 +129,32 @@ export const ratearTributosPorNatureza = (tributos = {}, bases = []) => {
   }))
 }
 
+export const ratearTributosPersistiveis = (resultado = {}, bases = []) => {
+  const presentes = new Set(Array.isArray(resultado?.naturezasPresentes) ? resultado.naturezasPresentes : [])
+  const detalhamento = resultado?.detalhamentoPersistivel || criarDetalhamentoPersistivelVazio()
+  const totais = criarDetalhamentoVazio()
+
+  for (const natureza of Object.values(NATUREZAS_TRIBUTOS_TISS)) {
+    totais[natureza] = presentes.has(natureza) ? normalizarNumero(detalhamento[natureza]) : 0
+  }
+
+  return ratearTributosPorNatureza(totais, bases).map((rateio) => {
+    const payload = {}
+    for (const natureza of Object.values(NATUREZAS_TRIBUTOS_TISS)) {
+      payload[`valor_${natureza}`] = presentes.has(natureza)
+        ? arredondarCentavos(rateio[natureza])
+        : null
+    }
+    payload.valor_tributos = presentes.size > 0
+      ? arredondarCentavos(Object.values(NATUREZAS_TRIBUTOS_TISS).reduce(
+        (soma, natureza) => soma + normalizarNumero(payload[`valor_${natureza}`]),
+        0
+      ))
+      : null
+    return payload
+  })
+}
+
 export const somarValoresMonetarios = (valores = []) => arredondarCentavos(
   (Array.isArray(valores) ? valores : []).reduce((soma, valor) => soma + normalizarNumero(valor), 0)
 )
