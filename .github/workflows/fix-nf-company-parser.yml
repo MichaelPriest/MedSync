@@ -21,7 +21,6 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          import re
           p=Path('src/lib/notaFiscalOcr.js')
           s=p.read_text(encoding='utf-8')
           old=r'''  if (!nome || labelOnly.test(nome)) {
