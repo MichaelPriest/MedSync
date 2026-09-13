@@ -20,7 +20,9 @@ assert.match(timeline, /montarTimelineConciliacao/)
 assert.match(timeline, /demonstrativos_pagamento/)
 assert.match(timeline, /historico_pagamentos/)
 assert.match(timeline, /data_pagamento_realizada/)
-assert.doesNotMatch(timeline, /data_pagamento[^_]/)
+// A previsão da conciliação (row.data_pagamento) nunca pode virar evidência de pagamento.
+// Datas internas do historico_pagamentos podem usar item.data_pagamento porque já são evidência persistida.
+assert.doesNotMatch(timeline, /row\.data_pagamento(?!_realizada)/)
 
 const ofx = `<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
 <STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260914123000[-3:BRT]<TRNAMT>22867.00<FITID>ABC123<NAME>PORTO SEGURO<MEMO>PROTOCOLO 20442909</STMTTRN>
