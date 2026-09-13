@@ -23,13 +23,17 @@ test('Seguros Unimed 4.03 preserva todos os dadosProtocolo dentro de um dadosCon
   ])
 })
 
-test('Seguros Unimed 4.03 lê pagamento real por pagamentosPorData/relacaoProtocolos', () => {
+test('Seguros Unimed 4.03 lê pagamento real, débitos/créditos e líquido do WSDL', () => {
   const xml = wrap(`<demonstrativoRetorno><demonstrativoPagamento>
     <cabecalhoDemonstrativo><numeroDemonstrativo>PG-403</numeroDemonstrativo><dataEmissao>2026-09-12</dataEmissao></cabecalhoDemonstrativo>
     <pagamentos><pagamentosPorData><dadosPagamento><dataPagamento>2026-09-10</dataPagamento><formaPagamento>1</formaPagamento></dadosPagamento><dadosResumo>
       <relacaoProtocolos><dataProtocolo>2026-07-09</dataProtocolo><numeroProtocolo>1148441958</numeroProtocolo><numeroLote>AMB/68733</numeroLote><valorInformado>275</valorInformado><valorProcessado>275</valorProcessado><valorLiberado>275</valorLiberado><valorGlosa>0</valorGlosa><guiasDoLote><numeroGuiaPrestador>GUIA-1</numeroGuiaPrestador><numeroGuiaOperadora>OP-1</numeroGuiaOperadora><tipoPagamento>1</tipoPagamento><valorProcessadoGuia>275</valorProcessadoGuia><valorLiberadoGuia>275</valorLiberadoGuia><valorGlosaGuia>0</valorGlosaGuia></guiasDoLote></relacaoProtocolos>
     </dadosResumo></pagamentosPorData></pagamentos>
-    <totaisDemonstrativo><totaisBrutosDemonstrativo><valorInformadoBruto>275</valorInformadoBruto><valorProcessadoBruto>275</valorProcessadoBruto><valorLiberadoBruto>275</valorLiberadoBruto><valorGlosaBruto>0</valorGlosaBruto></totaisBrutosDemonstrativo></totaisDemonstrativo>
+    <totaisDemonstrativo>
+      <totaisBrutosDemonstrativo><valorInformadoBruto>275</valorInformadoBruto><valorProcessadoBruto>275</valorProcessadoBruto><valorLiberadoBruto>275</valorLiberadoBruto><valorGlosaBruto>0</valorGlosaBruto></totaisBrutosDemonstrativo>
+      <debitosCreditosDemonstrativo><indicador>D</indicador><tipoDebitoCredito>01</tipoDebitoCredito><descricaoDbCr>IRRF</descricaoDbCr><valorDbCr>5</valorDbCr></debitosCreditosDemonstrativo>
+      <totaisLiquidosDemonstrativo><totalDebitosDemonstrativo>5</totalDebitosDemonstrativo><totalCreditosdemonstrativo>0</totalCreditosdemonstrativo><valorLiberadoDemonstrativo>270</valorLiberadoDemonstrativo></totaisLiquidosDemonstrativo>
+    </totaisDemonstrativo>
   </demonstrativoPagamento></demonstrativoRetorno>`, 'DEMONSTRATIVO_PAGAMENTO')
 
   const result = normalizeTissReturnXml(xml)
@@ -40,4 +44,8 @@ test('Seguros Unimed 4.03 lê pagamento real por pagamentosPorData/relacaoProtoc
   assert.equal(result.payload.movimentos[0].data_pagamento, '2026-09-10')
   assert.equal(result.payload.movimentos[0].valor_liberado, 275)
   assert.equal(result.payload.movimentos[0].guias[0].numero_guia_prestador, 'GUIA-1')
+  assert.equal(result.payload.totais.valor_debitos, 5)
+  assert.equal(result.payload.totais.valor_creditos, 0)
+  assert.equal(result.payload.totais.valor_liquido, 270)
+  assert.deepEqual(result.payload.debitos_creditos, [{ indicador: 'D', tipo: '01', descricao: 'IRRF', valor: 5 }])
 })
