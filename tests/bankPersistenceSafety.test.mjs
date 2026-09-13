@@ -3,10 +3,12 @@ import fs from 'node:fs'
 
 const service = fs.readFileSync(new URL('../src/services/conciliacaoBancariaService.js', import.meta.url), 'utf8')
 const migration = fs.readFileSync(new URL('../supabase/migrations/20260913224500_bank_reconciliation_foundation.sql', import.meta.url), 'utf8')
+const auditMigration = fs.readFileSync(new URL('../supabase/migrations/20260913225500_bank_match_audit_rpc.sql', import.meta.url), 'utf8')
 
 assert.match(service, /bank_imports/)
 assert.match(service, /bank_movements/)
-assert.match(service, /bank_match_decisions/)
+assert.match(service, /bank_match_audit/)
+assert.match(service, /register_bank_match_decision/)
 assert.match(service, /confirmado_vinculo/)
 assert.doesNotMatch(service, /from\(['"]conciliacoes['"]\).*update/s)
 assert.doesNotMatch(service, /valor_pago\s*:/)
@@ -18,5 +20,13 @@ assert.match(migration, /profiles p/)
 assert.match(migration, /auth\.uid\(\)/)
 assert.match(migration, /Confirmar vinculo NAO confirma pagamento/i)
 assert.doesNotMatch(migration, /update\s+public\.conciliacoes/i)
+
+assert.match(auditMigration, /create table if not exists public\.bank_match_audit/i)
+assert.match(auditMigration, /security invoker/i)
+assert.match(auditMigration, /register_bank_match_decision/i)
+assert.match(auditMigration, /insert into public\.bank_match_audit/i)
+assert.doesNotMatch(auditMigration, /update\s+public\.bank_match_audit/i)
+assert.doesNotMatch(auditMigration, /delete\s+from\s+public\.bank_match_audit/i)
+assert.doesNotMatch(auditMigration, /update\s+public\.conciliacoes/i)
 
 console.log('bankPersistenceSafety tests passed')
