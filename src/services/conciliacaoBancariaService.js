@@ -1,0 +1,100 @@
+import { supabase } from '../lib/supabase/client'
+
+const totalCreditos = (movimentos = []) => movimentos.reduce((sum, item) => sum + Number(item?.valor || 0), 0)
+
+export async function criarImportacaoBancaria({ tenantId, arquivoNome, formato, hashArquivo = null, movimentos = [] }) {
+  const { data: auth } = await supabase.auth.getUser()
+  const userId = auth?.user?.id || null
+
+  const { data: importacao, error: importError } = await supabase
+    .from('bank_imports')
+    .insert({
+      tenant_id: tenantId,
+      arquivo_nome: arquivoNome,
+      formato,
+      hash_arquivo: hashArquivo,
+      total_movimentos: movimentos.length,
+      total_creditos: totalCreditos(movimentos),
+      created_by: userId,
+      metadata: { origem: 'conciliacao_bancaria_v2' }
+    })
+    .select('id,tenant_id,status,created_at')
+    .single()
+
+  if (importError) throw importError
+
+  const rows = movimentos.map((item, index) => ({
+    tenant_id: tenantId,
+    import_id: importacao.id,
+    external_id: item.id || `${formato}-${index + 1}`,
+    data_movimento: item.data,
+    valor: Number(item.valor || 0),
+    descricao: item.descricao || null,
+    documento: item.documento || null,
+    raw_payload: item.raw_payload || {}
+  }))
+
+  if (rows.length) {
+    const { error: movementError } = await supabase.from('bank_movements').insert(rows)
+    if (movementError) throw movementError
+  }
+
+  return importacao
+}
+
+export async function listarImportacoesBancarias(tenantId) {
+  const { data, error } = await supabase
+    .from('bank_imports')
+    .select('id,arquivo_nome,formato,total_movimentos,total_creditos,status,created_at,updated_at')
+    .eq('tenant_id', tenantId)
+    .order('created_at', { ascending: false })
+
+  if (error) throw error
+  return data || []
+}
+
+export async function listarMovimentosBancarios({ tenantId, importId }) {
+  let query = supabase
+    .from('bank_movements')
+    .select('id,import_id,data_movimento,valor,descricao,documento,external_id,bank_match_decisions(id,conciliacao_id,status,score,motivos,observacao,decidido_em)')
+    .eq('tenant_id', tenantId)
+    .order('data_movimento', { ascending: false })
+
+  if (importId) query = query.eq('import_id', importId)
+  const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
+export async function registrarDecisaoVinculo({ tenantId, movimentoId, conciliacaoId = null, status, score = null, motivos = [], observacao = null }) {
+  if (!['sugerido', 'revisao_manual', 'confirmado_vinculo', 'rejeitado'].includes(status)) {
+    throw new Error('Status de decisão bancária inválido.')
+  }
+
+  const { data: auth } = await supabase.auth.getUser()
+  const userId = auth?.user?.id || null
+  const payload = {
+    tenant_id: tenantId,
+    movimento_id: movimentoId,
+    conciliacao_id: status === 'rejeitado' ? null : conciliacaoId,
+    status,
+    score,
+    motivos,
+    observacao,
+    decidido_por: userId,
+    decidido_em: ['confirmado_vinculo', 'rejeitado'].includes(status) ? new Date().toISOString() : null,
+    updated_at: new Date().toISOString()
+  }
+
+  const { data, error } = await supabase
+    .from('bank_match_decisions')
+    .upsert(payload, { onConflict: 'movimento_id' })
+    .select('id,movimento_id,conciliacao_id,status,score,motivos,observacao,decidido_em')
+    .single()
+
+  if (error) throw error
+  return data
+}
+
+// Importante: este serviço registra apenas a evidência/vínculo bancário.
+// Ele não escreve em conciliacoes.valor_pago, data_pagamento_realizada ou historico_pagamentos.
