@@ -7,7 +7,7 @@ const sidebar = fs.readFileSync(new URL('../src/components/layout/AppSidebar.jsx
 const details = fs.readFileSync(new URL('../src/pages/app/DetalhesConciliacao.jsx', import.meta.url), 'utf8')
 
 assert.match(page, /Conciliação Bancária/)
-assert.match(page, /Somente leitura/)
+assert.match(page, /nenhum pagamento é alterado/i)
 assert.match(page, /sugerirVinculosBancarios/)
 assert.match(page, /parseCsvBancario/)
 assert.doesNotMatch(page, /\.update\(/)
