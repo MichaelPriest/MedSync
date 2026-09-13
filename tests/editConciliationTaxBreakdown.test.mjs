@@ -4,16 +4,24 @@ import test from 'node:test'
 
 const source = fs.readFileSync(new URL('../src/pages/app/EditarConciliacaoV3.jsx', import.meta.url), 'utf8')
 
-test('editor expõe e persiste tributos por natureza', () => {
+test('editor separa tributos da operadora e da nota fiscal', () => {
+  assert.match(source, /Operadora · Demonstrativo TISS/)
+  assert.match(source, /Nota Fiscal/)
   for (const tax of ['irrf', 'iss', 'inss', 'pis', 'cofins', 'csll']) {
-    assert.match(source, new RegExp(`valor_${tax}`))
+    assert.match(source, new RegExp(`op_${tax}`))
+    assert.match(source, new RegExp(`nf_${tax}`))
   }
-  assert.match(source, /tributos_por_natureza/)
-  assert.match(source, /nota_fiscal:[\s\S]*tributos:/)
-  assert.match(source, /valor_tributos: totalTributos/)
 })
 
-test('histórico manual preserva quebra tributária', () => {
-  assert.match(source, /tributos_por_natureza: tributos/)
-  assert.match(source, /valor_tributos: totalTributos/)
+test('tributos da operadora alimentam colunas financeiras e metadata próprio', () => {
+  assert.match(source, /tributos_operadora/)
+  assert.match(source, /valor_tributos: totalOperadora/)
+  assert.match(source, /valor_irrf: opTaxes\.irrf/)
+  assert.match(source, /tributos_operadora: opTaxes/)
+})
+
+test('tributos da nota fiscal ficam apenas no metadata da NF', () => {
+  assert.match(source, /nota_fiscal:[\s\S]*tributos:/)
+  assert.match(source, /total: totalNF/)
+  assert.match(source, /não alteram o total de tributos da operadora/)
 })
