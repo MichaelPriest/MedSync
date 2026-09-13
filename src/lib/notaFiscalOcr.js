@@ -78,16 +78,26 @@ const companyFromSection = (block) => {
 
   let nome = first(joined, [/(?:Nome\s*\/\s*Raz[aã]o Social|Raz[aã]o Social)\s*:\s*([^\n]{2,120})/i])?.[1]?.trim() || ''
   if (!nome || labelOnly.test(nome)) {
+    const nomeLabelIndex = lines.findIndex((line) => /Nome\s*\/\s*Raz[aã]o Social|Raz[aã]o Social/i.test(line))
     const cnpjIndex = lines.findIndex((line) => cnpjPattern.test(line))
-    const after = cnpjIndex >= 0 ? lines.slice(cnpjIndex + 1) : lines
-    nome = after.find((line) => {
+    const inicio = nomeLabelIndex >= 0 ? nomeLabelIndex + 1 : 0
+    const candidatos = lines.slice(inicio).map((line, offset) => ({ line, index: inicio + offset })).filter(({ line }) => {
       if (labelOnly.test(line)) return false
+      if (cnpjPattern.test(line)) return false
       if (/^(?:RUA|R\s|AV\.?|AVENIDA|ALAMEDA|ESTRADA|RODOVIA)\b/i.test(line)) return false
       if (/\bCEP\s*:/i.test(line)) return false
+      if (/^(?:S[aã]o Paulo|Munic[ií]pio)\b/i.test(line)) return false
       if (/\bUF\s*:/i.test(line)) return false
-      if (!/[A-ZÁÀÃÂÉÊÍÓÔÕÚÇ]{2}/i.test(line)) return false
+      if (/^-+$/.test(line)) return false
       return line.replace(/[^A-Za-zÀ-ÿ]/g, '').length >= 4
-    }) || ''
+    })
+    if (candidatos.length) {
+      candidatos.sort((a, b) => {
+        if (cnpjIndex < 0) return a.index - b.index
+        return Math.abs(a.index - cnpjIndex) - Math.abs(b.index - cnpjIndex)
+      })
+      nome = candidatos[0].line
+    } else nome = ''
   }
   nome = nome.replace(/\s+(?:CPF\s*\/\s*CNPJ|CNPJ|Inscri[cç][aã]o Municipal|Endere[cç]o|Munic[ií]pio|UF|E-mail)\s*:.*$/i, '').trim()
 
