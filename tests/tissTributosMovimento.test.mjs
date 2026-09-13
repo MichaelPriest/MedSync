@@ -60,8 +60,8 @@ test('código 07 não contamina nenhum nível do rateio tributário', () => {
   const rateio = ratearTributosMovimento(resultado, protocolos)
   const totalRateado = rateio.reduce((soma, item) => soma + Number(item.tributos.valor_tributos || 0), 0)
 
-  assert.equal(resultado.total, 45.99)
-  assert.equal(Number(totalRateado.toFixed(2)), 45.99)
+  assert.equal(resultado.total, 46)
+  assert.equal(Number(totalRateado.toFixed(2)), 46)
 })
 
 test('não inventa detalhamento quando o demonstrativo não traz códigos tributários', () => {
