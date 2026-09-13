@@ -25,9 +25,20 @@ const criarDetalhamentoVazio = () => ({
   csll: 0
 })
 
+const criarDetalhamentoPersistivelVazio = () => ({
+  irrf: null,
+  iss: null,
+  inss: null,
+  pis: null,
+  cofins: null,
+  csll: null
+})
+
 export const calcularTributosOperadora = (debitosCreditos = []) => {
   const detalhamento = {}
   const detalhamentoPorNatureza = criarDetalhamentoVazio()
+  const detalhamentoPersistivel = criarDetalhamentoPersistivelVazio()
+  const naturezasPresentes = new Set()
   let total = 0
 
   for (const item of Array.isArray(debitosCreditos) ? debitosCreditos : []) {
@@ -39,7 +50,11 @@ export const calcularTributosOperadora = (debitosCreditos = []) => {
     const valor = Math.max(0, normalizarNumero(item?.valor))
     detalhamento[tipo] = arredondarCentavos((detalhamento[tipo] || 0) + valor)
     const natureza = NATUREZAS_TRIBUTOS_TISS[tipo]
+    naturezasPresentes.add(natureza)
     detalhamentoPorNatureza[natureza] = arredondarCentavos(detalhamentoPorNatureza[natureza] + valor)
+    detalhamentoPersistivel[natureza] = arredondarCentavos(
+      normalizarNumero(detalhamentoPersistivel[natureza]) + valor
+    )
     total += valor
   }
 
@@ -47,8 +62,31 @@ export const calcularTributosOperadora = (debitosCreditos = []) => {
     total: arredondarCentavos(total),
     detalhamento,
     detalhamentoPorNatureza,
+    detalhamentoPersistivel,
+    naturezasPresentes: [...naturezasPresentes],
     fonte: 'xml_debitos_creditos'
   }
+}
+
+export const criarPayloadTributosPersistiveis = (resultado = {}) => {
+  const detalhamento = resultado?.detalhamentoPersistivel || criarDetalhamentoPersistivelVazio()
+  const presentes = new Set(Array.isArray(resultado?.naturezasPresentes) ? resultado.naturezasPresentes : [])
+  const payload = {}
+
+  for (const natureza of Object.values(NATUREZAS_TRIBUTOS_TISS)) {
+    payload[`valor_${natureza}`] = presentes.has(natureza)
+      ? arredondarCentavos(detalhamento[natureza])
+      : null
+  }
+
+  payload.valor_tributos = presentes.size > 0
+    ? arredondarCentavos(Object.values(NATUREZAS_TRIBUTOS_TISS).reduce(
+      (soma, natureza) => soma + normalizarNumero(payload[`valor_${natureza}`]),
+      0
+    ))
+    : null
+
+  return payload
 }
 
 export const ratearValorEmCentavos = (total, bases = []) => {
