@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import fs from 'node:fs'
 
-const editor = fs.readFileSync(new URL('../src/pages/app/EditarConciliacaoV2.jsx', import.meta.url), 'utf8')
+const editor = fs.readFileSync(new URL('../src/pages/app/EditarConciliacaoV3.jsx', import.meta.url), 'utf8')
 const bridge = fs.readFileSync(new URL('../src/pages/app/EditarConciliacao.jsx', import.meta.url), 'utf8')
 
 test('editor antigo aponta para versão revisada', () => {
-  assert.match(bridge, /EditarConciliacaoV2/)
+  assert.match(bridge, /EditarConciliacaoV3/)
 })
 
 test('previsão e pagamento real são persistidos em campos independentes', () => {
