@@ -131,7 +131,7 @@ const guideBlocksInside = (xml) => {
 
 const normalizeAnalysisGroup = (xml) => {
   const protocolScope = blocks(xml, ['dadosProtocolo'])[0] || xml
-  const guideBlocks = guideBlocksInside(protocolScope)
+  const guideBlocks = guideBlocksInside(protocolScope).length ? guideBlocksInside(protocolScope) : guideBlocksInside(xml)
   const guias = []
   const glosas = []
   for (const guideBlock of guideBlocks) {
@@ -169,7 +169,7 @@ const normalizeAnalysis = (xml) => {
   const accountBlocks = blocks(scope, ['dadosConta'])
   const protocolBlocks = accountBlocks.flatMap((account) => {
     const nested = blocks(account, ['dadosProtocolo'])
-    return nested.length ? nested : [account]
+    return nested.length > 1 ? nested : [account]
   })
   let analises = protocolBlocks.map(normalizeAnalysisGroup).filter((item) => item.numero_protocolo || item.numero_lote || item.guias.length)
   if (!analises.length) {
@@ -262,11 +262,12 @@ const normalizePayment = (xml) => {
   }
 
   const totalsScope = blocks(scope, ['totaisDemonstrativo'])[0] || scope
+  const liquidTotalsScope = blocks(totalsScope, ['totaisLiquidosDemonstrativo'])[0] || totalsScope
   const valorInformadoMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_informado), 0)
   const valorProcessadoMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_processado), 0)
   const valorLiberadoMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_liberado), 0)
   const valorGlosaMovimentos = movimentos.reduce((sum, item) => sum + money(item.valor_glosa), 0)
-  const debitos_creditos = blocks(scope, ['debitosCreditos', 'debitosCreditosContratado']).map((item) => ({
+  const debitos_creditos = blocks(scope, ['debitosCreditos', 'debitosCreditosContratado', 'debitosCreditosDemonstrativo']).map((item) => ({
     indicador: first(item, ['indicador']),
     tipo: first(item, ['tipoDebitoCredito']),
     descricao: first(item, ['descricaoDbCr', 'descricaoDebitoCredito']),
@@ -286,6 +287,9 @@ const normalizePayment = (xml) => {
       valor_processado: firstMoney(totalsScope, ['valorProcessadoBruto', 'valorTotalProcessado', 'valorProcessadoGeral']) || valorProcessadoMovimentos,
       valor_liberado: firstMoney(totalsScope, ['valorLiberadoBruto', 'valorLiberadoDemonstrativo', 'valorTotalLiberado', 'valorLiberadoGeral']) || valorLiberadoMovimentos,
       valor_glosa: firstMoney(totalsScope, ['valorGlosaBruto', 'valorTotalGlosa', 'valorGlosaGeral']) || valorGlosaMovimentos,
+      valor_debitos: firstMoney(liquidTotalsScope, ['totalDebitosDemonstrativo']),
+      valor_creditos: firstMoney(liquidTotalsScope, ['totalCreditosdemonstrativo', 'totalCreditosDemonstrativo']),
+      valor_liquido: firstMoney(liquidTotalsScope, ['valorLiberadoDemonstrativo']),
     },
     movimentos,
     guias,
