@@ -34,6 +34,8 @@ import {
 import { swalInfo } from '../../lib/swal'
 import { supabase } from '../../lib/supabase/client'
 import { uploadAnexoPrivado } from '../../services/anexosService'
+import { extractNotaFiscalFields, notaFiscalConfidence, pdfItemsToLayoutText } from '../../lib/notaFiscalOcr'
+import { consultarNfseFiscal, deveUsarFallbackDocumento } from '../../services/nfseFiscalService'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -327,6 +329,35 @@ export default function UploadNotaFiscalV2() {
     setShowLinks(false)
   }
 
+  const detectarConsultaFiscal = (texto, campos = {}) => {
+    const identificador = String(texto || '').match(/Identificador\s+Nacional\s*:?\s*(\d{40,60})/i)?.[1] || ''
+    const saoPaulo = /PREFEITURA DO MUNIC[IÍ]PIO DE S[ÃA]O PAULO/i.test(String(texto || ''))
+    return {
+      chaveAcesso: identificador.length === 50 ? identificador : '',
+      identificadorNacional: identificador,
+      municipioIbge: saoPaulo ? '3550308' : '',
+      numero: campos.nota_fiscal || '',
+      codigoVerificacao: campos.codigo_verificacao || '',
+      cnpjPrestador: campos.cnpj_emitente || '',
+    }
+  }
+
+  const tentarConsultaFiscal = async (texto, campos) => {
+    const lookup = detectarConsultaFiscal(texto, campos)
+    if (!lookup.chaveAcesso && !lookup.identificadorNacional && !lookup.numero && !lookup.codigoVerificacao) return null
+    try {
+      const resultado = await consultarNfseFiscal(lookup)
+      if (deveUsarFallbackDocumento(resultado)) return null
+      if (resultado?.fields && typeof resultado.fields === 'object') return resultado.fields
+      if (typeof resultado?.raw === 'string') return extractNotaFiscalFields(resultado.raw)
+      if (resultado?.raw && typeof resultado.raw === 'object') return extractNotaFiscalFields(JSON.stringify(resultado.raw))
+      return null
+    } catch (error) {
+      console.warn('Consulta fiscal indisponível; seguindo com leitura do documento:', error)
+      return null
+    }
+  }
+
   const reconhecer = async (image, progressBase = 0, progressSpan = 100) => {
     const result = await Tesseract.recognize(image, 'por', {
       logger: (m) => {
@@ -342,26 +373,31 @@ export default function UploadNotaFiscalV2() {
     setProcessing(true)
     setOcrProgress(0)
     try {
-      let texto = ''
+      let textoEstruturado = ''
+      let textoOcr = ''
+      let camposEstruturados = {}
+      let camposOficiais = {}
+
       if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
         const bytes = new Uint8Array(await file.arrayBuffer())
         const pdf = await pdfjsLib.getDocument({ data: bytes }).promise
         const pages = Math.min(pdf.numPages, 3)
-        let textoNativo = ''
+
         for (let i = 1; i <= pages; i += 1) {
           const page = await pdf.getPage(i)
           const textContent = await page.getTextContent()
-          textoNativo += `\n--- página ${i} texto PDF ---\n${textContent.items.map((item) => item.str).join(' ')}\n`
+          textoEstruturado += `\n--- página ${i} texto PDF estruturado ---\n${pdfItemsToLayoutText(textContent.items)}\n`
         }
 
-        const nativo = extractNf(textoNativo)
-        const essenciais = ['nota_fiscal', 'data_emissao', 'valor_total', 'cnpj_emitente', 'nome_emitente']
-        const confiancaNativa = essenciais.filter((key) => nativo[key]).length
-        if (confiancaNativa >= 3 && nativo.nota_fiscal && nativo.valor_total) {
-          texto = textoNativo
+        camposEstruturados = extractNotaFiscalFields(textoEstruturado)
+        camposOficiais = await tentarConsultaFiscal(textoEstruturado, camposEstruturados) || {}
+        const baseConfiavel = { ...camposEstruturados, ...camposOficiais }
+        const confianca = notaFiscalConfidence(baseConfiavel)
+        const essenciaisOk = Boolean(baseConfiavel.nota_fiscal && baseConfiavel.valor_total && baseConfiavel.cnpj_emitente)
+
+        if (confianca >= 7 && essenciaisOk) {
           setOcrProgress(100)
         } else {
-          texto = textoNativo
           for (let i = 1; i <= pages; i += 1) {
             const page = await pdf.getPage(i)
             const viewport = page.getViewport({ scale: 3 })
@@ -370,7 +406,7 @@ export default function UploadNotaFiscalV2() {
             canvas.height = Math.ceil(viewport.height)
             await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
             preprocessarCanvas(canvas)
-            texto += `\n--- página ${i} OCR ---\n${await reconhecer(canvas, ((i - 1) / pages) * 100, 100 / pages)}\n`
+            textoOcr += `\n--- página ${i} OCR ---\n${await reconhecer(canvas, ((i - 1) / pages) * 100, 100 / pages)}\n`
             canvas.width = 0
             canvas.height = 0
           }
@@ -387,13 +423,14 @@ export default function UploadNotaFiscalV2() {
           canvas.height = Math.ceil(img.naturalHeight * scale)
           canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
           preprocessarCanvas(canvas)
-          texto = await reconhecer(canvas)
+          textoOcr = await reconhecer(canvas)
           canvas.width = 0
           canvas.height = 0
         } finally { URL.revokeObjectURL(imageUrl) }
       }
 
-      const extracted = extractNf(texto)
+      const camposOcr = textoOcr ? extractNotaFiscalFields(textoOcr) : {}
+      const extracted = { ...camposOcr, ...camposEstruturados, ...camposOficiais }
       setOcrData(extracted)
       if (!Object.keys(extracted).length) void swalInfo('Aviso', 'Não foi possível identificar dados úteis na nota. Você pode preencher manualmente.')
       else setShowOcr(true)
@@ -523,7 +560,7 @@ export default function UploadNotaFiscalV2() {
         <div className="mb-4 grid gap-3 sm:grid-cols-3"><InfoCard icon={Building2} label="Unidade" value={conciliacao?.unidades?.nome} /><InfoCard icon={CreditCard} label="Convênio" value={conciliacao?.convenios?.nome} /><InfoCard icon={Hash} label="Lote / pré-nota" value={conciliacao?.numero_lote} /></div>
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
           <main className="space-y-4">
-            <section className="rounded-xl border bg-white p-4 shadow-sm"><div className="mb-3 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-semibold text-gray-800"><Scan className="h-4 w-4 text-sky-600" />Documento da NFS-e</h2><span className="flex items-center gap-1 text-xs text-gray-400"><ShieldCheck className="h-3.5 w-3.5" />Anexo privado</span></div><div className="rounded-xl border-2 border-dashed border-gray-200 bg-gray-50/60 p-6 text-center">{processing ? <><Loader className="mx-auto h-9 w-9 animate-spin text-sky-600" /><p className="mt-2 text-sm font-medium text-gray-700">Lendo documento...</p><div className="mx-auto mt-3 h-2 max-w-md overflow-hidden rounded-full bg-gray-200"><div className="h-full bg-sky-600 transition-all" style={{ width: `${ocrProgress}%` }} /></div></> : formData.arquivo ? <div><div className="flex items-center justify-center gap-3">{formData.arquivo.type.includes('pdf') ? <File className="h-9 w-9 text-rose-500" /> : <Image className="h-9 w-9 text-emerald-500" />}<div className="text-left"><p className="text-sm font-semibold">{formData.arquivo.name}</p><p className="text-xs text-gray-500">{(formData.arquivo.size / 1024).toFixed(1)} KB</p></div></div><button type="button" disabled={somenteVisualizacao} onClick={() => setField('arquivo', null)} className="mt-3 rounded-lg border px-3 py-1.5 text-sm hover:bg-white disabled:opacity-50"><X className="mr-1 inline h-4 w-4" />Remover</button></div> : <><Upload className="mx-auto h-10 w-10 text-gray-400" /><p className="mt-2 text-sm font-medium text-gray-700">PDF ou imagem da nota fiscal</p><p className="mt-1 text-xs text-gray-500">Primeiro tentamos ler o texto do PDF; OCR é usado quando necessário.</p><input ref={fileInputRef} id="nf-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.bmp,.tif,.tiff,.gif" className="hidden" onChange={handleFile} /><label htmlFor="nf-file" className={`mt-4 inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white ${somenteVisualizacao ? 'pointer-events-none opacity-50' : 'cursor-pointer hover:bg-sky-700'}`}><Scan className="h-4 w-4" />Selecionar e ler</label></>}</div></section>
+            <section className="rounded-xl border bg-white p-4 shadow-sm"><div className="mb-3 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-semibold text-gray-800"><Scan className="h-4 w-4 text-sky-600" />Documento da NFS-e</h2><span className="flex items-center gap-1 text-xs text-gray-400"><ShieldCheck className="h-3.5 w-3.5" />Anexo privado</span></div><div className="rounded-xl border-2 border-dashed border-gray-200 bg-gray-50/60 p-6 text-center">{processing ? <><Loader className="mx-auto h-9 w-9 animate-spin text-sky-600" /><p className="mt-2 text-sm font-medium text-gray-700">Lendo documento...</p><div className="mx-auto mt-3 h-2 max-w-md overflow-hidden rounded-full bg-gray-200"><div className="h-full bg-sky-600 transition-all" style={{ width: `${ocrProgress}%` }} /></div></> : formData.arquivo ? <div><div className="flex items-center justify-center gap-3">{formData.arquivo.type.includes('pdf') ? <File className="h-9 w-9 text-rose-500" /> : <Image className="h-9 w-9 text-emerald-500" />}<div className="text-left"><p className="text-sm font-semibold">{formData.arquivo.name}</p><p className="text-xs text-gray-500">{(formData.arquivo.size / 1024).toFixed(1)} KB</p></div></div><button type="button" disabled={somenteVisualizacao} onClick={() => setField('arquivo', null)} className="mt-3 rounded-lg border px-3 py-1.5 text-sm hover:bg-white disabled:opacity-50"><X className="mr-1 inline h-4 w-4" />Remover</button></div> : <><Upload className="mx-auto h-10 w-10 text-gray-400" /><p className="mt-2 text-sm font-medium text-gray-700">PDF ou imagem da nota fiscal</p><p className="mt-1 text-xs text-gray-500">Consulta fiscal oficial quando disponível; depois texto estruturado do PDF e OCR como fallback.</p><input ref={fileInputRef} id="nf-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.bmp,.tif,.tiff,.gif" className="hidden" onChange={handleFile} /><label htmlFor="nf-file" className={`mt-4 inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white ${somenteVisualizacao ? 'pointer-events-none opacity-50' : 'cursor-pointer hover:bg-sky-700'}`}><Scan className="h-4 w-4" />Selecionar e ler</label></>}</div></section>
 
             <form onSubmit={handleSubmit} className="rounded-xl border bg-white shadow-sm">
               <div className="flex gap-2 overflow-x-auto border-b px-4 pt-3">{[['dados','Dados da NF',FileText],['tributos','Tributos da NF',Wallet],['vinculos','Vínculos',Layers]].map(([key,label,Icon]) => <button key={key} type="button" onClick={() => setTab(key)} className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium ${tab === key ? 'border-sky-600 text-sky-700' : 'border-transparent text-gray-500 hover:text-gray-800'}`}><Icon className="h-4 w-4" />{label}</button>)}</div>
