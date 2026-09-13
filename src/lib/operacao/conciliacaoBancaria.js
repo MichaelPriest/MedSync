@@ -32,14 +32,33 @@ const similaridadeTexto = (a, b) => {
   return comuns / Math.max(aa.size, bb.size)
 }
 
+const historicoPagamentos = (conciliacao) => Array.isArray(conciliacao?.metadata?.historico_pagamentos)
+  ? conciliacao.metadata.historico_pagamentos
+  : []
+
+const temEvidenciaPagamento = (conciliacao) => Boolean(
+  conciliacao?.data_pagamento_realizada || historicoPagamentos(conciliacao).length
+)
+
+const valorEsperadoBanco = (conciliacao) => {
+  const valorLiquidoCalculado = Number(conciliacao.valor_cobrado || 0)
+    - Number(conciliacao.valor_glosa || 0)
+    - Number(conciliacao.valor_tributos || 0)
+
+  if (temEvidenciaPagamento(conciliacao) && Number(conciliacao.valor_pago || 0) > 0) {
+    return [Number(conciliacao.valor_pago), valorLiquidoCalculado]
+  }
+
+  return [valorLiquidoCalculado]
+}
+
 export const sugerirVinculosBancarios = ({ movimentos = [], conciliacoes = [], toleranciaDias = 5 } = {}) => {
   return movimentos.map((movimento) => {
     if (centavos(movimento.valor) <= 0) return { movimento, sugestoes: [], status: 'ignorado' }
 
     const sugestoes = conciliacoes.map((conciliacao) => {
-      const valorEsperado = Number(conciliacao.valor_pago || 0)
-      const valorAlternativo = Number(conciliacao.valor_cobrado || 0) - Number(conciliacao.valor_glosa || 0) - Number(conciliacao.valor_tributos || 0)
-      const valorMatch = centavos(movimento.valor) === centavos(valorEsperado) || centavos(movimento.valor) === centavos(valorAlternativo)
+      const valoresEsperados = valorEsperadoBanco(conciliacao)
+      const valorMatch = valoresEsperados.some((valor) => centavos(movimento.valor) === centavos(valor))
       if (!valorMatch) return null
 
       const dataReferencia = conciliacao.data_pagamento_realizada || conciliacao.data_pagamento || conciliacao.updated_at
@@ -58,6 +77,7 @@ export const sugerirVinculosBancarios = ({ movimentos = [], conciliacoes = [], t
           valor_exato: true,
           diferenca_dias: dias,
           similaridade_texto: Number(textoScore.toFixed(2)),
+          pagamento_com_evidencia: temEvidenciaPagamento(conciliacao),
         },
       }
     }).filter(Boolean).sort((a, b) => b.score - a.score)
