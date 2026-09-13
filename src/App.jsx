@@ -46,7 +46,7 @@ import Relatorios from './pages/app/Relatorios'
 import Notificacoes from './pages/Notificacoes'
 import NovaConciliacao from './pages/app/NovaConciliacao'
 import EditarConciliacao from './pages/app/EditarConciliacao'
-import DetalhesConciliacao from './pages/app/DetalhesConciliacao'
+import DetalhesConciliacao from './pages/app/DetalhesConciliacaoAtualizado'
 import Recebimento from './pages/app/Recebimento'
 import Glosas from './pages/app/Glosas'
 import Recursos from './pages/app/Recursos'
@@ -91,10 +91,6 @@ const ProtectedRoute = ({ children, requiredPlan = null, requiredRoles = null, f
   const { tenantAtual, loading: tenantLoading, tenantError } = useTenant()
   const { hasFeature, loading: entitlementsLoading, planSlug, source: entitlementSource } = useEntitlements()
 
-  // Na restauração da sessão existe um render em que o profile já está pronto,
-  // mas o efeito do TenantProvider ainda não iniciou. Sem esta espera, os
-  // entitlements ainda vazios eram interpretados como acesso negado e o F5
-  // redirecionava a rota atual para /dashboard.
   const tenantRestoring = Boolean(
     user &&
     profile?.tenant_id &&
