@@ -4,8 +4,10 @@ import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { sugerirVinculosBancarios } from '../../lib/operacao/conciliacaoBancaria'
 import { detectarFormatoExtrato, parseCnabBancario, parseOfxBancario } from '../../lib/operacao/extratoBancario'
+import { criarImportacaoBancaria, registrarDecisaoVinculo } from '../../services/conciliacaoBancariaService'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const persistenciaAtiva = import.meta.env.VITE_BANK_PERSISTENCE_ENABLED === 'true'
 
 const parseValor = (value) => {
   const texto = String(value ?? '').trim().replace(/R\$/gi, '').replace(/\s/g, '')
@@ -67,12 +69,13 @@ export default function ConciliacaoBancaria() {
   const [arquivoInfo, setArquivoInfo] = useState(null)
   const [revisoes, setRevisoes] = useState({})
   const [auditoriaLocal, setAuditoriaLocal] = useState([])
+  const [mensagemPersistencia, setMensagemPersistencia] = useState(null)
 
   const carregarConciliacoes = async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     const { data, error } = await supabase.from('conciliacoes')
-      .select('id,numero_lote,protocolo,valor_cobrado,valor_pago,valor_glosa,valor_tributos,data_pagamento,data_pagamento_realizada,updated_at,convenios(nome)')
+      .select('id,numero_lote,protocolo,valor_cobrado,valor_pago,valor_glosa,valor_tributos,data_pagamento,data_pagamento_realizada,updated_at,metadata,convenios(nome)')
       .eq('tenant_id', tenantAtual.id)
       .order('updated_at', { ascending: false })
       .limit(1000)
@@ -87,8 +90,35 @@ export default function ConciliacaoBancaria() {
     const text = await file.text()
     const formato = detectarFormatoExtrato(file.name, text)
     const parsed = formato === 'OFX' ? parseOfxBancario(text) : formato === 'CNAB' ? parseCnabBancario(text) : parseCsvBancario(text)
-    setMovimentos(parsed)
-    setArquivoInfo({ nome: file.name, formato, quantidade: parsed.length })
+    let movimentosTela = parsed
+    setMensagemPersistencia(null)
+
+    if (persistenciaAtiva && tenantAtual?.id && parsed.length) {
+      try {
+        const resultado = await criarImportacaoBancaria({
+          tenantId: tenantAtual.id,
+          arquivoNome: file.name,
+          formato,
+          movimentos: parsed,
+        })
+        movimentosTela = resultado.movimentos.map((item) => ({
+          id: item.id,
+          data: item.data_movimento,
+          valor: Number(item.valor || 0),
+          descricao: item.descricao || '',
+          documento: item.documento || '',
+          origem: formato,
+          persisted: true,
+        }))
+        setMensagemPersistencia({ tipo: 'sucesso', texto: `Importação registrada com ${movimentosTela.length} crédito(s).` })
+      } catch (error) {
+        console.error('Falha ao persistir extrato bancário:', error)
+        setMensagemPersistencia({ tipo: 'erro', texto: 'A persistência de desenvolvimento falhou. O arquivo continua disponível apenas nesta sessão.' })
+      }
+    }
+
+    setMovimentos(movimentosTela)
+    setArquivoInfo({ nome: file.name, formato, quantidade: movimentosTela.length, persistido: persistenciaAtiva && movimentosTela.every((item) => item.persisted) })
     setRevisoes({})
     setAuditoriaLocal([])
     if (!conciliacoes.length) await carregarConciliacoes()
@@ -101,23 +131,56 @@ export default function ConciliacaoBancaria() {
     return resultados.filter((item) => [item.movimento?.descricao, item.movimento?.documento, item.movimento?.valor, item.status].some((value) => String(value || '').toLowerCase().includes(termo)))
   }, [resultados, busca])
 
-  const revisarLocalmente = (movimento, conciliacaoId, acao) => {
+  const revisar = async (movimento, conciliacaoId, acao, sugestao = null) => {
     const anterior = revisoes[movimento.id] || null
-    const proximo = acao === 'desfazer' ? null : { conciliacaoId, acao, data: new Date().toISOString() }
-    setRevisoes((prev) => {
-      const next = { ...prev }
-      if (!proximo) delete next[movimento.id]
-      else next[movimento.id] = proximo
-      return next
-    })
+    if (acao === 'desfazer') {
+      setRevisoes((prev) => {
+        const next = { ...prev }
+        delete next[movimento.id]
+        return next
+      })
+      setAuditoriaLocal((prev) => [...prev, {
+        id: `${movimento.id}-${Date.now()}`,
+        movimentoId: movimento.id,
+        valor: movimento.valor,
+        acao,
+        conciliacaoId: conciliacaoId || anterior?.conciliacaoId || null,
+        data: new Date().toISOString(),
+        persistido: false,
+      }])
+      return
+    }
+
+    let persistido = false
+    if (persistenciaAtiva && movimento.persisted && tenantAtual?.id) {
+      try {
+        await registrarDecisaoVinculo({
+          tenantId: tenantAtual.id,
+          movimentoId: movimento.id,
+          conciliacaoId,
+          status: acao === 'confirmar' ? 'confirmado_vinculo' : 'rejeitado',
+          score: sugestao?.score ?? null,
+          motivos: sugestao?.criterios ? [JSON.stringify(sugestao.criterios)] : [],
+          observacao: 'Decisão registrada pela tela de Conciliação Bancária v2.',
+        })
+        persistido = true
+      } catch (error) {
+        console.error('Falha ao registrar decisão bancária:', error)
+        setMensagemPersistencia({ tipo: 'erro', texto: 'Não foi possível registrar a decisão no ambiente de desenvolvimento. Nenhum pagamento foi alterado.' })
+        return
+      }
+    }
+
+    const proximo = { conciliacaoId, acao, data: new Date().toISOString(), persistido }
+    setRevisoes((prev) => ({ ...prev, [movimento.id]: proximo }))
     setAuditoriaLocal((prev) => [...prev, {
       id: `${movimento.id}-${Date.now()}`,
       movimentoId: movimento.id,
       valor: movimento.valor,
       acao,
-      conciliacaoId: conciliacaoId || anterior?.conciliacaoId || null,
-      data: new Date().toISOString(),
-      persistido: false,
+      conciliacaoId,
+      data: proximo.data,
+      persistido,
     }])
   }
 
@@ -130,10 +193,12 @@ export default function ConciliacaoBancaria() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Conciliação Bancária</h1>
-          <p className="mt-1 text-sm text-gray-500">Importe créditos bancários e compare com conciliações. Nesta etapa o MedSync apenas sugere e revisa localmente; nenhum pagamento é alterado.</p>
+          <p className="mt-1 text-sm text-gray-500">Importe créditos bancários e compare com conciliações. Nenhum vínculo desta tela confirma pagamento automaticamente.</p>
         </div>
         <button type="button" onClick={carregarConciliacoes} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar base</button>
       </div>
+
+      {mensagemPersistencia && <div className={`rounded-xl border p-3 text-sm ${mensagemPersistencia.tipo === 'erro' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{mensagemPersistencia.texto}</div>}
 
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-emerald-600">Sugestões fortes</p><p className="mt-1 text-3xl font-bold text-emerald-700">{fortes}</p></div>
@@ -152,15 +217,15 @@ export default function ConciliacaoBancaria() {
               <span className="mt-2 text-sm font-medium text-gray-700">Selecionar extrato bancário</span>
               <input type="file" accept=".csv,.ofx,.ret,.cnab,text/csv,application/x-ofx" onChange={handleArquivo} className="hidden" />
             </label>
-            {arquivoInfo && <div className="mt-3 rounded-xl bg-gray-50 p-3 text-xs text-gray-600"><strong>{arquivoInfo.nome}</strong><br />Formato: {arquivoInfo.formato} · {arquivoInfo.quantidade} crédito(s) válido(s)</div>}
-            <div className="mt-4 rounded-xl bg-sky-50 p-3 text-xs text-sky-700"><ShieldAlert className="mr-1 inline h-4 w-4" />As confirmações desta tela são apenas de revisão local. Persistência e alteração financeira permanecem desabilitadas.</div>
+            {arquivoInfo && <div className="mt-3 rounded-xl bg-gray-50 p-3 text-xs text-gray-600"><strong>{arquivoInfo.nome}</strong><br />Formato: {arquivoInfo.formato} · {arquivoInfo.quantidade} crédito(s) válido(s){arquivoInfo.persistido ? ' · persistido no ambiente de desenvolvimento' : ''}</div>}
+            <div className="mt-4 rounded-xl bg-sky-50 p-3 text-xs text-sky-700"><ShieldAlert className="mr-1 inline h-4 w-4" />{persistenciaAtiva ? 'Persistência bancária de desenvolvimento habilitada. Ela registra somente extrato, vínculo e auditoria; nenhum pagamento é alterado.' : 'Persistência bancária desabilitada por feature flag. As decisões ficam somente nesta sessão.'}</div>
           </div>
 
           <div className="rounded-2xl border bg-white p-5 shadow-sm">
             <h2 className="font-semibold text-gray-900">Auditoria da sessão</h2>
-            <p className="mt-1 text-xs text-gray-500">Registro temporário das decisões feitas nesta tela, sem gravação no banco.</p>
+            <p className="mt-1 text-xs text-gray-500">Decisões desta tela. Quando a persistência de desenvolvimento está ativa, os vínculos confirmados/rejeitados também entram na trilha de auditoria bancária.</p>
             <div className="mt-3 max-h-56 space-y-2 overflow-y-auto">
-              {auditoriaLocal.slice().reverse().map((item) => <div key={item.id} className="rounded-lg bg-gray-50 p-2 text-xs text-gray-600"><strong>{item.acao === 'confirmar' ? 'Vínculo confirmado para revisão' : item.acao === 'rejeitar' ? 'Sugestão rejeitada' : 'Revisão desfeita'}</strong><br />{dinheiro(item.valor)} · {new Date(item.data).toLocaleString('pt-BR')}</div>)}
+              {auditoriaLocal.slice().reverse().map((item) => <div key={item.id} className="rounded-lg bg-gray-50 p-2 text-xs text-gray-600"><strong>{item.acao === 'confirmar' ? 'Vínculo confirmado para revisão' : item.acao === 'rejeitar' ? 'Sugestão rejeitada' : 'Revisão desfeita'}</strong><br />{dinheiro(item.valor)} · {new Date(item.data).toLocaleString('pt-BR')}{item.persistido ? ' · auditado' : ' · sessão'}</div>)}
               {!auditoriaLocal.length && <p className="text-xs text-gray-400">Nenhuma decisão nesta sessão.</p>}
             </div>
           </div>
@@ -183,8 +248,8 @@ export default function ConciliacaoBancaria() {
                   </div>
                   {forte && !decisao && <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-500" />}
                 </div>
-                {conc && !decisao && <div className="flex flex-wrap gap-2 border-t pt-3"><button type="button" onClick={() => revisarLocalmente(item.movimento, conc.id, 'confirmar')} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">Confirmar para revisão</button><button type="button" onClick={() => revisarLocalmente(item.movimento, conc.id, 'rejeitar')} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Rejeitar sugestão</button></div>}
-                {decisao && <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-xs ${decisao.acao === 'confirmar' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}><span>{decisao.acao === 'confirmar' ? 'Vínculo marcado como confirmado para revisão. Nenhum pagamento foi alterado.' : 'Sugestão rejeitada nesta sessão.'}</span><button type="button" onClick={() => revisarLocalmente(item.movimento, decisao.conciliacaoId, 'desfazer')} className="inline-flex items-center gap-1 font-medium"><Undo2 className="h-3.5 w-3.5" />Desfazer</button></div>}
+                {conc && !decisao && <div className="flex flex-wrap gap-2 border-t pt-3"><button type="button" onClick={() => revisar(item.movimento, conc.id, 'confirmar', sugestao)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">Confirmar para revisão</button><button type="button" onClick={() => revisar(item.movimento, conc.id, 'rejeitar', sugestao)} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Rejeitar sugestão</button></div>}
+                {decisao && <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-xs ${decisao.acao === 'confirmar' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}><span>{decisao.acao === 'confirmar' ? `Vínculo confirmado para revisão${decisao.persistido ? ' e auditado' : ''}. Nenhum pagamento foi alterado.` : `Sugestão rejeitada${decisao.persistido ? ' e auditada' : ' nesta sessão'}.`}</span>{!decisao.persistido && <button type="button" onClick={() => revisar(item.movimento, decisao.conciliacaoId, 'desfazer', sugestao)} className="inline-flex items-center gap-1 font-medium"><Undo2 className="h-3.5 w-3.5" />Desfazer</button>}</div>}
               </div>
             </div>
           })}
