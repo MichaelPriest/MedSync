@@ -151,9 +151,12 @@ export default function AppSidebar() {
         { href: '/conciliacao/pendencias', label: 'Central de Pendências', icon: ListTodo, color: 'text-rose-600', description: 'Priorizar pendências operacionais', feature: 'conciliacoes' },
         { href: '/conciliacao/bancaria', label: 'Conciliação Bancária', icon: Landmark, color: 'text-emerald-600', description: 'Comparar créditos bancários com conciliações', feature: 'conciliacoes' },
         { href: '/conciliacao/glosas-recursos', label: 'Glosas e Recursos', icon: CircleDollarSign, color: 'text-orange-600', description: 'Acompanhar glosas, recursos e recuperação', feature: 'conciliacoes' },
+        { href: '/conciliacao/fechamento-mensal', label: 'Fechamento Mensal', icon: Scale, color: 'text-amber-700', description: 'Consolidar posição financeira por competência', feature: 'conciliacoes' },
+        { href: '/conciliacao/dashboard-executivo', label: 'Dashboard Executivo', icon: BarChart3, color: 'text-indigo-700', description: 'Acompanhar indicadores financeiros consolidados', feature: 'conciliacoes' },
         { href: '/conciliacao/importar-demonstrativo', label: 'Importar Demonstrativo', icon: FileSpreadsheet, color: 'text-cyan-600', description: 'Importar arquivos de demonstrativo', feature: 'importar_demonstrativo' },
         { href: '/integracoes/tiss/retornos', label: 'Retornos TISS', icon: Inbox, color: 'text-violet-600', description: 'Auditoria e exceções do webservice', feature: 'tiss_retornos' },
-        { href: '/integracoes/tiss/atualizacao', label: 'Atualização TISS', icon: Zap, color: 'text-indigo-600', description: 'Solicitar demonstrativos e status via webservice', feature: 'tiss_retornos' }
+        { href: '/integracoes/tiss/atualizacao', label: 'Atualização TISS', icon: Zap, color: 'text-indigo-600', description: 'Solicitar demonstrativos e status via webservice', feature: 'tiss_retornos' },
+        { href: '/integracoes/tiss/automacao', label: 'Automação TISS', icon: Zap, color: 'text-violet-700', description: 'Diagnosticar sincronização automática TISS', feature: 'tiss_retornos' }
       ]
     },
     {
