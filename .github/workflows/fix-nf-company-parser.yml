@@ -1,0 +1,73 @@
+name: Fix NF company parser
+
+on:
+  push:
+    branches: [fix/upload-nf-ocr-layout]
+    paths:
+      - .github/workflows/fix-nf-company-parser.yml
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/upload-nf-ocr-layout
+          fetch-depth: 0
+      - name: Patch parser
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('src/lib/notaFiscalOcr.js')
+          s=p.read_text(encoding='utf-8')
+          old=r'''  if (!nome || labelOnly.test(nome)) {
+    const cnpjIndex = lines.findIndex((line) => cnpjPattern.test(line))
+    const after = cnpjIndex >= 0 ? lines.slice(cnpjIndex + 1) : lines
+    nome = after.find((line) => {
+      if (labelOnly.test(line)) return false
+      if (/^(?:RUA|R\s|AV\.?|AVENIDA|ALAMEDA|ESTRADA|RODOVIA)\b/i.test(line)) return false
+      if (/\bCEP\s*:/i.test(line)) return false
+      if (/\bUF\s*:/i.test(line)) return false
+      if (!/[A-ZÁÀÃÂÉÊÍÓÔÕÚÇ]{2}/i.test(line)) return false
+      return line.replace(/[^A-Za-zÀ-ÿ]/g, '').length >= 4
+    }) || ''
+  }
+'''
+          new=r'''  if (!nome || labelOnly.test(nome)) {
+    const nomeLabelIndex = lines.findIndex((line) => /Nome\s*\/\s*Raz[aã]o Social|Raz[aã]o Social/i.test(line))
+    const cnpjIndex = lines.findIndex((line) => cnpjPattern.test(line))
+    const inicio = nomeLabelIndex >= 0 ? nomeLabelIndex + 1 : 0
+    const candidatos = lines.slice(inicio).map((line, offset) => ({ line, index: inicio + offset })).filter(({ line }) => {
+      if (labelOnly.test(line)) return false
+      if (cnpjPattern.test(line)) return false
+      if (/^(?:RUA|R\s|AV\.?|AVENIDA|ALAMEDA|ESTRADA|RODOVIA)\b/i.test(line)) return false
+      if (/\bCEP\s*:/i.test(line)) return false
+      if (/^(?:S[aã]o Paulo|Munic[ií]pio)\b/i.test(line)) return false
+      if (/\bUF\s*:/i.test(line)) return false
+      if (/^-+$/.test(line)) return false
+      return line.replace(/[^A-Za-zÀ-ÿ]/g, '').length >= 4
+    })
+    if (candidatos.length) {
+      candidatos.sort((a, b) => {
+        if (cnpjIndex < 0) return a.index - b.index
+        return Math.abs(a.index - cnpjIndex) - Math.abs(b.index - cnpjIndex)
+      })
+      nome = candidatos[0].line
+    } else nome = ''
+  }
+'''
+          if old not in s:
+            raise SystemExit('Trecho alvo não encontrado')
+          p.write_text(s.replace(old,new,1),encoding='utf-8')
+          PY
+      - run: rm .github/workflows/fix-nf-company-parser.yml
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/lib/notaFiscalOcr.js .github/workflows/fix-nf-company-parser.yml
+          git commit -m "fix(nf): corrigir identificação do tomador no PDF"
+          git push origin HEAD:fix/upload-nf-ocr-layout
