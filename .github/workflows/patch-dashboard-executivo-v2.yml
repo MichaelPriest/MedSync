@@ -1,0 +1,53 @@
+name: Patch Dashboard Executivo V2
+
+on:
+  push:
+    branches:
+      - dev/operacao-financeira-v2
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev/operacao-financeira-v2
+          fetch-depth: 0
+      - name: Patch routes and sidebar
+        shell: python
+        run: |
+          from pathlib import Path
+
+          app = Path('src/App.jsx')
+          text = app.read_text()
+          if "import DashboardExecutivo from './pages/app/DashboardExecutivo'" not in text:
+              text = text.replace("import FechamentoMensal from './pages/app/FechamentoMensal'", "import FechamentoMensal from './pages/app/FechamentoMensal'\nimport DashboardExecutivo from './pages/app/DashboardExecutivo'")
+          route = '<Route path="/conciliacao/dashboard-executivo" element={<ProtectedRoute feature="conciliacoes"><DashboardExecutivo /></ProtectedRoute>} />'
+          if route not in text:
+              text = text.replace('<Route path="/conciliacao/fechamento-mensal" element={<ProtectedRoute feature="conciliacoes"><FechamentoMensal /></ProtectedRoute>} />', '<Route path="/conciliacao/fechamento-mensal" element={<ProtectedRoute feature="conciliacoes"><FechamentoMensal /></ProtectedRoute>} />' + route)
+          app.write_text(text)
+
+          sidebar = Path('src/components/layout/AppSidebar.jsx')
+          text = sidebar.read_text()
+          anchor = "        { href: '/conciliacao/glosas-recursos', label: 'Glosas e Recursos', icon: CircleDollarSign, color: 'text-orange-600', description: 'Acompanhar glosas, recursos e recuperação', feature: 'conciliacoes' },"
+          additions = "\n        { href: '/conciliacao/fechamento-mensal', label: 'Fechamento Mensal', icon: Scale, color: 'text-amber-700', description: 'Consolidar posição financeira por competência', feature: 'conciliacoes' },\n        { href: '/conciliacao/dashboard-executivo', label: 'Dashboard Executivo', icon: BarChart3, color: 'text-indigo-700', description: 'Acompanhar indicadores financeiros consolidados', feature: 'conciliacoes' },"
+          if "href: '/conciliacao/dashboard-executivo'" not in text:
+              text = text.replace(anchor, anchor + additions)
+          auto_anchor = "        { href: '/integracoes/tiss/atualizacao', label: 'Atualização TISS', icon: Zap, color: 'text-indigo-600', description: 'Solicitar demonstrativos e status via webservice', feature: 'tiss_retornos' }"
+          auto_item = "        { href: '/integracoes/tiss/automacao', label: 'Automação TISS', icon: Zap, color: 'text-violet-700', description: 'Diagnosticar sincronização automática TISS', feature: 'tiss_retornos' }"
+          if "href: '/integracoes/tiss/automacao'" not in text:
+              text = text.replace(auto_anchor, auto_anchor + ",\n" + auto_item)
+          sidebar.write_text(text)
+      - name: Remove temporary workflow and commit
+        run: |
+          rm .github/workflows/patch-dashboard-executivo-v2.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/App.jsx src/components/layout/AppSidebar.jsx .github/workflows/patch-dashboard-executivo-v2.yml
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "feat(dashboard): integrar painel executivo na navegacao"
+          git push origin HEAD:dev/operacao-financeira-v2
