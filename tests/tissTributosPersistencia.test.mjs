@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calcularTributosOperadora, criarPayloadTributosPersistiveis } from '../src/utils/tissTributos.js'
+import { calcularTributosOperadora, criarPayloadTributosPersistiveis, ratearTributosPersistiveis } from '../src/utils/tissTributos.js'
 
 test('preserva natureza ausente como null e zero explícito como 0.00', () => {
   const calculado = calcularTributosOperadora([
@@ -56,4 +56,42 @@ test('soma somente códigos 01 a 06 e mantém total exatamente conciliado', () =
   assert.equal(payload.valor_cofins, 3.03)
   assert.equal(payload.valor_csll, 4.04)
   assert.equal(payload.valor_tributos, 19.1)
+})
+
+test('rateio persistível fecha cada natureza em centavos e mantém ausências como null', () => {
+  const calculado = calcularTributosOperadora([
+    { indicador: 'D', tipo_debito_credito: '01', valor: 10.01 },
+    { indicador: 'D', tipo_debito_credito: '02', valor: 0 },
+    { indicador: 'D', tipo_debito_credito: '04', valor: 2.02 },
+    { indicador: 'D', tipo_debito_credito: '05', valor: 3.03 },
+    { indicador: 'D', tipo_debito_credito: '06', valor: 4.04 }
+  ])
+
+  const rateio = ratearTributosPersistiveis(calculado, [1, 1, 1])
+  assert.equal(rateio.length, 3)
+  assert.equal(rateio.reduce((soma, item) => soma + item.valor_irrf, 0), 10.01)
+  assert.equal(rateio.reduce((soma, item) => soma + item.valor_iss, 0), 0)
+  assert.equal(rateio.reduce((soma, item) => soma + item.valor_pis, 0), 2.02)
+  assert.equal(rateio.reduce((soma, item) => soma + item.valor_cofins, 0), 3.03)
+  assert.equal(rateio.reduce((soma, item) => soma + item.valor_csll, 0), 4.04)
+  assert.ok(rateio.every(item => item.valor_inss === null))
+  assert.equal(rateio.reduce((soma, item) => soma + item.valor_tributos, 0), 19.1)
+})
+
+test('rateio sem códigos 01 a 06 não fabrica zero persistível', () => {
+  const calculado = calcularTributosOperadora([
+    { indicador: 'D', tipo_debito_credito: '07', valor: 50 }
+  ])
+
+  const rateio = ratearTributosPersistiveis(calculado, [100, 200])
+  assert.equal(rateio.length, 2)
+  for (const item of rateio) {
+    assert.equal(item.valor_tributos, null)
+    assert.equal(item.valor_irrf, null)
+    assert.equal(item.valor_iss, null)
+    assert.equal(item.valor_inss, null)
+    assert.equal(item.valor_pis, null)
+    assert.equal(item.valor_cofins, null)
+    assert.equal(item.valor_csll, null)
+  }
 })
