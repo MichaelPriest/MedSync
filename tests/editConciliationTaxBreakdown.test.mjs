@@ -7,10 +7,9 @@ const source = fs.readFileSync(new URL('../src/pages/app/EditarConciliacaoV3.jsx
 test('editor separa tributos da operadora e da nota fiscal', () => {
   assert.match(source, /Operadora · Demonstrativo TISS/)
   assert.match(source, /Nota Fiscal/)
-  for (const tax of ['irrf', 'iss', 'inss', 'pis', 'cofins', 'csll']) {
-    assert.match(source, new RegExp(`op_${tax}`))
-    assert.match(source, new RegExp(`nf_${tax}`))
-  }
+  assert.match(source, /const TAXES = \['irrf', 'iss', 'inss', 'pis', 'cofins', 'csll'\]/)
+  assert.match(source, /base\[`op_\$\{tax\}`\]/)
+  assert.match(source, /base\[`nf_\$\{tax\}`\]/)
 })
 
 test('tributos da operadora alimentam colunas financeiras e metadata próprio', () => {
