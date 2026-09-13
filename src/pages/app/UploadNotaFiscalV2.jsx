@@ -301,9 +301,45 @@ export default function UploadNotaFiscalV2() {
     setShowOcr(false)
   }
 
+  const carregarAnexoPersistido = async (nota) => {
+    if (!nota || typeof nota !== 'object') return null
+
+    if (nota.anexo_id) {
+      const { data, error } = await supabase.from('anexos').select('*').eq('id', nota.anexo_id).maybeSingle()
+      if (error) throw error
+      if (data) return data
+    }
+
+    if (nota.storage_path) {
+      const { data, error } = await supabase.from('anexos').select('*').eq('storage_path', nota.storage_path).limit(1)
+      if (error) throw error
+      if (data?.[0]) return data[0]
+    }
+
+    if (nota.url_arquivo) {
+      const { data, error } = await supabase.from('anexos').select('*').eq('url', nota.url_arquivo).limit(1)
+      if (error) throw error
+      if (data?.[0]) return data[0]
+    }
+
+    return null
+  }
+
   const clonarAnexoParaConciliacoes = async (anexo, ids) => {
     if (!anexo || !ids.length) return
-    const clones = ids.map((conciliacaoId) => ({
+
+    let existentesQuery = supabase.from('anexos').select('conciliacao_id').in('conciliacao_id', ids)
+    if (anexo.storage_path) existentesQuery = existentesQuery.eq('storage_path', anexo.storage_path)
+    else if (anexo.url) existentesQuery = existentesQuery.eq('url', anexo.url)
+    else return
+
+    const { data: existentes, error: existentesError } = await existentesQuery
+    if (existentesError) throw existentesError
+    const idsExistentes = new Set((existentes || []).map((item) => item.conciliacao_id))
+    const idsPendentes = ids.filter((conciliacaoId) => !idsExistentes.has(conciliacaoId))
+    if (!idsPendentes.length) return
+
+    const clones = idsPendentes.map((conciliacaoId) => ({
       tenant_id: anexo.tenant_id,
       conciliacao_id: conciliacaoId,
       categoria: anexo.categoria,
@@ -384,7 +420,10 @@ export default function UploadNotaFiscalV2() {
         if (updateError) throw updateError
       }
 
-      if (anexo && idsExtras.length) await clonarAnexoParaConciliacoes(anexo, idsExtras)
+      if (idsExtras.length) {
+        const anexoCompartilhavel = anexo || await carregarAnexoPersistido(anterior)
+        if (anexoCompartilhavel) await clonarAnexoParaConciliacoes(anexoCompartilhavel, idsExtras)
+      }
 
       void swalInfo('Nota fiscal salva', `NFS-e ${notaFiscal.numero} atualizada em ${ids.length} conciliação(ões).`)
       navigate('/conciliacao')
