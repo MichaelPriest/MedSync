@@ -1,31 +1,7 @@
 import { supabase } from '../lib/supabase/client'
 
-const totalCreditos = (movimentos = []) => movimentos.reduce((sum, item) => sum + Number(item?.valor || 0), 0)
-
 export async function criarImportacaoBancaria({ tenantId, arquivoNome, formato, hashArquivo = null, movimentos = [] }) {
-  const { data: auth } = await supabase.auth.getUser()
-  const userId = auth?.user?.id || null
-
-  const { data: importacao, error: importError } = await supabase
-    .from('bank_imports')
-    .insert({
-      tenant_id: tenantId,
-      arquivo_nome: arquivoNome,
-      formato,
-      hash_arquivo: hashArquivo,
-      total_movimentos: movimentos.length,
-      total_creditos: totalCreditos(movimentos),
-      created_by: userId,
-      metadata: { origem: 'conciliacao_bancaria_v2' }
-    })
-    .select('id,tenant_id,status,created_at')
-    .single()
-
-  if (importError) throw importError
-
-  const rows = movimentos.map((item, index) => ({
-    tenant_id: tenantId,
-    import_id: importacao.id,
+  const payload = movimentos.map((item, index) => ({
     external_id: item.id || `${formato}-${index + 1}`,
     data_movimento: item.data,
     valor: Number(item.valor || 0),
@@ -34,17 +10,28 @@ export async function criarImportacaoBancaria({ tenantId, arquivoNome, formato, 
     raw_payload: item.raw_payload || {}
   }))
 
-  let movimentosPersistidos = []
-  if (rows.length) {
-    const { data, error: movementError } = await supabase
-      .from('bank_movements')
-      .insert(rows)
-      .select('id,import_id,external_id,data_movimento,valor,descricao,documento')
-    if (movementError) throw movementError
-    movimentosPersistidos = data || []
-  }
+  // O lote e seus movimentos são persistidos pela mesma função PostgreSQL.
+  // Se qualquer movimento falhar, toda a importação é revertida atomicamente.
+  const { data: importacao, error } = await supabase.rpc('register_bank_import', {
+    p_tenant_id: tenantId,
+    p_arquivo_nome: arquivoNome,
+    p_formato: formato,
+    p_hash_arquivo: hashArquivo,
+    p_movimentos: payload,
+    p_metadata: { origem: 'conciliacao_bancaria_v2' }
+  })
 
-  return { importacao, movimentos: movimentosPersistidos }
+  if (error) throw error
+
+  const { data: movimentosPersistidos, error: movementError } = await supabase
+    .from('bank_movements')
+    .select('id,import_id,external_id,data_movimento,valor,descricao,documento')
+    .eq('tenant_id', tenantId)
+    .eq('import_id', importacao.id)
+    .order('created_at', { ascending: true })
+
+  if (movementError) throw movementError
+  return { importacao, movimentos: movimentosPersistidos || [] }
 }
 
 export async function listarImportacoesBancarias(tenantId) {
