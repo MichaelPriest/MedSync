@@ -66,31 +66,33 @@ export async function listarMovimentosBancarios({ tenantId, importId }) {
   return data || []
 }
 
+export async function listarAuditoriaVinculos({ tenantId, movimentoId = null }) {
+  let query = supabase
+    .from('bank_match_audit')
+    .select('id,movimento_id,conciliacao_id,decisao,score,motivos,observacao,actor_id,created_at')
+    .eq('tenant_id', tenantId)
+    .order('created_at', { ascending: false })
+
+  if (movimentoId) query = query.eq('movimento_id', movimentoId)
+  const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
 export async function registrarDecisaoVinculo({ tenantId, movimentoId, conciliacaoId = null, status, score = null, motivos = [], observacao = null }) {
   if (!['sugerido', 'revisao_manual', 'confirmado_vinculo', 'rejeitado'].includes(status)) {
     throw new Error('Status de decisão bancária inválido.')
   }
 
-  const { data: auth } = await supabase.auth.getUser()
-  const userId = auth?.user?.id || null
-  const payload = {
-    tenant_id: tenantId,
-    movimento_id: movimentoId,
-    conciliacao_id: status === 'rejeitado' ? null : conciliacaoId,
-    status,
-    score,
-    motivos,
-    observacao,
-    decidido_por: userId,
-    decidido_em: ['confirmado_vinculo', 'rejeitado'].includes(status) ? new Date().toISOString() : null,
-    updated_at: new Date().toISOString()
-  }
-
-  const { data, error } = await supabase
-    .from('bank_match_decisions')
-    .upsert(payload, { onConflict: 'movimento_id' })
-    .select('id,movimento_id,conciliacao_id,status,score,motivos,observacao,decidido_em')
-    .single()
+  const { data, error } = await supabase.rpc('register_bank_match_decision', {
+    p_tenant_id: tenantId,
+    p_movimento_id: movimentoId,
+    p_conciliacao_id: status === 'rejeitado' ? null : conciliacaoId,
+    p_status: status,
+    p_score: score,
+    p_motivos: motivos,
+    p_observacao: observacao
+  })
 
   if (error) throw error
   return data
