@@ -34,12 +34,17 @@ export async function criarImportacaoBancaria({ tenantId, arquivoNome, formato, 
     raw_payload: item.raw_payload || {}
   }))
 
+  let movimentosPersistidos = []
   if (rows.length) {
-    const { error: movementError } = await supabase.from('bank_movements').insert(rows)
+    const { data, error: movementError } = await supabase
+      .from('bank_movements')
+      .insert(rows)
+      .select('id,import_id,external_id,data_movimento,valor,descricao,documento')
     if (movementError) throw movementError
+    movimentosPersistidos = data || []
   }
 
-  return importacao
+  return { importacao, movimentos: movimentosPersistidos }
 }
 
 export async function listarImportacoesBancarias(tenantId) {
