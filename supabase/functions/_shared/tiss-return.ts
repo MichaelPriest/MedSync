@@ -131,7 +131,7 @@ const guideBlocksInside = (xml) => {
 
 const normalizeAnalysisGroup = (xml) => {
   const protocolScope = blocks(xml, ['dadosProtocolo'])[0] || xml
-  const guideBlocks = guideBlocksInside(xml)
+  const guideBlocks = guideBlocksInside(protocolScope)
   const guias = []
   const glosas = []
   for (const guideBlock of guideBlocks) {
@@ -143,7 +143,7 @@ const normalizeAnalysisGroup = (xml) => {
       numero_guia_operadora: guide.numero_guia_operadora,
     })))
   }
-  if (!glosas.length) glosas.push(...normalizeGlosaItems(xml))
+  if (!glosas.length) glosas.push(...normalizeGlosaItems(protocolScope))
   const valorInformado = firstMoney(protocolScope, ['valorInformadoProtocolo', 'valorTotalInformado', 'valorInformado']) || sumMoney(guias, 'valor_informado')
   const valorProcessado = firstMoney(protocolScope, ['valorProcessadoProtocolo', 'valorTotalProcessado', 'valorProcessado']) || sumMoney(guias, 'valor_processado')
   const valorLiberado = firstMoney(protocolScope, ['valorLiberadoProtocolo', 'valorTotalLiberado', 'valorLiberado']) || sumMoney(guias, 'valor_liberado')
@@ -167,8 +167,15 @@ const normalizeAnalysisGroup = (xml) => {
 const normalizeAnalysis = (xml) => {
   const scope = blocks(xml, ['demonstrativoAnaliseConta'])[0] || xml
   const accountBlocks = blocks(scope, ['dadosConta'])
-  let analises = accountBlocks.map(normalizeAnalysisGroup).filter((item) => item.numero_protocolo || item.numero_lote || item.guias.length)
-  if (!analises.length) analises = [normalizeAnalysisGroup(scope)]
+  const protocolBlocks = accountBlocks.flatMap((account) => {
+    const nested = blocks(account, ['dadosProtocolo'])
+    return nested.length ? nested : [account]
+  })
+  let analises = protocolBlocks.map(normalizeAnalysisGroup).filter((item) => item.numero_protocolo || item.numero_lote || item.guias.length)
+  if (!analises.length) {
+    const directProtocols = blocks(scope, ['dadosProtocolo'])
+    analises = (directProtocols.length ? directProtocols : [scope]).map(normalizeAnalysisGroup).filter((item) => item.numero_protocolo || item.numero_lote || item.guias.length)
+  }
 
   const guias = analises.flatMap((item) => item.guias)
   const glosas = analises.flatMap((item) => item.glosas)
