@@ -23,6 +23,7 @@ const hasMetadataEvidence = (metadata, keys) => {
 export const hasConciliacaoPaymentEvidence = (values = {}) => (
   hasNonEmptyJson(values.historico_pagamentos)
   || hasMetadataEvidence(values.metadata, [
+    'historico_pagamentos',
     'ultimo_demonstrativo_pagamento_tiss',
     'ultimo_pagamento_tiss_mensagem_id',
     'demonstrativos_pagamento',
