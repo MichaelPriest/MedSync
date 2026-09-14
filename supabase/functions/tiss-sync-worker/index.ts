@@ -97,6 +97,7 @@ const safeAutoConciliation = async (admin: any, convenio: any, config: any, unid
       admin,
       tenantId: convenio.tenant_id,
       convenioId: convenio.id,
+      unidadeId,
       providerCode: trim(config._codigo_prestador_resolvido || config.codigo_prestador_operadora),
       expectedType,
       xml,
@@ -268,6 +269,17 @@ async function syncResources(admin: any, config: any, convenio: any, unidadeId: 
   return { unidade_id: unidadeId, requisicoes: requests, mensagens: messages, ignorados_sem_codigo: semCodigo, processadas_automaticamente: processed, erros_processamento_automatico: errors }
 }
 
+async function persistSyncState(admin: any, config: any, payload: Record<string, unknown>) {
+  const unitConfigId = trim(config?._unit_config_id)
+  if (unitConfigId) {
+    const { error } = await admin.from('convenios_integracao_unidades').update(payload).eq('id', unitConfigId)
+    if (error) throw error
+    return
+  }
+  const { error } = await admin.from('convenios_integracao').update(payload).eq('id', config.id)
+  if (error) throw error
+}
+
 async function runConfig(admin: any, config: any, convenio: any, unidadeId: string, runtime: ProcessorRuntime) {
   assertTissVersion(config.versao_padrao || TISS_DEFAULT_VERSION)
   const types = asArray(config.tipos_demonstrativos).map((item) => String(item))
@@ -285,19 +297,33 @@ async function runConfig(admin: any, config: any, convenio: any, unidadeId: stri
 
   const summary = summarizeTissSync(details)
   const persistedDetails = { ...details, resumo_sincronizacao: summary }
-  await admin.from('convenios_integracao').update({ ultima_sincronizacao_em: nowIso(), ultima_sincronizacao_status: summary.status, ultima_sincronizacao_detalhes: persistedDetails, updated_at: nowIso() }).eq('id', config.id)
+  await persistSyncState(admin, config, {
+    ultima_sincronizacao_em: nowIso(),
+    ultima_sincronizacao_status: summary.status,
+    ultima_sincronizacao_detalhes: persistedDetails,
+    updated_at: nowIso(),
+  })
   return { convenio_id: convenio.id, unidade_id: unidadeId, unidade_nome: config._unidade_nome || null, configuracao: config._config_scope || 'DEFAULT', nome: convenio.nome, status: summary.status, detalhes: persistedDetails }
 }
 
-async function unitsForConvenio(admin: any, convenio: any, rawConfigs: any[]) {
-  const units = new Set(rawConfigs.map((item) => trim(item.unidade_id)).filter(Boolean))
-  const { data, error } = await admin.from('conciliacoes')
-    .select('unidade_id')
-    .eq('tenant_id', convenio.tenant_id)
-    .eq('convenio_id', convenio.id)
-    .limit(5000)
-  if (error) throw error
-  for (const row of data || []) if (trim(row.unidade_id)) units.add(trim(row.unidade_id))
+async function unitsForConvenio(admin: any, convenio: any) {
+  const units = new Set<string>()
+  const [{ data: overrides, error: overrideError }, { data: conciliacoes, error: concError }] = await Promise.all([
+    admin.from('convenios_integracao_unidades')
+      .select('unidade_id')
+      .eq('tenant_id', convenio.tenant_id)
+      .eq('convenio_id', convenio.id)
+      .limit(5000),
+    admin.from('conciliacoes')
+      .select('unidade_id')
+      .eq('tenant_id', convenio.tenant_id)
+      .eq('convenio_id', convenio.id)
+      .limit(5000),
+  ])
+  if (overrideError) throw overrideError
+  if (concError) throw concError
+  for (const row of overrides || []) if (trim(row.unidade_id)) units.add(trim(row.unidade_id))
+  for (const row of conciliacoes || []) if (trim(row.unidade_id)) units.add(trim(row.unidade_id))
   return [...units]
 }
 
@@ -321,7 +347,7 @@ Deno.serve(async (req: Request) => {
 
     let rawConfigQuery = admin.from('convenios_integracao').select('*')
     if (requestedConvenios.length) rawConfigQuery = rawConfigQuery.in('convenio_id', requestedConvenios)
-    const { data: rawConfigs, error: configError } = await rawConfigQuery.limit(300)
+    const { data: rawConfigs, error: configError } = await rawConfigQuery.limit(100)
     if (configError) throw configError
 
     const convenioIds = [...new Set((rawConfigs || []).map((item) => trim(item.convenio_id)).filter(Boolean))]
@@ -331,16 +357,9 @@ Deno.serve(async (req: Request) => {
       .in('id', convenioIds)
     if (convenioError) throw convenioError
 
-    const configByConvenio = new Map<string, any[]>()
-    for (const item of rawConfigs || []) {
-      const list = configByConvenio.get(item.convenio_id) || []
-      list.push(item); configByConvenio.set(item.convenio_id, list)
-    }
-
     const candidates: Array<{ convenio: any; unidadeId: string; config: any }> = []
     for (const convenio of convenios || []) {
-      const rows = configByConvenio.get(convenio.id) || []
-      let units = await unitsForConvenio(admin, convenio, rows)
+      let units = await unitsForConvenio(admin, convenio)
       if (requestedUnidades.length) units = units.filter((id) => requestedUnidades.includes(id))
       for (const unidadeId of units) {
         const effective = await loadEffectiveIntegrationConfig({ admin, tenantId: convenio.tenant_id, convenioId: convenio.id, unidadeId })
@@ -358,10 +377,16 @@ Deno.serve(async (req: Request) => {
         results.push(await runConfig(admin, candidate.config, candidate.convenio, candidate.unidadeId, runtime))
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Falha desconhecida na sincronização.'
-        await admin.from('convenios_integracao').update({
-          ultima_sincronizacao_em: nowIso(), ultima_sincronizacao_status: 'erro',
-          ultima_sincronizacao_detalhes: { erro: message.slice(0, 1500), unidade_id: candidate.unidadeId }, updated_at: nowIso(),
-        }).eq('id', candidate.config.id)
+        try {
+          await persistSyncState(admin, candidate.config, {
+            ultima_sincronizacao_em: nowIso(),
+            ultima_sincronizacao_status: 'erro',
+            ultima_sincronizacao_detalhes: { erro: message.slice(0, 1500), unidade_id: candidate.unidadeId },
+            updated_at: nowIso(),
+          })
+        } catch (persistError) {
+          console.warn('Falha ao persistir erro da sincronização TISS:', persistError)
+        }
         results.push({ convenio_id: candidate.convenio.id, unidade_id: candidate.unidadeId, status: 'erro', erro: message })
       }
     }
