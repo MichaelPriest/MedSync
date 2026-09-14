@@ -10,11 +10,14 @@ import {
   ChevronRight,
   ChevronUp,
   CreditCard,
+  CircleDollarSign,
+  Landmark,
   FileSpreadsheet,
   FileText,
   Heart,
   Inbox,
   LayoutDashboard,
+  ListTodo,
   LogOut,
   Menu,
   Moon,
@@ -139,15 +142,39 @@ export default function AppSidebar() {
 
   const menuGroups = useMemo(() => [
     {
-      id: 'principal',
-      label: 'Principal',
+      id: 'visao-geral',
+      label: 'Visão Geral',
       items: [
         { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, color: 'text-sky-600', description: 'Visão geral do sistema', feature: 'dashboard' },
+        { href: '/conciliacao/dashboard-executivo', label: 'Dashboard Executivo', icon: BarChart3, color: 'text-indigo-700', description: 'Indicadores financeiros consolidados', feature: 'conciliacoes' }
+      ]
+    },
+    {
+      id: 'operacao',
+      label: 'Operação',
+      items: [
         { href: '/conciliacao', label: 'Conciliações', icon: FileText, color: 'text-indigo-600', description: 'Gerenciar conciliações', feature: 'conciliacoes' },
+        { href: '/conciliacao/pendencias', label: 'Central de Pendências', icon: ListTodo, color: 'text-rose-600', description: 'Priorizar pendências operacionais', feature: 'conciliacoes' },
+        { href: '/conciliacao/importar-demonstrativo', label: 'Importar Demonstrativo', icon: FileSpreadsheet, color: 'text-cyan-600', description: 'Importar arquivos de demonstrativo', feature: 'importar_demonstrativo' }
+      ]
+    },
+    {
+      id: 'financeiro',
+      label: 'Financeiro',
+      items: [
         { href: '/conciliacao/revisao', label: 'Conferência e Fechamento', icon: Scale, color: 'text-amber-600', description: 'Conferir recebimentos e encerrar conciliações', feature: 'conciliacoes' },
-        { href: '/conciliacao/importar-demonstrativo', label: 'Importar Demonstrativo', icon: FileSpreadsheet, color: 'text-cyan-600', description: 'Importar arquivos de demonstrativo', feature: 'importar_demonstrativo' },
+        { href: '/conciliacao/bancaria', label: 'Conciliação Bancária', icon: Landmark, color: 'text-emerald-600', description: 'Comparar créditos bancários com conciliações', feature: 'conciliacoes' },
+        { href: '/conciliacao/glosas-recursos', label: 'Glosas e Recursos', icon: CircleDollarSign, color: 'text-orange-600', description: 'Acompanhar glosas, recursos e deferimentos', feature: 'conciliacoes' },
+        { href: '/conciliacao/fechamento-mensal', label: 'Fechamento Mensal', icon: Scale, color: 'text-amber-700', description: 'Consolidar posição financeira por competência', feature: 'conciliacoes' }
+      ]
+    },
+    {
+      id: 'tiss-integracoes',
+      label: 'TISS e Integrações',
+      items: [
         { href: '/integracoes/tiss/retornos', label: 'Retornos TISS', icon: Inbox, color: 'text-violet-600', description: 'Auditoria e exceções do webservice', feature: 'tiss_retornos' },
-        { href: '/integracoes/tiss/atualizacao', label: 'Atualização TISS', icon: Zap, color: 'text-indigo-600', description: 'Solicitar demonstrativos e status via webservice', feature: 'tiss_retornos' }
+        { href: '/integracoes/tiss/atualizacao', label: 'Atualização TISS', icon: Zap, color: 'text-indigo-600', description: 'Solicitar demonstrativos e status via webservice', feature: 'tiss_retornos' },
+        { href: '/integracoes/tiss/automacao', label: 'Automação TISS', icon: Zap, color: 'text-violet-700', description: 'Diagnosticar sincronização automática TISS', feature: 'tiss_retornos' }
       ]
     },
     {
@@ -159,8 +186,8 @@ export default function AppSidebar() {
       ]
     },
     {
-      id: 'analises',
-      label: 'Análises',
+      id: 'analises-alertas',
+      label: 'Análises e Alertas',
       items: [
         { href: '/relatorios', label: 'Relatórios', icon: BarChart3, color: 'text-amber-600', badge: 'NOVO', description: 'Relatórios e análises', feature: 'relatorios' },
         { href: '/notificacoes', label: 'Notificações', icon: Bell, color: 'text-rose-600', badge: notificacoesNaoLidas > 0 ? String(notificacoesNaoLidas) : null, description: 'Central de notificações', feature: 'notificacoes' }

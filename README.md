@@ -77,6 +77,12 @@ Quando um XML atualiza vários lotes, somente os lotes cujo estado mudou são ag
 
 O envio usa **Gmail SMTP na Vercel**. As credenciais ficam somente nas Environment Variables do projeto `med-sync`: `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD` e `MEDSYNC_EMAIL_FROM`. O Supabase não recebe a senha do Gmail; ele mantém a fila e chama o relay protegido da Vercel. Se houver falha de envio, o evento permanece em `tiss_email_notificacoes` e o retry roda a cada 5 minutos. Usuários podem ser excluídos do recebimento com `preferencias.notificacoes_tiss_email = false`.
 
+### Ciclo operacional/financeiro V2
+
+A evolução da PR #112 adiciona Central de Pendências, Timeline/Auditoria, Conciliação Bancária, motor financeiro, Central de Glosas e Recursos, Fechamento Mensal, diagnóstico da Automação TISS e Dashboard Executivo. Essa camada permanece em desenvolvimento e **não deve ser liberada em produção sem autorização explícita**.
+
+As regras, invariantes financeiras e checklist de release estão documentados em [docs/operacao/FINANCEIRO_V2.md](docs/operacao/FINANCEIRO_V2.md). Em especial, `data_pagamento` continua sendo apenas previsão e `valor_pago` isolado não comprova recebimento.
+
 ## Documentação
 
 A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). As notificações automáticas por e-mail estão em [docs/tiss/EMAIL_NOTIFICATIONS.md](docs/tiss/EMAIL_NOTIFICATIONS.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). A identificação CNPJ/código do prestador e a matriz Orizon ficam em [docs/tiss/PROVIDER_IDENTITY.md](docs/tiss/PROVIDER_IDENTITY.md). A auditoria completa das páginas e o inventário de findings ficam em [docs/AUDITORIA_PAGINAS.md](docs/AUDITORIA_PAGINAS.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.

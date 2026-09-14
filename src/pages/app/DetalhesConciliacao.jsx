@@ -5,6 +5,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
 import { notify } from '../../lib/notify'
+import TimelineConciliacao from '../../components/conciliacao/TimelineConciliacao'
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -1602,6 +1603,8 @@ const exportToPDF = () => {
                     )}
                   </div>
                 </div>
+
+                <TimelineConciliacao conciliacao={{ ...conciliacao, recursos }} />
 
                 {/* Unidade */}
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
