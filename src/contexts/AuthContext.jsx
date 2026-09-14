@@ -1,5 +1,6 @@
 import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase/client'
+import { isTransientAuthNetworkError, PROFILE_NETWORK_RETRY_DELAYS_MS } from '../utils/authNetworkResilience.js'
 
 const AuthContext = createContext({})
 const PROFILE_CACHE_KEY = 'user_profile'
@@ -93,39 +94,60 @@ export function AuthProvider({ children }) {
     }
 
     const requestId = ++profileRequestRef.current
+    let cachedProfile = null
     setLoading(true)
     setProfileError(null)
     setPlatformAccessLoading(true)
 
     if (useCache) {
-      const cached = getCachedProfile(userId)
-      if (cached) {
+      cachedProfile = getCachedProfile(userId)
+      if (cachedProfile) {
         profileReadyUserIdRef.current = userId
-        setProfile(cached)
+        setProfile(cachedProfile)
       }
     }
 
     const fetchProfile = async () => {
-      const query = supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle()
+      try {
+        const query = supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', userId)
+          .maybeSingle()
 
-      return withTimeout(
-        query,
-        AUTH_TIMEOUT_MS,
-        'Tempo excedido ao validar o perfil de acesso.'
-      )
+        return await withTimeout(
+          query,
+          AUTH_TIMEOUT_MS,
+          'Tempo excedido ao validar o perfil de acesso.'
+        )
+      } catch (error) {
+        return { data: null, error }
+      }
+    }
+
+    const fetchProfileWithNetworkRetry = async () => {
+      let result = await fetchProfile()
+
+      for (let attempt = 0; result?.error && isTransientAuthNetworkError(result.error) && attempt < PROFILE_NETWORK_RETRY_DELAYS_MS.length; attempt += 1) {
+        await delay(PROFILE_NETWORK_RETRY_DELAYS_MS[attempt])
+        if (requestId !== profileRequestRef.current) return { cancelled: true }
+        result = await fetchProfile()
+      }
+
+      return result
     }
 
     try {
-      let { data, error } = await fetchProfile()
+      let result = await fetchProfileWithNetworkRetry()
+      if (result?.cancelled) return null
+      let { data, error } = result || {}
 
       if (!error && !data && retryIfMissing) {
         await delay(PROFILE_RETRY_DELAY_MS)
         if (requestId !== profileRequestRef.current) return null
-        ;({ data, error } = await fetchProfile())
+        result = await fetchProfileWithNetworkRetry()
+        if (result?.cancelled) return null
+        ;({ data, error } = result || {})
       }
 
       if (requestId !== profileRequestRef.current) return null
@@ -149,6 +171,17 @@ export function AuthProvider({ children }) {
       return data
     } catch (error) {
       if (requestId !== profileRequestRef.current) return null
+
+      if (cachedProfile && isTransientAuthNetworkError(error)) {
+        console.warn('Falha temporária ao revalidar perfil; mantendo o último perfil validado:', error)
+        profileReadyUserIdRef.current = userId
+        setProfile(cachedProfile)
+        setProfileError('Conexão temporariamente instável. O MedSync manteve o último perfil de acesso validado.')
+        setIsPlatformAdmin(false)
+        setPlatformAccessLoading(false)
+        return cachedProfile
+      }
+
       console.error('Erro ao carregar perfil:', error)
       setProfile(null)
       setProfileError(error?.message || 'Não foi possível validar seu perfil de acesso.')
