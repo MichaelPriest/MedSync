@@ -102,6 +102,22 @@ export async function requireIntegrationUnit(admin: any, tenantId: string, unida
   return data
 }
 
+export async function requireIntegrationUnitForConvenio(admin: any, tenantId: string, convenioId: string, unidadeId: string) {
+  const unit = await requireIntegrationUnit(admin, tenantId, unidadeId)
+  if (!unit) return null
+  const { data, error } = await admin
+    .from('convenios_unidades')
+    .select('unidade_id')
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .eq('unidade_id', unidadeId)
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new HttpError(409, 'A unidade selecionada não está vinculada a este convênio.')
+  return unit
+}
+
 export async function loadDefaultIntegrationConfig(admin: any, convenioId: string) {
   const { data, error } = await admin
     .from('convenios_integracao')
@@ -132,7 +148,8 @@ const mergeUnitOverride = (base: any, unitConfig: any) => {
   for (const field of UNIT_OVERRIDE_FIELDS) {
     if (hasUnitOverride(unitConfig[field])) merged[field] = unitConfig[field]
   }
-  // O id usado pelo transporte/cache continua sendo o da integração padrão.
+  // O canal técnico continua pertencendo à configuração padrão da operadora.
+  // Segredos/endpoints/identidade podem ser sobrescritos pela unidade.
   merged.id = base.id
   merged.convenio_id = base.convenio_id
   merged.integration_provider = base.integration_provider
@@ -161,7 +178,7 @@ export async function loadEffectiveIntegrationConfig({
 }) {
   const normalizedUnitId = trim(unidadeId)
   const unit = normalizedUnitId
-    ? await requireIntegrationUnit(admin, tenantId, normalizedUnitId)
+    ? await requireIntegrationUnitForConvenio(admin, tenantId, convenioId, normalizedUnitId)
     : null
 
   const storedDefault = await loadDefaultIntegrationConfig(admin, convenioId)
