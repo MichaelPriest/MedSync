@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, FileWarning, RefreshCw, Search, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileWarning, Filter, RefreshCw, Search, ShieldCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../lib/operacao/centralGlosas'
+import DataTable from '../../components/ui/DataTable'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -14,6 +15,12 @@ const ROTULOS = {
   deferido: 'Deferido',
   indeferido: 'Indeferido',
   recurso_concluido: 'Recurso concluído',
+}
+
+const statusClasses = (etapa) => {
+  if (etapa === 'glosa_sem_recurso') return 'border-rose-200 bg-rose-50 text-rose-700'
+  if (['deferido', 'indeferido', 'parcialmente_deferido', 'recurso_concluido'].includes(etapa)) return 'border-emerald-200 bg-emerald-50 text-emerald-700'
+  return 'border-sky-200 bg-sky-50 text-sky-700'
 }
 
 export default function CentralGlosasRecursos() {
@@ -58,6 +65,69 @@ export default function CentralGlosasRecursos() {
     })
   }, [itens, busca, filtro])
 
+  const columns = useMemo(() => [
+    {
+      accessorKey: 'etapa',
+      header: 'Situação',
+      cell: ({ row }) => {
+        const item = row.original
+        const concluido = ['deferido', 'indeferido', 'parcialmente_deferido', 'recurso_concluido'].includes(item.etapa)
+        const Icon = item.etapa === 'glosa_sem_recurso' ? AlertTriangle : concluido ? CheckCircle2 : ShieldCheck
+        return <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClasses(item.etapa)}`}><Icon className="h-3.5 w-3.5" />{ROTULOS[item.etapa] || item.etapa}</span>
+      },
+    },
+    {
+      id: 'conciliacao',
+      accessorFn: (item) => `${item.conciliacao?.convenios?.nome || ''} ${item.conciliacao?.numero_lote || ''} ${item.conciliacao?.protocolo || ''}`,
+      header: 'Conciliação',
+      cell: ({ row }) => {
+        const c = row.original.conciliacao || {}
+        return <div><p className="font-semibold text-gray-900">{c.convenios?.nome || 'Convênio'} · Lote {c.numero_lote || '—'}</p><p className="mt-1 text-xs text-gray-500">Protocolo {c.protocolo || '—'} · {c.unidades?.nome || 'Unidade não informada'}</p></div>
+      },
+    },
+    {
+      id: 'glosa',
+      accessorFn: (item) => `${item.glosa?.codigo_glosa || ''} ${item.glosa?.descricao || ''}`,
+      header: 'Glosa',
+      cell: ({ row }) => <div><p className="font-medium text-gray-800">Código {row.original.glosa?.codigo_glosa || '—'}</p><p className="mt-1 max-w-sm text-xs text-gray-500">{row.original.glosa?.descricao || 'Sem descrição'}</p><p className="mt-1 text-[11px] text-gray-400">{row.original.recursos.length} recurso(s) vinculado(s)</p></div>,
+    },
+    {
+      accessorKey: 'valor_glosa',
+      header: 'Glosa',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => <span className="font-medium text-gray-900">{dinheiro(getValue())}</span>,
+    },
+    {
+      accessorKey: 'valor_solicitado',
+      header: 'Recursado',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => <span className="font-medium text-sky-700">{dinheiro(getValue())}</span>,
+    },
+    {
+      accessorKey: 'valor_deferido',
+      header: 'Deferido',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => <span className="font-medium text-emerald-700">{dinheiro(getValue())}</span>,
+    },
+    {
+      accessorKey: 'saldo_glosa_administrativo',
+      header: 'Saldo administrativo',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => <span className="font-medium text-rose-700">{dinheiro(getValue())}</span>,
+    },
+    {
+      id: 'acoes',
+      header: 'Ações',
+      enableSorting: false,
+      meta: { align: 'right' },
+      cell: ({ row }) => {
+        const c = row.original.conciliacao || {}
+        if (!c.id) return <span className="text-xs text-gray-400">Sem vínculo</span>
+        return <div className="flex flex-wrap justify-end gap-2"><Link to={`/conciliacao/detalhes/${c.id}`} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Conciliação</Link><Link to={`/conciliacao/recursos/${c.id}`} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-50">Recursos</Link></div>
+      },
+    },
+  ], [])
+
   return <div className="min-h-screen bg-gray-50 p-4 md:p-6">
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -77,39 +147,22 @@ export default function CentralGlosasRecursos() {
 
       <div className="flex flex-col gap-3 md:flex-row">
         <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por código, lote, protocolo, convênio ou unidade" className="w-full rounded-xl border bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm outline-none focus:border-sky-500" /></div>
-        <select value={filtro} onChange={(e) => setFiltro(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm shadow-sm">
-          <option value="todos">Todas as etapas</option>
-          {Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
+        <div className="flex items-center gap-2"><Filter className="h-4 w-4 text-gray-400" /><select value={filtro} onChange={(e) => setFiltro(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm shadow-sm"><option value="todos">Todas as etapas</option>{Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
       </div>
 
-      <div className="space-y-3">
-        {filtrados.map((item) => {
-          const c = item.conciliacao || {}
-          const semRecurso = item.etapa === 'glosa_sem_recurso'
-          const concluido = ['deferido', 'indeferido', 'parcialmente_deferido', 'recurso_concluido'].includes(item.etapa)
-          return <div key={item.glosa.id} className="rounded-2xl border bg-white p-4 shadow-sm">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${semRecurso ? 'bg-rose-100 text-rose-700' : concluido ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'}`}>{ROTULOS[item.etapa] || item.etapa}</span>
-                  {semRecurso ? <AlertTriangle className="h-4 w-4 text-rose-500" /> : concluido ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <ShieldCheck className="h-4 w-4 text-sky-500" />}
-                </div>
-                <p className="mt-2 font-semibold text-gray-900">{c.convenios?.nome || 'Convênio'} · Lote {c.numero_lote || '—'} · Protocolo {c.protocolo || '—'}</p>
-                <p className="mt-1 text-sm text-gray-500">Glosa {item.glosa.codigo_glosa || 'sem código'}{item.glosa.descricao ? ` · ${item.glosa.descricao}` : ''}</p>
-                <p className="mt-1 text-xs text-gray-400">{c.unidades?.nome || 'Unidade não informada'} · {item.recursos.length} recurso(s) vinculado(s)</p>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-right sm:grid-cols-4 lg:min-w-[520px]">
-                <div><p className="text-xs text-gray-400">Glosa</p><p className="font-semibold text-gray-900">{dinheiro(item.valor_glosa)}</p></div>
-                <div><p className="text-xs text-gray-400">Recursado</p><p className="font-semibold text-sky-700">{dinheiro(item.valor_solicitado)}</p></div>
-                <div><p className="text-xs text-gray-400">Deferido</p><p className="font-semibold text-emerald-700">{dinheiro(item.valor_deferido)}</p></div>
-                <div><p className="text-xs text-gray-400">Saldo administrativo</p><p className="font-semibold text-rose-700">{dinheiro(item.saldo_glosa_administrativo)}</p></div>
-              </div>
-            </div>
-            {c.id && <div className="mt-3 flex flex-wrap gap-2 border-t pt-3"><Link to={`/conciliacao/detalhes/${c.id}`} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Abrir conciliação</Link><Link to={`/conciliacao/recursos/${c.id}`} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-50">Abrir recursos</Link></div>}
-          </div>
-        })}
-        {!loading && !filtrados.length && <div className="rounded-2xl border bg-white p-10 text-center text-sm text-gray-500"><FileWarning className="mx-auto mb-3 h-8 w-8 text-gray-300" />Nenhuma glosa encontrada para os filtros atuais.</div>}
+      <DataTable
+        data={filtrados}
+        columns={columns}
+        loading={loading}
+        searchable={false}
+        pageSize={25}
+        pageSizeOptions={[10, 25, 50, 100]}
+        emptyMessage="Nenhuma glosa encontrada para os filtros atuais."
+        getRowId={(row) => row.glosa.id}
+      />
+
+      <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">
+        <FileWarning className="mr-2 inline h-4 w-4" />Esta central não materializa recebimento: deferimento é resultado administrativo do recurso e só vira pagamento quando houver evidência financeira real.
       </div>
     </div>
   </div>

@@ -3,6 +3,7 @@ import { CalendarRange, RefreshCw } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarFechamentoMensal } from '../../lib/operacao/fechamentoMensal'
+import DataTable from '../../components/ui/DataTable'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -27,6 +28,40 @@ export default function FechamentoMensal() {
   useEffect(() => { carregar() }, [tenantAtual?.id])
   const meses = useMemo(() => montarFechamentoMensal(conciliacoes), [conciliacoes])
 
+  const columns = useMemo(() => [
+    {
+      accessorKey: 'competencia',
+      header: 'Competência',
+      cell: ({ getValue }) => <span className="font-semibold text-gray-900">{getValue()}</span>,
+    },
+    { accessorKey: 'conciliacoes', header: 'Conciliações', meta: { align: 'right' } },
+    {
+      accessorKey: 'valor_apresentado',
+      header: 'Apresentado',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => dinheiro(getValue()),
+    },
+    {
+      accessorKey: 'valor_glosa',
+      header: 'Glosa',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => <span className="text-rose-700">{dinheiro(getValue())}</span>,
+    },
+    {
+      accessorKey: 'valor_pago_documentado',
+      header: 'Pago com evidência',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => <span className="font-medium text-emerald-700">{dinheiro(getValue())}</span>,
+    },
+    {
+      accessorKey: 'saldo_operacional',
+      header: 'Saldo operacional',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => <span className="font-medium text-amber-700">{dinheiro(getValue())}</span>,
+    },
+    { accessorKey: 'pendentes_pagamento', header: 'Pendentes', meta: { align: 'right' } },
+  ], [])
+
   return <div className="min-h-screen bg-gray-50 p-4 md:p-6">
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -37,17 +72,16 @@ export default function FechamentoMensal() {
         <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-100 text-sm">
-            <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500"><tr><th className="px-4 py-3">Competência</th><th className="px-4 py-3 text-right">Conciliações</th><th className="px-4 py-3 text-right">Apresentado</th><th className="px-4 py-3 text-right">Glosa</th><th className="px-4 py-3 text-right">Pago com evidência</th><th className="px-4 py-3 text-right">Saldo operacional</th><th className="px-4 py-3 text-right">Pendentes</th></tr></thead>
-            <tbody className="divide-y divide-gray-100">
-              {meses.map((mes) => <tr key={mes.competencia} className="hover:bg-gray-50"><td className="px-4 py-3 font-semibold text-gray-900">{mes.competencia}</td><td className="px-4 py-3 text-right">{mes.conciliacoes}</td><td className="px-4 py-3 text-right">{dinheiro(mes.valor_apresentado)}</td><td className="px-4 py-3 text-right text-rose-700">{dinheiro(mes.valor_glosa)}</td><td className="px-4 py-3 text-right font-medium text-emerald-700">{dinheiro(mes.valor_pago_documentado)}</td><td className="px-4 py-3 text-right font-medium text-amber-700">{dinheiro(mes.saldo_operacional)}</td><td className="px-4 py-3 text-right">{mes.pendentes_pagamento}</td></tr>)}
-            </tbody>
-          </table>
-        </div>
-        {!loading && !meses.length && <div className="p-10 text-center text-sm text-gray-500">Nenhuma competência encontrada.</div>}
-      </div>
+      <DataTable
+        data={meses}
+        columns={columns}
+        loading={loading}
+        pageSize={12}
+        pageSizeOptions={[12, 24, 48]}
+        searchPlaceholder="Buscar competência..."
+        emptyMessage="Nenhuma competência encontrada."
+        getRowId={(row) => row.competencia}
+      />
 
       <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">Este painel é somente leitura. <strong>data_pagamento</strong> permanece previsão; somente <strong>data_pagamento_realizada</strong> ou histórico de pagamentos fornece evidência de recebimento para este fechamento.</div>
     </div>

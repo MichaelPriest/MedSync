@@ -3,6 +3,7 @@ import { AlertTriangle, BarChart3, RefreshCw, ShieldCheck, WalletCards } from 'l
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
 import { montarDashboardExecutivo } from '../../lib/operacao/dashboardExecutivo'
+import DataTable from '../../components/ui/DataTable'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const percentual = (value) => `${Number(value || 0).toFixed(1).replace('.', ',')}%`
@@ -28,6 +29,33 @@ export default function DashboardExecutivo() {
   useEffect(() => { carregar() }, [tenantAtual?.id])
   const { resumo, convenios } = useMemo(() => montarDashboardExecutivo(conciliacoes), [conciliacoes])
 
+  const convenioColumns = useMemo(() => [
+    {
+      accessorKey: 'convenio',
+      header: 'Convênio',
+      cell: ({ getValue }) => <span className="font-medium text-gray-900">{getValue()}</span>,
+    },
+    { accessorKey: 'conciliacoes', header: 'Conciliações', meta: { align: 'right' } },
+    {
+      accessorKey: 'apresentado',
+      header: 'Apresentado',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => dinheiro(getValue()),
+    },
+    {
+      accessorKey: 'glosa',
+      header: 'Glosa',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => <span className="text-rose-700">{dinheiro(getValue())}</span>,
+    },
+    {
+      accessorKey: 'pago_evidenciado',
+      header: 'Pago evidenciado',
+      meta: { align: 'right' },
+      cell: ({ getValue }) => <span className="font-medium text-emerald-700">{dinheiro(getValue())}</span>,
+    },
+  ], [])
+
   return <div className="min-h-screen bg-gray-50 p-4 md:p-6">
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -52,11 +80,18 @@ export default function DashboardExecutivo() {
         <div className="rounded-2xl border bg-white p-4"><div className="flex items-center gap-2 text-sm font-medium text-gray-700"><ShieldCheck className="h-4 w-4 text-indigo-600" />Recursos abertos</div><p className="mt-2 text-2xl font-bold">{resumo.recursos_abertos}</p><p className="mt-1 text-xs text-gray-400">Recuperado: {dinheiro(resumo.valor_recuperado_recursos)}</p></div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border bg-white shadow-sm">
-        <div className="border-b px-4 py-3"><h2 className="font-semibold text-gray-900">Performance por convênio</h2></div>
-        <div className="overflow-x-auto"><table className="min-w-full divide-y divide-gray-100 text-sm"><thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500"><tr><th className="px-4 py-3">Convênio</th><th className="px-4 py-3 text-right">Conciliações</th><th className="px-4 py-3 text-right">Apresentado</th><th className="px-4 py-3 text-right">Glosa</th><th className="px-4 py-3 text-right">Pago evidenciado</th></tr></thead><tbody className="divide-y divide-gray-100">{convenios.map((item) => <tr key={item.convenio}><td className="px-4 py-3 font-medium text-gray-900">{item.convenio}</td><td className="px-4 py-3 text-right">{item.conciliacoes}</td><td className="px-4 py-3 text-right">{dinheiro(item.apresentado)}</td><td className="px-4 py-3 text-right text-rose-700">{dinheiro(item.glosa)}</td><td className="px-4 py-3 text-right text-emerald-700">{dinheiro(item.pago_evidenciado)}</td></tr>)}</tbody></table></div>
-        {!loading && !convenios.length && <div className="p-10 text-center text-sm text-gray-500">Nenhum dado disponível.</div>}
-      </div>
+      <section className="space-y-2">
+        <div><h2 className="font-semibold text-gray-900">Performance por convênio</h2><p className="text-xs text-gray-500">Pesquise, ordene e navegue pelos convênios sem alterar os indicadores financeiros.</p></div>
+        <DataTable
+          data={convenios}
+          columns={convenioColumns}
+          loading={loading}
+          pageSize={10}
+          searchPlaceholder="Buscar convênio..."
+          emptyMessage="Nenhum dado disponível."
+          getRowId={(row) => row.convenio}
+        />
+      </section>
 
       <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-800">Este painel é <strong>somente leitura</strong>. <strong>data_pagamento</strong> é usada apenas para identificar previsão vencida; nunca confirma recebimento. O valor pago só entra nos indicadores quando existe <strong>data_pagamento_realizada</strong> ou histórico de pagamentos.</div>
     </div>

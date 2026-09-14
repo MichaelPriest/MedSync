@@ -10,8 +10,12 @@ assert.match(pendencias, /SEM_PROTOCOLO/)
 assert.match(pendencias, /PAGAMENTO_ATRASADO/)
 assert.match(pendencias, /GLOSA_SEM_RECURSO/)
 assert.match(pendencias, /NF_AUSENTE/)
-assert.match(pendencias, /data_pagamento_realizada/)
-assert.match(pendencias, /historico_pagamentos/)
+// A Central de Pendências deve reutilizar o modelo canônico de evidência.
+// A data real e os históricos são tratados centralmente em conciliacaoPageModel,
+// evitando duplicar regras financeiras na página operacional.
+assert.match(pendencias, /temEvidenciaPagamento/)
+assert.match(pendencias, /valorPagoEvidenciado/)
+assert.doesNotMatch(pendencias, /valor_pago\s*\|\|\s*0\)\s*>\s*0/)
 assert.doesNotMatch(pendencias, /\.update\(/)
 assert.doesNotMatch(pendencias, /\.insert\(/)
 assert.doesNotMatch(pendencias, /\.upsert\(/)
