@@ -78,6 +78,11 @@ create index if not exists idx_convenios_integracao_unidades_unidade
 
 alter table public.convenios_integracao_unidades enable row level security;
 
+-- Segredos de unidade são backend-only. O navegador nunca consulta esta tabela
+-- diretamente; integracao-tiss usa service role e devolve apenas flags sanitizadas.
+revoke all on table public.convenios_integracao_unidades from anon, authenticated;
+grant all on table public.convenios_integracao_unidades to service_role;
+
 comment on table public.convenios_integracao_unidades is
   'Overrides backend-only da integração TISS por unidade. Ausência de linha significa herdar integralmente convenios_integracao.';
 comment on column public.convenios_integracao_unidades.convenio_integracao_id is
