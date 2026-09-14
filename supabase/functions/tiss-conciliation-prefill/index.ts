@@ -14,7 +14,7 @@ import {
 } from '../_shared/tiss.ts'
 import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
 import { requestDemonstrative, requestStatusProtocol } from '../_shared/tissRequests.ts'
-import { resolveSharedIntegrationCredentials } from '../_shared/tissCredentials.ts'
+import { loadEffectiveIntegrationConfig } from '../_shared/tissCredentials.ts'
 import { normalizeTissProtocolStatus } from '../_shared/tissDomains.ts'
 import {
   extractOrizonFault,
@@ -127,16 +127,8 @@ async function loadContext(admin: any, tenantId: string, convenioId: string, uni
   if (!convenio) throw new HttpError(404, 'Convênio não encontrado nesta organização.')
   if (!unidade) throw new HttpError(404, 'Unidade não encontrada nesta organização.')
 
-  const { data: storedConfig, error: configError } = await admin
-    .from('convenios_integracao')
-    .select('*')
-    .eq('convenio_id', convenioId)
-    .maybeSingle()
-  if (configError) throw configError
-  if (!storedConfig) throw new HttpError(409, 'Este convênio ainda não possui WebService TISS configurado.')
-
-  const config = await resolveSharedIntegrationCredentials(admin, storedConfig)
-  if (config.ativo === false) throw new HttpError(409, 'A integração TISS deste convênio está desativada.')
+  const config = await loadEffectiveIntegrationConfig({ admin, tenantId, convenioId, unidadeId })
+  if (config.ativo === false) throw new HttpError(409, `A integração TISS está desativada para a unidade ${unidade.nome}.`)
 
   const { data: association, error: associationError } = await admin
     .from('convenios_unidades')
@@ -148,18 +140,19 @@ async function loadContext(admin: any, tenantId: string, convenioId: string, uni
   if (associationError) throw associationError
 
   const configuredCodes = configuredProviderCodes(config)
-  const unitCode = trim(association?.codigo_prestador)
-  const globalCode = trim(config?.codigo_prestador_operadora)
+  const overrideCode = trim(config?.codigo_prestador_operadora)
+  const associationCode = trim(association?.codigo_prestador)
   const providerKey = (value: unknown) => digits(value).replace(/^0+(?=\d)/, '')
   let scopedConfig = config
-  let identitySource = 'configuracao_convenio'
+  let identitySource = config._config_scope === 'UNIT' ? 'configuracao_unidade' : 'configuracao_convenio'
 
-  if (unitCode) {
-    const canonicalUnitCode = globalCode && providerKey(globalCode) === providerKey(unitCode)
-      ? globalCode
-      : unitCode
-    scopedConfig = withProviderCode(config, canonicalUnitCode)
-    identitySource = canonicalUnitCode !== unitCode ? 'unidade_convenio_codigo_canonico' : 'unidade_convenio'
+  if (overrideCode) {
+    scopedConfig = withProviderCode(config, overrideCode)
+    identitySource = config._config_scope === 'UNIT' ? 'configuracao_unidade' : 'configuracao_convenio'
+  } else if (associationCode) {
+    const canonicalCode = configuredCodes.find((item) => providerKey(item.codigo) === providerKey(associationCode))?.codigo || associationCode
+    scopedConfig = withProviderCode(config, canonicalCode)
+    identitySource = canonicalCode !== associationCode ? 'unidade_convenio_codigo_canonico' : 'unidade_convenio'
   } else if (configuredCodes.length === 1) {
     scopedConfig = withProviderCode(config, configuredCodes[0].codigo)
     identitySource = 'codigo_unico_configurado'
@@ -459,6 +452,9 @@ Deno.serve(async (req: Request) => {
         http_status: response.status,
         versao_tiss: trim(context.config?.versao_padrao) || TISS_DEFAULT_VERSION,
         registro_ans: operatorAns,
+        unidade_id: unidadeId,
+        integracao_escopo: context.config?._config_scope || 'DEFAULT',
+        integracao_herdada_padrao: Boolean(context.config?._inherited_from_default),
         protocolo: analysis.protocolo || responseProtocol,
         numero_lote: returnedLot || null,
         status_protocolo: status.code || null,
