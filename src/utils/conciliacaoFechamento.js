@@ -1,8 +1,9 @@
+import { hasConciliacaoPaymentEvidence } from './paymentEvidenceGuard.js'
+
 export const TOLERANCIA_FECHAMENTO = 0.01
 
 const numero = (value) => Number.isFinite(Number(value)) ? Number(value) : 0
 const texto = (value) => String(value ?? '').trim()
-const array = (value) => Array.isArray(value) ? value : []
 
 const STATUS_RECURSO_TERMINAIS = new Set([
   'deferido',
@@ -14,9 +15,8 @@ const STATUS_RECURSO_TERMINAIS = new Set([
 ])
 
 export const temRecebimentoRegistrado = (conciliacao = {}) => {
-  if (numero(conciliacao.valor_pago) > TOLERANCIA_FECHAMENTO) return true
   if (texto(conciliacao.data_pagamento_realizada)) return true
-  return array(conciliacao.historico_pagamentos).length > 0
+  return hasConciliacaoPaymentEvidence(conciliacao)
 }
 
 export const recursoEstaAberto = (recurso = {}) => {
