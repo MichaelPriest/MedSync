@@ -7,18 +7,35 @@ const invoke = async (body) => {
   return data?.data ?? data
 }
 
+const comUnidade = (unidadeId) => unidadeId ? { unidade_id: unidadeId } : {}
+
 class IntegracaoTissService {
-  async obterConfiguracao(convenioId) { return invoke({ acao: 'obter_configuracao', convenio_id: convenioId }) }
-  async obterParametros(convenioId) { return invoke({ acao: 'obter_parametros_tiss', convenio_id: convenioId }) }
-  async salvarConfiguracao(convenioId, config) { return invoke({ acao: 'salvar_configuracao', convenio_id: convenioId, config }) }
-  async testarConexao(convenioId) { return invoke({ acao: 'testar_conexao', convenio_id: convenioId }) }
+  async obterConfiguracao(convenioId, unidadeId = null) {
+    return invoke({ acao: 'obter_configuracao', convenio_id: convenioId, ...comUnidade(unidadeId) })
+  }
+
+  async obterParametros(convenioId, unidadeId = null) {
+    return invoke({ acao: 'obter_parametros_tiss', convenio_id: convenioId, ...comUnidade(unidadeId) })
+  }
+
+  async salvarConfiguracao(convenioId, config, unidadeId = null) {
+    return invoke({ acao: 'salvar_configuracao', convenio_id: convenioId, ...comUnidade(unidadeId), config })
+  }
+
+  async usarConfiguracaoPadrao(convenioId, unidadeId) {
+    return invoke({ acao: 'remover_configuracao_unidade', convenio_id: convenioId, unidade_id: unidadeId })
+  }
+
+  async testarConexao(convenioId, unidadeId = null) {
+    return invoke({ acao: 'testar_conexao', convenio_id: convenioId, ...comUnidade(unidadeId) })
+  }
 
   async enviarLoteGuias(conciliacaoId, convenioId, xmlContent) {
     return invoke({ acao: 'enviar_lote', conciliacao_id: conciliacaoId, convenio_id: convenioId, xml_content: xmlContent })
   }
 
-  async consultarStatusProtocolo(convenioId, numeroProtocolo) {
-    return invoke({ acao: 'consultar_status_protocolo', convenio_id: convenioId, numero_protocolo: numeroProtocolo })
+  async consultarStatusProtocolo(convenioId, numeroProtocolo, unidadeId = null) {
+    return invoke({ acao: 'consultar_status_protocolo', convenio_id: convenioId, numero_protocolo: numeroProtocolo, ...comUnidade(unidadeId) })
   }
 
   async consultarStatusAutorizacao(convenioId, numeroGuiaPrestador, extras = {}) {
@@ -36,11 +53,17 @@ class IntegracaoTissService {
     return invoke({ acao: 'enviar_recurso_glosa', conciliacao_id: conciliacaoId, convenio_id: convenioId, ...payload })
   }
 
-  async consultarStatusRecurso(convenioId, numeroProtocolo, conciliacaoId = null) {
-    return invoke({ acao: 'consultar_status_recurso', convenio_id: convenioId, numero_protocolo: numeroProtocolo, conciliacao_id: conciliacaoId || undefined })
+  async consultarStatusRecurso(convenioId, numeroProtocolo, conciliacaoId = null, unidadeId = null) {
+    return invoke({
+      acao: 'consultar_status_recurso',
+      convenio_id: convenioId,
+      numero_protocolo: numeroProtocolo,
+      conciliacao_id: conciliacaoId || undefined,
+      ...comUnidade(unidadeId),
+    })
   }
 
-  async solicitarDemonstrativoAnaliseConta(convenioId, protocolos, conciliacaoId = null, { modoTeste = false } = {}) {
+  async solicitarDemonstrativoAnaliseConta(convenioId, protocolos, conciliacaoId = null, { modoTeste = false, unidadeId = null } = {}) {
     const lista = Array.isArray(protocolos) ? protocolos : [protocolos]
     return invoke({
       acao: 'solicitar_demonstrativo_retorno',
@@ -49,10 +72,11 @@ class IntegracaoTissService {
       conciliacao_id: conciliacaoId || undefined,
       protocolos: lista.filter(Boolean),
       modo_teste: Boolean(modoTeste),
+      ...comUnidade(unidadeId),
     })
   }
 
-  async solicitarDemonstrativoPagamento(convenioId, { tipoDemonstrativo, dataPagamento, competencia, conciliacaoId = null, modoTeste = false } = {}) {
+  async solicitarDemonstrativoPagamento(convenioId, { tipoDemonstrativo, dataPagamento, competencia, conciliacaoId = null, modoTeste = false, unidadeId = null } = {}) {
     return invoke({
       acao: 'solicitar_demonstrativo_retorno',
       tipo: 'PAGAMENTO',
@@ -62,10 +86,11 @@ class IntegracaoTissService {
       data_pagamento: dataPagamento || undefined,
       competencia: competencia || undefined,
       modo_teste: Boolean(modoTeste),
+      ...comUnidade(unidadeId),
     })
   }
 
-  async solicitarDemonstrativoPagamentoOdontologico(convenioId, { dataPagamento, competencia, conciliacaoId = null, modoTeste = false } = {}) {
+  async solicitarDemonstrativoPagamentoOdontologico(convenioId, { dataPagamento, competencia, conciliacaoId = null, modoTeste = false, unidadeId = null } = {}) {
     return invoke({
       acao: 'solicitar_demonstrativo_retorno',
       tipo: 'PAGAMENTO_ODONTOLOGICO',
@@ -75,6 +100,7 @@ class IntegracaoTissService {
       data_pagamento: dataPagamento || undefined,
       competencia: competencia || undefined,
       modo_teste: Boolean(modoTeste),
+      ...comUnidade(unidadeId),
     })
   }
 

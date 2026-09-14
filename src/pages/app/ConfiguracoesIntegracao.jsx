@@ -14,6 +14,7 @@ import {
   Loader2,
   LockKeyhole,
   RefreshCw,
+  RotateCcw,
   Save,
   Server,
   Settings2,
@@ -47,6 +48,13 @@ const formatarSituacaoProtocolo = (value, explicitLabel = '') => {
 }
 
 const CONFIG_VAZIA = {
+  unidade_id: null,
+  unidade_nome: null,
+  config_scope: 'DEFAULT',
+  configuracao_especifica: false,
+  herdada_do_padrao: false,
+  integration_provider: 'DIRECT',
+  integration_environment: null,
   url_base: '',
   url_lote_guias: '',
   url_status_protocolo: '',
@@ -149,7 +157,9 @@ const fileToBase64 = (file) => new Promise((resolve, reject) => {
 export default function ConfiguracoesIntegracao() {
   const { tenantAtual } = useTenant()
   const [convenios, setConvenios] = useState([])
+  const [unidades, setUnidades] = useState([])
   const [convenioId, setConvenioId] = useState('')
+  const [unidadeId, setUnidadeId] = useState('')
   const [config, setConfig] = useState(CONFIG_VAZIA)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -164,25 +174,37 @@ export default function ConfiguracoesIntegracao() {
   const [dirty, setDirty] = useState(false)
 
   const convenioSelecionado = useMemo(() => convenios.find((item) => String(item.id) === String(convenioId)) || null, [convenios, convenioId])
-  const isOrizon = orizonProvider?.integration_provider === 'ORIZON'
+  const unidadeSelecionada = useMemo(() => unidades.find((item) => String(item.id) === String(unidadeId)) || null, [unidades, unidadeId])
+  const isOrizon = String(config.integration_provider || orizonProvider?.integration_provider || '').toUpperCase() === 'ORIZON'
+  const orizonEnvironment = config.integration_environment || orizonProvider?.integration_environment || 'HOMOLOG'
   const versoesDisponiveis = isOrizon ? ORIZON_VERSOES : TISS_VERSOES_SUPORTADAS
   const canTest = Boolean(config.url_status_protocolo || config.url_base)
+  const unitPayload = unidadeId ? { unidade_id: unidadeId } : {}
+  const scopeLabel = unidadeId
+    ? (config.configuracao_especifica ? `Configuração própria · ${unidadeSelecionada?.nome || 'Unidade'}` : `Usando padrão · ${unidadeSelecionada?.nome || 'Unidade'}`)
+    : 'Configuração padrão da operadora'
 
   useEffect(() => {
     let active = true
     const load = async () => {
-      if (!tenantAtual?.id) { setConvenios([]); setConvenioId(''); setLoading(false); return }
+      if (!tenantAtual?.id) {
+        setConvenios([]); setUnidades([]); setConvenioId(''); setUnidadeId(''); setLoading(false); return
+      }
       setLoading(true)
-      const { data, error } = await supabase.from('convenios').select('id, nome, registro_ans, codigo_ans, status').eq('tenant_id', tenantAtual.id).order('nome')
+      const [conveniosResult, unidadesResult] = await Promise.all([
+        supabase.from('convenios').select('id, nome, registro_ans, codigo_ans, status').eq('tenant_id', tenantAtual.id).order('nome'),
+        supabase.from('unidades').select('id, nome, cnpj, status').eq('tenant_id', tenantAtual.id).order('nome'),
+      ])
       if (!active) return
-      if (error) {
-        setConvenios([]); setLoading(false)
-        await swalError('Falha ao carregar operadoras', error.message)
+      if (conveniosResult.error || unidadesResult.error) {
+        setConvenios([]); setUnidades([]); setLoading(false)
+        await swalError('Falha ao carregar configurações', conveniosResult.error?.message || unidadesResult.error?.message || 'Não foi possível carregar operadoras e unidades.')
         return
       }
-      const list = data || []
-      setConvenios(list)
-      setConvenioId((current) => current || (list[0]?.id ? String(list[0].id) : ''))
+      const convenioList = conveniosResult.data || []
+      setConvenios(convenioList)
+      setUnidades(unidadesResult.data || [])
+      setConvenioId((current) => current || (convenioList[0]?.id ? String(convenioList[0].id) : ''))
       setLoading(false)
     }
     void load()
@@ -196,12 +218,12 @@ export default function ConfiguracoesIntegracao() {
       setLoading(true)
       setTestResult(null)
       try {
-        const data = await invokeIntegracao({ acao: 'obter_configuracao', convenio_id: convenioId })
+        const data = await invokeIntegracao({ acao: 'obter_configuracao', convenio_id: convenioId, ...unitPayload })
         if (active) { setConfig(normalizarConfig(data)); setDirty(false) }
       } catch (error) {
         if (!active) return
         const message = String(error?.message || '')
-        setConfig(CONFIG_VAZIA)
+        setConfig({ ...CONFIG_VAZIA, unidade_id: unidadeId || null })
         setDirty(false)
         if (!/não configurada|não encontrado|404/i.test(message)) await swalError('Falha ao carregar configuração', message || 'Não foi possível carregar a integração.')
       } finally {
@@ -210,25 +232,27 @@ export default function ConfiguracoesIntegracao() {
     }
     void loadConfig()
     return () => { active = false }
-  }, [convenioId, reloadRevision])
+  }, [convenioId, unidadeId, reloadRevision])
 
   useEffect(() => {
     let active = true
     const loadReference = async () => {
       setTestProtocol(''); setTestProviderCode(''); setTestReference(null); setTestResult(null)
       if (!tenantAtual?.id || !convenioId) return
-      const { data } = await supabase.from('conciliacoes')
-        .select('id, protocolo, numero_lote, codigo_prestador_operadora, updated_at')
+      let query = supabase.from('conciliacoes')
+        .select('id, unidade_id, protocolo, numero_lote, codigo_prestador_operadora, updated_at')
         .eq('tenant_id', tenantAtual.id).eq('convenio_id', convenioId).not('protocolo', 'is', null)
-        .order('updated_at', { ascending: false }).limit(1).maybeSingle()
+        .order('updated_at', { ascending: false }).limit(1)
+      if (unidadeId) query = query.eq('unidade_id', unidadeId)
+      const { data } = await query.maybeSingle()
       if (!active || !data) return
       setTestProtocol(String(data.protocolo || '').trim())
       setTestProviderCode(String(data.codigo_prestador_operadora || '').trim())
-      setTestReference({ conciliacao_id: data.id, numero_lote: data.numero_lote || '', updated_at: data.updated_at || null })
+      setTestReference({ conciliacao_id: data.id, unidade_id: data.unidade_id || null, numero_lote: data.numero_lote || '', updated_at: data.updated_at || null })
     }
     void loadReference()
     return () => { active = false }
-  }, [tenantAtual?.id, convenioId])
+  }, [tenantAtual?.id, convenioId, unidadeId])
 
   useEffect(() => {
     if (isOrizon && !ORIZON_VERSOES.includes(config.versao_padrao)) {
@@ -240,6 +264,24 @@ export default function ConfiguracoesIntegracao() {
   const toggleDemo = (type) => {
     setConfig((current) => ({ ...current, tipos_demonstrativos: current.tipos_demonstrativos.includes(type) ? current.tipos_demonstrativos.filter((item) => item !== type) : [...current.tipos_demonstrativos, type] }))
     setDirty(true)
+  }
+
+  const alterarEscopo = async (nextConvenioId, nextUnidadeId) => {
+    if (dirty) {
+      const confirmed = await swalConfirm({
+        title: 'Descartar alterações não salvas?',
+        text: 'Ao trocar de operadora ou unidade, as alterações atuais serão descartadas.',
+        confirmText: 'Descartar e trocar',
+        icon: 'warning',
+      })
+      if (!confirmed) return
+    }
+    const mudouConvenio = String(nextConvenioId) !== String(convenioId)
+    setConvenioId(nextConvenioId)
+    setUnidadeId(nextUnidadeId)
+    if (mudouConvenio) setOrizonProvider(null)
+    setTestResult(null)
+    setDirty(false)
   }
 
   const onCertificate = async (event) => {
@@ -257,18 +299,17 @@ export default function ConfiguracoesIntegracao() {
 
   const salvar = async () => {
     if (!convenioId || saving) return
+    const alvo = unidadeId ? `a unidade ${unidadeSelecionada?.nome || 'selecionada'}` : 'o padrão da operadora'
     const confirmed = await swalConfirm({
       title: 'Salvar configuração do WebService?',
-      text: config.sincronizacao_automatica
-        ? 'As alterações serão salvas e a sincronização automática continuará ativa com estes parâmetros.'
-        : 'As alterações serão salvas. A sincronização automática permanecerá desligada.',
-      confirmText: 'Salvar configuração',
+      text: `As alterações serão salvas para ${alvo}. ${config.sincronizacao_automatica ? 'A sincronização automática continuará ativa com estes parâmetros.' : 'A sincronização automática permanecerá desligada.'}`,
+      confirmText: unidadeId ? 'Salvar para esta unidade' : 'Salvar configuração padrão',
       icon: config.sincronizacao_automatica ? 'warning' : 'question',
     })
     if (!confirmed) return
 
     setSaving(true)
-    void swalLoading('Salvando WebService', 'Validando endpoints, autenticação e parâmetros TISS...')
+    void swalLoading('Salvando WebService', 'Validando endpoints, autenticação, unidade e parâmetros TISS...')
     try {
       const payload = {
         ...config,
@@ -276,16 +317,41 @@ export default function ConfiguracoesIntegracao() {
         intervalo_sincronizacao_minutos: Number(config.intervalo_sincronizacao_minutos || 60),
         versoes_aceitas: isOrizon ? ORIZON_VERSOES : config.versoes_aceitas,
       }
-      delete payload.login_configurado
+      for (const key of ['login_configurado', 'senha_configurada', 'api_key_configurada', 'certificado_configurado', 'oauth_client_secret_configurado', 'config_scope', 'configuracao_especifica', 'herdada_do_padrao', 'unidade_nome', 'integration_provider', 'integration_environment']) delete payload[key]
       for (const key of ['login', 'senha', 'api_key', 'certificado_base64', 'certificado_senha', 'oauth_client_secret']) if (!payload[key]) delete payload[key]
-      const data = await invokeIntegracao({ acao: 'salvar_configuracao', convenio_id: convenioId, config: payload })
+      const data = await invokeIntegracao({ acao: 'salvar_configuracao', convenio_id: convenioId, ...unitPayload, config: payload })
       setConfig(normalizarConfig(data))
       setDirty(false)
       swalClose()
-      await swalSuccess('Configuração salva', config.sincronizacao_automatica ? 'WebService salvo e sincronização automática habilitada conforme os parâmetros selecionados.' : 'WebService salvo com sucesso.')
+      await swalSuccess('Configuração salva', unidadeId ? `A unidade ${unidadeSelecionada?.nome || ''} agora possui configuração WebService própria.` : 'A configuração padrão da operadora foi salva com sucesso.')
     } catch (error) {
       swalClose()
       await swalError('Não foi possível salvar', error?.message || 'Revise os campos e tente novamente.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const voltarAoPadrao = async () => {
+    if (!convenioId || !unidadeId || !config.configuracao_especifica || saving) return
+    const confirmed = await swalConfirm({
+      title: 'Usar configuração padrão da operadora?',
+      text: `A configuração específica da unidade ${unidadeSelecionada?.nome || ''} será removida. A unidade voltará a herdar endpoints e credenciais do padrão da operadora.`,
+      confirmText: 'Usar padrão da operadora',
+      icon: 'warning',
+    })
+    if (!confirmed) return
+    setSaving(true)
+    void swalLoading('Removendo configuração específica', 'A configuração padrão da operadora será preservada.')
+    try {
+      const data = await invokeIntegracao({ acao: 'remover_configuracao_unidade', convenio_id: convenioId, unidade_id: unidadeId })
+      setConfig(normalizarConfig(data))
+      setDirty(false)
+      swalClose()
+      await swalSuccess('Unidade usando o padrão', 'Nenhuma credencial das outras unidades ou da configuração padrão foi alterada.')
+    } catch (error) {
+      swalClose()
+      await swalError('Não foi possível voltar ao padrão', error?.message || 'Tente novamente.')
     } finally {
       setSaving(false)
     }
@@ -308,7 +374,7 @@ export default function ConfiguracoesIntegracao() {
     try {
       if (testProtocol.trim()) {
         const result = await invokeIntegracao({
-          acao: 'consultar_status_protocolo', convenio_id: convenioId, numero_protocolo: testProtocol.trim(),
+          acao: 'consultar_status_protocolo', convenio_id: convenioId, ...unitPayload, numero_protocolo: testProtocol.trim(),
           ...(testProviderCode.trim() ? { codigo_prestador_operadora: testProviderCode.trim() } : {}),
         })
         const situacao = formatarSituacaoProtocolo(result?.situacao, result?.situacao_label)
@@ -322,7 +388,7 @@ export default function ConfiguracoesIntegracao() {
         return
       }
 
-      const result = await invokeIntegracao({ acao: 'testar_conexao', convenio_id: convenioId })
+      const result = await invokeIntegracao({ acao: 'testar_conexao', convenio_id: convenioId, ...unitPayload })
       const resultados = Array.isArray(result?.resultados) ? result.resultados : []
       if (!result?.ok) throw new Error('O WebService não retornou uma resposta TISS/SOAP reconhecível.')
       setTestResult({ mode: 'transport', ...result })
@@ -352,7 +418,7 @@ export default function ConfiguracoesIntegracao() {
             <div className="rounded-2xl bg-blue-600 p-3 text-white shadow-sm"><Settings2 className="h-6 w-6" /></div>
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-slate-950">Configuração do WebService TISS</h1>
-              <p className="mt-1 text-sm text-slate-500">Endpoints, credenciais, sincronização e diagnóstico em um único fluxo.</p>
+              <p className="mt-1 text-sm text-slate-500">Configuração padrão da operadora e credenciais específicas por unidade.</p>
             </div>
           </div>
         </div>
@@ -364,32 +430,52 @@ export default function ConfiguracoesIntegracao() {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatusCard icon={Activity} label="Integração" value={config.ativo ? 'Ativa' : 'Desativada'} tone={config.ativo ? 'green' : 'amber'} />
+        <StatusCard icon={Building2} label="Escopo" value={scopeLabel} tone={unidadeId ? (config.configuracao_especifica ? 'blue' : 'amber') : 'slate'} />
         <StatusCard icon={Zap} label="Sincronização" value={config.sincronizacao_automatica ? `Automática · ${config.intervalo_sincronizacao_minutos} min` : 'Manual'} tone={config.sincronizacao_automatica ? 'blue' : 'slate'} />
-        <StatusCard icon={ShieldCheck} label="Padrão" value={`TISS ${config.versao_padrao || 'N/A'}`} tone="blue" />
         <StatusCard icon={Clock3} label="Última sincronização" value={lastSync} tone={config.ultima_sincronizacao_status === 'erro' ? 'amber' : 'slate'} />
       </div>
 
       <section className={cardClass}>
-        <SectionTitle icon={Building2} title="Operadora e canal" description="Selecione o convênio antes de configurar endpoints ou credenciais." />
-        <div className="p-5">
+        <SectionTitle icon={Building2} title="Operadora e unidade" description="Escolha a operadora e, se necessário, uma unidade com credenciais próprias. Sem unidade selecionada você edita o padrão da operadora." />
+        <div className="grid gap-4 p-5 md:grid-cols-2">
           <Campo label="Convênio / Operadora" required>
-            <select value={convenioId} onChange={(event) => { setConvenioId(event.target.value); setOrizonProvider(null); setTestResult(null); setDirty(false) }} className={inputClass}>
+            <select value={convenioId} onChange={(event) => void alterarEscopo(event.target.value, '')} className={inputClass}>
               {convenios.length === 0 && <option value="">Nenhum convênio cadastrado</option>}
               {convenios.map((convenio) => <option key={convenio.id} value={convenio.id}>{convenio.nome}{convenio.registro_ans ? ` — ANS ${convenio.registro_ans}` : ''}</option>)}
             </select>
           </Campo>
-          {convenioSelecionado && (
-            <div className="mt-3 flex flex-wrap gap-2 text-xs">
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{convenioSelecionado.nome}</span>
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">Status: {convenioSelecionado.status || 'N/A'}</span>
-              {isOrizon && <span className="rounded-full bg-blue-100 px-3 py-1 font-semibold text-blue-700">Orizon/Fature · {orizonProvider?.integration_environment || 'HOMOLOG'}</span>}
-              {dirty && <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">Alterações não salvas</span>}
+          <Campo label="Unidade" hint="Padrão da operadora é usado por unidades sem configuração específica.">
+            <select value={unidadeId} onChange={(event) => void alterarEscopo(convenioId, event.target.value)} className={inputClass} disabled={!convenioId}>
+              <option value="">Padrão da operadora</option>
+              {unidades.map((unidade) => <option key={unidade.id} value={unidade.id}>{unidade.nome}{unidade.cnpj ? ` — ${unidade.cnpj}` : ''}</option>)}
+            </select>
+          </Campo>
+          <div className="md:col-span-2 flex flex-wrap items-center gap-2 text-xs">
+            {convenioSelecionado && <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{convenioSelecionado.nome}</span>}
+            {unidadeSelecionada && <span className="rounded-full bg-blue-50 px-3 py-1 font-semibold text-blue-700">Unidade: {unidadeSelecionada.nome}</span>}
+            {unidadeId && config.configuracao_especifica && <span className="rounded-full bg-emerald-100 px-3 py-1 font-semibold text-emerald-800">Credencial própria</span>}
+            {unidadeId && !config.configuracao_especifica && <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">Herdando padrão da operadora</span>}
+            {isOrizon && <span className="rounded-full bg-blue-100 px-3 py-1 font-semibold text-blue-700">Orizon/Fature · {orizonEnvironment}</span>}
+            {dirty && <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">Alterações não salvas</span>}
+          </div>
+          {unidadeId && !config.configuracao_especifica && (
+            <div className="md:col-span-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+              Esta unidade está usando a configuração padrão de <strong>{convenioSelecionado?.nome}</strong>. Altere os campos e salve para criar uma configuração exclusiva para <strong>{unidadeSelecionada?.nome}</strong>.
+            </div>
+          )}
+          {unidadeId && config.configuracao_especifica && (
+            <div className="md:col-span-2 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
+              <span>Esta unidade possui configuração WebService própria. As outras unidades não são afetadas.</span>
+              <button type="button" onClick={voltarAoPadrao} disabled={saving || testing} className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 disabled:opacity-50"><RotateCcw className="h-4 w-4" />Usar padrão da operadora</button>
             </div>
           )}
         </div>
       </section>
 
-      {convenioId && <OrizonProviderPanel convenioId={convenioId} onProviderChange={setOrizonProvider} onApplied={() => setReloadRevision((value) => value + 1)} />}
+      {convenioId && !unidadeId && <OrizonProviderPanel convenioId={convenioId} onProviderChange={setOrizonProvider} onApplied={() => setReloadRevision((value) => value + 1)} />}
+      {convenioId && unidadeId && isOrizon && (
+        <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">O canal Orizon/Direto é definido no padrão da operadora. Nesta unidade você altera credenciais, identidade do prestador e parâmetros específicos.</div>
+      )}
 
       {convenioId && (
         <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
@@ -409,48 +495,39 @@ export default function ConfiguracoesIntegracao() {
             </section>
 
             <section className={cardClass}>
-              <SectionTitle icon={Building2} title="Identificação do prestador" description="Esses dados são usados no cabeçalho/contrato TISS e na associação segura dos retornos." />
+              <SectionTitle icon={Building2} title="Identificação do prestador" description="Pode variar por unidade: CNPJ, código do prestador e identidade usada no contrato TISS." />
               <div className="grid gap-4 p-5 md:grid-cols-2">
                 <Campo label="CNPJ do prestador"><input className={inputClass} value={config.cnpj_prestador} onChange={(e) => setField('cnpj_prestador', e.target.value)} /></Campo>
                 <Campo label="Nome / razão social"><input className={inputClass} value={config.nome_prestador} onChange={(e) => setField('nome_prestador', e.target.value)} /></Campo>
-                <div className="md:col-span-2"><Campo label="Código do prestador na operadora" hint="Quando houver múltiplos códigos, utilize o mapeamento específico disponibilizado no painel do provedor."><input className={inputClass} value={config.codigo_prestador_operadora} onChange={(e) => setField('codigo_prestador_operadora', e.target.value)} /></Campo></div>
+                <div className="md:col-span-2"><Campo label="Código do prestador na operadora" hint="Este código também pode ser diferente entre unidades."><input className={inputClass} value={config.codigo_prestador_operadora} onChange={(e) => setField('codigo_prestador_operadora', e.target.value)} /></Campo></div>
               </div>
             </section>
           </div>
 
           <div className="space-y-5">
             <section className={cardClass}>
-              <SectionTitle icon={KeyRound} title="Autenticação" description="Credenciais novas substituem as salvas; campos vazios preservam o segredo atual." />
+              <SectionTitle icon={KeyRound} title="Autenticação" description="As credenciais desta unidade podem ser diferentes. Campos de segredo vazios preservam a credencial já configurada ou herdada." />
               <div className="space-y-4 p-5">
                 <Campo label="Tipo de autenticação">
                   <select className={inputClass} value={config.auth_type} onChange={(e) => setField('auth_type', e.target.value)}>
                     {isOrizon ? <><option value="BASIC">Login + Chave de Transmissão</option><option value="CERTIFICATE">Certificado digital</option></> : <><option value="NONE">Sem autenticação adicional</option><option value="BASIC">Basic / cabeçalho TISS</option><option value="API_KEY">API Key</option><option value="CERTIFICATE">Certificado digital (mTLS)</option><option value="OAUTH2">OAuth 2.0 Client Credentials</option></>}
                   </select>
                 </Campo>
-                {!isOrizon && config.auth_type === 'BASIC' && (
-                  <Campo label="Modo Basic"><select className={inputClass} value={config.basic_auth_mode || 'HTTP_BASIC'} onChange={(e) => setField('basic_auth_mode', e.target.value)}><option value="HTTP_BASIC">HTTP Basic</option><option value="TISS_HEADER">Somente loginSenhaPrestador TISS</option><option value="BOTH">HTTP Basic + cabeçalho TISS</option></select></Campo>
-                )}
-                {config.auth_type === 'BASIC' && (
-                  <>
-                    <Campo label={isOrizon ? 'Login Web Services Orizon' : 'Login'} hint={config.login_configurado ? 'Já configurado. Preencha somente para substituir.' : 'Nenhum login salvo.'}><input className={inputClass} autoComplete="off" value={config.login} onChange={(e) => setField('login', e.target.value)} placeholder={config.login_configurado ? 'Configurado — deixe vazio para manter' : ''} /></Campo>
-                    <Campo label={isOrizon ? 'Nova Chave de Transmissão' : 'Nova senha'} hint={config.senha_configurada ? 'Já existe uma credencial salva. Deixe vazio para manter.' : 'Nenhuma senha/chave salva.'}>
-                      <div className="relative"><input type={showPassword ? 'text' : 'password'} className={`${inputClass} pr-11`} value={config.senha} onChange={(e) => setField('senha', e.target.value)} autoComplete="new-password" /><button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div>
-                    </Campo>
-                  </>
-                )}
+                {!isOrizon && config.auth_type === 'BASIC' && <Campo label="Modo Basic"><select className={inputClass} value={config.basic_auth_mode || 'HTTP_BASIC'} onChange={(e) => setField('basic_auth_mode', e.target.value)}><option value="HTTP_BASIC">HTTP Basic</option><option value="TISS_HEADER">Somente loginSenhaPrestador TISS</option><option value="BOTH">HTTP Basic + cabeçalho TISS</option></select></Campo>}
+                {config.auth_type === 'BASIC' && <><Campo label={isOrizon ? 'Login Web Services Orizon' : 'Login'} hint={config.login_configurado ? 'Já existe login efetivo para este escopo. Preencha somente para substituir.' : 'Nenhum login salvo.'}><input className={inputClass} autoComplete="off" value={config.login} onChange={(e) => setField('login', e.target.value)} placeholder={config.login_configurado ? 'Configurado — deixe vazio para manter' : ''} /></Campo><Campo label={isOrizon ? 'Nova Chave de Transmissão' : 'Nova senha'} hint={config.senha_configurada ? 'Já existe credencial efetiva. Deixe vazio para manter.' : 'Nenhuma senha/chave salva.'}><div className="relative"><input type={showPassword ? 'text' : 'password'} className={`${inputClass} pr-11`} value={config.senha} onChange={(e) => setField('senha', e.target.value)} autoComplete="new-password" /><button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></Campo></>}
                 {!isOrizon && config.auth_type === 'API_KEY' && <><Campo label="Header da API Key"><input className={inputClass} value={config.api_key_header} onChange={(e) => setField('api_key_header', e.target.value)} /></Campo><Campo label="Nova API Key" hint={config.api_key_configurada ? 'Já configurada. Deixe vazio para manter.' : ''}><input type="password" className={inputClass} value={config.api_key} onChange={(e) => setField('api_key', e.target.value)} /></Campo></>}
-                {config.auth_type === 'CERTIFICATE' && <><Campo label="Certificado PFX/P12 ou PEM" hint={config.certificado_configurado ? 'Certificado já configurado; selecione outro somente para substituir.' : 'O arquivo é enviado ao servidor e não retorna ao navegador.'}><input type="file" accept=".pfx,.p12,.pem,application/x-pkcs12" className={inputClass} onChange={onCertificate} /></Campo><Campo label="Senha do certificado"><input type="password" className={inputClass} value={config.certificado_senha} onChange={(e) => setField('certificado_senha', e.target.value)} /></Campo><div className="flex gap-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-700"><FileKey2 className="h-4 w-4 flex-none" />Certificado cliente usado somente no transporte seguro.</div></>}
+                {config.auth_type === 'CERTIFICATE' && <><Campo label="Certificado PFX/P12 ou PEM" hint={config.certificado_configurado ? 'Certificado efetivo já configurado; selecione outro somente para substituir.' : 'O arquivo é enviado ao servidor e não retorna ao navegador.'}><input type="file" accept=".pfx,.p12,.pem,application/x-pkcs12" className={inputClass} onChange={onCertificate} /></Campo><Campo label="Senha do certificado"><input type="password" className={inputClass} value={config.certificado_senha} onChange={(e) => setField('certificado_senha', e.target.value)} /></Campo><div className="flex gap-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-700"><FileKey2 className="h-4 w-4 flex-none" />Certificado cliente usado somente no transporte seguro.</div></>}
                 {!isOrizon && config.auth_type === 'OAUTH2' && <><Campo label="Token endpoint"><input className={inputClass} value={config.oauth_token_url} onChange={(e) => setField('oauth_token_url', e.target.value)} /></Campo><Campo label="Client ID"><input className={inputClass} value={config.oauth_client_id} onChange={(e) => setField('oauth_client_id', e.target.value)} /></Campo><Campo label="Novo Client Secret"><input type="password" className={inputClass} value={config.oauth_client_secret} onChange={(e) => setField('oauth_client_secret', e.target.value)} /></Campo><Campo label="Autenticação do client"><select className={inputClass} value={config.oauth_client_auth_method} onChange={(e) => setField('oauth_client_auth_method', e.target.value)}><option value="BASIC">HTTP Basic</option><option value="POST">client_secret_post</option></select></Campo></>}
               </div>
             </section>
 
             <section className={cardClass}>
-              <SectionTitle icon={Zap} title="Padrão e sincronização" description="Defina o padrão TISS e quais retornos devem atualizar a conciliação automaticamente." />
+              <SectionTitle icon={Zap} title="Padrão e sincronização" description="Defina o padrão TISS e quais retornos devem atualizar a conciliação automaticamente neste escopo." />
               <div className="space-y-4 p-5">
                 <Campo label="Versão TISS preferencial"><select className={inputClass} value={config.versao_padrao} onChange={(e) => setField('versao_padrao', e.target.value)}>{versoesDisponiveis.map((version) => <option key={version} value={version}>{version}</option>)}</select></Campo>
                 <Campo label="Timeout (segundos)"><input type="number" min="5" max="180" className={inputClass} value={config.timeout_segundos} onChange={(e) => setField('timeout_segundos', Number(e.target.value || 60))} /></Campo>
-                <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm"><span><strong className="block text-slate-800">Integração ativa</strong><span className="text-xs text-slate-500">Permite chamadas TISS para este convênio.</span></span><input type="checkbox" checked={config.ativo} onChange={(e) => setField('ativo', e.target.checked)} className="h-4 w-4" /></label>
-                <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm"><span><strong className="block text-slate-800">Sincronização automática</strong><span className="text-xs text-slate-500">Busca análise, pagamento e recursos sem ação manual.</span></span><input type="checkbox" checked={Boolean(config.sincronizacao_automatica)} onChange={(e) => setField('sincronizacao_automatica', e.target.checked)} className="h-4 w-4" /></label>
+                <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm"><span><strong className="block text-slate-800">Integração ativa</strong><span className="text-xs text-slate-500">Permite chamadas TISS para este escopo.</span></span><input type="checkbox" checked={config.ativo} onChange={(e) => setField('ativo', e.target.checked)} className="h-4 w-4" /></label>
+                <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm"><span><strong className="block text-slate-800">Sincronização automática</strong><span className="text-xs text-slate-500">Busca análise, pagamento e recursos da unidade correspondente.</span></span><input type="checkbox" checked={Boolean(config.sincronizacao_automatica)} onChange={(e) => setField('sincronizacao_automatica', e.target.checked)} className="h-4 w-4" /></label>
                 {config.sincronizacao_automatica && <><Campo label="Intervalo (minutos)"><input type="number" min="15" max="1440" className={inputClass} value={config.intervalo_sincronizacao_minutos} onChange={(e) => setField('intervalo_sincronizacao_minutos', Number(e.target.value || 60))} /></Campo><div className="space-y-2"><span className="text-sm font-semibold text-slate-700">Retornos automáticos</span>{[['ANALISE_CONTA', 'Análise de conta, guias e glosas'], ['PAGAMENTO', 'Pagamento / valor recebido'], ['RETORNO_RECURSO_GLOSA', 'Status e retorno de recurso']].map(([value, label]) => <label key={value} className="flex items-center gap-2 rounded-lg px-1 py-1.5 text-sm text-slate-700"><input type="checkbox" checked={config.tipos_demonstrativos.includes(value)} onChange={() => toggleDemo(value)} />{label}</label>)}</div>{config.tipos_demonstrativos.includes('PAGAMENTO') && <Campo label="Tipo TISS do demonstrativo de pagamento" hint="1 = pagamento médico; 3 = pagamento odontológico."><select className={inputClass} value={config.tipo_demonstrativo_pagamento_auto} onChange={(e) => setField('tipo_demonstrativo_pagamento_auto', e.target.value)}><option value="">Selecione</option><option value="1">1 — Pagamento</option><option value="3">3 — Pagamento odontológico</option></select></Campo>}</>}
               </div>
             </section>
@@ -460,20 +537,13 @@ export default function ConfiguracoesIntegracao() {
 
       {convenioId && (
         <section className={`${cardClass} overflow-hidden`}>
-          <SectionTitle icon={Wifi} title="Diagnóstico do WebService" description="Teste de status/transporte. O teste não lança valor financeiro; a atualização financeira vem dos demonstrativos processados." />
+          <SectionTitle icon={Wifi} title="Diagnóstico do WebService" description="O teste usa exatamente a credencial do escopo selecionado. Protocolo conhecido também valida a unidade da conciliação." />
           <div className="grid gap-5 p-5 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
             <Campo label="Protocolo para teste" hint={testReference?.numero_lote ? `Pré-carregado da conciliação/lote ${testReference.numero_lote}.` : 'Vazio = teste somente de transporte.'}><input className={inputClass} value={testProtocol} onChange={(e) => { setTestProtocol(e.target.value); setTestResult(null) }} /></Campo>
             <Campo label="Código do prestador" hint="Opcional quando o vínculo da conciliação já determina a identidade."><input className={inputClass} value={testProviderCode} onChange={(e) => { setTestProviderCode(e.target.value); setTestResult(null) }} /></Campo>
             <button type="button" onClick={testar} disabled={testing || saving || !canTest} className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50">{testing ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Wifi className="h-4 w-4" />}{testProtocol.trim() ? 'Consultar protocolo' : 'Testar transporte'}</button>
           </div>
-          {testResult && testResult.mode !== 'error' && (
-            <div className="mx-5 mb-5 grid gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 sm:grid-cols-4">
-              <div><span className="block text-emerald-600">HTTP</span><strong>{testResult.http_status ?? testResult.resultados?.[0]?.http_status ?? 'N/A'}</strong></div>
-              <div><span className="block text-emerald-600">Protocolo</span><strong>{testResult.protocolo || testProtocol || 'transporte'}</strong></div>
-              <div><span className="block text-emerald-600">Situação</span><strong>{testResult.situacao_formatada || formatarSituacaoProtocolo(testResult.situacao, testResult.situacao_label)}</strong></div>
-              <div><span className="block text-emerald-600">Prestador</span><strong>{testResult.codigo_prestador_operadora || testProviderCode || 'servidor'}</strong></div>
-            </div>
-          )}
+          {testResult && testResult.mode !== 'error' && <div className="mx-5 mb-5 grid gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 sm:grid-cols-4"><div><span className="block text-emerald-600">HTTP</span><strong>{testResult.http_status ?? testResult.resultados?.[0]?.http_status ?? 'N/A'}</strong></div><div><span className="block text-emerald-600">Protocolo</span><strong>{testResult.protocolo || testProtocol || 'transporte'}</strong></div><div><span className="block text-emerald-600">Situação</span><strong>{testResult.situacao_formatada || formatarSituacaoProtocolo(testResult.situacao, testResult.situacao_label)}</strong></div><div><span className="block text-emerald-600">Unidade</span><strong>{unidadeSelecionada?.nome || (testResult.unidade_id ? 'Vinculada ao protocolo' : 'Padrão')}</strong></div></div>}
           {!canTest && <div className="mx-5 mb-5 flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertCircle className="h-4 w-4 flex-none" />Configure e salve um endpoint de status antes do teste.</div>}
         </section>
       )}
@@ -482,12 +552,10 @@ export default function ConfiguracoesIntegracao() {
 
       {convenioId && (
         <div className="sticky bottom-4 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 px-2 text-xs text-slate-500">
-            {dirty ? <><AlertCircle className="h-4 w-4 text-amber-500" /><span>Há alterações não salvas.</span></> : <><CheckCircle2 className="h-4 w-4 text-emerald-500" /><span>Configuração sincronizada com o servidor.</span></>}
-          </div>
+          <div className="flex items-center gap-2 px-2 text-xs text-slate-500">{dirty ? <><AlertCircle className="h-4 w-4 text-amber-500" /><span>Há alterações não salvas em {unidadeSelecionada?.nome || 'configuração padrão'}.</span></> : <><CheckCircle2 className="h-4 w-4 text-emerald-500" /><span>{scopeLabel} sincronizada com o servidor.</span></>}</div>
           <div className="flex gap-2">
             <button type="button" onClick={() => setReloadRevision((value) => value + 1)} disabled={saving || testing} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw className="h-4 w-4" />Recarregar</button>
-            <button type="button" onClick={salvar} disabled={saving || testing || !config.url_base || !dirty} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Salvar WebService</button>
+            <button type="button" onClick={salvar} disabled={saving || testing || !config.url_base || !dirty} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{unidadeId ? 'Salvar para unidade' : 'Salvar padrão'}</button>
           </div>
         </div>
       )}

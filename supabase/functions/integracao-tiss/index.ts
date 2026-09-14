@@ -27,7 +27,12 @@ import {
   requestStatusResource,
 } from '../_shared/tissRequests.ts'
 import { persistIncomingXml } from '../_shared/tissQueue.ts'
-import { resolveSharedIntegrationCredentials } from '../_shared/tissCredentials.ts'
+import {
+  loadDefaultIntegrationConfig,
+  loadEffectiveIntegrationConfig,
+  requireIntegrationUnitForConvenio,
+  resolveSharedIntegrationCredentials,
+} from '../_shared/tissCredentials.ts'
 import { buildResourceGlosaRequest } from '../_shared/tissResourceRequest.ts'
 import { loadResourceGlosaInput } from '../_shared/tissResourceData.ts'
 
@@ -52,17 +57,47 @@ async function loadConvenio(admin: any, tenantId: string, convenioId: string) {
   return data
 }
 
-async function loadConfig(admin: any, tenantId: string, convenioId: string) {
+async function loadConfig(admin: any, tenantId: string, convenioId: string, unidadeId = '') {
   await loadConvenio(admin, tenantId, convenioId)
-  const { data, error } = await admin.from('convenios_integracao').select('*').eq('convenio_id', convenioId).maybeSingle()
+  return loadEffectiveIntegrationConfig({ admin, tenantId, convenioId, unidadeId })
+}
+
+async function loadOperationalConfig(admin: any, tenantId: string, convenioId: string, unidadeId: string, operation: string) {
+  const normalizedUnitId = trim(unidadeId)
+  if (normalizedUnitId) return loadConfig(admin, tenantId, convenioId, normalizedUnitId)
+
+  await loadConvenio(admin, tenantId, convenioId)
+  const { count, error } = await admin
+    .from('convenios_integracao_unidades')
+    .select('id', { count: 'exact', head: true })
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
   if (error) throw error
-  if (!data) throw new HttpError(404, 'Integração TISS ainda não configurada para este convênio.')
-  return resolveSharedIntegrationCredentials(admin, data)
+  if (Number(count || 0) > 0) {
+    throw new HttpError(400, `${operation}: informe a unidade para selecionar as credenciais corretas do WebService.`)
+  }
+  return loadConfig(admin, tenantId, convenioId)
+}
+
+const assertConfigActive = (config: any) => {
+  if (config?.ativo === false) {
+    throw new HttpError(409, config?._unidade_nome
+      ? `Integração TISS está desativada para a unidade ${config._unidade_nome}.`
+      : 'Integração TISS está desativada para este convênio.')
+  }
+  return config
 }
 
 const sanitizeConfig = (config: any) => ({
   id: config.id,
   convenio_id: config.convenio_id,
+  unidade_id: config._requested_unidade_id || null,
+  unidade_nome: config._unidade_nome || null,
+  config_scope: config._config_scope || 'DEFAULT',
+  configuracao_especifica: config._config_scope === 'UNIT',
+  herdada_do_padrao: Boolean(config._inherited_from_default),
+  integration_provider: String(config.integration_provider || 'DIRECT').toUpperCase(),
+  integration_environment: config.integration_environment || null,
   url_base: config.url_base || '',
   url_lote_guias: config.url_lote_guias || '',
   url_status_protocolo: config.url_status_protocolo || '',
@@ -119,8 +154,26 @@ const sanitizeProviderCodes = (value: unknown) => {
   }))
 }
 
-async function saveConfig(admin: any, tenantId: string, convenioId: string, input: any) {
+async function scopedStoredConfig(admin: any, tenantId: string, convenioId: string, unidadeId: string) {
+  if (trim(unidadeId)) {
+    const { data, error } = await admin
+      .from('convenios_integracao_unidades')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('convenio_id', convenioId)
+      .eq('unidade_id', trim(unidadeId))
+      .maybeSingle()
+    if (error) throw error
+    return data || null
+  }
+  return loadDefaultIntegrationConfig(admin, convenioId)
+}
+
+async function saveConfig(admin: any, tenantId: string, convenioId: string, unidadeId: string, input: any) {
   await loadConvenio(admin, tenantId, convenioId)
+  const normalizedUnitId = trim(unidadeId)
+  if (normalizedUnitId) await requireIntegrationUnitForConvenio(admin, tenantId, convenioId, normalizedUnitId)
+
   const version = assertTissVersion(input?.versao_padrao || TISS_DEFAULT_VERSION)
   const authType = String(input?.auth_type || 'NONE').toUpperCase()
   if (!ALLOWED_AUTH_TYPES.includes(authType)) throw new HttpError(400, 'Tipo de autenticação inválido.')
@@ -143,13 +196,17 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
     throw new HttpError(400, 'Para sincronização automática de pagamento, informe o tipo de demonstrativo aceito pela operadora.')
   }
 
-  const { data: existing, error: existingError } = await admin.from('convenios_integracao').select('*').eq('convenio_id', convenioId).maybeSingle()
-  if (existingError) throw existingError
-  const existingResolved = existing ? await resolveSharedIntegrationCredentials(admin, existing) : existing
+  const defaultConfig = await loadDefaultIntegrationConfig(admin, convenioId)
+  if (normalizedUnitId && !defaultConfig) {
+    throw new HttpError(409, 'Configure primeiro o padrão da operadora antes de criar credenciais específicas por unidade.')
+  }
+  const existing = await scopedStoredConfig(admin, tenantId, convenioId, normalizedUnitId)
+  const secretFallback = normalizedUnitId
+    ? await loadConfig(admin, tenantId, convenioId, normalizedUnitId)
+    : (existing ? await resolveSharedIntegrationCredentials(admin, existing) : null)
   const providerCodes = sanitizeProviderCodes(input?.prestador_codigos)
 
   const payload: Record<string, unknown> = {
-    convenio_id: convenioId,
     url_base: assertHttpsOrRelative(input?.url_base, 'URL base'),
     url_lote_guias: assertHttpsOrRelative(input?.url_lote_guias, 'Endpoint de lote de guias'),
     url_status_protocolo: assertHttpsOrRelative(input?.url_status_protocolo, 'Endpoint de status de protocolo'),
@@ -187,38 +244,81 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, inpu
   if (input?.certificado_senha) payload.certificado_senha = String(input.certificado_senha)
   if (input?.oauth_client_secret) payload.oauth_client_secret = String(input.oauth_client_secret)
 
-  if (authType === 'BASIC' && (!(trim(input?.login) || trim(existingResolved?.login)) || (!input?.senha && !existingResolved?.senha))) throw new HttpError(400, 'Informe login e senha para Basic Authentication.')
-  if (authType === 'API_KEY' && (!input?.api_key && !existingResolved?.api_key)) throw new HttpError(400, 'Informe a API Key.')
-  if (authType === 'CERTIFICATE' && (!input?.certificado_base64 && !existingResolved?.certificado_base64)) throw new HttpError(400, 'Informe o certificado digital PFX/P12 ou PEM.')
+  if (authType === 'BASIC' && (!(trim(input?.login) || trim(secretFallback?.login)) || (!input?.senha && !secretFallback?.senha))) throw new HttpError(400, 'Informe login e senha para Basic Authentication.')
+  if (authType === 'API_KEY' && (!input?.api_key && !secretFallback?.api_key)) throw new HttpError(400, 'Informe a API Key.')
+  if (authType === 'CERTIFICATE' && (!input?.certificado_base64 && !secretFallback?.certificado_base64)) throw new HttpError(400, 'Informe o certificado digital PFX/P12 ou PEM.')
   if (authType === 'OAUTH2') {
-    if (!payload.oauth_token_url || !payload.oauth_client_id || (!input?.oauth_client_secret && !existingResolved?.oauth_client_secret)) {
+    if (!payload.oauth_token_url || !payload.oauth_client_id || (!input?.oauth_client_secret && !secretFallback?.oauth_client_secret)) {
       throw new HttpError(400, 'Informe token endpoint, Client ID e Client Secret OAuth2.')
     }
   }
 
-  const query = existing ? admin.from('convenios_integracao').update(payload).eq('id', existing.id) : admin.from('convenios_integracao').insert(payload)
-  const { data, error } = await query.select('*').single()
+  if (normalizedUnitId) {
+    const unitPayload = {
+      ...payload,
+      tenant_id: tenantId,
+      convenio_integracao_id: defaultConfig.id,
+      convenio_id: convenioId,
+      unidade_id: normalizedUnitId,
+    }
+    const query = existing
+      ? admin.from('convenios_integracao_unidades').update(unitPayload).eq('id', existing.id).eq('tenant_id', tenantId)
+      : admin.from('convenios_integracao_unidades').insert(unitPayload)
+    const { error } = await query.select('id').single()
+    if (error) throw error
+  } else {
+    const defaultPayload = { ...payload, convenio_id: convenioId }
+    const query = existing
+      ? admin.from('convenios_integracao').update(defaultPayload).eq('id', existing.id)
+      : admin.from('convenios_integracao').insert(defaultPayload)
+    const { error } = await query.select('id').single()
+    if (error) throw error
+  }
+
+  return sanitizeConfig(await loadConfig(admin, tenantId, convenioId, normalizedUnitId))
+}
+
+async function removeUnitConfig(admin: any, tenantId: string, convenioId: string, unidadeId: string) {
+  const normalizedUnitId = trim(unidadeId)
+  if (!normalizedUnitId) throw new HttpError(400, 'Informe a unidade cuja configuração específica deve ser removida.')
+  await loadConvenio(admin, tenantId, convenioId)
+  await requireIntegrationUnitForConvenio(admin, tenantId, convenioId, normalizedUnitId)
+  const { error } = await admin
+    .from('convenios_integracao_unidades')
+    .delete()
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .eq('unidade_id', normalizedUnitId)
   if (error) throw error
-  return sanitizeConfig(await resolveSharedIntegrationCredentials(admin, data))
+  return sanitizeConfig(await loadConfig(admin, tenantId, convenioId, normalizedUnitId))
 }
 
 async function requireConciliacao(admin: any, tenantId: string, conciliacaoId: string, convenioId: string) {
   if (!conciliacaoId) throw new HttpError(400, 'Conciliação não informada.')
   const { data, error } = await admin.from('conciliacoes')
-    .select('id, tenant_id, convenio_id, numero_lote, protocolo, status, metadata, codigo_prestador_operadora')
+    .select('id, tenant_id, convenio_id, unidade_id, numero_lote, protocolo, status, metadata, codigo_prestador_operadora')
     .eq('id', conciliacaoId).eq('tenant_id', tenantId).eq('convenio_id', convenioId).maybeSingle()
   if (error) throw error
   if (!data) throw new HttpError(404, 'Conciliação não encontrada para este convênio/tenant.')
+  if (!data.unidade_id) throw new HttpError(409, 'Conciliação sem unidade vinculada; não é seguro selecionar credenciais WebService.')
   return data
 }
 
-async function resolveGuide(admin: any, tenantId: string, convenioId: string, number: string) {
-  const { data, error } = await admin.from('guias_tiss')
-    .select('id, numero_guia_prestador, numero_guia_operadora, numero_carteira, atendimento_rn, nome_beneficiario, data_inicio_fat, created_at, codigo_prestador_operadora')
+async function resolveGuide(admin: any, tenantId: string, convenioId: string, number: string, unidadeId = '') {
+  let query = admin.from('guias_tiss')
+    .select('id, conciliacao_id, unidade_id, numero_guia_prestador, numero_guia_operadora, numero_carteira, atendimento_rn, nome_beneficiario, data_inicio_fat, created_at, codigo_prestador_operadora')
     .eq('tenant_id', tenantId).eq('convenio_id', convenioId).eq('numero_guia_prestador', number)
-    .order('created_at', { ascending: false }).limit(1).maybeSingle()
+    .order('created_at', { ascending: false })
+  if (trim(unidadeId)) query = query.eq('unidade_id', trim(unidadeId))
+  const { data, error } = await query.limit(3)
   if (error) throw error
-  return data || null
+  const rows = data || []
+  if (!rows.length) return null
+  const units = [...new Set(rows.map((item: any) => trim(item.unidade_id)).filter(Boolean))]
+  if (!trim(unidadeId) && units.length > 1) {
+    throw new HttpError(409, 'Há guias com este número em mais de uma unidade. Informe a unidade antes de consultar a autorização.')
+  }
+  return rows[0]
 }
 
 const configForInput = (config: any, input: any) => {
@@ -229,31 +329,59 @@ const configForInput = (config: any, input: any) => {
   return config
 }
 
-const configForConciliacao = (config: any, conciliacao: any, input: any) => {
+async function configForConciliacao(admin: any, tenantId: string, convenioId: string, conciliacao: any, input: any) {
+  const requestedUnitId = trim(input?.unidade_id)
+  const conciliationUnitId = trim(conciliacao?.unidade_id)
+  if (requestedUnitId && conciliationUnitId && requestedUnitId !== conciliationUnitId) {
+    throw new HttpError(409, 'A unidade informada não corresponde à unidade da conciliação.')
+  }
+  const config = assertConfigActive(await loadConfig(admin, tenantId, convenioId, conciliationUnitId || requestedUnitId))
   if (trim(input?.codigo_prestador_operadora) || trim(input?.escopo_prestador)) return configForInput(config, input)
   const code = trim(conciliacao?.codigo_prestador_operadora)
   return code ? withProviderCode(config, code) : config
 }
 
-async function configForProtocol(admin: any, config: any, tenantId: string, convenioId: string, protocol: string, input: any) {
-  if (trim(input?.codigo_prestador_operadora) || trim(input?.escopo_prestador)) return configForInput(config, input)
-  const { data, error } = await admin.from('conciliacoes')
-    .select('codigo_prestador_operadora, updated_at')
+async function configForProtocol(admin: any, tenantId: string, convenioId: string, protocol: string, input: any) {
+  const requestedUnitId = trim(input?.unidade_id)
+  let query = admin.from('conciliacoes')
+    .select('unidade_id, codigo_prestador_operadora, updated_at')
     .eq('tenant_id', tenantId)
     .eq('convenio_id', convenioId)
     .eq('protocolo', protocol)
     .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+  if (requestedUnitId) query = query.eq('unidade_id', requestedUnitId)
+  const { data, error } = await query.limit(5)
   if (error) throw error
-  const code = trim(data?.codigo_prestador_operadora)
+  const rows = data || []
+  const units = [...new Set(rows.map((row: any) => trim(row.unidade_id)).filter(Boolean))]
+  if (!requestedUnitId && units.length > 1) {
+    throw new HttpError(409, 'Este protocolo está vinculado a mais de uma unidade. Informe a unidade antes da consulta.')
+  }
+  const row = rows[0] || null
+  const protocolUnitId = trim(row?.unidade_id)
+  const config = assertConfigActive(await loadOperationalConfig(
+    admin,
+    tenantId,
+    convenioId,
+    protocolUnitId || requestedUnitId,
+    'Consulta de protocolo',
+  ))
+  if (trim(input?.codigo_prestador_operadora) || trim(input?.escopo_prestador)) return configForInput(config, input)
+  const code = trim(row?.codigo_prestador_operadora)
   return code ? withProviderCode(config, code) : config
 }
 
-async function logIntegration(admin: any, tenantId: string, convenioId: string, type: string, endpoint: string, status: number, success: boolean, requestBytes: number, errorMessage = '') {
+const configUnitId = (config: any) => trim(config?._requested_unidade_id || config?._effective_unidade_id)
+const unitMetadata = (config: any) => ({
+  unidade_id: configUnitId(config) || null,
+  integracao_escopo: config?._config_scope || 'DEFAULT',
+  integracao_herdada_padrao: Boolean(config?._inherited_from_default),
+})
+
+async function logIntegration(admin: any, tenantId: string, convenioId: string, type: string, endpoint: string, status: number, success: boolean, requestBytes: number, errorMessage = '', unidadeId = '') {
   const { error } = await admin.from('integracao_logs').insert({
     convenio_id: convenioId, tipo: type, endpoint,
-    request_body: JSON.stringify({ bytes: requestBytes, tenant_id: tenantId }), response_body: '',
+    request_body: JSON.stringify({ bytes: requestBytes, tenant_id: tenantId, unidade_id: trim(unidadeId) || null }), response_body: '',
     status_code: status, success, error_message: errorMessage || null, created_at: nowIso(),
   })
   if (error) console.warn('Falha ao gravar log sanitizado:', error.message)
@@ -266,10 +394,6 @@ const requireSoapSuccessOrFault = (response: Response, text: string) => {
 }
 
 async function updateResourceProtocol(admin: any, tenantId: string, conciliacaoId: string, protocol: string, resourceIds: string[] = []) {
-  // Nunca aplicar protocolo em massa por conciliação. Somente o fluxo novo,
-  // que envia IDs explícitos e validados, pode persistir o protocolo recebido.
-  // O fallback legado por XML continua aceito para transporte, mas sem mutação
-  // automática porque não existe identidade confiável dos recursos enviados.
   if (!protocol || !resourceIds.length) return
   const date = new Date().toISOString().slice(0, 10)
   const { error } = await admin.from('recursos').update({
@@ -327,31 +451,34 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}))
     const action = trim(body?.acao)
     const convenioId = trim(body?.convenio_id)
+    const unidadeId = trim(body?.unidade_id)
     const convenio = await loadConvenio(admin, profile.tenant_id, convenioId)
     const operatorAns = digits(convenio.registro_ans || convenio.codigo_ans)
 
     if (action === 'obter_configuracao') {
       requireRole(profile, ADMIN_ROLES)
-      return jsonResponse({ success: true, data: sanitizeConfig(await loadConfig(admin, profile.tenant_id, convenioId)) }, 200, req)
+      return jsonResponse({ success: true, data: sanitizeConfig(await loadConfig(admin, profile.tenant_id, convenioId, unidadeId)) }, 200, req)
     }
     if (action === 'salvar_configuracao') {
       requireRole(profile, ADMIN_ROLES)
-      return jsonResponse({ success: true, data: await saveConfig(admin, profile.tenant_id, convenioId, body?.config || {}) }, 200, req)
+      return jsonResponse({ success: true, data: await saveConfig(admin, profile.tenant_id, convenioId, unidadeId, body?.config || {}) }, 200, req)
+    }
+    if (action === 'remover_configuracao_unidade') {
+      requireRole(profile, ADMIN_ROLES)
+      return jsonResponse({ success: true, data: await removeUnitConfig(admin, profile.tenant_id, convenioId, unidadeId) }, 200, req)
     }
     if (action === 'reprocessar_mensagem_tiss') return jsonResponse({ success: true, data: await reprocessMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
     if (action === 'ignorar_mensagem_tiss') return jsonResponse({ success: true, data: await ignoreMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
-    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true } }, 200, req)
+    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true, credenciais_por_unidade: true } }, 200, req)
     if (action === 'obter_parametros_tiss') {
-      const publicConfig = await loadConfig(admin, profile.tenant_id, convenioId)
-      return jsonResponse({ success: true, data: { versao_padrao: publicConfig.versao_padrao || TISS_DEFAULT_VERSION, versoes_aceitas: publicConfig.versoes_aceitas || TISS_SUPPORTED_VERSIONS, ativo: publicConfig.ativo !== false, prestador_codigos: configuredProviderCodes(publicConfig) } }, 200, req)
+      const publicConfig = await loadConfig(admin, profile.tenant_id, convenioId, unidadeId)
+      return jsonResponse({ success: true, data: { versao_padrao: publicConfig.versao_padrao || TISS_DEFAULT_VERSION, versoes_aceitas: publicConfig.versoes_aceitas || TISS_SUPPORTED_VERSIONS, ativo: publicConfig.ativo !== false, prestador_codigos: configuredProviderCodes(publicConfig), ...unitMetadata(publicConfig) } }, 200, req)
     }
-
-    const config = await loadConfig(admin, profile.tenant_id, convenioId)
-    if (config.ativo === false) throw new HttpError(409, 'Integração TISS está desativada para este convênio.')
-    const requestedVersion = assertTissVersion(config.versao_padrao || TISS_DEFAULT_VERSION)
 
     if (action === 'testar_conexao') {
       requireRole(profile, ADMIN_ROLES)
+      const config = assertConfigActive(await loadConfig(admin, profile.tenant_id, convenioId, unidadeId))
+      const requestedVersion = assertTissVersion(config.versao_padrao || TISS_DEFAULT_VERSION)
       const mappings = configuredProviderCodes(config)
       const testConfigs = mappings.length > 1 ? mappings.map((item) => withProviderCode(config, item.codigo)) : [configForInput(config, body)]
       const resultados = []
@@ -361,15 +488,16 @@ Deno.serve(async (req: Request) => {
         const requestXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
         const response = await fetchTiss(endpoint, scopedConfig, requestXml)
         const text = await response.text(); const soap = requireSoapSuccessOrFault(response, text)
-        await logIntegration(admin, profile.tenant_id, convenioId, 'TESTE_CONEXAO', endpoint, response.status, soap, requestXml.length)
+        await logIntegration(admin, profile.tenant_id, convenioId, 'TESTE_CONEXAO', endpoint, response.status, soap, requestXml.length, '', configUnitId(config))
         resultados.push({ ok: soap, http_status: response.status, codigo_prestador_operadora: trim(scopedConfig?._codigo_prestador_resolvido) || trim(scopedConfig?.codigo_prestador_operadora) })
       }
-      return jsonResponse({ success: true, data: { ok: resultados.every((item) => item.ok), versao_tiss: requestedVersion, auth_type: config.auth_type, resultados } }, 200, req)
+      return jsonResponse({ success: true, data: { ok: resultados.every((item) => item.ok), versao_tiss: requestedVersion, auth_type: config.auth_type, resultados, ...unitMetadata(config) } }, 200, req)
     }
 
     if (action === 'enviar_lote') {
       const conciliacaoId = trim(body?.conciliacao_id)
       const conciliacao = await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId)
+      const config = await configForConciliacao(admin, profile.tenant_id, convenioId, conciliacao, body)
       const xml = trim(body?.xml_content)
       if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'XML TISS do lote não informado.')
       const xmlVersion = detectTissVersion(xml)
@@ -379,30 +507,32 @@ Deno.serve(async (req: Request) => {
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const protocolo = extractXmlTag(text, 'numeroProtocolo') || extractXmlTag(text, 'numeroProtocoloRecebimento')
       await admin.from('conciliacoes').update({ protocolo: protocolo || conciliacao.protocolo || null, status: protocolo ? 'aguardando_processamento' : conciliacao.status, updated_at: nowIso() }).eq('id', conciliacaoId).eq('tenant_id', profile.tenant_id)
-      await logIntegration(admin, profile.tenant_id, convenioId, 'ENVIO_LOTE_GUIAS', endpoint, response.status, response.ok, xml.length)
-      return jsonResponse({ success: true, data: { protocolo, http_status: response.status, enviado: response.ok } }, 200, req)
+      await logIntegration(admin, profile.tenant_id, convenioId, 'ENVIO_LOTE_GUIAS', endpoint, response.status, response.ok, xml.length, '', configUnitId(config))
+      return jsonResponse({ success: true, data: { protocolo, http_status: response.status, enviado: response.ok, ...unitMetadata(config) } }, 200, req)
     }
 
     if (action === 'consultar_status_protocolo') {
       const protocol = trim(body?.numero_protocolo)
       if (!protocol) throw new HttpError(400, 'Protocolo não informado.')
-      const scopedConfig = await configForProtocol(admin, config, profile.tenant_id, convenioId, protocol, body)
+      const scopedConfig = await configForProtocol(admin, profile.tenant_id, convenioId, protocol, body)
       const endpoint = endpointFor(scopedConfig, 'status_protocolo')
       const requestXml = requestStatusProtocol(scopedConfig, operatorAns, protocol)
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const status = extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocolo')
-      await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_PROTOCOLO', endpoint, response.status, response.ok, requestXml.length)
-      return jsonResponse({ success: true, data: { protocolo: protocol, situacao: status, http_status: response.status } }, 200, req)
+      await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_PROTOCOLO', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
+      return jsonResponse({ success: true, data: { protocolo: protocol, situacao: status, http_status: response.status, ...unitMetadata(scopedConfig) } }, 200, req)
     }
 
     if (action === 'consultar_status_autorizacao') {
       const guideNumber = trim(body?.numero_guia_prestador)
       if (!guideNumber) throw new HttpError(400, 'Número da guia do prestador não informado.')
-      const guide = await resolveGuide(admin, profile.tenant_id, convenioId, guideNumber)
+      const guide = await resolveGuide(admin, profile.tenant_id, convenioId, guideNumber, unidadeId)
+      const guideUnitId = trim(guide?.unidade_id) || unidadeId
+      const baseConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, guideUnitId, 'Consulta de autorização'))
       const scopedConfig = trim(body?.codigo_prestador_operadora) || trim(body?.escopo_prestador)
-        ? configForInput(config, body)
-        : (trim(guide?.codigo_prestador_operadora) ? withProviderCode(config, guide.codigo_prestador_operadora) : config)
+        ? configForInput(baseConfig, body)
+        : (trim(guide?.codigo_prestador_operadora) ? withProviderCode(baseConfig, guide.codigo_prestador_operadora) : baseConfig)
       const requestXml = requestStatusAuthorization(scopedConfig, operatorAns, {
         numero_guia_prestador: guideNumber,
         numero_carteira: trim(body?.numero_carteira) || guide?.numero_carteira,
@@ -418,33 +548,37 @@ Deno.serve(async (req: Request) => {
         situacao: extractXmlTag(text, 'situacaoAutorizacao') || extractXmlTag(text, 'statusAutorizacao') || extractXmlTag(text, 'statusSolicitacao'),
         senha: extractXmlTag(text, 'senha'), validade_senha: extractXmlTag(text, 'dataValidadeSenha'),
         codigo_glosa: extractXmlTag(text, 'codigoGlosa'), descricao_glosa: extractXmlTag(text, 'descricaoGlosa'), http_status: response.status,
+        ...unitMetadata(scopedConfig),
       }
-      await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_AUTORIZACAO', endpoint, response.status, response.ok, requestXml.length)
+      await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_AUTORIZACAO', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
       return jsonResponse({ success: true, data }, 200, req)
     }
 
     if (action === 'verificar_elegibilidade') {
-      const scopedConfig = configForInput(config, body)
+      const baseConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, unidadeId, 'Verificação de elegibilidade'))
+      const scopedConfig = configForInput(baseConfig, body)
       const requestXml = requestEligibility(scopedConfig, operatorAns, body)
       const endpoint = endpointFor(scopedConfig, 'elegibilidade')
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const resposta = extractXmlTag(text, 'respostaSolicitacao') || extractXmlTag(text, 'situacaoElegibilidade') || extractXmlTag(text, 'elegibilidade')
       const negativa = extractXmlTag(text, 'motivoNegativa') || extractXmlTag(text, 'descricaoGlosa')
-      await logIntegration(admin, profile.tenant_id, convenioId, 'VERIFICA_ELEGIBILIDADE', endpoint, response.status, response.ok, requestXml.length)
-      return jsonResponse({ success: true, data: { numero_carteira: trim(body?.numero_carteira), resposta, elegivel: /^(1|S|SIM|ELEGIVEL|ELEGÍVEL|AUTORIZADO)$/i.test(resposta), motivo_negativa: negativa, codigo_glosa: extractXmlTag(text, 'codigoGlosa'), validade_carteira: extractXmlTag(text, 'validadeCarteira'), http_status: response.status } }, 200, req)
+      await logIntegration(admin, profile.tenant_id, convenioId, 'VERIFICA_ELEGIBILIDADE', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
+      return jsonResponse({ success: true, data: { numero_carteira: trim(body?.numero_carteira), resposta, elegivel: /^(1|S|SIM|ELEGIVEL|ELEGÍVEL|AUTORIZADO)$/i.test(resposta), motivo_negativa: negativa, codigo_glosa: extractXmlTag(text, 'codigoGlosa'), validade_carteira: extractXmlTag(text, 'validadeCarteira'), http_status: response.status, ...unitMetadata(scopedConfig) } }, 200, req)
     }
 
     if (action === 'enviar_recurso_glosa') {
       const conciliacaoId = trim(body?.conciliacao_id)
       const conciliacao = await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId)
+      const baseConfig = await configForConciliacao(admin, profile.tenant_id, convenioId, conciliacao, body)
+      const requestedVersion = assertTissVersion(baseConfig.versao_padrao || TISS_DEFAULT_VERSION)
       const resourceIds = Array.isArray(body?.recurso_ids)
         ? [...new Set(body.recurso_ids.map(trim).filter(Boolean))]
         : []
 
       let xml = ''
       let xmlVersion = requestedVersion
-      let scopedConfig = configForConciliacao(config, conciliacao, body)
+      let scopedConfig = baseConfig
       let generated: any = null
 
       if (resourceIds.length) {
@@ -456,13 +590,11 @@ Deno.serve(async (req: Request) => {
           resourceIds,
           operatorName: convenio.nome,
         })
-        if (loaded.providerCode) scopedConfig = withProviderCode(config, loaded.providerCode)
+        if (loaded.providerCode) scopedConfig = withProviderCode(baseConfig, loaded.providerCode)
         generated = buildResourceGlosaRequest(scopedConfig, operatorAns, loaded.input)
         xml = generated.xml
         xmlVersion = generated.versao_tiss
       } else {
-        // Compatibilidade temporária com clientes anteriores. O novo frontend
-        // envia IDs e nunca confia em XML montado pelo navegador.
         xml = trim(body?.xml_content)
         if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'Informe recurso_ids para geração segura ou XML TISS legado do recurso de glosa.')
         xmlVersion = detectTissVersion(xml) || requestedVersion
@@ -477,7 +609,7 @@ Deno.serve(async (req: Request) => {
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const protocol = extractXmlTag(text, 'numeroProtocolo') || extractXmlTag(text, 'numeroProtocoloRecebimento') || extractXmlTag(text, 'numeroProtocoloRecurso')
       await updateResourceProtocol(admin, profile.tenant_id, conciliacaoId, protocol, resourceIds)
-      await logIntegration(admin, profile.tenant_id, convenioId, 'ENVIO_RECURSO_GLOSA', endpoint, response.status, response.ok, xml.length)
+      await logIntegration(admin, profile.tenant_id, convenioId, 'ENVIO_RECURSO_GLOSA', endpoint, response.status, response.ok, xml.length, '', configUnitId(scopedConfig))
       return jsonResponse({
         success: true,
         data: {
@@ -490,6 +622,7 @@ Deno.serve(async (req: Request) => {
           lote_recurso: generated?.numero_lote_recurso || null,
           lote_cobranca_origem: generated?.numero_lote_cobranca_origem || null,
           recursos_enviados: resourceIds.length,
+          ...unitMetadata(scopedConfig),
         },
       }, 200, req)
     }
@@ -500,22 +633,31 @@ Deno.serve(async (req: Request) => {
       const conciliacaoId = trim(body?.conciliacao_id) || null
       const conciliacao = conciliacaoId ? await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId) : null
       const scopedConfig = conciliacao
-        ? configForConciliacao(config, conciliacao, body)
-        : await configForProtocol(admin, config, profile.tenant_id, convenioId, protocol, body)
+        ? await configForConciliacao(admin, profile.tenant_id, convenioId, conciliacao, body)
+        : await configForProtocol(admin, profile.tenant_id, convenioId, protocol, body)
+      const requestedVersion = assertTissVersion(scopedConfig.versao_padrao || TISS_DEFAULT_VERSION)
       const endpoint = endpointFor(scopedConfig, 'status_recurso_glosa')
       const requestXml = requestStatusResource(scopedConfig, operatorAns, protocol)
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
-      const queued = await persistIncomingXml({ admin, userId: user.id, tenantId: profile.tenant_id, convenioId, conciliacaoId, requestProtocol: protocol, expectedType: 'STATUS_RECURSO_GLOSA', endpoint, httpStatus: response.status, requestedVersion, xml: text })
+      const queued = await persistIncomingXml({
+        admin, userId: user.id, tenantId: profile.tenant_id, convenioId, conciliacaoId,
+        requestProtocol: protocol, expectedType: 'STATUS_RECURSO_GLOSA', endpoint,
+        httpStatus: response.status, requestedVersion, xml: text,
+        metadataExtra: unitMetadata(scopedConfig),
+      })
       const status = extractXmlTag(text, 'situacaoRecurso') || extractXmlTag(text, 'statusProtocolo') || extractXmlTag(text, 'situacaoProtocoloRecurso')
-      await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_RECURSO_GLOSA', endpoint, response.status, response.ok, requestXml.length)
-      return jsonResponse({ success: true, data: { protocolo: protocol, status, http_status: response.status, mensagem_recebida: queued } }, 200, req)
+      await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_RECURSO_GLOSA', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
+      return jsonResponse({ success: true, data: { protocolo: protocol, status, http_status: response.status, mensagem_recebida: queued, ...unitMetadata(scopedConfig) } }, 200, req)
     }
 
     if (action === 'solicitar_demonstrativo_retorno') {
       const conciliacaoId = trim(body?.conciliacao_id) || null
       const conciliacao = conciliacaoId ? await requireConciliacao(admin, profile.tenant_id, conciliacaoId, convenioId) : null
-      const scopedConfig = conciliacao ? configForConciliacao(config, conciliacao, body) : configForInput(config, body)
+      const scopedConfig = conciliacao
+        ? await configForConciliacao(admin, profile.tenant_id, convenioId, conciliacao, body)
+        : configForInput(assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, unidadeId, 'Solicitação de demonstrativo')), body)
+      const requestedVersion = assertTissVersion(scopedConfig.versao_padrao || TISS_DEFAULT_VERSION)
       const request = requestDemonstrative(scopedConfig, operatorAns, body)
       const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
       const response = await fetchTiss(endpoint, scopedConfig, request.xml)
@@ -533,14 +675,17 @@ Deno.serve(async (req: Request) => {
         httpStatus: response.status,
         requestedVersion,
         xml: text,
-        metadataExtra: testMode ? {
-          registro_teste: true,
-          modo_teste: true,
-          origem_teste: 'consulta_manual_segura',
-        } : {},
+        metadataExtra: {
+          ...unitMetadata(scopedConfig),
+          ...(testMode ? {
+            registro_teste: true,
+            modo_teste: true,
+            origem_teste: 'consulta_manual_segura',
+          } : {}),
+        },
       })
-      await logIntegration(admin, profile.tenant_id, convenioId, 'SOLIC_DEMONSTRATIVO_RETORNO', endpoint, response.status, response.ok, request.xml.length)
-      return jsonResponse({ success: true, data: { http_status: response.status, mensagem_recebida: queued, modo_teste: testMode } }, 200, req)
+      await logIntegration(admin, profile.tenant_id, convenioId, 'SOLIC_DEMONSTRATIVO_RETORNO', endpoint, response.status, response.ok, request.xml.length, '', configUnitId(scopedConfig))
+      return jsonResponse({ success: true, data: { http_status: response.status, mensagem_recebida: queued, modo_teste: testMode, ...unitMetadata(scopedConfig) } }, 200, req)
     }
 
     throw new HttpError(400, `Ação desconhecida: ${action}`)

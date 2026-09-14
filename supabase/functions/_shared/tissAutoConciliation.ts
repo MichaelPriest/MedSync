@@ -111,7 +111,7 @@ type AutoConciliationSeed = {
 
 type ResolvedUnit = {
   unidadeId: string
-  criterio: 'codigo_prestador' | 'unica_unidade_convenio'
+  criterio: 'unidade_informada' | 'codigo_prestador' | 'unica_unidade_convenio'
 }
 
 export const extractAutoConciliationSeeds = (xml: string, expectedType = ''): AutoConciliationSeed[] => {
@@ -183,7 +183,7 @@ export const extractAutoConciliationSeeds = (xml: string, expectedType = ''): Au
   return [...unique.values()]
 }
 
-async function resolveUnit(admin: any, tenantId: string, convenioId: string, providerCode: string): Promise<ResolvedUnit> {
+async function resolveUnit(admin: any, tenantId: string, convenioId: string, providerCode: string, unidadeId = ''): Promise<ResolvedUnit> {
   const { data, error } = await admin
     .from('convenios_unidades')
     .select('unidade_id, codigo_prestador')
@@ -192,6 +192,13 @@ async function resolveUnit(admin: any, tenantId: string, convenioId: string, pro
   if (error) throw error
 
   const rows = data || []
+  const explicitUnit = trim(unidadeId)
+  if (explicitUnit) {
+    const linked = rows.some((row: any) => trim(row.unidade_id) === explicitUnit)
+    if (!linked) throw new Error('AUTO_CONCILIACAO_REVISAO: unidade informada não está vinculada ao convênio.')
+    return { unidadeId: explicitUnit, criterio: 'unidade_informada' }
+  }
+
   const requested = providerKey(providerCode)
   if (requested) {
     const exactUnits = [...new Set(rows
@@ -210,13 +217,14 @@ async function resolveUnit(admin: any, tenantId: string, convenioId: string, pro
   throw new Error('AUTO_CONCILIACAO_REVISAO: não foi possível determinar uma unidade única para o lote retornado.')
 }
 
-async function findExistingConciliation(admin: any, tenantId: string, convenioId: string, seed: AutoConciliationSeed) {
-  const { data, error } = await admin
+async function findExistingConciliation(admin: any, tenantId: string, convenioId: string, seed: AutoConciliationSeed, unidadeId = '') {
+  let query = admin
     .from('conciliacoes')
-    .select('id, numero_lote, protocolo, metadata')
+    .select('id, unidade_id, numero_lote, protocolo, metadata')
     .eq('tenant_id', tenantId)
     .eq('convenio_id', convenioId)
-    .limit(2000)
+  if (trim(unidadeId)) query = query.eq('unidade_id', trim(unidadeId))
+  const { data, error } = await query.limit(2000)
   if (error) throw error
 
   const normalizedProtocol = normalizeIdentifier(seed.protocol)
@@ -247,6 +255,7 @@ export async function ensureAutoConciliationsFromXml({
   admin,
   tenantId,
   convenioId,
+  unidadeId = '',
   providerCode = '',
   expectedType = '',
   xml,
@@ -254,6 +263,7 @@ export async function ensureAutoConciliationsFromXml({
   admin: any
   tenantId: string
   convenioId: string
+  unidadeId?: string
   providerCode?: string
   expectedType?: string
   xml: string
@@ -279,7 +289,7 @@ export async function ensureAutoConciliationsFromXml({
     if (resolvedUnit) return resolvedUnit
     if (unitResolutionError) throw unitResolutionError
     try {
-      resolvedUnit = await resolveUnit(admin, tenantId, convenioId, providerCode)
+      resolvedUnit = await resolveUnit(admin, tenantId, convenioId, providerCode, unidadeId)
       return resolvedUnit
     } catch (error) {
       unitResolutionError = error instanceof Error ? error : new Error('Falha ao determinar unidade da conciliação automática.')
@@ -289,7 +299,7 @@ export async function ensureAutoConciliationsFromXml({
 
   for (const seed of seeds) {
     try {
-      const existing = await findExistingConciliation(admin, tenantId, convenioId, seed)
+      const existing = await findExistingConciliation(admin, tenantId, convenioId, seed, unidadeId)
       if (existing) {
         results.push({ id: existing.id, criada: false, protocolo: seed.protocol || null, lote: seed.lot || null })
         continue

@@ -40,7 +40,7 @@ test('falha ou indisponibilidade do demonstrativo de análise não transforma st
 })
 
 test('pré-cadastro é genérico e resolve identidade pela unidade/convênio', () => {
-  assert.match(edge, /convenios_integracao/)
+  assert.match(edge, /loadEffectiveIntegrationConfig/)
   assert.match(edge, /convenios_unidades/)
   assert.match(edge, /configuredProviderCodes/)
   assert.match(edge, /withProviderCode/)

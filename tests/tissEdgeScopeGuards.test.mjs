@@ -10,18 +10,20 @@ test('wrapper genérico de demonstrativos usa somente tipo esperado específico'
   assert.match(source, /EXPECTED_DEMONSTRATIVE_TYPES\.has\(expectedType\)/)
 })
 
-test('auto conciliação recebe o tipo esperado do request', () => {
+test('auto conciliação recebe o tipo esperado do request e a unidade de origem', () => {
   const helper = read('supabase/functions/_shared/tissAutoConciliation.ts')
   const worker = read('supabase/functions/tiss-sync-worker/index.ts')
   assert.match(helper, /normalizeTissReturnXml\(xml, expectedType \? \{ type: expectedType \} : \{\}\)/)
-  assert.match(worker, /safeAutoConciliation\(admin, convenio, scopedConfig, text, request\.expectedType\)/)
+  assert.match(worker, /safeAutoConciliation\(admin, convenio, scopedConfig, unidadeId, text, request\.expectedType\)/)
+  assert.match(worker, /unidadeId,\s*providerCode:/s)
 })
 
-test('consulta automática de recurso fica restrita às conciliações do convênio', () => {
+test('consulta automática de recurso fica restrita às conciliações do convênio e unidade', () => {
   const worker = read('supabase/functions/tiss-sync-worker/index.ts')
   const section = worker.slice(worker.indexOf('async function syncResources'), worker.indexOf('async function runConfig'))
   assert.match(section, /conciliacoes!inner/)
   assert.match(section, /\.eq\('conciliacoes\.convenio_id', convenio\.id\)/)
+  assert.match(section, /\.eq\('conciliacoes\.unidade_id', unidadeId\)/)
   assert.doesNotMatch(section, /\.in\('conciliacao_id', conciliacaoIds\)/)
 })
 
@@ -35,12 +37,13 @@ test('processador reaproveita tipo esperado de mensagens genéricas antigas', ()
 test('worker aceita homologação interna escopada sem ativar o agendamento global', () => {
   const worker = read('supabase/functions/tiss-sync-worker/index.ts')
   assert.match(worker, /requestedConvenios/)
+  assert.match(worker, /requestedUnidades/)
   assert.match(worker, /scopedForce/)
-  assert.match(worker, /if \(scopedForce\)[\s\S]*configQuery = configQuery\.in\('convenio_id', requestedConvenios\)/)
-  assert.match(worker, /else \{[\s\S]*\.eq\('ativo', true\)\.eq\('sincronizacao_automatica', true\)/)
+  assert.match(worker, /if \(requestedConvenios\.length\) rawConfigQuery = rawConfigQuery\.in\('convenio_id', requestedConvenios\)/)
+  assert.match(worker, /if \(!scopedForce && !shouldRun\(config\)\) continue/)
   assert.match(worker, /requestedTypes/)
   assert.match(worker, /requestedPaymentType/)
-  assert.match(worker, /resolveSharedIntegrationCredentials/)
+  assert.match(worker, /loadEffectiveIntegrationConfig/)
 })
 
 test('teste escopado pode limitar demonstrativos sem persistir flags de automação', () => {
@@ -55,7 +58,10 @@ test('integração TISS resolve credencial compartilhada apenas no servidor', ()
   const integration = read('supabase/functions/integracao-tiss/index.ts')
   const credentials = read('supabase/functions/_shared/tissCredentials.ts')
   assert.match(integration, /resolveSharedIntegrationCredentials/)
-  assert.match(credentials, /Campos cadastrados diretamente na integração sempre têm/)
+  assert.match(credentials, /export async function resolveSharedIntegrationCredentials/)
+  assert.match(credentials, /AUTH_FIELDS/)
+  assert.match(credentials, /\.from\('convenios_integracao'\)/)
+  assert.match(credentials, /_credential_source_resolved_id/)
   assert.doesNotMatch(credentials, /console\.log/)
 })
 
