@@ -30,7 +30,7 @@ import { persistIncomingXml } from '../_shared/tissQueue.ts'
 import {
   loadDefaultIntegrationConfig,
   loadEffectiveIntegrationConfig,
-  requireIntegrationUnit,
+  requireIntegrationUnitForConvenio,
   resolveSharedIntegrationCredentials,
 } from '../_shared/tissCredentials.ts'
 import { buildResourceGlosaRequest } from '../_shared/tissResourceRequest.ts'
@@ -68,10 +68,10 @@ async function loadOperationalConfig(admin: any, tenantId: string, convenioId: s
 
   await loadConvenio(admin, tenantId, convenioId)
   const { count, error } = await admin
-    .from('convenios_integracao')
+    .from('convenios_integracao_unidades')
     .select('id', { count: 'exact', head: true })
+    .eq('tenant_id', tenantId)
     .eq('convenio_id', convenioId)
-    .not('unidade_id', 'is', null)
   if (error) throw error
   if (Number(count || 0) > 0) {
     throw new HttpError(400, `${operation}: informe a unidade para selecionar as credenciais corretas do WebService.`)
@@ -91,11 +91,13 @@ const assertConfigActive = (config: any) => {
 const sanitizeConfig = (config: any) => ({
   id: config.id,
   convenio_id: config.convenio_id,
-  unidade_id: config._requested_unidade_id || config.unidade_id || null,
+  unidade_id: config._requested_unidade_id || null,
   unidade_nome: config._unidade_nome || null,
-  config_scope: config._config_scope || (config.unidade_id ? 'UNIT' : 'DEFAULT'),
-  configuracao_especifica: config._config_scope === 'UNIT' || Boolean(config.unidade_id),
+  config_scope: config._config_scope || 'DEFAULT',
+  configuracao_especifica: config._config_scope === 'UNIT',
   herdada_do_padrao: Boolean(config._inherited_from_default),
+  integration_provider: String(config.integration_provider || 'DIRECT').toUpperCase(),
+  integration_environment: config.integration_environment || null,
   url_base: config.url_base || '',
   url_lote_guias: config.url_lote_guias || '',
   url_status_protocolo: config.url_status_protocolo || '',
@@ -152,18 +154,25 @@ const sanitizeProviderCodes = (value: unknown) => {
   }))
 }
 
-async function scopedStoredConfig(admin: any, convenioId: string, unidadeId: string) {
-  let query = admin.from('convenios_integracao').select('*').eq('convenio_id', convenioId)
-  query = unidadeId ? query.eq('unidade_id', unidadeId) : query.is('unidade_id', null)
-  const { data, error } = await query.maybeSingle()
-  if (error) throw error
-  return data || null
+async function scopedStoredConfig(admin: any, tenantId: string, convenioId: string, unidadeId: string) {
+  if (trim(unidadeId)) {
+    const { data, error } = await admin
+      .from('convenios_integracao_unidades')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('convenio_id', convenioId)
+      .eq('unidade_id', trim(unidadeId))
+      .maybeSingle()
+    if (error) throw error
+    return data || null
+  }
+  return loadDefaultIntegrationConfig(admin, convenioId)
 }
 
 async function saveConfig(admin: any, tenantId: string, convenioId: string, unidadeId: string, input: any) {
   await loadConvenio(admin, tenantId, convenioId)
   const normalizedUnitId = trim(unidadeId)
-  if (normalizedUnitId) await requireIntegrationUnit(admin, tenantId, normalizedUnitId)
+  if (normalizedUnitId) await requireIntegrationUnitForConvenio(admin, tenantId, convenioId, normalizedUnitId)
 
   const version = assertTissVersion(input?.versao_padrao || TISS_DEFAULT_VERSION)
   const authType = String(input?.auth_type || 'NONE').toUpperCase()
@@ -187,16 +196,17 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, unid
     throw new HttpError(400, 'Para sincronização automática de pagamento, informe o tipo de demonstrativo aceito pela operadora.')
   }
 
-  const existing = await scopedStoredConfig(admin, convenioId, normalizedUnitId)
-  const defaultConfig = normalizedUnitId ? await loadDefaultIntegrationConfig(admin, convenioId) : null
-  const secretFallback = existing
-    ? await resolveSharedIntegrationCredentials(admin, existing)
-    : (defaultConfig ? await resolveSharedIntegrationCredentials(admin, defaultConfig) : null)
+  const defaultConfig = await loadDefaultIntegrationConfig(admin, convenioId)
+  if (normalizedUnitId && !defaultConfig) {
+    throw new HttpError(409, 'Configure primeiro o padrão da operadora antes de criar credenciais específicas por unidade.')
+  }
+  const existing = await scopedStoredConfig(admin, tenantId, convenioId, normalizedUnitId)
+  const secretFallback = normalizedUnitId
+    ? await loadConfig(admin, tenantId, convenioId, normalizedUnitId)
+    : (existing ? await resolveSharedIntegrationCredentials(admin, existing) : null)
   const providerCodes = sanitizeProviderCodes(input?.prestador_codigos)
 
   const payload: Record<string, unknown> = {
-    convenio_id: convenioId,
-    unidade_id: normalizedUnitId || null,
     url_base: assertHttpsOrRelative(input?.url_base, 'URL base'),
     url_lote_guias: assertHttpsOrRelative(input?.url_lote_guias, 'Endpoint de lote de guias'),
     url_status_protocolo: assertHttpsOrRelative(input?.url_status_protocolo, 'Endpoint de status de protocolo'),
@@ -227,7 +237,6 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, unid
     updated_at: nowIso(),
   }
   if (providerCodes) payload.prestador_codigos = providerCodes
-  if (!existing && normalizedUnitId && defaultConfig?.id) payload.credential_source_integration_id = defaultConfig.id
   if (trim(input?.login)) payload.login = trim(input.login)
   if (input?.senha) payload.senha = String(input.senha)
   if (input?.api_key) payload.api_key = String(input.api_key)
@@ -244,11 +253,28 @@ async function saveConfig(admin: any, tenantId: string, convenioId: string, unid
     }
   }
 
-  const query = existing
-    ? admin.from('convenios_integracao').update(payload).eq('id', existing.id)
-    : admin.from('convenios_integracao').insert(payload)
-  const { error } = await query.select('id').single()
-  if (error) throw error
+  if (normalizedUnitId) {
+    const unitPayload = {
+      ...payload,
+      tenant_id: tenantId,
+      convenio_integracao_id: defaultConfig.id,
+      convenio_id: convenioId,
+      unidade_id: normalizedUnitId,
+    }
+    const query = existing
+      ? admin.from('convenios_integracao_unidades').update(unitPayload).eq('id', existing.id).eq('tenant_id', tenantId)
+      : admin.from('convenios_integracao_unidades').insert(unitPayload)
+    const { error } = await query.select('id').single()
+    if (error) throw error
+  } else {
+    const defaultPayload = { ...payload, convenio_id: convenioId }
+    const query = existing
+      ? admin.from('convenios_integracao').update(defaultPayload).eq('id', existing.id)
+      : admin.from('convenios_integracao').insert(defaultPayload)
+    const { error } = await query.select('id').single()
+    if (error) throw error
+  }
+
   return sanitizeConfig(await loadConfig(admin, tenantId, convenioId, normalizedUnitId))
 }
 
@@ -256,10 +282,11 @@ async function removeUnitConfig(admin: any, tenantId: string, convenioId: string
   const normalizedUnitId = trim(unidadeId)
   if (!normalizedUnitId) throw new HttpError(400, 'Informe a unidade cuja configuração específica deve ser removida.')
   await loadConvenio(admin, tenantId, convenioId)
-  await requireIntegrationUnit(admin, tenantId, normalizedUnitId)
+  await requireIntegrationUnitForConvenio(admin, tenantId, convenioId, normalizedUnitId)
   const { error } = await admin
-    .from('convenios_integracao')
+    .from('convenios_integracao_unidades')
     .delete()
+    .eq('tenant_id', tenantId)
     .eq('convenio_id', convenioId)
     .eq('unidade_id', normalizedUnitId)
   if (error) throw error
@@ -315,21 +342,23 @@ async function configForConciliacao(admin: any, tenantId: string, convenioId: st
 }
 
 async function configForProtocol(admin: any, tenantId: string, convenioId: string, protocol: string, input: any) {
-  const { data, error } = await admin.from('conciliacoes')
+  const requestedUnitId = trim(input?.unidade_id)
+  let query = admin.from('conciliacoes')
     .select('unidade_id, codigo_prestador_operadora, updated_at')
     .eq('tenant_id', tenantId)
     .eq('convenio_id', convenioId)
     .eq('protocolo', protocol)
     .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+  if (requestedUnitId) query = query.eq('unidade_id', requestedUnitId)
+  const { data, error } = await query.limit(5)
   if (error) throw error
-
-  const requestedUnitId = trim(input?.unidade_id)
-  const protocolUnitId = trim(data?.unidade_id)
-  if (requestedUnitId && protocolUnitId && requestedUnitId !== protocolUnitId) {
-    throw new HttpError(409, 'O protocolo informado pertence a outra unidade.')
+  const rows = data || []
+  const units = [...new Set(rows.map((row: any) => trim(row.unidade_id)).filter(Boolean))]
+  if (!requestedUnitId && units.length > 1) {
+    throw new HttpError(409, 'Este protocolo está vinculado a mais de uma unidade. Informe a unidade antes da consulta.')
   }
+  const row = rows[0] || null
+  const protocolUnitId = trim(row?.unidade_id)
   const config = assertConfigActive(await loadOperationalConfig(
     admin,
     tenantId,
@@ -338,14 +367,14 @@ async function configForProtocol(admin: any, tenantId: string, convenioId: strin
     'Consulta de protocolo',
   ))
   if (trim(input?.codigo_prestador_operadora) || trim(input?.escopo_prestador)) return configForInput(config, input)
-  const code = trim(data?.codigo_prestador_operadora)
+  const code = trim(row?.codigo_prestador_operadora)
   return code ? withProviderCode(config, code) : config
 }
 
-const configUnitId = (config: any) => trim(config?._requested_unidade_id || config?._effective_unidade_id || config?.unidade_id)
+const configUnitId = (config: any) => trim(config?._requested_unidade_id || config?._effective_unidade_id)
 const unitMetadata = (config: any) => ({
   unidade_id: configUnitId(config) || null,
-  integracao_escopo: config?._config_scope || (config?.unidade_id ? 'UNIT' : 'DEFAULT'),
+  integracao_escopo: config?._config_scope || 'DEFAULT',
   integracao_herdada_padrao: Boolean(config?._inherited_from_default),
 })
 
