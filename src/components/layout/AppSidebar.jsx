@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   CreditCard,
   CircleDollarSign,
   Landmark,
@@ -120,8 +119,11 @@ export default function AppSidebar() {
 
   useEffect(() => setLogoError(false), [tenantLogo])
 
-  const toggleMenu = useCallback((menuKey) => {
-    setExpandedMenus((prev) => ({ ...prev, [menuKey]: !prev[menuKey] }))
+  const toggleMenu = useCallback((menuKey, defaultExpanded = false) => {
+    setExpandedMenus((prev) => ({
+      ...prev,
+      [menuKey]: prev[menuKey] === undefined ? !defaultExpanded : !prev[menuKey]
+    }))
   }, [])
 
   const getPlanColor = useMemo(() => {
@@ -240,16 +242,27 @@ export default function AppSidebar() {
         {menuGroups.map((group) => {
           const visibleItems = group.items.filter((item) => !item.feature || hasFeature(item.feature))
           if (!visibleItems.length) return null
-          const isExpanded = expandedMenus[group.id] !== false
+
+          const groupIsActive = visibleItems.some((item) => isActive(item.href))
+          const isExpanded = collapsed ? true : (expandedMenus[group.id] ?? groupIsActive)
+
           return (
-            <div key={group.id} className="mb-4">
+            <div key={group.id} className="mb-2">
               {!collapsed && (
-                <button type="button" onClick={() => toggleMenu(group.id)} className="flex w-full items-center justify-between px-2 py-1 text-xs font-semibold uppercase tracking-wider text-gray-400 transition hover:text-gray-600">
-                  <span>{group.label}</span>{isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                <button
+                  type="button"
+                  onClick={() => toggleMenu(group.id, groupIsActive)}
+                  aria-expanded={isExpanded}
+                  aria-controls={`sidebar-group-${group.id}`}
+                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition ${groupIsActive ? 'border-sky-100 bg-sky-50 text-sky-800' : 'border-gray-100 bg-white text-gray-600 hover:bg-gray-50'}`}
+                >
+                  <span className="text-xs font-bold uppercase tracking-wider">{group.label}</span>
+                  <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                 </button>
               )}
-              {(!collapsed || isExpanded) && (
-                <div className="mt-1 space-y-1">
+
+              {isExpanded && (
+                <div id={`sidebar-group-${group.id}`} className={`${collapsed ? 'mt-1 space-y-1' : 'ml-2 mt-1 space-y-1 border-l border-gray-100 pl-2'}`}>
                   {visibleItems.map((item) => {
                     const Icon = item.icon
                     const active = isActive(item.href)
