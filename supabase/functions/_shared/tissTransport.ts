@@ -146,7 +146,8 @@ const oauthToken = async (config: any) => {
   const clientSecret = trim(config?.oauth_client_secret)
   if (!clientId || !clientSecret) throw new HttpError(400, 'Client ID e Client Secret OAuth2 não configurados.')
 
-  const cacheKey = String(config?.id || `${tokenUrl}|${clientId}`)
+  const credentialScope = trim(config?._unit_config_id || config?._requested_unidade_id || config?.id)
+  const cacheKey = [credentialScope, tokenUrl, clientId].join('|')
   const cached = tokenCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now() + 30_000) return cached.token
 
