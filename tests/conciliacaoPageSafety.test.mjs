@@ -12,10 +12,13 @@ test('página usa o modelo central de evidência financeira', () => {
 })
 
 test('finalização administrativa não fabrica pagamento', () => {
-  assert.doesNotMatch(page, /data_pagamento_realizada\s*:/)
-  assert.match(page, /liberacao_status:\s*'liberada'/)
-  assert.match(page, /liberacao_decidida_em:\s*now/)
-  assert.match(page, /statusFinalConciliacao\(conciliacao\)/)
+  const finalizer = page.match(/const handleFinalizar = async \(\) => \{([\s\S]*?)\n  \}\n\n  const handleDelete/)?.[1] || ''
+  assert.ok(finalizer.length > 0, 'handleFinalizar deve continuar identificável para a regressão')
+  assert.doesNotMatch(finalizer, /data_pagamento_realizada\s*:/)
+  assert.doesNotMatch(finalizer, /valor_pago\s*:/)
+  assert.match(finalizer, /liberacao_status:\s*'liberada'/)
+  assert.match(finalizer, /liberacao_decidida_em:\s*now/)
+  assert.match(finalizer, /statusFinalConciliacao\(conciliacao\)/)
 })
 
 test('ações em lote não oferecem finalização financeira direta', () => {
