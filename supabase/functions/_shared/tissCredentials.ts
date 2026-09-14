@@ -19,6 +19,10 @@ const hasValue = (value: unknown) => typeof value === 'string'
  * Resolve credenciais compartilhadas sem devolvê-las ao navegador e sem duplicar
  * segredos no banco. Campos cadastrados diretamente na integração sempre têm
  * precedência; a fonte é usada apenas como fallback para campos vazios.
+ *
+ * Para overrides de unidade, o canal técnico (DIRECT/ORIZON) continua pertencendo
+ * ao padrão da operadora. Isso evita uma unidade cair em DIRECT apenas por causa
+ * do default da coluna ao criar o registro de credenciais próprio.
  */
 export async function resolveSharedIntegrationCredentials(admin: any, config: any) {
   if (!config || typeof config !== 'object') return config
@@ -28,7 +32,7 @@ export async function resolveSharedIntegrationCredentials(admin: any, config: an
 
   const { data: source, error } = await admin
     .from('convenios_integracao')
-    .select('id, login, senha, api_key, certificado_base64, certificado_senha, oauth_client_secret')
+    .select('id, integration_provider, integration_environment, orizon_documentos_enabled, login, senha, api_key, certificado_base64, certificado_senha, oauth_client_secret')
     .eq('id', sourceId)
     .maybeSingle()
   if (error) throw error
@@ -37,6 +41,11 @@ export async function resolveSharedIntegrationCredentials(admin: any, config: an
   const resolved = { ...config }
   for (const field of AUTH_FIELDS) {
     if (!hasValue(resolved[field]) && hasValue(source[field])) resolved[field] = source[field]
+  }
+  if (trim(config.unidade_id)) {
+    resolved.integration_provider = source.integration_provider || resolved.integration_provider || 'DIRECT'
+    resolved.integration_environment = source.integration_environment || resolved.integration_environment || 'PRODUCTION'
+    resolved.orizon_documentos_enabled = Boolean(source.orizon_documentos_enabled)
   }
   resolved._credential_source_resolved_id = source.id
   return resolved
