@@ -140,6 +140,24 @@ const extractCodigoPrestadorFromGuia = (guiaElement) => {
 
 const parseMoney = (value) => parseFloat(String(value || '0').replace(',', '.')) || 0
 
+const formatXml = (xml) => {
+  const normalized = String(xml || '').replace(/>\s*</g, '><').trim()
+  if (!normalized) return ''
+  let indent = 0
+  return normalized
+    .replace(/</g, '\n<')
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      if (/^<\//.test(line)) indent = Math.max(0, indent - 1)
+      const current = `${'  '.repeat(indent)}${line}`
+      if (/^<[^!?/][^>]*>$/.test(line) && !/<\//.test(line) && !/\/>$/.test(line)) indent += 1
+      return current
+    })
+    .join('\n')
+}
+
 const normalizeXmlText = (xmlText) => {
   const text = String(xmlText || '').trim()
   const firstRoot = text.search(/<mensagemTISS\b/)
@@ -1240,6 +1258,9 @@ export default function UploadXML() {
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploaded, setUploaded] = useState(false)
   const [xmlPreview, setXmlPreview] = useState(null)
+  const [xmlRaw, setXmlRaw] = useState('')
+  const [previewMode, setPreviewMode] = useState('resumo')
+  const [xmlSearch, setXmlSearch] = useState('')
   const [showPreview, setShowPreview] = useState(false)
   const [guiasSalvas, setGuiasSalvas] = useState([])
   const [glosasSalvas, setGlosasSalvas] = useState([])
@@ -1290,6 +1311,9 @@ export default function UploadXML() {
     
     try {
       const text = await file.text()
+      setXmlRaw(normalizeXmlText(text))
+      setPreviewMode('resumo')
+      setXmlSearch('')
       const dados = parseXML(text)
       setXmlPreview(dados)
       setShowPreview(true)
@@ -1542,7 +1566,11 @@ export default function UploadXML() {
       setArquivo(file)
       const reader = new FileReader()
       reader.onload = (event) => {
-        const dados = parseXML(event.target.result)
+        const raw = String(event.target.result || '')
+        setXmlRaw(normalizeXmlText(raw))
+        setPreviewMode('resumo')
+        setXmlSearch('')
+        const dados = parseXML(raw)
         setXmlPreview(dados)
         setShowPreview(true)
       }
@@ -1689,7 +1717,7 @@ export default function UploadXML() {
                         <>
                           <button
                             type="button"
-                            onClick={() => { setArquivo(null); setXmlPreview(null); setShowPreview(false); setProcessingError(null) }}
+                            onClick={() => { setArquivo(null); setXmlPreview(null); setXmlRaw(''); setPreviewMode('resumo'); setXmlSearch(''); setShowPreview(false); setProcessingError(null) }}
                             className="ml-3 px-5 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition font-medium"
                           >
                             Remover
@@ -1866,20 +1894,88 @@ export default function UploadXML() {
       {showPreview && xmlPreview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm animate-fadeIn sm:p-4">
           <div className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl animate-scaleIn sm:max-h-[85vh] sm:max-w-4xl">
-            <div className="flex items-center justify-between p-5 border-b bg-gradient-to-r from-sky-500 to-indigo-500">
-              <div>
-                <h3 className="font-bold text-xl text-white flex items-center gap-2">
-                  <FileCode className="w-5 h-5" />
-                  Preview do XML
-                </h3>
-                <p className="text-white/80 text-sm mt-1">Tipo: {xmlPreview.tipo || 'Não identificado'}</p>
+            <div className="border-b bg-gradient-to-r from-sky-500 to-indigo-500">
+              <div className="flex items-center justify-between p-5">
+                <div>
+                  <h3 className="font-bold text-xl text-white flex items-center gap-2">
+                    <FileCode className="w-5 h-5" />
+                    Visualização do XML TISS
+                  </h3>
+                  <p className="text-white/80 text-sm mt-1">Tipo: {xmlPreview.tipo || 'Não identificado'}</p>
+                </div>
+                <button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-white/20 rounded-xl transition">
+                  <X className="w-5 h-5 text-white" />
+                </button>
               </div>
-              <button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-white/20 rounded-xl transition">
-                <X className="w-5 h-5 text-white" />
-              </button>
+              <div className="flex flex-wrap gap-2 px-5 pb-4">
+                {[
+                  ['resumo', 'Resumo'],
+                  ['guias', `Guias (${xmlPreview.guias?.length || 0})`],
+                  ['xml', 'XML formatado']
+                ].map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setPreviewMode(mode)}
+                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${previewMode === mode ? 'bg-white text-sky-700 shadow-sm' : 'bg-white/15 text-white hover:bg-white/25'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
             
-            <div className="overflow-y-auto max-h-[calc(85vh-100px)]">
+            <div className="overflow-y-auto max-h-[calc(85vh-150px)] bg-gray-50/50">
+              {previewMode === 'xml' && (
+                <div className="p-5">
+                  <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h4 className="font-semibold text-gray-900">XML formatado</h4>
+                      <p className="text-xs text-gray-500">Somente leitura. Use a busca para localizar tags, protocolos, guias ou valores.</p>
+                    </div>
+                    <input
+                      value={xmlSearch}
+                      onChange={(e) => setXmlSearch(e.target.value)}
+                      placeholder="Buscar no XML..."
+                      className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm sm:w-72"
+                    />
+                  </div>
+                  <pre className="max-h-[58vh] overflow-auto rounded-xl border border-gray-800 bg-gray-950 p-4 text-xs leading-6 text-gray-100 shadow-inner">
+                    {formatXml(xmlRaw)
+                      .split('\n')
+                      .filter((line) => !xmlSearch || line.toLowerCase().includes(xmlSearch.toLowerCase()))
+                      .join('\n') || 'XML não disponível para visualização.'}
+                  </pre>
+                </div>
+              )}
+              {previewMode === 'guias' && (
+                <div className="p-5">
+                  <h4 className="mb-4 font-semibold text-gray-900">Guias identificadas</h4>
+                  {xmlPreview.guias?.length ? (
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      {xmlPreview.guias.map((guia, idx) => (
+                        <div key={`${guia.numeroGuia || 'guia'}-${idx}`} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-xs uppercase tracking-wide text-gray-400">Guia do prestador</p>
+                              <p className="break-all font-semibold text-gray-900">{guia.numeroGuia || 'Não informada'}</p>
+                              {guia.beneficiario && <p className="mt-1 text-sm text-gray-600">{guia.beneficiario}</p>}
+                              {guia.codigoPrestador && <p className="mt-1 break-all font-mono text-xs text-purple-600">Prestador: {guia.codigoPrestador}</p>}
+                            </div>
+                            <div className="text-right">
+                              <p className="font-bold text-emerald-700">R$ {(guia.valorTotal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                              {(guia.valorGlosa || 0) > 0 && <p className="text-xs font-medium text-rose-600">Glosa: R$ {guia.valorGlosa.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">Nenhuma guia identificada neste XML.</div>
+                  )}
+                </div>
+              )}
+              {previewMode === 'resumo' && (
               <div className="p-5 bg-gradient-to-r from-gray-50 to-white border-b">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   {xmlPreview.numeroLote && (
@@ -1963,8 +2059,9 @@ export default function UploadXML() {
                 )}
               </div>
               
+              )}
               {/* Lista de Guias */}
-              {xmlPreview.guias && xmlPreview.guias.length > 0 && (
+              {previewMode === 'resumo' && xmlPreview.guias && xmlPreview.guias.length > 0 && (
                 <div className="p-5">
                   <h4 className="font-semibold text-gray-900 flex items-center gap-2 mb-4">
                     <List className="w-5 h-5 text-sky-600" />
