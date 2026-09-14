@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Clock3,
   Eye,
-  FileCode2,
   Filter,
   Inbox,
   Loader2,
@@ -23,6 +22,7 @@ import {
   TISS_TIPO_LABELS,
 } from '../../services/tissMensagensService'
 import { obterLeituraHumanaTiss, TISS_STATUS_HUMAN_LABELS } from '../../utils/tissRetornoHumano'
+import DataTable from '../../components/ui/DataTable'
 
 const STATUS_STYLES = {
   pendente: 'border-amber-200 bg-amber-50 text-amber-800',
@@ -151,6 +151,62 @@ export default function RetornosTiss() {
     erros: mensagens.filter((item) => item.status_processamento === 'erro').length,
   }), [mensagens])
 
+  const columns = useMemo(() => [
+    {
+      accessorKey: 'recebido_em',
+      header: 'Recebido',
+      cell: ({ getValue }) => <span className="whitespace-nowrap text-gray-600">{formatDateTime(getValue())}</span>,
+    },
+    {
+      id: 'operadora',
+      accessorFn: (item) => item.convenios?.nome || '',
+      header: 'Operadora',
+      cell: ({ row }) => <div><p className="font-medium text-gray-900">{row.original.convenios?.nome || '—'}</p><p className="mt-0.5 text-xs text-gray-500">ANS {row.original.convenios?.registro_ans || row.original.convenios?.codigo_ans || '—'}</p></div>,
+    },
+    {
+      id: 'mensagem',
+      accessorFn: (item) => {
+        const leitura = obterLeituraHumanaTiss(item)
+        return `${leitura.title} ${leitura.summary} ${TISS_CLASSIFICACAO_LABELS[classificacao(item)] || classificacao(item)}`
+      },
+      header: 'Mensagem',
+      cell: ({ row }) => {
+        const item = row.original
+        const leitura = obterLeituraHumanaTiss(item)
+        const classe = classificacao(item)
+        return <div className="max-w-[380px]"><p className="font-semibold text-gray-900">{leitura.title}</p><p className="mt-1 text-xs leading-5 text-gray-600">{leitura.summary}</p>{classe && <p className="mt-1 text-[11px] font-medium text-indigo-600">{TISS_CLASSIFICACAO_LABELS[classe] || classe}</p>}<p className="mt-1 text-[11px] text-gray-400">{TISS_TIPO_LABELS[item.tipo_mensagem] || item.tipo_mensagem} · <span className="font-mono" title={item.hash_sha256}>{shortHash(item.hash_sha256)}</span></p></div>
+      },
+    },
+    {
+      id: 'protocolo',
+      accessorFn: (item) => `${item.numero_protocolo || ''} ${item.numero_demonstrativo || ''}`,
+      header: 'Protocolo / demonstrativo',
+      cell: ({ row }) => <div><p className="text-gray-800">{row.original.numero_protocolo || '—'}</p><p className="mt-0.5 text-xs text-gray-500">{row.original.numero_demonstrativo ? `Demo ${row.original.numero_demonstrativo}` : 'Sem nº de demonstrativo'}</p></div>,
+    },
+    { accessorKey: 'versao_tiss', header: 'Versão', cell: ({ getValue }) => <span className="whitespace-nowrap font-medium text-gray-700">{getValue() || '—'}</span> },
+    {
+      accessorKey: 'status_processamento',
+      header: 'Status',
+      cell: ({ row }) => <div><StatusBadge value={row.original.status_processamento} />{row.original.tentativas > 0 && <p className="mt-1 text-[11px] text-gray-400">{row.original.tentativas} tentativa(s)</p>}</div>,
+    },
+    {
+      id: 'conciliacao',
+      accessorFn: (item) => `${item.conciliacoes?.numero_lote || ''} ${item.conciliacoes?.status || ''}`,
+      header: 'Conciliação',
+      cell: ({ row }) => {
+        const leitura = obterLeituraHumanaTiss(row.original)
+        return <div><p className="text-gray-800">{row.original.conciliacoes?.numero_lote || 'Não vinculada'}</p>{row.original.conciliacoes?.status && <p className="mt-0.5 text-xs text-gray-500">{row.original.conciliacoes.status}</p>}<p className="mt-1 text-xs font-medium text-indigo-600">{leitura.effect}</p></div>
+      },
+    },
+    {
+      id: 'acao',
+      header: 'Ação',
+      enableSorting: false,
+      meta: { align: 'right' },
+      cell: ({ row }) => <Link to={`/integracoes/tiss/retornos/${row.original.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Eye className="h-3.5 w-3.5" />Detalhes</Link>,
+    },
+  ], [])
+
   if (loading) {
     return (
       <div className="flex min-h-[480px] items-center justify-center">
@@ -242,59 +298,15 @@ export default function RetornosTiss() {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-        {filtradas.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-            <FileCode2 className="h-10 w-10 text-gray-300" />
-            <h2 className="mt-4 font-semibold text-gray-900">Nenhum retorno encontrado</h2>
-            <p className="mt-1 max-w-lg text-sm text-gray-500">{modo === 'acao' ? 'Não há pendências TISS que exijam ação com os filtros atuais.' : 'Ajuste os filtros para consultar a auditoria técnica.'}</p>
-          </div>
-        ) : (
-          <>
-            <div className="hidden overflow-x-auto lg:block">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr className="text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
-                    <th className="px-5 py-3">Recebido</th><th className="px-5 py-3">Operadora</th><th className="px-5 py-3">Mensagem</th><th className="px-5 py-3">Protocolo / Demonstrativo</th><th className="px-5 py-3">Versão</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Conciliação</th><th className="px-5 py-3 text-right">Ação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {filtradas.map((item) => {
-                    const leitura = obterLeituraHumanaTiss(item)
-                    const classe = classificacao(item)
-                    return (
-                      <tr key={item.id} className="hover:bg-gray-50/80">
-                        <td className="whitespace-nowrap px-5 py-4 text-sm text-gray-600">{formatDateTime(item.recebido_em)}</td>
-                        <td className="px-5 py-4"><div className="text-sm font-medium text-gray-900">{item.convenios?.nome || '—'}</div><div className="mt-0.5 text-xs text-gray-500">ANS {item.convenios?.registro_ans || item.convenios?.codigo_ans || '—'}</div></td>
-                        <td className="max-w-[360px] px-5 py-4"><div className="text-sm font-semibold text-gray-900">{leitura.title}</div><div className="mt-1 text-xs leading-5 text-gray-600">{leitura.summary}</div>{classe && <div className="mt-1 text-[11px] font-medium text-indigo-600">{TISS_CLASSIFICACAO_LABELS[classe] || classe}</div>}<div className="mt-1 text-[11px] text-gray-400">{TISS_TIPO_LABELS[item.tipo_mensagem] || item.tipo_mensagem} · <span className="font-mono" title={item.hash_sha256}>{shortHash(item.hash_sha256)}</span></div></td>
-                        <td className="px-5 py-4"><div className="text-sm text-gray-800">{item.numero_protocolo || '—'}</div><div className="mt-0.5 text-xs text-gray-500">{item.numero_demonstrativo ? `Demo ${item.numero_demonstrativo}` : 'Sem nº de demonstrativo'}</div></td>
-                        <td className="whitespace-nowrap px-5 py-4 text-sm font-medium text-gray-700">{item.versao_tiss || '—'}</td>
-                        <td className="px-5 py-4"><StatusBadge value={item.status_processamento} />{item.tentativas > 0 && <div className="mt-1 text-[11px] text-gray-400">{item.tentativas} tentativa(s)</div>}</td>
-                        <td className="px-5 py-4"><div className="text-sm text-gray-800">{item.conciliacoes?.numero_lote || 'Não vinculada'}</div>{item.conciliacoes?.status && <div className="mt-0.5 text-xs text-gray-500">{item.conciliacoes.status}</div>}<div className="mt-1 text-xs font-medium text-indigo-600">{leitura.effect}</div></td>
-                        <td className="px-5 py-4 text-right"><Link to={`/integracoes/tiss/retornos/${item.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Eye className="h-3.5 w-3.5" />Detalhes</Link></td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="divide-y divide-gray-100 lg:hidden">
-              {filtradas.map((item) => {
-                const leitura = obterLeituraHumanaTiss(item)
-                const classe = classificacao(item)
-                return (
-                  <article key={item.id} className="space-y-3 p-4">
-                    <div className="flex items-start justify-between gap-3"><div><p className="font-medium text-gray-900">{item.convenios?.nome || 'Operadora'}</p><p className="mt-0.5 text-xs text-gray-500">{formatDateTime(item.recebido_em)}</p></div><StatusBadge value={item.status_processamento} /></div>
-                    <div><p className="text-sm font-semibold text-gray-900">{leitura.title}</p><p className="mt-1 text-xs leading-5 text-gray-600">{leitura.summary}</p>{classe && <p className="mt-1 text-xs font-medium text-indigo-600">{TISS_CLASSIFICACAO_LABELS[classe] || classe}</p>}<p className="mt-1 text-xs text-gray-500">Protocolo {item.numero_protocolo || '—'} · TISS {item.versao_tiss || '—'}</p></div>
-                    <div className="flex items-center justify-between gap-3"><span className="font-mono text-[11px] text-gray-400">{shortHash(item.hash_sha256)}</span><Link to={`/integracoes/tiss/retornos/${item.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700"><Eye className="h-3.5 w-3.5" />Detalhes</Link></div>
-                  </article>
-                )
-              })}
-            </div>
-          </>
-        )}
-      </section>
+      <DataTable
+        data={filtradas}
+        columns={columns}
+        searchable={false}
+        pageSize={25}
+        pageSizeOptions={[10, 25, 50, 100]}
+        emptyMessage={modo === 'acao' ? 'Não há pendências TISS que exijam ação com os filtros atuais.' : 'Nenhum retorno encontrado na auditoria com os filtros atuais.'}
+        getRowId={(row) => row.id}
+      />
     </div>
   )
 }
