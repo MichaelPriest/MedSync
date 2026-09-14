@@ -53,6 +53,8 @@ const CONFIG_VAZIA = {
   config_scope: 'DEFAULT',
   configuracao_especifica: false,
   herdada_do_padrao: false,
+  integration_provider: 'DIRECT',
+  integration_environment: null,
   url_base: '',
   url_lote_guias: '',
   url_status_protocolo: '',
@@ -173,7 +175,8 @@ export default function ConfiguracoesIntegracao() {
 
   const convenioSelecionado = useMemo(() => convenios.find((item) => String(item.id) === String(convenioId)) || null, [convenios, convenioId])
   const unidadeSelecionada = useMemo(() => unidades.find((item) => String(item.id) === String(unidadeId)) || null, [unidades, unidadeId])
-  const isOrizon = orizonProvider?.integration_provider === 'ORIZON'
+  const isOrizon = String(config.integration_provider || orizonProvider?.integration_provider || '').toUpperCase() === 'ORIZON'
+  const orizonEnvironment = config.integration_environment || orizonProvider?.integration_environment || 'HOMOLOG'
   const versoesDisponiveis = isOrizon ? ORIZON_VERSOES : TISS_VERSOES_SUPORTADAS
   const canTest = Boolean(config.url_status_protocolo || config.url_base)
   const unitPayload = unidadeId ? { unidade_id: unidadeId } : {}
@@ -273,9 +276,10 @@ export default function ConfiguracoesIntegracao() {
       })
       if (!confirmed) return
     }
+    const mudouConvenio = String(nextConvenioId) !== String(convenioId)
     setConvenioId(nextConvenioId)
     setUnidadeId(nextUnidadeId)
-    setOrizonProvider(null)
+    if (mudouConvenio) setOrizonProvider(null)
     setTestResult(null)
     setDirty(false)
   }
@@ -313,7 +317,7 @@ export default function ConfiguracoesIntegracao() {
         intervalo_sincronizacao_minutos: Number(config.intervalo_sincronizacao_minutos || 60),
         versoes_aceitas: isOrizon ? ORIZON_VERSOES : config.versoes_aceitas,
       }
-      for (const key of ['login_configurado', 'senha_configurada', 'api_key_configurada', 'certificado_configurado', 'oauth_client_secret_configurado', 'config_scope', 'configuracao_especifica', 'herdada_do_padrao', 'unidade_nome']) delete payload[key]
+      for (const key of ['login_configurado', 'senha_configurada', 'api_key_configurada', 'certificado_configurado', 'oauth_client_secret_configurado', 'config_scope', 'configuracao_especifica', 'herdada_do_padrao', 'unidade_nome', 'integration_provider', 'integration_environment']) delete payload[key]
       for (const key of ['login', 'senha', 'api_key', 'certificado_base64', 'certificado_senha', 'oauth_client_secret']) if (!payload[key]) delete payload[key]
       const data = await invokeIntegracao({ acao: 'salvar_configuracao', convenio_id: convenioId, ...unitPayload, config: payload })
       setConfig(normalizarConfig(data))
@@ -451,7 +455,7 @@ export default function ConfiguracoesIntegracao() {
             {unidadeSelecionada && <span className="rounded-full bg-blue-50 px-3 py-1 font-semibold text-blue-700">Unidade: {unidadeSelecionada.nome}</span>}
             {unidadeId && config.configuracao_especifica && <span className="rounded-full bg-emerald-100 px-3 py-1 font-semibold text-emerald-800">Credencial própria</span>}
             {unidadeId && !config.configuracao_especifica && <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">Herdando padrão da operadora</span>}
-            {isOrizon && <span className="rounded-full bg-blue-100 px-3 py-1 font-semibold text-blue-700">Orizon/Fature · {orizonProvider?.integration_environment || 'HOMOLOG'}</span>}
+            {isOrizon && <span className="rounded-full bg-blue-100 px-3 py-1 font-semibold text-blue-700">Orizon/Fature · {orizonEnvironment}</span>}
             {dirty && <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">Alterações não salvas</span>}
           </div>
           {unidadeId && !config.configuracao_especifica && (
@@ -469,7 +473,7 @@ export default function ConfiguracoesIntegracao() {
       </section>
 
       {convenioId && !unidadeId && <OrizonProviderPanel convenioId={convenioId} onProviderChange={setOrizonProvider} onApplied={() => setReloadRevision((value) => value + 1)} />}
-      {convenioId && unidadeId && orizonProvider && (
+      {convenioId && unidadeId && isOrizon && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">O canal Orizon/Direto é definido no padrão da operadora. Nesta unidade você altera credenciais, identidade do prestador e parâmetros específicos.</div>
       )}
 
