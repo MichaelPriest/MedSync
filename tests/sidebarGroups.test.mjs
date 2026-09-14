@@ -7,6 +7,13 @@ for (const group of ['Visão Geral', 'Operação', 'Financeiro', 'TISS e Integra
   assert.match(sidebar, new RegExp(`label: '${group}'`))
 }
 
+assert.match(sidebar, /aria-expanded=\{isExpanded\}/)
+assert.match(sidebar, /aria-controls=\{`sidebar-group-\$\{group\.id\}`\}/)
+assert.match(sidebar, /expandedMenus\[group\.id\] \?\? groupIsActive/)
+assert.match(sidebar, /toggleMenu\(group\.id, groupIsActive\)/)
+assert.match(sidebar, /rotate-180/)
+assert.match(sidebar, /border-l border-gray-100 pl-2/)
+
 assert.match(sidebar, /\/conciliacao\/dashboard-executivo/)
 assert.match(sidebar, /\/conciliacao\/pendencias/)
 assert.match(sidebar, /\/conciliacao\/bancaria/)
