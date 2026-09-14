@@ -1,33 +1,35 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CalendarClock, CheckCircle2, FileWarning, Filter, RefreshCw, Receipt, Search, ShieldAlert, WalletCards } from 'lucide-react'
+import { AlertTriangle, CalendarClock, FileWarning, Filter, RefreshCw, Receipt, Search, ShieldAlert, WalletCards } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
 import { useTenant } from '../../contexts/TenantContext'
+import DataTable from '../../components/ui/DataTable'
+import { temEvidenciaPagamento, valorPagoEvidenciado } from '../../utils/conciliacaoPageModel.js'
 
 const dinheiro = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const dias = (date) => date ? Math.floor((Date.now() - new Date(`${String(date).slice(0, 10)}T12:00:00`).getTime()) / 86400000) : 0
 const notaFiscal = (row) => row?.metadata?.nota_fiscal
 const temNota = (row) => Boolean(typeof notaFiscal(row) === 'string' ? notaFiscal(row) : notaFiscal(row)?.numero)
 const temProtocolo = (row) => Boolean(row?.protocolo || row?.metadata?.protocolo || row?.metadata?.protocolos?.length)
-const temPagamentoReal = (row) => Boolean(row?.data_pagamento_realizada || row?.metadata?.historico_pagamentos?.length || Number(row?.valor_pago || 0) > 0)
+const temPagamentoReal = (row) => temEvidenciaPagamento(row)
 const recursoAberto = (row) => Array.isArray(row?.recursos) && row.recursos.some((item) => !['finalizado', 'deferido', 'indeferido', 'cancelado', 'encerrado'].includes(String(item?.status || '').toLowerCase()))
 
 export const classificarPendencias = (row) => {
   const items = []
   const cobrado = Number(row?.valor_cobrado || 0)
-  const pago = Number(row?.valor_pago || 0)
+  const pago = valorPagoEvidenciado(row)
   const glosa = Number(row?.valor_glosa || 0)
   const previsao = row?.data_pagamento
   const status = String(row?.status || '').toLowerCase()
-  const encerrado = ['finalizada', 'finalizado', 'fechada', 'fechado', 'conciliada'].includes(status)
+  const encerrado = ['finalizada', 'finalizado', 'fechada', 'fechado', 'conciliada', 'conciliada_com_glosa'].includes(status)
 
   if (!temProtocolo(row)) items.push({ codigo: 'SEM_PROTOCOLO', severidade: 'alta', titulo: 'Protocolo ausente', descricao: 'A conciliação ainda não possui protocolo confirmado.', icone: ShieldAlert })
   if (previsao && !temPagamentoReal(row) && dias(previsao) > 0) items.push({ codigo: 'PAGAMENTO_ATRASADO', severidade: 'alta', titulo: 'Pagamento previsto vencido', descricao: `Previsão vencida há ${dias(previsao)} dia(s), sem pagamento efetivo confirmado.`, icone: CalendarClock })
   if (glosa > 0 && !recursoAberto(row) && !encerrado) items.push({ codigo: 'GLOSA_SEM_RECURSO', severidade: 'media', titulo: 'Glosa sem recurso aberto', descricao: `Há ${dinheiro(glosa)} de glosa e nenhum recurso em andamento.`, icone: FileWarning })
   if (recursoAberto(row)) items.push({ codigo: 'RECURSO_ABERTO', severidade: 'media', titulo: 'Recurso aguardando desfecho', descricao: 'Existe recurso em andamento nesta conciliação.', icone: RefreshCw })
-  if (!temNota(row) && (temPagamentoReal(row) || pago > 0 || encerrado)) items.push({ codigo: 'NF_AUSENTE', severidade: 'media', titulo: 'Nota fiscal ausente', descricao: 'Há evidência de recebimento/fechamento sem nota fiscal vinculada.', icone: Receipt })
+  if (!temNota(row) && (temPagamentoReal(row) || encerrado)) items.push({ codigo: 'NF_AUSENTE', severidade: 'media', titulo: 'Nota fiscal ausente', descricao: 'Há evidência de recebimento/fechamento sem nota fiscal vinculada.', icone: Receipt })
   const saldo = Math.max(0, cobrado - pago - glosa)
-  if (!encerrado && temPagamentoReal(row) && saldo > 0.01) items.push({ codigo: 'SALDO_ABERTO', severidade: 'alta', titulo: 'Saldo financeiro em aberto', descricao: `Saldo estimado de ${dinheiro(saldo)} após pagamento e glosa informados.`, icone: WalletCards })
+  if (!encerrado && temPagamentoReal(row) && saldo > 0.01) items.push({ codigo: 'SALDO_ABERTO', severidade: 'alta', titulo: 'Saldo financeiro em aberto', descricao: `Saldo estimado de ${dinheiro(saldo)} após pagamento evidenciado e glosa informada.`, icone: WalletCards })
   return items
 }
 
@@ -55,7 +57,7 @@ export default function CentralPendencias() {
 
   useEffect(() => { void carregar() }, [tenantAtual?.id])
 
-  const pendencias = useMemo(() => rows.flatMap((row) => classificarPendencias(row).map((p) => ({ ...p, row }))), [rows])
+  const pendencias = useMemo(() => rows.flatMap((row) => classificarPendencias(row).map((p) => ({ ...p, id: `${row.id}-${p.codigo}`, row }))), [rows])
   const filtradas = useMemo(() => pendencias.filter((item) => {
     if (severidade !== 'todas' && item.severidade !== severidade) return false
     const termo = busca.trim().toLowerCase()
@@ -66,11 +68,53 @@ export default function CentralPendencias() {
   const altas = pendencias.filter((p) => p.severidade === 'alta').length
   const medias = pendencias.filter((p) => p.severidade === 'media').length
 
+  const columns = useMemo(() => [
+    {
+      accessorKey: 'severidade',
+      header: 'Prioridade',
+      cell: ({ row }) => {
+        const item = row.original
+        const Icon = item.icone || AlertTriangle
+        return <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${severidadeStyle[item.severidade]}`}><Icon className="h-3.5 w-3.5" />{item.severidade === 'alta' ? 'Alta' : item.severidade === 'media' ? 'Média' : 'Baixa'}</span>
+      },
+    },
+    {
+      accessorKey: 'titulo',
+      header: 'Pendência',
+      cell: ({ row }) => <div><p className="font-semibold text-gray-900">{row.original.titulo}</p><p className="mt-1 text-xs text-gray-500">{row.original.codigo}</p></div>,
+    },
+    {
+      id: 'conciliacao',
+      accessorFn: (item) => item.row?.numero_lote || '',
+      header: 'Conciliação',
+      cell: ({ row }) => <div><p className="font-medium text-gray-800">Lote {row.original.row?.numero_lote || '—'}</p><p className="mt-1 text-xs text-gray-500">Prot. {row.original.row?.protocolo || '—'}</p></div>,
+    },
+    {
+      id: 'origem',
+      accessorFn: (item) => `${item.row?.convenios?.nome || ''} ${item.row?.unidades?.nome || ''}`,
+      header: 'Convênio / unidade',
+      cell: ({ row }) => <div><p className="text-gray-800">{row.original.row?.convenios?.nome || '—'}</p><p className="mt-1 text-xs text-gray-500">{row.original.row?.unidades?.nome || '—'}</p></div>,
+    },
+    {
+      accessorKey: 'descricao',
+      header: 'Descrição',
+      enableSorting: false,
+      cell: ({ getValue }) => <span className="text-sm text-gray-600">{getValue()}</span>,
+    },
+    {
+      id: 'acao',
+      header: 'Ação',
+      enableSorting: false,
+      meta: { align: 'right' },
+      cell: ({ row }) => <Link to={`/conciliacao/detalhes/${row.original.row.id}`} className="inline-flex rounded-lg bg-sky-600 px-3 py-2 text-xs font-medium text-white hover:bg-sky-700">Abrir conciliação</Link>,
+    },
+  ], [])
+
   return <div className="min-h-screen bg-gray-50 p-4 md:p-6">
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-2xl font-bold text-gray-900">Central de Pendências</h1><p className="mt-1 text-sm text-gray-500">Fila operacional gerada somente a partir de dados existentes, sem alterar valores financeiros.</p></div>
-        <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className="h-4 w-4" />Atualizar</button>
+        <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -84,11 +128,16 @@ export default function CentralPendencias() {
         <div className="flex items-center gap-2"><Filter className="h-4 w-4 text-gray-400" /><select value={severidade} onChange={(e) => setSeveridade(e.target.value)} className="rounded-xl border border-gray-200 px-3 py-2.5 text-sm"><option value="todas">Todas as prioridades</option><option value="alta">Alta</option><option value="media">Média</option></select></div>
       </div>
 
-      <div className="space-y-3">
-        {loading && <div className="rounded-2xl border bg-white p-8 text-center text-sm text-gray-500">Carregando pendências...</div>}
-        {!loading && filtradas.map((item, index) => { const Icon = item.icone || AlertTriangle; return <div key={`${item.row.id}-${item.codigo}-${index}`} className="rounded-2xl border bg-white p-4 shadow-sm"><div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"><div className="flex gap-3"><div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${severidadeStyle[item.severidade]}`}><Icon className="h-5 w-5" /></div><div><div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold text-gray-900">{item.titulo}</h2><span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${severidadeStyle[item.severidade]}`}>{item.severidade === 'alta' ? 'Alta prioridade' : 'Média prioridade'}</span></div><p className="mt-1 text-sm text-gray-600">{item.descricao}</p><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500"><span>Convênio: {item.row?.convenios?.nome || '—'}</span><span>Unidade: {item.row?.unidades?.nome || '—'}</span><span>Lote: {item.row?.numero_lote || '—'}</span><span>Protocolo: {item.row?.protocolo || '—'}</span></div></div></div><Link to={`/conciliacao/detalhes/${item.row.id}`} className="shrink-0 rounded-xl bg-sky-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-sky-700">Abrir conciliação</Link></div></div> })}
-        {!loading && filtradas.length === 0 && <div className="rounded-2xl border bg-white p-10 text-center"><CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" /><p className="mt-3 font-semibold text-gray-900">Nenhuma pendência encontrada</p><p className="mt-1 text-sm text-gray-500">Os filtros atuais não retornaram itens para ação.</p></div>}
-      </div>
+      <DataTable
+        data={filtradas}
+        columns={columns}
+        loading={loading}
+        searchable={false}
+        pageSize={25}
+        pageSizeOptions={[10, 25, 50, 100]}
+        emptyMessage="Nenhuma pendência encontrada para os filtros atuais."
+        getRowId={(row) => row.id}
+      />
     </div>
   </div>
 }
