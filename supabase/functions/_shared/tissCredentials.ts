@@ -11,18 +11,60 @@ const AUTH_FIELDS = [
   'oauth_client_secret',
 ] as const
 
+const UNIT_OVERRIDE_FIELDS = [
+  'url_base',
+  'url_lote_guias',
+  'url_status_protocolo',
+  'url_status_autorizacao',
+  'url_verifica_elegibilidade',
+  'url_recurso_glosa',
+  'url_solicitacao_demonstrativo',
+  'url_status_recurso_glosa',
+  'auth_type',
+  'basic_auth_mode',
+  'login',
+  'senha',
+  'api_key',
+  'api_key_header',
+  'certificado_base64',
+  'certificado_senha',
+  'oauth_token_url',
+  'oauth_client_id',
+  'oauth_client_secret',
+  'oauth_scope',
+  'oauth_audience',
+  'oauth_client_auth_method',
+  'cnpj_prestador',
+  'nome_prestador',
+  'codigo_prestador_operadora',
+  'prestador_codigos',
+  'versao_padrao',
+  'versoes_aceitas',
+  'timeout_segundos',
+  'ativo',
+  'sincronizacao_automatica',
+  'intervalo_sincronizacao_minutos',
+  'tipos_demonstrativos',
+  'tipo_demonstrativo_pagamento_auto',
+  'ultima_sincronizacao_em',
+  'ultima_sincronizacao_status',
+  'ultima_sincronizacao_detalhes',
+] as const
+
 const hasValue = (value: unknown) => typeof value === 'string'
   ? trim(value).length > 0
   : value !== null && value !== undefined
 
+const hasUnitOverride = (value: unknown) => {
+  if (value === null || value === undefined) return false
+  if (typeof value === 'string') return trim(value).length > 0
+  return true
+}
+
 /**
- * Resolve credenciais compartilhadas sem devolvê-las ao navegador e sem duplicar
- * segredos no banco. Campos cadastrados diretamente na integração sempre têm
- * precedência; a fonte é usada apenas como fallback para campos vazios.
- *
- * Para overrides de unidade, o canal técnico (DIRECT/ORIZON) continua pertencendo
- * ao padrão da operadora. Isso evita uma unidade cair em DIRECT apenas por causa
- * do default da coluna ao criar o registro de credenciais próprio.
+ * Resolve compartilhamento de segredo entre integrações padrão (ex.: grupos de
+ * operadoras) sem devolver segredos ao navegador. O provider/canal técnico não
+ * é herdado da fonte de credenciais: ele continua pertencendo ao convênio alvo.
  */
 export async function resolveSharedIntegrationCredentials(admin: any, config: any) {
   if (!config || typeof config !== 'object') return config
@@ -32,7 +74,7 @@ export async function resolveSharedIntegrationCredentials(admin: any, config: an
 
   const { data: source, error } = await admin
     .from('convenios_integracao')
-    .select('id, integration_provider, integration_environment, orizon_documentos_enabled, login, senha, api_key, certificado_base64, certificado_senha, oauth_client_secret')
+    .select('id, login, senha, api_key, certificado_base64, certificado_senha, oauth_client_secret')
     .eq('id', sourceId)
     .maybeSingle()
   if (error) throw error
@@ -41,11 +83,6 @@ export async function resolveSharedIntegrationCredentials(admin: any, config: an
   const resolved = { ...config }
   for (const field of AUTH_FIELDS) {
     if (!hasValue(resolved[field]) && hasValue(source[field])) resolved[field] = source[field]
-  }
-  if (trim(config.unidade_id)) {
-    resolved.integration_provider = source.integration_provider || resolved.integration_provider || 'DIRECT'
-    resolved.integration_environment = source.integration_environment || resolved.integration_environment || 'PRODUCTION'
-    resolved.orizon_documentos_enabled = Boolean(source.orizon_documentos_enabled)
   }
   resolved._credential_source_resolved_id = source.id
   return resolved
@@ -70,21 +107,46 @@ export async function loadDefaultIntegrationConfig(admin: any, convenioId: strin
     .from('convenios_integracao')
     .select('*')
     .eq('convenio_id', convenioId)
-    .is('unidade_id', null)
     .maybeSingle()
   if (error) throw error
   return data || null
 }
 
+export async function loadUnitIntegrationOverride(admin: any, tenantId: string, convenioId: string, unidadeId: string) {
+  const normalizedUnitId = trim(unidadeId)
+  if (!normalizedUnitId) return null
+  const { data, error } = await admin
+    .from('convenios_integracao_unidades')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .eq('unidade_id', normalizedUnitId)
+    .maybeSingle()
+  if (error) throw error
+  return data || null
+}
+
+const mergeUnitOverride = (base: any, unitConfig: any) => {
+  if (!unitConfig) return { ...base }
+  const merged = { ...base }
+  for (const field of UNIT_OVERRIDE_FIELDS) {
+    if (hasUnitOverride(unitConfig[field])) merged[field] = unitConfig[field]
+  }
+  // O id usado pelo transporte/cache continua sendo o da integração padrão.
+  merged.id = base.id
+  merged.convenio_id = base.convenio_id
+  merged.integration_provider = base.integration_provider
+  merged.integration_environment = base.integration_environment
+  merged.orizon_documentos_enabled = base.orizon_documentos_enabled
+  merged.credential_source_integration_id = base.credential_source_integration_id
+  return merged
+}
+
 /**
- * Resolve a configuração TISS efetiva para a unidade solicitada.
- *
- * Ordem obrigatória:
- * 1. override específico convenio + unidade;
- * 2. configuração padrão do convênio (unidade_id NULL).
- *
- * Nunca escolhe uma unidade automaticamente. O chamador deve fornecer unidade_id
- * quando o contexto operacional for de uma unidade específica.
+ * Resolve a configuração TISS efetiva para uma unidade sem multiplicar linhas em
+ * convenios_integracao. A tabela padrão continua 1:1 com o convênio; somente os
+ * campos explicitamente sobrescritos em convenios_integracao_unidades ganham
+ * prioridade. Ausência de override significa herança integral do padrão.
  */
 export async function loadEffectiveIntegrationConfig({
   admin,
@@ -102,38 +164,23 @@ export async function loadEffectiveIntegrationConfig({
     ? await requireIntegrationUnit(admin, tenantId, normalizedUnitId)
     : null
 
-  const defaultConfig = await loadDefaultIntegrationConfig(admin, convenioId)
-  let unitConfig: any = null
+  const storedDefault = await loadDefaultIntegrationConfig(admin, convenioId)
+  if (!storedDefault) throw new HttpError(404, 'Integração TISS ainda não configurada para este convênio.')
+  const resolvedDefault = await resolveSharedIntegrationCredentials(admin, storedDefault)
 
-  if (normalizedUnitId) {
-    const { data, error } = await admin
-      .from('convenios_integracao')
-      .select('*')
-      .eq('convenio_id', convenioId)
-      .eq('unidade_id', normalizedUnitId)
-      .maybeSingle()
-    if (error) throw error
-    unitConfig = data || null
-  }
+  const unitConfig = normalizedUnitId
+    ? await loadUnitIntegrationOverride(admin, tenantId, convenioId, normalizedUnitId)
+    : null
+  const resolved = mergeUnitOverride(resolvedDefault, unitConfig)
 
-  const selected = unitConfig || defaultConfig
-  if (!selected) {
-    throw new HttpError(
-      404,
-      normalizedUnitId
-        ? 'Integração TISS ainda não configurada para esta unidade nem como padrão da operadora.'
-        : 'Integração TISS ainda não configurada para este convênio.',
-    )
-  }
-
-  const resolved = await resolveSharedIntegrationCredentials(admin, selected)
   return {
     ...resolved,
     _config_scope: unitConfig ? 'UNIT' : 'DEFAULT',
     _requested_unidade_id: normalizedUnitId || null,
     _effective_unidade_id: unitConfig?.unidade_id || null,
-    _inherited_from_default: Boolean(normalizedUnitId && !unitConfig && defaultConfig),
-    _default_integration_id: defaultConfig?.id || null,
+    _unit_config_id: unitConfig?.id || null,
+    _inherited_from_default: Boolean(normalizedUnitId && !unitConfig),
+    _default_integration_id: storedDefault.id,
     _unidade_nome: unit?.nome || null,
   }
 }
