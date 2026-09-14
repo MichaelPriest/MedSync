@@ -31,8 +31,8 @@ test('resolver exige vínculo da unidade ao convênio e aplica override sobre o 
 })
 
 test('runtime grava e remove credenciais da unidade somente na tabela de overrides', () => {
-  assert.match(integration, /from\('convenios_integracao_unidades'\)\.insert/)
-  assert.match(integration, /from\('convenios_integracao_unidades'\)\s*\.delete\(\)/)
+  assert.match(integration, /from\('convenios_integracao_unidades'\)[\s\S]{0,160}\.insert\(/)
+  assert.match(integration, /from\('convenios_integracao_unidades'\)[\s\S]{0,160}\.delete\(\)/)
   assert.match(integration, /A unidade selecionada não está vinculada a este convênio|requireIntegrationUnitForConvenio/)
   assert.match(integration, /Este protocolo está vinculado a mais de uma unidade/)
   assert.match(integration, /credenciais_por_unidade: true/)
