@@ -57,6 +57,12 @@ const temProtocolo = (conciliacao) => {
   return conciliacao.protocolo && conciliacao.protocolo.toString().trim() !== ''
 }
 
+const temEvidenciaPagamento = (conciliacao) => Boolean(
+  conciliacao?.data_pagamento_realizada ||
+  conciliacao?.metadata?.historico_pagamentos?.length ||
+  conciliacao?.metadata?.demonstrativos_pagamento?.length
+)
+
 // =============================================
 // FUNÇÃO: formatar múltiplas datas de pagamento
 // =============================================
@@ -303,7 +309,7 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   } = conciliacao
   
   const nota_fiscal = temNotaFiscal(conciliacao)
-  const recebido = valor_pago > 0
+  const recebido = temEvidenciaPagamento(conciliacao)
   const isConciliada = status === 'conciliada' || status === 'conciliada_com_glosa'
   const pagamentoRealizado = data_pagamento_realizada !== null && data_pagamento_realizada !== undefined
 
@@ -317,11 +323,13 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   const verificarDadosRelacionados = async () => {
     setLoading(true)
     try {
-      const { data: glosas } = await supabase.from('glosas').select('id, status').eq('conciliacao_id', id)
+      const { data: glosas, error: glosasError } = await supabase.from('glosas').select('id, status').eq('conciliacao_id', id)
+      if (glosasError) throw glosasError
       const existeGlosa = glosas && glosas.length > 0
       setHasGlosa(existeGlosa)
       
-      const { data: recursos } = await supabase.from('recursos').select('id, status').eq('conciliacao_id', id)
+      const { data: recursos, error: recursosError } = await supabase.from('recursos').select('id, status').eq('conciliacao_id', id)
+      if (recursosError) throw recursosError
       const listaRecursos = recursos || []
       const recursosEmAberto = ['aberto', 'em_analise', 'parcialmente_deferido']
       const possuiRecursoPendente = listaRecursos.some(r => recursosEmAberto.includes(r.status))
@@ -334,29 +342,36 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
   const verificarPodeFinalizar = async () => {
     if (!recebido) { setPodeFinalizar(false); return }
     try {
-      const { data: glosasPendentes } = await supabase.from('glosas').select('id').eq('conciliacao_id', id).in('status', ['pendente', 'em_recurso'])
-      const { data: recursosData } = await supabase.from('recursos').select('id, status').eq('conciliacao_id', id)
+      const { data: glosasPendentes, error: glosasError } = await supabase.from('glosas').select('id').eq('conciliacao_id', id).in('status', ['pendente', 'em_recurso'])
+      if (glosasError) throw glosasError
+      const { data: recursosData, error: recursosError } = await supabase.from('recursos').select('id, status').eq('conciliacao_id', id)
+      if (recursosError) throw recursosError
       const recursosPendentes = recursosData?.filter(r => ['aberto', 'em_analise', 'parcialmente_deferido'].includes(r.status)) || []
       setPodeFinalizar(!(glosasPendentes?.length > 0) && !(recursosPendentes.length > 0))
     } catch (error) { setPodeFinalizar(false) }
   }
 
   const handleFinalizar = async () => {
-    if (!podeFinalizar) { 
-      notify.error('Não é possível finalizar: Existem glosas ou recursos pendentes'); 
-      return 
+    if (!recebido) {
+      notify.error('Não é possível finalizar sem evidência real de pagamento. Importe o demonstrativo de pagamento primeiro.')
+      return
+    }
+    if (!podeFinalizar) {
+      notify.error('Não é possível finalizar: existem glosas ou recursos pendentes')
+      return
     }
     if (!await swalConfirmText('Confirmar finalização?')) return
-    try { 
-      const dataHoje = new Date().toISOString().split('T')[0]
-      await supabase.from('conciliacoes').update({ 
-        status: 'conciliada',
-        data_pagamento_realizada: dataHoje
-      }).eq('id', id)
-      notify.success('Conciliação finalizada!') 
-      onRefresh() 
-    } catch (error) { 
-      notify.error('Erro ao finalizar') 
+    try {
+      const { error } = await supabase
+        .from('conciliacoes')
+        .update({ status: 'conciliada' })
+        .eq('id', id)
+      if (error) throw error
+      notify.success('Conciliação finalizada!')
+      onRefresh()
+    } catch (error) {
+      console.error('Erro ao finalizar conciliação:', error)
+      notify.error(error?.message || 'Erro ao finalizar')
     }
   }
 
@@ -366,11 +381,14 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, onViewDetails }) => {
       return 
     }
     if (!await swalConfirmText('Excluir conciliação?')) return
-    try { 
-      await supabase.from('conciliacoes').delete().eq('id', id)
-      onRefresh() 
-    } catch (error) { 
-      notify.error('Erro ao excluir') 
+    try {
+      const { error } = await supabase.from('conciliacoes').delete().eq('id', id)
+      if (error) throw error
+      notify.success('Conciliação excluída')
+      onRefresh()
+    } catch (error) {
+      console.error('Erro ao excluir conciliação:', error)
+      notify.error(error?.message || 'Erro ao excluir')
     }
   }
 
