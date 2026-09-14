@@ -63,7 +63,7 @@ export default function CentralGlosasRecursos() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Central de Glosas e Recursos</h1>
-          <p className="mt-1 text-sm text-gray-500">Visão operacional somente leitura. Valores vêm das glosas e recursos já registrados no MedSync.</p>
+          <p className="mt-1 text-sm text-gray-500">Visão operacional somente leitura. Valores deferidos representam decisão do recurso e não comprovam recebimento financeiro.</p>
         </div>
         <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
       </div>
@@ -71,8 +71,8 @@ export default function CentralGlosasRecursos() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border bg-white p-4 shadow-sm"><p className="text-xs font-medium uppercase tracking-wide text-gray-500">Total glosado</p><p className="mt-1 text-2xl font-bold text-gray-900">{dinheiro(totais.total_glosado)}</p></div>
         <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-sky-600">Em recurso</p><p className="mt-1 text-2xl font-bold text-sky-700">{totais.em_recurso}</p></div>
-        <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-emerald-600">Recuperado</p><p className="mt-1 text-2xl font-bold text-emerald-700">{dinheiro(totais.total_recuperado)}</p></div>
-        <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Saldo de glosa</p><p className="mt-1 text-2xl font-bold text-rose-700">{dinheiro(totais.saldo_glosa)}</p></div>
+        <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-emerald-600">Deferido em recurso</p><p className="mt-1 text-2xl font-bold text-emerald-700">{dinheiro(totais.total_deferido)}</p></div>
+        <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Saldo glosado administrativo</p><p className="mt-1 text-2xl font-bold text-rose-700">{dinheiro(totais.saldo_glosa_administrativo)}</p></div>
       </div>
 
       <div className="flex flex-col gap-3 md:flex-row">
@@ -102,8 +102,8 @@ export default function CentralGlosasRecursos() {
               <div className="grid grid-cols-2 gap-3 text-right sm:grid-cols-4 lg:min-w-[520px]">
                 <div><p className="text-xs text-gray-400">Glosa</p><p className="font-semibold text-gray-900">{dinheiro(item.valor_glosa)}</p></div>
                 <div><p className="text-xs text-gray-400">Recursado</p><p className="font-semibold text-sky-700">{dinheiro(item.valor_solicitado)}</p></div>
-                <div><p className="text-xs text-gray-400">Recuperado</p><p className="font-semibold text-emerald-700">{dinheiro(item.valor_recuperado)}</p></div>
-                <div><p className="text-xs text-gray-400">Saldo</p><p className="font-semibold text-rose-700">{dinheiro(item.saldo_glosa)}</p></div>
+                <div><p className="text-xs text-gray-400">Deferido</p><p className="font-semibold text-emerald-700">{dinheiro(item.valor_deferido)}</p></div>
+                <div><p className="text-xs text-gray-400">Saldo administrativo</p><p className="font-semibold text-rose-700">{dinheiro(item.saldo_glosa_administrativo)}</p></div>
               </div>
             </div>
             {c.id && <div className="mt-3 flex flex-wrap gap-2 border-t pt-3"><Link to={`/conciliacao/detalhes/${c.id}`} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Abrir conciliação</Link><Link to={`/conciliacao/recursos/${c.id}`} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-50">Abrir recursos</Link></div>}
