@@ -79,6 +79,23 @@ test('demonstrativo persistido permite atualização financeira da conciliação
   assert.equal(guardPaymentMutation('conciliacoes', 'update', values).action, 'allow')
 })
 
+test('histórico de pagamentos no metadata é evidência documental válida', () => {
+  const values = {
+    valor_pago: 850,
+    data_pagamento_realizada: '2026-09-11',
+    metadata: {
+      historico_pagamentos: [{ numero_demonstrativo: 'D-102', valor_pago: 850 }],
+    },
+  }
+
+  assert.equal(hasConciliacaoPaymentEvidence(values), true)
+  assert.equal(guardPaymentMutation('conciliacoes', 'update', values).action, 'allow')
+})
+
+test('valor pago isolado não é evidência documental', () => {
+  assert.equal(hasConciliacaoPaymentEvidence({ valor_pago: 850 }), false)
+})
+
 test('marcador do WebService permite atualização financeira da guia', () => {
   const values = {
     valor_pago_guia: 850,
