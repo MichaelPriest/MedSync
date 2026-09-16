@@ -98,6 +98,54 @@ const obterGuiasMovimento = (item = {}) => {
   return [...new Set(valores.map((valor) => String(valor || '').trim()).filter(Boolean))].sort()
 }
 
+const obterCampoComparavel = (item = {}, chaves = [], normalizar = (valor) => valor) => {
+  for (const chave of chaves) {
+    if (!Object.prototype.hasOwnProperty.call(item || {}, chave)) continue
+    const bruto = item?.[chave]
+    if (bruto === null || bruto === undefined || bruto === '') continue
+    return { presente: true, valor: normalizar(bruto) }
+  }
+  return { presente: false, valor: null }
+}
+
+const mesmaReemissaoFinanceira = (a = {}, b = {}) => {
+  const loteA = normalizarLoteMovimento(a?.numero_lote || a?.numeroLote)
+  const loteB = normalizarLoteMovimento(b?.numero_lote || b?.numeroLote)
+  const dataA = String(a?.data_pagamento || a?.dataPagamento || '').trim()
+  const dataB = String(b?.data_pagamento || b?.dataPagamento || '').trim()
+
+  if (!loteA || !loteB || loteA !== loteB || !dataA || !dataB || dataA !== dataB) return false
+
+  const tipoA = obterTipoPagamentoMovimento(a)
+  const tipoB = obterTipoPagamentoMovimento(b)
+  if (tipoA && tipoB && tipoA !== tipoB) return false
+
+  const guiasA = obterGuiasMovimento(a)
+  const guiasB = obterGuiasMovimento(b)
+  if (guiasA.length && guiasB.length && guiasA.join('|') !== guiasB.join('|')) return false
+
+  const campos = [
+    [['valor_informado', 'valorInformado', 'valorApresentado'], (valor) => arredondarTiss(parseMoneyTiss(valor))],
+    [['valor_liberado', 'valorLiberado', 'valor_pago'], (valor) => arredondarTiss(parseMoneyTiss(valor))],
+    [['valor_glosa', 'valorGlosa'], (valor) => arredondarTiss(parseMoneyTiss(valor))],
+    [['valor_tributos', 'valorTributos', 'tributosOperadora'], (valor) => arredondarTiss(parseMoneyTiss(valor))],
+    [['total_guias', 'totalGuias', 'qtd_contas_original', 'qtdContas'], (valor) => Number(valor) || 0]
+  ]
+
+  let camposCoincidentes = 0
+  for (const [chaves, normalizar] of campos) {
+    const campoA = obterCampoComparavel(a, chaves, normalizar)
+    const campoB = obterCampoComparavel(b, chaves, normalizar)
+    if (!campoA.presente || !campoB.presente) continue
+    if (campoA.valor !== campoB.valor) return false
+    camposCoincidentes += 1
+  }
+
+  // Lote + data + um único valor ainda pode ocorrer em dois pagamentos legítimos.
+  // Exigimos pelo menos dois sinais financeiros/operacionais coincidentes.
+  return camposCoincidentes >= 2
+}
+
 const chaveEstruturalLegada = (item = {}) => {
   const lote = normalizarLoteMovimento(item?.numero_lote || item?.numeroLote)
   const data = String(item?.data_pagamento || item?.dataPagamento || '').trim()
@@ -163,6 +211,11 @@ export const mesmoMovimentoDemonstrativo = (a = {}, b = {}) => {
     if (!guiasA.length || !guiasB.length) return true
     return guiasA.join('|') === guiasB.join('|')
   }
+
+  // Alguns portais criam um novo número de demonstrativo e até um novo protocolo
+  // documental ao reemitir o mesmo pagamento. Nesses casos, lote + data e uma
+  // assinatura financeira forte identificam a reemissão sem somar o dinheiro de novo.
+  if (mesmaReemissaoFinanceira(a, b)) return true
 
   return chaveDemonstrativo(a) === chaveDemonstrativo(b)
 }
