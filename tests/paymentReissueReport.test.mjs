@@ -98,3 +98,94 @@ test('não infere lote quando há conflito real entre demonstrativos', () => {
   const pagamentos = extrairPagamentosPorDemonstrativo(metadata)
   assert.equal(pagamentos.length, 2)
 })
+
+test('caso real AMB/459: legado agregado e demonstrativo detalhado contam um único recebimento', () => {
+  const metadata = {
+    demonstrativos_pagamento: [
+      {
+        arquivo: '005711_513437652.xml',
+        total_guias: 88,
+        valor_glosa: 5380,
+        data_pagamento: '2026-06-30',
+        valor_tributos: 767.14,
+        valor_informado: 17780,
+        data_processamento: '2026-07-24T12:13:33.160Z',
+        qtd_contas_original: 92
+      },
+      {
+        arquivo: '005711_521108397.xml',
+        numero_lote: 'AMB/459',
+        total_guias: 74,
+        valor_glosa: 3560,
+        data_emissao: '2026-09-16',
+        data_pagamento: '2026-06-30',
+        valor_liberado: 12400,
+        valor_tributos: 767.14,
+        valor_informado: 15960,
+        numero_protocolo: '340227610345',
+        qtd_contas_original: 92,
+        numero_demonstrativo: '521108397',
+        guias_movimento: ['A', 'B']
+      },
+      {
+        arquivo: '03-07-2026-975249.xml',
+        numero_lote: 'AMB/459',
+        data_pagamento: '2026-07-03',
+        valor_informado: 560,
+        valor_glosa: 0,
+        valor_liberado: 560,
+        valor_tributos: 34.44,
+        qtd_contas_original: 92,
+        numero_demonstrativo: '519629828',
+        guias_movimento: ['C']
+      }
+    ]
+  }
+
+  const pagamentos = extrairPagamentosPorDemonstrativo(metadata)
+  assert.equal(pagamentos.length, 2)
+
+  const pagamentoJunho = pagamentos.find((item) => item.data === '2026-06-30')
+  assert.ok(pagamentoJunho)
+  assert.equal(pagamentoJunho.numeroDemonstrativo, '521108397')
+  assert.equal(pagamentoJunho.valorBruto, 12400)
+  assert.equal(pagamentoJunho.valorTributos, 767.14)
+
+  const pagamentoJulho = pagamentos.find((item) => item.data === '2026-07-03')
+  assert.ok(pagamentoJulho)
+  assert.equal(pagamentoJulho.valorBruto, 560)
+})
+
+test('dois demonstrativos modernos iguais no mesmo dia não são fundidos sem evidência de legado', () => {
+  const metadata = {
+    demonstrativos_pagamento: [
+      {
+        numero_demonstrativo: 'A100',
+        numero_protocolo: 'P1',
+        numero_lote: 'AMB/999',
+        data_pagamento: '2026-08-10',
+        valor_informado: 1000,
+        valor_glosa: 0,
+        valor_liberado: 1000,
+        valor_tributos: 61.5,
+        qtd_contas_original: 10,
+        guias_movimento: ['G1']
+      },
+      {
+        numero_demonstrativo: 'A101',
+        numero_protocolo: 'P2',
+        numero_lote: 'AMB/999',
+        data_pagamento: '2026-08-10',
+        valor_informado: 1000,
+        valor_glosa: 0,
+        valor_liberado: 1000,
+        valor_tributos: 61.5,
+        qtd_contas_original: 10,
+        guias_movimento: ['G2']
+      }
+    ]
+  }
+
+  const pagamentos = extrairPagamentosPorDemonstrativo(metadata)
+  assert.equal(pagamentos.length, 2)
+})
