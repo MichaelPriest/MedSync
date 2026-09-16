@@ -1435,7 +1435,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       const tributosNF = Number((valor * TAXA_TRIBUTOS_NF).toFixed(2))
 
       const historicoPagamentoReal = obterHistoricoPagamentoReal(c)
-      const datasPagamentoReal = obterDatasPagamento(c)
       const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo(metadata)
       let valorPago = 0
       let valorPagoBruto = 0
