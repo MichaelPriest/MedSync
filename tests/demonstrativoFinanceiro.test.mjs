@@ -201,3 +201,39 @@ test('chave do movimento é estável quando muda apenas o número do demonstrati
   const b = chaveDemonstrativo({ numero_demonstrativo: '519624997', numero_lote: '250', data_pagamento: '2026-07-10', tipo_pagamento_tiss: '2', guias_movimento: ['G1'] })
   assert.equal(a, b)
 })
+
+
+test('reemissão do portal com novo demonstrativo/protocolo não duplica o mesmo pagamento', () => {
+  const original = {
+    numero_demonstrativo: '514516200', numero_protocolo: 'PROTO-ORIGINAL', numero_lote: 'AMB/479',
+    data_pagamento: '2026-07-28', data_emissao: '2026-07-29', valor_informado: 320,
+    valor_liberado: 320, valor_glosa: 0, valor_tributos: 21.45, total_guias: 1
+  }
+  const reemitido = {
+    numero_demonstrativo: '519605108', numero_protocolo: 'PROTO-REEMITIDO', numero_lote: '479',
+    data_pagamento: '2026-07-28', data_emissao: '2026-09-16', valor_informado: 320,
+    valor_liberado: 320, valor_glosa: 0, valor_tributos: 21.45, total_guias: 1
+  }
+
+  assert.equal(mesmoMovimentoDemonstrativo(original, reemitido), true)
+  const unicos = deduplicarDemonstrativos([original, reemitido])
+  assert.equal(unicos.length, 1)
+  assert.equal(extrairNumeroDemonstrativo(unicos[0]), '519605108')
+  assert.deepEqual(somarDemonstrativosUnicos([original, reemitido]), {
+    valorApresentado: 320, valorGlosa: 0, tributosOperadora: 21.45, valorLiberado: 320,
+  })
+})
+
+test('pagamentos realmente diferentes no mesmo lote e dia continuam separados', () => {
+  const a = {
+    numero_demonstrativo: 'A', numero_protocolo: 'P1', numero_lote: 'AMB/479', data_pagamento: '2026-07-28',
+    valor_informado: 320, valor_liberado: 320, valor_glosa: 0, valor_tributos: 21.45, total_guias: 1
+  }
+  const b = {
+    numero_demonstrativo: 'B', numero_protocolo: 'P2', numero_lote: 'AMB/479', data_pagamento: '2026-07-28',
+    valor_informado: 160, valor_liberado: 160, valor_glosa: 0, valor_tributos: 10.72, total_guias: 1
+  }
+
+  assert.equal(mesmoMovimentoDemonstrativo(a, b), false)
+  assert.equal(deduplicarDemonstrativos([a, b]).length, 2)
+})
