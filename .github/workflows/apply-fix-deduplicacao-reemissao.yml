@@ -1,0 +1,186 @@
+name: Apply demonstrative reissue dedup fix
+
+on:
+  push:
+    branches:
+      - fix/deduplicar-reemissao-demonstrativo
+
+permissions:
+  contents: write
+
+jobs:
+  apply-fix:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/deduplicar-reemissao-demonstrativo
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Patch deduplication logic and regression tests
+        shell: python
+        run: |
+          from pathlib import Path
+
+          util_path = Path('src/utils/demonstrativoFinanceiro.js')
+          src = util_path.read_text(encoding='utf-8')
+
+          anchor = """const chaveEstruturalLegada = (item = {}) => {\n"""
+          helper = r'''const obterCampoComparavel = (item = {}, chaves = [], normalizar = (valor) => valor) => {
+  for (const chave of chaves) {
+    if (!Object.prototype.hasOwnProperty.call(item || {}, chave)) continue
+    const bruto = item?.[chave]
+    if (bruto === null || bruto === undefined || bruto === '') continue
+    return { presente: true, valor: normalizar(bruto) }
+  }
+  return { presente: false, valor: null }
+}
+
+const mesmaReemissaoFinanceira = (a = {}, b = {}) => {
+  const loteA = normalizarLoteMovimento(a?.numero_lote || a?.numeroLote)
+  const loteB = normalizarLoteMovimento(b?.numero_lote || b?.numeroLote)
+  const dataA = String(a?.data_pagamento || a?.dataPagamento || '').trim()
+  const dataB = String(b?.data_pagamento || b?.dataPagamento || '').trim()
+
+  if (!loteA || !loteB || loteA !== loteB || !dataA || !dataB || dataA !== dataB) return false
+
+  const tipoA = obterTipoPagamentoMovimento(a)
+  const tipoB = obterTipoPagamentoMovimento(b)
+  if (tipoA && tipoB && tipoA !== tipoB) return false
+
+  const guiasA = obterGuiasMovimento(a)
+  const guiasB = obterGuiasMovimento(b)
+  if (guiasA.length && guiasB.length && guiasA.join('|') !== guiasB.join('|')) return false
+
+  const campos = [
+    [['valor_informado', 'valorInformado', 'valorApresentado'], (valor) => arredondarTiss(parseMoneyTiss(valor))],
+    [['valor_liberado', 'valorLiberado', 'valor_pago'], (valor) => arredondarTiss(parseMoneyTiss(valor))],
+    [['valor_glosa', 'valorGlosa'], (valor) => arredondarTiss(parseMoneyTiss(valor))],
+    [['valor_tributos', 'valorTributos', 'tributosOperadora'], (valor) => arredondarTiss(parseMoneyTiss(valor))],
+    [['total_guias', 'totalGuias', 'qtd_contas_original', 'qtdContas'], (valor) => Number(valor) || 0]
+  ]
+
+  let camposCoincidentes = 0
+  for (const [chaves, normalizar] of campos) {
+    const campoA = obterCampoComparavel(a, chaves, normalizar)
+    const campoB = obterCampoComparavel(b, chaves, normalizar)
+    if (!campoA.presente || !campoB.presente) continue
+    if (campoA.valor !== campoB.valor) return false
+    camposCoincidentes += 1
+  }
+
+  // Não basta lote + data + um único valor: dois pagamentos legítimos podem
+  // coincidir assim. Exigimos pelo menos dois sinais financeiros/operacionais.
+  return camposCoincidentes >= 2
+}
+
+'''
+          if 'const mesmaReemissaoFinanceira =' not in src:
+            if anchor not in src:
+              raise SystemExit('anchor helper not found')
+            src = src.replace(anchor, helper + anchor, 1)
+
+          old = r'''  if (estruturalA && estruturalB && estruturalA === estruturalB) {
+    const guiasA = obterGuiasMovimento(a)
+    const guiasB = obterGuiasMovimento(b)
+    if (!guiasA.length || !guiasB.length) return true
+    return guiasA.join('|') === guiasB.join('|')
+  }
+
+  return chaveDemonstrativo(a) === chaveDemonstrativo(b)
+}'''
+          new = r'''  if (estruturalA && estruturalB && estruturalA === estruturalB) {
+    const guiasA = obterGuiasMovimento(a)
+    const guiasB = obterGuiasMovimento(b)
+    if (!guiasA.length || !guiasB.length) return true
+    return guiasA.join('|') === guiasB.join('|')
+  }
+
+  // Alguns portais geram um novo número de demonstrativo (e às vezes um novo
+  // protocolo documental) toda vez que o mesmo pagamento é reemitido. Para
+  // registros legados sem tipo/guias completos, reconhecemos a reemissão pela
+  // assinatura financeira, sem somar o mesmo dinheiro novamente.
+  if (mesmaReemissaoFinanceira(a, b)) return true
+
+  return chaveDemonstrativo(a) === chaveDemonstrativo(b)
+}'''
+          if old in src:
+            src = src.replace(old, new, 1)
+          elif 'if (mesmaReemissaoFinanceira(a, b)) return true' not in src:
+            raise SystemExit('anchor mesmoMovimento not found')
+
+          util_path.write_text(src, encoding='utf-8')
+
+          test_path = Path('tests/demonstrativoFinanceiro.test.mjs')
+          tests = test_path.read_text(encoding='utf-8')
+          addition = r'''
+
+test('reemissão do portal com novo demonstrativo/protocolo não duplica o mesmo pagamento', () => {
+  const original = {
+    numero_demonstrativo: '514516200',
+    numero_protocolo: 'PROTO-ORIGINAL',
+    numero_lote: 'AMB/479',
+    data_pagamento: '2026-07-28',
+    data_emissao: '2026-07-29',
+    valor_informado: 320,
+    valor_liberado: 320,
+    valor_glosa: 0,
+    valor_tributos: 21.45,
+    total_guias: 1
+  }
+  const reemitido = {
+    numero_demonstrativo: '519605108',
+    numero_protocolo: 'PROTO-REEMITIDO',
+    numero_lote: '479',
+    data_pagamento: '2026-07-28',
+    data_emissao: '2026-09-16',
+    valor_informado: 320,
+    valor_liberado: 320,
+    valor_glosa: 0,
+    valor_tributos: 21.45,
+    total_guias: 1
+  }
+
+  assert.equal(mesmoMovimentoDemonstrativo(original, reemitido), true)
+  const unicos = deduplicarDemonstrativos([original, reemitido])
+  assert.equal(unicos.length, 1)
+  assert.equal(extrairNumeroDemonstrativo(unicos[0]), '519605108')
+  assert.deepEqual(somarDemonstrativosUnicos([original, reemitido]), {
+    valorApresentado: 320,
+    valorGlosa: 0,
+    tributosOperadora: 21.45,
+    valorLiberado: 320,
+  })
+})
+
+test('pagamentos realmente diferentes no mesmo lote e dia continuam separados', () => {
+  const a = {
+    numero_demonstrativo: 'A', numero_protocolo: 'P1', numero_lote: 'AMB/479', data_pagamento: '2026-07-28',
+    valor_informado: 320, valor_liberado: 320, valor_glosa: 0, valor_tributos: 21.45, total_guias: 1
+  }
+  const b = {
+    numero_demonstrativo: 'B', numero_protocolo: 'P2', numero_lote: 'AMB/479', data_pagamento: '2026-07-28',
+    valor_informado: 160, valor_liberado: 160, valor_glosa: 0, valor_tributos: 10.72, total_guias: 1
+  }
+
+  assert.equal(mesmoMovimentoDemonstrativo(a, b), false)
+  assert.equal(deduplicarDemonstrativos([a, b]).length, 2)
+})
+'''
+          marker = "test('reemissão do portal com novo demonstrativo/protocolo não duplica o mesmo pagamento'"
+          if marker not in tests:
+            tests += addition
+          test_path.write_text(tests, encoding='utf-8')
+      - name: Run focused tests
+        run: node --test tests/demonstrativoFinanceiro.test.mjs tests/paymentReportActualDate.test.mjs
+      - name: Commit fix
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/utils/demonstrativoFinanceiro.js tests/demonstrativoFinanceiro.test.mjs
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "fix(financeiro): deduplicar reemissões do mesmo pagamento"
+          git push origin HEAD:fix/deduplicar-reemissao-demonstrativo
