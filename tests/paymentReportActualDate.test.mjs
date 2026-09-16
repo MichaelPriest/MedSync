@@ -25,11 +25,11 @@ test('múltiplos pagamentos usam valores do histórico sem rateio inventado', ()
   assert.doesNotMatch(source, /datas\.forEach\(data => \{\s*const valorBruto = p\.valorPagoBruto/)
 })
 
-test('lote pago sem data real permanece visível sem usar previsão', () => {
-  assert.match(source, /Data real não registrada/)
-  assert.match(source, /semDataReal: true/)
-  assert.match(source, /data: null/)
-  assert.match(source, /Number\(p\.valorPagoBruto\).*Number\(p\.valorPago\)/)
+test('pagamento sem data real fica fora do relatório Pagamentos por Data', () => {
+  assert.doesNotMatch(source, /Data real não registrada/)
+  assert.doesNotMatch(source, /semDataReal:\s*true/)
+  assert.doesNotMatch(source, /else if \(\(Number\(p\.valorPagoBruto\)/)
+  assert.match(source, /const pagamentosPorDataFiltrados = pagamentosPorData\.filter\(item => \{\s*if \(!item\?\.data\) return false/)
 })
 
 test('pagamento sem data real não é tratado como data no gráfico', () => {
