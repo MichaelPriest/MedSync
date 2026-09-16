@@ -744,7 +744,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     // 🔥 Mapa para evitar duplicatas
     const chavesUnicas = new Map()
 
-    data.pagamentosPorData.forEach(item => {
+    data.pagamentosPorData.filter(item => Boolean(item?.data)).forEach(item => {
       const dataPrincipal = item.data || null
       const chaveData = dataPrincipal || '__SEM_DATA_REAL__'
 
@@ -759,8 +759,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
 
         chavesUnicas.set(chave, {
           data: dataPrincipal,
-          dataFormatada: dataPrincipal ? formatarDataRelatorio(dataPrincipal) : 'Data real não registrada',
-          semDataReal: !dataPrincipal,
+          dataFormatada: formatarDataRelatorio(dataPrincipal),
           unidade: item.unidade || 'N/A',
           convenio: item.convenio || 'N/A',
           lote: item.lote || 'N/A',
@@ -1012,7 +1011,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     <div>
       <ReportHeader
         title="Pagamentos por Data"
-        subtitle="Valores recebidos por data real; lotes pagos sem data efetiva permanecem visíveis como pendência de data"
+        subtitle="Somente pagamentos efetivamente recebidos, organizados pela data real do recebimento"
         periodo={periodo}
       />
 
@@ -2488,7 +2487,7 @@ export default function Relatorios() {
     { id: 'conciliacao', title: 'Relatório de Conciliação', description: 'Resumo das conciliações realizadas com valores e status', icon: CheckCircle, color: 'blue' },
     { id: 'producao', title: 'Relatório de Produção', description: 'Volume de guias processadas por unidade e período', icon: FileSpreadsheet, color: 'orange' },
     { id: 'pagamentos', title: 'Relatório de Pagamentos', description: 'Todos os pagamentos com opção de agrupar por convênio e previsão', icon: Wallet, color: 'green', badge: 'NOVO' },
-    { id: 'pagamentos_por_data', title: 'Pagamentos por Data', description: 'Lista detalhada de todos os pagamentos com data, lote e nota fiscal', icon: Calendar, color: 'blue', badge: 'NOVO' },
+    { id: 'pagamentos_por_data', title: 'Pagamentos por Data', description: 'Somente pagamentos efetivamente recebidos, pela data real do recebimento', icon: Calendar, color: 'blue', badge: 'NOVO' },
     { id: 'atendimentos_beneficiario', title: 'Atendimentos por Beneficiário', description: 'Histórico longitudinal completo do beneficiário usando a carteira como chave', icon: Users, color: 'indigo', badge: 'NOVO' },
     { id: 'guias_aberto', title: 'Guias com Pagamento em Aberto', description: 'Guias em aberto por lote ou convênio com glosas, recursos e status', icon: ClipboardList, color: 'orange', badge: 'NOVO' },
     { id: 'guias_pagas', title: 'Guias Pagas', description: 'Guias pagas por lote, convênio, data de pagamento e status', icon: CheckCircle, color: 'green', badge: 'NOVO' },
@@ -2949,39 +2948,10 @@ export default function Relatorios() {
               totalTributosOperadoraGeral += tributosOperadora
               totalTributosNFGeral += tributosNF
             }
-          } else if ((Number(p.valorPagoBruto) || Number(p.valorPago) || 0) > 0) {
-            // Há evidência de valor recebido, mas não há data real registrada.
-            // Mantemos o lote visível sem transformar a previsão em pagamento realizado.
-            const valorBruto = Number(p.valorPagoBruto) || Number(p.valorPago) || 0
-            const tributosOperadora = Number(p.tributos) || 0
-            const tributosNF = calcularTributoNF(valorBruto)
-            pagamentosPorData.push({
-              data: null,
-              semDataReal: true,
-              valorLiquido: Number(p.valorPago) || Math.max(0, valorBruto - tributosOperadora),
-              valorBruto,
-              valorTributos: tributosOperadora,
-              tributosOperadora,
-              tributosNF,
-              valorLiquidoOperadora: Math.max(0, valorBruto - tributosOperadora),
-              valorLiquidoNF: Math.max(0, valorBruto - tributosNF),
-              convenio: p.convenio,
-              lote: p.lote,
-              qtdGuias: p.qtdGuias,
-              unidade: p.unidade,
-              notaFiscal: p.notaFiscal || 'N/A',
-              dataEmissaoNotaFiscal: p.dataEmissaoNotaFiscal || null,
-              valorApresentado: Number(p.valor) || 0,
-              valorGlosado: Number(p.valorGlosado) || 0,
-              numeroDemonstrativo: '',
-              status: p.status || 'N/A'
-            })
-            totalBrutoGeral += valorBruto
-            totalTributosOperadoraGeral += tributosOperadora
-            totalTributosNFGeral += tributosNF
           }
         })
         const pagamentosPorDataFiltrados = pagamentosPorData.filter(item => {
+          if (!item?.data) return false
           if (!dataRecebimentoInicio && !dataRecebimentoFim) return true
           return dataDentroPeriodo(item.data, dataRecebimentoInicio || null, dataRecebimentoFim || null)
         })
