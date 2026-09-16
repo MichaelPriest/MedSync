@@ -1,34 +1,83 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { extrairPagamentosPorDemonstrativo } from '../src/utils/pagamentoPorData.js'
 
 const source = fs.readFileSync(new URL('../src/pages/app/Relatorios.jsx', import.meta.url), 'utf8')
 const obterDatas = source.match(/const obterDatasPagamento = \(conciliacao\) => \{([\s\S]*?)\n\}/)?.[1] || ''
 
-test('relatório usa histórico e data_pagamento_realizada como fontes de data real', () => {
+test('relatório usa histórico e data_pagamento_realizada como fallback de data real', () => {
   assert.match(source, /const obterHistoricoPagamentoReal =/)
   assert.match(obterDatas, /obterHistoricoPagamentoReal\(conciliacao\)/)
   assert.match(obterDatas, /data_pagamento_realizada/)
-})
-
-test('previsão e data do demonstrativo não viram data real do relatório', () => {
-  assert.doesNotMatch(obterDatas, /metadata\.demonstrativos_pagamento/)
   assert.doesNotMatch(obterDatas, /conciliacao\?\.data_pagamento(?:\s|\)|;)/)
-  assert.match(source, /extrairPagamentosPorDemonstrativo\s*=\s*\(metadata, datasPagamentoReal = \[\]\)/)
 })
 
-test('múltiplos pagamentos usam valores do histórico sem rateio inventado', () => {
-  assert.match(source, /historicoComValores/)
-  assert.match(source, /origemData: 'historico_pagamentos'/)
-  assert.match(source, /datasPagamentoReal\.length === 1 \? datasPagamentoReal : \[\]/)
-  assert.match(source, /if \(datas\.length === 1\)/)
-  assert.doesNotMatch(source, /datas\.forEach\(data => \{\s*const valorBruto = p\.valorPagoBruto/)
+test('demonstrativo de pagamento usa a própria data e o próprio valor, sem rateio', () => {
+  const pagamentos = extrairPagamentosPorDemonstrativo({
+    demonstrativos_pagamento: [
+      {
+        arquivo: '005711_519030849.xml',
+        data_pagamento: '2026-08-24',
+        valor_informado: 600,
+        valor_glosa: 600,
+        valor_tributos: 0,
+        total_guias: 4
+      },
+      {
+        arquivo: '005711_519030927.xml',
+        data_pagamento: '2026-08-25',
+        valor_informado: 8300,
+        valor_glosa: 160,
+        valor_tributos: 552.89,
+        total_guias: 33
+      }
+    ]
+  })
+
+  assert.equal(pagamentos.length, 1)
+  assert.equal(pagamentos[0].data, '2026-08-25')
+  assert.equal(pagamentos[0].numeroDemonstrativo, '519030927')
+  assert.equal(pagamentos[0].valorInformado, 8300)
+  assert.equal(pagamentos[0].valorGlosa, 160)
+  assert.equal(pagamentos[0].valorBruto, 8140)
+  assert.equal(pagamentos[0].valorTributos, 552.89)
+  assert.equal(pagamentos[0].valorLiquido, 7587.11)
+})
+
+test('valor liberado zero nunca vira pagamento real mesmo com data preenchida', () => {
+  const pagamentos = extrairPagamentosPorDemonstrativo({
+    demonstrativos_pagamento: [{
+      arquivo: '005711_519030849.xml',
+      data_pagamento: '2026-08-24',
+      valor_informado: 600,
+      valor_liberado: 0,
+      valor_glosa: 600,
+      valor_tributos: 0
+    }]
+  })
+
+  assert.deepEqual(pagamentos, [])
+})
+
+test('relatório prioriza demonstrativo detalhado e histórico fica como fallback', () => {
+  assert.match(source, /import \{ extrairPagamentosPorDemonstrativo \} from '\.\.\/\.\.\/utils\/pagamentoPorData'/)
+  assert.match(source, /const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo\(metadata\)/)
+  const indiceDemo = source.indexOf('if (pagamentosPorDemonstrativo.length > 0)')
+  const indiceHistorico = source.indexOf('else if (historicoComValores.length > 0)')
+  assert.ok(indiceDemo >= 0)
+  assert.ok(indiceHistorico > indiceDemo)
+})
+
+test('fallback agregado só atribui valor quando existe exatamente uma data real', () => {
+  assert.match(source, /if \(datas\.length === 1 && valorPagoBruto > 0\)/)
+  assert.doesNotMatch(source, /valorPago \/ datas\.length/)
+  assert.doesNotMatch(source, /valorPagoBruto \/ datas\.length/)
 })
 
 test('pagamento sem data real fica fora do relatório Pagamentos por Data', () => {
   assert.doesNotMatch(source, /Data real não registrada/)
   assert.doesNotMatch(source, /semDataReal:\s*true/)
-  assert.doesNotMatch(source, /else if \(\(Number\(p\.valorPagoBruto\)/)
   assert.match(source, /const pagamentosPorDataFiltrados = pagamentosPorData\.filter\(item => \{\s*if \(!item\?\.data\) return false/)
 })
 
