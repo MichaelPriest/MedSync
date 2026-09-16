@@ -57,14 +57,21 @@ export const extrairPagamentosPorDemonstrativo = (metadata) => {
     const valorInformado = numero(demo?.valor_informado ?? demo?.valorInformado)
     const valorGlosa = numero(demo?.valor_glosa ?? demo?.valorGlosa)
     const valorTributos = numero(demo?.valor_tributos ?? demo?.valorTributos)
-    const valorLiberadoRaw = demo?.valor_liberado ?? demo?.valorLiberado
-    const possuiValorLiberado = valorLiberadoRaw !== null && valorLiberadoRaw !== undefined && valorLiberadoRaw !== ''
-    const valorBruto = possuiValorLiberado
-      ? Math.max(0, numero(valorLiberadoRaw))
-      : Math.max(0, valorInformado - valorGlosa)
+    const valorLiberadoDeclarado = numero(demo?.valor_liberado ?? demo?.valorLiberado)
 
-    // Pagamentos por Data só recebe movimentos com valor efetivamente liberado.
-    // Uma data de pagamento com valor zero (ex.: glosa integral) não é recebimento.
+    // Baseline validada de 01/09/2026:
+    // o valor financeiro do lote/protocolo é o informado daquele lote menos a glosa.
+    // Algumas operadoras repetem em valor_liberado um total agregado do demonstrativo,
+    // que não pode ser atribuído ao lote individual (ex.: AMB/488, 492 e 495).
+    // Só usamos valor_liberado como fallback quando o demonstrativo não traz valor
+    // informado/glosa próprios do lote.
+    const possuiBaseDoLote = valorInformado > 0 || valorGlosa > 0
+    const valorBruto = possuiBaseDoLote
+      ? Math.max(0, valorInformado - valorGlosa)
+      : Math.max(0, valorLiberadoDeclarado)
+
+    // Pagamentos por Data só recebe movimentos com data real e valor positivo.
+    // Uma glosa integral continua fora, mesmo que exista data de pagamento.
     if (!dataPagamento || valorBruto <= 0) return
 
     const valorLiquido = Math.max(0, valorBruto - valorTributos)
@@ -75,6 +82,7 @@ export const extrairPagamentosPorDemonstrativo = (metadata) => {
       valorBruto,
       valorLiquido,
       valorTributos,
+      valorLiberadoDeclarado,
       arquivo: demo?.arquivo || '',
       numeroDemonstrativo: extrairNumeroDemonstrativo(demo),
       qtd_contas_original: numero(demo?.qtd_contas_original),

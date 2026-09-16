@@ -60,6 +60,47 @@ test('valor liberado zero nunca vira pagamento real mesmo com data preenchida', 
   assert.deepEqual(pagamentos, [])
 })
 
+test('baseline de 01/09 usa valor informado menos glosa por lote, não valor liberado agregado', () => {
+  const casos = [
+    { lote: 'AMB/488', informado: 6960, glosa: 0, liberadoAgregado: 7280, esperado: 6960 },
+    { lote: 'AMB/492', informado: 280, glosa: 0, liberadoAgregado: 440, esperado: 280 },
+    { lote: 'AMB/495', informado: 6020, glosa: 140, liberadoAgregado: 8140, esperado: 5880 }
+  ]
+
+  for (const caso of casos) {
+    const pagamentos = extrairPagamentosPorDemonstrativo({
+      demonstrativos_pagamento: [{
+        arquivo: `005711_${caso.lote.replace(/\D/g, '')}.xml`,
+        numero_lote: caso.lote,
+        data_pagamento: '2026-07-28',
+        valor_informado: caso.informado,
+        valor_liberado: caso.liberadoAgregado,
+        valor_glosa: caso.glosa,
+        valor_tributos: 0,
+        total_guias: 1
+      }]
+    })
+
+    assert.equal(pagamentos.length, 1, caso.lote)
+    assert.equal(pagamentos[0].valorBruto, caso.esperado, caso.lote)
+    assert.equal(pagamentos[0].valorLiberadoDeclarado, caso.liberadoAgregado, caso.lote)
+  }
+})
+
+test('valor liberado continua sendo fallback quando o demonstrativo não tem base própria do lote', () => {
+  const pagamentos = extrairPagamentosPorDemonstrativo({
+    demonstrativos_pagamento: [{
+      arquivo: 'operadora-sem-valor-informado.xml',
+      data_pagamento: '2026-07-28',
+      valor_liberado: 250,
+      valor_tributos: 0
+    }]
+  })
+
+  assert.equal(pagamentos.length, 1)
+  assert.equal(pagamentos[0].valorBruto, 250)
+})
+
 test('relatório prioriza demonstrativo detalhado e histórico fica como fallback', () => {
   assert.match(source, /import \{ extrairPagamentosPorDemonstrativo \} from '\.\.\/\.\.\/utils\/pagamentoPorData'/)
   assert.match(source, /const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo\(metadata\)/)
