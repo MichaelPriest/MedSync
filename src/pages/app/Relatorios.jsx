@@ -30,7 +30,7 @@ import {
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
-import { deduplicarDemonstrativos, extrairNumeroDemonstrativo } from '../../utils/demonstrativoFinanceiro'
+import { extrairPagamentosPorDemonstrativo } from '../../utils/pagamentoPorData'
 import { calcularSaldoReceber, dataDentroPeriodo, obterDataEmissaoNotaFiscal, obterValorPagoRecursoConciliacao } from '../../utils/tissPagamento'
 import { gerarRelatorioAtendimentosBeneficiario } from '../../services/relatorioAtendimentoService'
 import RelatorioAtendimentosBeneficiario from '../../components/relatorios/RelatorioAtendimentosBeneficiario'
@@ -179,101 +179,6 @@ const obterDatasPagamento = (conciliacao) => {
   // data_pagamento é previsão. Demonstrativo é evidência documental, mas não
   // substitui o campo/histórico de recebimento real para este relatório.
   return []
-}
-
-// =============================================
-// FUNÇÃO CORRIGIDA: extrairPagamentosPorDemonstrativo
-// Rateia os valores entre as datas de pagamento
-// =============================================
-const extrairPagamentosPorDemonstrativo = (metadata, datasPagamentoReal = []) => {
-  const pagamentos = []
-  
-  if (!metadata || typeof metadata !== 'object') {
-    return pagamentos
-  }
-
-  if (!metadata.demonstrativos_pagamento || !Array.isArray(metadata.demonstrativos_pagamento)) {
-    return pagamentos
-  }
-
-  const demonstrativosUnicos = deduplicarDemonstrativos(metadata.demonstrativos_pagamento).map((demo) => ({
-    ...demo,
-    data_pagamento_original: demo?.data_pagamento || '',
-    total_guias: Number(demo?.total_guias) || 0,
-    qtd_contas_original: Number(demo?.qtd_contas_original) || 0,
-    valor_informado: Number(demo?.valor_informado) || 0,
-    valor_glosa: Number(demo?.valor_glosa) || 0,
-    valor_tributos: Number(demo?.valor_tributos) || 0,
-    valor_liberado: demo?.valor_liberado === null || demo?.valor_liberado === undefined || demo?.valor_liberado === ''
-      ? null
-      : (Number(demo.valor_liberado) || 0)
-  }))
-
-  demonstrativosUnicos.forEach((demo) => {
-    const valorInformado = demo.valor_informado || 0
-    const valorGlosa = demo.valor_glosa || 0
-    const valorTributos = demo.valor_tributos || 0
-    const possuiValorLiberado = demo.valor_liberado !== null && demo.valor_liberado !== undefined && demo.valor_liberado !== ''
-
-    // No Demonstrativo de Pagamento, o bruto efetivamente pago é valorLiberado.
-    // valorInformado - glosa fica apenas como fallback para registros legados.
-    const valorBruto = possuiValorLiberado
-      ? Math.max(0, Number(demo.valor_liberado) || 0)
-      : Math.max(0, valorInformado - valorGlosa)
-    const valorLiquido = Math.max(0, valorBruto - valorTributos)
-
-    const datas = [...new Set((datasPagamentoReal || []).map(d => String(d).trim()).filter(Boolean))]
-    const datasString = datas.join(', ')
-
-    if (datas.length === 0) {
-      return
-    }
-
-    const quantidadeDatas = datas.length
-    const valorBrutoPorData = Number((valorBruto / quantidadeDatas).toFixed(2))
-    const valorLiquidoPorData = Number((valorLiquido / quantidadeDatas).toFixed(2))
-    const valorTributosPorData = Number((valorTributos / quantidadeDatas).toFixed(2))
-
-    datas.forEach((data, index) => {
-      let brutoFinal = valorBrutoPorData
-      let liquidoFinal = valorLiquidoPorData
-      let tributosFinal = valorTributosPorData
-
-      if (index === quantidadeDatas - 1) {
-        const somaBrutoAnterior = valorBrutoPorData * (quantidadeDatas - 1)
-        const somaLiquidoAnterior = valorLiquidoPorData * (quantidadeDatas - 1)
-        const somaTributosAnterior = valorTributosPorData * (quantidadeDatas - 1)
-        
-        brutoFinal = Number((valorBruto - somaBrutoAnterior).toFixed(2))
-        liquidoFinal = Number((valorLiquido - somaLiquidoAnterior).toFixed(2))
-        tributosFinal = Number((valorTributos - somaTributosAnterior).toFixed(2))
-      }
-
-      pagamentos.push({
-        data: data.trim(),
-        datas: [data.trim()],
-        valorBruto: brutoFinal,
-        valorLiquido: liquidoFinal,
-        valorTributos: tributosFinal,
-        arquivo: demo.arquivo || '',
-        numeroDemonstrativo: extrairNumeroDemonstrativo(demo),
-        qtd_contas_original: demo.qtd_contas_original || demo.total_guias || 0,
-        status_calculado: demo.status_calculado || '',
-        valorInformado: valorInformado,
-        valorGlosa: valorGlosa,
-        totalGuias: demo.total_guias || 0,
-        dataOriginal: datasString
-      })
-    })
-  })
-
-  pagamentos.sort((a, b) => {
-    if (a.data < b.data) return -1
-    if (a.data > b.data) return 1
-    return 0
-  })
-
-  return pagamentos
 }
 
 // =============================================
@@ -1482,7 +1387,10 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       const fim = filtros.dataRecebimentoFim ? normalizarDataRelatorio(filtros.dataRecebimentoFim) : null
       
       conciliacoesFiltradas = conciliacoes.filter(c => {
-        const datas = obterDatasPagamento(c)
+        const pagamentosDemo = extrairPagamentosPorDemonstrativo(c.metadata || {})
+        const datas = pagamentosDemo.length > 0
+          ? [...new Set(pagamentosDemo.map(item => item.data).filter(Boolean))]
+          : obterDatasPagamento(c)
         if (datas.length === 0) return false
         
         return datas.some(dataStr => {
@@ -1528,36 +1436,20 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
       const historicoPagamentoReal = obterHistoricoPagamentoReal(c)
       const datasPagamentoReal = obterDatasPagamento(c)
-      const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo(
-        metadata,
-        datasPagamentoReal.length === 1 ? datasPagamentoReal : []
-      )
+      const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo(metadata)
       let valorPago = 0
       let valorPagoBruto = 0
       const pagamentosPorData = []
 
       const historicoComValores = historicoPagamentoReal.filter(item => item.valorBruto > 0 || item.valorLiquido > 0)
 
-      if (historicoComValores.length > 0) {
-        historicoComValores.forEach(item => {
-          valorPago += Number(item.valorLiquido) || 0
-          valorPagoBruto += Number(item.valorBruto) || Number(item.valorLiquido) || 0
-          pagamentosPorData.push({
-            data: item.data,
-            datas: [item.data],
-            valorLiquido: Number(item.valorLiquido) || 0,
-            valorBruto: Number(item.valorBruto) || Number(item.valorLiquido) || 0,
-            valorTributos: Number(item.valorTributos) || 0,
-            origemData: 'historico_pagamentos'
-          })
-        })
-      } else if (pagamentosPorDemonstrativo.length > 0) {
+      if (pagamentosPorDemonstrativo.length > 0) {
         pagamentosPorDemonstrativo.forEach(item => {
-          // O Demonstrativo TISS é a fonte financeira. Não reduzir proporcionalmente
-          // valores/tributos para caber no valor da conciliação.
+          // O demonstrativo detalhado é a fonte primária para o relatório por data:
+          // cada movimento mantém sua própria data e seus próprios valores.
           const valorBrutoXml = Number(item.valorBruto) || 0
           const valorTributosXml = Number(item.valorTributos) || 0
-          const valorLiquidoXml = Math.max(0, valorBrutoXml - valorTributosXml)
+          const valorLiquidoXml = Number(item.valorLiquido) || Math.max(0, valorBrutoXml - valorTributosXml)
 
           valorPago += valorLiquidoXml
           valorPagoBruto += valorBrutoXml
@@ -1573,7 +1465,21 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             valorGlosa: Number(item.valorGlosa) || 0,
             status_calculado: item.status_calculado || '',
             arquivo: item.arquivo || '',
-            totalGuias: Number(item.totalGuias) || Number(item.qtd_contas_original) || 0
+            totalGuias: Number(item.totalGuias) || Number(item.qtd_contas_original) || 0,
+            origemData: 'demonstrativo_pagamento'
+          })
+        })
+      } else if (historicoComValores.length > 0) {
+        historicoComValores.forEach(item => {
+          valorPago += Number(item.valorLiquido) || 0
+          valorPagoBruto += Number(item.valorBruto) || Number(item.valorLiquido) || 0
+          pagamentosPorData.push({
+            data: item.data,
+            datas: [item.data],
+            valorLiquido: Number(item.valorLiquido) || 0,
+            valorBruto: Number(item.valorBruto) || Number(item.valorLiquido) || 0,
+            valorTributos: Number(item.valorTributos) || 0,
+            origemData: 'historico_pagamentos'
           })
         })
       } else {
@@ -1583,32 +1489,17 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorPago = Math.max(0, valorPagoBruto - tributos)
         
         const datas = obterDatasPagamento(c)
-        if (datas.length > 0) {
-          const valorPorData = Number((valorPago / datas.length).toFixed(2))
-          const valorBrutoPorData = Number((valorPagoBruto / datas.length).toFixed(2))
-          const valorTributosPorData = Number((tributos / datas.length).toFixed(2))
-          
-          datas.forEach((data, index) => {
-            let liquidoFinal = valorPorData
-            let brutoFinal = valorBrutoPorData
-            let tributosFinal = valorTributosPorData
-
-            if (index === datas.length - 1) {
-              const somaBrutoAnterior = valorBrutoPorData * (datas.length - 1)
-              const somaLiquidoAnterior = valorPorData * (datas.length - 1)
-              const somaTributosAnterior = valorTributosPorData * (datas.length - 1)
-              brutoFinal = Number((valorPagoBruto - somaBrutoAnterior).toFixed(2))
-              liquidoFinal = Number((valorPago - somaLiquidoAnterior).toFixed(2))
-              tributosFinal = Number((tributos - somaTributosAnterior).toFixed(2))
-            }
-
-            pagamentosPorData.push({
-              data: data.trim(),
-              datas: [data.trim()],
-              valorLiquido: liquidoFinal,
-              valorBruto: brutoFinal,
-              valorTributos: tributosFinal
-            })
+        // Sem um demonstrativo/histórico detalhado, só atribuímos o agregado quando
+        // existe exatamente uma data real. Nunca dividimos um total entre datas.
+        if (datas.length === 1 && valorPagoBruto > 0) {
+          const data = datas[0].trim()
+          pagamentosPorData.push({
+            data,
+            datas: [data],
+            valorLiquido: valorPago,
+            valorBruto: valorPagoBruto,
+            valorTributos: tributos,
+            origemData: 'conciliacao'
           })
         }
       }
