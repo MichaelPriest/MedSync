@@ -3,6 +3,9 @@
 > Documento de referência para implementar, em outro sistema e em qualquer stack, as regras de negócio atualmente consolidadas no MedSync.
 >
 > O objetivo deste documento **não é copiar a aplicação MedSync**. Ele descreve as regras, invariantes, decisões, cálculos, estados, controles de segurança e casos de borda que um novo sistema de conciliação deve reproduzir para manter o mesmo comportamento funcional.
+>
+> Os fluxos visuais desta especificação estão em [FLUXOGRAMAS_MOTOR_CONCILIACAO.md](FLUXOGRAMAS_MOTOR_CONCILIACAO.md).
+>
 
 ## 1. Objetivo e escopo
 
