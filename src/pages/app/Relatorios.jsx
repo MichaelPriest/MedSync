@@ -31,6 +31,7 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
 import { extrairPagamentosPorDemonstrativo } from '../../utils/pagamentoPorData'
+import { normalizarRetencoesDuplicadasOperadora } from '../../utils/retencaoOperadora'
 import { calcularSaldoReceber, dataDentroPeriodo, obterDataEmissaoNotaFiscal, obterValorPagoRecursoConciliacao } from '../../utils/tissPagamento'
 import { gerarRelatorioAtendimentosBeneficiario } from '../../services/relatorioAtendimentoService'
 import RelatorioAtendimentosBeneficiario from '../../components/relatorios/RelatorioAtendimentosBeneficiario'
@@ -657,9 +658,10 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
 
       if (!chavesUnicas.has(chave)) {
         const valorBruto = Number(item.valorBruto) || 0
-        const tributosOperadora = Number(item.valorTributos) || 0
+        const tributosOperadoraXml = Number(item.tributosXml ?? item.valorTributos) || 0
+        const tributosOperadora = Number(item.tributosConsiderados ?? item.valorTributos) || 0
         const tributosNF = calcularTributoNF(valorBruto)
-        const valorLiquidoOperadora = Math.max(0, valorBruto - tributosOperadora)
+        const valorLiquidoOperadora = Number(item.valorLiquidoConsiderado ?? Math.max(0, valorBruto - tributosOperadora)) || 0
         const valorLiquidoNF = Math.max(0, valorBruto - tributosNF)
 
         chavesUnicas.set(chave, {
@@ -674,9 +676,15 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           valorApresentado: Number(item.valorApresentado) || 0,
           valorGlosado: Number(item.valorGlosado) || 0,
           valorBruto: valorBruto,
+          tributosOperadoraXml: tributosOperadoraXml,
           tributosOperadora: tributosOperadora,
           tributosNF: tributosNF,
           valorLiquidoOperadora: valorLiquidoOperadora,
+          divergenciaOperadora: Boolean(item.divergenciaOperadora),
+          tipoDivergencia: item.tipoDivergencia || '',
+          demonstrativoReferencia: item.demonstrativoReferencia || '',
+          impactoNormalizacao: Number(item.impactoNormalizacao) || 0,
+          situacaoRetencao: item.divergenciaOperadora ? 'Divergência da operadora' : 'Normal',
           valorLiquidoNF: valorLiquidoNF,
           qtdGuias: Number(item.qtdGuias) || 0,
           status: item.status || '',
@@ -700,8 +708,16 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           const novoBruto = existente.valorBruto + Number(item.valorBruto)
           existente.valorBruto = novoBruto
           existente.tributosNF = calcularTributoNF(novoBruto)
-          existente.tributosOperadora += Number(item.valorTributos) || 0
+          existente.tributosOperadoraXml += Number(item.tributosXml ?? item.valorTributos) || 0
+          existente.tributosOperadora += Number(item.tributosConsiderados ?? item.valorTributos) || 0
           existente.valorLiquidoOperadora = Math.max(0, existente.valorBruto - existente.tributosOperadora)
+          if (item.divergenciaOperadora) {
+            existente.divergenciaOperadora = true
+            existente.tipoDivergencia = item.tipoDivergencia || existente.tipoDivergencia
+            existente.demonstrativoReferencia = item.demonstrativoReferencia || existente.demonstrativoReferencia
+            existente.impactoNormalizacao += Number(item.impactoNormalizacao) || 0
+            existente.situacaoRetencao = 'Divergência da operadora'
+          }
           existente.valorLiquidoNF = Math.max(0, existente.valorBruto - existente.tributosNF)
         }
       }
@@ -739,8 +755,11 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       totalApresentado: acc.totalApresentado + row.valorApresentado,
       totalGlosado: acc.totalGlosado + row.valorGlosado,
       totalBruto: acc.totalBruto + row.valorBruto,
+      totalTributosOperadoraXml: acc.totalTributosOperadoraXml + row.tributosOperadoraXml,
       totalTributosOperadora: acc.totalTributosOperadora + row.tributosOperadora,
       totalTributosNF: acc.totalTributosNF + row.tributosNF,
+      impactoDivergencias: acc.impactoDivergencias + row.impactoNormalizacao,
+      qtdDivergencias: acc.qtdDivergencias + (row.divergenciaOperadora ? 1 : 0),
       totalLiquidoOperadora: acc.totalLiquidoOperadora + row.valorLiquidoOperadora,
       totalLiquidoNF: acc.totalLiquidoNF + row.valorLiquidoNF,
       totalGuias: acc.totalGuias + row.qtdGuias,
@@ -749,8 +768,11 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       totalApresentado: 0,
       totalGlosado: 0,
       totalBruto: 0,
+      totalTributosOperadoraXml: 0,
       totalTributosOperadora: 0,
       totalTributosNF: 0,
+      impactoDivergencias: 0,
+      qtdDivergencias: 0,
       totalLiquidoOperadora: 0,
       totalLiquidoNF: 0,
       totalGuias: 0,
@@ -862,10 +884,26 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       formatter: (v) => formatarMoedaSeguro(v)
     },
     {
-      key: 'tributosOperadora',
-      label: 'Tributos Operadora',
+      key: 'tributosOperadoraXml',
+      label: 'Tributos XML',
       alinhamento: 'right',
       formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : 'R$ 0,00'
+    },
+    {
+      key: 'tributosOperadora',
+      label: 'Tributos Considerados',
+      alinhamento: 'right',
+      formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : 'R$ 0,00'
+    },
+    {
+      key: 'situacaoRetencao',
+      label: 'Situação Retenção',
+      alinhamento: 'center',
+      formatter: (v, row) => row.divergenciaOperadora ? (
+        <CustomTooltip content={`Retenção repetida no XML. Original preservado; consolidado referencia o demonstrativo ${row.demonstrativoReferencia || 'anterior'}. Impacto evitado: ${formatarMoedaSeguro(row.impactoNormalizacao)}`}>
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800"><AlertTriangle className="h-3 w-3" /> Divergência</span>
+        </CustomTooltip>
+      ) : <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-700"><CheckCircle className="h-3 w-3" /> Normal</span>
     },
     {
       key: 'tributosNF',
@@ -920,8 +958,20 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
         periodo={periodo}
       />
 
+      {totais.qtdDivergencias > 0 && (
+        <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="font-semibold text-amber-900">Divergências de retenção informadas pela operadora</p>
+              <p className="mt-1 text-sm text-amber-800">{totais.qtdDivergencias} demonstrativo(s) repetem retenções já informadas em outro demonstrativo. O XML original foi preservado e o consolidado evitou somar novamente {formatarMoedaSeguro(totais.impactoDivergencias)}.</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Cards de resumo */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-7">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-8">
         <KpiCard
           title="Total de Pagamentos"
           value={totais.qtdRegistros}
@@ -936,10 +986,25 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           color="blue"
         />
         <KpiCard
-          title="Tributos Operadora"
-          value={`- ${formatarMoedaSeguro(totais.totalTributosOperadora)}`}
+          title="Tributos XML"
+          value={`- ${formatarMoedaSeguro(totais.totalTributosOperadoraXml)}`}
           icon={Receipt}
           color="red"
+          tooltip="Valor documental exatamente como informado nos XMLs"
+        />
+        <KpiCard
+          title="Tributos Considerados"
+          value={`- ${formatarMoedaSeguro(totais.totalTributosOperadora)}`}
+          icon={Receipt}
+          color="orange"
+          tooltip="Valor usado no consolidado após tratamento auditável de repetição"
+        />
+        <KpiCard
+          title="Divergências"
+          value={totais.qtdDivergencias}
+          icon={AlertTriangle}
+          color="yellow"
+          tooltip={totais.qtdDivergencias > 0 ? `Impacto evitado: ${formatarMoedaSeguro(totais.impactoDivergencias)}` : 'Nenhuma divergência detectada'}
         />
         <KpiCard
           title="Tributos NF (6,15%)"
@@ -1068,6 +1133,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
           valorApresentado: formatarMoedaSeguro(totais.totalApresentado),
           valorGlosado: formatarMoedaSeguro(totais.totalGlosado),
           valorBruto: formatarMoedaSeguro(totais.totalBruto),
+          tributosOperadoraXml: `- ${formatarMoedaSeguro(totais.totalTributosOperadoraXml)}`,
           tributosOperadora: `- ${formatarMoedaSeguro(totais.totalTributosOperadora)}`,
           tributosNF: `- ${formatarMoedaSeguro(totais.totalTributosNF)}`,
           valorLiquidoOperadora: formatarMoedaSeguro(totais.totalLiquidoOperadora),
@@ -1459,6 +1525,9 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             valorLiquido: valorLiquidoXml,
             valorBruto: valorBrutoXml,
             valorTributos: valorTributosXml,
+            debitosCreditos: item.debitosCreditos || [],
+            registroANS: item.registroANS || '',
+            unidadeId: c.unidade_id || '',
             numeroDemonstrativo: item.numeroDemonstrativo || '',
             valorInformado: Number(item.valorInformado) || 0,
             valorGlosa: Number(item.valorGlosa) || 0,
@@ -2783,6 +2852,9 @@ export default function Relatorios() {
                 valorLiquido: item.valorLiquido || 0,
                 valorBruto: valorBruto,
                 valorTributos: item.valorTributos || 0,
+                debitosCreditos: item.debitosCreditos || [],
+                registroANS: item.registroANS || '',
+                unidadeId: item.unidadeId || p.unidadeId || '',
                 tributosOperadora: tributosOperadora,
                 tributosNF: tributosNF,
                 valorLiquidoOperadora: valorLiquidoOperadora,
@@ -2845,13 +2917,17 @@ export default function Relatorios() {
           if (!dataRecebimentoInicio && !dataRecebimentoFim) return true
           return dataDentroPeriodo(item.data, dataRecebimentoInicio || null, dataRecebimentoFim || null)
         })
-        const totaisPeriodo = pagamentosPorDataFiltrados.reduce((acc, item) => {
+        const pagamentosPorDataNormalizados = normalizarRetencoesDuplicadasOperadora(pagamentosPorDataFiltrados)
+        const totaisPeriodo = pagamentosPorDataNormalizados.reduce((acc, item) => {
           acc.totalBrutoGeral += Number(item.valorBruto) || 0
-          acc.totalTributosOperadoraGeral += Number(item.tributosOperadora ?? item.valorTributos) || 0
+          acc.totalTributosOperadoraXmlGeral += Number(item.tributosXml ?? item.valorTributos) || 0
+          acc.totalTributosOperadoraGeral += Number(item.tributosConsiderados ?? item.valorTributos) || 0
           acc.totalTributosNFGeral += Number(item.tributosNF) || 0
+          acc.impactoDivergencias += Number(item.impactoNormalizacao) || 0
+          if (item.divergenciaOperadora) acc.qtdDivergencias += 1
           return acc
-        }, { totalBrutoGeral: 0, totalTributosOperadoraGeral: 0, totalTributosNFGeral: 0 })
-        processedData = { pagamentosPorData: pagamentosPorDataFiltrados, ...totaisPeriodo }
+        }, { totalBrutoGeral: 0, totalTributosOperadoraXmlGeral: 0, totalTributosOperadoraGeral: 0, totalTributosNFGeral: 0, impactoDivergencias: 0, qtdDivergencias: 0 })
+        processedData = { pagamentosPorData: pagamentosPorDataNormalizados, ...totaisPeriodo }
       } else if (tipo === 'atendimentos_beneficiario') {
         processedData = await gerarRelatorioAtendimentosBeneficiario(supabase, tenantId)
       } else if (tipo === 'guias_aberto') {

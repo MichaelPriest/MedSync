@@ -269,6 +269,10 @@ export const extrairPagamentosPorDemonstrativo = (metadata) => {
       valorLiquido,
       valorTributos,
       valorLiberadoDeclarado,
+      debitosCreditos: Array.isArray(demo?.debitos_creditos)
+        ? demo.debitos_creditos
+        : Array.isArray(demo?.debitosCreditos) ? demo.debitosCreditos : [],
+      registroANS: String(demo?.registro_ans || demo?.registroANS || metadata?.registro_ans || metadata?.registroANS || '').trim(),
       arquivo: demo?.arquivo || '',
       numeroDemonstrativo: extrairNumeroDemonstrativo(demo),
       qtd_contas_original: numero(demo?.qtd_contas_original),
