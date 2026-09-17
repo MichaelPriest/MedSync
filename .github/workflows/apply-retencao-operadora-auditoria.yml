@@ -20,10 +20,11 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
+          node-version: 24
 
-      - run: npm ci
+      - name: Install dependencies from package.json
+        run: npm install --legacy-peer-deps --ignore-scripts --package-lock=false --no-audit --no-fund
+
       - run: node scripts/apply-retencao-operadora-auditoria.mjs
       - run: node --test tests/retencaoOperadora.test.mjs tests/paymentSplitLegacyAggregate.test.mjs tests/paymentReissueReport.test.mjs tests/paymentReportActualDate.test.mjs
       - run: npm run build
