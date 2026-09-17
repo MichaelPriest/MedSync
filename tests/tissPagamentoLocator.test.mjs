@@ -107,3 +107,72 @@ test('lote sozinho não é suficiente para vínculo automático', () => {
   assert.equal(resultado.conciliacao, null)
   assert.equal(resultado.criterio, 'producao_nao_localizada')
 })
+
+test('produção aceita código de prestador divergente quando lote e protocolo confirmam uma única conciliação', () => {
+  const conciliacao = {
+    id: 'amb416',
+    convenio_id: 'bradesco-421715',
+    unidade_id: 'bloomy',
+    numero_lote: 'AMB/416',
+    protocolo: '341226805174',
+  }
+  const indices = criarIndicesPagamentoTiss(
+    [conciliacao],
+    [],
+    [{ convenio_id: 'bradesco-421715', unidade_id: 'bloomy', codigo_prestador: 'CODIGO-CADASTRADO' }],
+  )
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1',
+    numeroLote: 'AMB/416',
+    numeroProtocolo: '341226805174',
+    convenioId: 'bradesco-421715',
+    codigoPrestador: 'CODIGO-XML-DIFERENTE',
+    indices,
+  })
+  assert.equal(resultado.conciliacao?.id, 'amb416')
+  assert.equal(resultado.criterio, 'protocolo_lote_producao')
+  assert.equal(resultado.alerta, 'codigo_prestador_divergente')
+})
+
+test('produção recupera conciliação por lote e protocolo quando registro ANS do XML diverge', () => {
+  const conciliacoes = [
+    {
+      id: 'amb424',
+      convenio_id: 'bradesco-421715',
+      unidade_id: 'bloomy',
+      numero_lote: 'AMB/424',
+      protocolo: '341226814269',
+    },
+    {
+      id: 'outro',
+      convenio_id: 'bradesco-005711',
+      unidade_id: 'bloomy',
+      numero_lote: 'AMB/999',
+      protocolo: 'OUTRO-PROTOCOLO',
+    },
+  ]
+  const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1',
+    numeroLote: 'AMB/424',
+    numeroProtocolo: '341226814269',
+    convenioId: 'bradesco-005711',
+    indices,
+  })
+  assert.equal(resultado.conciliacao?.id, 'amb424')
+  assert.equal(resultado.criterio, 'protocolo_lote_global_operadora_divergente')
+  assert.equal(resultado.alerta, 'convenio_divergente')
+})
+
+test('fallback entre operadoras não escolhe quando lote e protocolo são ambíguos', () => {
+  const conciliacoes = [
+    { id: 'a', convenio_id: 'op-a', unidade_id: 'u1', numero_lote: 'AMB/424', protocolo: 'P424' },
+    { id: 'b', convenio_id: 'op-b', unidade_id: 'u2', numero_lote: 'AMB/424', protocolo: 'P424' },
+  ]
+  const indices = criarIndicesPagamentoTiss(conciliacoes, [])
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1', numeroLote: 'AMB/424', numeroProtocolo: 'P424', convenioId: 'op-xml', indices,
+  })
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'protocolo_lote_global_ambiguo')
+})
