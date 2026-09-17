@@ -140,7 +140,7 @@ importador = replaceRequired(
       Math.abs(valorGlosaBruto - valorGlosaProtocolos) > 0.01
     )) {
       addLog(
-        `      ⚠️ Demonstrativo ${numeroDemonstrativo}: totais gerais divergentes dos protocolos; resumo operacional usa a soma dos protocolos (informado R$ ${valorInformadoProtocolos.toFixed(2)}, glosa R$ ${valorGlosaProtocolos.toFixed(2)}).`,
+        '      ⚠️ Demonstrativo ' + numeroDemonstrativo + ': totais gerais divergentes dos protocolos; resumo operacional usa a soma dos protocolos (informado R$ ' + valorInformadoProtocolos.toFixed(2) + ', glosa R$ ' + valorGlosaProtocolos.toFixed(2) + ').',
         'warning'
       );
     }
