@@ -83,6 +83,18 @@ A evolução da PR #112 adiciona Central de Pendências, Timeline/Auditoria, Con
 
 As regras, invariantes financeiras e checklist de release estão documentados em [docs/operacao/FINANCEIRO_V2.md](docs/operacao/FINANCEIRO_V2.md). Em especial, `data_pagamento` continua sendo apenas previsão e `valor_pago` isolado não comprova recebimento.
 
+## Especificação reutilizável para outro sistema de conciliação
+
+As regras atuais de negócio foram consolidadas em documentação independente da stack, para permitir reconstruir o motor em outro sistema sem depender do MedSync:
+
+- [Motor de Conciliação Reutilizável](docs/arquitetura/MOTOR_CONCILIACAO_REUTILIZAVEL.md) — invariantes, fluxo completo, matching, TISS, pagamentos, tributos, glosas, recursos, banco, fechamento, auditoria e automação.
+- [Modelo de Dados e Contratos](docs/arquitetura/MODELO_DADOS_CONCILIACAO_REUTILIZAVEL.md) — entidades canônicas, contratos de parser/processadores, eventos, índices, transações e fontes de verdade.
+- [Testes de Aceitação](docs/arquitetura/TESTES_ACEITACAO_MOTOR_CONCILIACAO.md) — matriz de regressão para validar equivalência funcional em qualquer tecnologia.
+- [Guia de Implementação em Outro Sistema](docs/arquitetura/GUIA_IMPLEMENTACAO_OUTRO_SISTEMA.md) — ordem de construção, módulos, casos de uso, rollout, segurança e Definition of Done.
+- [Catálogo Funcional Reutilizável](docs/arquitetura/CATALOGO_FUNCIONAL_CONCILIACAO_REUTILIZAVEL.md) — inventário de módulos, telas/casos de uso, entradas, saídas e limites de responsabilidade.
+
+Esses documentos descrevem **as regras do domínio**, não a interface ou a tecnologia atual. A aplicação MedSync é apenas a implementação de referência.
+
 ## Documentação
 
 A arquitetura e o processo TISS ficam em [docs/tiss/README.md](docs/tiss/README.md). A aplicação dos retornos na conciliação está detalhada em [docs/tiss/CONCILIATION_APPLICATION.md](docs/tiss/CONCILIATION_APPLICATION.md). As notificações automáticas por e-mail estão em [docs/tiss/EMAIL_NOTIFICATIONS.md](docs/tiss/EMAIL_NOTIFICATIONS.md). O teste seguro Orizon está documentado em [docs/tiss/ORIZON_SMOKE_TEST.md](docs/tiss/ORIZON_SMOKE_TEST.md). A identificação CNPJ/código do prestador e a matriz Orizon ficam em [docs/tiss/PROVIDER_IDENTITY.md](docs/tiss/PROVIDER_IDENTITY.md). A auditoria completa das páginas e o inventário de findings ficam em [docs/AUDITORIA_PAGINAS.md](docs/AUDITORIA_PAGINAS.md). O processo operacional também é mantido na Central de Ajuda do próprio sistema.
