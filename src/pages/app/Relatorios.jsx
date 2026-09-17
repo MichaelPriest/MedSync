@@ -2846,6 +2846,14 @@ export default function Relatorios() {
               const tributosNF = calcularTributoNF(valorBruto)
               const valorLiquidoOperadora = Math.max(0, valorBruto - tributosOperadora)
               const valorLiquidoNF = Math.max(0, valorBruto - tributosNF)
+              const demonstrativoFonte = (Array.isArray(p.metadata?.demonstrativos_pagamento)
+                ? p.metadata.demonstrativos_pagamento
+                : []).find((demo) => {
+                  const numeroDemo = String(demo?.numero_demonstrativo || demo?.numeroDemonstrativo || '').trim()
+                  const dataDemo = String(demo?.data_pagamento || demo?.dataPagamento || '').trim()
+                  return numeroDemo === String(item.numeroDemonstrativo || '').trim() && dataDemo === String(item.data || '').trim()
+                })
+              const normalizacaoFinanceira = demonstrativoFonte?.normalizacao_financeira || demonstrativoFonte?.normalizacaoFinanceira || null
               
               pagamentosPorData.push({
                 data: item.data,
@@ -2855,6 +2863,7 @@ export default function Relatorios() {
                 debitosCreditos: item.debitosCreditos || [],
                 registroANS: item.registroANS || '',
                 unidadeId: item.unidadeId || p.unidadeId || '',
+                normalizacaoFinanceira,
                 tributosOperadora: tributosOperadora,
                 tributosNF: tributosNF,
                 valorLiquidoOperadora: valorLiquidoOperadora,

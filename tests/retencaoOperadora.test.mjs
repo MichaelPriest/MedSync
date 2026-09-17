@@ -77,3 +77,38 @@ test('não normaliza demonstrativos de datas diferentes', () => {
 
   assert.equal(resultado.some((item) => item.divergenciaOperadora), false)
 })
+
+
+const debitos41597 = [
+  { indicador: 'D', tipo_debito_credito: '01', valor: 94.20 },
+  { indicador: 'D', tipo_debito_credito: '02', valor: 0 },
+  { indicador: 'D', tipo_debito_credito: '03', valor: 0 },
+  { indicador: 'D', tipo_debito_credito: '04', valor: 44.98 },
+  { indicador: 'D', tipo_debito_credito: '05', valor: 207.59 },
+  { indicador: 'D', tipo_debito_credito: '06', valor: 69.20 }
+]
+
+test('11/fev preserva retenções iguais quando pertencem a convênios distintos', () => {
+  const resultado = normalizarRetencoesDuplicadasOperadora([
+    { data: '2026-02-11', unidade: 'Bloomy Tatuapé', convenio: 'BRADESCO SAÚDE S/A', registroANS: '005711', numeroDemonstrativo: '521390610', valorBruto: 6280, valorTributos: 415.97, valorLiquido: 5864.03, debitosCreditos: debitos41597 },
+    { data: '2026-02-11', unidade: 'Bloomy Tatuapé', convenio: 'BRADESCO SAÚDE - OPERADORA DE PLANOS S/A', registroANS: '005711', numeroDemonstrativo: '521390631', valorBruto: 640, valorTributos: 415.97, valorLiquido: 224.03, debitosCreditos: debitos41597 }
+  ])
+
+  assert.equal(resultado.some((item) => item.divergenciaOperadora), false)
+  assert.equal(resultado.reduce((soma, item) => soma + item.tributosConsiderados, 0), 831.94)
+  assert.equal(Number(resultado.reduce((soma, item) => soma + item.valorLiquidoConsiderado, 0).toFixed(2)), 6088.06)
+})
+
+test('09/mar mantém normalização auditada mesmo quando a referência está em outro convênio', () => {
+  const resultado = normalizarRetencoesDuplicadasOperadora([
+    { data: '2026-03-09', unidade: 'Bloomy Tatuapé', convenio: 'BRADESCO SAÚDE S/A', registroANS: '005711', numeroDemonstrativo: '521351966', valorBruto: 21560, valorTributos: 549.80, valorLiquido: 21010.20, debitosCreditos: debitos54980 },
+    { data: '2026-03-09', unidade: 'Bloomy Tatuapé', convenio: 'BRADESCO SAÚDE - OPERADORA DE PLANOS S/A', registroANS: '005711', numeroDemonstrativo: '521352370', valorBruto: 2080, valorTributos: 549.80, valorLiquido: 1530.20, debitosCreditos: debitos54980, normalizacaoFinanceira: { tipo: 'retencao_repetida_operadora', tributo_considerado: 0, impacto: 549.80, divergencia_operadora: true, demonstrativo_referencia: '521351966' } }
+  ])
+
+  const auditado = resultado.find((item) => item.numeroDemonstrativo === '521352370')
+  assert.equal(auditado.tributosXml, 549.80)
+  assert.equal(auditado.tributosConsiderados, 0)
+  assert.equal(auditado.valorLiquidoConsiderado, 2080)
+  assert.equal(auditado.divergenciaOperadora, true)
+  assert.equal(auditado.demonstrativoReferencia, '521351966')
+})
