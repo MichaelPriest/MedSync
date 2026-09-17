@@ -92,6 +92,7 @@ As regras atuais de negócio foram consolidadas em documentação independente d
 - [Testes de Aceitação](docs/arquitetura/TESTES_ACEITACAO_MOTOR_CONCILIACAO.md) — matriz de regressão para validar equivalência funcional em qualquer tecnologia.
 - [Guia de Implementação em Outro Sistema](docs/arquitetura/GUIA_IMPLEMENTACAO_OUTRO_SISTEMA.md) — ordem de construção, módulos, casos de uso, rollout, segurança e Definition of Done.
 - [Catálogo Funcional Reutilizável](docs/arquitetura/CATALOGO_FUNCIONAL_CONCILIACAO_REUTILIZAVEL.md) — inventário de módulos, telas/casos de uso, entradas, saídas e limites de responsabilidade.
+- [Fluxogramas do Motor de Conciliação](docs/arquitetura/FLUXOGRAMAS_MOTOR_CONCILIACAO.md) — diagramas Mermaid do fluxo macro, TISS, matching, pagamentos, retenções, glosas/recursos, banco, fechamento, automação e reprocessamento.
 
 Esses documentos descrevem **as regras do domínio**, não a interface ou a tecnologia atual. A aplicação MedSync é apenas a implementação de referência.
 
