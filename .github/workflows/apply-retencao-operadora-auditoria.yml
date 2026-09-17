@@ -33,23 +33,16 @@ jobs:
           const fs = require('fs')
           const path = 'src/pages/app/Relatorios.jsx'
           let src = fs.readFileSync(path, 'utf8')
-          const before = `        const pagamentosPorDataFiltradosBase = pagamentosPorData.filter(item => {
-                    if (!item?.data) return false
-                    if (!dataRecebimentoInicio && !dataRecebimentoFim) return true
-                    return dataDentroPeriodo(item.data, dataRecebimentoInicio || null, dataRecebimentoFim || null)
-                  })
-                  const pagamentosPorDataFiltrados = normalizarRetencoesDuplicadasOperadora(pagamentosPorDataFiltradosBase)
-                  const totaisPeriodo = pagamentosPorDataFiltrados.reduce((acc, item) => {`
-          const after = `        const pagamentosPorDataFiltrados = pagamentosPorData.filter(item => {
-                    if (!item?.data) return false
-                    if (!dataRecebimentoInicio && !dataRecebimentoFim) return true
-                    return dataDentroPeriodo(item.data, dataRecebimentoInicio || null, dataRecebimentoFim || null)
-                  })
-                  const pagamentosPorDataNormalizados = normalizarRetencoesDuplicadasOperadora(pagamentosPorDataFiltrados)
-                  const totaisPeriodo = pagamentosPorDataNormalizados.reduce((acc, item) => {`
-          if (!src.includes(before)) throw new Error('Trecho de filtro pós-patch não encontrado')
-          src = src.replace(before, after)
-          src = src.replace('processedData = { pagamentosPorData: pagamentosPorDataFiltrados, ...totaisPeriodo }', 'processedData = { pagamentosPorData: pagamentosPorDataNormalizados, ...totaisPeriodo }')
+          const replacements = [
+            ['const pagamentosPorDataFiltradosBase = pagamentosPorData.filter(item => {', 'const pagamentosPorDataFiltrados = pagamentosPorData.filter(item => {'],
+            ['const pagamentosPorDataFiltrados = normalizarRetencoesDuplicadasOperadora(pagamentosPorDataFiltradosBase)', 'const pagamentosPorDataNormalizados = normalizarRetencoesDuplicadasOperadora(pagamentosPorDataFiltrados)'],
+            ['const totaisPeriodo = pagamentosPorDataFiltrados.reduce((acc, item) => {', 'const totaisPeriodo = pagamentosPorDataNormalizados.reduce((acc, item) => {'],
+            ['processedData = { pagamentosPorData: pagamentosPorDataFiltrados, ...totaisPeriodo }', 'processedData = { pagamentosPorData: pagamentosPorDataNormalizados, ...totaisPeriodo }']
+          ]
+          for (const [before, after] of replacements) {
+            if (!src.includes(before)) throw new Error(`Trecho pós-patch não encontrado: ${before}`)
+            src = src.replace(before, after)
+          }
           fs.writeFileSync(path, src)
           NODE
 
