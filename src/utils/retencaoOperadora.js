@@ -37,8 +37,9 @@ export const totalRetencaoDaAssinatura = (debitosCreditos = []) => moeda(
 const chaveEscopo = (item, assinatura) => {
   const data = String(item?.data || item?.dataPagamento || '').trim()
   const unidade = String(item?.unidadeId || item?.unidade || '').trim().toLowerCase()
+  const convenio = String(item?.convenioId || item?.convenio_id || item?.convenio || '').trim().toLowerCase()
   const ans = String(item?.registroANS || item?.registro_ans || '').trim()
-  return `${data}|${unidade}|${ans}|${assinatura}`
+  return `${data}|${unidade}|${convenio}|${ans}|${assinatura}`
 }
 
 const numeroDemonstrativo = (item) => String(item?.numeroDemonstrativo || item?.numero_demonstrativo || '').trim()
@@ -57,21 +58,49 @@ const quaseIgualCentavos = (a, b) => Math.abs(centavos(a) - centavos(b)) <= 1
  * - os demonstrativos possuem totais brutos diferentes (reduz falso positivo).
  */
 export const normalizarRetencoesDuplicadasOperadora = (pagamentos = []) => {
-  const lista = (Array.isArray(pagamentos) ? pagamentos : []).map((item) => ({
-    ...item,
-    tributosXml: numero(item?.tributosXml ?? item?.valorTributos ?? item?.tributosOperadora ?? 0),
-    valorLiquidoXml: numero(item?.valorLiquidoXml ?? item?.valorLiquido ?? item?.valorLiquidoOperadora ?? 0),
-    tributosConsiderados: numero(item?.tributosXml ?? item?.valorTributos ?? item?.tributosOperadora ?? 0),
-    valorLiquidoConsiderado: numero(item?.valorLiquidoXml ?? item?.valorLiquido ?? item?.valorLiquidoOperadora ?? 0),
-    divergenciaOperadora: false,
-    tipoDivergencia: '',
-    demonstrativoReferencia: '',
-    impactoNormalizacao: 0
-  }))
+  const lista = (Array.isArray(pagamentos) ? pagamentos : []).map((item) => {
+    const tributosXml = numero(item?.tributosXml ?? item?.valorTributos ?? item?.tributosOperadora ?? 0)
+    const valorLiquidoXml = numero(item?.valorLiquidoXml ?? item?.valorLiquido ?? item?.valorLiquidoOperadora ?? 0)
+    const base = {
+      ...item,
+      tributosXml,
+      valorLiquidoXml,
+      tributosConsiderados: tributosXml,
+      valorLiquidoConsiderado: valorLiquidoXml,
+      divergenciaOperadora: false,
+      tipoDivergencia: '',
+      demonstrativoReferencia: '',
+      impactoNormalizacao: 0,
+      __normalizacaoPersistida: false
+    }
+
+    const normalizacao = item?.normalizacaoFinanceira || item?.normalizacao_financeira
+    if (!normalizacao || normalizacao?.tipo !== 'retencao_repetida_operadora') return base
+
+    const possuiTributoConsiderado = Object.prototype.hasOwnProperty.call(normalizacao, 'tributo_considerado')
+    const tributosConsiderados = possuiTributoConsiderado
+      ? numero(normalizacao.tributo_considerado)
+      : tributosXml
+    const impacto = Object.prototype.hasOwnProperty.call(normalizacao, 'impacto')
+      ? numero(normalizacao.impacto)
+      : moeda(Math.max(0, tributosXml - tributosConsiderados))
+
+    return {
+      ...base,
+      tributosConsiderados,
+      valorLiquidoConsiderado: moeda(Math.max(0, numero(item?.valorBruto) - tributosConsiderados)),
+      divergenciaOperadora: normalizacao?.divergencia_operadora !== false,
+      tipoDivergencia: normalizacao?.tipo || 'retencao_repetida_operadora',
+      demonstrativoReferencia: String(normalizacao?.demonstrativo_referencia || ''),
+      impactoNormalizacao: impacto,
+      __normalizacaoPersistida: true
+    }
+  })
 
   const grupos = new Map()
 
   lista.forEach((item, index) => {
+    if (item.__normalizacaoPersistida) return
     const assinatura = criarAssinaturaRetencaoOperadora(item?.debitosCreditos || item?.debitos_creditos || [])
     const demonstrativo = numeroDemonstrativo(item)
     const data = String(item?.data || '').trim()
@@ -139,5 +168,5 @@ export const normalizarRetencoesDuplicadasOperadora = (pagamentos = []) => {
     })
   })
 
-  return lista
+  return lista.map(({ __normalizacaoPersistida: _persistida, ...item }) => item)
 }
