@@ -1,0 +1,42 @@
+name: Apply Retencao Operadora Auditoria
+
+on:
+  push:
+    branches:
+      - fix/retencoes-operadora-auditoria
+
+permissions:
+  contents: write
+
+jobs:
+  patch-and-test:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/retencoes-operadora-auditoria
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: node scripts/apply-retencao-operadora-auditoria.mjs
+      - run: node --test tests/retencaoOperadora.test.mjs tests/paymentSplitLegacyAggregate.test.mjs tests/paymentReissueReport.test.mjs tests/paymentReportActualDate.test.mjs
+      - run: npm run build
+
+      - name: Remove temporary patch files
+        run: |
+          rm -f scripts/apply-retencao-operadora-auditoria.mjs
+          rm -f .github/workflows/apply-retencao-operadora-auditoria.yml
+
+      - name: Commit patched files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "fix(relatorio): auditar retenções repetidas da operadora"
+          git push origin HEAD:fix/retencoes-operadora-auditoria
