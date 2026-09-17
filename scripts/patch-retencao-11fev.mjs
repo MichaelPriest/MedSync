@@ -12,14 +12,14 @@ ret = replaceRequired(ret,
   const data = String(item?.data || item?.dataPagamento || '').trim()
   const unidade = String(item?.unidadeId || item?.unidade || '').trim().toLowerCase()
   const ans = String(item?.registroANS || item?.registro_ans || '').trim()
-  return \`${data}|${unidade}|${ans}|${assinatura}\`
+  return \`\${data}|\${unidade}|\${ans}|\${assinatura}\`
 }`,
 `const chaveEscopo = (item, assinatura) => {
   const data = String(item?.data || item?.dataPagamento || '').trim()
   const unidade = String(item?.unidadeId || item?.unidade || '').trim().toLowerCase()
   const convenio = String(item?.convenioId || item?.convenio_id || item?.convenio || '').trim().toLowerCase()
   const ans = String(item?.registroANS || item?.registro_ans || '').trim()
-  return \`${data}|${unidade}|${convenio}|${ans}|${assinatura}\`
+  return \`\${data}|\${unidade}|\${convenio}|\${ans}|\${assinatura}\`
 }`,
 'convênio na chave de retenção')
 
