@@ -91,6 +91,7 @@ As regras atuais de negócio foram consolidadas em documentação independente d
 - [Modelo de Dados e Contratos](docs/arquitetura/MODELO_DADOS_CONCILIACAO_REUTILIZAVEL.md) — entidades canônicas, contratos de parser/processadores, eventos, índices, transações e fontes de verdade.
 - [Testes de Aceitação](docs/arquitetura/TESTES_ACEITACAO_MOTOR_CONCILIACAO.md) — matriz de regressão para validar equivalência funcional em qualquer tecnologia.
 - [Guia de Implementação em Outro Sistema](docs/arquitetura/GUIA_IMPLEMENTACAO_OUTRO_SISTEMA.md) — ordem de construção, módulos, casos de uso, rollout, segurança e Definition of Done.
+- [Catálogo Funcional Reutilizável](docs/arquitetura/CATALOGO_FUNCIONAL_CONCILIACAO_REUTILIZAVEL.md) — inventário de módulos, telas/casos de uso, entradas, saídas e limites de responsabilidade.
 
 Esses documentos descrevem **as regras do domínio**, não a interface ou a tecnologia atual. A aplicação MedSync é apenas a implementação de referência.
 
