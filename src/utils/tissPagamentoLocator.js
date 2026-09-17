@@ -166,6 +166,11 @@ const resultadoSemVinculo = (criterio, tipo, dados = {}) => ({
   ...dados,
 })
 
+const divergenciaPrestador = (conciliacao, codigoPrestador, indices) => {
+  const resultado = filtrarPorCodigoPrestador([conciliacao], codigoPrestador, indices)
+  return Boolean(resultado.codigo && resultado.comCadastro.length > 0 && resultado.compativeis.length === 0)
+}
+
 export const localizarConciliacaoPagamentoTiss = ({
   tipoPagamento,
   numeroProtocolo,
@@ -181,14 +186,67 @@ export const localizarConciliacaoPagamentoTiss = ({
   const protocolo = normalizarIdentificadorTiss(numeroProtocolo)
   const identidadeLote = decomporLoteTiss(numeroLote)
   const loteResult = candidatosPorLote(identidadeLote, convenioId, indices)
+  const loteGlobalResult = candidatosPorLote(identidadeLote, null, indices)
   const porLoteConvenio = loteResult.candidatos
-  const porGuia = filtrarConvenio(candidatosUnicosPorGuias(guias, indices), convenioId)
-  const porProtocolo = filtrarConvenio(protocolo ? (indices.porProtocolo.get(protocolo) || []) : [], convenioId)
+  const porLoteGlobal = loteGlobalResult.candidatos
+  const porGuiaGlobal = candidatosUnicosPorGuias(guias, indices)
+  const porGuia = filtrarConvenio(porGuiaGlobal, convenioId)
+  const porProtocoloGlobal = protocolo ? (indices.porProtocolo.get(protocolo) || []) : []
+  const porProtocolo = filtrarConvenio(porProtocoloGlobal, convenioId)
   const prestador = filtrarPorCodigoPrestador(porLoteConvenio, codigoPrestador, indices)
-  const candidatos = { porGuia, porLote: porLoteConvenio, porLoteConvenio, porProtocolo, prestador: prestador.compativeis }
+  const candidatos = {
+    porGuia,
+    porGuiaGlobal,
+    porLote: porLoteConvenio,
+    porLoteConvenio,
+    porLoteGlobal,
+    porProtocolo,
+    porProtocoloGlobal,
+    prestador: prestador.compativeis,
+  }
 
   if (loteResult.ambiguo) {
     return resultadoSemVinculo('lote_sem_prefixo_ambiguo', tipo, { candidatos })
+  }
+
+  // Produção: lote + protocolo são a identidade financeira mais forte disponível.
+  // Se ambos apontam para uma única conciliação, uma divergência cadastral do código
+  // do prestador não deve impedir a importação; o vínculo é mantido com alerta.
+  if (!tipo.ehRecurso && porLoteConvenio.length && porProtocolo.length) {
+    const confirmados = intersectarCandidatos(porLoteConvenio, porProtocolo)
+    const confirmado = unico(confirmados)
+    if (confirmado) {
+      const prestadorDivergente = divergenciaPrestador(confirmado, codigoPrestador, indices)
+      return {
+        conciliacao: confirmado,
+        criterio: 'protocolo_lote_producao',
+        tipo,
+        ...(prestadorDivergente ? { alerta: 'codigo_prestador_divergente' } : {}),
+      }
+    }
+    if (confirmados.length === 0) return resultadoSemVinculo('protocolo_lote_conflitantes', tipo, { candidatos })
+  }
+
+  // Alguns retornos Bradesco são emitidos por um registro ANS diferente daquele usado
+  // na conciliação original. Só fazemos fallback fora do convênio quando lote + protocolo
+  // coincidem globalmente em exatamente uma conciliação. Lote isolado nunca é suficiente.
+  if (!tipo.ehRecurso && convenioId && protocolo && !loteGlobalResult.ambiguo && porLoteGlobal.length && porProtocoloGlobal.length) {
+    const confirmadosGlobais = intersectarCandidatos(porLoteGlobal, porProtocoloGlobal)
+    const confirmadoGlobal = unico(confirmadosGlobais)
+    if (confirmadoGlobal && String(confirmadoGlobal?.convenio_id || '') !== String(convenioId)) {
+      const alertas = ['convenio_divergente']
+      if (divergenciaPrestador(confirmadoGlobal, codigoPrestador, indices)) alertas.push('codigo_prestador_divergente')
+      return {
+        conciliacao: confirmadoGlobal,
+        criterio: 'protocolo_lote_global_operadora_divergente',
+        tipo,
+        alerta: alertas[0],
+        alertas,
+      }
+    }
+    if (confirmadosGlobais.length > 1) {
+      return resultadoSemVinculo('protocolo_lote_global_ambiguo', tipo, { candidatos })
+    }
   }
 
   if (prestador.codigo && prestador.comCadastro.length > 0 && prestador.compativeis.length === 0) {
@@ -217,13 +275,6 @@ export const localizarConciliacaoPagamentoTiss = ({
     }
 
     return resultadoSemVinculo('recurso_nao_localizado', tipo, { candidatos })
-  }
-
-  if (porLoteConvenio.length && porProtocolo.length) {
-    const confirmados = intersectarCandidatos(porLoteConvenio, porProtocolo)
-    const confirmado = unico(confirmados)
-    if (confirmado) return { conciliacao: confirmado, criterio: 'protocolo_lote_producao', tipo }
-    if (confirmados.length === 0) return resultadoSemVinculo('protocolo_lote_conflitantes', tipo, { candidatos })
   }
 
   if (porGuia.length && porProtocolo.length) {
