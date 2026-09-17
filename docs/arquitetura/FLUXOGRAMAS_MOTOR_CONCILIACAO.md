@@ -364,33 +364,87 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    A[Fontes externas] --> B[Adapters]
-    B --> C[Normalização]
-    C --> D[Motor de domínio]
-    D --> E[Persistência]
-    D --> F[Auditoria]
-    D --> G[Filas/Pendências]
-    E --> H[Relatórios]
-    E --> I[Interface Operacional]
-    F --> I
-    G --> I
-
-    subgraph A1[Fontes externas]
+    subgraph SRC[Fontes externas]
       X1[XML TISS]
       X2[WebService SOAP]
-      X3[CSV/OFX/CNAB]
-      X4[Nota fiscal/Protocolo]
+      X3[CSV / OFX / CNAB]
+      X4[Nota fiscal / Protocolo]
     end
 
-    subgraph B1[Motor de domínio]
-      Y1[Identity/Matching]
-      Y2[Análise]
-      Y3[Pagamento]
-      Y4[Tributos]
-      Y5[Glosas/Recursos]
-      Y6[Banco]
-      Y7[Conferência/Fechamento]
+    subgraph ADP[Adapters]
+      A1[Adapter TISS]
+      A2[Adapter Bancário]
+      A3[Adapter de Documentos]
     end
+
+    subgraph NOR[Normalização]
+      N1[Parser por versão]
+      N2[Identificadores canônicos]
+      N3[Assinaturas / Idempotência]
+    end
+
+    subgraph DOM[Motor de domínio]
+      D1[Identity / Matching]
+      D2[Análise]
+      D3[Pagamento]
+      D4[Tributos]
+      D5[Glosas / Recursos]
+      D6[Banco]
+      D7[Conferência / Fechamento]
+    end
+
+    subgraph INF[Persistência e controle]
+      P1[Banco transacional]
+      P2[Storage privado]
+      P3[Auditoria append-only]
+      P4[Filas / Pendências]
+    end
+
+    subgraph APP[Aplicação]
+      U1[Casos de uso]
+      U2[Relatórios]
+      U3[Notificações]
+      U4[Interface Operacional]
+    end
+
+    X1 --> A1
+    X2 --> A1
+    X3 --> A2
+    X4 --> A3
+
+    A1 --> N1
+    A2 --> N2
+    A3 --> N2
+    N1 --> N2
+    N2 --> N3
+
+    N3 --> D1
+    D1 --> D2
+    D1 --> D3
+    D1 --> D5
+    D2 --> D4
+    D3 --> D4
+    D5 --> D3
+    D4 --> D7
+    D6 --> D7
+    A2 --> D6
+
+    D2 --> P1
+    D3 --> P1
+    D4 --> P1
+    D5 --> P1
+    D6 --> P1
+    D7 --> P1
+    A3 --> P2
+    DOM --> P3
+    DOM --> P4
+
+    P1 --> U1
+    P1 --> U2
+    P3 --> U4
+    P4 --> U4
+    U1 --> U4
+    U1 --> U3
 ```
 
 ---
