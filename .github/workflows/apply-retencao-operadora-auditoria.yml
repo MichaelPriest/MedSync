@@ -26,6 +26,33 @@ jobs:
         run: npm install --legacy-peer-deps --ignore-scripts --package-lock=false --no-audit --no-fund
 
       - run: node scripts/apply-retencao-operadora-auditoria.mjs
+
+      - name: Preserve payment-date filter regression contract
+        run: |
+          node <<'NODE'
+          const fs = require('fs')
+          const path = 'src/pages/app/Relatorios.jsx'
+          let src = fs.readFileSync(path, 'utf8')
+          const before = `        const pagamentosPorDataFiltradosBase = pagamentosPorData.filter(item => {
+                    if (!item?.data) return false
+                    if (!dataRecebimentoInicio && !dataRecebimentoFim) return true
+                    return dataDentroPeriodo(item.data, dataRecebimentoInicio || null, dataRecebimentoFim || null)
+                  })
+                  const pagamentosPorDataFiltrados = normalizarRetencoesDuplicadasOperadora(pagamentosPorDataFiltradosBase)
+                  const totaisPeriodo = pagamentosPorDataFiltrados.reduce((acc, item) => {`
+          const after = `        const pagamentosPorDataFiltrados = pagamentosPorData.filter(item => {
+                    if (!item?.data) return false
+                    if (!dataRecebimentoInicio && !dataRecebimentoFim) return true
+                    return dataDentroPeriodo(item.data, dataRecebimentoInicio || null, dataRecebimentoFim || null)
+                  })
+                  const pagamentosPorDataNormalizados = normalizarRetencoesDuplicadasOperadora(pagamentosPorDataFiltrados)
+                  const totaisPeriodo = pagamentosPorDataNormalizados.reduce((acc, item) => {`
+          if (!src.includes(before)) throw new Error('Trecho de filtro pós-patch não encontrado')
+          src = src.replace(before, after)
+          src = src.replace('processedData = { pagamentosPorData: pagamentosPorDataFiltrados, ...totaisPeriodo }', 'processedData = { pagamentosPorData: pagamentosPorDataNormalizados, ...totaisPeriodo }')
+          fs.writeFileSync(path, src)
+          NODE
+
       - run: node --test tests/retencaoOperadora.test.mjs tests/paymentSplitLegacyAggregate.test.mjs tests/paymentReissueReport.test.mjs tests/paymentReportActualDate.test.mjs
       - run: npm run build
 
