@@ -166,6 +166,13 @@ const resultadoSemVinculo = (criterio, tipo, dados = {}) => ({
   ...dados,
 })
 
+const resultadoComAlertaPrestador = (conciliacao, criterio, tipo, prestadorDivergente) => ({
+  conciliacao,
+  criterio,
+  tipo,
+  ...(prestadorDivergente ? { alerta: 'codigo_prestador_divergente' } : {}),
+})
+
 export const localizarConciliacaoPagamentoTiss = ({
   tipoPagamento,
   numeroProtocolo,
@@ -185,13 +192,19 @@ export const localizarConciliacaoPagamentoTiss = ({
   const porGuia = filtrarConvenio(candidatosUnicosPorGuias(guias, indices), convenioId)
   const porProtocolo = filtrarConvenio(protocolo ? (indices.porProtocolo.get(protocolo) || []) : [], convenioId)
   const prestador = filtrarPorCodigoPrestador(porLoteConvenio, codigoPrestador, indices)
+  const prestadorDivergente = Boolean(
+    prestador.codigo
+      && prestador.comCadastro.length > 0
+      && prestador.compativeis.length === 0
+  )
   const candidatos = { porGuia, porLote: porLoteConvenio, porLoteConvenio, porProtocolo, prestador: prestador.compativeis }
 
   if (loteResult.ambiguo) {
     return resultadoSemVinculo('lote_sem_prefixo_ambiguo', tipo, { candidatos })
   }
 
-  if (prestador.codigo && prestador.comCadastro.length > 0 && prestador.compativeis.length === 0) {
+  // Recurso de glosa permanece estrito: divergência do código do prestador bloqueia o vínculo.
+  if (tipo.ehRecurso && prestadorDivergente) {
     return resultadoSemVinculo('codigo_prestador_divergente', tipo, {
       candidatos,
       alerta: 'codigo_prestador_divergente',
@@ -219,29 +232,45 @@ export const localizarConciliacaoPagamentoTiss = ({
     return resultadoSemVinculo('recurso_nao_localizado', tipo, { candidatos })
   }
 
+  // Produção Médica: lote + protocolo são a identidade forte do movimento.
+  // O número do XML (ex.: 450) já é indexado contra o lote cadastrado (ex.: AMB/450).
+  // Divergência do código do prestador vira alerta quando duas evidências independentes confirmam o lote.
   if (porLoteConvenio.length && porProtocolo.length) {
     const confirmados = intersectarCandidatos(porLoteConvenio, porProtocolo)
     const confirmado = unico(confirmados)
-    if (confirmado) return { conciliacao: confirmado, criterio: 'protocolo_lote_producao', tipo }
+    if (confirmado) {
+      return resultadoComAlertaPrestador(confirmado, 'protocolo_lote_producao', tipo, prestadorDivergente)
+    }
     if (confirmados.length === 0) return resultadoSemVinculo('protocolo_lote_conflitantes', tipo, { candidatos })
+  }
+
+  if (porLoteConvenio.length && porGuia.length) {
+    const confirmados = intersectarCandidatos(porLoteConvenio, porGuia)
+    const confirmado = unico(confirmados)
+    if (confirmado) {
+      return resultadoComAlertaPrestador(confirmado, 'lote_guia_producao', tipo, prestadorDivergente)
+    }
+    if (confirmados.length === 0) return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
   }
 
   if (porGuia.length && porProtocolo.length) {
     const confirmados = intersectarCandidatos(porGuia, porProtocolo)
     const confirmado = unico(confirmados)
-    if (confirmado) return { conciliacao: confirmado, criterio: 'protocolo_guia_producao', tipo }
+    if (confirmado) {
+      return resultadoComAlertaPrestador(confirmado, 'protocolo_guia_producao', tipo, prestadorDivergente)
+    }
     if (confirmados.length === 0) return resultadoSemVinculo('protocolo_guia_conflitantes', tipo, { candidatos })
+  }
+
+  if (prestadorDivergente) {
+    return resultadoSemVinculo('codigo_prestador_divergente', tipo, {
+      candidatos,
+      alerta: 'codigo_prestador_divergente',
+    })
   }
 
   const porLotePrestador = unico(prestador.compativeis)
   if (porLotePrestador) return { conciliacao: porLotePrestador, criterio: 'lote_convenio_prestador_producao', tipo }
-
-  if (porLoteConvenio.length && porGuia.length) {
-    const confirmados = intersectarCandidatos(porLoteConvenio, porGuia)
-    const confirmado = unico(confirmados)
-    if (confirmado) return { conciliacao: confirmado, criterio: 'lote_guia_producao', tipo }
-    if (confirmados.length === 0) return resultadoSemVinculo('lote_guia_conflitantes', tipo, { candidatos })
-  }
 
   return resultadoSemVinculo('producao_nao_localizada', tipo, { candidatos })
 }
