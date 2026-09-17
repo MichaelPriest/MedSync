@@ -1028,7 +1028,13 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
     const totalDebitosDemonstrativo = parseMoney(getElementText(totaisLiquidosDemo, 'totalDebitosDemonstrativo'));
     const valorGlosaBruto = parseMoney(getElementText(totaisBrutos, 'valorGlosaBruto'));
     
-    const debitosDemo = extractDebitosCreditos(demonstrativo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demonstrativo);
+    const debitosPorDataDemonstrativo = pagamentosPorDataDemo.flatMap((pagamento) => {
+      const bloco = pagamento.querySelector('*|debitosCreditosPorData, ans\\:debitosCreditosPorData');
+      return bloco ? extractDebitosCreditos(bloco) : [];
+    });
+    const debitosDemo = debitosPorDataDemonstrativo.length > 0
+      ? debitosPorDataDemonstrativo
+      : extractDebitosCreditos(demonstrativo.querySelector('*|totaisDemonstrativo, ans\\:totaisDemonstrativo') || demonstrativo);
     debitosCreditos.push(...debitosDemo);
     
     // 🔥 CÁLCULO DE TRIBUTOS CORRIGIDO (passa valorInformado)
@@ -1040,23 +1046,29 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       valorInformado: valorInformadoBruto
     });
 
-    const tiposPagamentoDemonstrativo = [...new Set(
-      getElementsByLocalName(demonstrativo, 'tipoPagamento')
-        .map(el => String(el?.textContent || '').trim())
-        .filter(Boolean)
-    )];
-    const somentePagamentoRecurso = tiposPagamentoDemonstrativo.length > 0 && tiposPagamentoDemonstrativo.every(tipo => tipo === '2');
     const protocolosDemonstrativo = getElementsByLocalName(demonstrativo, 'relacaoProtocolos');
-    const valorInformadoOperacional = somentePagamentoRecurso
-      ? protocolosDemonstrativo.reduce((soma, protocolo) => soma + (
-          parseMoney(getElementText(protocolo, 'valorInformado')) ||
-          parseMoney(getElementText(protocolo, 'valorProcessado')) ||
-          parseMoney(getElementText(protocolo, 'valorLiberado')) || 0
-        ), 0)
-      : valorInformadoBruto;
-    const valorGlosaOperacional = somentePagamentoRecurso
-      ? protocolosDemonstrativo.reduce((soma, protocolo) => soma + parseMoney(getElementText(protocolo, 'valorGlosa')), 0)
-      : valorGlosaBruto;
+    const possuiTotaisProtocolos = protocolosDemonstrativo.length > 0;
+    const valorInformadoProtocolos = protocolosDemonstrativo.reduce((soma, protocolo) => soma + (
+      parseMoney(getElementText(protocolo, 'valorInformado')) ||
+      parseMoney(getElementText(protocolo, 'valorProcessado')) ||
+      parseMoney(getElementText(protocolo, 'valorLiberado')) || 0
+    ), 0);
+    const valorGlosaProtocolos = protocolosDemonstrativo.reduce(
+      (soma, protocolo) => soma + parseMoney(getElementText(protocolo, 'valorGlosa')),
+      0
+    );
+    const valorInformadoOperacional = possuiTotaisProtocolos ? valorInformadoProtocolos : valorInformadoBruto;
+    const valorGlosaOperacional = possuiTotaisProtocolos ? valorGlosaProtocolos : valorGlosaBruto;
+
+    if (possuiTotaisProtocolos && (
+      Math.abs(valorInformadoBruto - valorInformadoProtocolos) > 0.01 ||
+      Math.abs(valorGlosaBruto - valorGlosaProtocolos) > 0.01
+    )) {
+      addLog(
+        '      ⚠️ Demonstrativo ' + numeroDemonstrativo + ': totais gerais divergentes dos protocolos; resumo operacional usa a soma dos protocolos (informado R$ ' + valorInformadoProtocolos.toFixed(2) + ', glosa R$ ' + valorGlosaProtocolos.toFixed(2) + ').',
+        'warning'
+      );
+    }
 
     totalInformado += valorInformadoOperacional;
     totalTributos += tributosDemo.valor_total_tributos;

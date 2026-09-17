@@ -35,6 +35,9 @@ const obterProtocolosConciliacao = (conciliacao = {}) => {
   const protocolosMetadata = Array.isArray(conciliacao?.metadata?.protocolos)
     ? conciliacao.metadata.protocolos.map(item => item?.numero)
     : []
+  const protocolosDemonstrativos = Array.isArray(conciliacao?.metadata?.demonstrativos_pagamento)
+    ? conciliacao.metadata.demonstrativos_pagamento.map(item => item?.numero_protocolo ?? item?.numeroProtocolo)
+    : []
   return [
     conciliacao?.protocolo,
     conciliacao?.numero_protocolo,
@@ -42,6 +45,7 @@ const obterProtocolosConciliacao = (conciliacao = {}) => {
     conciliacao?.metadata?.numero_protocolo,
     conciliacao?.metadata?.xml_processado?.numero_protocolo,
     ...protocolosMetadata,
+    ...protocolosDemonstrativos,
   ].map(normalizarIdentificadorTiss).filter(Boolean)
 }
 
@@ -203,6 +207,29 @@ export const localizarConciliacaoPagamentoTiss = ({
     porProtocolo,
     porProtocoloGlobal,
     prestador: prestador.compativeis,
+  }
+
+  // Recurso: alguns XMLs Bradesco usam ANS/CNPJ diferente da conciliação original.
+  // Fora do convênio só aceitamos o vínculo quando lote + protocolo histórico + guia
+  // convergem globalmente para uma única conciliação. Isso evita vínculo por lote isolado.
+  if (tipo.ehRecurso && protocolo && porLoteGlobal.length && porProtocoloGlobal.length && porGuiaGlobal.length) {
+    const porLoteEProtocolo = intersectarCandidatos(porLoteGlobal, porProtocoloGlobal)
+    const confirmadosGlobais = intersectarCandidatos(porLoteEProtocolo, porGuiaGlobal)
+    const confirmadoGlobal = unico(confirmadosGlobais)
+    if (confirmadoGlobal) {
+      const alertas = []
+      if (convenioId && String(confirmadoGlobal?.convenio_id || '') !== String(convenioId)) alertas.push('convenio_divergente')
+      if (divergenciaPrestador(confirmadoGlobal, codigoPrestador, indices)) alertas.push('codigo_prestador_divergente')
+      return {
+        conciliacao: confirmadoGlobal,
+        criterio: 'recurso_protocolo_lote_guia_global',
+        tipo,
+        ...(alertas.length ? { alerta: alertas[0], alertas } : {}),
+      }
+    }
+    if (confirmadosGlobais.length > 1) {
+      return resultadoSemVinculo('recurso_protocolo_lote_guia_global_ambiguo', tipo, { candidatos })
+    }
   }
 
   if (loteResult.ambiguo) {
