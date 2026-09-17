@@ -33,60 +33,72 @@ replaceRequired(
 )
 
 replaceRequired(
-`    const addLog = (message, type = 'info') => {
-      console.log(message);
-      setProcessLogs(prev => [...prev, { message, type, timestamp: new Date().toLocaleTimeString() }]);
-    };`,
-`    const alertasOperacao = [];
-
-    const addLog = (message, type = 'info') => {
-      console.log(message);
-      const registro = { message, type, timestamp: new Date().toLocaleTimeString() };
-      if (type === 'warning' || type === 'error') alertasOperacao.push(registro);
-      setProcessLogs(prev => [...prev, registro]);
-    };`,
+  [
+    "    const addLog = (message, type = 'info') => {",
+    '      console.log(message);',
+    '      setProcessLogs(prev => [...prev, { message, type, timestamp: new Date().toLocaleTimeString() }]);',
+    '    };'
+  ].join('\n'),
+  [
+    '    const alertasOperacao = [];',
+    '',
+    "    const addLog = (message, type = 'info') => {",
+    '      console.log(message);',
+    '      const registro = { message, type, timestamp: new Date().toLocaleTimeString() };',
+    "      if (type === 'warning' || type === 'error') alertasOperacao.push(registro);",
+    '      setProcessLogs(prev => [...prev, registro]);',
+    '    };'
+  ].join('\n'),
   'coleta de alertas'
 )
 
+const resultadoAntes = [
+  '      if (arquivosComErro > 0) {',
+  '        toast.warning(mensagem + `\\n⚠️ ${arquivosComErro} arquivo(s) com erro`);',
+  '      } else {',
+  '        toast.success(mensagem);',
+  '      }',
+  '      ',
+  '      setTimeout(() => {',
+  "        navigate('/conciliacao');",
+  '      }, 5000);'
+].join('\n')
+
+const resultadoDepois = [
+  '      const alertasUnicos = [...new Map(',
+  '        alertasOperacao.map((alerta) => [',
+  '          `${alerta.type}|${alerta.message}`,',
+  '          alerta',
+  '        ])',
+  '      ).values()];',
+  '      const possuiAlertas = alertasUnicos.length > 0 || arquivosComErro > 0;',
+  '',
+  '      if (possuiAlertas) {',
+  '        const limiteAlertas = 12;',
+  '        const alertasVisiveis = alertasUnicos.slice(0, limiteAlertas);',
+  '        const restantes = Math.max(0, alertasUnicos.length - alertasVisiveis.length);',
+  '        const detalhesAlertas = alertasVisiveis.length',
+  "          ? alertasVisiveis.map((alerta, index) => `${index + 1}. ${alerta.message}`).join('\\n')",
+  '          : `${arquivosComErro} arquivo(s) apresentou(aram) erro. Consulte os logs abaixo.`;',
+  '        const complemento = restantes > 0',
+  '          ? `\\n... e mais ${restantes} alerta(s). Consulte os logs na própria página.`',
+  "          : '';",
+  '',
+  '        await swalWarning(',
+  "          'Processamento concluído com alertas',",
+  '          `${mensagem}\\n\\n⚠️ Alertas encontrados:\\n${detalhesAlertas}${complemento}\\n\\nVocê permanecerá nesta página para revisar os alertas e os logs.`',
+  '        );',
+  '      } else {',
+  '        toast.success(mensagem);',
+  '        setTimeout(() => {',
+  "          navigate('/conciliacao');",
+  '        }, 5000);',
+  '      }'
+].join('\n')
+
 replaceRequired(
-`      if (arquivosComErro > 0) {
-        toast.warning(mensagem + \`\\n⚠️ \${arquivosComErro} arquivo(s) com erro\`);
-      } else {
-        toast.success(mensagem);
-      }
-      
-      setTimeout(() => {
-        navigate('/conciliacao');
-      }, 5000);`,
-`      const alertasUnicos = [...new Map(
-        alertasOperacao.map((alerta) => [
-          \\`\${alerta.type}|\\${alerta.message}\\`,
-          alerta
-        ])
-      ).values()];
-      const possuiAlertas = alertasUnicos.length > 0 || arquivosComErro > 0;
-
-      if (possuiAlertas) {
-        const limiteAlertas = 12;
-        const alertasVisiveis = alertasUnicos.slice(0, limiteAlertas);
-        const restantes = Math.max(0, alertasUnicos.length - alertasVisiveis.length);
-        const detalhesAlertas = alertasVisiveis.length
-          ? alertasVisiveis.map((alerta, index) => \\`\${index + 1}. \${alerta.message}\\`).join('\\n')
-          : \\`\${arquivosComErro} arquivo(s) apresentou(aram) erro. Consulte os logs abaixo.\\`;
-        const complemento = restantes > 0
-          ? \\`\\n... e mais \${restantes} alerta(s). Consulte os logs na própria página.\\`
-          : '';
-
-        await swalWarning(
-          'Processamento concluído com alertas',
-          \\`\${mensagem}\\n\\n⚠️ Alertas encontrados:\\n\${detalhesAlertas}\${complemento}\\n\\nVocê permanecerá nesta página para revisar os alertas e os logs.\\`
-        );
-      } else {
-        toast.success(mensagem);
-        setTimeout(() => {
-          navigate('/conciliacao');
-        }, 5000);
-      }`,
+  resultadoAntes,
+  resultadoDepois,
   'resultado do processamento e redirecionamento'
 )
 
