@@ -812,9 +812,10 @@ Entregar juntos:
 2. `MODELO_DADOS_CONCILIACAO_REUTILIZAVEL.md`;
 3. `TESTES_ACEITACAO_MOTOR_CONCILIACAO.md`;
 4. este guia;
-5. fixtures TISS anonimizadas;
-6. catálogo de códigos de erro;
-7. matriz de operadoras homologadas.
+5. `FLUXOGRAMAS_MOTOR_CONCILIACAO.md`;
+6. fixtures TISS anonimizadas;
+7. catálogo de códigos de erro;
+8. matriz de operadoras homologadas.
 
 ---
 
