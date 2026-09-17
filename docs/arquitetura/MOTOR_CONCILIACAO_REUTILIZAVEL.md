@@ -3,6 +3,9 @@
 > Documento de referência para implementar, em outro sistema e em qualquer stack, as regras de negócio atualmente consolidadas no MedSync.
 >
 > O objetivo deste documento **não é copiar a aplicação MedSync**. Ele descreve as regras, invariantes, decisões, cálculos, estados, controles de segurança e casos de borda que um novo sistema de conciliação deve reproduzir para manter o mesmo comportamento funcional.
+>
+> Os fluxos visuais desta especificação estão em [FLUXOGRAMAS_MOTOR_CONCILIACAO.md](FLUXOGRAMAS_MOTOR_CONCILIACAO.md).
+>
 
 ## 1. Objetivo e escopo
 
@@ -23,6 +26,29 @@ lote apresentado
 ```
 
 O sistema deve suportar operação manual e automática, mas ambas devem usar o **mesmo domínio financeiro** e as mesmas regras de idempotência.
+
+## Fluxograma geral do ciclo
+
+```mermaid
+flowchart LR
+    A[Lote faturado] --> B[Protocolo]
+    B --> C[Análise da operadora]
+    C --> D[Guias e Glosas]
+    D --> E[Recurso, se necessário]
+    C --> F[Demonstrativo de Pagamento]
+    E --> F
+    F --> G[Tributos e Retenções]
+    G --> H[Pagamento Evidenciado]
+    H --> I[Conciliação Bancária]
+    I --> J[Conferência]
+    J --> K{Sem diferença e sem recurso aberto?}
+    K -- Não --> L[Pendência / Revisão]
+    L --> J
+    K -- Sim --> M[Fechamento]
+    M --> N[Relatórios e Auditoria]
+```
+
+Os fluxos detalhados de TISS, matching, retenções, recursos, banco, fechamento, automação e reprocessamento estão em [FLUXOGRAMAS_MOTOR_CONCILIACAO.md](FLUXOGRAMAS_MOTOR_CONCILIACAO.md).
 
 ## 2. Princípios que não podem ser quebrados
 
