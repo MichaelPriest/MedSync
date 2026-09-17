@@ -267,13 +267,46 @@ const deveSubstituirAtual = (atual = {}, novo = {}) => {
   return true
 }
 
+const dataPagamentoMovimento = (item = {}) => String(item?.data_pagamento || item?.dataPagamento || '').trim()
+
+const legadoSemIdentidadeFinanceira = (item = {}) => {
+  const lote = normalizarLoteMovimento(item?.numero_lote || item?.numeroLote)
+  const protocolo = String(item?.numero_protocolo || item?.numeroProtocolo || '').trim()
+  const tipo = obterTipoPagamentoMovimento(item)
+  const temValorLiberadoExplicito = [
+    'valor_liberado', 'valorLiberado', 'valor_pago', 'valorPago'
+  ].some((chave) => Object.prototype.hasOwnProperty.call(item || {}, chave) && item?.[chave] !== null && item?.[chave] !== undefined && item?.[chave] !== '')
+
+  return !lote && !protocolo && !tipo && !temValorLiberadoExplicito
+}
+
+const localizarReemissaoLegadaUnica = (lista = [], novo = {}) => {
+  const data = dataPagamentoMovimento(novo)
+  const loteNovo = normalizarLoteMovimento(novo?.numero_lote || novo?.numeroLote)
+  const tipoNovo = obterTipoPagamentoMovimento(novo)
+  if (!data || !loteNovo || !tipoNovo) return -1
+
+  const candidatos = []
+  for (let indice = 0; indice < lista.length; indice += 1) {
+    const item = lista[indice]
+    if (!legadoSemIdentidadeFinanceira(item)) continue
+    if (dataPagamentoMovimento(item) !== data) continue
+    candidatos.push(indice)
+  }
+
+  // Só migra automaticamente o legado quando existe exatamente um candidato
+  // sem identidade na mesma data. Com dois ou mais, não adivinha o movimento.
+  return candidatos.length === 1 ? candidatos[0] : -1
+}
+
 export const upsertDemonstrativo = (lista = [], demonstrativo = {}) => {
   const resultado = Array.isArray(lista) ? [...lista] : []
   const normalizado = {
     ...demonstrativo,
     numero_demonstrativo: extrairNumeroDemonstrativo(demonstrativo),
   }
-  const indice = resultado.findIndex((item) => mesmoMovimentoDemonstrativo(item, normalizado))
+  let indice = resultado.findIndex((item) => mesmoMovimentoDemonstrativo(item, normalizado))
+  if (indice < 0) indice = localizarReemissaoLegadaUnica(resultado, normalizado)
   const processadoEm = normalizado.data_processamento || normalizado.updated_at || null
 
   if (indice < 0) {
