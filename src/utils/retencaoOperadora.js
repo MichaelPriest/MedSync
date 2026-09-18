@@ -7,6 +7,7 @@ const centavos = (valor) => Math.round((numero(valor) + Number.EPSILON) * 100)
 const moeda = (valor) => centavos(valor) / 100
 
 const TIPOS_TRIBUTARIOS = new Set(['01', '02', '03', '04', '05', '06'])
+const TIPOS_NORMALIZACAO_RETENCAO = new Set(['retencao_repetida_operadora', 'retencao_compartilhada_operadora'])
 
 const normalizarIndicadorDebito = (valor) => {
   const indicador = String(valor ?? '').trim().toUpperCase()
@@ -75,7 +76,7 @@ export const normalizarRetencoesDuplicadasOperadora = (pagamentos = []) => {
     }
 
     const normalizacao = item?.normalizacaoFinanceira || item?.normalizacao_financeira
-    if (!normalizacao || normalizacao?.tipo !== 'retencao_repetida_operadora') return base
+    if (!normalizacao || !TIPOS_NORMALIZACAO_RETENCAO.has(String(normalizacao?.tipo || ''))) return base
 
     const possuiTributoConsiderado = Object.prototype.hasOwnProperty.call(normalizacao, 'tributo_considerado')
     const tributosConsiderados = possuiTributoConsiderado
