@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calcularTributosOperadora, ratearTributosPorNatureza, ratearValorEmCentavos, somarValoresMonetarios } from '../src/utils/tissTributos.js'
+import { calcularTributosOperadora, obterBaseRateioPagamento, ratearTributosPorNatureza, ratearValorEmCentavos, somarValoresMonetarios } from '../src/utils/tissTributos.js'
 
 test('tributos da operadora usam somente débitos tributários TISS do XML', () => {
   const resultado = calcularTributosOperadora([
@@ -68,4 +68,37 @@ test('rateia cada natureza separadamente e preserva fechamento por tributo', () 
   assert.equal(somarValoresMonetarios(rateio.map(item => item.cofins)), 42)
   assert.equal(somarValoresMonetarios(rateio.map(item => item.csll)), 14)
   assert.equal(somarValoresMonetarios(rateio.map(item => item.valor_tributos)), 86.1)
+})
+
+
+test('valor liberado zero explícito não usa valor processado como base de tributos', () => {
+  assert.equal(obterBaseRateioPagamento({
+    valorLiberado: 0,
+    valorProcessado: 2020,
+    valorInformado: 2020,
+    possuiValorLiberado: true
+  }), 0)
+})
+
+test('quando valor liberado não existe, mantém fallback legado para processado', () => {
+  assert.equal(obterBaseRateioPagamento({
+    valorLiberado: 0,
+    valorProcessado: 560,
+    valorInformado: 560,
+    possuiValorLiberado: false
+  }), 560)
+})
+
+test('XML 521529221 aplica R$ 42,78 somente ao lote efetivamente liberado', () => {
+  const protocolos = [
+    { valorLiberado: 0, valorProcessado: 2020, valorInformado: 2020, possuiValorLiberado: true },
+    { valorLiberado: 560, valorProcessado: 560, valorInformado: 560, possuiValorLiberado: true },
+    { valorLiberado: 0, valorProcessado: 140, valorInformado: 140, possuiValorLiberado: true },
+    { valorLiberado: 0, valorProcessado: 280, valorInformado: 280, possuiValorLiberado: true },
+    { valorLiberado: 0, valorProcessado: 260, valorInformado: 260, possuiValorLiberado: true },
+    { valorLiberado: 0, valorProcessado: 820, valorInformado: 820, possuiValorLiberado: true }
+  ]
+  const bases = protocolos.map(obterBaseRateioPagamento)
+  assert.deepEqual(bases, [0, 560, 0, 0, 0, 0])
+  assert.deepEqual(ratearValorEmCentavos(42.78, bases), [0, 42.78, 0, 0, 0, 0])
 })

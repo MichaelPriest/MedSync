@@ -4,7 +4,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase/client';
 import { calcularStatusDemonstrativo, extrairNumeroDemonstrativo, somarDemonstrativosUnicos, upsertDemonstrativo } from '../../utils/demonstrativoFinanceiro';
 import { calcularEstadoGuiaAposPagamentoRecurso, classificarTipoPagamentoTiss, criarIndicesPagamentoTiss, localizarConciliacaoPagamentoTiss } from '../../utils/tissPagamento';
-import { calcularTributosOperadora, ratearValorEmCentavos } from '../../utils/tissTributos';
+import { calcularTributosOperadora, obterBaseRateioPagamento, ratearValorEmCentavos } from '../../utils/tissTributos';
 import { toast } from 'react-hot-toast';
 import { swalError, swalWarning } from '../../lib/swal';
 import {
@@ -1105,10 +1105,18 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
 
       const protocolosComValores = protocolos.map((protocolo) => {
         const numeroProtocolo = getElementText(protocolo, 'numeroProtocolo');
-        const valorLiberadoProtocolo = parseMoney(getElementText(protocolo, 'valorLiberado'));
+        const valorLiberadoProtocoloRaw = getElementText(protocolo, 'valorLiberado');
+        const possuiValorLiberadoProtocolo = String(valorLiberadoProtocoloRaw || '').trim() !== '';
+        const valorLiberadoProtocolo = parseMoney(valorLiberadoProtocoloRaw);
         const valorProcessadoProtocolo = parseMoney(getElementText(protocolo, 'valorProcessado'));
+        const valorInformadoProtocolo = parseMoney(getElementText(protocolo, 'valorInformado'));
         const valorGlosaProtocolo = parseMoney(getElementText(protocolo, 'valorGlosa'));
-        const valorBaseRateio = valorLiberadoProtocolo || valorProcessadoProtocolo || 0;
+        const valorBaseRateio = obterBaseRateioPagamento({
+          valorLiberado: valorLiberadoProtocolo,
+          valorProcessado: valorProcessadoProtocolo,
+          valorInformado: valorInformadoProtocolo,
+          possuiValorLiberado: possuiValorLiberadoProtocolo
+        });
         return { 
           protocolo, 
           numeroProtocolo, 
@@ -1195,7 +1203,12 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
             valorLiberadoGuia,
             possuiValorLiberadoGuia,
             valorGlosaGuia,
-            valorBaseRateioGuia: valorLiberadoGuia || valorProcessadoGuia || valorInformadoFinal || 0
+            valorBaseRateioGuia: obterBaseRateioPagamento({
+              valorLiberado: valorLiberadoGuia,
+              valorProcessado: valorProcessadoGuia,
+              valorInformado: valorInformadoFinal,
+              possuiValorLiberado: possuiValorLiberadoGuia
+            })
           };
         });
         
