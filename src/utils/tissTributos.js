@@ -89,6 +89,23 @@ export const criarPayloadTributosPersistiveis = (resultado = {}) => {
   return payload
 }
 
+export const obterBaseRateioPagamento = ({
+  valorLiberado = 0,
+  valorProcessado = 0,
+  valorInformado = 0,
+  possuiValorLiberado = false
+} = {}) => {
+  // Em demonstrativo de pagamento, valorLiberado=0 explícito significa que
+  // aquele protocolo/guia não recebeu pagamento. Não podemos usar o valor
+  // processado como fallback nesse caso, pois isso desloca retenções para
+  // lotes integralmente glosados.
+  if (possuiValorLiberado) return arredondarCentavos(Math.max(0, normalizarNumero(valorLiberado)))
+
+  const processado = Math.max(0, normalizarNumero(valorProcessado))
+  if (processado > 0) return arredondarCentavos(processado)
+  return arredondarCentavos(Math.max(0, normalizarNumero(valorInformado)))
+}
+
 export const ratearValorEmCentavos = (total, bases = []) => {
   const totalCentavos = Math.round(Math.max(0, normalizarNumero(total)) * 100)
   const valoresBase = (Array.isArray(bases) ? bases : []).map(valor => Math.max(0, normalizarNumero(valor)))
