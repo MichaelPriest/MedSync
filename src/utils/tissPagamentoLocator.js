@@ -198,6 +198,7 @@ export const localizarConciliacaoPagamentoTiss = ({
   const porProtocoloGlobal = protocolo ? (indices.porProtocolo.get(protocolo) || []) : []
   const porProtocolo = filtrarConvenio(porProtocoloGlobal, convenioId)
   const prestador = filtrarPorCodigoPrestador(porLoteConvenio, codigoPrestador, indices)
+  const prestadorGlobal = filtrarPorCodigoPrestador(porLoteGlobal, codigoPrestador, indices)
   const candidatos = {
     porGuia,
     porGuiaGlobal,
@@ -272,7 +273,27 @@ export const localizarConciliacaoPagamentoTiss = ({
       }
     }
     if (confirmadosGlobais.length > 1) {
-      return resultadoSemVinculo('protocolo_lote_global_ambiguo', tipo, { candidatos })
+      const confirmadosPrestador = intersectarCandidatos(confirmadosGlobais, prestadorGlobal.compativeis)
+      const confirmadoPrestador = unico(confirmadosPrestador)
+      if (confirmadoPrestador) {
+        const alertas = []
+        if (convenioId && String(confirmadoPrestador?.convenio_id || '') !== String(convenioId)) {
+          alertas.push('convenio_divergente')
+        }
+        return {
+          conciliacao: confirmadoPrestador,
+          criterio: 'protocolo_lote_prestador_global_operadora_divergente',
+          tipo,
+          ...(alertas.length ? { alerta: alertas[0], alertas } : {}),
+        }
+      }
+
+      return resultadoSemVinculo('protocolo_lote_global_ambiguo', tipo, {
+        candidatos: {
+          ...candidatos,
+          prestadorGlobal: prestadorGlobal.compativeis,
+        },
+      })
     }
   }
 
