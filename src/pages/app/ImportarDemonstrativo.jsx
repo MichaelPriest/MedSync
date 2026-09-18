@@ -1164,7 +1164,13 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         }
         addLog(`         🔗 Lote ${numeroLote}: ${classificacaoPagamento.label} vinculado por ${vinculoPagamento.criterio}`);
         if (vinculoPagamento.alerta === 'codigo_prestador_divergente') {
-          addLog(`         ⚠️ Código do prestador ${codigoPrestadorDemonstrativo || 'N/A'} não consta entre os aliases cadastrados; vínculo mantido porque Convênio + Lote identificaram uma única conciliação.`, 'warning');
+          addLog(`         ⚠️ Código do prestador ${codigoPrestadorDemonstrativo || 'N/A'} não consta entre os aliases cadastrados; vínculo mantido por evidência financeira forte.`, 'warning');
+        }
+        if ((vinculoPagamento.alertas || [vinculoPagamento.alerta]).includes('convenio_divergente')) {
+          addLog(
+            `         ⚠️ ANS/CNPJ do XML diverge do convênio da conciliação; vínculo mantido por protocolo + lote + prestador cadastrado (${codigoPrestadorDemonstrativo || 'N/A'}).`,
+            'warning'
+          );
         }
 
         if (!primeiroProtocolo) primeiroProtocolo = numeroProtocolo;
