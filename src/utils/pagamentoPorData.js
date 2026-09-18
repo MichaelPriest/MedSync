@@ -1,4 +1,4 @@
-import { deduplicarDemonstrativos, extrairNumeroDemonstrativo } from './demonstrativoFinanceiro.js'
+import { deduplicarDemonstrativos, demonstrativoIgnoradoFinanceiramente, extrairNumeroDemonstrativo } from './demonstrativoFinanceiro.js'
 
 const numero = (valor) => {
   const convertido = Number(valor)
@@ -245,6 +245,7 @@ export const consolidarDemonstrativosPagamento = (metadata) => {
   if (!Array.isArray(metadata.demonstrativos_pagamento)) return []
 
   const preparados = prepararDemonstrativosParaDeduplicacao(metadata)
+    .filter((demo) => !demonstrativoIgnoradoFinanceiramente(demo))
   const demonstrativosBase = deduplicarCompatibilidadeLegada(deduplicarDemonstrativos(preparados))
   const demonstrativos = removerAgregadosLegadosDistribuidos(demonstrativosBase)
 

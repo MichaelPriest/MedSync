@@ -346,6 +346,13 @@ export const upsertDemonstrativo = (lista = [], demonstrativo = {}) => {
   return resultado
 }
 
+export const demonstrativoIgnoradoFinanceiramente = (item = {}) => {
+  const normalizacao = item?.normalizacao_financeira || item?.normalizacaoFinanceira || {}
+  return normalizacao?.ignorar_no_consolidado === true
+    || normalizacao?.ignorarNoConsolidado === true
+    || String(normalizacao?.tipo || '').trim() === 'agregado_legado_substituido'
+}
+
 export const deduplicarDemonstrativos = (lista = []) => {
   const unicos = []
   for (const item of Array.isArray(lista) ? lista : []) {
@@ -360,13 +367,15 @@ export const deduplicarDemonstrativos = (lista = []) => {
 }
 
 export const somarDemonstrativosUnicos = (lista = []) => {
-  const totais = deduplicarDemonstrativos(lista).reduce((total, item) => {
+  const totais = deduplicarDemonstrativos(lista)
+    .filter((item) => !demonstrativoIgnoradoFinanceiramente(item))
+    .reduce((total, item) => {
     total.valorApresentado += parseMoneyTiss(item.valor_informado ?? item.valorApresentado)
     total.valorGlosa += parseMoneyTiss(item.valor_glosa ?? item.valorGlosa)
     total.tributosOperadora += parseMoneyTiss(item.valor_tributos ?? item.tributosOperadora)
     total.valorLiberado += parseMoneyTiss(item.valor_liberado ?? item.valorLiberado)
-    return total
-  }, { valorApresentado: 0, valorGlosa: 0, tributosOperadora: 0, valorLiberado: 0 })
+      return total
+    }, { valorApresentado: 0, valorGlosa: 0, tributosOperadora: 0, valorLiberado: 0 })
 
   return {
     valorApresentado: arredondarTiss(totais.valorApresentado),
