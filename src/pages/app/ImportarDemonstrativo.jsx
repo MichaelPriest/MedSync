@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase/client';
 import { calcularStatusDemonstrativo, extrairNumeroDemonstrativo, somarDemonstrativosUnicos, upsertDemonstrativo } from '../../utils/demonstrativoFinanceiro';
 import { calcularEstadoGuiaAposPagamentoRecurso, classificarTipoPagamentoTiss, criarIndicesPagamentoTiss, localizarConciliacaoPagamentoTiss } from '../../utils/tissPagamento';
 import { calcularTributosOperadora, obterBaseRateioPagamento, ratearValorEmCentavos } from '../../utils/tissTributos';
+import { consolidarDemonstrativosPagamento } from '../../utils/pagamentoPorData';
 import { toast } from 'react-hot-toast';
 import { swalError, swalWarning } from '../../lib/swal';
 import {
@@ -1463,7 +1464,12 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       debitos_creditos: debitosCreditos,
       status_calculado: calcularStatusDemonstrativo({ valorInformado: valorTotalInformado, valorLiberado: valorTotalLiberado, valorGlosa: valorTotalGlosa })
     };
-    metadata.demonstrativos_pagamento = upsertDemonstrativo(metadata.demonstrativos_pagamento || [], demonstrativoAtual);
+    const demonstrativosAtualizados = upsertDemonstrativo(metadata.demonstrativos_pagamento || [], demonstrativoAtual);
+    metadata.demonstrativos_pagamento = consolidarDemonstrativosPagamento({
+      ...metadata,
+      numero_lote: conciliacao.numero_lote,
+      demonstrativos_pagamento: demonstrativosAtualizados
+    });
     metadata.totais_demonstrativos = somarDemonstrativosUnicos(metadata.demonstrativos_pagamento);
 
     const dataPagamentoRealizadaFinal = dataPagamentoRealizada;
@@ -1514,6 +1520,11 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       status: statusFinal
     };
     const historicoAtualizado = upsertDemonstrativo(historicoExistente, historicoAtual);
+    const historicoConsolidado = consolidarDemonstrativosPagamento({
+      ...(conciliacao.metadata || {}),
+      numero_lote: conciliacao.numero_lote,
+      demonstrativos_pagamento: historicoAtualizado
+    });
 
     // 🔥 ATUALIZAR (SUBSTITUIR) em vez de ACUMULAR
     await supabase
@@ -1525,7 +1536,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         valor_recurso_indeferido: totalRecursoIndeferidoGuias !== null ? totalRecursoIndeferidoGuias : (Number(conciliacao.valor_recurso_indeferido) || 0),
         valor_tributos: Number(metadata.totais_demonstrativos?.tributosOperadora || valorTotalTributos || 0),
         data_pagamento_realizada: dataPagamentoRealizadaFinal || null,
-        historico_pagamentos: historicoAtualizado,
+        historico_pagamentos: historicoConsolidado,
         observacoes: observacoesFinal,
         status: statusFinal,
         metadata,
