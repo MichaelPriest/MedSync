@@ -900,7 +900,9 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
       label: 'Situação Retenção',
       alinhamento: 'center',
       formatter: (v, row) => row.divergenciaOperadora ? (
-        <CustomTooltip content={`Retenção repetida no XML. Original preservado; consolidado referencia o demonstrativo ${row.demonstrativoReferencia || 'anterior'}. Impacto evitado: ${formatarMoedaSeguro(row.impactoNormalizacao)}`}>
+        <CustomTooltip content={row.tipoDivergencia === 'retencao_compartilhada_operadora'
+          ? `Retenção compartilhada entre demonstrativos. O XML original foi preservado; o consolidado usa a parcela auditada deste pagamento. Referência: ${row.demonstrativoReferencia || 'outro demonstrativo'}. Ajuste no consolidado: ${formatarMoedaSeguro(row.impactoNormalizacao)}`
+          : `Retenção repetida no XML. Original preservado; consolidado referencia o demonstrativo ${row.demonstrativoReferencia || 'anterior'}. Impacto evitado: ${formatarMoedaSeguro(row.impactoNormalizacao)}`}>
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800"><AlertTriangle className="h-3 w-3" /> Divergência</span>
         </CustomTooltip>
       ) : <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-700"><CheckCircle className="h-3 w-3" /> Normal</span>
