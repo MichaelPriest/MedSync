@@ -258,7 +258,7 @@ export const localizarConciliacaoPagamentoTiss = ({
   // Alguns retornos Bradesco são emitidos por um registro ANS diferente daquele usado
   // na conciliação original. Só fazemos fallback fora do convênio quando lote + protocolo
   // coincidem globalmente em exatamente uma conciliação. Lote isolado nunca é suficiente.
-  if (!tipo.ehRecurso && convenioId && protocolo && !loteGlobalResult.ambiguo && porLoteGlobal.length && porProtocoloGlobal.length) {
+  if (!tipo.ehRecurso && convenioId && protocolo && porLoteGlobal.length && porProtocoloGlobal.length) {
     const confirmadosGlobais = intersectarCandidatos(porLoteGlobal, porProtocoloGlobal)
     const confirmadoGlobal = unico(confirmadosGlobais)
     if (confirmadoGlobal && String(confirmadoGlobal?.convenio_id || '') !== String(convenioId)) {
