@@ -176,3 +176,73 @@ test('fallback entre operadoras não escolhe quando lote e protocolo são ambíg
   assert.equal(resultado.conciliacao, null)
   assert.equal(resultado.criterio, 'protocolo_lote_global_ambiguo')
 })
+
+
+test('produção global ambígua usa código de prestador para excluir conciliação sem associação', () => {
+  const conciliacoes = [
+    {
+      id: 'tatuape',
+      convenio_id: 'bradesco-421715',
+      unidade_id: 'tatuape',
+      numero_lote: 'AMB/110',
+      protocolo: '341222080662',
+    },
+    {
+      id: 'teste',
+      convenio_id: 'bradesco-legado',
+      unidade_id: 'teste',
+      numero_lote: 'AMB/110',
+      protocolo: '341222080662',
+    },
+  ]
+
+  const indices = criarIndicesPagamentoTiss(
+    conciliacoes,
+    [],
+    [{
+      convenio_id: 'bradesco-421715',
+      unidade_id: 'tatuape',
+      codigo_prestador: '00000000975249, 0000000056509',
+    }],
+  )
+
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1',
+    numeroLote: '110',
+    numeroProtocolo: '341222080662',
+    convenioId: 'bradesco-005711',
+    codigoPrestador: '00000000056509',
+    indices,
+  })
+
+  assert.equal(resultado.conciliacao?.id, 'tatuape')
+  assert.equal(resultado.criterio, 'protocolo_lote_prestador_global_operadora_divergente')
+  assert.equal(resultado.alerta, 'convenio_divergente')
+})
+
+test('produção global continua bloqueada se código do prestador não eliminar a ambiguidade', () => {
+  const conciliacoes = [
+    { id: 'a', convenio_id: 'op-a', unidade_id: 'u1', numero_lote: 'AMB/110', protocolo: 'P110' },
+    { id: 'b', convenio_id: 'op-b', unidade_id: 'u2', numero_lote: 'AMB/110', protocolo: 'P110' },
+  ]
+  const indices = criarIndicesPagamentoTiss(
+    conciliacoes,
+    [],
+    [
+      { convenio_id: 'op-a', unidade_id: 'u1', codigo_prestador: '56509' },
+      { convenio_id: 'op-b', unidade_id: 'u2', codigo_prestador: '56509' },
+    ],
+  )
+
+  const resultado = localizarConciliacaoPagamentoTiss({
+    tipoPagamento: '1',
+    numeroLote: '110',
+    numeroProtocolo: 'P110',
+    convenioId: 'op-xml',
+    codigoPrestador: '00000000056509',
+    indices,
+  })
+
+  assert.equal(resultado.conciliacao, null)
+  assert.equal(resultado.criterio, 'protocolo_lote_global_ambiguo')
+})
