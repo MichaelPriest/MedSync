@@ -112,3 +112,33 @@ test('09/mar mantém normalização auditada mesmo quando a referência está em
   assert.equal(auditado.divergenciaOperadora, true)
   assert.equal(auditado.demonstrativoReferencia, '521351966')
 })
+
+
+test('05/dez aplica retenção compartilhada auditada entre NF 113 e NF 114', () => {
+  const debitos56205 = [
+    { indicador: 'D', tipo_debito_credito: '01', valor: 129.60 },
+    { indicador: 'D', tipo_debito_credito: '04', valor: 60.45 },
+    { indicador: 'D', tipo_debito_credito: '05', valor: 279.00 },
+    { indicador: 'D', tipo_debito_credito: '06', valor: 93.00 }
+  ]
+
+  const resultado = normalizarRetencoesDuplicadasOperadora([
+    { data: '2025-12-05', unidade: 'Bloomy Tatuapé', convenio: 'BRADESCO SAÚDE S/A', numeroDemonstrativo: '521533959', valorBruto: 4640, valorTributos: 113.19, valorLiquido: 4526.81, debitosCreditos: debitos56205, normalizacaoFinanceira: { tipo: 'retencao_compartilhada_operadora', tributo_considerado: 107.01, impacto: 6.18, divergencia_operadora: true, demonstrativo_referencia: '521533994' } },
+    { data: '2025-12-05', unidade: 'Bloomy Tatuapé', convenio: 'BRADESCO SAÚDE S/A', numeroDemonstrativo: '521533959', valorBruto: 3680, valorTributos: 89.77, valorLiquido: 3590.23, debitosCreditos: debitos56205, normalizacaoFinanceira: { tipo: 'retencao_compartilhada_operadora', tributo_considerado: 84.87, impacto: 4.90, divergencia_operadora: true, demonstrativo_referencia: '521533994' } },
+    { data: '2025-12-05', unidade: 'Bloomy Tatuapé', convenio: 'BRADESCO SAÚDE S/A', numeroDemonstrativo: '521533959', valorBruto: 3680, valorTributos: 89.77, valorLiquido: 3590.23, debitosCreditos: debitos56205, normalizacaoFinanceira: { tipo: 'retencao_compartilhada_operadora', tributo_considerado: 84.87, impacto: 4.90, divergencia_operadora: true, demonstrativo_referencia: '521533994' } },
+    { data: '2025-12-05', unidade: 'Bloomy Tatuapé', convenio: 'BRADESCO SAÚDE S/A', numeroDemonstrativo: '521533959', valorBruto: 6560, valorTributos: 160.03, valorLiquido: 6399.97, debitosCreditos: debitos56205, normalizacaoFinanceira: { tipo: 'retencao_compartilhada_operadora', tributo_considerado: 151.29, impacto: 8.74, divergencia_operadora: true, demonstrativo_referencia: '521533994' } },
+    { data: '2025-12-05', unidade: 'Bloomy Tatuapé', convenio: 'BRADESCO SAÚDE S/A', numeroDemonstrativo: '521533959', valorBruto: 4480, valorTributos: 109.29, valorLiquido: 4370.71, debitosCreditos: debitos56205, normalizacaoFinanceira: { tipo: 'retencao_compartilhada_operadora', tributo_considerado: 103.32, impacto: 5.97, divergencia_operadora: true, demonstrativo_referencia: '521533994' } },
+    { data: '2025-12-05', unidade: 'Bloomy Tatuapé', convenio: 'BRADESCO SAÚDE - OPERADORA DE PLANOS S/A', numeroDemonstrativo: '521533994', valorBruto: 1760, valorTributos: 562.05, valorLiquido: 1197.95, debitosCreditos: debitos56205, normalizacaoFinanceira: { tipo: 'retencao_compartilhada_operadora', tributo_considerado: 30.69, impacto: 531.36, divergencia_operadora: true, demonstrativo_referencia: '521533959' } }
+  ])
+
+  const nf113 = resultado.filter(item => item.numeroDemonstrativo === '521533959')
+  const nf114 = resultado.find(item => item.numeroDemonstrativo === '521533994')
+
+  assert.equal(Number(nf113.reduce((s, item) => s + item.tributosConsiderados, 0).toFixed(2)), 531.36)
+  assert.equal(Number(nf113.reduce((s, item) => s + item.valorLiquidoConsiderado, 0).toFixed(2)), 22508.64)
+  assert.equal(nf114.tributosConsiderados, 30.69)
+  assert.equal(nf114.valorLiquidoConsiderado, 1729.31)
+  assert.equal(Number(resultado.reduce((s, item) => s + item.tributosConsiderados, 0).toFixed(2)), 562.05)
+  assert.equal(Number(resultado.reduce((s, item) => s + item.valorLiquidoConsiderado, 0).toFixed(2)), 24237.95)
+  assert.equal(resultado.every(item => item.tipoDivergencia === 'retencao_compartilhada_operadora'), true)
+})
