@@ -1268,7 +1268,7 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
             tenant_id: tenantId,
             conciliacao_id: conciliacao.id,
             unidade_id: conciliacao.unidade_id,
-            convenio_id: convenioExistente?.id || conciliacao.convenio_id,
+            convenio_id: conciliacao.convenio_id || convenioExistente?.id,
             numero_demonstrativo: numeroDemonstrativo,
             registro_ans: registroANS,
             nome_operadora: nomeOperadora,
