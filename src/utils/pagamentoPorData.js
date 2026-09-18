@@ -95,16 +95,22 @@ const mesmoPagamentoLegadoDetalhado = (a = {}, b = {}) => {
   const brutoB = obterValorFinanceiroDemonstrativo(b)
   if (brutoA <= 0 || brutoA !== brutoB) return false
 
-  const tributosA = arredondarCentavos(a?.valor_tributos ?? a?.valorTributos)
-  const tributosB = arredondarCentavos(b?.valor_tributos ?? b?.valorTributos)
-  if (tributosA !== tributosB) return false
-
   // Esta compatibilidade existe apenas para migrar registros antigos, que não
   // traziam valor_liberado/protocolo/guias, para o demonstrativo detalhado novo.
   // Dois demonstrativos modernos continuam separados mesmo com valores iguais.
   const liberadoA = possuiValorLiberadoExplicito(a)
   const liberadoB = possuiValorLiberadoExplicito(b)
   if (liberadoA === liberadoB) return false
+
+  const tributosA = arredondarCentavos(a?.valor_tributos ?? a?.valorTributos)
+  const tributosB = arredondarCentavos(b?.valor_tributos ?? b?.valorTributos)
+  const tributoLegadoAusente = (!liberadoA && tributosA === 0) || (!liberadoB && tributosB === 0)
+
+  // Nos históricos antigos, valor_tributos=0 frequentemente significava que o
+  // rateio ainda não era persistido, e não que a operadora reteve zero. Quando
+  // a outra versão é moderna e a identidade financeira fecha, tratamos esse
+  // zero como campo legado ausente.
+  if (!tributoLegadoAusente && tributosA !== tributosB) return false
 
   const qtdOriginalA = numero(a?.qtd_contas_original ?? a?.qtdContasOriginal)
   const qtdOriginalB = numero(b?.qtd_contas_original ?? b?.qtdContasOriginal)
@@ -168,6 +174,7 @@ const emCentavos = (valor) => Math.round(arredondarCentavos(valor) * 100)
 const agregadoRepresentadoPorDetalhes = (legado = {}, detalhados = []) => {
   const alvoBruto = emCentavos(obterValorFinanceiroDemonstrativo(legado))
   const alvoTributos = emCentavos(legado?.valor_tributos ?? legado?.valorTributos)
+  const validarTributos = alvoTributos > 0
   const alvoGuias = numero(legado?.total_guias ?? legado?.totalGuias)
   const qtdOriginalLegado = numero(legado?.qtd_contas_original ?? legado?.qtdContasOriginal)
   const timestampLegado = timestampFinanceiro(legado)
@@ -181,7 +188,7 @@ const agregadoRepresentadoPorDetalhes = (legado = {}, detalhados = []) => {
     const qtdOriginal = numero(demo?.qtd_contas_original ?? demo?.qtdContasOriginal)
     const timestamp = timestampFinanceiro(demo)
 
-    if (bruto <= 0 || bruto > alvoBruto || tributos > alvoTributos || guias <= 0 || guias > alvoGuias) return false
+    if (bruto <= 0 || bruto > alvoBruto || (validarTributos && tributos > alvoTributos) || guias <= 0 || guias > alvoGuias) return false
     if (qtdOriginalLegado > 0 && qtdOriginal > 0 && qtdOriginal !== qtdOriginalLegado) return false
     if (timestampLegado > 0 && timestamp > 0 && timestamp < timestampLegado) return false
     return true
@@ -194,18 +201,19 @@ const agregadoRepresentadoPorDetalhes = (legado = {}, detalhados = []) => {
   for (const demo of candidatos) {
     const bruto = emCentavos(obterValorFinanceiroDemonstrativo(demo))
     const tributos = emCentavos(demo?.valor_tributos ?? demo?.valorTributos)
+    const tributosEstado = validarTributos ? tributos : 0
     const guias = numero(demo?.total_guias ?? demo?.totalGuias)
     const proximos = new Map(estados)
 
     for (const [chave, quantidade] of estados.entries()) {
       const [somaBruto, somaTributos, somaGuias] = chave.split('|').map(Number)
       const novoBruto = somaBruto + bruto
-      const novoTributos = somaTributos + tributos
+      const novoTributos = somaTributos + tributosEstado
       const novasGuias = somaGuias + guias
-      if (novoBruto > alvoBruto || novoTributos > alvoTributos || novasGuias > alvoGuias) continue
+      if (novoBruto > alvoBruto || (validarTributos && novoTributos > alvoTributos) || novasGuias > alvoGuias) continue
 
       const novaQuantidade = quantidade + 1
-      if (novoBruto === alvoBruto && novoTributos === alvoTributos && novasGuias === alvoGuias && novaQuantidade >= 2) return true
+      if (novoBruto === alvoBruto && (!validarTributos || novoTributos === alvoTributos) && novasGuias === alvoGuias && novaQuantidade >= 2) return true
 
       const novaChave = `${novoBruto}|${novoTributos}|${novasGuias}`
       const quantidadeAnterior = proximos.get(novaChave) || 0
@@ -232,14 +240,27 @@ const removerAgregadosLegadosDistribuidos = (lista = []) => {
   })
 }
 
+export const consolidarDemonstrativosPagamento = (metadata) => {
+  if (!metadata || typeof metadata !== 'object') return []
+  if (!Array.isArray(metadata.demonstrativos_pagamento)) return []
+
+  const preparados = prepararDemonstrativosParaDeduplicacao(metadata)
+  const demonstrativosBase = deduplicarCompatibilidadeLegada(deduplicarDemonstrativos(preparados))
+  const demonstrativos = removerAgregadosLegadosDistribuidos(demonstrativosBase)
+
+  return demonstrativos.map((demo) => {
+    const limpo = { ...demo }
+    delete limpo.__lote_contexto_inferido
+    return limpo
+  })
+}
+
 export const extrairPagamentosPorDemonstrativo = (metadata) => {
   if (!metadata || typeof metadata !== 'object') return []
   if (!Array.isArray(metadata.demonstrativos_pagamento)) return []
 
   const pagamentos = []
-  const preparados = prepararDemonstrativosParaDeduplicacao(metadata)
-  const demonstrativosBase = deduplicarCompatibilidadeLegada(deduplicarDemonstrativos(preparados))
-  const demonstrativos = removerAgregadosLegadosDistribuidos(demonstrativosBase)
+  const demonstrativos = consolidarDemonstrativosPagamento(metadata)
 
   demonstrativos.forEach((demo) => {
     const dataPagamento = String(demo?.data_pagamento || demo?.dataPagamento || '').trim()
