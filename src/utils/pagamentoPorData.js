@@ -284,6 +284,17 @@ export const extrairPagamentosPorDemonstrativo = (metadata) => {
 
     const valorLiquido = Math.max(0, valorBruto - valorTributos)
 
+    const tiposPagamento = Array.isArray(demo?.tipos_pagamento_tiss)
+      ? demo.tipos_pagamento_tiss.map((tipo) => String(tipo).trim()).filter(Boolean)
+      : []
+    const tipoPagamento = String(
+      demo?.tipo_pagamento_tiss ||
+      demo?.tipoPagamentoTiss ||
+      tiposPagamento[0] ||
+      ''
+    ).trim()
+    const categoriaPagamento = tipoPagamento === '2' ? 'recurso' : 'producao'
+
     pagamentos.push({
       data: dataPagamento,
       datas: [dataPagamento],
@@ -303,7 +314,10 @@ export const extrairPagamentosPorDemonstrativo = (metadata) => {
       valorGlosa,
       totalGuias: numero(demo?.total_guias),
       dataOriginal: dataPagamento,
-      origemData: 'demonstrativo_pagamento'
+      origemData: 'demonstrativo_pagamento',
+      tipoPagamento,
+      tiposPagamento,
+      categoriaPagamento
     })
   })
 
