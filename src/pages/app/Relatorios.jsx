@@ -1441,6 +1441,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           valor: 0,
           valorPago: 0,
           valorPagoBruto: 0,
+          valorPagoProducao: 0,
+          valorPagoRecurso: 0,
           valorGlosado: 0,
           valorRecursado: 0,
           valorRecursoDeferido: 0,
@@ -1733,6 +1735,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valor: a.valor + p.valor,
       valorPago: a.valorPago + p.valorPago,
       valorPagoBruto: a.valorPagoBruto + p.valorPagoBruto,
+      valorPagoProducao: a.valorPagoProducao + p.valorPagoProducao,
+      valorPagoRecurso: a.valorPagoRecurso + p.valorPagoRecurso,
       valorGlosado: a.valorGlosado + p.valorGlosado,
       valorGlosaAceito: a.valorGlosaAceito + p.valorGlosaAceito,
       valorRecursado: a.valorRecursado + p.valorRecursado,
@@ -1750,6 +1754,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valor: 0,
       valorPago: 0,
       valorPagoBruto: 0,
+      valorPagoProducao: 0,
+      valorPagoRecurso: 0,
       valorGlosado: 0,
       valorGlosaAceito: 0,
       valorRecursado: 0,
@@ -1806,6 +1812,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       item.tributosNF += p.tributosNF
       item.valorPago += p.valorPago
       item.valorPagoBruto += p.valorPagoBruto
+      item.valorPagoProducao += p.valorPagoProducao
+      item.valorPagoRecurso += p.valorPagoRecurso
       item.valorGlosado += p.valorGlosado
       item.valorGlosaAceito += p.valorGlosaAceito
       item.valorRecursado += p.valorRecursado
