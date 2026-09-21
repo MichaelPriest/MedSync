@@ -1214,6 +1214,8 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       valor: acc.valor + (Number(p.valor) || 0),
       valorPago: acc.valorPago + (Number(p.valorPago) || 0),
       valorPagoBruto: acc.valorPagoBruto + (Number(p.valorPagoBruto) || 0),
+      valorPagoProducao: acc.valorPagoProducao + (Number(p.valorPagoProducao) || 0),
+      valorPagoRecurso: acc.valorPagoRecurso + (Number(p.valorPagoRecurso) || 0),
       valorGlosado: acc.valorGlosado + (Number(p.valorGlosado) || 0),
       valorGlosaAceito: acc.valorGlosaAceito + (Number(p.valorGlosaAceito) || 0),
       valorRecursado: acc.valorRecursado + (Number(p.valorRecursado) || 0),
@@ -1227,7 +1229,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       qtdLotes: acc.qtdLotes + 1,
       qtdRecursos: acc.qtdRecursos + (Number(p.qtdRecursos) || 0),
       qtdGuiasRecursadas: acc.qtdGuiasRecursadas + (Number(p.qtdGuiasRecursadas) || 0)
-    }), { valor: 0, valorPago: 0, valorPagoBruto: 0, valorGlosado: 0, valorGlosaAceito: 0, valorRecursado: 0, valorRecursoDeferido: 0, valorRecursoIndeferido: 0, valorRecursoEmAberto: 0, valorAberto: 0, tributos: 0, tributosNF: 0, qtdGuias: 0, qtdLotes: 0, qtdRecursos: 0, qtdGuiasRecursadas: 0 })
+    }), { valor: 0, valorPago: 0, valorPagoBruto: 0, valorPagoProducao: 0, valorPagoRecurso: 0, valorGlosado: 0, valorGlosaAceito: 0, valorRecursado: 0, valorRecursoDeferido: 0, valorRecursoIndeferido: 0, valorRecursoEmAberto: 0, valorAberto: 0, tributos: 0, tributosNF: 0, qtdGuias: 0, qtdLotes: 0, qtdRecursos: 0, qtdGuiasRecursadas: 0 })
   }, [linhasFiltradas])
 
   const resumoPorData = useMemo(() => {
@@ -1309,7 +1311,9 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     { key: 'previsaoPagamento', label: 'Previsão pagamento', formatter: formatarDataRelatorio },
     { key: 'notaFiscal', label: 'Nota fiscal' },
     { key: 'dataEmissaoNotaFiscal', label: 'Data Emissão Nota Fiscal', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
-    { key: 'valorPagoBruto', label: 'Valor Pago Bruto', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'valorPagoBruto', label: 'Total recebido', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'valorPagoProducao', label: 'Recebido · Produção', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'valorPagoRecurso', label: 'Recebido · Recurso', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
     { key: 'pagamentoReal', label: 'Data(s) Pagamento Real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
     { key: 'tributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
     { key: 'tributosNF', label: 'Tributos NF (6,15%)', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
@@ -1344,7 +1348,9 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       </div>
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mb-6">
         <KpiCard title="Valor Faturado" value={formatarMoedaSeguro(totaisFiltrados.valor)} icon={DollarSign} color="blue" tooltip="Valor total faturado (bruto)" />
-        <KpiCard title="Valor Pago Bruto" value={formatarMoedaSeguro(totaisFiltrados.valorPagoBruto)} icon={CreditCard} color="blue" tooltip="Valor bruto pago pela operadora (antes dos tributos)" />
+        <KpiCard title="Total recebido" value={formatarMoedaSeguro(totaisFiltrados.valorPagoBruto)} icon={CreditCard} color="blue" tooltip="Produção recebida + recursos efetivamente pagos, antes dos tributos" />
+        <KpiCard title="Recebido · Produção" value={formatarMoedaSeguro(totaisFiltrados.valorPagoProducao)} icon={Wallet} color="green" tooltip="Pagamentos TISS de produção efetivamente documentados" />
+        <KpiCard title="Recebido · Recurso" value={formatarMoedaSeguro(totaisFiltrados.valorPagoRecurso)} icon={Scale} color="purple" tooltip="Pagamentos TISS tipo 2 efetivamente documentados; recurso apenas deferido não entra" />
         <KpiCard title="Tributos Retidos" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
         <KpiCard title="Tributos NF (6,15%)" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributosNF)}`} icon={FileText} color="orange" tooltip="Tributos sobre nota fiscal (6,15% do faturamento)" />
         <KpiCard title="Valor c/ Desc. Tributos" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor líquido após desconto de tributos" />
@@ -1386,6 +1392,8 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         totalizadores={{
           valor: formatarMoedaSeguro(totaisFiltrados.valor),
           valorPagoBruto: formatarMoedaSeguro(totaisFiltrados.valorPagoBruto),
+          valorPagoProducao: formatarMoedaSeguro(totaisFiltrados.valorPagoProducao),
+          valorPagoRecurso: formatarMoedaSeguro(totaisFiltrados.valorPagoRecurso),
           valorPago: formatarMoedaSeguro(totaisFiltrados.valorPago),
           valorGlosado: formatarMoedaSeguro(totaisFiltrados.valorGlosado),
           valorRecursado: formatarMoedaSeguro(totaisFiltrados.valorRecursado),
@@ -1506,6 +1514,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo(metadata)
       let valorPago = 0
       let valorPagoBruto = 0
+      let valorPagoProducao = 0
+      let valorPagoRecurso = 0
       const pagamentosPorData = []
 
       const historicoComValores = historicoPagamentoReal.filter(item => item.valorBruto > 0 || item.valorLiquido > 0)
@@ -1520,6 +1530,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
           valorPago += valorLiquidoXml
           valorPagoBruto += valorBrutoXml
+          if (item.categoriaPagamento === 'recurso') valorPagoRecurso += valorBrutoXml
+          else valorPagoProducao += valorBrutoXml
 
           pagamentosPorData.push({
             data: item.data,
@@ -1536,13 +1548,18 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             status_calculado: item.status_calculado || '',
             arquivo: item.arquivo || '',
             totalGuias: Number(item.totalGuias) || Number(item.qtd_contas_original) || 0,
-            origemData: 'demonstrativo_pagamento'
+            origemData: 'demonstrativo_pagamento',
+            tipoPagamento: item.tipoPagamento || '',
+            categoriaPagamento: item.categoriaPagamento || 'producao'
           })
         })
       } else if (historicoComValores.length > 0) {
         historicoComValores.forEach(item => {
           valorPago += Number(item.valorLiquido) || 0
-          valorPagoBruto += Number(item.valorBruto) || Number(item.valorLiquido) || 0
+          const valorBrutoHistorico = Number(item.valorBruto) || Number(item.valorLiquido) || 0
+          valorPagoBruto += valorBrutoHistorico
+          if (item.categoriaPagamento === 'recurso') valorPagoRecurso += valorBrutoHistorico
+          else valorPagoProducao += valorBrutoHistorico
           pagamentosPorData.push({
             data: item.data,
             datas: [item.data],
@@ -1554,6 +1571,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         })
       } else {
         valorPagoBruto = Math.min(valorPagoInformado, Math.max(0, valor - valorGlosado))
+        valorPagoProducao = valorPagoBruto
         // Líquido da operadora desconta apenas retenções reais da operadora.
         // Tributos NF (6,15%) são um cenário comparativo do relatório.
         valorPago = Math.max(0, valorPagoBruto - tributos)
@@ -1586,6 +1604,12 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       if (filtrarPorDataRecebimento) {
         valorPago = pagamentosPorDataPeriodo.reduce((soma, item) => soma + (Number(item.valorLiquido) || 0), 0)
         valorPagoBruto = pagamentosPorDataPeriodo.reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
+        valorPagoProducao = pagamentosPorDataPeriodo
+          .filter(item => item.categoriaPagamento !== 'recurso')
+          .reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
+        valorPagoRecurso = pagamentosPorDataPeriodo
+          .filter(item => item.categoriaPagamento === 'recurso')
+          .reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
       }
 
       const recursosBanco = recursosPorConciliacao[c.id] || []
@@ -1689,6 +1713,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         pagamentosPorData: pagamentosPorDataPeriodo,
         valorPago,
         valorPagoBruto,
+        valorPagoProducao,
+        valorPagoRecurso,
         valorGlosado,
         valorGlosaAceito,
         valorRecursado,
