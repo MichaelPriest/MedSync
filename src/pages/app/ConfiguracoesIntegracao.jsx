@@ -483,7 +483,7 @@ export default function ConfiguracoesIntegracao() {
             <section className={cardClass}>
               <SectionTitle icon={Server} title="Endpoints" description="Informe a URL base e os serviços disponibilizados pela operadora. Somente HTTPS é aceito." />
               <div className="grid gap-4 p-5 md:grid-cols-2">
-                <div className="md:col-span-2"><Campo label="URL base" required><input className={inputClass} value={config.url_base} onChange={(e) => setField('url_base', e.target.value)} placeholder="https://wstiss.operadora.com.br/tiss/" /></Campo></div>
+                <div className="md:col-span-2"><Campo label="URL base" required><input data-manual-id="tiss-config-url-base" className={inputClass} value={config.url_base} onChange={(e) => setField('url_base', e.target.value)} placeholder="https://wstiss.operadora.com.br/tiss/" /></Campo></div>
                 <Campo label="Envio de lote"><input className={inputClass} value={config.url_lote_guias} onChange={(e) => setField('url_lote_guias', e.target.value)} /></Campo>
                 <Campo label="Status do protocolo"><input className={inputClass} value={config.url_status_protocolo} onChange={(e) => setField('url_status_protocolo', e.target.value)} /></Campo>
                 <Campo label="Status da autorização"><input className={inputClass} value={config.url_status_autorizacao} onChange={(e) => setField('url_status_autorizacao', e.target.value)} /></Campo>
@@ -497,9 +497,9 @@ export default function ConfiguracoesIntegracao() {
             <section className={cardClass}>
               <SectionTitle icon={Building2} title="Identificação do prestador" description="Pode variar por unidade: CNPJ, código do prestador e identidade usada no contrato TISS." />
               <div className="grid gap-4 p-5 md:grid-cols-2">
-                <Campo label="CNPJ do prestador"><input className={inputClass} value={config.cnpj_prestador} onChange={(e) => setField('cnpj_prestador', e.target.value)} /></Campo>
+                <Campo label="CNPJ do prestador"><input data-manual-id="tiss-config-cnpj" className={inputClass} value={config.cnpj_prestador} onChange={(e) => setField('cnpj_prestador', e.target.value)} /></Campo>
                 <Campo label="Nome / razão social"><input className={inputClass} value={config.nome_prestador} onChange={(e) => setField('nome_prestador', e.target.value)} /></Campo>
-                <div className="md:col-span-2"><Campo label="Código do prestador na operadora" hint="Este código também pode ser diferente entre unidades."><input className={inputClass} value={config.codigo_prestador_operadora} onChange={(e) => setField('codigo_prestador_operadora', e.target.value)} /></Campo></div>
+                <div className="md:col-span-2"><Campo label="Código do prestador na operadora" hint="Este código também pode ser diferente entre unidades."><input data-manual-id="tiss-config-codigo-prestador" className={inputClass} value={config.codigo_prestador_operadora} onChange={(e) => setField('codigo_prestador_operadora', e.target.value)} /></Campo></div>
               </div>
             </section>
           </div>
@@ -509,7 +509,7 @@ export default function ConfiguracoesIntegracao() {
               <SectionTitle icon={KeyRound} title="Autenticação" description="As credenciais desta unidade podem ser diferentes. Campos de segredo vazios preservam a credencial já configurada ou herdada." />
               <div className="space-y-4 p-5">
                 <Campo label="Tipo de autenticação">
-                  <select className={inputClass} value={config.auth_type} onChange={(e) => setField('auth_type', e.target.value)}>
+                  <select data-manual-id="tiss-config-auth" className={inputClass} value={config.auth_type} onChange={(e) => setField('auth_type', e.target.value)}>
                     {isOrizon ? <><option value="BASIC">Login + Chave de Transmissão</option><option value="CERTIFICATE">Certificado digital</option></> : <><option value="NONE">Sem autenticação adicional</option><option value="BASIC">Basic / cabeçalho TISS</option><option value="API_KEY">API Key</option><option value="CERTIFICATE">Certificado digital (mTLS)</option><option value="OAUTH2">OAuth 2.0 Client Credentials</option></>}
                   </select>
                 </Campo>
