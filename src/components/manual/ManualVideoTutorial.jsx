@@ -108,6 +108,7 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
   const [revisao, setRevisao] = useState(0)
   const [cursor, setCursor] = useState({ visible: false, x: 50, y: 50 })
   const [highlight, setHighlight] = useState(null)
+  const [zoom, setZoom] = useState({ scale: 1, originX: 50, originY: 50 })
 
   const total = Math.max(passos.length, 1)
   const passo = passos[passoAtual] || 'Explore a tela e confira as informações apresentadas.'
@@ -150,6 +151,7 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
       delete element.dataset.manualPreviousBoxShadow
     })
     setHighlight(null)
+    setZoom({ scale: 1, originX: 50, originY: 50 })
   }, [])
 
   const focarPasso = useCallback((texto) => {
@@ -164,6 +166,7 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
     if (!alvo) {
       win.scrollTo({ top: 0, behavior: 'smooth' })
       setCursor({ visible: true, x: 50, y: 42 })
+      setZoom({ scale: 1, originX: 50, originY: 50 })
       return
     }
 
@@ -185,6 +188,10 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
       const x = frameRect.left - containerRect.left + rect.left + Math.min(rect.width * 0.72, rect.width - 8)
       const y = frameRect.top - containerRect.top + rect.top + Math.min(rect.height * 0.72, rect.height - 8)
 
+      const originX = ((rect.left + rect.width / 2) / Math.max(frameRect.width, 1)) * 100
+      const originY = ((rect.top + rect.height / 2) / Math.max(frameRect.height, 1)) * 100
+
+      setZoom({ scale: 1.08, originX, originY })
       setCursor({ visible: true, x, y })
       setHighlight({
         left: frameRect.left - containerRect.left + rect.left,
@@ -305,7 +312,8 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
             src={src}
             onLoad={handleLoad}
             tabIndex={-1}
-            className="absolute inset-0 h-full w-full border-0 bg-white"
+            className="pointer-events-none absolute inset-0 h-full w-full border-0 bg-white transition-transform duration-700 ease-in-out"
+            style={{ transform: `scale(${zoom.scale})`, transformOrigin: `${zoom.originX}% ${zoom.originY}%` }}
           />
         )}
 
@@ -389,7 +397,7 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
           </button>
         </div>
 
-        <p className="text-xs text-slate-400">Modo demonstração: o cursor aponta e destaca sem clicar nem alterar dados.</p>
+        <p className="text-xs text-slate-400">Modo demonstração: a tela rola e aproxima a área explicada; o cursor aponta sem clicar nem alterar dados.</p>
       </div>
     </section>
   )
