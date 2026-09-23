@@ -301,9 +301,9 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
   }
 
   const go = (path) => navigate(path)
-  const action = (content, icon, path, disabled = false, onClick = null) => (
+  const action = (content, icon, path, disabled = false, onClick = null, manualId = null) => (
     <Tooltip content={content}>
-      <button disabled={busy || disabled} onClick={onClick || (() => go(path))} className={`${buttonBase} text-sky-700 hover:bg-sky-50`}>{icon}</button>
+      <button data-manual-id={manualId || undefined} disabled={busy || disabled} onClick={onClick || (() => go(path))} className={`${buttonBase} text-sky-700 hover:bg-sky-50`}>{icon}</button>
     </Tooltip>
   )
 
@@ -314,13 +314,13 @@ const ActionButtons = ({ conciliacao, onRefresh, profile, user }) => {
         <Tooltip content="Visualização rápida"><button onClick={() => setShowQuickView((v) => !v)} className={`${buttonBase} text-gray-600 hover:bg-gray-100`}><Info className="h-4 w-4" /></button></Tooltip>
         {showQuickView && <QuickView conciliacao={conciliacao} onClose={() => setShowQuickView(false)} onOpenDetails={(targetId) => go(`/conciliacao/detalhes/${targetId}`)} />}
       </div>
-      {action(recebido ? 'Consultar recebimento' : 'Recebimento', <DollarSign className="h-4 w-4" />, `/conciliacao/recebimento/${id}`)}
-      {action(hasGlosa ? 'Glosas' : 'Registrar/consultar glosas', <FileWarning className="h-4 w-4" />, `/conciliacao/glosas/${id}`, !recebido && !hasGlosa)}
-      {action(hasRecurso ? 'Recursos' : 'Recursos (requer glosa)', <RefreshCw className="h-4 w-4" />, `/conciliacao/recursos/${id}`, !hasGlosa && !hasRecurso)}
+      {action(recebido ? 'Consultar recebimento' : 'Recebimento', <DollarSign className="h-4 w-4" />, `/conciliacao/recebimento/${id}`, false, null, 'conciliacao-acao-recebimento')}
+      {action(hasGlosa ? 'Glosas' : 'Registrar/consultar glosas', <FileWarning className="h-4 w-4" />, `/conciliacao/glosas/${id}`, !recebido && !hasGlosa, null, 'conciliacao-acao-glosas')}
+      {action(hasRecurso ? 'Recursos' : 'Recursos (requer glosa)', <RefreshCw className="h-4 w-4" />, `/conciliacao/recursos/${id}`, !hasGlosa && !hasRecurso, null, 'conciliacao-acao-recursos')}
       {action('Pagamento de recurso', <CheckCircle className="h-4 w-4" />, `/conciliacao/recebimento-recurso/${id}`, !hasRecurso)}
-      {action(temNotaFiscal(conciliacao) ? 'Ver/substituir nota fiscal' : 'Adicionar nota fiscal', <Receipt className="h-4 w-4" />, `/conciliacao/upload-nota-fiscal/${id}`)}
-      {action(temProtocolo(conciliacao) ? 'Ver/substituir protocolo' : 'Adicionar protocolo', <Hash className="h-4 w-4" />, `/conciliacao/upload-protocolo/${id}`)}
-      {action(conciliacao.arquivo_xml_url ? 'Ver/substituir XML' : 'Upload XML', <FileCode className="h-4 w-4" />, `/conciliacao/upload-xml/${id}`)}
+      {action(temNotaFiscal(conciliacao) ? 'Ver/substituir nota fiscal' : 'Adicionar nota fiscal', <Receipt className="h-4 w-4" />, `/conciliacao/upload-nota-fiscal/${id}`, false, null, 'conciliacao-acao-nota')}
+      {action(temProtocolo(conciliacao) ? 'Ver/substituir protocolo' : 'Adicionar protocolo', <Hash className="h-4 w-4" />, `/conciliacao/upload-protocolo/${id}`, false, null, 'conciliacao-acao-protocolo')}
+      {action(conciliacao.arquivo_xml_url ? 'Ver/substituir XML' : 'Upload XML', <FileCode className="h-4 w-4" />, `/conciliacao/upload-xml/${id}`, false, null, 'conciliacao-acao-xml')}
       {action('Conciliações associadas', <List className="h-4 w-4" />, `/conciliacao/listar/${id}`)}
       {action('Resumo estatístico', <PieChart className="h-4 w-4" />, `/conciliacao/resumo/${id}`)}
       {isAdmin && action(finalizada ? 'Já finalizada' : 'Finalizar', busy ? <Loader className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />, null, false, handleFinalizar)}
