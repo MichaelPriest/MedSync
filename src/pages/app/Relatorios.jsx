@@ -402,7 +402,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
   useEffect(() => {
     if (colunas.length > 0 && colunasVisiveis && Object.keys(colunasVisiveis).length === 0) {
       const inicial = {}
-      colunas.forEach(col => { inicial[col.key] = true })
+      colunas.forEach(col => { inicial[col.key] = col.defaultVisible !== false })
       setColunasVisiveis(inicial)
     }
   }, [colunas, colunasVisiveis, setColunasVisiveis])
@@ -493,6 +493,16 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
     setFiltroAtivo(null)
   }
   const limparTodosFiltros = () => { setFiltrosColuna({}); setPesquisa(''); setFiltroAtivo(null) }
+  const mostrarColunasEssenciais = () => {
+    const essenciais = {}
+    colunas.forEach(col => { essenciais[col.key] = col.defaultVisible !== false })
+    setColunasVisiveis(essenciais)
+  }
+  const mostrarTodasColunas = () => {
+    const todas = {}
+    colunas.forEach(col => { todas[col.key] = true })
+    setColunasVisiveis(todas)
+  }
   const temFiltroAtivo = Object.keys(filtrosColuna).some(k => filtrosColuna[k] && filtrosColuna[k] !== 'todos') || termoPesquisa
   const colunasVisiveisLista = colunas.filter(col => colunasVisiveis?.[col.key] !== false)
 
@@ -506,6 +516,10 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
             <span className="text-xs font-normal text-gray-400 ml-2">({dadosOrdenados.length} {dadosOrdenados.length === 1 ? 'registro' : 'registros'})</span>
           </h3>
           <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
+              <button type="button" onClick={mostrarColunasEssenciais} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-white hover:text-blue-700 hover:shadow-sm">Essenciais</button>
+              <button type="button" onClick={mostrarTodasColunas} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-white hover:text-blue-700 hover:shadow-sm">Todas</button>
+            </div>
             <SeletorColunas colunas={colunas} colunasVisiveis={colunasVisiveis} setColunasVisiveis={setColunasVisiveis} />
             <div className="relative w-full md:w-64">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -535,9 +549,9 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
           </div>
         )}
       </div>
-      <div className="overflow-x-auto overscroll-x-contain">
-        <table className="w-full min-w-[760px]">
-          <thead className="bg-gray-50">
+      <div className="max-h-[70vh] overflow-auto overscroll-contain">
+        <table className="w-max min-w-full">
+          <thead className="sticky top-0 z-10 bg-gray-50 shadow-[0_1px_0_rgba(229,231,235,1)]">
             <tr>
               {colunasVisiveisLista.map((col, idx) => (
                 <th key={idx} className={`text-${col.alinhamento || 'left'} py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider`}>
@@ -574,7 +588,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
               dadosOrdenados.map((row, idx) => (
                 <tr key={idx} className="hover:bg-gray-50 transition cursor-pointer" onClick={() => onRowClick && onRowClick(row)}>
                   {colunasVisiveisLista.map((col, colIdx) => (
-                    <td key={colIdx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
+                    <td key={colIdx} className={`whitespace-nowrap py-2 px-3 text-xs sm:text-sm ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
                       {col.formatter ? col.formatter(row[col.key], row) : normalizarValorRelatorio(row[col.key])}
                     </td>
                   ))}
@@ -1215,6 +1229,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       valor: acc.valor + (Number(p.valor) || 0),
       valorPago: acc.valorPago + (Number(p.valorPago) || 0),
       valorPagoBruto: acc.valorPagoBruto + (Number(p.valorPagoBruto) || 0),
+      valorPagoComDescTributosNF: acc.valorPagoComDescTributosNF + (Number(p.valorPagoComDescTributosNF) || 0),
       valorPagoProducao: acc.valorPagoProducao + (Number(p.valorPagoProducao) || 0),
       valorPagoRecurso: acc.valorPagoRecurso + (Number(p.valorPagoRecurso) || 0),
       valorGlosado: acc.valorGlosado + (Number(p.valorGlosado) || 0),
@@ -1230,7 +1245,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       qtdLotes: acc.qtdLotes + 1,
       qtdRecursos: acc.qtdRecursos + (Number(p.qtdRecursos) || 0),
       qtdGuiasRecursadas: acc.qtdGuiasRecursadas + (Number(p.qtdGuiasRecursadas) || 0)
-    }), { valor: 0, valorPago: 0, valorPagoBruto: 0, valorPagoProducao: 0, valorPagoRecurso: 0, valorGlosado: 0, valorGlosaAceito: 0, valorRecursado: 0, valorRecursoDeferido: 0, valorRecursoIndeferido: 0, valorRecursoEmAberto: 0, valorAberto: 0, tributos: 0, tributosNF: 0, qtdGuias: 0, qtdLotes: 0, qtdRecursos: 0, qtdGuiasRecursadas: 0 })
+    }), { valor: 0, valorPago: 0, valorPagoBruto: 0, valorPagoComDescTributosNF: 0, valorPagoProducao: 0, valorPagoRecurso: 0, valorGlosado: 0, valorGlosaAceito: 0, valorRecursado: 0, valorRecursoDeferido: 0, valorRecursoIndeferido: 0, valorRecursoEmAberto: 0, valorAberto: 0, tributos: 0, tributosNF: 0, qtdGuias: 0, qtdLotes: 0, qtdRecursos: 0, qtdGuiasRecursadas: 0 })
   }, [linhasFiltradas])
 
   const resumoPorData = useMemo(() => {
@@ -1255,7 +1270,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     { key: 'competencia', label: 'Competência' },
     { key: 'convenio', label: 'Convênio' },
     { key: 'lote', label: 'Lote', formatter: (_, row) => row.lotes?.length ? <div className="flex flex-wrap gap-1">{row.lotes.map(lote => <a key={`${lote.id}-${lote.numero}`} href={lote.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{lote.numero}<ExternalLink className="w-3 h-3" /></a>)}</div> : row.link ? <a href={row.link} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">{row.lote}<ExternalLink className="w-3 h-3" /></a> : row.lote },
-    { key: 'qtdGuias', label: 'Qtd guias', alinhamento: 'right' },
+    { key: 'qtdGuias', label: 'Qtd guias', alinhamento: 'right', defaultVisible: false },
     { key: 'valor', label: 'Valor Faturado', alinhamento: 'right', formatter: (v, row) => {
       const temMultiplasDatas = row.pagamentosPorData && row.pagamentosPorData.length > 1
       const isExpanded = expandirFaturamento[row.id || row.lote]
@@ -1269,34 +1284,68 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
               </button>
               {isExpanded && row.pagamentosPorData && (
                 <div className="mt-2 p-3 bg-gray-50 rounded-lg text-left text-xs border border-gray-200">
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium text-gray-700">Detalhamento por data de pagamento</span>
-                    <span className="text-gray-500">Total: {formatarMoedaSeguro(row.valorPago)}</span>
+                    <span className="text-gray-500">
+                      Bruto: {formatarMoedaSeguro(row.pagamentosPorData.reduce((s, p) => s + (Number(p.valorBruto || p.valor) || 0), 0))}
+                      {' · '}Líquido operadora: {formatarMoedaSeguro(row.pagamentosPorData.reduce((s, p) => s + (Number(p.valorLiquido || p.valor) || 0), 0))}
+                    </span>
                   </div>
-                  <table className="w-full">
-                    <thead><tr className="text-gray-500 border-b border-gray-200"><th className="text-left py-1">Data</th><th className="text-right py-1">Valor Pago</th></tr></thead>
-                    <tbody>
-                      {row.pagamentosPorData.map((p, idx) => (
-                        <tr key={idx} className="border-t border-gray-100">
-                          <td className="py-1 text-left">{formatarDataRelatorio(p.data)}</td>
-                          <td className="py-1 text-right font-medium text-emerald-600">{formatarMoedaSeguro(p.valorLiquido || p.valor)}</td>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[620px]">
+                      <thead>
+                        <tr className="border-b border-gray-200 text-gray-500">
+                          <th className="py-1 text-left">Data</th>
+                          <th className="py-1 text-right">Sem descontos</th>
+                          <th className="py-1 text-right">C/ desc. operadora</th>
+                          <th className="py-1 text-right">C/ desc. NF (6,15%)</th>
                         </tr>
-                      ))}
-                      <tr className="border-t border-gray-200 font-medium">
-                        <td className="py-1 text-left text-gray-600">Total</td>
-                        <td className="py-1 text-right text-emerald-700">{formatarMoedaSeguro(row.valorPago)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {row.pagamentosPorData.map((p, idx) => {
+                          const bruto = Number(p.valorBruto || p.valor) || 0
+                          const liquidoOperadora = Number(p.valorLiquido || p.valor) || 0
+                          const liquidoNF = Math.max(0, bruto - calcularTributoNF(bruto))
+                          return (
+                            <tr key={idx} className="border-t border-gray-100">
+                              <td className="py-1 text-left">{formatarDataRelatorio(p.data)}</td>
+                              <td className="py-1 text-right font-medium text-gray-900">{formatarMoedaSeguro(bruto)}</td>
+                              <td className="py-1 text-right font-medium text-blue-600">{formatarMoedaSeguro(liquidoOperadora)}</td>
+                              <td className="py-1 text-right font-medium text-emerald-600">{formatarMoedaSeguro(liquidoNF)}</td>
+                            </tr>
+                          )
+                        })}
+                        <tr className="border-t border-gray-200 font-medium">
+                          <td className="py-1 text-left text-gray-600">Total</td>
+                          <td className="py-1 text-right text-gray-900">{formatarMoedaSeguro(row.pagamentosPorData.reduce((s, p) => s + (Number(p.valorBruto || p.valor) || 0), 0))}</td>
+                          <td className="py-1 text-right text-blue-700">{formatarMoedaSeguro(row.pagamentosPorData.reduce((s, p) => s + (Number(p.valorLiquido || p.valor) || 0), 0))}</td>
+                          <td className="py-1 text-right text-emerald-700">{formatarMoedaSeguro(row.pagamentosPorData.reduce((s, p) => {
+                            const bruto = Number(p.valorBruto || p.valor) || 0
+                            return s + Math.max(0, bruto - calcularTributoNF(bruto))
+                          }, 0))}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                   {row.pagamentosPorData.length > 1 && (
                     <div className="mt-3 h-16">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={row.pagamentosPorData.map(p => ({ data: formatarDataRelatorio(p.data), valor: Number(p.valorLiquido || p.valor) }))}>
+                        <BarChart data={row.pagamentosPorData.map(p => {
+                          const bruto = Number(p.valorBruto || p.valor) || 0
+                          return {
+                            data: formatarDataRelatorio(p.data),
+                            bruto,
+                            liquido: Number(p.valorLiquido || p.valor) || 0,
+                            liquidoNF: Math.max(0, bruto - calcularTributoNF(bruto))
+                          }
+                        })}>
                           <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
                           <XAxis dataKey="data" tick={{ fontSize: 8 }} />
                           <YAxis hide />
                           <RechartsTooltip formatter={(v) => formatarMoedaSeguro(v)} />
-                          <Bar dataKey="valor" fill="#10B981" radius={[2, 2, 0, 0]} />
+                          <Bar dataKey="bruto" name="Sem descontos" fill="#94A3B8" radius={[2, 2, 0, 0]} />
+                          <Bar dataKey="liquido" name="Líquido operadora" fill="#3B82F6" radius={[2, 2, 0, 0]} />
+                          <Bar dataKey="liquidoNF" name="Líquido NF" fill="#10B981" radius={[2, 2, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
@@ -1308,21 +1357,22 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         </div>
       )
     } },
-    { key: 'protocoloLote', label: 'Protocolo Lote', formatter: (v) => v && v !== 'N/A' ? <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded">{v}</span> : 'N/A' },
-    { key: 'previsaoPagamento', label: 'Previsão pagamento', formatter: formatarDataRelatorio },
-    { key: 'notaFiscal', label: 'Nota fiscal' },
-    { key: 'dataEmissaoNotaFiscal', label: 'Data Emissão Nota Fiscal', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
+    { key: 'protocoloLote', label: 'Protocolo Lote', defaultVisible: false, formatter: (v) => v && v !== 'N/A' ? <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded">{v}</span> : 'N/A' },
+    { key: 'previsaoPagamento', label: 'Previsão pagamento', defaultVisible: false, formatter: formatarDataRelatorio },
+    { key: 'notaFiscal', label: 'Nota fiscal', defaultVisible: false },
+    { key: 'dataEmissaoNotaFiscal', label: 'Data Emissão Nota Fiscal', defaultVisible: false, formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
     { key: 'valorPagoBruto', label: 'Total recebido', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
-    { key: 'valorPagoProducao', label: 'Recebido · Produção', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
-    { key: 'valorPagoRecurso', label: 'Recebido · Recurso', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'valorPagoProducao', label: 'Recebido · Produção', alinhamento: 'right', defaultVisible: false, formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'valorPagoRecurso', label: 'Recebido · Recurso', alinhamento: 'right', defaultVisible: false, formatter: (v) => formatarMoedaSeguro(v) },
     { key: 'pagamentoReal', label: 'Data(s) Pagamento Real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
     { key: 'tributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
     { key: 'tributosNF', label: 'Tributos NF (6,15%)', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
-    { key: 'valorPago', label: 'Valor c/ Desc. Tributos', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'valorPago', label: 'Valor c/ Desc. Tributos Operadora', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'valorPagoComDescTributosNF', label: 'Valor c/ Desc. Tributos NF', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v), className: 'font-semibold text-emerald-700' },
     { key: 'valorGlosado', label: 'Glosa original', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
     { key: 'valorGlosaAceito', label: 'Glosa aceita', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
     { key: 'valorRecursado', label: 'Valor Recursado', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
-    { key: 'qtdGuiasRecursadas', label: 'Qtd Guias Recursadas', alinhamento: 'right' },
+    { key: 'qtdGuiasRecursadas', label: 'Qtd Guias Recursadas', alinhamento: 'right', defaultVisible: false },
     { key: 'valorRecursoDeferido', label: 'Recurso Deferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
     { key: 'valorRecursoIndeferido', label: 'Recurso Indeferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
     { key: 'valorRecursoEmAberto', label: 'Recurso Em Aberto', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
@@ -1354,14 +1404,15 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <KpiCard title="Recebido · Recurso" value={formatarMoedaSeguro(totaisFiltrados.valorPagoRecurso)} icon={Scale} color="purple" tooltip="Pagamentos TISS tipo 2 efetivamente documentados; recurso apenas deferido não entra" />
         <KpiCard title="Tributos Retidos" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
         <KpiCard title="Tributos NF (6,15%)" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributosNF)}`} icon={FileText} color="orange" tooltip="Tributos sobre nota fiscal (6,15% do faturamento)" />
-        <KpiCard title="Valor c/ Desc. Tributos" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor líquido após desconto de tributos" />
+        <KpiCard title="Líquido · Operadora" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor líquido efetivamente recebido após retenções da operadora" />
+        <KpiCard title="Líquido · NF 6,15%" value={formatarMoedaSeguro(totaisFiltrados.valorPagoComDescTributosNF)} icon={FileCheck} color="green" tooltip="Comparativo: total recebido bruto menos 6,15% de tributos da nota fiscal" />
         <KpiCard title="Glosa original" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor original glosado antes das decisões de recurso" />
         <KpiCard title="Glosa Aceita" value={formatarMoedaSeguro(totaisFiltrados.valorGlosaAceito)} icon={CheckCircle} color="orange" tooltip="Valor da glosa aceito pelo prestador sem recurso" />
         <KpiCard title="Valor Recursado" value={formatarMoedaSeguro(totaisFiltrados.valorRecursado)} icon={Scale} color="orange" tooltip="Valor total em recursos: deferido + indeferido + em aberto" />
         <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor deferido em recurso (a receber)" />
         <KpiCard title="Recurso Indeferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido)} icon={XCircle} color="red" tooltip="Valor indeferido em recurso (perdido)" />
         <KpiCard title="Recurso Em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoEmAberto)} icon={Clock} color="yellow" tooltip="Valor em recurso aguardando decisão" />
-        <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Valor ainda não recebido (após descontos)" />
+        <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Tudo que ainda pode entrar no caixa: inclui recurso em aberto e deferido ainda não pago; exclui glosa aceita e recurso indeferido" />
       </div>
       {resumoPorData.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
@@ -1396,6 +1447,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           valorPagoProducao: formatarMoedaSeguro(totaisFiltrados.valorPagoProducao),
           valorPagoRecurso: formatarMoedaSeguro(totaisFiltrados.valorPagoRecurso),
           valorPago: formatarMoedaSeguro(totaisFiltrados.valorPago),
+          valorPagoComDescTributosNF: formatarMoedaSeguro(totaisFiltrados.valorPagoComDescTributosNF),
           valorGlosado: formatarMoedaSeguro(totaisFiltrados.valorGlosado),
           valorRecursado: formatarMoedaSeguro(totaisFiltrados.valorRecursado),
           valorRecursoDeferido: formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido),
@@ -1442,6 +1494,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           valor: 0,
           valorPago: 0,
           valorPagoBruto: 0,
+          valorPagoComDescTributosNF: 0,
           valorPagoProducao: 0,
           valorPagoRecurso: 0,
           valorGlosado: 0,
@@ -1595,6 +1648,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         }
       }
 
+      const valorPagoBrutoTotalConciliacao = Math.max(valorPagoBruto, valorPagoInformado)
       const filtrarPorDataRecebimento = Boolean(filtros.dataRecebimentoInicio || filtros.dataRecebimentoFim)
       const pagamentosPorDataPeriodo = filtrarPorDataRecebimento
         ? pagamentosPorData.filter(item => dataDentroPeriodo(
@@ -1614,6 +1668,9 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           .filter(item => item.categoriaPagamento === 'recurso')
           .reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
       }
+
+      const tributosNFPagamento = calcularTributoNF(valorPagoBruto)
+      const valorPagoComDescTributosNF = Math.max(0, valorPagoBruto - tributosNFPagamento)
 
       const recursosBanco = recursosPorConciliacao[c.id] || []
       // A tabela recursos é a fonte primária. Metadata só entra como fallback legado,
@@ -1636,14 +1693,14 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       })
       const valorPagoRecursoConciliacao = obterValorPagoRecursoConciliacao(c)
       
-      // Saldo operacional exclui valores enviados a recurso. Quando um recurso já
-      // foi pago, retiramos essa parcela do pago de produção para não descontá-la duas vezes.
+      // Saldo financeiro representa tudo que ainda pode ser recebido.
+      // Recursos em aberto e deferidos sem pagamento permanecem no saldo;
+      // glosa aceita e recurso indeferido são perdas definitivas.
       const valorAberto = calcularSaldoReceber({
         valorApresentado: valor,
-        valorPagoBruto,
-        valorPagoRecurso: valorPagoRecursoConciliacao,
+        valorPagoBruto: valorPagoBrutoTotalConciliacao,
         valorGlosaAceita: valorGlosaAceito,
-        valorRecursado
+        valorRecursoIndeferido
       })
 
       const datasUnicas = [...new Set(pagamentosPorDataPeriodo.flatMap(p => p.datas || []))].sort()
@@ -1670,6 +1727,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         pagamentosPorData: pagamentosPorDataPeriodo,
         valorPago,
         valorPagoBruto,
+        tributosNFPagamento,
+        valorPagoComDescTributosNF,
         valorPagoProducao,
         valorPagoRecurso: valorPagoRecursoPeriodo,
         valorGlosado,
@@ -1694,6 +1753,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valor: a.valor + p.valor,
       valorPago: a.valorPago + p.valorPago,
       valorPagoBruto: a.valorPagoBruto + p.valorPagoBruto,
+      valorPagoComDescTributosNF: a.valorPagoComDescTributosNF + p.valorPagoComDescTributosNF,
       valorPagoProducao: a.valorPagoProducao + p.valorPagoProducao,
       valorPagoRecurso: a.valorPagoRecurso + p.valorPagoRecurso,
       valorGlosado: a.valorGlosado + p.valorGlosado,
@@ -1713,6 +1773,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valor: 0,
       valorPago: 0,
       valorPagoBruto: 0,
+      valorPagoComDescTributosNF: 0,
       valorPagoProducao: 0,
       valorPagoRecurso: 0,
       valorGlosado: 0,
@@ -1750,6 +1811,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           tributosNF: 0,
           valorPago: 0,
           valorPagoBruto: 0,
+          valorPagoComDescTributosNF: 0,
           valorGlosado: 0,
           valorGlosaAceito: 0,
           valorRecursado: 0,
@@ -1771,6 +1833,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       item.tributosNF += p.tributosNF
       item.valorPago += p.valorPago
       item.valorPagoBruto += p.valorPagoBruto
+      item.valorPagoComDescTributosNF += p.valorPagoComDescTributosNF
       item.valorPagoProducao += p.valorPagoProducao
       item.valorPagoRecurso += p.valorPagoRecurso
       item.valorGlosado += p.valorGlosado
@@ -1832,6 +1895,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valor: 0,
         valorPago: 0,
         valorPagoBruto: 0,
+        valorPagoComDescTributosNF: 0,
         valorGlosado: 0,
         valorRecursado: 0,
         valorRecursoDeferido: 0,
@@ -3157,7 +3221,7 @@ export default function Relatorios() {
         </div>
       </div>
       <div className="px-3 py-4 sm:px-6 sm:py-6">
-        <div className="mx-auto w-full max-w-[1600px]">
+        <div className="mx-auto w-full max-w-[1920px]">
           <FilterBar
             periodo={periodo} setPeriodo={setPeriodo}
             dataInicio={dataInicio} setDataInicio={setDataInicio}
@@ -3170,11 +3234,19 @@ export default function Relatorios() {
             conveniosSelecionados={conveniosSelecionados} setConveniosSelecionados={setConveniosSelecionados}
             convenios={convenios}
           />
-          <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
+          <div className="mb-6 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-gray-900">Central de relatórios</h2>
+                <p className="text-xs text-gray-500">Escolha um relatório; a visualização abre abaixo em área ampliada.</p>
+              </div>
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">{relatorios.length} relatórios</span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
             {relatorios.map((relatorio) => (
-              <div key={relatorio.id} className="bg-white rounded-xl border border-gray-100 p-5 cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-1 relative group" onClick={() => gerarRelatorio(relatorio.id)}>
+              <div key={relatorio.id} className="relative cursor-pointer rounded-xl border border-gray-100 bg-gray-50/60 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-white hover:shadow-md group" onClick={() => gerarRelatorio(relatorio.id)}>
                 {relatorio.badge && <div className="absolute -top-2 -right-2"><span className="px-2 py-0.5 text-xs font-medium rounded-full bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow-sm">{relatorio.badge}</span></div>}
-                <div className="flex items-start gap-4">
+                <div className="flex items-start gap-3">
                   <div className={`p-3 rounded-xl bg-gradient-to-br ${relatorio.color === 'green' ? 'from-green-100 to-emerald-100' : relatorio.color === 'red' ? 'from-red-100 to-rose-100' : relatorio.color === 'purple' ? 'from-purple-100 to-indigo-100' : relatorio.color === 'orange' ? 'from-orange-100 to-amber-100' : 'from-blue-100 to-indigo-100'} shadow-sm group-hover:scale-110 transition-transform`}>
                     <relatorio.icon className={`w-6 h-6 ${relatorio.color === 'green' ? 'text-green-600' : relatorio.color === 'red' ? 'text-red-600' : relatorio.color === 'purple' ? 'text-purple-600' : relatorio.color === 'orange' ? 'text-orange-600' : 'text-blue-600'}`} />
                   </div>
@@ -3186,6 +3258,7 @@ export default function Relatorios() {
                 </div>
               </div>
             ))}
+            </div>
           </div>
           {loading && (
             <div className="flex items-center justify-center py-12">
