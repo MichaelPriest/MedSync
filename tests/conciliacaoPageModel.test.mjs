@@ -60,6 +60,25 @@ test('demonstrativos detalhados prevalecem sobre histórico agregado legado', ()
   assert.deepEqual(eventosPagamentoEvidenciado(conciliacao).map((item) => item.valor), [420, 560, 840, 300])
 })
 
+
+test('pagamento manual explícito é preservado junto aos demonstrativos TISS', () => {
+  const conciliacao = {
+    valor_pago: 500,
+    historico_pagamentos: [
+      { origem: 'ajuste_manual', data_pagamento: '2026-09-20', valor_pago: 100 },
+      { arquivo: 'legado.xml', data_pagamento: '2026-09-01', valor_pago: 999 },
+    ],
+    metadata: {
+      demonstrativos_pagamento: [
+        { numero_demonstrativo: 'D1', numero_lote: '10', data_pagamento: '2026-09-01', valor_informado: 400, valor_glosa: 0, valor_liberado: 400, total_guias: 1, guias_movimento: ['1'] },
+      ],
+    },
+  }
+
+  assert.equal(valorPagoEvidenciado(conciliacao), 500)
+  assert.deepEqual(datasPagamentoEvidenciadas(conciliacao), ['2026-09-01', '2026-09-20'])
+})
+
 test('previsão não aparece como evento de pagamento real', () => {
   assert.deepEqual(eventosPagamentoEvidenciado({ data_pagamento: '2026-09-20', valor_pago: 500 }), [])
 })
