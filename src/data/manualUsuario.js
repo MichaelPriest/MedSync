@@ -24,11 +24,11 @@ export const manualCapitulos = [
     rota: '/unidades',
     resumo: 'Cadastre e mantenha as unidades usadas no vínculo das conciliações e integrações.',
     passos: [
-      'Acesse Unidades pelo menu principal.',
-      'Crie uma nova unidade ou abra uma existente para edição.',
-      'Preencha os dados cadastrais e, quando aplicável, o CNPJ da unidade.',
-      'Salve e confirme se a unidade aparece como ativa.',
-      'Revise o cadastro antes de configurar integrações TISS por unidade.'
+      apontar('Acesse Unidades e use Nova Unidade para iniciar um cadastro.', 'unidades-nova', { zoom: 1.12 }),
+      apontar('Use a busca para localizar uma unidade existente quando precisar editar.', 'unidades-busca', { zoom: 1.1 }),
+      explicar('Ao abrir o cadastro, preencha os dados da unidade e mantenha o CNPJ correto quando aplicável.'),
+      explicar('Salve o cadastro e confirme se a unidade ficou com o status desejado.'),
+      explicar('Revise o cadastro antes de configurar integrações TISS específicas por unidade.')
     ]
   },
   {
@@ -38,11 +38,11 @@ export const manualCapitulos = [
     rota: '/convenios',
     resumo: 'Cadastre operadoras e mantenha os parâmetros usados no ciclo de conciliação.',
     passos: [
-      'Acesse Convênios.',
-      'Crie ou edite a operadora desejada.',
-      'Informe nome e registro/código ANS quando aplicável.',
-      'Mantenha o convênio ativo para que apareça nos fluxos operacionais.',
-      'Depois do cadastro, configure a integração TISS separadamente quando houver WebService homologado.'
+      apontar('Acesse Convênios e use Novo Convênio para cadastrar uma operadora.', 'convenios-novo', { zoom: 1.12 }),
+      apontar('Use a busca para localizar a operadora quando precisar revisar ou editar o cadastro.', 'convenios-busca', { zoom: 1.1 }),
+      explicar('No cadastro, informe nome, CNPJ e registro/código ANS quando aplicável.'),
+      explicar('Mantenha o convênio ativo para que apareça nos fluxos operacionais.'),
+      explicar('Depois do cadastro, configure a integração TISS separadamente quando houver WebService homologado.')
     ]
   },
   {
@@ -85,12 +85,12 @@ export const manualCapitulos = [
     rota: '/conciliacao',
     resumo: 'Registre o pagamento efetivamente recebido e suas retenções, mantendo histórico de pagamentos parciais.',
     passos: [
-      'Localize e abra a conciliação correspondente ao crédito recebido.',
-      'Acesse a ação de recebimento.',
-      'Informe a data efetiva do pagamento e o valor recebido conforme a evidência disponível.',
-      'Preencha tributos e retenções nos campos correspondentes quando existirem.',
-      'Salve o recebimento e confira o histórico financeiro da conciliação.',
-      'Em pagamento parcial, mantenha os eventos separados até que o saldo seja tratado.'
+      apontar('Localize a conciliação correspondente ao crédito recebido.', 'conciliacao-busca', { zoom: 1.1 }),
+      apontar('Acesse a ação de Recebimento na linha da conciliação.', 'conciliacao-acao-recebimento', { zoom: 1.18 }),
+      explicar('Na tela de recebimento, informe a data efetiva do pagamento e o valor conforme a evidência disponível.'),
+      explicar('Preencha tributos e retenções nos campos correspondentes quando existirem.'),
+      explicar('Salve o recebimento e confira o histórico financeiro da conciliação.'),
+      explicar('Em pagamento parcial, mantenha os eventos separados até que o saldo seja tratado.')
     ],
     alertas: ['A previsão de pagamento não deve ser usada como data efetiva de recebimento.']
   },
@@ -101,11 +101,11 @@ export const manualCapitulos = [
     rota: '/conciliacao',
     resumo: 'Organize protocolo, nota fiscal, XML e demais evidências vinculadas à conciliação.',
     passos: [
-      'Abra a conciliação.',
-      'Use as ações de upload para protocolo, nota fiscal ou XML conforme o documento.',
-      'Confirme se o arquivo foi vinculado à conciliação correta.',
-      'Revise os metadados extraídos ou informados.',
-      'Mantenha os anexos como evidência do processo de conferência e fechamento.'
+      apontar('Localize a conciliação que receberá o documento.', 'conciliacao-busca', { zoom: 1.1 }),
+      apontar('Use a ação de Nota Fiscal quando o documento for a NF da conciliação.', 'conciliacao-acao-nota', { zoom: 1.18 }),
+      apontar('Use a ação de Protocolo quando precisar anexar ou substituir o protocolo.', 'conciliacao-acao-protocolo', { zoom: 1.18 }),
+      apontar('Use a ação de XML para anexar ou substituir o arquivo XML correspondente.', 'conciliacao-acao-xml', { zoom: 1.18 }),
+      explicar('Confirme sempre se o documento foi vinculado à conciliação correta e mantenha os anexos como evidência do processo.')
     ]
   },
   {
@@ -131,12 +131,12 @@ export const manualCapitulos = [
     rota: '/conciliacao/importar-demonstrativo',
     resumo: 'Importe demonstrativos recebidos para atualizar análise, pagamentos, glosas e recursos.',
     passos: [
-      'Abra Importar Demonstrativo.',
-      'Selecione o arquivo suportado recebido da operadora.',
-      'Confira a identificação do demonstrativo antes de processar.',
-      'Revise o vínculo proposto com convênio, unidade, lote e protocolo.',
-      'Processe somente quando o vínculo for determinístico.',
-      'Após a importação, confira os valores aplicados na conciliação e a existência de glosas/recursos.'
+      explicar('Abra Importar Demonstrativo para processar os retornos recebidos da operadora.'),
+      apontar('Selecione os arquivos XML suportados recebidos da operadora.', 'demonstrativo-selecionar', { zoom: 1.12 }),
+      explicar('Confira os arquivos selecionados e a identificação do demonstrativo antes de processar.'),
+      explicar('Revise o vínculo proposto com convênio, unidade, lote e protocolo; vínculos ambíguos não devem ser aplicados automaticamente.'),
+      apontar('Quando estiver seguro do vínculo, use Processar e Salvar.', 'demonstrativo-processar', { zoom: 1.14 }),
+      explicar('Após a importação, confira o resumo e os valores refletidos nas conciliações, glosas e recursos.')
     ],
     alertas: ['Retornos ambíguos devem permanecer para revisão; o sistema não deve vincular por aproximação.']
   },
@@ -147,14 +147,13 @@ export const manualCapitulos = [
     rota: '/conciliacao/revisao',
     resumo: 'Analise diferenças financeiras, justifique divergências e conclua o gate de fechamento.',
     passos: [
-      'Abra Conferência e Fechamento.',
-      'Selecione a conciliação que possui recebimento ou diferença a revisar.',
-      'Compare valor cobrado, recebimentos evidenciados, retenções, glosas e recursos.',
-      'Classifique a divergência quando ela exigir tratamento.',
-      'Registre a justificativa e as evidências necessárias.',
-      'Resolva diferenças financeiras e aguarde recursos ainda abertos.',
-      'Quando não houver pendência, conclua ou envie para liberação conforme o perfil.',
-      'O aprovador pode liberar ou devolver o caso para ajuste.'
+      explicar('A Conferência Financeira mostra apenas casos que exigem decisão humana.'),
+      apontar('Use as filas para separar glosas, recursos, diferenças e casos resolvidos.', 'conferencia-filas', { zoom: 1.06, cursorAnchor: { x: 0.25, y: 0.5 } }),
+      apontar('Use a busca para localizar lote, protocolo, convênio, guia ou código de glosa.', 'conferencia-busca', { zoom: 1.12 }),
+      apontar('Filtre também pela origem Manual ou TISS/Webservice quando necessário.', 'conferencia-origem', { zoom: 1.12 }),
+      apontar('Revise o caso exibido e compare os valores antes de tomar uma decisão.', 'conferencia-casos', { zoom: 1.05, cursorAnchor: { x: 0.45, y: 0.25 } }),
+      explicar('Glosas e recursos continuam sendo tratados no módulo oficial correspondente; esta tela organiza a decisão.'),
+      explicar('Quando não existir diferença financeira nem recurso aberto, o fluxo pode seguir para encerramento.')
     ],
     alertas: ['Recurso aberto ou diferença financeira sem tratamento bloqueia o fechamento final.']
   },
@@ -165,11 +164,11 @@ export const manualCapitulos = [
     rota: '/conciliacao/pendencias',
     resumo: 'Concentre casos que precisam de ação operacional antes do encerramento.',
     passos: [
-      'Abra a Central de Pendências.',
-      'Filtre pelo tipo de pendência e prioridade operacional.',
-      'Abra o caso para identificar a origem da pendência.',
-      'Execute a correção na área correspondente.',
-      'Retorne à Central e confirme se a pendência deixou de ser aplicável.'
+      explicar('A Central de Pendências concentra casos que ainda precisam de ação operacional.'),
+      apontar('Use a busca para localizar lote, protocolo, convênio, unidade ou tipo de pendência.', 'pendencias-busca', { zoom: 1.12 }),
+      apontar('Filtre pela prioridade para separar os casos mais urgentes.', 'pendencias-prioridade', { zoom: 1.12 }),
+      apontar('Revise a tabela para identificar a origem e a ação necessária.', 'pendencias-tabela', { zoom: 1.05, cursorAnchor: { x: 0.45, y: 0.3 } }),
+      explicar('Execute a correção no módulo correspondente e depois confirme se a pendência deixou de ser aplicável.')
     ]
   },
   {
@@ -179,11 +178,12 @@ export const manualCapitulos = [
     rota: '/conciliacao/bancaria',
     resumo: 'Confronte créditos bancários com recebimentos que possuem evidência financeira.',
     passos: [
-      'Abra Conciliação Bancária.',
-      'Carregue ou selecione o período/extrato conforme as opções disponíveis.',
-      'Compare créditos bancários com os recebimentos do MedSync.',
-      'Valide valor, data e referência antes de confirmar um vínculo.',
-      'Mantenha itens sem correspondência na fila de análise até existir evidência suficiente.'
+      explicar('A Conciliação Bancária confronta movimentos do extrato com recebimentos do MedSync sem alterar pagamentos automaticamente.'),
+      apontar('Importe o extrato bancário na área indicada.', 'bancaria-importar', { zoom: 1.1 }),
+      apontar('Use a busca para localizar um movimento específico.', 'bancaria-busca', { zoom: 1.12 }),
+      explicar('Compare valor, data e referência da sugestão antes de confirmar qualquer correspondência.'),
+      apontar('Quando a sugestão estiver correta, confirme o vínculo apenas para revisão.', 'bancaria-confirmar', { zoom: 1.16 }),
+      explicar('Itens sem evidência suficiente devem permanecer sem correspondência até a revisão humana.')
     ]
   },
   {
@@ -193,11 +193,11 @@ export const manualCapitulos = [
     rota: '/conciliacao/fechamento-mensal',
     resumo: 'Revise o período e identifique o que ainda impede o encerramento mensal.',
     passos: [
-      'Selecione a competência/período de fechamento.',
-      'Revise conciliações abertas, diferenças, glosas e recursos pendentes.',
-      'Confirme se os recebimentos possuem evidência adequada.',
-      'Trate as exceções apontadas pelo sistema.',
-      'Finalize o período apenas quando os bloqueios operacionais e financeiros estiverem resolvidos.'
+      explicar('O Fechamento Mensal apresenta a posição operacional agrupada por competência.'),
+      apontar('Use a tabela para localizar a competência que deseja revisar.', 'fechamento-tabela', { zoom: 1.06, cursorAnchor: { x: 0.3, y: 0.3 } }),
+      explicar('Revise conciliações abertas, diferenças, glosas e recursos pendentes daquela competência.'),
+      explicar('Confirme que os recebimentos considerados possuem evidência real e não apenas previsão de pagamento.'),
+      explicar('Este painel é somente leitura; trate os bloqueios nos módulos operacionais correspondentes antes do encerramento.')
     ]
   },
   {
@@ -207,10 +207,10 @@ export const manualCapitulos = [
     rota: '/conciliacao/dashboard-executivo',
     resumo: 'Acompanhe a visão consolidada do desempenho financeiro e das pendências.',
     passos: [
-      'Selecione o período desejado.',
-      'Leia os indicadores de recebimento, glosa, recurso, pendências e fechamento.',
-      'Use os recortes por unidade e convênio quando disponíveis.',
-      'Abra os detalhes operacionais para investigar desvios relevantes.'
+      explicar('O Dashboard Executivo consolida a situação financeira atual sem executar baixas.'),
+      apontar('Leia os indicadores principais de apresentado, recebido com evidência, glosa e saldo operacional.', 'executivo-indicadores', { zoom: 1.05, cursorAnchor: { x: 0.25, y: 0.45 } }),
+      apontar('Use a área de Performance por convênio para comparar operadoras e pesquisar detalhes.', 'executivo-convenios', { zoom: 1.06, cursorAnchor: { x: 0.35, y: 0.25 } }),
+      explicar('Abra os módulos operacionais correspondentes quando algum indicador exigir investigação ou correção.')
     ]
   },
   {
@@ -235,12 +235,12 @@ export const manualCapitulos = [
     rota: '/integracoes/tiss/retornos',
     resumo: 'Audite as mensagens recebidas, o vínculo com conciliações e o processamento financeiro.',
     passos: [
-      'Abra Retornos TISS.',
-      'Use filtros para localizar mensagem, protocolo, demonstrativo ou status.',
-      'Confira tipo de mensagem, versão TISS e conciliação vinculada.',
-      'Abra Detalhes para revisar a leitura humana e o conteúdo técnico.',
-      'Reprocesse somente quando a causa da exceção estiver corrigida.',
-      'Mantenha mensagens ambíguas ou sem vínculo seguro na fila de revisão.'
+      explicar('A Caixa de Retornos TISS reúne mensagens recebidas e o resultado do processamento.'),
+      apontar('Use a busca para localizar protocolo, demonstrativo, lote, classificação, operadora ou hash.', 'retornos-busca', { zoom: 1.12 }),
+      apontar('Filtre pelo status quando precisar restringir a fila.', 'retornos-status', { zoom: 1.12 }),
+      apontar('Alterne entre a visão de ação e a visão de auditoria conforme o objetivo da análise.', 'retornos-modo-acao', { zoom: 1.1 }),
+      apontar('Revise a tabela para conferir tipo de mensagem, versão TISS, vínculo e situação do processamento.', 'retornos-tabela', { zoom: 1.05, cursorAnchor: { x: 0.45, y: 0.25 } }),
+      explicar('Reprocesse somente depois de corrigir a causa da exceção e mantenha retornos ambíguos para revisão humana.')
     ],
     alertas: ['Análise de conta não deve ser convertida em pagamento por inferência.']
   },
@@ -251,11 +251,11 @@ export const manualCapitulos = [
     rota: '/integracoes/tiss/automacao',
     resumo: 'Acompanhe o estado da automação e as sincronizações de demonstrativos.',
     passos: [
-      'Abra Automação TISS para consultar o estado das integrações.',
-      'Verifique convênios habilitados, última sincronização e eventuais falhas.',
-      'Use Atualização TISS quando precisar acompanhar ou executar o fluxo suportado pela configuração.',
-      'Antes de ativar sincronização automática, confirme que o WebService da operadora foi homologado.',
-      'Em falha, consulte Retornos TISS e o diagnóstico antes de repetir o processamento.'
+      explicar('Automação TISS é um painel somente leitura do estado das sincronizações já configuradas.'),
+      apontar('Confira o resumo de integrações automáticas, devidas e com erro.', 'automacao-resumo', { zoom: 1.06, cursorAnchor: { x: 0.35, y: 0.45 } }),
+      apontar('Revise cada integração, a última sincronização e a próxima referência prevista.', 'automacao-integracoes', { zoom: 1.06, cursorAnchor: { x: 0.35, y: 0.25 } }),
+      explicar('A sincronização automática só deve estar habilitada após a homologação do WebService da operadora.'),
+      explicar('Em caso de falha, consulte Retornos TISS e a configuração da integração antes de repetir qualquer processamento.')
     ]
   },
   {
@@ -283,12 +283,12 @@ export const manualCapitulos = [
     rota: '/configuracoes/sistema',
     resumo: 'Administre empresa, perfil, usuários, segurança, notificações, aparência e integrações.',
     passos: [
-      'Abra Configurações do Sistema.',
-      'Use o menu lateral para escolher Empresa, Unidades, Convênios, Perfil, Usuários, Segurança, Notificações, Aparência ou Integrações.',
-      'Altere somente os campos necessários e revise antes de salvar.',
-      'Em Usuários, confirme perfil e status para evitar acessos indevidos.',
-      'Em Aparência, ajuste tema, fonte e preferências visuais.',
-      'Em Notificações, mantenha as preferências compatíveis com o fluxo operacional da equipe.'
+      apontar('Use o menu lateral para escolher a área de configuração desejada.', 'config-tab-empresa', { zoom: 1.08 }),
+      apontar('Em Usuários, revise perfil e status para evitar acessos indevidos.', 'config-tab-usuarios', { zoom: 1.1 }),
+      apontar('Em Segurança, mantenha as opções de acesso e autenticação de acordo com a política da organização.', 'config-tab-seguranca', { zoom: 1.1 }),
+      apontar('Em Notificações, ajuste as preferências compatíveis com o fluxo da equipe.', 'config-tab-notificacoes', { zoom: 1.1 }),
+      apontar('Em Aparência, personalize tema e preferências visuais.', 'config-tab-aparencia', { zoom: 1.1 }),
+      apontar('Em Integrações, consulte as conexões disponíveis para o ambiente.', 'config-tab-integracoes', { zoom: 1.1 })
     ],
     permissao: 'Algumas opções exigem perfil administrador.'
   },
@@ -299,10 +299,11 @@ export const manualCapitulos = [
     rota: '/notificacoes',
     resumo: 'Acompanhe avisos operacionais e atualizações relevantes do MedSync.',
     passos: [
-      'Abra Notificações.',
-      'Leia os eventos recentes e identifique a conciliação ou processo relacionado.',
-      'Abra o item correspondente quando houver ação operacional.',
-      'Marque como lido conforme o fluxo da equipe.'
+      apontar('Use a busca para localizar uma notificação pelo título ou pela mensagem.', 'notificacoes-busca', { zoom: 1.12 }),
+      apontar('Filtre por tipo e prioridade quando houver muitos eventos.', 'notificacoes-tipo', { zoom: 1.12 }),
+      apontar('Clique em Aplicar para atualizar a lista com os filtros escolhidos.', 'notificacoes-aplicar', { zoom: 1.12 }),
+      apontar('Revise a lista de notificações e abra o item relacionado quando houver ação operacional.', 'notificacoes-lista', { zoom: 1.05, cursorAnchor: { x: 0.35, y: 0.25 } }),
+      apontar('Quando apropriado, marque todas as notificações pendentes como lidas.', 'notificacoes-marcar-todas', { zoom: 1.12 })
     ]
   }
 ]
