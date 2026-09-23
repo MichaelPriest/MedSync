@@ -2382,6 +2382,7 @@ export default function ImportarDemonstrativo() {
                       Formatos aceitos: DEMONSTRATIVO_PAGAMENTO (TISS)
                     </p>
                     <input
+                      data-manual-id="demonstrativo-arquivos"
                       ref={fileInputRef}
                       type="file"
                       accept=".xml,text/xml,application/xml"
@@ -2391,6 +2392,7 @@ export default function ImportarDemonstrativo() {
                       multiple
                     />
                     <label 
+                      data-manual-id="demonstrativo-selecionar"
                       htmlFor="xml-upload" 
                       className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 px-6 py-3 text-base font-medium text-white shadow-md transition hover:from-sky-600 hover:to-indigo-600 sm:w-auto"
                     >
@@ -2609,6 +2611,7 @@ export default function ImportarDemonstrativo() {
                   Cancelar
                 </Link>
                 <button
+                  data-manual-id="demonstrativo-processar"
                   onClick={processarMultiplosArquivos}
                   disabled={saving || arquivos.length === 0 || uploaded}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-8 py-3 text-base font-medium text-white shadow-md transition hover:from-emerald-600 hover:to-teal-600 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
@@ -2630,7 +2633,7 @@ export default function ImportarDemonstrativo() {
           </div>
 
           {uploaded && processStats.totalGuias > 0 && (
-            <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden animate-fadeIn">
+            <div data-manual-id="demonstrativo-resumo" className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden animate-fadeIn">
               <div className="border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white px-4 py-4 sm:px-6">
                 <h3 className="font-semibold text-gray-900 flex items-center gap-2 text-lg">
                   <BarChart3 className="w-6 h-6 text-emerald-600" />

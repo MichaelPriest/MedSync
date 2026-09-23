@@ -145,11 +145,12 @@ export default function CentralGlosasRecursos() {
         <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Saldo glosado administrativo</p><p className="mt-1 text-2xl font-bold text-rose-700">{dinheiro(totais.saldo_glosa_administrativo)}</p></div>
       </div>
 
-      <div className="flex flex-col gap-3 md:flex-row">
-        <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por código, lote, protocolo, convênio ou unidade" className="w-full rounded-xl border bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm outline-none focus:border-sky-500" /></div>
-        <div className="flex items-center gap-2"><Filter className="h-4 w-4 text-gray-400" /><select value={filtro} onChange={(e) => setFiltro(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm shadow-sm"><option value="todos">Todas as etapas</option>{Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+      <div data-manual-id="glosas-recursos-filtros" className="flex flex-col gap-3 md:flex-row">
+        <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input data-manual-id="glosas-recursos-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por código, lote, protocolo, convênio ou unidade" className="w-full rounded-xl border bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm outline-none focus:border-sky-500" /></div>
+        <div className="flex items-center gap-2"><Filter className="h-4 w-4 text-gray-400" /><select data-manual-id="glosas-recursos-status" value={filtro} onChange={(e) => setFiltro(e.target.value)} className="rounded-xl border bg-white px-3 py-2.5 text-sm shadow-sm"><option value="todos">Todas as etapas</option>{Object.entries(ROTULOS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
       </div>
 
+      <div data-manual-id="glosas-recursos-tabela">
       <DataTable
         data={filtrados}
         columns={columns}
@@ -160,6 +161,7 @@ export default function CentralGlosasRecursos() {
         emptyMessage="Nenhuma glosa encontrada para os filtros atuais."
         getRowId={(row) => row.glosa.id}
       />
+      </div>
 
       <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">
         <FileWarning className="mr-2 inline h-4 w-4" />Esta central não materializa recebimento: deferimento é resultado administrativo do recurso e só vira pagamento quando houver evidência financeira real.

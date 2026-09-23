@@ -114,7 +114,7 @@ export default function CentralPendencias() {
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-2xl font-bold text-gray-900">Central de Pendências</h1><p className="mt-1 text-sm text-gray-500">Fila operacional gerada somente a partir de dados existentes, sem alterar valores financeiros.</p></div>
-        <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+        <button data-manual-id="pendencias-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -124,10 +124,11 @@ export default function CentralPendencias() {
       </div>
 
       <div className="flex flex-col gap-3 rounded-2xl border bg-white p-4 shadow-sm md:flex-row">
-        <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por lote, protocolo, convênio, unidade ou tipo" className="w-full rounded-xl border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100" /></div>
-        <div className="flex items-center gap-2"><Filter className="h-4 w-4 text-gray-400" /><select value={severidade} onChange={(e) => setSeveridade(e.target.value)} className="rounded-xl border border-gray-200 px-3 py-2.5 text-sm"><option value="todas">Todas as prioridades</option><option value="alta">Alta</option><option value="media">Média</option></select></div>
+        <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input data-manual-id="pendencias-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por lote, protocolo, convênio, unidade ou tipo" className="w-full rounded-xl border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100" /></div>
+        <div className="flex items-center gap-2"><Filter className="h-4 w-4 text-gray-400" /><select data-manual-id="pendencias-prioridade" value={severidade} onChange={(e) => setSeveridade(e.target.value)} className="rounded-xl border border-gray-200 px-3 py-2.5 text-sm"><option value="todas">Todas as prioridades</option><option value="alta">Alta</option><option value="media">Média</option></select></div>
       </div>
 
+      <div data-manual-id="pendencias-tabela">
       <DataTable
         data={filtradas}
         columns={columns}
@@ -138,6 +139,7 @@ export default function CentralPendencias() {
         emptyMessage="Nenhuma pendência encontrada para os filtros atuais."
         getRowId={(row) => row.id}
       />
+      </div>
     </div>
   </div>
 }

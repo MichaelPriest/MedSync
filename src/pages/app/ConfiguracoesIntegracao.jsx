@@ -439,13 +439,13 @@ export default function ConfiguracoesIntegracao() {
         <SectionTitle icon={Building2} title="Operadora e unidade" description="Escolha a operadora e, se necessário, uma unidade com credenciais próprias. Sem unidade selecionada você edita o padrão da operadora." />
         <div className="grid gap-4 p-5 md:grid-cols-2">
           <Campo label="Convênio / Operadora" required>
-            <select value={convenioId} onChange={(event) => void alterarEscopo(event.target.value, '')} className={inputClass}>
+            <select data-manual-id="tiss-config-convenio" value={convenioId} onChange={(event) => void alterarEscopo(event.target.value, '')} className={inputClass}>
               {convenios.length === 0 && <option value="">Nenhum convênio cadastrado</option>}
               {convenios.map((convenio) => <option key={convenio.id} value={convenio.id}>{convenio.nome}{convenio.registro_ans ? ` — ANS ${convenio.registro_ans}` : ''}</option>)}
             </select>
           </Campo>
           <Campo label="Unidade" hint="Padrão da operadora é usado por unidades sem configuração específica.">
-            <select value={unidadeId} onChange={(event) => void alterarEscopo(convenioId, event.target.value)} className={inputClass} disabled={!convenioId}>
+            <select data-manual-id="tiss-config-unidade" value={unidadeId} onChange={(event) => void alterarEscopo(convenioId, event.target.value)} className={inputClass} disabled={!convenioId}>
               <option value="">Padrão da operadora</option>
               {unidades.map((unidade) => <option key={unidade.id} value={unidade.id}>{unidade.nome}{unidade.cnpj ? ` — ${unidade.cnpj}` : ''}</option>)}
             </select>
@@ -483,7 +483,7 @@ export default function ConfiguracoesIntegracao() {
             <section className={cardClass}>
               <SectionTitle icon={Server} title="Endpoints" description="Informe a URL base e os serviços disponibilizados pela operadora. Somente HTTPS é aceito." />
               <div className="grid gap-4 p-5 md:grid-cols-2">
-                <div className="md:col-span-2"><Campo label="URL base" required><input className={inputClass} value={config.url_base} onChange={(e) => setField('url_base', e.target.value)} placeholder="https://wstiss.operadora.com.br/tiss/" /></Campo></div>
+                <div className="md:col-span-2"><Campo label="URL base" required><input data-manual-id="tiss-config-url-base" className={inputClass} value={config.url_base} onChange={(e) => setField('url_base', e.target.value)} placeholder="https://wstiss.operadora.com.br/tiss/" /></Campo></div>
                 <Campo label="Envio de lote"><input className={inputClass} value={config.url_lote_guias} onChange={(e) => setField('url_lote_guias', e.target.value)} /></Campo>
                 <Campo label="Status do protocolo"><input className={inputClass} value={config.url_status_protocolo} onChange={(e) => setField('url_status_protocolo', e.target.value)} /></Campo>
                 <Campo label="Status da autorização"><input className={inputClass} value={config.url_status_autorizacao} onChange={(e) => setField('url_status_autorizacao', e.target.value)} /></Campo>
@@ -497,9 +497,9 @@ export default function ConfiguracoesIntegracao() {
             <section className={cardClass}>
               <SectionTitle icon={Building2} title="Identificação do prestador" description="Pode variar por unidade: CNPJ, código do prestador e identidade usada no contrato TISS." />
               <div className="grid gap-4 p-5 md:grid-cols-2">
-                <Campo label="CNPJ do prestador"><input className={inputClass} value={config.cnpj_prestador} onChange={(e) => setField('cnpj_prestador', e.target.value)} /></Campo>
+                <Campo label="CNPJ do prestador"><input data-manual-id="tiss-config-cnpj" className={inputClass} value={config.cnpj_prestador} onChange={(e) => setField('cnpj_prestador', e.target.value)} /></Campo>
                 <Campo label="Nome / razão social"><input className={inputClass} value={config.nome_prestador} onChange={(e) => setField('nome_prestador', e.target.value)} /></Campo>
-                <div className="md:col-span-2"><Campo label="Código do prestador na operadora" hint="Este código também pode ser diferente entre unidades."><input className={inputClass} value={config.codigo_prestador_operadora} onChange={(e) => setField('codigo_prestador_operadora', e.target.value)} /></Campo></div>
+                <div className="md:col-span-2"><Campo label="Código do prestador na operadora" hint="Este código também pode ser diferente entre unidades."><input data-manual-id="tiss-config-codigo-prestador" className={inputClass} value={config.codigo_prestador_operadora} onChange={(e) => setField('codigo_prestador_operadora', e.target.value)} /></Campo></div>
               </div>
             </section>
           </div>
@@ -509,7 +509,7 @@ export default function ConfiguracoesIntegracao() {
               <SectionTitle icon={KeyRound} title="Autenticação" description="As credenciais desta unidade podem ser diferentes. Campos de segredo vazios preservam a credencial já configurada ou herdada." />
               <div className="space-y-4 p-5">
                 <Campo label="Tipo de autenticação">
-                  <select className={inputClass} value={config.auth_type} onChange={(e) => setField('auth_type', e.target.value)}>
+                  <select data-manual-id="tiss-config-auth" className={inputClass} value={config.auth_type} onChange={(e) => setField('auth_type', e.target.value)}>
                     {isOrizon ? <><option value="BASIC">Login + Chave de Transmissão</option><option value="CERTIFICATE">Certificado digital</option></> : <><option value="NONE">Sem autenticação adicional</option><option value="BASIC">Basic / cabeçalho TISS</option><option value="API_KEY">API Key</option><option value="CERTIFICATE">Certificado digital (mTLS)</option><option value="OAUTH2">OAuth 2.0 Client Credentials</option></>}
                   </select>
                 </Campo>
@@ -524,10 +524,10 @@ export default function ConfiguracoesIntegracao() {
             <section className={cardClass}>
               <SectionTitle icon={Zap} title="Padrão e sincronização" description="Defina o padrão TISS e quais retornos devem atualizar a conciliação automaticamente neste escopo." />
               <div className="space-y-4 p-5">
-                <Campo label="Versão TISS preferencial"><select className={inputClass} value={config.versao_padrao} onChange={(e) => setField('versao_padrao', e.target.value)}>{versoesDisponiveis.map((version) => <option key={version} value={version}>{version}</option>)}</select></Campo>
+                <Campo label="Versão TISS preferencial"><select data-manual-id="tiss-config-versao" className={inputClass} value={config.versao_padrao} onChange={(e) => setField('versao_padrao', e.target.value)}>{versoesDisponiveis.map((version) => <option key={version} value={version}>{version}</option>)}</select></Campo>
                 <Campo label="Timeout (segundos)"><input type="number" min="5" max="180" className={inputClass} value={config.timeout_segundos} onChange={(e) => setField('timeout_segundos', Number(e.target.value || 60))} /></Campo>
                 <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm"><span><strong className="block text-slate-800">Integração ativa</strong><span className="text-xs text-slate-500">Permite chamadas TISS para este escopo.</span></span><input type="checkbox" checked={config.ativo} onChange={(e) => setField('ativo', e.target.checked)} className="h-4 w-4" /></label>
-                <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm"><span><strong className="block text-slate-800">Sincronização automática</strong><span className="text-xs text-slate-500">Busca análise, pagamento e recursos da unidade correspondente.</span></span><input type="checkbox" checked={Boolean(config.sincronizacao_automatica)} onChange={(e) => setField('sincronizacao_automatica', e.target.checked)} className="h-4 w-4" /></label>
+                <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm"><span><strong className="block text-slate-800">Sincronização automática</strong><span className="text-xs text-slate-500">Busca análise, pagamento e recursos da unidade correspondente.</span></span><input data-manual-id="tiss-config-sincronizacao" type="checkbox" checked={Boolean(config.sincronizacao_automatica)} onChange={(e) => setField('sincronizacao_automatica', e.target.checked)} className="h-4 w-4" /></label>
                 {config.sincronizacao_automatica && <><Campo label="Intervalo (minutos)"><input type="number" min="15" max="1440" className={inputClass} value={config.intervalo_sincronizacao_minutos} onChange={(e) => setField('intervalo_sincronizacao_minutos', Number(e.target.value || 60))} /></Campo><div className="space-y-2"><span className="text-sm font-semibold text-slate-700">Retornos automáticos</span>{[['ANALISE_CONTA', 'Análise de conta, guias e glosas'], ['PAGAMENTO', 'Pagamento / valor recebido'], ['RETORNO_RECURSO_GLOSA', 'Status e retorno de recurso']].map(([value, label]) => <label key={value} className="flex items-center gap-2 rounded-lg px-1 py-1.5 text-sm text-slate-700"><input type="checkbox" checked={config.tipos_demonstrativos.includes(value)} onChange={() => toggleDemo(value)} />{label}</label>)}</div>{config.tipos_demonstrativos.includes('PAGAMENTO') && <Campo label="Tipo TISS do demonstrativo de pagamento" hint="1 = pagamento médico; 3 = pagamento odontológico."><select className={inputClass} value={config.tipo_demonstrativo_pagamento_auto} onChange={(e) => setField('tipo_demonstrativo_pagamento_auto', e.target.value)}><option value="">Selecione</option><option value="1">1 — Pagamento</option><option value="3">3 — Pagamento odontológico</option></select></Campo>}</>}
               </div>
             </section>
@@ -541,7 +541,7 @@ export default function ConfiguracoesIntegracao() {
           <div className="grid gap-5 p-5 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
             <Campo label="Protocolo para teste" hint={testReference?.numero_lote ? `Pré-carregado da conciliação/lote ${testReference.numero_lote}.` : 'Vazio = teste somente de transporte.'}><input className={inputClass} value={testProtocol} onChange={(e) => { setTestProtocol(e.target.value); setTestResult(null) }} /></Campo>
             <Campo label="Código do prestador" hint="Opcional quando o vínculo da conciliação já determina a identidade."><input className={inputClass} value={testProviderCode} onChange={(e) => { setTestProviderCode(e.target.value); setTestResult(null) }} /></Campo>
-            <button type="button" onClick={testar} disabled={testing || saving || !canTest} className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50">{testing ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Wifi className="h-4 w-4" />}{testProtocol.trim() ? 'Consultar protocolo' : 'Testar transporte'}</button>
+            <button data-manual-id="tiss-config-testar" type="button" onClick={testar} disabled={testing || saving || !canTest} className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50">{testing ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Wifi className="h-4 w-4" />}{testProtocol.trim() ? 'Consultar protocolo' : 'Testar transporte'}</button>
           </div>
           {testResult && testResult.mode !== 'error' && <div className="mx-5 mb-5 grid gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 sm:grid-cols-4"><div><span className="block text-emerald-600">HTTP</span><strong>{testResult.http_status ?? testResult.resultados?.[0]?.http_status ?? 'N/A'}</strong></div><div><span className="block text-emerald-600">Protocolo</span><strong>{testResult.protocolo || testProtocol || 'transporte'}</strong></div><div><span className="block text-emerald-600">Situação</span><strong>{testResult.situacao_formatada || formatarSituacaoProtocolo(testResult.situacao, testResult.situacao_label)}</strong></div><div><span className="block text-emerald-600">Unidade</span><strong>{unidadeSelecionada?.nome || (testResult.unidade_id ? 'Vinculada ao protocolo' : 'Padrão')}</strong></div></div>}
           {!canTest && <div className="mx-5 mb-5 flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertCircle className="h-4 w-4 flex-none" />Configure e salve um endpoint de status antes do teste.</div>}
@@ -555,7 +555,7 @@ export default function ConfiguracoesIntegracao() {
           <div className="flex items-center gap-2 px-2 text-xs text-slate-500">{dirty ? <><AlertCircle className="h-4 w-4 text-amber-500" /><span>Há alterações não salvas em {unidadeSelecionada?.nome || 'configuração padrão'}.</span></> : <><CheckCircle2 className="h-4 w-4 text-emerald-500" /><span>{scopeLabel} sincronizada com o servidor.</span></>}</div>
           <div className="flex gap-2">
             <button type="button" onClick={() => setReloadRevision((value) => value + 1)} disabled={saving || testing} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw className="h-4 w-4" />Recarregar</button>
-            <button type="button" onClick={salvar} disabled={saving || testing || !config.url_base || !dirty} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{unidadeId ? 'Salvar para unidade' : 'Salvar padrão'}</button>
+            <button data-manual-id="tiss-config-salvar" type="button" onClick={salvar} disabled={saving || testing || !config.url_base || !dirty} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{unidadeId ? 'Salvar para unidade' : 'Salvar padrão'}</button>
           </div>
         </div>
       )}

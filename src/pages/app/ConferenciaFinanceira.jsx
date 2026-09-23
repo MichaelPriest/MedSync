@@ -295,7 +295,7 @@ export default function ConferenciaFinanceira() {
             <div className="flex flex-wrap gap-2">
               <Link to="/conciliacao" className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-medium hover:bg-white/20">Conciliações</Link>
               <Link to="/conciliacao/glosas-recursos" className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-medium hover:bg-white/20">Central de Glosas</Link>
-              <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-slate-900 hover:bg-slate-100"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+              <button data-manual-id="conferencia-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-slate-900 hover:bg-slate-100"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
             </div>
           </div>
         </div>
@@ -315,7 +315,7 @@ export default function ConferenciaFinanceira() {
         </div>
       </section>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section data-manual-id="conferencia-filas" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tabs.map((item) => {
           const Icon = item.icon
           const active = tab === item.id
@@ -333,11 +333,11 @@ export default function ConferenciaFinanceira() {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex-1 lg:max-w-xl">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar lote, protocolo, convênio, guia ou código de glosa..." className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+            <input data-manual-id="conferencia-busca" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar lote, protocolo, convênio, guia ou código de glosa..." className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
           </div>
           <div className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-gray-400" />
-            <select value={origin} onChange={(e) => setOrigin(e.target.value)} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm">
+            <select data-manual-id="conferencia-origem" value={origin} onChange={(e) => setOrigin(e.target.value)} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm">
               <option value="todos">Todas as origens</option>
               <option value="manual">Manual</option>
               <option value="tiss">TISS / Webservice</option>
@@ -346,7 +346,7 @@ export default function ConferenciaFinanceira() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section data-manual-id="conferencia-casos" className="space-y-4">
         {loading ? (
           <div className="flex min-h-72 items-center justify-center gap-3 rounded-2xl border bg-white text-gray-500"><Loader2 className="h-5 w-5 animate-spin" />Carregando conferência...</div>
         ) : rows.length === 0 ? (

@@ -195,7 +195,7 @@ export default function ConciliacaoBancaria() {
           <h1 className="text-2xl font-bold text-gray-900">Conciliação Bancária</h1>
           <p className="mt-1 text-sm text-gray-500">Importe créditos bancários e compare com conciliações. Nenhum vínculo desta tela confirma pagamento automaticamente.</p>
         </div>
-        <button type="button" onClick={carregarConciliacoes} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar base</button>
+        <button data-manual-id="bancaria-atualizar" type="button" onClick={carregarConciliacoes} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar base</button>
       </div>
 
       {mensagemPersistencia && <div className={`rounded-xl border p-3 text-sm ${mensagemPersistencia.tipo === 'erro' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{mensagemPersistencia.texto}</div>}
@@ -209,13 +209,13 @@ export default function ConciliacaoBancaria() {
 
       <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
         <div className="space-y-4">
-          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+          <div data-manual-id="bancaria-importar" className="rounded-2xl border bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2"><FileUp className="h-5 w-5 text-sky-600" /><h2 className="font-semibold text-gray-900">Importar extrato</h2></div>
             <p className="mt-2 text-xs text-gray-500">Formatos aceitos nesta versão de desenvolvimento: CSV, OFX, CNAB 240 e CNAB 400.</p>
             <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-300 p-6 text-center hover:border-sky-400">
               <Banknote className="h-8 w-8 text-gray-400" />
               <span className="mt-2 text-sm font-medium text-gray-700">Selecionar extrato bancário</span>
-              <input type="file" accept=".csv,.ofx,.ret,.cnab,text/csv,application/x-ofx" onChange={handleArquivo} className="hidden" />
+              <input data-manual-id="bancaria-arquivo" type="file" accept=".csv,.ofx,.ret,.cnab,text/csv,application/x-ofx" onChange={handleArquivo} className="hidden" />
             </label>
             {arquivoInfo && <div className="mt-3 rounded-xl bg-gray-50 p-3 text-xs text-gray-600"><strong>{arquivoInfo.nome}</strong><br />Formato: {arquivoInfo.formato} · {arquivoInfo.quantidade} crédito(s) válido(s){arquivoInfo.persistido ? ' · persistido no ambiente de desenvolvimento' : ''}</div>}
             <div className="mt-4 rounded-xl bg-sky-50 p-3 text-xs text-sky-700"><ShieldAlert className="mr-1 inline h-4 w-4" />{persistenciaAtiva ? 'Persistência bancária de desenvolvimento habilitada. Ela registra somente extrato, vínculo e auditoria; nenhum pagamento é alterado.' : 'Persistência bancária desabilitada por feature flag. As decisões ficam somente nesta sessão.'}</div>
@@ -232,7 +232,7 @@ export default function ConciliacaoBancaria() {
         </div>
 
         <div className="space-y-3">
-          <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar movimento" className="w-full rounded-xl border bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm outline-none focus:border-sky-500" /></div>
+          <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input data-manual-id="bancaria-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar movimento" className="w-full rounded-xl border bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm outline-none focus:border-sky-500" /></div>
           {filtrados.map((item) => {
             const forte = item.status === 'sugestao_forte'
             const sugestao = item.melhor_sugestao || item.sugestoes?.[0]
@@ -248,7 +248,7 @@ export default function ConciliacaoBancaria() {
                   </div>
                   {forte && !decisao && <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-500" />}
                 </div>
-                {conc && !decisao && <div className="flex flex-wrap gap-2 border-t pt-3"><button type="button" onClick={() => revisar(item.movimento, conc.id, 'confirmar', sugestao)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">Confirmar para revisão</button><button type="button" onClick={() => revisar(item.movimento, conc.id, 'rejeitar', sugestao)} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Rejeitar sugestão</button></div>}
+                {conc && !decisao && <div className="flex flex-wrap gap-2 border-t pt-3"><button data-manual-id="bancaria-confirmar" type="button" onClick={() => revisar(item.movimento, conc.id, 'confirmar', sugestao)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">Confirmar para revisão</button><button type="button" onClick={() => revisar(item.movimento, conc.id, 'rejeitar', sugestao)} className="rounded-lg border px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Rejeitar sugestão</button></div>}
                 {decisao && <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-xs ${decisao.acao === 'confirmar' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}><span>{decisao.acao === 'confirmar' ? `Vínculo confirmado para revisão${decisao.persistido ? ' e auditado' : ''}. Nenhum pagamento foi alterado.` : `Sugestão rejeitada${decisao.persistido ? ' e auditada' : ' nesta sessão'}.`}</span>{!decisao.persistido && <button type="button" onClick={() => revisar(item.movimento, decisao.conciliacaoId, 'desfazer', sugestao)} className="inline-flex items-center gap-1 font-medium"><Undo2 className="h-3.5 w-3.5" />Desfazer</button>}</div>}
               </div>
             </div>

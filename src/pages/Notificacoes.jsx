@@ -246,6 +246,7 @@ export default function Notificacoes() {
                 <div className="relative flex-1 max-w-md">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input
+                    data-manual-id="notificacoes-busca"
                     type="text"
                     placeholder="Buscar por título ou mensagem..."
                     value={searchTerm}
@@ -277,6 +278,7 @@ export default function Notificacoes() {
               <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-3">
                 {/* Tipo Filter */}
                 <select
+                  data-manual-id="notificacoes-tipo"
                   value={tipoFiltro}
                   onChange={(e) => setTipoFiltro(e.target.value)}
                   className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-auto"
@@ -288,6 +290,7 @@ export default function Notificacoes() {
 
                 {/* Prioridade Filter */}
                 <select
+                  data-manual-id="notificacoes-prioridade"
                   value={prioridadeFiltro}
                   onChange={(e) => setPrioridadeFiltro(e.target.value)}
                   className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-auto"
@@ -298,6 +301,7 @@ export default function Notificacoes() {
                 </select>
 
                 <button
+                  data-manual-id="notificacoes-aplicar"
                   onClick={carregarNotificacoes}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-all duration-200 hover:bg-blue-700 sm:w-auto"
                 >
@@ -311,6 +315,7 @@ export default function Notificacoes() {
             <div className="mt-4 flex flex-col gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:gap-3">
               {naoLidas > 0 && (
                 <button
+                  data-manual-id="notificacoes-marcar-todas"
                   onClick={handleMarcarTodasComoLidas}
                   className="flex w-full items-center gap-1 text-sm text-blue-600 hover:text-blue-700 sm:w-auto"
                 >
@@ -329,7 +334,7 @@ export default function Notificacoes() {
           </div>
 
           {/* Lista de Notificações Aprimorada */}
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+          <div data-manual-id="notificacoes-lista" className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
             {loading ? (
               <div className="flex flex-col items-center justify-center py-14 sm:py-20">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>

@@ -63,10 +63,10 @@ export default function DashboardExecutivo() {
           <div className="flex items-center gap-2"><BarChart3 className="h-6 w-6 text-indigo-600" /><h1 className="text-2xl font-bold text-gray-900">Dashboard Executivo</h1></div>
           <p className="mt-1 text-sm text-gray-500">Visão consolidada do ciclo financeiro com pagamento reconhecido somente quando existe evidência real.</p>
         </div>
-        <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+        <button data-manual-id="executivo-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div data-manual-id="executivo-indicadores" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border bg-white p-4 shadow-sm"><p className="text-xs font-medium uppercase tracking-wide text-gray-500">Valor apresentado</p><p className="mt-1 text-2xl font-bold text-gray-900">{dinheiro(resumo.valor_apresentado)}</p><p className="mt-1 text-xs text-gray-400">{resumo.conciliacoes} conciliações</p></div>
         <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-emerald-600">Recebido com evidência</p><p className="mt-1 text-2xl font-bold text-emerald-700">{dinheiro(resumo.valor_pago_evidenciado)}</p><p className="mt-1 text-xs text-emerald-600">{percentual(resumo.taxa_recebimento_evidenciado)} do apresentado</p></div>
         <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Glosa</p><p className="mt-1 text-2xl font-bold text-rose-700">{dinheiro(resumo.valor_glosa)}</p><p className="mt-1 text-xs text-rose-600">{percentual(resumo.taxa_glosa)} do apresentado</p></div>
@@ -80,7 +80,7 @@ export default function DashboardExecutivo() {
         <div className="rounded-2xl border bg-white p-4"><div className="flex items-center gap-2 text-sm font-medium text-gray-700"><ShieldCheck className="h-4 w-4 text-indigo-600" />Recursos abertos</div><p className="mt-2 text-2xl font-bold">{resumo.recursos_abertos}</p><p className="mt-1 text-xs text-gray-400">Recuperado: {dinheiro(resumo.valor_recuperado_recursos)}</p></div>
       </div>
 
-      <section className="space-y-2">
+      <section data-manual-id="executivo-convenios" className="space-y-2">
         <div><h2 className="font-semibold text-gray-900">Performance por convênio</h2><p className="text-xs text-gray-500">Pesquise, ordene e navegue pelos convênios sem alterar os indicadores financeiros.</p></div>
         <DataTable
           data={convenios}

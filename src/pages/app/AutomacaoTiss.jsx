@@ -45,17 +45,17 @@ export default function AutomacaoTiss() {
           <div className="flex items-center gap-2"><Bot className="h-6 w-6 text-indigo-600" /><h1 className="text-2xl font-bold text-gray-900">Automação TISS</h1></div>
           <p className="mt-1 text-sm text-gray-500">Painel somente leitura da sincronização automática já configurada. Não dispara consultas nem altera dados financeiros.</p>
         </div>
-        <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+        <button data-manual-id="automacao-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div data-manual-id="automacao-resumo" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border bg-white p-4 shadow-sm"><p className="text-xs font-medium uppercase tracking-wide text-gray-500">Integrações</p><p className="mt-1 text-3xl font-bold text-gray-900">{resumo.total}</p></div>
         <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-indigo-600">Automáticas</p><p className="mt-1 text-3xl font-bold text-indigo-700">{resumo.automaticas}</p></div>
         <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-amber-600">Devidas</p><p className="mt-1 text-3xl font-bold text-amber-700">{resumo.devidas}</p></div>
         <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-rose-600">Com erro</p><p className="mt-1 text-3xl font-bold text-rose-700">{resumo.erros}</p></div>
       </div>
 
-      <div className="space-y-3">
+      <div data-manual-id="automacao-integracoes" className="space-y-3">
         {resumo.itens.map((item) => {
           const diagnostico = item.diagnostico
           const erro = diagnostico.estado === 'erro'

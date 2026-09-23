@@ -386,6 +386,7 @@ const ModalUnidade = ({ isOpen, onClose, unidade, onSave }) => {
                   <div className="relative">
                     <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
+                      data-manual-id="unidades-form-nome"
                       type="text"
                       value={formData.nome}
                       onChange={(e) => setFormData({...formData, nome: e.target.value})}
@@ -401,6 +402,7 @@ const ModalUnidade = ({ isOpen, onClose, unidade, onSave }) => {
                   <div className="relative">
                     <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
+                      data-manual-id="unidades-form-cnpj"
                       type="text"
                       value={formData.cnpj}
                       onChange={(e) => setFormData({...formData, cnpj: e.target.value})}
@@ -562,6 +564,7 @@ const ModalUnidade = ({ isOpen, onClose, unidade, onSave }) => {
             Cancelar
           </button>
           <button 
+            data-manual-id="unidades-form-salvar"
             onClick={handleSubmit}
             disabled={loading}
             className="px-5 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 text-sm flex items-center gap-2 transition shadow-md font-medium disabled:opacity-50"
@@ -765,7 +768,7 @@ export default function Unidades() {
             <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 transition shadow-md font-medium">
               <Download className="w-4 h-4" /> Exportar
             </button>
-            <button onClick={() => { setUnidadeSelecionada(null); setModalOpen(true) }} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 transition shadow-md font-medium">
+            <button data-manual-id="unidades-nova" onClick={() => { setUnidadeSelecionada(null); setModalOpen(true) }} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 transition shadow-md font-medium">
               <Plus className="w-4 h-4" /> Nova Unidade
             </button>
           </div>
@@ -807,6 +810,7 @@ export default function Unidades() {
             <div className="relative w-full min-w-0 flex-1 sm:min-w-[250px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input 
+                data-manual-id="unidades-busca"
                 type="text" 
                 placeholder="Buscar por nome, cidade ou CNPJ..." 
                 value={searchTerm} 

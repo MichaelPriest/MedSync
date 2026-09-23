@@ -236,7 +236,7 @@ export default function RetornosTiss() {
           <Link to="/configuracoes/integracao" className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
             <ServerCog className="h-4 w-4" />Configurar webservice
           </Link>
-          <button type="button" onClick={() => carregar({ silencioso: true, modoAtual: modo })} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50">
+          <button data-manual-id="retornos-atualizar" type="button" onClick={() => carregar({ silencioso: true, modoAtual: modo })} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50">
             <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />Atualizar
           </button>
         </div>
@@ -244,11 +244,11 @@ export default function RetornosTiss() {
 
       <section className="rounded-2xl border border-gray-200 bg-white p-2 shadow-sm">
         <div className="grid gap-2 sm:grid-cols-2">
-          <button type="button" onClick={() => setModo('acao')} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'acao' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
+          <button data-manual-id="retornos-modo-acao" type="button" onClick={() => setModo('acao')} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'acao' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
             <div className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4" />Ação necessária</div>
             <p className={`mt-1 text-xs ${modo === 'acao' ? 'text-indigo-100' : 'text-gray-500'}`}>Somente ambiguidades, erros locais e itens que precisam de decisão humana.</p>
           </button>
-          <button type="button" onClick={() => setModo('auditoria')} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'auditoria' ? 'bg-slate-800 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
+          <button data-manual-id="retornos-modo-auditoria" type="button" onClick={() => setModo('auditoria')} className={`rounded-xl px-4 py-3 text-left transition ${modo === 'auditoria' ? 'bg-slate-800 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-50'}`}>
             <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" />Auditoria técnica</div>
             <p className={`mt-1 text-xs ${modo === 'auditoria' ? 'text-slate-200' : 'text-gray-500'}`}>Exibe também retornos informativos, sem dados, ignorados e erros da operadora.</p>
           </button>
@@ -274,9 +274,9 @@ export default function RetornosTiss() {
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
           <div className="relative xl:col-span-2">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Protocolo, demonstrativo, lote, classificação, operadora ou hash..." />
+            <input data-manual-id="retornos-busca" value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Protocolo, demonstrativo, lote, classificação, operadora ou hash..." />
           </div>
-          <select value={status} onChange={(event) => setStatus(event.target.value)} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
+          <select data-manual-id="retornos-status" value={status} onChange={(event) => setStatus(event.target.value)} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
             <option value="todos">Todos os status</option>
             {Object.entries(TISS_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
@@ -298,6 +298,7 @@ export default function RetornosTiss() {
         </div>
       </section>
 
+      <div data-manual-id="retornos-tabela">
       <DataTable
         data={filtradas}
         columns={columns}
@@ -307,6 +308,7 @@ export default function RetornosTiss() {
         emptyMessage={modo === 'acao' ? 'Não há pendências TISS que exijam ação com os filtros atuais.' : 'Nenhum retorno encontrado na auditoria com os filtros atuais.'}
         getRowId={(row) => row.id}
       />
+      </div>
     </div>
   )
 }

@@ -960,6 +960,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
                     <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="text"
+                      data-manual-id="convenios-form-nome"
                       value={formData.nome}
                       onChange={(e) => setFormData({...formData, nome: e.target.value})}
                       className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition"
@@ -1003,6 +1004,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
                     <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="text"
+                      data-manual-id="convenios-form-registro-ans"
                       value={formData.registro_ans}
                       onChange={(e) => setFormData({...formData, registro_ans: e.target.value})}
                       className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm"
@@ -1095,6 +1097,7 @@ const ModalConvenio = ({ isOpen, onClose, convenio, onSave }) => {
             Cancelar
           </button>
           <button 
+            data-manual-id="convenios-form-salvar"
             onClick={handleSubmit}
             disabled={loading}
             className="px-5 py-2 bg-gradient-to-r from-purple-500 to-indigo-500 text-white rounded-xl hover:from-purple-600 hover:to-indigo-600 text-sm flex items-center gap-2 transition shadow-md font-medium disabled:opacity-50"
@@ -1351,7 +1354,7 @@ export default function Convenios() {
             <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-purple-500 to-indigo-500 text-white rounded-xl hover:from-purple-600 hover:to-indigo-600 transition shadow-md font-medium">
               <Download className="w-4 h-4" /> Exportar
             </button>
-            <button onClick={() => { setConvenioSelecionado(null); setModalOpen(true) }} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 transition shadow-md font-medium">
+            <button data-manual-id="convenios-novo" onClick={() => { setConvenioSelecionado(null); setModalOpen(true) }} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl hover:from-emerald-600 hover:to-teal-600 transition shadow-md font-medium">
               <Plus className="w-4 h-4" /> Novo Convênio
             </button>
           </div>
@@ -1393,6 +1396,7 @@ export default function Convenios() {
             <div className="relative w-full min-w-0 flex-1 sm:min-w-[250px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input 
+                data-manual-id="convenios-busca"
                 type="text" 
                 placeholder="Buscar por nome, CNPJ, código ANS ou registro ANS..." 
                 value={searchTerm} 

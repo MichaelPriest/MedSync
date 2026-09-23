@@ -3229,6 +3229,7 @@ export default function Relatorios() {
       </div>
       <div className="px-3 py-4 sm:px-6 sm:py-6">
         <div className="mx-auto w-full max-w-[1920px]">
+          <div data-manual-id="relatorios-filtros">
           <FilterBar
             periodo={periodo} setPeriodo={setPeriodo}
             dataInicio={dataInicio} setDataInicio={setDataInicio}
@@ -3241,7 +3242,8 @@ export default function Relatorios() {
             conveniosSelecionados={conveniosSelecionados} setConveniosSelecionados={setConveniosSelecionados}
             convenios={convenios}
           />
-          <div className="mb-6 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:p-4">
+          </div>
+          <div data-manual-id="relatorios-central" className="mb-6 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-gray-900">Central de relatórios</h2>
@@ -3251,7 +3253,7 @@ export default function Relatorios() {
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
             {relatorios.map((relatorio) => (
-              <div key={relatorio.id} className="relative cursor-pointer rounded-xl border border-gray-100 bg-gray-50/60 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-white hover:shadow-md group" onClick={() => gerarRelatorio(relatorio.id)}>
+              <div key={relatorio.id} data-manual-id={`relatorio-${relatorio.id}`} className="relative cursor-pointer rounded-xl border border-gray-100 bg-gray-50/60 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-white hover:shadow-md group" onClick={() => gerarRelatorio(relatorio.id)}>
                 {relatorio.badge && <div className="absolute -top-2 -right-2"><span className="px-2 py-0.5 text-xs font-medium rounded-full bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow-sm">{relatorio.badge}</span></div>}
                 <div className="flex items-start gap-3">
                   <div className={`p-3 rounded-xl bg-gradient-to-br ${relatorio.color === 'green' ? 'from-green-100 to-emerald-100' : relatorio.color === 'red' ? 'from-red-100 to-rose-100' : relatorio.color === 'purple' ? 'from-purple-100 to-indigo-100' : relatorio.color === 'orange' ? 'from-orange-100 to-amber-100' : 'from-blue-100 to-indigo-100'} shadow-sm group-hover:scale-110 transition-transform`}>
@@ -3274,14 +3276,14 @@ export default function Relatorios() {
             </div>
           )}
           {showPreview && previewData && (
-            <div className="mt-6 animate-fadeIn">
+            <div data-manual-id="relatorios-preview" className="mt-6 animate-fadeIn">
               <div className="sticky top-0 z-10 mb-4 flex flex-col gap-3 rounded-xl border border-gray-100 bg-white p-3 shadow-md sm:flex-row sm:items-center sm:justify-between sm:p-4">
                 <h2 className="font-semibold text-gray-900 flex items-center gap-2">
                   <Eye className="w-4 h-4 text-blue-600" />
                   {relatorios.find(r => r.id === previewData.tipo)?.title || 'Dashboard Financeiro'}
                 </h2>
                 <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 scrollbar-none sm:w-auto sm:overflow-visible sm:pb-0">
-                  <CustomTooltip content="Exportar CSV"><button onClick={exportarCSV} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-green-600" /> CSV</button></CustomTooltip>
+                  <CustomTooltip content="Exportar CSV"><button data-manual-id="relatorios-exportar" onClick={exportarCSV} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-green-600" /> CSV</button></CustomTooltip>
                   <CustomTooltip content="Exportar Excel"><button onClick={exportarExcel} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-emerald-600" /> Excel</button></CustomTooltip>
                   <CustomTooltip content="Exportar JSON"><button onClick={exportarJSON} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><Download className="w-4 h-4 text-blue-600" /> JSON</button></CustomTooltip>
                   <CustomTooltip content="Imprimir"><button onClick={imprimirRelatorio} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><Printer className="w-4 h-4 text-gray-600" /> Imprimir</button></CustomTooltip>
@@ -3289,7 +3291,7 @@ export default function Relatorios() {
                   <CustomTooltip content="Fechar pré-visualização"><button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-gray-100 rounded-lg transition"><X className="w-4 h-4 text-gray-500" /></button></CustomTooltip>
                 </div>
               </div>
-              <div ref={previewRef} className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:p-6">
+              <div data-manual-id="relatorios-conteudo" ref={previewRef} className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:p-6">
                 {renderPreview()}
               </div>
             </div>
