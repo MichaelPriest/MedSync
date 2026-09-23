@@ -129,3 +129,42 @@ test('pagamento sem data real não é tratado como data no gráfico', () => {
 test('data de emissão da nota fiscal é preservada na linha do pagamento por data', () => {
   assert.match(source, /dataEmissaoNotaFiscal: item\.dataEmissaoNotaFiscal \|\| null/)
 })
+
+
+test('detalhes de pagamento preservam protocolo e guias do demonstrativo', () => {
+  const pagamentos = extrairPagamentosPorDemonstrativo({
+    demonstrativos_pagamento: [{
+      numero_demonstrativo: '522224419',
+      numero_lote: 'AMB/287',
+      numero_protocolo: '740016318779',
+      data_pagamento: '2026-07-14',
+      valor_informado: 300,
+      valor_glosa: 0,
+      valor_liberado: 300,
+      total_guias: 1,
+      guias_movimento: ['1666074053'],
+      tipo_pagamento_tiss: '2'
+    }]
+  })
+
+  assert.equal(pagamentos[0].numeroProtocolo, '740016318779')
+  assert.deepEqual(pagamentos[0].guiasMovimento, ['1666074053'])
+  assert.equal(pagamentos[0].categoriaPagamento, 'recurso')
+})
+
+test('relatório permite abrir detalhes de recebimento e decisões de recurso', () => {
+  assert.match(source, /formatterDetalheFinanceiro\('valorPagoRecurso'\)/)
+  assert.match(source, /formatterDetalheFinanceiro\('valorRecursado'\)/)
+  assert.match(source, /formatterDetalheFinanceiro\('valorRecursoDeferido'\)/)
+  assert.match(source, /formatterDetalheFinanceiro\('valorRecursoIndeferido'\)/)
+  assert.match(source, /Pagamentos de recurso/)
+  assert.match(source, /Detalhamento do recurso/)
+})
+
+test('resumo por data é recolhível e soma o valor específico de cada movimento', () => {
+  assert.match(source, /resumoPorDataAberto/)
+  assert.match(source, /setResumoPorDataAberto/)
+  assert.match(source, /const movimentos = Array\.isArray\(p\.pagamentosPorData\)/)
+  assert.match(source, /mapa\[data\]\.valorPago \+= Number\(item\.valorLiquido \?\? item\.valorBruto \?\? 0\)/)
+  assert.doesNotMatch(source, /mapa\[data\]\.valorPago \+= Number\(p\.valorPago\)/)
+})
