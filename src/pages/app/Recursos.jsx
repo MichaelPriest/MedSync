@@ -2299,7 +2299,7 @@ export default function Recursos() {
       if (valorTotalLote > 0) {
         const { error: protocoloError } = await supabase
           .from('conciliacoes')
-          .update({ numero_protocolo: protocoloGeral })
+          .update({ protocolo: protocoloGeral })
           .eq('id', id)
         if (protocoloError) throw protocoloError
         await recalcularRecursosConciliacao(supabase, id)
