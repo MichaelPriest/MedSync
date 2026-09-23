@@ -32,7 +32,7 @@ import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
 import { extrairPagamentosPorDemonstrativo } from '../../utils/pagamentoPorData'
 import { normalizarRetencoesDuplicadasOperadora } from '../../utils/retencaoOperadora'
-import { calcularSaldoReceber, dataDentroPeriodo, obterDataEmissaoNotaFiscal, obterValorPagoRecursoConciliacao } from '../../utils/tissPagamento'
+import { calcularSaldoReceber, dataDentroPeriodo, obterDataEmissaoNotaFiscal } from '../../utils/tissPagamento'
 import { calcularGlosaOriginal, consolidarRecursosComFallback } from '../../utils/recursoConsolidacao'
 import { gerarRelatorioAtendimentosBeneficiario } from '../../services/relatorioAtendimentoService'
 import RelatorioAtendimentosBeneficiario from '../../components/relatorios/RelatorioAtendimentosBeneficiario'
@@ -1691,7 +1691,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorGlosaAtual,
         valorGlosaAceita: valorGlosaAceito,
       })
-      const valorPagoRecursoConciliacao = obterValorPagoRecursoConciliacao(c)
       
       // Saldo financeiro representa tudo que ainda pode ser recebido.
       // Recursos em aberto e deferidos sem pagamento permanecem no saldo;
