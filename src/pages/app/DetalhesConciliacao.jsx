@@ -906,6 +906,8 @@ export default function DetalhesConciliacao() {
         'Glosa Atual': totalGlosas,
         'Valor Glosa Aceito': totalGlosasAceitas,
         'Valor Tributos': totalTributos,
+        ...Object.fromEntries(detalhamentoTributos.itens.map((item) => [`Tributo ${item.label}`, item.valor])),
+        'Tributo não detalhado': detalhamentoTributos.naoDetalhado,
         'Valor Recurso Solicitado': totalRecursos,
         'Valor Recurso Deferido': totalRecursosDeferidos,
         'Valor Recurso Indeferido': totalRecursosIndeferidos,
@@ -962,6 +964,8 @@ const exportToExcel = async () => {
       ['Glosa original', glosaOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaGlosa.toFixed(1)}% do cobrado`],
       ['Glosa atual', totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), ''],
       ['Valor Tributos', totalTributos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaTributos.toFixed(1)}% do recebido`],
+      ...detalhamentoTributos.itens.map((item) => [`  ${item.label}`, item.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), item.descricao]),
+      ...(detalhamentoTributos.naoDetalhado > 0 ? [['  Não detalhado', detalhamentoTributos.naoDetalhado.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), 'Sem natureza tributária identificável no TISS']] : []),
       ['Valor Recurso Solicitado', totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), ''],
       ['Valor Recurso Deferido', totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
       ['Valor Recurso Indeferido', totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosIndeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
@@ -985,6 +989,8 @@ const exportToExcel = async () => {
         'Glosa Atual': totalGlosas,
       'Valor Glosa Aceito': totalGlosasAceitas,
       'Valor Tributos': totalTributos,
+      ...Object.fromEntries(detalhamentoTributos.itens.map((item) => [`Tributo ${item.label}`, item.valor])),
+      'Tributo não detalhado': detalhamentoTributos.naoDetalhado,
       'Valor Recurso Solicitado': totalRecursos,
       'Valor Recurso Deferido': totalRecursosDeferidos,
       'Valor Recurso Indeferido': totalRecursosIndeferidos,
@@ -1320,6 +1326,7 @@ const exportToPDF = () => {
     valorCobrado,
     valorPago,
     totalTributos,
+    detalhamentoTributos,
     glosaAtual: totalGlosas,
     glosaAceita: totalGlosasAceitas,
     glosaOriginal,
@@ -1815,6 +1822,70 @@ const exportToPDF = () => {
                         </div>
                       </div>
                     </div>
+
+                    {totalTributos > 0 && (
+                      <div className="mb-5 overflow-hidden rounded-xl border border-amber-200 bg-amber-50/50">
+                        <div className="flex flex-col gap-2 border-b border-amber-100 bg-white/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div>
+                            <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+                              <Receipt className="h-4 w-4 text-amber-600" />
+                              Tributos por tipo
+                            </h3>
+                            <p className="mt-1 text-xs text-gray-500">
+                              O detalhamento fecha com o total financeiro de tributos considerado na conciliação.
+                            </p>
+                          </div>
+                          <div className="text-left sm:text-right">
+                            <p className="text-[11px] uppercase tracking-wide text-gray-400">Total considerado</p>
+                            <p className="text-lg font-bold text-amber-700">
+                              R$ {detalhamentoTributos.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-6">
+                          {detalhamentoTributos.itens.map((item) => {
+                            const percentual = detalhamentoTributos.total > 0
+                              ? (item.valor / detalhamentoTributos.total) * 100
+                              : 0
+                            return (
+                              <div key={item.natureza} className="rounded-lg border border-amber-100 bg-white p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-semibold text-gray-700">{item.label}</span>
+                                  <span className="text-[10px] text-gray-400">TISS {item.codigo}</span>
+                                </div>
+                                <p className="mt-1 text-base font-bold text-gray-900">
+                                  R$ {item.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </p>
+                                <p className="mt-0.5 text-[10px] text-gray-400" title={item.descricao}>
+                                  {percentual.toFixed(1)}% dos tributos
+                                </p>
+                              </div>
+                            )
+                          })}
+                        </div>
+
+                        <div className="flex flex-col gap-2 border-t border-amber-100 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+                          <div className="text-gray-500">
+                            {detalhamentoTributos.fonte === 'colunas_conciliacao'
+                              ? 'Fonte: detalhamento tributário persistido na conciliação.'
+                              : detalhamentoTributos.fonte === 'demonstrativos_tiss_rateados'
+                                ? 'Fonte: códigos tributários dos demonstrativos TISS, reconciliados ao total financeiro.'
+                                : 'Fonte: total financeiro sem composição tributária identificável.'}
+                          </div>
+                          <div className="flex flex-wrap gap-3">
+                            <span className="font-medium text-gray-600">
+                              Detalhado: R$ {detalhamentoTributos.somaDetalhada.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </span>
+                            {detalhamentoTributos.naoDetalhado > 0 && (
+                              <span className="font-medium text-amber-700">
+                                Não detalhado: R$ {detalhamentoTributos.naoDetalhado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="space-y-4">
                       <ProgressBar
