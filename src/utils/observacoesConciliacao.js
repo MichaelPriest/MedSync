@@ -15,6 +15,35 @@ const extrairMoeda = (corpo, rotulo) => {
   return match?.[1] || ''
 }
 
+
+export const normalizarNumeroMoedaLog = (valor) => {
+  const raw = texto(valor).replace(/[^0-9,.-]/g, '')
+  if (!raw) return null
+
+  const ultimaVirgula = raw.lastIndexOf(',')
+  const ultimoPonto = raw.lastIndexOf('.')
+  let normalized = raw
+
+  if (ultimaVirgula >= 0 && ultimoPonto >= 0) {
+    normalized = ultimaVirgula > ultimoPonto
+      ? raw.replace(/\./g, '').replace(',', '.')
+      : raw.replace(/,/g, '')
+  } else if (ultimaVirgula >= 0) {
+    normalized = raw.replace(/\./g, '').replace(',', '.')
+  } else {
+    normalized = raw
+  }
+
+  const numero = Number(normalized)
+  return Number.isFinite(numero) ? numero : null
+}
+
+export const formatarMoedaLog = (valor) => {
+  const numero = normalizarNumeroMoedaLog(valor)
+  if (numero === null) return valor ? `R$ ${valor}` : null
+  return `R$ ${numero.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
 export const extrairEventosObservacoes = (observacoes) => {
   const origem = texto(observacoes)
   if (!origem) return { resumo: '', eventos: [] }
