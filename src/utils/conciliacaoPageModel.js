@@ -1,4 +1,5 @@
 import { hasConciliacaoPaymentEvidence } from './paymentEvidenceGuard.js'
+import { extrairPagamentosPorDemonstrativo } from './pagamentoPorData.js'
 
 const numero = (value) => Number.isFinite(Number(value)) ? Number(value) : 0
 const texto = (value) => String(value ?? '').trim()
@@ -15,10 +16,22 @@ export const temEvidenciaPagamento = (conciliacao = {}) => Boolean(
 
 export const historicoPagamentos = (conciliacao = {}) => {
   const metadata = conciliacao?.metadata && typeof conciliacao.metadata === 'object' ? conciliacao.metadata : {}
+  const pagamentosDemonstrativo = extrairPagamentosPorDemonstrativo(metadata)
+  if (pagamentosDemonstrativo.length > 0) {
+    return pagamentosDemonstrativo.map((item) => ({
+      numero_demonstrativo: item.numeroDemonstrativo || '',
+      data_pagamento: item.data,
+      valor_pago: item.valorBruto,
+      valor_tributos: item.valorTributos,
+      categoria_pagamento: item.categoriaPagamento,
+      arquivo: item.arquivo || '',
+      origem: 'demonstrativo_pagamento',
+    }))
+  }
+
   const candidatos = [
     ...array(conciliacao.historico_pagamentos),
     ...array(metadata.historico_pagamentos),
-    ...array(metadata.demonstrativos_pagamento),
   ]
   const vistos = new Set()
   return candidatos.filter((item, index) => {
@@ -60,6 +73,14 @@ const extrairValorItemPagamento = (item = {}) => {
 
 export const valorPagoEvidenciado = (conciliacao = {}) => {
   if (!temEvidenciaPagamento(conciliacao)) return 0
+  const metadata = conciliacao?.metadata && typeof conciliacao.metadata === 'object' ? conciliacao.metadata : {}
+
+  // O editor registra valor_pago como o novo total após um ajuste manual.
+  // Esse total substitui a consolidação anterior; não é um incremento a somar aos XMLs.
+  if (metadata.ultimo_ajuste_manual_pagamento && numero(conciliacao.valor_pago) >= 0) {
+    return Math.max(0, numero(conciliacao.valor_pago))
+  }
+
   const historico = historicoPagamentos(conciliacao)
   const valoresHistorico = historico.map(extrairValorItemPagamento).filter((value) => value !== null)
   if (valoresHistorico.length > 0) return valoresHistorico.reduce((soma, valor) => soma + valor, 0)
