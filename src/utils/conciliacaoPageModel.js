@@ -14,20 +14,11 @@ export const temEvidenciaPagamento = (conciliacao = {}) => Boolean(
   || hasConciliacaoPaymentEvidence(conciliacao)
 )
 
-const ehPagamentoManual = (item = {}) => {
-  const origem = texto(item.origem).toLowerCase()
-  return item.manual === true || ['ajuste_manual', 'manual', 'recebimento_manual'].includes(origem)
-}
-
 export const historicoPagamentos = (conciliacao = {}) => {
   const metadata = conciliacao?.metadata && typeof conciliacao.metadata === 'object' ? conciliacao.metadata : {}
-  const historicoBase = [
-    ...array(conciliacao.historico_pagamentos),
-    ...array(metadata.historico_pagamentos),
-  ]
   const pagamentosDemonstrativo = extrairPagamentosPorDemonstrativo(metadata)
   if (pagamentosDemonstrativo.length > 0) {
-    const demonstrativos = pagamentosDemonstrativo.map((item) => ({
+    return pagamentosDemonstrativo.map((item) => ({
       numero_demonstrativo: item.numeroDemonstrativo || '',
       data_pagamento: item.data,
       valor_pago: item.valorBruto,
@@ -36,10 +27,12 @@ export const historicoPagamentos = (conciliacao = {}) => {
       arquivo: item.arquivo || '',
       origem: 'demonstrativo_pagamento',
     }))
-    return [...demonstrativos, ...historicoBase.filter(ehPagamentoManual)]
   }
 
-  const candidatos = historicoBase
+  const candidatos = [
+    ...array(conciliacao.historico_pagamentos),
+    ...array(metadata.historico_pagamentos),
+  ]
   const vistos = new Set()
   return candidatos.filter((item, index) => {
     if (!item || typeof item !== 'object') return false
@@ -80,6 +73,14 @@ const extrairValorItemPagamento = (item = {}) => {
 
 export const valorPagoEvidenciado = (conciliacao = {}) => {
   if (!temEvidenciaPagamento(conciliacao)) return 0
+  const metadata = conciliacao?.metadata && typeof conciliacao.metadata === 'object' ? conciliacao.metadata : {}
+
+  // O editor registra valor_pago como o novo total após um ajuste manual.
+  // Esse total substitui a consolidação anterior; não é um incremento a somar aos XMLs.
+  if (metadata.ultimo_ajuste_manual_pagamento && numero(conciliacao.valor_pago) >= 0) {
+    return Math.max(0, numero(conciliacao.valor_pago))
+  }
+
   const historico = historicoPagamentos(conciliacao)
   const valoresHistorico = historico.map(extrairValorItemPagamento).filter((value) => value !== null)
   if (valoresHistorico.length > 0) return valoresHistorico.reduce((soma, valor) => soma + valor, 0)
