@@ -1871,7 +1871,9 @@ const exportToPDF = () => {
                               ? 'Fonte: detalhamento tributário persistido na conciliação.'
                               : detalhamentoTributos.fonte === 'demonstrativos_tiss_rateados'
                                 ? 'Fonte: códigos tributários dos demonstrativos TISS, reconciliados ao total financeiro.'
-                                : 'Fonte: total financeiro sem composição tributária identificável.'}
+                                : detalhamentoTributos.fonte === 'colunas_conciliacao_parcial'
+                                  ? 'Fonte: detalhamento parcial persistido; a diferença permanece como não detalhada.'
+                                  : 'Fonte: total financeiro sem composição tributária identificável.'}
                           </div>
                           <div className="flex flex-wrap gap-3">
                             <span className="font-medium text-gray-600">
