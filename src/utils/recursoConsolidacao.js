@@ -19,7 +19,10 @@ export const consolidarRecursos = (recursos = []) => {
     const metaIndeferido = recurso?.metadata && typeof recurso.metadata === 'object'
       ? recurso.metadata.valor_indeferido
       : 0
-    let ind = clamp(positive(recurso?.valor_indeferido ?? metaIndeferido), 0, Math.max(0, req - def))
+    const valorIndeferido = positive(recurso?.valor_indeferido) > 0
+      ? recurso.valor_indeferido
+      : metaIndeferido
+    let ind = clamp(positive(valorIndeferido), 0, Math.max(0, req - def))
     const status = String(recurso?.status || '').toLowerCase()
 
     if (status === 'indeferido' && ind === 0) ind = Math.max(0, req - def)
@@ -95,10 +98,11 @@ export const calcularGlosaOriginal = ({ conciliacao = {}, valorRecursado = 0, va
   const metadata = conciliacao?.metadata || {}
   const atual = positive(valorGlosaAtual ?? conciliacao?.valor_glosa)
   const aceita = positive(valorGlosaAceita ?? conciliacao?.valor_glosa_aceito)
-  return Math.max(
-    positive(conciliacao?.valor_glosa_original),
-    positive(metadata?.valor_glosa),
-    atual,
-    aceita + positive(valorRecursado)
-  )
+  const persistida = positive(conciliacao?.valor_glosa_original)
+  const calculada = Math.max(atual, aceita + positive(valorRecursado))
+
+  // Metadata é apenas fallback legado. Nunca deve sobrescrever uma base
+  // financeira persistida/calculável, pois pode representar snapshot antigo.
+  if (persistida > 0 || calculada > 0) return Math.max(persistida, calculada)
+  return positive(metadata?.valor_glosa)
 }
