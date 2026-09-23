@@ -149,10 +149,15 @@ const encontrarAlvo = (doc, passo) => {
     }
   }
 
-  return {
-    element: encontrarAlvoPorTexto(doc, config.texto),
-    explicit: false,
+  if (config.fallbackTexto === true) {
+    return {
+      element: encontrarAlvoPorTexto(doc, config.texto),
+      explicit: false,
+    }
   }
+
+  // Todos os passos atuais são estruturados. Sem alvo explícito, não apontar.
+  return { element: null, explicit: true, disabled: true }
 }
 
 const encontrarScrollParent = (element) => {
