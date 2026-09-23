@@ -5,6 +5,7 @@ import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import { buildConciliationLot, parseConciliationReference } from '../../utils/conciliacaoIdentity'
+import { recalcularRecursosConciliacao } from '../../services/conciliacaoFinanceiroService'
 
 const TAXES = ['irrf', 'iss', 'inss', 'pis', 'cofins', 'csll']
 const TAX_LABELS = { irrf: 'IRRF', iss: 'ISS', inss: 'INSS', pis: 'PIS', cofins: 'COFINS', csll: 'CSLL' }
@@ -114,13 +115,14 @@ export default function EditarConciliacaoV3() {
       const payload = {
         unidade_id: form.unidade_id, convenio_id: form.convenio_id, numero_lote: numeroLote, protocolo: form.protocolo || null, codigo_prestador_operadora: form.codigo_prestador_operadora || null,
         data_competencia: form.data_competencia || null, data_processamento: form.data_processamento || null, data_protocolo: form.data_protocolo || null, data_pagamento: form.data_previsao_pagamento || null, data_pagamento_realizada: form.data_pagamento_realizada || null,
-        valor_cobrado: money(form.valor_cobrado), valor_pago: money(form.valor_pago), valor_pago_sem_recurso: money(form.valor_pago_sem_recurso), valor_glosa: money(form.valor_glosa), valor_glosa_original: money(form.valor_glosa_original), valor_glosa_aceito: money(form.valor_glosa_aceito), valor_recurso: money(form.valor_recurso), valor_recurso_deferido: money(form.valor_recurso_deferido), valor_recurso_indeferido: money(form.valor_recurso_indeferido), valor_recurso_em_aberto: money(form.valor_recurso_em_aberto),
+        valor_cobrado: money(form.valor_cobrado), valor_pago: money(form.valor_pago), valor_pago_sem_recurso: money(form.valor_pago_sem_recurso), valor_glosa: money(form.valor_glosa), valor_glosa_original: money(form.valor_glosa_original), valor_glosa_aceito: money(form.valor_glosa_aceito),
         valor_tributos: totalOperadora, valor_irrf: opTaxes.irrf, valor_iss: opTaxes.iss, valor_inss: opTaxes.inss, valor_pis: opTaxes.pis, valor_cofins: opTaxes.cofins, valor_csll: opTaxes.csll,
         status: form.status, observacoes: form.observacoes || null, divergencia_status: form.divergencia_status || null, divergencia_tipo: form.divergencia_tipo || null, divergencia_observacao: form.divergencia_observacao || null, liberacao_status: form.liberacao_status || null, liberacao_observacao: form.liberacao_observacao || null,
         arquivo_xml_url: form.arquivo_xml_url || null, historico_pagamentos: historico, metadata, updated_at: now,
       }
       const { error } = await supabase.from('conciliacoes').update(payload).eq('tenant_id', tenantAtual.id).eq('id', id)
       if (error) throw error
+      await recalcularRecursosConciliacao(supabase, id)
       notify.success('Conciliação atualizada com tributos separados por origem.')
       navigate('/conciliacao')
     } catch (e) { notify.error(`Erro ao atualizar conciliação: ${e.message}`) }

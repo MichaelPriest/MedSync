@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
+import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService'
 import {
   Plus, DollarSign, AlertCircle, Paperclip, Eye, Trash2,
   ChevronDown, ChevronRight, Image, File, FileCode, ArrowLeft,
@@ -1311,7 +1312,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
         if (guiaCompleta.valor_glosa_guia > 0) {
           const { data: glosaExistente } = await supabase
             .from('glosas')
-            .select('id')
+            .select('id, status, possui_recurso, recurso_id, valor, metadata')
             .eq('conciliacao_id', conciliacaoId)
             .eq('guia_tiss_id', guiaId)
             .maybeSingle()
@@ -1353,9 +1354,21 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           }
 
           if (glosaExistente) {
+            const temRecursoVinculado = glosaExistente.possui_recurso === true || Boolean(glosaExistente.recurso_id)
+            const atualizacaoGlosa = {
+              ...glosaData,
+              // Reimportar o demonstrativo nunca pode reabrir/desfazer uma decisão já existente.
+              status: glosaExistente.status || glosaData.status,
+              possui_recurso: glosaExistente.possui_recurso === true,
+              valor: temRecursoVinculado ? glosaExistente.valor : glosaData.valor,
+              metadata: {
+                ...(glosaExistente.metadata || {}),
+                ...(glosaData.metadata || {})
+              }
+            }
             await supabase
               .from('glosas')
-              .update(glosaData)
+              .update(atualizacaoGlosa)
               .eq('id', glosaExistente.id)
           } else {
             await supabase
@@ -1662,6 +1675,16 @@ export default function Glosas() {
         .single()
       setConciliacao(conc)
 
+      // Se a glosa já foi reconhecida em uma guia por análise/pagamento,
+      // materializa o registro operacional sem exigir nova importação.
+      const { error: materializacaoError } = await supabase.rpc(
+        'materializar_glosas_existentes_conciliacao',
+        { p_conciliacao_id: id }
+      )
+      if (materializacaoError) {
+        console.warn('Não foi possível materializar glosas já existentes:', materializacaoError)
+      }
+
       const { data: glos } = await supabase
         .from('glosas')
         .select('*')
@@ -1771,7 +1794,7 @@ export default function Glosas() {
       let guiaId = null
       const { data: guiaExistente } = await supabase
         .from('guias_tiss')
-        .select('id')
+        .select('id, valor_glosa_guia, valor_glosa_original')
         .eq('conciliacao_id', id)
         .eq('numero_guia_prestador', formData.numero_guia_prestador)
         .maybeSingle()
@@ -1791,6 +1814,7 @@ export default function Glosas() {
           data_inicio_fat: formData.data_atendimento || null,
           status_conciliacao: 'com_glosa',
           valor_glosa_guia: valor,
+          valor_glosa_original: valor,
           created_at: new Date(),
           updated_at: new Date()
         }
@@ -1844,12 +1868,19 @@ export default function Glosas() {
       const { error: insertError } = await supabase.from('glosas').insert(glosaData)
       if (insertError) throw new Error(insertError.message)
 
-      const novoTotal = (conciliacao.valor_glosa || 0) + valor
-      await supabase
-        .from('conciliacoes')
-        .update({ valor_glosa: novoTotal, status: 'pendente' })
-        .eq('id', id)
+      if (guiaExistente) {
+        const glosaAtual = Number(guiaExistente.valor_glosa_guia) || 0
+        const glosaOriginal = Math.max(Number(guiaExistente.valor_glosa_original) || 0, glosaAtual)
+        const { error: guiaUpdateError } = await supabase.from('guias_tiss').update({
+          valor_glosa_guia: glosaAtual + valor,
+          valor_glosa_original: glosaOriginal + valor,
+          status_conciliacao: 'com_glosa',
+          updated_at: new Date().toISOString()
+        }).eq('id', guiaId)
+        if (guiaUpdateError) throw guiaUpdateError
+      }
 
+      await recalcularFinanceiroConciliacao(supabase, id, { recalcularPagamento: false })
       void swalInfo('Aviso', 'Glosa adicionada com sucesso!')
 
       setFormData({
@@ -1879,12 +1910,36 @@ export default function Glosas() {
   const handleRemoverGlosa = async (glosaId, valor) => {
     if (!await swalConfirmText('Remover esta glosa?')) return
     try {
-      await supabase.from('glosas').delete().eq('id', glosaId)
-      const novoTotal = (conciliacao.valor_glosa || 0) - valor
-      await supabase
-        .from('conciliacoes')
-        .update({ valor_glosa: Math.max(0, novoTotal), status: 'pendente' })
-        .eq('id', id)
+      const { data: glosaRemovida, error: glosaFetchError } = await supabase
+        .from('glosas')
+        .select('id, guia_tiss_id, possui_recurso, recurso_id')
+        .eq('id', glosaId)
+        .single()
+      if (glosaFetchError) throw glosaFetchError
+      if (glosaRemovida?.possui_recurso || glosaRemovida?.recurso_id) {
+        void swalInfo('Aviso', 'Esta glosa possui recurso vinculado e não pode ser removida diretamente.')
+        return
+      }
+
+      const { data: guiaAtual } = glosaRemovida?.guia_tiss_id
+        ? await supabase.from('guias_tiss')
+            .select('valor_glosa_guia, valor_glosa_original')
+            .eq('id', glosaRemovida.guia_tiss_id)
+            .single()
+        : { data: null }
+
+      const { error: deleteError } = await supabase.from('glosas').delete().eq('id', glosaId)
+      if (deleteError) throw deleteError
+
+      if (glosaRemovida?.guia_tiss_id && guiaAtual) {
+        await supabase.from('guias_tiss').update({
+          valor_glosa_guia: Math.max(0, (Number(guiaAtual.valor_glosa_guia) || 0) - valor),
+          valor_glosa_original: Math.max(0, (Number(guiaAtual.valor_glosa_original) || 0) - valor),
+          updated_at: new Date().toISOString()
+        }).eq('id', glosaRemovida.guia_tiss_id)
+      }
+
+      await recalcularFinanceiroConciliacao(supabase, id, { recalcularPagamento: false })
       carregarDados()
     } catch (error) {
       console.error('Erro:', error)
@@ -1944,7 +1999,7 @@ export default function Glosas() {
                 <AlertTriangle className="w-5 h-5 text-yellow-600" />
                 <div>
                   <p className="text-sm font-medium text-yellow-800">Status: {conciliacao?.status?.toUpperCase()}</p>
-                  <p className="text-xs text-yellow-700">Após adicionar as glosas, você poderá registrar um recurso na próxima etapa.</p>
+                  <p className="text-xs text-yellow-700">Glosas já identificadas em demonstrativos de análise ou pagamento são aproveitadas automaticamente. Não é necessário reimportar o demonstrativo para registrar recurso.</p>
                 </div>
               </div>
             </div>

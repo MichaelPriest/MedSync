@@ -8,6 +8,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import BatchRecursoModule from '../../components/recursos/BatchRecursoModule'
+import { recalcularRecursosConciliacao } from '../../services/conciliacaoFinanceiroService'
 
 // ÍCONES DO LUCIDE-REACT - COMPLETO
 import {
@@ -328,6 +329,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
           tenant_id: tenantId,
           conciliacao_id: conciliacaoId,
           glosa_id: glosaEncontrada?.id || null,
+          guia_tiss_id: guiaEncontrada?.id || glosaEncontrada?.guia_tiss_id || null,
           unidade_id: conciliacao?.unidade_id,
           numero_protocolo: recurso.numeroProtocolo || preview.numeroProtocolo,
           data_abertura: recurso.dataInicio || preview.dataRecurso || new Date().toISOString().split('T')[0],
@@ -377,10 +379,7 @@ const UploadXMLRecurso = ({ conciliacaoId, tenantId, conciliacao, onProcessado }
       }
 
       if (valorTotal > 0) {
-        await supabase
-          .from('conciliacoes')
-          .update({ valor_recurso: (conciliacao?.valor_recurso || 0) + valorTotal })
-          .eq('id', conciliacaoId)
+        await recalcularRecursosConciliacao(supabase, conciliacaoId)
       }
 
       const resumoBaixa = guiasIdsParaBaixa.size > 0
@@ -2041,6 +2040,15 @@ export default function Recursos() {
       if (concError) throw concError
       setConciliacao(conc)
 
+      setLoadingProgress({ etapa: 'Reconhecendo glosas já importadas...', progresso: 25 })
+      const { error: materializacaoError } = await supabase.rpc(
+        'materializar_glosas_existentes_conciliacao',
+        { p_conciliacao_id: id }
+      )
+      if (materializacaoError) {
+        console.warn('Não foi possível materializar glosas já existentes:', materializacaoError)
+      }
+
       setLoadingProgress({ etapa: 'Carregando glosas...', progresso: 30 })
 
       const { data: todasGlosas } = await supabase
@@ -2253,6 +2261,7 @@ export default function Recursos() {
           tenant_id: conciliacao.tenant_id,
           conciliacao_id: id,
           glosa_id: glosaId,
+          guia_tiss_id: item.glosa?.guia_tiss_id || null,
           unidade_id: conciliacao.unidade_id,
           numero_protocolo: protocoloGeral,
           data_abertura: hoje,
@@ -2297,13 +2306,12 @@ export default function Recursos() {
       }
 
       if (valorTotalLote > 0) {
-        await supabase
+        const { error: protocoloError } = await supabase
           .from('conciliacoes')
-          .update({
-            valor_recurso: (conciliacao.valor_recurso || 0) + valorTotalLote,
-            numero_protocolo: protocoloGeral
-          })
+          .update({ protocolo: protocoloGeral })
           .eq('id', id)
+        if (protocoloError) throw protocoloError
+        await recalcularRecursosConciliacao(supabase, id)
       }
 
       notify.success(`${recursosInseridos} recurso(s) registrados! Protocolo: ${protocoloGeral} | Total: R$ ${valorTotalLote.toFixed(2)}`)
@@ -2324,7 +2332,6 @@ export default function Recursos() {
       let glosaId = null
       if (glosaSelecionada) {
         glosaId = glosaSelecionada.id
-        await supabase.from('glosas').update({ possui_recurso: true, status: 'em_recurso' }).eq('id', glosaId)
       } else {
         const { data: novaGlosa } = await supabase
           .from('glosas')
@@ -2356,6 +2363,7 @@ export default function Recursos() {
         tenant_id: conciliacao.tenant_id,
         conciliacao_id: id,
         glosa_id: glosaId,
+        guia_tiss_id: glosaSelecionada?.guia_tiss_id || null,
         unidade_id: conciliacao.unidade_id,
         numero_protocolo: null,
         data_abertura: formData.dataRealizacao,
@@ -2386,12 +2394,7 @@ export default function Recursos() {
       const { error } = await supabase.from('recursos').insert(recursoData)
       if (error) throw error
 
-      await supabase
-        .from('conciliacoes')
-        .update({
-          valor_recurso: (conciliacao.valor_recurso || 0) + valor
-        })
-        .eq('id', id)
+      await recalcularRecursosConciliacao(supabase, id)
 
       notify.success('Recurso registrado com sucesso!')
       setShowManualForm(false)
@@ -2741,17 +2744,7 @@ export default function Recursos() {
                                           const { error } = await supabase.from('recursos').delete().eq('id', recurso.id)
                                           if (error) throw error
 
-                                          if (recurso.glosa_id) {
-                                            await supabase
-                                              .from('glosas')
-                                              .update({ possui_recurso: false, status: 'pendente' })
-                                              .eq('id', recurso.glosa_id)
-                                          }
-
-                                          await supabase
-                                            .from('conciliacoes')
-                                            .update({ valor_recurso: Math.max(0, (conciliacao.valor_recurso || 0) - (recurso.valor_solicitado || 0)) })
-                                            .eq('id', id)
+                                          await recalcularRecursosConciliacao(supabase, id)
 
                                           notify.success('Recurso excluído!')
                                           carregarDados()

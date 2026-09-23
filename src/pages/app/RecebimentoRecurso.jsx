@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
+import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService'
 import {
   Save, DollarSign, Calendar, CheckCircle, ArrowLeft,
   FileText, Package, Receipt, FileCode, AlertCircle,
@@ -1345,6 +1346,7 @@ export default function RecebimentoRecurso() {
           : resposta.valorAcatado > 0 ? 'parcialmente_deferido' : 'indeferido'
         const { error: recursoError } = await supabase.from('recursos').update({
           valor_deferido: resposta.valorAcatado,
+          valor_indeferido: Math.max(0, resposta.valorRecursado - resposta.valorAcatado),
           status,
           data_resposta: dataResposta,
           parecer: resposta.justificativaOperadora || null,
@@ -1373,6 +1375,7 @@ export default function RecebimentoRecurso() {
         const { error: guiaError } = await supabase.from('guias_tiss').update({
           valor_pago_guia: novoPago,
           valor_glosa_guia: novaGlosa,
+          valor_glosa_original: Math.max(Number(guia.valor_glosa_original) || 0, Number(guia.valor_glosa_guia) || 0),
           valor_recurso_deferido: valorAcatado,
           valor_recurso_indeferido: valorIndeferido,
           status_conciliacao: novaGlosa === 0 ? 'conciliada' : 'conciliada_parcial',
@@ -1384,26 +1387,7 @@ export default function RecebimentoRecurso() {
         if (guiaError) throw guiaError
       }
 
-      const { data: guiasAtualizadas, error: totaisError } = await supabase
-        .from('guias_tiss')
-        .select('valor_pago_guia, valor_glosa_guia, valor_informado_guia, valor_recurso_deferido, valor_recurso_indeferido')
-        .eq('conciliacao_id', id)
-      if (totaisError) throw totaisError
-      const totalPagoAtualizado = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_pago_guia) || 0), 0)
-      const totalGlosaAtualizado = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_glosa_guia) || 0), 0)
-      const totalCobradoAtualizado = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_informado_guia) || 0), 0)
-      const totalRecursoDeferido = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_recurso_deferido) || 0), 0)
-      const totalRecursoIndeferido = (guiasAtualizadas || []).reduce((soma, guia) => soma + (Number(guia.valor_recurso_indeferido) || 0), 0)
-      const { error: conciliacaoError } = await supabase.from('conciliacoes').update({
-        valor_pago: totalPagoAtualizado,
-        valor_glosa: totalGlosaAtualizado,
-        valor_recurso_deferido: totalRecursoDeferido,
-        valor_recurso_indeferido: totalRecursoIndeferido,
-        status: totalCobradoAtualizado > 0 && totalPagoAtualizado >= totalCobradoAtualizado
-          ? 'conciliada' : totalGlosaAtualizado > 0 ? 'processada' : 'pendente',
-        updated_at: new Date()
-      }).eq('id', id)
-      if (conciliacaoError) throw conciliacaoError
+      await recalcularFinanceiroConciliacao(supabase, id)
       setDataCache({ guias: null, recursos: null, recursosInfo: null, lastUpdate: null })
       await carregarDados(true)
       notify.success(`${recursosAtualizados} item(ns) de recurso importado(s); ${atualizacoesPorGuia.size} guia(s) atualizada(s).${naoEncontradas ? ` ${naoEncontradas} item(ns) não localizado(s).` : ''}`)
@@ -1851,37 +1835,7 @@ export default function RecebimentoRecurso() {
 
   const recalcularTotaisConciliacao = async () => {
     try {
-      const { data: guiasData } = await supabase
-        .from('guias_tiss')
-        .select('*')
-        .eq('conciliacao_id', id)
-      
-      if (!guiasData) return
-      
-      const totalPago = guiasData.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
-      const totalGlosa = guiasData.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
-      const totalCobrado = guiasData.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
-      const totalRecursoDeferido = guiasData.reduce((sum, g) => sum + (g.valor_recurso_deferido || 0), 0)
-      const totalRecursoIndeferido = guiasData.reduce((sum, g) => sum + (g.valor_recurso_indeferido || 0), 0)
-      
-      let statusConciliacao = 'pendente'
-      if (totalPago >= totalCobrado && totalCobrado > 0) {
-        statusConciliacao = 'conciliada'
-      } else if (totalGlosa > 0) {
-        statusConciliacao = 'processada'
-      }
-      
-      await supabase
-        .from('conciliacoes')
-        .update({
-          valor_pago: totalPago,
-          valor_glosa: totalGlosa,
-          valor_recurso_deferido: totalRecursoDeferido,
-          valor_recurso_indeferido: totalRecursoIndeferido,
-          status: statusConciliacao,
-          updated_at: new Date()
-        })
-        .eq('id', id)
+      await recalcularFinanceiroConciliacao(supabase, id)
     } catch (error) {
       console.error('Erro ao recalcular totais:', error)
     }

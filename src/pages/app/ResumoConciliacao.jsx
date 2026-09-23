@@ -2,6 +2,7 @@ import { swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { consolidarRecursos } from '../../utils/recursoConsolidacao'
 import { 
   ChevronLeft, FileText, DollarSign, AlertCircle, 
   TrendingUp, CheckCircle, PieChart, Download, Calendar,
@@ -391,16 +392,14 @@ export default function ResumoConciliacao() {
       const glosasList = glosasData || []
       const recursosList = recursosData || []
 
-      const totalGlosaReal = glosasList.reduce((sum, g) => sum + (g.valor || 0), 0)
-      const totalRecursoSolicitadoReal = recursosList.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
-      const totalRecursoDeferidoReal = recursosList
-        .filter(r => r.status === 'deferido' || r.status === 'parcialmente_deferido')
-        .reduce((sum, r) => sum + (r.valor_deferido || r.valor_solicitado || 0), 0)
-      const totalRecursoIndeferidoReal = recursosList
-        .filter(r => r.status === 'indeferido')
-        .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0)
+      const totalGlosaReal = glosasList.reduce((sum, g) => sum + (Number(g.valor) || 0), 0)
+      const totalGlosaAtual = guiasList.reduce((sum, g) => sum + (Number(g.valor_glosa_guia) || 0), 0)
+      const totaisRecurso = consolidarRecursos(recursosList)
+      const totalRecursoSolicitadoReal = totaisRecurso.solicitado
+      const totalRecursoDeferidoReal = totaisRecurso.deferido
+      const totalRecursoIndeferidoReal = totaisRecurso.indeferido
 
-      setConciliacao({ ...conc, valor_glosa: totalGlosaReal, valor_recurso: totalRecursoSolicitadoReal })
+      setConciliacao({ ...conc, valor_glosa: totalGlosaAtual, valor_glosa_original: Math.max(Number(conc?.valor_glosa_original) || 0, totalGlosaReal), valor_recurso: totalRecursoSolicitadoReal })
       setGuias(guiasList)
       setGlosas(glosasList)
       setRecursos(recursosList)

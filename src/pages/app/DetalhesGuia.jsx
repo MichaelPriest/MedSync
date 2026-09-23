@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
+import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService'
 import {
   ArrowLeft, FileCode, Save, CheckCircle, AlertCircle,
   DollarSign, Calendar, Hash, User, Building2, CreditCard,
@@ -679,31 +680,8 @@ export default function DetalhesGuia() {
 
   const recalcularTotaisConciliacao = async () => {
     try {
-      const { data: guiasData } = await supabase
-        .from('guias_tiss')
-        .select('*')
-        .eq('conciliacao_id', guia?.conciliacao_id)
-
-      const totalPago = guiasData?.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0) || 0
-      const totalGlosa = guiasData?.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0) || 0
-      const totalCobrado = guiasData?.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0) || 0
-
-      let statusConciliacao = 'pendente'
-      if (totalPago >= totalCobrado) {
-        statusConciliacao = 'conciliada'
-      } else if (totalGlosa > 0) {
-        statusConciliacao = 'processada'
-      }
-
-      await supabase
-        .from('conciliacoes')
-        .update({
-          valor_pago: totalPago,
-          valor_glosa: totalGlosa,
-          status: statusConciliacao,
-          updated_at: new Date()
-        })
-        .eq('id', guia?.conciliacao_id)
+      if (!guia?.conciliacao_id) return
+      await recalcularFinanceiroConciliacao(supabase, guia.conciliacao_id)
     } catch (error) {
       console.error('Erro ao recalcular totais:', error)
     }
@@ -772,11 +750,17 @@ export default function DetalhesGuia() {
           await supabase.from('glosas').update(glosaData).eq('id', glosa.id)
         } else {
           await supabase.from('glosas').insert(glosaData)
-          const novoTotal = (conciliacao?.valor_glosa || 0) + valorGlosa
-          await supabase.from('conciliacoes').update({ valor_glosa: novoTotal }).eq('id', guia.conciliacao_id)
         }
+
+        await supabase.from('guias_tiss').update({
+          valor_glosa_guia: valorGlosa,
+          valor_glosa_original: Math.max(Number(guia.valor_glosa_original) || 0, valorGlosa),
+          status_conciliacao: 'com_glosa',
+          updated_at: new Date().toISOString()
+        }).eq('id', guiaId)
       }
 
+      await recalcularFinanceiroConciliacao(supabase, guia.conciliacao_id, { recalcularPagamento: false })
       void swalInfo('Aviso', 'Guia atualizada com sucesso!')
       carregarDados()
       setEditMode(false)

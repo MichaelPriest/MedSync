@@ -64,23 +64,33 @@ test('protocolo sozinho não é chave suficiente para produção médica', () =>
   assert.equal(resultado.criterio, 'producao_nao_localizada')
 })
 
-test('saldo a receber usa explicitamente glosa aceita e valor recursado', () => {
+test('saldo a receber inclui recurso ainda em aberto', () => {
   assert.equal(calcularSaldoReceber({
     valorApresentado: 1000,
     valorPagoBruto: 700,
     valorGlosaAceita: 100,
-    valorRecursado: 150,
-  }), 50)
+    valorRecursoIndeferido: 0,
+  }), 200)
 })
 
-test('saldo não subtrai duas vezes pagamento efetivo de recurso', () => {
+test('saldo a receber exclui recurso indeferido como perda definitiva', () => {
   assert.equal(calcularSaldoReceber({
     valorApresentado: 1200,
     valorPagoBruto: 850,
-    valorPagoRecurso: 150,
     valorGlosaAceita: 100,
+    valorRecursoIndeferido: 50,
+  }), 200)
+})
+
+test('saldo não subtrai novamente recurso já incluído no pagamento efetivo', () => {
+  assert.equal(calcularSaldoReceber({
+    valorApresentado: 1200,
+    valorPagoBruto: 850,
+    valorGlosaAceita: 100,
+    valorRecursoIndeferido: 0,
+    valorPagoRecurso: 150,
     valorRecursado: 300,
-  }), 100)
+  }), 250)
 })
 
 test('valor pago em recurso é deduplicado pelo movimento mesmo com número de demonstrativo diferente', () => {

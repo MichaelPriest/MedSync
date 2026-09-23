@@ -84,8 +84,14 @@ async function recalcConciliationResourceTotals(admin: any, tenantId: string, co
   const requested = rows.reduce((sum: number, item: any) => sum + Math.max(0, asNumber(item.valor_solicitado)), 0)
   const deferred = rows.reduce((sum: number, item: any) => sum + Math.max(0, asNumber(item.valor_deferido)), 0)
   const denied = rows.reduce((sum: number, item: any) => sum + Math.max(0, asNumber(item.valor_indeferido)), 0)
-  const open = rows.filter((item: any) => !['deferido', 'indeferido'].includes(String(item.status || '')))
-    .reduce((sum: number, item: any) => sum + Math.max(0, asNumber(item.valor_solicitado)), 0)
+  const open = rows.reduce((sum: number, item: any) => {
+    const status = String(item.status || '')
+    if (['deferido', 'indeferido'].includes(status)) return sum
+    const requestedItem = Math.max(0, asNumber(item.valor_solicitado))
+    const deferredItem = Math.max(0, asNumber(item.valor_deferido))
+    const deniedItem = Math.max(0, asNumber(item.valor_indeferido))
+    return sum + Math.max(0, requestedItem - deferredItem - deniedItem)
+  }, 0)
   const { error: updateError } = await admin.from('conciliacoes').update({
     valor_recurso: requested,
     valor_recurso_deferido: deferred,
