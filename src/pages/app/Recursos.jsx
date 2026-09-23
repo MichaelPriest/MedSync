@@ -2040,6 +2040,15 @@ export default function Recursos() {
       if (concError) throw concError
       setConciliacao(conc)
 
+      setLoadingProgress({ etapa: 'Reconhecendo glosas já importadas...', progresso: 25 })
+      const { error: materializacaoError } = await supabase.rpc(
+        'materializar_glosas_existentes_conciliacao',
+        { p_conciliacao_id: id }
+      )
+      if (materializacaoError) {
+        console.warn('Não foi possível materializar glosas já existentes:', materializacaoError)
+      }
+
       setLoadingProgress({ etapa: 'Carregando glosas...', progresso: 30 })
 
       const { data: todasGlosas } = await supabase
