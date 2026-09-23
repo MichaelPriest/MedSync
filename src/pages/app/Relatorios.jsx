@@ -875,12 +875,13 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     { key: 'unidade', label: 'Unidade' },
     { key: 'convenio', label: 'Convênio' },
     { key: 'lote', label: 'Lote' },
-    { key: 'numeroDemonstrativo', label: 'Nº Demonstrativo' },
-    { key: 'notaFiscal', label: 'Nota Fiscal' },
-    { key: 'dataEmissaoNotaFiscal', label: 'Data Emissão Nota Fiscal', formatter: (v) => formatarDataRelatorio(v) },
+    { key: 'numeroDemonstrativo', label: 'Nº Demonstrativo', defaultVisible: false },
+    { key: 'notaFiscal', label: 'Nota Fiscal', defaultVisible: false },
+    { key: 'dataEmissaoNotaFiscal', label: 'Data Emissão Nota Fiscal', defaultVisible: false, formatter: (v) => formatarDataRelatorio(v) },
     {
       key: 'valorApresentado',
       label: 'Valor Apresentado',
+      defaultVisible: false,
       alinhamento: 'right',
       formatter: (v) => formatarMoedaSeguro(v),
       className: 'font-semibold text-gray-900'
@@ -888,6 +889,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     {
       key: 'valorGlosado',
       label: 'Valor Glosado',
+      defaultVisible: false,
       alinhamento: 'right',
       formatter: (v) => formatarMoedaSeguro(v),
       className: 'font-semibold text-red-600'
@@ -901,6 +903,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     {
       key: 'tributosOperadoraXml',
       label: 'Tributos XML',
+      defaultVisible: false,
       alinhamento: 'right',
       formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : 'R$ 0,00'
     },
@@ -913,6 +916,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     {
       key: 'situacaoRetencao',
       label: 'Situação Retenção',
+      defaultVisible: false,
       alinhamento: 'center',
       formatter: (v, row) => row.divergenciaOperadora ? (
         <CustomTooltip content={row.tipoDivergencia === 'retencao_compartilhada_operadora'
@@ -930,14 +934,14 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     },
     {
       key: 'valorLiquidoOperadora',
-      label: 'Valor Líquido (c/ Tributos Operadora)',
+      label: 'Valor c/ Desc. Tributos Operadora',
       alinhamento: 'right',
       formatter: (v) => formatarMoedaSeguro(v),
       className: 'text-blue-600 font-bold'
     },
     {
       key: 'valorLiquidoNF',
-      label: 'Valor Líquido (c/ Tributos NF)',
+      label: 'Valor c/ Desc. Tributos NF',
       alinhamento: 'right',
       formatter: (v) => formatarMoedaSeguro(v),
       className: 'text-emerald-600 font-bold'
@@ -945,11 +949,13 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
     {
       key: 'qtdGuias',
       label: 'Qtd Guias',
+      defaultVisible: false,
       alinhamento: 'center'
     },
     {
       key: 'status',
       label: 'Status',
+      defaultVisible: false,
       alinhamento: 'center',
       formatter: (v) => {
         const statusMap = {
