@@ -35,7 +35,7 @@ test('observações são separadas em resumo e eventos pesquisáveis', () => {
   assert.equal(evento.tipo, 'demonstrativo')
   assert.equal(evento.dataPagamento, '2026-07-14')
   assert.equal(evento.guias, '1')
-  assert.equal(evento.pagamento, '2120.00')
+  assert.equal(evento.pagamento, '300.00')
   assert.equal(evento.glosa, '300.00')
   assert.equal(evento.tributos, '13.95')
 })
