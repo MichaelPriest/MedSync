@@ -83,7 +83,7 @@ export default function CentralAjuda() {
         item.titulo,
         item.grupo,
         item.resumo,
-        ...(item.passos || []),
+        ...(item.passos || []).map((passo) => typeof passo === 'string' ? passo : passo?.texto || ''),
         ...(item.dicas || []),
         ...(item.alertas || [])
       ].join(' ').toLowerCase().includes(termo)
@@ -261,7 +261,7 @@ export default function CentralAjuda() {
                 {capitulo.passos.map((passo, index) => (
                   <li key={`${capitulo.id}-${index}`} className="flex gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">{index + 1}</span>
-                    <p className="pt-0.5 text-sm leading-6 text-slate-700">{passo}</p>
+                    <p className="pt-0.5 text-sm leading-6 text-slate-700">{typeof passo === 'string' ? passo : passo?.texto}</p>
                   </li>
                 ))}
               </ol>
