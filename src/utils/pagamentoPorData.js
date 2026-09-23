@@ -308,6 +308,10 @@ export const extrairPagamentosPorDemonstrativo = (metadata) => {
       registroANS: String(demo?.registro_ans || demo?.registroANS || metadata?.registro_ans || metadata?.registroANS || '').trim(),
       arquivo: demo?.arquivo || '',
       numeroDemonstrativo: extrairNumeroDemonstrativo(demo),
+      numeroProtocolo: String(demo?.numero_protocolo || demo?.numeroProtocolo || '').trim(),
+      guiasMovimento: Array.isArray(demo?.guias_movimento)
+        ? demo.guias_movimento.filter(Boolean)
+        : Array.isArray(demo?.guiasMovimento) ? demo.guiasMovimento.filter(Boolean) : [],
       qtd_contas_original: numero(demo?.qtd_contas_original),
       status_calculado: demo?.status_calculado || '',
       valorInformado,
