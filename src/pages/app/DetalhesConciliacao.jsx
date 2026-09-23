@@ -2157,6 +2157,30 @@ const exportToPDF = () => {
             </div>
           )}
 
+          {/* Tab Histórico / Logs */}
+          {activeTab === 'historico' && (
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white">
+                <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-sky-600" />
+                  Histórico operacional e logs
+                </h2>
+                <p className="mt-1 text-xs text-gray-500">
+                  Eventos extraídos das observações originais. O conteúdo bruto permanece disponível para auditoria.
+                </p>
+              </div>
+              <div className="p-4 sm:p-5">
+                {conciliacao.observacoes ? (
+                  <HistoricoObservacoes observacoes={conciliacao.observacoes} />
+                ) : (
+                  <div className="rounded-xl border border-dashed border-gray-200 p-10 text-center text-sm text-gray-500">
+                    Nenhuma observação ou log registrado nesta conciliação.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Tab Anexos */}
           {activeTab === 'anexos' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
