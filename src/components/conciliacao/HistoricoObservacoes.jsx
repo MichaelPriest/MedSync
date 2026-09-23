@@ -3,7 +3,7 @@ import {
   AlertCircle, ChevronDown, ChevronRight, Clock, CreditCard,
   FileCode, History, Search, Scale, ShieldCheck
 } from 'lucide-react'
-import { extrairEventosObservacoes, filtrarEventosObservacoes } from '../../utils/observacoesConciliacao'
+import { extrairEventosObservacoes, filtrarEventosObservacoes, formatarMoedaLog } from '../../utils/observacoesConciliacao'
 
 const configTipo = {
   demonstrativo: { label: 'Demonstrativo', icon: FileCode, classes: 'bg-sky-50 text-sky-700 border-sky-200' },
@@ -21,30 +21,6 @@ const dataHora = (valor) => {
   return date.toLocaleString('pt-BR')
 }
 
-const moedaTexto = (valor) => {
-  if (!valor) return null
-  const raw = String(valor).trim().replace(/[^0-9,.-]/g, '')
-  if (!raw) return null
-
-  const ultimaVirgula = raw.lastIndexOf(',')
-  const ultimoPonto = raw.lastIndexOf('.')
-  let normalized = raw
-
-  if (ultimaVirgula >= 0 && ultimoPonto >= 0) {
-    normalized = ultimaVirgula > ultimoPonto
-      ? raw.replace(/\./g, '').replace(',', '.')
-      : raw.replace(/,/g, '')
-  } else if (ultimaVirgula >= 0) {
-    normalized = raw.replace(/\./g, '').replace(',', '.')
-  } else {
-    // XML/logs do TISS persistem valores como 300.00; ponto isolado é decimal.
-    normalized = raw.replace(/,/g, '')
-  }
-
-  const number = Number(normalized)
-  if (!Number.isFinite(number)) return `R$ ${valor}`
-  return `R$ ${number.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
 
 export default function HistoricoObservacoes({ observacoes = '', compacto = false, onAbrirCompleto }) {
   const { resumo, eventos } = useMemo(() => extrairEventosObservacoes(observacoes), [observacoes])
@@ -179,9 +155,9 @@ export default function HistoricoObservacoes({ observacoes = '', compacto = fals
                         <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${cfg.classes}`}>{cfg.label}</span>
                         {evento.numeroDemonstrativo && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600">Demo {evento.numeroDemonstrativo}</span>}
                         {evento.guias && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600">{evento.guias} guia(s)</span>}
-                        {evento.pagamento && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700">Pago {moedaTexto(evento.pagamento)}</span>}
-                        {evento.glosa && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] text-rose-700">Glosa {moedaTexto(evento.glosa)}</span>}
-                        {evento.tributos && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700">Tributos {moedaTexto(evento.tributos)}</span>}
+                        {evento.pagamento && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700">Pago {formatarMoedaLog(evento.pagamento)}</span>}
+                        {evento.glosa && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] text-rose-700">Glosa {formatarMoedaLog(evento.glosa)}</span>}
+                        {evento.tributos && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700">Tributos {formatarMoedaLog(evento.tributos)}</span>}
                       </div>
                     </div>
                     {aberto ? <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-gray-400" /> : <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-gray-400" />}
