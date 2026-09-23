@@ -69,9 +69,10 @@ export default function FechamentoMensal() {
           <div className="flex items-center gap-2"><CalendarRange className="h-6 w-6 text-indigo-600" /><h1 className="text-2xl font-bold text-gray-900">Fechamento Mensal</h1></div>
           <p className="mt-1 text-sm text-gray-500">Posição operacional por competência. Previsão de pagamento não é tratada como recebimento realizado.</p>
         </div>
-        <button type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+        <button data-manual-id="fechamento-atualizar" type="button" onClick={carregar} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
       </div>
 
+      <div data-manual-id="fechamento-tabela">
       <DataTable
         data={meses}
         columns={columns}
@@ -82,6 +83,7 @@ export default function FechamentoMensal() {
         emptyMessage="Nenhuma competência encontrada."
         getRowId={(row) => row.competencia}
       />
+      </div>
 
       <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">Este painel é somente leitura. <strong>data_pagamento</strong> permanece previsão; somente <strong>data_pagamento_realizada</strong> ou histórico de pagamentos fornece evidência de recebimento para este fechamento.</div>
     </div>
