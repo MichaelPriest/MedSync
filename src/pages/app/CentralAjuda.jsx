@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import ManualLiveScreenshot from '../../components/manual/ManualLiveScreenshot'
+import ManualVideoTutorial from '../../components/manual/ManualVideoTutorial'
 import { manualCapitulos, manualGrupos } from '../../data/manualUsuario'
 
 const TISS_ANS_URL = 'https://www.gov.br/ans/pt-br/assuntos/prestadores/padrao-para-troca-de-informacao-de-saude-suplementar-2013-tiss'
@@ -112,7 +113,7 @@ export default function CentralAjuda() {
               </div>
               <h1 className="mt-4 text-3xl font-bold tracking-tight lg:text-4xl">Manual MedSync</h1>
               <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-200 lg:text-base">
-                Guia operacional do ciclo pós-faturamento com capítulos pesquisáveis, passo a passo e imagens geradas diretamente das telas reais do próprio MedSync.
+                Guia operacional do ciclo pós-faturamento com capítulos pesquisáveis, tutorial em vídeo com narração, passo a passo e imagens geradas diretamente das telas reais do próprio MedSync.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -144,7 +145,7 @@ export default function CentralAjuda() {
           <div>
             <h2 className="font-semibold text-sky-950">Imagens do próprio sistema</h2>
             <p className="mt-1 text-sm leading-6 text-sky-900">
-              Cada capítulo carrega a rota real do MedSync com a sessão autenticada atual e gera uma imagem da tela. Isso evita screenshots artificiais ou imagens desatualizadas quando a interface evolui.
+              Cada capítulo carrega a rota real do MedSync com a sessão autenticada atual. A mesma tela alimenta a imagem estática e o tutorial automático em estilo vídeo, com reprodução por etapas e narração opcional.
             </p>
           </div>
         </div>
@@ -247,7 +248,9 @@ export default function CentralAjuda() {
               </div>
             </section>
 
-            <ManualLiveScreenshot key={capitulo.id} rota={capitulo.rota} titulo={capitulo.titulo} />
+            <ManualVideoTutorial key={`video-${capitulo.id}`} rota={capitulo.rota} titulo={capitulo.titulo} passos={capitulo.passos} />
+
+            <ManualLiveScreenshot key={`imagem-${capitulo.id}`} rota={capitulo.rota} titulo={capitulo.titulo} />
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:p-6">
               <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-950">
