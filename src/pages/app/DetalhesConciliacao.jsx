@@ -884,10 +884,11 @@ export default function DetalhesConciliacao() {
         'Unidade': conciliacao.unidades?.nome,
         'Convênio': conciliacao.convenios?.nome,
         'Valor Cobrado': conciliacao.valor_cobrado || 0,
-        'Valor Pago (bruto)': conciliacao.valor_pago || 0,
-        'Valor Glosa': totalGlosas,
+        'Valor Pago (bruto)': valorPago,
+        'Glosa Original': glosaOriginal,
+        'Glosa Atual': totalGlosas,
         'Valor Glosa Aceito': totalGlosasAceitas,
-        'Valor Tributos': conciliacao.valor_tributos || 0,
+        'Valor Tributos': totalTributos,
         'Valor Recurso Solicitado': totalRecursos,
         'Valor Recurso Deferido': totalRecursosDeferidos,
         'Valor Recurso Indeferido': totalRecursosIndeferidos,
@@ -897,7 +898,7 @@ export default function DetalhesConciliacao() {
         'Data Competência': conciliacao.data_competencia,
         'Data Apresentação': conciliacao.data_processamento,
         'Data Previsão': conciliacao.data_pagamento,
-        'Data Pagamento Real': conciliacao.data_pagamento_realizada,
+        'Data Pagamento Real': datasPagamentoReal.join(', '),
         'Data Criação': conciliacao.created_at
       }]
 
@@ -939,10 +940,11 @@ const exportToExcel = async () => {
       ['RESUMO FINANCEIRO', '', ''],
       ['Descrição', 'Valor (R$)', 'Percentual'],
       ['Valor Cobrado', (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), '100%'],
-      ['Base para Pagamento', (valorBasePago).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`],
-      ['Valor Pago (bruto)', (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((conciliacao.valor_pago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`],
-      ['Valor Glosa', totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaGlosa.toFixed(1)}% do cobrado`],
-      ['Valor Tributos', (conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaTributos.toFixed(1)}% da base`],
+      ['Produção liberada inicial', (valorBasePago).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`],
+      ['Recebido evidenciado (bruto)', valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorPago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`],
+      ['Glosa original', glosaOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaGlosa.toFixed(1)}% do cobrado`],
+      ['Glosa atual', totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), ''],
+      ['Valor Tributos', totalTributos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaTributos.toFixed(1)}% do recebido`],
       ['Valor Recurso Solicitado', totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), ''],
       ['Valor Recurso Deferido', totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
       ['Valor Recurso Indeferido', totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosIndeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
@@ -960,18 +962,19 @@ const exportToExcel = async () => {
       'Unidade': conciliacao.unidades?.nome,
       'Convênio': conciliacao.convenios?.nome,
       'Valor Cobrado': conciliacao.valor_cobrado || 0,
-      'Base para Pagamento': valorBasePago,
-      'Valor Pago (bruto)': conciliacao.valor_pago || 0,
-      'Valor Glosa': totalGlosas,
+      'Produção Liberada Inicial': valorBasePago,
+      'Valor Pago (bruto)': valorPago,
+      'Glosa Original': glosaOriginal,
+        'Glosa Atual': totalGlosas,
       'Valor Glosa Aceito': totalGlosasAceitas,
-      'Valor Tributos': conciliacao.valor_tributos || 0,
+      'Valor Tributos': totalTributos,
       'Valor Recurso Solicitado': totalRecursos,
       'Valor Recurso Deferido': totalRecursosDeferidos,
       'Valor Recurso Indeferido': totalRecursosIndeferidos,
       'Saldo a Receber': saldoReceber,
       'Valor Líquido Recebido': valorLiquidoRecebido,
       'Status': conciliacao.status,
-      'Data Pagamento Real': conciliacao.data_pagamento_realizada || 'N/A',
+      'Data Pagamento Real': datasPagamentoReal.join(', ') || 'N/A',
       'Data Previsão': conciliacao.data_pagamento || 'N/A',
       'Data Competência': conciliacao.data_competencia || 'N/A'
     }]
@@ -1155,22 +1158,22 @@ const exportToPDF = () => {
     doc.roundedRect(marginLeft + (cardWidth + 5) * 2, yPos + 8, cardWidth, 25, 3, 3, 'F')
     doc.setTextColor(16, 185, 129)
     doc.setFontSize(8)
-    doc.text('Valor Pago (bruto)', marginLeft + 5 + (cardWidth + 5) * 2, yPos + 15)
+    doc.text('Recebido evidenciado', marginLeft + 5 + (cardWidth + 5) * 2, yPos + 15)
     doc.setTextColor(0, 0, 0)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
-    doc.text(`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 2, yPos + 26)
+    doc.text(`R$ ${valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 2, yPos + 26)
 
     // Glosa
     doc.setFillColor(254, 242, 242)
     doc.roundedRect(marginLeft + (cardWidth + 5) * 3, yPos + 8, cardWidth, 25, 3, 3, 'F')
     doc.setTextColor(239, 68, 68)
     doc.setFontSize(8)
-    doc.text('Glosa', marginLeft + 5 + (cardWidth + 5) * 3, yPos + 15)
+    doc.text('Glosa original', marginLeft + 5 + (cardWidth + 5) * 3, yPos + 15)
     doc.setTextColor(0, 0, 0)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
-    doc.text(`R$ ${totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 3, yPos + 26)
+    doc.text(`R$ ${glosaOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 3, yPos + 26)
 
     yPos += 45
 
@@ -1194,7 +1197,7 @@ const exportToPDF = () => {
     doc.setTextColor(0, 0, 0)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
-    doc.text(`R$ ${(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
+    doc.text(`R$ ${totalTributos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
 
     // Recurso Deferido
     doc.setFillColor(236, 253, 245)
@@ -1255,20 +1258,20 @@ const exportToPDF = () => {
 
     yPos += 35
 
-    // Pagamento Realizado
-    if (conciliacao.data_pagamento_realizada) {
+    // Pagamento evidenciado
+    if (datasPagamentoReal.length > 0) {
       doc.setFillColor(236, 253, 245)
       doc.rect(marginLeft, yPos - 3, contentWidth, 12, 'F')
       doc.setTextColor(16, 185, 129)
       doc.setFontSize(8)
       doc.setFont('helvetica', 'bold')
-      doc.text('Pagamento Realizado', marginLeft, yPos + 3)
+      doc.text('Pagamento evidenciado', marginLeft, yPos + 3)
 
       yPos += 8
       doc.setFontSize(8)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(0, 0, 0)
-      doc.text(`Data(s): ${formatarDatasPagamento(conciliacao.data_pagamento_realizada)}`, marginLeft + 5, yPos)
+      doc.text(`Data(s): ${datasPagamentoReal.map(formatarData).join(' | ')}`, marginLeft + 5, yPos)
       yPos += 8
     }
 
