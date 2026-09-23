@@ -1298,19 +1298,21 @@ export default function GuiasConciliacao() {
         .from('recursos')
         .insert({
           tenant_id: guia.tenant_id,
+          unidade_id: guia.unidade_id || conciliacao?.unidade_id,
           conciliacao_id: guia.conciliacao_id || id,
           guia_tiss_id: guiaId,
           glosa_id: guia.glosa_id || null,
           valor_solicitado: valorRecurso,
-          motivo: motivoRecurso,
-          tipo: tipoRecurso,
+          justificativa: motivoRecurso || null,
           data_protocolo: dataProtocolo,
           numero_protocolo: numeroProtocolo,
           status: 'aberto',
           metadata: {
             guia_id: guiaId,
             numero_guia: guia.numero_guia_prestador,
-            valor_original_glosa: guia.valor_glosa_guia
+            valor_original_glosa: guia.valor_glosa_guia,
+            tipo_recurso: tipoRecurso || null,
+            motivo_recurso: motivoRecurso || null
           },
           created_at: new Date(),
           updated_at: new Date()
