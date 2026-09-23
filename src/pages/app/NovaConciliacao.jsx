@@ -1528,6 +1528,7 @@ export default function NovaConciliacao() {
                       <option value="EXA">EXA</option>
                     </select>
                     <input 
+                      data-manual-id="nova-conciliacao-lote"
                       type="text" 
                       value={formData.pre_nota_numero} 
                       onChange={(e) => handleInputChange('pre_nota_numero', e.target.value)} 
@@ -1543,6 +1544,7 @@ export default function NovaConciliacao() {
                     Convênio <span className="text-red-500">*</span>
                   </label>
                   <select 
+                    data-manual-id="nova-conciliacao-convenio"
                     value={formData.convenio_id} 
                     onChange={(e) => handleInputChange('convenio_id', e.target.value)} 
                     className={`w-full px-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.convenio_id ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}
@@ -1562,6 +1564,7 @@ export default function NovaConciliacao() {
                     Unidade <span className="text-red-500">*</span>
                   </label>
                   <select 
+                    data-manual-id="nova-conciliacao-unidade"
                     value={formData.unidade_id} 
                     onChange={(e) => handleInputChange('unidade_id', e.target.value)} 
                     className={`w-full px-3 py-2.5 border rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition ${errors.unidade_id ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}
@@ -1601,6 +1604,7 @@ export default function NovaConciliacao() {
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Protocolo</label>
                   <input 
+                    data-manual-id="nova-conciliacao-protocolo"
                     type="text" 
                     value={formData.protocolo} 
                     onChange={(e) => handleInputChange('protocolo', e.target.value)} 
@@ -1623,6 +1627,7 @@ export default function NovaConciliacao() {
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Mês Competência</label>
                   <select 
+                    data-manual-id="nova-conciliacao-competencia-mes"
                     value={formData.competencia_mes} 
                     onChange={(e) => handleInputChange('competencia_mes', e.target.value)} 
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
@@ -1634,6 +1639,7 @@ export default function NovaConciliacao() {
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Ano Competência</label>
                   <select 
+                    data-manual-id="nova-conciliacao-competencia-ano"
                     value={formData.competencia_ano} 
                     onChange={(e) => handleInputChange('competencia_ano', e.target.value)} 
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
@@ -1676,6 +1682,7 @@ export default function NovaConciliacao() {
                     Valor Apresentado <span className="text-red-500">*</span>
                   </label>
                   <input 
+                    data-manual-id="nova-conciliacao-valor"
                     type="text" 
                     value={formData.valor_apresentado} 
                     onChange={(e) => handleValorChange(e.target.value)} 
@@ -1731,6 +1738,7 @@ export default function NovaConciliacao() {
                 Campos marcados com <span className="text-red-500 font-semibold">*</span> são obrigatórios
               </div>
               <button 
+                data-manual-id="nova-conciliacao-salvar"
                 type="submit" 
                 disabled={loading} 
                 className="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl hover:from-sky-600 hover:to-indigo-600 disabled:opacity-50 flex items-center justify-center gap-2 transition shadow-md font-semibold"
