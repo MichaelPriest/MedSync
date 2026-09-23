@@ -901,7 +901,7 @@ export default function DetalhesConciliacao() {
         'Unidade': conciliacao.unidades?.nome,
         'Convênio': conciliacao.convenios?.nome,
         'Valor Cobrado': conciliacao.valor_cobrado || 0,
-        'Valor Pago (bruto)': valorPago,
+        'Recebido Evidenciado (bruto)': valorPago,
         'Glosa Original': glosaOriginal,
         'Glosa Atual': totalGlosas,
         'Valor Glosa Aceito': totalGlosasAceitas,
@@ -980,7 +980,7 @@ const exportToExcel = async () => {
       'Convênio': conciliacao.convenios?.nome,
       'Valor Cobrado': conciliacao.valor_cobrado || 0,
       'Produção Liberada Inicial': valorBasePago,
-      'Valor Pago (bruto)': valorPago,
+      'Recebido Evidenciado (bruto)': valorPago,
       'Glosa Original': glosaOriginal,
         'Glosa Atual': totalGlosas,
       'Valor Glosa Aceito': totalGlosasAceitas,
@@ -1448,7 +1448,7 @@ const exportToPDF = () => {
             tooltip="Valor total faturado no lote (bruto)"
           />
           <InfoCard
-            title="Base para Pagamento"
+            title="Produção Liberada Inicial"
             value={`R$ ${valorBasePago.toLocaleString('pt-BR')}`}
             icon={FileText}
             color="blue"
@@ -1456,7 +1456,7 @@ const exportToPDF = () => {
             tooltip="Produção inicialmente liberada: valor cobrado menos a glosa original"
           />
           <InfoCard
-            title="Valor Pago (Bruto)"
+            title="Recebido Evidenciado"
             value={`R$ ${valorPago.toLocaleString('pt-BR')}`}
             icon={CheckCircle}
             color="green"
