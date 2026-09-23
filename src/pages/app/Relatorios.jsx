@@ -1319,7 +1319,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     { key: 'tributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
     { key: 'tributosNF', label: 'Tributos NF (6,15%)', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
     { key: 'valorPago', label: 'Valor c/ Desc. Tributos', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
-    { key: 'valorGlosado', label: 'Valor glosado', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'valorGlosado', label: 'Glosa original', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
     { key: 'valorGlosaAceito', label: 'Glosa aceita', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
     { key: 'valorRecursado', label: 'Valor Recursado', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
     { key: 'qtdGuiasRecursadas', label: 'Qtd Guias Recursadas', alinhamento: 'right' },
@@ -1355,7 +1355,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <KpiCard title="Tributos Retidos" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
         <KpiCard title="Tributos NF (6,15%)" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributosNF)}`} icon={FileText} color="orange" tooltip="Tributos sobre nota fiscal (6,15% do faturamento)" />
         <KpiCard title="Valor c/ Desc. Tributos" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor líquido após desconto de tributos" />
-        <KpiCard title="Glosado" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor glosado (não pago)" />
+        <KpiCard title="Glosa original" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor original glosado antes das decisões de recurso" />
         <KpiCard title="Glosa Aceita" value={formatarMoedaSeguro(totaisFiltrados.valorGlosaAceito)} icon={CheckCircle} color="orange" tooltip="Valor da glosa aceito pelo prestador sem recurso" />
         <KpiCard title="Valor Recursado" value={formatarMoedaSeguro(totaisFiltrados.valorRecursado)} icon={Scale} color="orange" tooltip="Valor total em recursos: deferido + indeferido + em aberto" />
         <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor deferido em recurso (a receber)" />
