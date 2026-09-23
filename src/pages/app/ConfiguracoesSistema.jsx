@@ -108,6 +108,7 @@ const ConfigSidebar = ({ activeTab, setActiveTab }) => {
                 return (
                   <button
                     key={item.id}
+                    data-manual-id={`config-tab-${item.id}`}
                     onClick={() => setActiveTab(item.id)}
                     className={`
                       w-full flex items-start gap-3 px-3 py-2.5 rounded-lg text-left transition-colors
@@ -456,7 +457,7 @@ const EmpresaTab = ({ tenant, onSave, loading, setShowSuccess }) => {
           </div>
 
           <div className="flex justify-end gap-3 mt-8 pt-6 border-t">
-            <button type="submit" disabled={loading} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+            <button data-manual-id="config-empresa-salvar" type="submit" disabled={loading} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
               <Save className="w-4 h-4" />
               {loading ? 'Salvando...' : 'Salvar Alterações'}
             </button>
@@ -1701,7 +1702,7 @@ export default function ConfiguracoesSistema() {
     <div className="flex flex-1">
       <ConfigSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
       
-      <main className="flex-1 overflow-y-auto">
+      <main data-manual-id="config-conteudo" className="flex-1 overflow-y-auto">
         {activeTab === 'empresa' && <EmpresaTab tenant={tenantAtual} loading={loading} setShowSuccess={setShowSuccess} />}
         {activeTab === 'unidades' && <UnidadesTab tenant={tenantAtual} setShowSuccess={setShowSuccess} />}
         {activeTab === 'convenios' && <ConveniosTab tenant={tenantAtual} setShowSuccess={setShowSuccess} />}
