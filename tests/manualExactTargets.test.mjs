@@ -59,7 +59,7 @@ test('telas principais mantêm os alvos estáveis do tutorial', () => {
   for (const [path, ids] of Object.entries(mappings)) {
     const source = read(path)
     for (const id of ids) {
-      assert.match(source, new RegExp(`data-manual-id=["'{\\`][^\\n]*${id.replace(/[.*+?^$\\{\\}()|[\\]\\\\]/g, '\\\\$&')}`), `${path} deve expor ${id}`)
+      assert.ok(source.includes(`data-manual-id="${id}"`), `${path} deve expor ${id}`)
     }
   }
 })
