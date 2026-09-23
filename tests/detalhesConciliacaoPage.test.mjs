@@ -35,3 +35,12 @@ test('carregamento financeiro falha inteiro quando alguma consulta falha', () =>
   assert.match(page, /const falhas =/)
   assert.match(page, /Erro ao carregar os dados completos da conciliação/)
 })
+
+
+test('detalhes exibe tributos por tipo e mantém fechamento com o total financeiro', () => {
+  assert.match(page, /Tributos por tipo/)
+  assert.match(page, /detalhamentoTributos\.itens\.map/)
+  assert.match(page, /Total considerado/)
+  assert.match(page, /Não detalhado/)
+  assert.match(page, /Tributo \$\{item\.label\}/)
+})
