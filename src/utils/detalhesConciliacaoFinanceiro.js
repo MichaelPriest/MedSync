@@ -74,7 +74,6 @@ const detalharDemonstrativoPorNatureza = (demo = {}) => {
 
 export const calcularDetalhamentoTributosConciliacao = (conciliacao = {}) => {
   const totalTributos = positive(conciliacao?.valor_tributos)
-  const detalhamentoTributos = calcularDetalhamentoTributosConciliacao(conciliacao)
   const componentesPersistidos = Object.fromEntries(
     TIPOS_TRIBUTOS_CONCILIACAO.map(({ natureza, campo }) => [natureza, positive(conciliacao?.[campo])])
   )
@@ -139,7 +138,6 @@ export const calcularDetalhamentoTributosConciliacao = (conciliacao = {}) => {
   if (somaDetalhada > totalTributos + 0.01) {
     const rateio = ratearValorEmCentavos(
       totalTributos,
-    detalhamentoTributos,
       TIPOS_TRIBUTOS_CONCILIACAO.map(({ natureza }) => acumulado[natureza])
     )
     TIPOS_TRIBUTOS_CONCILIACAO.forEach(({ natureza }, index) => {
@@ -182,6 +180,7 @@ export const calcularResumoFinanceiroConciliacao = ({
   const valorCobrado = positive(conciliacao?.valor_cobrado)
   const valorPago = positive(valorPagoEvidenciado(conciliacao))
   const totalTributos = positive(conciliacao?.valor_tributos)
+  const detalhamentoTributos = calcularDetalhamentoTributosConciliacao(conciliacao)
   const glosaAtual = positive(conciliacao?.valor_glosa)
   const glosaAceita = positive(conciliacao?.valor_glosa_aceito)
 
@@ -240,6 +239,7 @@ export const calcularResumoFinanceiroConciliacao = ({
     valorCobrado,
     valorPago,
     totalTributos,
+    detalhamentoTributos,
     glosaAtual,
     glosaAceita,
     glosaOriginal,
