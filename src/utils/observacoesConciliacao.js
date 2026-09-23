@@ -39,9 +39,11 @@ export const extrairEventosObservacoes = (observacoes) => {
     const status = corpo.match(/status\s*:\s*([^\n]+)/i)?.[1]?.trim() || ''
     const dataPagamento = corpo.match(/data_pagamento_realizada\s*:\s*([^\n]+)/i)?.[1]?.trim() || ''
     const guias = corpo.match(/total_guias_processadas\s*:\s*(\d+)/i)?.[1] || ''
-    const pagamento = extrairMoeda(corpo, 'valor_pago') || extrairMoeda(corpo, 'Pagamento')
-    const glosa = extrairMoeda(corpo, 'valor_glosa') || extrairMoeda(corpo, 'Glosa')
-    const tributos = extrairMoeda(corpo, 'valor_tributos') || extrairMoeda(corpo, 'Tributos(?: XML)?')
+    // A linha detalhada do demonstrativo representa o movimento deste evento.
+    // Os campos valor_pago/valor_glosa acima dela são snapshots acumulados da conciliação.
+    const pagamento = extrairMoeda(corpo, 'Pagamento') || extrairMoeda(corpo, 'valor_pago')
+    const glosa = extrairMoeda(corpo, 'Glosa') || extrairMoeda(corpo, 'valor_glosa')
+    const tributos = extrairMoeda(corpo, 'Tributos(?: XML)?') || extrairMoeda(corpo, 'valor_tributos')
 
     return {
       id: `${data}|${titulo}|${index}`,
