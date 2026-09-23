@@ -1858,7 +1858,7 @@ export default function Glosas() {
         if (guiaUpdateError) throw guiaUpdateError
       }
 
-      await recalcularFinanceiroConciliacao(supabase, id)
+      await recalcularFinanceiroConciliacao(supabase, id, { recalcularPagamento: false })
       void swalInfo('Aviso', 'Glosa adicionada com sucesso!')
 
       setFormData({
@@ -1917,7 +1917,7 @@ export default function Glosas() {
         }).eq('id', glosaRemovida.guia_tiss_id)
       }
 
-      await recalcularFinanceiroConciliacao(supabase, id)
+      await recalcularFinanceiroConciliacao(supabase, id, { recalcularPagamento: false })
       carregarDados()
     } catch (error) {
       console.error('Erro:', error)
