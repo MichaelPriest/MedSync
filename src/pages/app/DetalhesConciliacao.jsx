@@ -6,6 +6,8 @@ import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
 import { notify } from '../../lib/notify'
 import TimelineConciliacao from '../../components/conciliacao/TimelineConciliacao'
+import HistoricoObservacoes from '../../components/conciliacao/HistoricoObservacoes'
+import { calcularResumoFinanceiroConciliacao } from '../../utils/detalhesConciliacaoFinanceiro.js'
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -1280,60 +1282,48 @@ const exportToPDF = () => {
 }
 
   // =============================================
-  // MÉTRICAS - CORRIGIDAS COM RECURSOS
+  // MÉTRICAS FINANCEIRAS - FONTE ÚNICA
   // =============================================
-  const totalGlosas = conciliacao?.valor_glosa || 0
-  const totalGlosasAceitas = Number(conciliacao?.valor_glosa_aceito) || 0
-  const totalTributos = conciliacao?.valor_tributos || 0
-  const valorCobrado = conciliacao?.valor_cobrado || 0
-  const valorPago = conciliacao?.valor_pago || 0
+  const resumoFinanceiro = calcularResumoFinanceiroConciliacao({
+    conciliacao: conciliacao || {},
+    recursos,
+    glosas,
+    guias,
+  })
 
-  // 🔥 RECURSOS
-  const totalRecursos = recursos?.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
-  const totalRecursosDeferidos = recursos
-    ?.filter(r => r.status === 'deferido' || r.status === 'parcialmente_deferido')
-    .reduce((sum, r) => sum + (r.valor_deferido || 0), 0) || 0
-
-  const totalRecursosIndeferidos = recursos
-    ?.filter(r => r.status === 'indeferido')
-    .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
-
-  const totalRecursosEmAberto = recursos
-    ?.filter(r => r.status === 'aberto' || r.status === 'em_analise')
-    .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
-
-  // 🔥 1. Valor Base para Pagamento (Cobrado - Glosa)
-  const valorBasePago = Math.max(0, valorCobrado - totalGlosas)
-
-  // 🔥 2. Valor Base Ajustado (Base + Recurso Deferido - Recurso Indeferido)
-  const valorBaseAjustado = Math.max(0, valorBasePago + totalRecursosDeferidos - totalRecursosIndeferidos)
-
-  // 🔥 3. Valor em Aberto (Base) - O que ainda falta pagar antes dos tributos
-  const valorEmAbertoBase = Math.max(0, valorBaseAjustado - valorPago)
-
-  // 🔥 4. Valor Líquido Recebido (Pago - Tributos)
-  const valorLiquidoRecebido = Math.max(0, valorPago - totalTributos)
-
-  // 🔥 5. Saldo a Receber (Líquido) - O que ainda falta receber líquido
-  const saldoReceber = Math.max(0, valorBaseAjustado - valorPago - totalTributos)
-
-  // 🔥 6. Total de Descontos (Glosa + Tributos + Recurso Indeferido)
-  const totalDescontos = totalGlosas + totalTributos + totalRecursosIndeferidos
-
-  // 🔥 7. Taxas
-  const taxaGlosa = valorCobrado > 0 ? (totalGlosas / valorCobrado) * 100 : 0
-  const taxaTributos = valorBasePago > 0 ? (totalTributos / valorBasePago) * 100 : 0
-  const taxaPagamento = valorCobrado > 0 ? (valorPago / valorCobrado) * 100 : 0
-  const taxaRecursoDeferido = totalRecursos > 0 ? (totalRecursosDeferidos / totalRecursos) * 100 : 0
-
-  const guiasComGlosa = guias?.filter(g => g.valor_glosa_guia > 0 && g.status_recurso !== 'deferido' && g.status_recurso !== 'parcialmente_deferido').length || 0
-  const guiasComRecursoDeferido = guias?.filter(g => g.status_recurso === 'deferido').length || 0
-  const guiasPagas = guias?.filter(g => (g.valor_pago_guia || 0) > 0).length || 0
+  const {
+    valorCobrado,
+    valorPago,
+    totalTributos,
+    glosaAtual: totalGlosas,
+    glosaAceita: totalGlosasAceitas,
+    glosaOriginal,
+    totalGlosasRegistradas,
+    totalRecursos,
+    totalRecursosDeferidos,
+    totalRecursosIndeferidos,
+    totalRecursosEmAberto,
+    valorBaseProducao: valorBasePago,
+    valorPotencialReceber: valorBaseAjustado,
+    saldoReceber: valorEmAbertoBase,
+    valorLiquidoRecebido,
+    saldoReceber,
+    perdasDefinitivas,
+    totalDescontos,
+    taxaGlosa,
+    taxaTributos,
+    taxaPagamento,
+    taxaRecursoDeferido,
+    guiasComGlosa,
+    guiasComRecursoDeferido,
+    guiasPagas,
+    historicoPagamentos,
+    datasPagamentoReal,
+  } = resumoFinanceiro
 
   const notaFiscal = conciliacao?.metadata?.nota_fiscal
   const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
 
-  const historicoPagamentos = conciliacao?.historico_pagamentos || []
   const categoriasAnexoConhecidas = new Set(['geral', 'pagamento', 'nota_fiscal', 'glosa', 'recurso', 'xml', 'xml_tiss_webservice', 'protocolo'])
   const categoriasAnexosExtras = [...new Set((anexos || []).map((item) => item.categoria || 'geral').filter((categoria) => !categoriasAnexoConhecidas.has(categoria)))]
 
