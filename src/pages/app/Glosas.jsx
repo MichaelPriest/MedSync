@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
+import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService'
 import {
   Plus, DollarSign, AlertCircle, Paperclip, Eye, Trash2,
   ChevronDown, ChevronRight, Image, File, FileCode, ArrowLeft,
@@ -1771,7 +1772,7 @@ export default function Glosas() {
       let guiaId = null
       const { data: guiaExistente } = await supabase
         .from('guias_tiss')
-        .select('id')
+        .select('id, valor_glosa_guia, valor_glosa_original')
         .eq('conciliacao_id', id)
         .eq('numero_guia_prestador', formData.numero_guia_prestador)
         .maybeSingle()
@@ -1791,6 +1792,7 @@ export default function Glosas() {
           data_inicio_fat: formData.data_atendimento || null,
           status_conciliacao: 'com_glosa',
           valor_glosa_guia: valor,
+          valor_glosa_original: valor,
           created_at: new Date(),
           updated_at: new Date()
         }
@@ -1844,12 +1846,19 @@ export default function Glosas() {
       const { error: insertError } = await supabase.from('glosas').insert(glosaData)
       if (insertError) throw new Error(insertError.message)
 
-      const novoTotal = (conciliacao.valor_glosa || 0) + valor
-      await supabase
-        .from('conciliacoes')
-        .update({ valor_glosa: novoTotal, status: 'pendente' })
-        .eq('id', id)
+      if (guiaExistente) {
+        const glosaAtual = Number(guiaExistente.valor_glosa_guia) || 0
+        const glosaOriginal = Math.max(Number(guiaExistente.valor_glosa_original) || 0, glosaAtual)
+        const { error: guiaUpdateError } = await supabase.from('guias_tiss').update({
+          valor_glosa_guia: glosaAtual + valor,
+          valor_glosa_original: glosaOriginal + valor,
+          status_conciliacao: 'com_glosa',
+          updated_at: new Date().toISOString()
+        }).eq('id', guiaId)
+        if (guiaUpdateError) throw guiaUpdateError
+      }
 
+      await recalcularFinanceiroConciliacao(supabase, id)
       void swalInfo('Aviso', 'Glosa adicionada com sucesso!')
 
       setFormData({
@@ -1879,12 +1888,36 @@ export default function Glosas() {
   const handleRemoverGlosa = async (glosaId, valor) => {
     if (!await swalConfirmText('Remover esta glosa?')) return
     try {
-      await supabase.from('glosas').delete().eq('id', glosaId)
-      const novoTotal = (conciliacao.valor_glosa || 0) - valor
-      await supabase
-        .from('conciliacoes')
-        .update({ valor_glosa: Math.max(0, novoTotal), status: 'pendente' })
-        .eq('id', id)
+      const { data: glosaRemovida, error: glosaFetchError } = await supabase
+        .from('glosas')
+        .select('id, guia_tiss_id, possui_recurso, recurso_id')
+        .eq('id', glosaId)
+        .single()
+      if (glosaFetchError) throw glosaFetchError
+      if (glosaRemovida?.possui_recurso || glosaRemovida?.recurso_id) {
+        void swalInfo('Aviso', 'Esta glosa possui recurso vinculado e não pode ser removida diretamente.')
+        return
+      }
+
+      const { data: guiaAtual } = glosaRemovida?.guia_tiss_id
+        ? await supabase.from('guias_tiss')
+            .select('valor_glosa_guia, valor_glosa_original')
+            .eq('id', glosaRemovida.guia_tiss_id)
+            .single()
+        : { data: null }
+
+      const { error: deleteError } = await supabase.from('glosas').delete().eq('id', glosaId)
+      if (deleteError) throw deleteError
+
+      if (glosaRemovida?.guia_tiss_id && guiaAtual) {
+        await supabase.from('guias_tiss').update({
+          valor_glosa_guia: Math.max(0, (Number(guiaAtual.valor_glosa_guia) || 0) - valor),
+          valor_glosa_original: Math.max(0, (Number(guiaAtual.valor_glosa_original) || 0) - valor),
+          updated_at: new Date().toISOString()
+        }).eq('id', glosaRemovida.guia_tiss_id)
+      }
+
+      await recalcularFinanceiroConciliacao(supabase, id)
       carregarDados()
     } catch (error) {
       console.error('Erro:', error)
