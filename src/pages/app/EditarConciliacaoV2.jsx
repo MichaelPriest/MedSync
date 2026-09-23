@@ -5,6 +5,7 @@ import { useTenant } from '../../contexts/TenantContext'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
 import { buildConciliationLot, parseConciliationReference } from '../../utils/conciliacaoIdentity'
+import { recalcularRecursosConciliacao } from '../../services/conciliacaoFinanceiroService'
 
 const money = (value) => {
   if (value === '' || value === null || value === undefined) return 0
@@ -191,10 +192,6 @@ export default function EditarConciliacaoV2() {
         valor_glosa: money(form.valor_glosa),
         valor_glosa_original: money(form.valor_glosa_original),
         valor_glosa_aceito: money(form.valor_glosa_aceito),
-        valor_recurso: money(form.valor_recurso),
-        valor_recurso_deferido: money(form.valor_recurso_deferido),
-        valor_recurso_indeferido: money(form.valor_recurso_indeferido),
-        valor_recurso_em_aberto: money(form.valor_recurso_em_aberto),
         valor_tributos: money(form.valor_tributos),
         status: form.status,
         observacoes: form.observacoes || null,
@@ -211,6 +208,7 @@ export default function EditarConciliacaoV2() {
 
       const { error } = await supabase.from('conciliacoes').update(payload).eq('tenant_id', tenantAtual.id).eq('id', id)
       if (error) throw error
+      await recalcularRecursosConciliacao(supabase, id)
       notify.success('Conciliação atualizada com sucesso.')
       navigate('/conciliacao')
     } catch (e) {
@@ -263,7 +261,7 @@ export default function EditarConciliacaoV2() {
                 ['valor_cobrado','Valor cobrado'],['valor_pago','Valor pago'],['valor_pago_sem_recurso','Pago sem recurso'],['valor_tributos','Tributos/retenções'],
                 ['valor_glosa','Glosa atual'],['valor_glosa_original','Glosa original'],['valor_glosa_aceito','Glosa aceita'],['valor_recurso','Valor recurso'],
                 ['valor_recurso_deferido','Recurso deferido'],['valor_recurso_indeferido','Recurso indeferido'],['valor_recurso_em_aberto','Recurso em aberto'],
-              ].map(([field,label]) => <Input key={field} label={label} value={form[field]} onChange={(v) => set(field, v)} placeholder="0,00" />)}
+              ].map(([field,label]) => <Input key={field} label={label} value={form[field]} onChange={(v) => set(field, v)} readOnly={field.startsWith('valor_recurso')} placeholder="0,00" />)}
             </div>
           </Section>
 
