@@ -1264,7 +1264,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         const data = item.data
         if (!mapa[data]) mapa[data] = { data, valorPago: 0, qtdLotes: 0, qtdGuias: 0, lotes: new Set() }
         mapa[data].valorPago += Number(item.valorLiquido ?? item.valorBruto ?? 0) || 0
-        const loteKey = p.id || p.lote
+        const loteKey = item.conciliacaoId || item.lote || p.id || p.lote
         if (loteKey && !mapa[data].lotes.has(loteKey)) {
           mapa[data].lotes.add(loteKey)
           mapa[data].qtdLotes += 1
@@ -1718,7 +1718,10 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             debitosCreditos: item.debitosCreditos || [],
             registroANS: item.registroANS || '',
             unidadeId: c.unidade_id || '',
+            conciliacaoId: c.id,
+            lote: c.numero_lote || 'N/A',
             numeroDemonstrativo: item.numeroDemonstrativo || '',
+            numeroProtocolo: item.numeroProtocolo || '',
             valorInformado: Number(item.valorInformado) || 0,
             valorGlosa: Number(item.valorGlosa) || 0,
             status_calculado: item.status_calculado || '',
@@ -1743,6 +1746,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             valorLiquido: Number(item.valorLiquido) || 0,
             valorBruto: Number(item.valorBruto) || Number(item.valorLiquido) || 0,
             valorTributos: Number(item.valorTributos) || 0,
+            conciliacaoId: c.id,
+            lote: c.numero_lote || 'N/A',
             origemData: 'historico_pagamentos'
           })
         })
@@ -1764,6 +1769,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             valorLiquido: valorPago,
             valorBruto: valorPagoBruto,
             valorTributos: tributos,
+            conciliacaoId: c.id,
+            lote: c.numero_lote || 'N/A',
             origemData: 'conciliacao'
           })
         }
