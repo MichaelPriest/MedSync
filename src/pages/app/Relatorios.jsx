@@ -1301,7 +1301,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
             referencia: item.numeroDemonstrativo ? `Demonstrativo ${item.numeroDemonstrativo}` : 'Pagamento de recurso',
             guia: Array.isArray(item.guiasMovimento) ? item.guiasMovimento.join(', ') : '',
             procedimento: '',
-            protocolo: '',
+            protocolo: item.numeroProtocolo || '',
             status: 'pago',
             valor: Number(item.valorBruto) || 0,
             observacao: item.arquivo || '',
