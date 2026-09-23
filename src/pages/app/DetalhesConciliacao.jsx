@@ -6,6 +6,8 @@ import { supabase } from '../../lib/supabase/client'
 import { abrirAnexoPrivado } from '../../services/anexosService'
 import { notify } from '../../lib/notify'
 import TimelineConciliacao from '../../components/conciliacao/TimelineConciliacao'
+import HistoricoObservacoes from '../../components/conciliacao/HistoricoObservacoes'
+import { calcularResumoFinanceiroConciliacao } from '../../utils/detalhesConciliacaoFinanceiro.js'
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -838,27 +840,44 @@ export default function DetalhesConciliacao() {
   const carregarDados = async () => {
     setLoading(true)
     try {
-      const { data: conc } = await supabase
-        .from('conciliacoes')
-        .select(`*, unidades (id, nome, cidade, uf, cnpj, telefone, email), convenios (id, nome, codigo_ans, cnpj)`)
-        .eq('id', id)
-        .single()
-      setConciliacao(conc)
+      const [concResult, glosasResult, recursosResult, anexosResult, guiasResult] = await Promise.all([
+        supabase
+          .from('conciliacoes')
+          .select(`*, unidades (id, nome, cidade, uf, cnpj, telefone, email), convenios (id, nome, codigo_ans, cnpj)`)
+          .eq('id', id)
+          .single(),
+        supabase.from('glosas').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false }),
+        supabase.from('recursos').select('*, glosas(descricao, valor)').eq('conciliacao_id', id).order('created_at', { ascending: false }),
+        supabase.from('anexos').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false }),
+        supabase.from('guias_tiss').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false }),
+      ])
 
-      const { data: glos } = await supabase.from('glosas').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
-      setGlosas(glos || [])
+      const falhas = [
+        ['conciliação', concResult.error],
+        ['glosas', glosasResult.error],
+        ['recursos', recursosResult.error],
+        ['anexos', anexosResult.error],
+        ['guias', guiasResult.error],
+      ].filter(([, error]) => Boolean(error))
 
-      const { data: rec } = await supabase.from('recursos').select('*, glosas(descricao, valor)').eq('conciliacao_id', id).order('created_at', { ascending: false })
-      setRecursos(rec || [])
+      if (falhas.length > 0) {
+        const descricao = falhas.map(([nome, error]) => `${nome}: ${error.message || 'erro desconhecido'}`).join(' | ')
+        throw new Error(descricao)
+      }
 
-      const { data: anex } = await supabase.from('anexos').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
-      setAnexos(anex || [])
-
-      const { data: guiasData } = await supabase.from('guias_tiss').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
-      setGuias(guiasData || [])
+      setConciliacao(concResult.data)
+      setGlosas(glosasResult.data || [])
+      setRecursos(recursosResult.data || [])
+      setAnexos(anexosResult.data || [])
+      setGuias(guiasResult.data || [])
     } catch (error) {
-      console.error('Erro ao carregar:', error)
-      notify.error('Erro ao carregar dados')
+      console.error('Erro ao carregar detalhes da conciliação:', error)
+      setConciliacao(null)
+      setGlosas([])
+      setRecursos([])
+      setAnexos([])
+      setGuias([])
+      notify.error('Erro ao carregar os dados completos da conciliação')
     } finally {
       setLoading(false)
     }
@@ -882,10 +901,11 @@ export default function DetalhesConciliacao() {
         'Unidade': conciliacao.unidades?.nome,
         'Convênio': conciliacao.convenios?.nome,
         'Valor Cobrado': conciliacao.valor_cobrado || 0,
-        'Valor Pago (bruto)': conciliacao.valor_pago || 0,
-        'Valor Glosa': totalGlosas,
+        'Recebido Evidenciado (bruto)': valorPago,
+        'Glosa Original': glosaOriginal,
+        'Glosa Atual': totalGlosas,
         'Valor Glosa Aceito': totalGlosasAceitas,
-        'Valor Tributos': conciliacao.valor_tributos || 0,
+        'Valor Tributos': totalTributos,
         'Valor Recurso Solicitado': totalRecursos,
         'Valor Recurso Deferido': totalRecursosDeferidos,
         'Valor Recurso Indeferido': totalRecursosIndeferidos,
@@ -895,7 +915,7 @@ export default function DetalhesConciliacao() {
         'Data Competência': conciliacao.data_competencia,
         'Data Apresentação': conciliacao.data_processamento,
         'Data Previsão': conciliacao.data_pagamento,
-        'Data Pagamento Real': conciliacao.data_pagamento_realizada,
+        'Data Pagamento Real': datasPagamentoReal.join(', '),
         'Data Criação': conciliacao.created_at
       }]
 
@@ -937,10 +957,11 @@ const exportToExcel = async () => {
       ['RESUMO FINANCEIRO', '', ''],
       ['Descrição', 'Valor (R$)', 'Percentual'],
       ['Valor Cobrado', (conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), '100%'],
-      ['Base para Pagamento', (valorBasePago).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`],
-      ['Valor Pago (bruto)', (conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((conciliacao.valor_pago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`],
-      ['Valor Glosa', totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaGlosa.toFixed(1)}% do cobrado`],
-      ['Valor Tributos', (conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaTributos.toFixed(1)}% da base`],
+      ['Produção liberada inicial', (valorBasePago).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`],
+      ['Recebido evidenciado (bruto)', valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorPago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`],
+      ['Glosa original', glosaOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaGlosa.toFixed(1)}% do cobrado`],
+      ['Glosa atual', totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), ''],
+      ['Valor Tributos', totalTributos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${taxaTributos.toFixed(1)}% do recebido`],
       ['Valor Recurso Solicitado', totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), ''],
       ['Valor Recurso Deferido', totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
       ['Valor Recurso Indeferido', totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosIndeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
@@ -958,18 +979,19 @@ const exportToExcel = async () => {
       'Unidade': conciliacao.unidades?.nome,
       'Convênio': conciliacao.convenios?.nome,
       'Valor Cobrado': conciliacao.valor_cobrado || 0,
-      'Base para Pagamento': valorBasePago,
-      'Valor Pago (bruto)': conciliacao.valor_pago || 0,
-      'Valor Glosa': totalGlosas,
+      'Produção Liberada Inicial': valorBasePago,
+      'Recebido Evidenciado (bruto)': valorPago,
+      'Glosa Original': glosaOriginal,
+        'Glosa Atual': totalGlosas,
       'Valor Glosa Aceito': totalGlosasAceitas,
-      'Valor Tributos': conciliacao.valor_tributos || 0,
+      'Valor Tributos': totalTributos,
       'Valor Recurso Solicitado': totalRecursos,
       'Valor Recurso Deferido': totalRecursosDeferidos,
       'Valor Recurso Indeferido': totalRecursosIndeferidos,
       'Saldo a Receber': saldoReceber,
       'Valor Líquido Recebido': valorLiquidoRecebido,
       'Status': conciliacao.status,
-      'Data Pagamento Real': conciliacao.data_pagamento_realizada || 'N/A',
+      'Data Pagamento Real': datasPagamentoReal.join(', ') || 'N/A',
       'Data Previsão': conciliacao.data_pagamento || 'N/A',
       'Data Competência': conciliacao.data_competencia || 'N/A'
     }]
@@ -997,13 +1019,18 @@ const exportToExcel = async () => {
 
     // ABA 4: RECURSOS
     const dadosRecursos = recursos.map(r => ({
-      'Protocolo': r.numero_protocolo || 'N/A',
-      'Valor Solicitado': r.valor_solicitado || 0,
-      'Valor Deferido': r.valor_deferido || 0,
-      'Status': r.status || 'N/A'
+      'Protocolo': r.numero_protocolo || r.metadata?.protocolo_resposta_recurso || 'N/A',
+      'Guia': r.metadata?.numero_guia_origem || 'N/A',
+      'Procedimento': r.metadata?.codigo_procedimento || 'N/A',
+      'Valor Solicitado': Number(r.valor_solicitado) || 0,
+      'Valor Deferido': Number(r.valor_deferido) || 0,
+      'Valor Indeferido': Number(r.valor_indeferido ?? r.metadata?.valor_indeferido) || 0,
+      'Status': r.status || 'N/A',
+      'Data Resposta': r.data_resposta || 'N/A',
+      'Parecer Operadora': r.parecer || r.metadata?.justificativa_operadora || 'N/A'
     }))
     const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
-    wsRecursos['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
+    wsRecursos['!cols'] = [{ wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 45 }]
 
     // ABA 5: GUIAS TISS
     const dadosGuias = guias.map(g => ({
@@ -1137,12 +1164,12 @@ const exportToPDF = () => {
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
 
-    // Base para Pagamento
+    // Produção liberada inicial
     doc.setFillColor(219, 234, 254)
     doc.roundedRect(marginLeft + cardWidth + 5, yPos + 8, cardWidth, 25, 3, 3, 'F')
     doc.setTextColor(37, 99, 235)
     doc.setFontSize(8)
-    doc.text('Base para Pagamento', marginLeft + 5 + cardWidth + 5, yPos + 15)
+    doc.text('Produção liberada', marginLeft + 5 + cardWidth + 5, yPos + 15)
     doc.setTextColor(0, 0, 0)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
@@ -1153,22 +1180,22 @@ const exportToPDF = () => {
     doc.roundedRect(marginLeft + (cardWidth + 5) * 2, yPos + 8, cardWidth, 25, 3, 3, 'F')
     doc.setTextColor(16, 185, 129)
     doc.setFontSize(8)
-    doc.text('Valor Pago (bruto)', marginLeft + 5 + (cardWidth + 5) * 2, yPos + 15)
+    doc.text('Recebido evidenciado', marginLeft + 5 + (cardWidth + 5) * 2, yPos + 15)
     doc.setTextColor(0, 0, 0)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
-    doc.text(`R$ ${(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 2, yPos + 26)
+    doc.text(`R$ ${valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 2, yPos + 26)
 
     // Glosa
     doc.setFillColor(254, 242, 242)
     doc.roundedRect(marginLeft + (cardWidth + 5) * 3, yPos + 8, cardWidth, 25, 3, 3, 'F')
     doc.setTextColor(239, 68, 68)
     doc.setFontSize(8)
-    doc.text('Glosa', marginLeft + 5 + (cardWidth + 5) * 3, yPos + 15)
+    doc.text('Glosa original', marginLeft + 5 + (cardWidth + 5) * 3, yPos + 15)
     doc.setTextColor(0, 0, 0)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
-    doc.text(`R$ ${totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 3, yPos + 26)
+    doc.text(`R$ ${glosaOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5 + (cardWidth + 5) * 3, yPos + 26)
 
     yPos += 45
 
@@ -1192,7 +1219,7 @@ const exportToPDF = () => {
     doc.setTextColor(0, 0, 0)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
-    doc.text(`R$ ${(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
+    doc.text(`R$ ${totalTributos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
 
     // Recurso Deferido
     doc.setFillColor(236, 253, 245)
@@ -1253,20 +1280,20 @@ const exportToPDF = () => {
 
     yPos += 35
 
-    // Pagamento Realizado
-    if (conciliacao.data_pagamento_realizada) {
+    // Pagamento evidenciado
+    if (datasPagamentoReal.length > 0) {
       doc.setFillColor(236, 253, 245)
       doc.rect(marginLeft, yPos - 3, contentWidth, 12, 'F')
       doc.setTextColor(16, 185, 129)
       doc.setFontSize(8)
       doc.setFont('helvetica', 'bold')
-      doc.text('Pagamento Realizado', marginLeft, yPos + 3)
+      doc.text('Pagamento evidenciado', marginLeft, yPos + 3)
 
       yPos += 8
       doc.setFontSize(8)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(0, 0, 0)
-      doc.text(`Data(s): ${formatarDatasPagamento(conciliacao.data_pagamento_realizada)}`, marginLeft + 5, yPos)
+      doc.text(`Data(s): ${datasPagamentoReal.map(formatarData).join(' | ')}`, marginLeft + 5, yPos)
       yPos += 8
     }
 
@@ -1280,60 +1307,43 @@ const exportToPDF = () => {
 }
 
   // =============================================
-  // MÉTRICAS - CORRIGIDAS COM RECURSOS
+  // MÉTRICAS FINANCEIRAS - FONTE ÚNICA
   // =============================================
-  const totalGlosas = conciliacao?.valor_glosa || 0
-  const totalGlosasAceitas = Number(conciliacao?.valor_glosa_aceito) || 0
-  const totalTributos = conciliacao?.valor_tributos || 0
-  const valorCobrado = conciliacao?.valor_cobrado || 0
-  const valorPago = conciliacao?.valor_pago || 0
+  const resumoFinanceiro = calcularResumoFinanceiroConciliacao({
+    conciliacao: conciliacao || {},
+    recursos,
+    glosas,
+    guias,
+  })
 
-  // 🔥 RECURSOS
-  const totalRecursos = recursos?.reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
-  const totalRecursosDeferidos = recursos
-    ?.filter(r => r.status === 'deferido' || r.status === 'parcialmente_deferido')
-    .reduce((sum, r) => sum + (r.valor_deferido || 0), 0) || 0
-
-  const totalRecursosIndeferidos = recursos
-    ?.filter(r => r.status === 'indeferido')
-    .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
-
-  const totalRecursosEmAberto = recursos
-    ?.filter(r => r.status === 'aberto' || r.status === 'em_analise')
-    .reduce((sum, r) => sum + (r.valor_solicitado || 0), 0) || 0
-
-  // 🔥 1. Valor Base para Pagamento (Cobrado - Glosa)
-  const valorBasePago = Math.max(0, valorCobrado - totalGlosas)
-
-  // 🔥 2. Valor Base Ajustado (Base + Recurso Deferido - Recurso Indeferido)
-  const valorBaseAjustado = Math.max(0, valorBasePago + totalRecursosDeferidos - totalRecursosIndeferidos)
-
-  // 🔥 3. Valor em Aberto (Base) - O que ainda falta pagar antes dos tributos
-  const valorEmAbertoBase = Math.max(0, valorBaseAjustado - valorPago)
-
-  // 🔥 4. Valor Líquido Recebido (Pago - Tributos)
-  const valorLiquidoRecebido = Math.max(0, valorPago - totalTributos)
-
-  // 🔥 5. Saldo a Receber (Líquido) - O que ainda falta receber líquido
-  const saldoReceber = Math.max(0, valorBaseAjustado - valorPago - totalTributos)
-
-  // 🔥 6. Total de Descontos (Glosa + Tributos + Recurso Indeferido)
-  const totalDescontos = totalGlosas + totalTributos + totalRecursosIndeferidos
-
-  // 🔥 7. Taxas
-  const taxaGlosa = valorCobrado > 0 ? (totalGlosas / valorCobrado) * 100 : 0
-  const taxaTributos = valorBasePago > 0 ? (totalTributos / valorBasePago) * 100 : 0
-  const taxaPagamento = valorCobrado > 0 ? (valorPago / valorCobrado) * 100 : 0
-  const taxaRecursoDeferido = totalRecursos > 0 ? (totalRecursosDeferidos / totalRecursos) * 100 : 0
-
-  const guiasComGlosa = guias?.filter(g => g.valor_glosa_guia > 0 && g.status_recurso !== 'deferido' && g.status_recurso !== 'parcialmente_deferido').length || 0
-  const guiasComRecursoDeferido = guias?.filter(g => g.status_recurso === 'deferido').length || 0
-  const guiasPagas = guias?.filter(g => (g.valor_pago_guia || 0) > 0).length || 0
+  const {
+    valorCobrado,
+    valorPago,
+    totalTributos,
+    glosaAtual: totalGlosas,
+    glosaAceita: totalGlosasAceitas,
+    glosaOriginal,
+    totalRecursos,
+    totalRecursosDeferidos,
+    totalRecursosIndeferidos,
+    totalRecursosEmAberto,
+    valorBaseProducao: valorBasePago,
+    valorPotencialReceber: valorBaseAjustado,
+    valorLiquidoRecebido,
+    saldoReceber,
+    perdasDefinitivas,
+    totalDescontos,
+    taxaGlosa,
+    taxaTributos,
+    taxaRecursoDeferido,
+    guiasComGlosa,
+    historicoPagamentos,
+    datasPagamentoReal,
+  } = resumoFinanceiro
 
   const notaFiscal = conciliacao?.metadata?.nota_fiscal
   const notaFiscalNumero = notaFiscal ? (typeof notaFiscal === 'string' ? notaFiscal : notaFiscal.numero) : null
 
-  const historicoPagamentos = conciliacao?.historico_pagamentos || []
   const categoriasAnexoConhecidas = new Set(['geral', 'pagamento', 'nota_fiscal', 'glosa', 'recurso', 'xml', 'xml_tiss_webservice', 'protocolo'])
   const categoriasAnexosExtras = [...new Set((anexos || []).map((item) => item.categoria || 'geral').filter((categoria) => !categoriasAnexoConhecidas.has(categoria)))]
 
@@ -1356,6 +1366,7 @@ const exportToPDF = () => {
     { id: 'glosas', label: `Glosas (${glosas.length})`, icon: AlertCircle },
     { id: 'recursos', label: `Recursos (${recursos.length})`, icon: Scale },
     { id: 'guias', label: `Guias (${guias.length})`, icon: FileCode },
+    { id: 'historico', label: 'Histórico / Logs', icon: Clock },
     { id: 'anexos', label: `Anexos (${anexos.length})`, icon: Paperclip }
   ]
 
@@ -1377,7 +1388,7 @@ const exportToPDF = () => {
               </div>
               <StatusBadge
                 status={conciliacao.status}
-                valorPago={conciliacao.valor_pago}
+                valorPago={valorPago}
                 valorInformado={conciliacao.valor_cobrado}
               />
             </div>
@@ -1428,7 +1439,7 @@ const exportToPDF = () => {
 
       {/* Cards de Resumo Rápido - COM RECURSOS */}
       <div className="border-b border-gray-100 bg-white px-3 py-3 sm:px-6 sm:py-4">
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6 xl:grid-cols-11">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6 xl:grid-cols-12">
           <InfoCard
             title="Valor Cobrado"
             value={`R$ ${valorCobrado.toLocaleString('pt-BR')}`}
@@ -1437,27 +1448,34 @@ const exportToPDF = () => {
             tooltip="Valor total faturado no lote (bruto)"
           />
           <InfoCard
-            title="Base para Pagamento"
+            title="Produção Liberada Inicial"
             value={`R$ ${valorBasePago.toLocaleString('pt-BR')}`}
             icon={FileText}
             color="blue"
-            subtitle={`${taxaPagamento.toFixed(1)}% do cobrado`}
-            tooltip="Valor cobrado menos glosa (valor que seria pago sem tributos)"
+            subtitle={`${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`}
+            tooltip="Produção inicialmente liberada: valor cobrado menos a glosa original"
           />
           <InfoCard
-            title="Valor Pago (Bruto)"
+            title="Recebido Evidenciado"
             value={`R$ ${valorPago.toLocaleString('pt-BR')}`}
             icon={CheckCircle}
             color="green"
             tooltip="Valor bruto pago pela operadora (antes dos tributos)"
           />
           <InfoCard
-            title="Glosa"
-            value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`}
+            title="Glosa original"
+            value={`R$ ${glosaOriginal.toLocaleString('pt-BR')}`}
             icon={AlertCircle}
             color="red"
             subtitle={`${taxaGlosa.toFixed(1)}% do cobrado`}
-            tooltip="Valor glosado (não pago pela operadora)"
+            tooltip="Valor originalmente glosado antes dos recursos e decisões"
+          />
+          <InfoCard
+            title="Glosa atual"
+            value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`}
+            icon={AlertCircle}
+            color="red"
+            tooltip="Glosa que permanece registrada no estado financeiro atual"
           />
           <InfoCard
             title="Glosa Aceita"
@@ -1471,8 +1489,8 @@ const exportToPDF = () => {
             value={`R$ ${totalTributos.toLocaleString('pt-BR')}`}
             icon={Receipt}
             color="red"
-            subtitle={`${taxaTributos.toFixed(1)}% da base`}
-            tooltip="Valor total de tributos/retentações descontados do pagamento"
+            subtitle={`${taxaTributos.toFixed(1)}% do recebido`}
+            tooltip="Valor total de tributos/retenções descontados do pagamento evidenciado"
           />
           <InfoCard
             title="Recurso Solic."
@@ -1501,7 +1519,14 @@ const exportToPDF = () => {
             value={`R$ ${valorLiquidoRecebido.toLocaleString('pt-BR')}`}
             icon={Wallet}
             color="purple"
-            tooltip="Valor líquido recebido (Pago - Tributos)"
+            tooltip="Valor líquido recebido (recebido evidenciado - tributos)"
+          />
+          <InfoCard
+            title="Saldo a Receber"
+            value={`R$ ${saldoReceber.toLocaleString('pt-BR')}`}
+            icon={Clock}
+            color="orange"
+            tooltip="Valor bruto que ainda pode entrar no caixa; tributos não reduzem este saldo"
           />
           <InfoCard
             title="Guias"
@@ -1561,33 +1586,33 @@ const exportToPDF = () => {
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Atualizado</p><p className="font-medium text-gray-900 mt-1">{formatarData(conciliacao.updated_at)}</p></div>
                     </div>
 
-                    {conciliacao.data_pagamento_realizada && (
+                    {datasPagamentoReal.length > 0 && (
                       <div className="mt-4 pt-4 border-t border-gray-100">
-                        <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Pagamento Realizado</p>
+                        <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Pagamento evidenciado</p>
                         <div className="bg-emerald-50 p-4 rounded-xl">
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
-                              <p className="text-xs text-gray-500">Data(s) do Pagamento</p>
+                              <p className="text-xs text-gray-500">Data(s) reais de pagamento</p>
                               <p className="font-medium text-gray-900 mt-1">
-                                {conciliacao.data_pagamento_realizada.split(',').map((d, i) => (
-                                  <span key={i} className="inline-block bg-white px-2 py-0.5 rounded mr-1 text-sm">
-                                    {formatarData(d.trim())}
+                                {datasPagamentoReal.map((data, i) => (
+                                  <span key={`${data}-${i}`} className="mb-1 mr-1 inline-block rounded bg-white px-2 py-0.5 text-sm">
+                                    {formatarData(data)}
                                   </span>
                                 ))}
                               </p>
                             </div>
                             <div>
-                              <p className="text-xs text-gray-500">Valor Pago</p>
+                              <p className="text-xs text-gray-500">Recebido evidenciado</p>
                               <p className="font-bold text-emerald-600 mt-1">
-                                R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                R$ {valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </p>
                             </div>
                           </div>
-                          {(conciliacao.valor_tributos || 0) > 0 && (
-                            <div className="mt-2 pt-2 border-t border-emerald-200 flex justify-between">
+                          {totalTributos > 0 && (
+                            <div className="mt-2 flex justify-between border-t border-emerald-200 pt-2">
                               <span className="text-xs text-gray-500">Tributos Retidos</span>
                               <span className="text-xs font-medium text-red-600">
-                                - R$ {(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                - R$ {totalTributos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </span>
                             </div>
                           )}
@@ -1596,9 +1621,12 @@ const exportToPDF = () => {
                     )}
 
                     {conciliacao.observacoes && (
-                      <div className="mt-5 pt-4 border-t border-gray-100">
-                        <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Observações</p>
-                        <p className="text-sm text-gray-700 bg-gray-50 p-4 rounded-xl whitespace-pre-wrap max-h-60 overflow-y-auto">{conciliacao.observacoes}</p>
+                      <div className="mt-5 border-t border-gray-100 pt-4">
+                        <HistoricoObservacoes
+                          observacoes={conciliacao.observacoes}
+                          compacto
+                          onAbrirCompleto={() => setActiveTab('historico')}
+                        />
                       </div>
                     )}
                   </div>
@@ -1734,14 +1762,14 @@ const exportToPDF = () => {
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-gray-500">Base para Pagamento</p>
+                          <p className="text-xs text-gray-500">Produção liberada inicial</p>
                           <p className="text-xl font-bold text-blue-600">
                             R$ {valorBasePago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
-                          <p className="text-xs text-gray-400">Cobrado - Glosa</p>
+                          <p className="text-xs text-gray-400">Cobrado - glosa original</p>
                         </div>
                         <div>
-                          <p className="text-xs text-gray-500">Valor Pago (bruto)</p>
+                          <p className="text-xs text-gray-500">Recebido evidenciado</p>
                           <p className="text-xl font-bold text-emerald-600">
                             R$ {valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
@@ -1753,53 +1781,59 @@ const exportToPDF = () => {
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-gray-500">Glosa</p>
+                          <p className="text-xs text-gray-500">Glosa original</p>
                           <p className="text-xl font-bold text-rose-600">
+                            R$ {glosaOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-500">Glosa atual</p>
+                          <p className="text-xl font-bold text-rose-500">
                             R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-gray-500">Base Ajustada c/ Recursos</p>
+                          <p className="text-xs text-gray-500">Potencialmente recuperável</p>
                           <p className="text-xl font-bold text-indigo-600">
                             R$ {valorBaseAjustado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
-                          <p className="text-xs text-gray-400">Base + Deferidos - Indeferidos</p>
+                          <p className="text-xs text-gray-400">Cobrado - perdas definitivas</p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-500">Saldo a Receber</p>
                           <p className="text-xl font-bold text-amber-600">
                             R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
-                          <p className="text-xs text-gray-400">Base - Pago - Tributos</p>
+                          <p className="text-xs text-gray-400">Potencial - recebido evidenciado</p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-500">Valor Líquido Recebido</p>
                           <p className="text-xl font-bold text-emerald-700">
                             R$ {valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
-                          <p className="text-xs text-gray-400">Pago - Tributos</p>
+                          <p className="text-xs text-gray-400">Recebido - tributos</p>
                         </div>
                       </div>
                     </div>
 
                     <div className="space-y-4">
                       <ProgressBar
-                        value={valorPago + totalGlosas}
+                        value={valorPago + perdasDefinitivas}
                         max={valorCobrado || 1}
                         color="green"
-                        label="Percentual Pago + Glosa (total processado)"
+                        label="Recebido + perdas definitivas"
                       />
                       <ProgressBar
                         value={valorPago}
                         max={valorCobrado || 1}
                         color="green"
-                        label="Percentual Pago (bruto)"
+                        label="Percentual recebido (bruto)"
                       />
                       <ProgressBar
-                        value={totalGlosas}
+                        value={glosaOriginal}
                         max={valorCobrado || 1}
                         color="red"
-                        label="Percentual Glosado"
+                        label="Percentual de glosa original"
                       />
                       <ProgressBar
                         value={totalRecursosDeferidos}
@@ -1815,15 +1849,15 @@ const exportToPDF = () => {
                       />
                       <ProgressBar
                         value={totalTributos}
-                        max={valorBasePago || 1}
+                        max={valorPago || 1}
                         color="red"
-                        label="Percentual Tributos Retidos (sobre a base)"
+                        label="Percentual Tributos Retidos (sobre o recebido)"
                       />
                       <ProgressBar
                         value={valorLiquidoRecebido}
-                        max={valorCobrado || 1}
+                        max={valorPago || 1}
                         color="purple"
-                        label="Percentual Líquido Recebido"
+                        label="Percentual líquido do recebido"
                       />
                     </div>
 
@@ -1863,11 +1897,11 @@ const exportToPDF = () => {
 
                     <div className="mt-6 grid grid-cols-1 gap-3 border-t border-gray-100 pt-5 sm:grid-cols-2 sm:gap-4">
                       <div className="bg-red-50 p-4 rounded-xl">
-                        <p className="text-xs text-gray-500">Total de Descontos</p>
+                        <p className="text-xs text-gray-500">Perdas definitivas + tributos</p>
                         <p className="text-xl font-bold text-red-600">
                           R$ {totalDescontos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                         </p>
-                        <p className="text-xs text-gray-400 mt-1">Glosa + Tributos + Recurso Indeferido</p>
+                        <p className="text-xs text-gray-400 mt-1">Glosa aceita + recurso indeferido + tributos</p>
                       </div>
                       <div className="bg-emerald-50 p-4 rounded-xl">
                         <p className="text-xs text-gray-500">Valor Líquido Recebido</p>
@@ -1878,12 +1912,12 @@ const exportToPDF = () => {
                       </div>
                     </div>
 
-                    {/* Saldo a Receber Líquido */}
+                    {/* Saldo a Receber Bruto */}
                     <div className="mt-4 bg-gradient-to-r from-amber-50 to-orange-50 rounded-xl p-4 border border-amber-200">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <p className="text-xs text-gray-500">Saldo a Receber (Líquido)</p>
-                          <p className="text-xs text-gray-400">(Base Ajustada - Pago - Tributos)</p>
+                          <p className="text-xs text-gray-500">Saldo a Receber (Bruto)</p>
+                          <p className="text-xs text-gray-400">Cobrado - recebido - glosa aceita - recurso indeferido</p>
                         </div>
                         <p className="text-2xl font-bold text-amber-700">
                           R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -1910,11 +1944,12 @@ const exportToPDF = () => {
                                   <p className="text-sm font-medium text-gray-900">
                                     {item.data_pagamento ? formatarData(item.data_pagamento) : 'N/A'}
                                   </p>
-                                  <p className="text-xs text-gray-500">
-                                    {item.total_guias_pagas || item.total_guias || 0} guias pagas
-                                  </p>
+                                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+                                    {item.numero_demonstrativo && <span>Demonstrativo: {item.numero_demonstrativo}</span>}
+                                    {item.categoria_pagamento && <span>{item.categoria_pagamento === 'recurso' ? 'Recebimento de recurso' : 'Recebimento de produção'}</span>}
+                                  </div>
                                   {item.arquivo && (
-                                    <p className="text-xs text-gray-400">Arquivo: {item.arquivo}</p>
+                                    <p className="mt-1 text-xs text-gray-400">Arquivo: {item.arquivo}</p>
                                   )}
                                 </div>
                                 <div className="text-right">
@@ -1967,31 +2002,69 @@ const exportToPDF = () => {
                     {glosas.length === 0 ? (
                       <p className="p-8 text-center text-gray-500 text-sm">Nenhuma glosa registrada</p>
                     ) : (
-                      glosas.map((glosa) => (
-                        <div key={glosa.id} className="p-4 hover:bg-gray-50 transition">
-                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                            <div className="flex-1">
-                              <p className="font-medium text-gray-900">{glosa.descricao}</p>
-                              <p className="text-xs text-gray-500 mt-1">Código: {glosa.codigo_glosa}</p>
-                              {glosa.motivo && <p className="text-sm text-gray-600 mt-2 bg-gray-50 p-2 rounded-lg">{glosa.motivo}</p>}
-                              <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
-                                <StatusBadge status={glosa.status} />
-                                <span className="text-xs text-gray-400">{glosa.data_identificacao ? formatarData(glosa.data_identificacao) : 'N/A'}</span>
-                                {glosa.possui_recurso && (
-                                  <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">Possui recurso</span>
+                      glosas.map((glosa) => {
+                        const recursosRelacionados = recursos.filter((recurso) => (
+                          recurso.glosa_id === glosa.id
+                          || recurso.metadata?.glosa_origem_id === glosa.id
+                          || (glosa.guia_tiss_id && recurso.guia_tiss_id === glosa.guia_tiss_id)
+                        ))
+                        const recursado = recursosRelacionados.reduce((sum, recurso) => sum + (Number(recurso.valor_solicitado) || 0), 0)
+                        const deferido = recursosRelacionados.reduce((sum, recurso) => sum + (Number(recurso.valor_deferido) || 0), 0)
+                        const indeferido = recursosRelacionados.reduce((sum, recurso) => sum + (Number(recurso.valor_indeferido ?? recurso.metadata?.valor_indeferido) || 0), 0)
+                        const emAberto = Math.max(0, recursado - deferido - indeferido)
+                        const statusEfetivo = recursosRelacionados.length === 0
+                          ? glosa.status
+                          : emAberto > 0
+                            ? 'em_analise'
+                            : deferido > 0 && indeferido > 0
+                              ? 'parcialmente_deferido'
+                              : deferido > 0
+                                ? 'deferido'
+                                : indeferido > 0
+                                  ? 'indeferido'
+                                  : glosa.status
+
+                        return (
+                          <div key={glosa.id} className="p-4 hover:bg-gray-50 transition">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                              <div className="flex-1">
+                                <p className="font-medium text-gray-900">{glosa.descricao}</p>
+                                <p className="text-xs text-gray-500 mt-1">Código: {glosa.codigo_glosa}</p>
+                                {glosa.motivo && <p className="text-sm text-gray-600 mt-2 bg-gray-50 p-2 rounded-lg">{glosa.motivo}</p>}
+                                <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
+                                  <StatusBadge status={statusEfetivo} />
+                                  <span className="text-xs text-gray-400">{glosa.data_identificacao ? formatarData(glosa.data_identificacao) : 'N/A'}</span>
+                                  {recursosRelacionados.length > 0 && (
+                                    <span className="rounded-full bg-purple-100 px-2 py-0.5 text-xs text-purple-700">
+                                      Recursada: R$ {recursado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                    </span>
+                                  )}
+                                </div>
+                                {recursosRelacionados.length > 0 && (
+                                  <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                                    {deferido > 0 && <span className="rounded-lg bg-emerald-50 px-2 py-1 text-emerald-700">Deferido: R$ {deferido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                                    {indeferido > 0 && <span className="rounded-lg bg-rose-50 px-2 py-1 text-rose-700">Indeferido: R$ {indeferido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                                    {emAberto > 0 && <span className="rounded-lg bg-amber-50 px-2 py-1 text-amber-700">Em aberto: R$ {emAberto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                                  </div>
                                 )}
                               </div>
+                              <p className="text-lg font-bold text-rose-600">R$ {(Number(glosa.valor) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                             </div>
-                            <p className="text-lg font-bold text-rose-600">R$ {glosa.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                           </div>
-                        </div>
-                      ))
+                        )
+                      })
                     )}
                   </div>
                   {glosas.length > 0 && (
-                    <div className="px-5 py-4 border-t bg-gray-50 rounded-b-2xl flex justify-between">
-                      <span className="font-medium text-gray-700">Total</span>
-                      <span className="font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                    <div className="space-y-2 rounded-b-2xl border-t bg-gray-50 px-5 py-4">
+                      <div className="flex justify-between gap-3">
+                        <span className="font-medium text-gray-700">Glosa original consolidada</span>
+                        <span className="font-bold text-rose-600">R$ {glosaOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="font-medium text-gray-700">Glosa atual</span>
+                        <span className="font-bold text-rose-500">R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2023,25 +2096,45 @@ const exportToPDF = () => {
                       recursos.map((recurso) => (
                         <div key={recurso.id} className="p-4 hover:bg-gray-50 transition">
                           <div className="mb-3">
-                            <p className="font-medium text-gray-900">{recurso.glosas?.descricao || 'N/A'}</p>
-                            <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
+                            <p className="font-medium text-gray-900">
+                              {recurso.glosas?.descricao || recurso.metadata?.descricao_procedimento || (recurso.metadata?.numero_guia_origem ? `Guia ${recurso.metadata.numero_guia_origem}` : 'Recurso')}
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+                              <span>Protocolo: {recurso.numero_protocolo || recurso.metadata?.protocolo_resposta_recurso || 'N/A'}</span>
+                              {recurso.metadata?.numero_guia_origem && <span>Guia: {recurso.metadata.numero_guia_origem}</span>}
+                              {recurso.metadata?.codigo_procedimento && <span>Proc.: {recurso.metadata.codigo_procedimento}</span>}
+                            </div>
                           </div>
                           <div className="bg-gray-50 p-3 rounded-xl mb-3">
-                            <p className="text-sm text-gray-600">{recurso.justificativa || 'Sem justificativa'}</p>
+                            <p className="text-sm text-gray-600">{recurso.justificativa || 'Sem justificativa do prestador'}</p>
+                            {(recurso.parecer || recurso.metadata?.justificativa_operadora) && (
+                              <div className="mt-2 border-t border-gray-200 pt-2">
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Retorno da operadora</p>
+                                <p className="mt-1 text-sm text-gray-700">{recurso.parecer || recurso.metadata?.justificativa_operadora}</p>
+                              </div>
+                            )}
                           </div>
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                               <StatusBadge status={recurso.status} />
                               <span className="text-xs text-gray-400">{recurso.data_abertura ? formatarData(recurso.data_abertura) : 'N/A'}</span>
                             </div>
-                            <div className="text-right">
-                              <p className="text-xs text-gray-500">Solicitado</p>
-                              <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                              {recurso.valor_deferido > 0 && (
-                                <>
-                                  <p className="text-xs text-gray-500 mt-1">Deferido</p>
-                                  <p className="font-bold text-emerald-600">R$ {recurso.valor_deferido?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                                </>
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-right sm:grid-cols-1">
+                              <div>
+                                <p className="text-xs text-gray-500">Solicitado</p>
+                                <p className="font-bold text-purple-600">R$ {(Number(recurso.valor_solicitado) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                              </div>
+                              {(Number(recurso.valor_deferido) || 0) > 0 && (
+                                <div>
+                                  <p className="text-xs text-gray-500">Deferido</p>
+                                  <p className="font-bold text-emerald-600">R$ {(Number(recurso.valor_deferido) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                                </div>
+                              )}
+                              {(Number(recurso.valor_indeferido ?? recurso.metadata?.valor_indeferido) || 0) > 0 && (
+                                <div>
+                                  <p className="text-xs text-gray-500">Indeferido</p>
+                                  <p className="font-bold text-rose-600">R$ {(Number(recurso.valor_indeferido ?? recurso.metadata?.valor_indeferido) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                                </div>
                               )}
                             </div>
                           </div>
@@ -2139,6 +2232,30 @@ const exportToPDF = () => {
                     )}
                   </tbody>
                 </table>
+              </div>
+            </div>
+          )}
+
+          {/* Tab Histórico / Logs */}
+          {activeTab === 'historico' && (
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="px-5 py-4 border-b bg-gradient-to-r from-gray-50 to-white">
+                <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-sky-600" />
+                  Histórico operacional e logs
+                </h2>
+                <p className="mt-1 text-xs text-gray-500">
+                  Eventos extraídos das observações originais. O conteúdo bruto permanece disponível para auditoria.
+                </p>
+              </div>
+              <div className="p-4 sm:p-5">
+                {conciliacao.observacoes ? (
+                  <HistoricoObservacoes observacoes={conciliacao.observacoes} />
+                ) : (
+                  <div className="rounded-xl border border-dashed border-gray-200 p-10 text-center text-sm text-gray-500">
+                    Nenhuma observação ou log registrado nesta conciliação.
+                  </div>
+                )}
               </div>
             </div>
           )}
