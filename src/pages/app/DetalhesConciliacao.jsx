@@ -1346,6 +1346,7 @@ const exportToPDF = () => {
     { id: 'glosas', label: `Glosas (${glosas.length})`, icon: AlertCircle },
     { id: 'recursos', label: `Recursos (${recursos.length})`, icon: Scale },
     { id: 'guias', label: `Guias (${guias.length})`, icon: FileCode },
+    { id: 'historico', label: 'Histórico / Logs', icon: Clock },
     { id: 'anexos', label: `Anexos (${anexos.length})`, icon: Paperclip }
   ]
 
@@ -1367,7 +1368,7 @@ const exportToPDF = () => {
               </div>
               <StatusBadge
                 status={conciliacao.status}
-                valorPago={conciliacao.valor_pago}
+                valorPago={valorPago}
                 valorInformado={conciliacao.valor_cobrado}
               />
             </div>
@@ -1418,7 +1419,7 @@ const exportToPDF = () => {
 
       {/* Cards de Resumo Rápido - COM RECURSOS */}
       <div className="border-b border-gray-100 bg-white px-3 py-3 sm:px-6 sm:py-4">
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6 xl:grid-cols-11">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6 xl:grid-cols-12">
           <InfoCard
             title="Valor Cobrado"
             value={`R$ ${valorCobrado.toLocaleString('pt-BR')}`}
@@ -1431,8 +1432,8 @@ const exportToPDF = () => {
             value={`R$ ${valorBasePago.toLocaleString('pt-BR')}`}
             icon={FileText}
             color="blue"
-            subtitle={`${taxaPagamento.toFixed(1)}% do cobrado`}
-            tooltip="Valor cobrado menos glosa (valor que seria pago sem tributos)"
+            subtitle={`${valorCobrado > 0 ? ((valorBasePago / valorCobrado) * 100).toFixed(1) : 0}% do cobrado`}
+            tooltip="Produção inicialmente liberada: valor cobrado menos a glosa original"
           />
           <InfoCard
             title="Valor Pago (Bruto)"
@@ -1442,12 +1443,19 @@ const exportToPDF = () => {
             tooltip="Valor bruto pago pela operadora (antes dos tributos)"
           />
           <InfoCard
-            title="Glosa"
-            value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`}
+            title="Glosa original"
+            value={`R$ ${glosaOriginal.toLocaleString('pt-BR')}`}
             icon={AlertCircle}
             color="red"
             subtitle={`${taxaGlosa.toFixed(1)}% do cobrado`}
-            tooltip="Valor glosado (não pago pela operadora)"
+            tooltip="Valor originalmente glosado antes dos recursos e decisões"
+          />
+          <InfoCard
+            title="Glosa atual"
+            value={`R$ ${totalGlosas.toLocaleString('pt-BR')}`}
+            icon={AlertCircle}
+            color="red"
+            tooltip="Glosa que permanece registrada no estado financeiro atual"
           />
           <InfoCard
             title="Glosa Aceita"
@@ -1461,8 +1469,8 @@ const exportToPDF = () => {
             value={`R$ ${totalTributos.toLocaleString('pt-BR')}`}
             icon={Receipt}
             color="red"
-            subtitle={`${taxaTributos.toFixed(1)}% da base`}
-            tooltip="Valor total de tributos/retentações descontados do pagamento"
+            subtitle={`${taxaTributos.toFixed(1)}% do recebido`}
+            tooltip="Valor total de tributos/retenções descontados do pagamento evidenciado"
           />
           <InfoCard
             title="Recurso Solic."
@@ -1491,7 +1499,14 @@ const exportToPDF = () => {
             value={`R$ ${valorLiquidoRecebido.toLocaleString('pt-BR')}`}
             icon={Wallet}
             color="purple"
-            tooltip="Valor líquido recebido (Pago - Tributos)"
+            tooltip="Valor líquido recebido (recebido evidenciado - tributos)"
+          />
+          <InfoCard
+            title="Saldo a Receber"
+            value={`R$ ${saldoReceber.toLocaleString('pt-BR')}`}
+            icon={Clock}
+            color="orange"
+            tooltip="Valor bruto que ainda pode entrar no caixa; tributos não reduzem este saldo"
           />
           <InfoCard
             title="Guias"
@@ -1551,33 +1566,33 @@ const exportToPDF = () => {
                       <div><p className="text-xs text-gray-500 uppercase tracking-wide">Atualizado</p><p className="font-medium text-gray-900 mt-1">{formatarData(conciliacao.updated_at)}</p></div>
                     </div>
 
-                    {conciliacao.data_pagamento_realizada && (
+                    {datasPagamentoReal.length > 0 && (
                       <div className="mt-4 pt-4 border-t border-gray-100">
-                        <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Pagamento Realizado</p>
+                        <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Pagamento evidenciado</p>
                         <div className="bg-emerald-50 p-4 rounded-xl">
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
-                              <p className="text-xs text-gray-500">Data(s) do Pagamento</p>
+                              <p className="text-xs text-gray-500">Data(s) reais de pagamento</p>
                               <p className="font-medium text-gray-900 mt-1">
-                                {conciliacao.data_pagamento_realizada.split(',').map((d, i) => (
-                                  <span key={i} className="inline-block bg-white px-2 py-0.5 rounded mr-1 text-sm">
-                                    {formatarData(d.trim())}
+                                {datasPagamentoReal.map((data, i) => (
+                                  <span key={`${data}-${i}`} className="mb-1 mr-1 inline-block rounded bg-white px-2 py-0.5 text-sm">
+                                    {formatarData(data)}
                                   </span>
                                 ))}
                               </p>
                             </div>
                             <div>
-                              <p className="text-xs text-gray-500">Valor Pago</p>
+                              <p className="text-xs text-gray-500">Recebido evidenciado</p>
                               <p className="font-bold text-emerald-600 mt-1">
-                                R$ {(conciliacao.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                R$ {valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </p>
                             </div>
                           </div>
-                          {(conciliacao.valor_tributos || 0) > 0 && (
-                            <div className="mt-2 pt-2 border-t border-emerald-200 flex justify-between">
+                          {totalTributos > 0 && (
+                            <div className="mt-2 flex justify-between border-t border-emerald-200 pt-2">
                               <span className="text-xs text-gray-500">Tributos Retidos</span>
                               <span className="text-xs font-medium text-red-600">
-                                - R$ {(conciliacao.valor_tributos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                - R$ {totalTributos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </span>
                             </div>
                           )}
@@ -1586,9 +1601,12 @@ const exportToPDF = () => {
                     )}
 
                     {conciliacao.observacoes && (
-                      <div className="mt-5 pt-4 border-t border-gray-100">
-                        <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Observações</p>
-                        <p className="text-sm text-gray-700 bg-gray-50 p-4 rounded-xl whitespace-pre-wrap max-h-60 overflow-y-auto">{conciliacao.observacoes}</p>
+                      <div className="mt-5 border-t border-gray-100 pt-4">
+                        <HistoricoObservacoes
+                          observacoes={conciliacao.observacoes}
+                          compacto
+                          onAbrirCompleto={() => setActiveTab('historico')}
+                        />
                       </div>
                     )}
                   </div>
