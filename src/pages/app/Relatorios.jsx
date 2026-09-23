@@ -33,6 +33,7 @@ import * as XLSX from 'xlsx'
 import { extrairPagamentosPorDemonstrativo } from '../../utils/pagamentoPorData'
 import { normalizarRetencoesDuplicadasOperadora } from '../../utils/retencaoOperadora'
 import { calcularSaldoReceber, dataDentroPeriodo, obterDataEmissaoNotaFiscal, obterValorPagoRecursoConciliacao } from '../../utils/tissPagamento'
+import { calcularGlosaOriginal, consolidarRecursosComFallback } from '../../utils/recursoConsolidacao'
 import { gerarRelatorioAtendimentosBeneficiario } from '../../services/relatorioAtendimentoService'
 import RelatorioAtendimentosBeneficiario from '../../components/relatorios/RelatorioAtendimentosBeneficiario'
 import { agruparPendenciasPorConvenio, calcularDiasAtraso, calcularPerformanceConvenio, calcularProjecaoMensal, calcularScoreFinanceiro, calcularValorEmAberto, gerarAlertasFinanceiros, obterDataVencimento } from '../../utils/financeMetrics'
@@ -1507,7 +1508,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       
       const valor = Number(c.valor_cobrado || 0)
       const valorPagoInformado = Number(c.valor_pago || 0)
-      const valorGlosado = Number(metadata.valor_glosa || c.valor_glosa || 0)
+      const valorGlosaAtual = Number(c.valor_glosa || 0)
       const valorGlosaAceito = Number(c.valor_glosa_aceito) || 0
       const tributos = Number(c.valor_tributos || 0)
       const tributosNF = Number((valor * TAXA_TRIBUTOS_NF).toFixed(2))
@@ -1572,7 +1573,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           })
         })
       } else {
-        valorPagoBruto = Math.min(valorPagoInformado, Math.max(0, valor - valorGlosado))
+        valorPagoBruto = Math.min(valorPagoInformado, Math.max(0, valor - valorGlosaAtual))
         valorPagoProducao = valorPagoBruto
         // Líquido da operadora desconta apenas retenções reais da operadora.
         // Tributos NF (6,15%) são um cenário comparativo do relatório.
@@ -1615,70 +1616,24 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       }
 
       const recursosBanco = recursosPorConciliacao[c.id] || []
-      const recursosMetadata = []
-      
-      if (metadata.protocolos && Array.isArray(metadata.protocolos)) {
-        metadata.protocolos.forEach(p => {
-          if (p.tipo === 'recurso' && p.numero) {
-            recursosMetadata.push({
-              numero: p.numero,
-              valor: Number(p.valor_glosa) || 0,
-              data: p.data_registro,
-              observacao: p.observacao || '',
-              status: 'aberto'
-            })
-          }
-        })
-      }
-      
-      if (metadata.guias_recursadas && Array.isArray(metadata.guias_recursadas)) {
-        metadata.guias_recursadas.forEach(guia => {
-          const existente = recursosMetadata.find(r => r.observacao.includes(guia))
-          if (!existente) {
-            recursosMetadata.push({
-              numero: guia,
-              valor: 0,
-              data: null,
-              observacao: `Guia recursada: ${guia}`,
-              status: 'aberto'
-            })
-          }
-        })
-      }
-
-      const recursosCombinados = [...recursosBanco, ...recursosMetadata]
-      let valorRecursoDeferido = 0
-      let valorRecursoIndeferido = 0
-      let valorRecursoEmAberto = 0
-      let qtdGuiasRecursadas = 0
-      const guiasComRecurso = new Set()
-
-      recursosCombinados.forEach(r => {
-        if (r.guia_id) guiasComRecurso.add(r.guia_id)
-        if (!r.guia_id) qtdGuiasRecursadas += 1
-        
-        const solicitado = Number(r.valor_solicitado) || Number(r.valor) || 0
-        const deferido = Number(r.valor_deferido) || 0
-        
-        if (r.status === 'deferido' || r.status === 'parcialmente_deferido') {
-          valorRecursoDeferido += deferido
-        } else if (r.status === 'indeferido') {
-          valorRecursoIndeferido += solicitado
-        } else {
-          valorRecursoEmAberto += solicitado - deferido
-        }
+      // A tabela recursos é a fonte primária. Metadata só entra como fallback legado,
+      // nunca somada ao mesmo recurso já persistido no banco.
+      const recursosConsolidados = consolidarRecursosComFallback({
+        recursos: recursosBanco,
+        conciliacao: c,
+        metadata,
       })
-
-      qtdGuiasRecursadas += guiasComRecurso.size
-
-      const deferidoConsolidado = Number(c.valor_recurso_deferido) || 0
-      const indeferidoConsolidado = Number(c.valor_recurso_indeferido) || 0
-      if (deferidoConsolidado > 0 || indeferidoConsolidado > 0) {
-        valorRecursoDeferido = deferidoConsolidado
-        valorRecursoIndeferido = indeferidoConsolidado
-      }
-
-      const valorRecursado = valorRecursoDeferido + valorRecursoIndeferido + valorRecursoEmAberto
+      const valorRecursado = recursosConsolidados.solicitado
+      const valorRecursoDeferido = recursosConsolidados.deferido
+      const valorRecursoIndeferido = recursosConsolidados.indeferido
+      const valorRecursoEmAberto = recursosConsolidados.emAberto
+      const qtdGuiasRecursadas = recursosConsolidados.qtdGuias
+      const valorGlosado = calcularGlosaOriginal({
+        conciliacao: c,
+        valorRecursado,
+        valorGlosaAtual,
+        valorGlosaAceita: valorGlosaAceito,
+      })
       const valorPagoRecurso = obterValorPagoRecursoConciliacao(c)
       
       // Saldo operacional exclui valores enviados a recurso. Quando um recurso já
