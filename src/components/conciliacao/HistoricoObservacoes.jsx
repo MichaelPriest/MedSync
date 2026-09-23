@@ -23,10 +23,27 @@ const dataHora = (valor) => {
 
 const moedaTexto = (valor) => {
   if (!valor) return null
-  const normalized = String(valor).replace(/\./g, '').replace(',', '.')
+  const raw = String(valor).trim().replace(/[^0-9,.-]/g, '')
+  if (!raw) return null
+
+  const ultimaVirgula = raw.lastIndexOf(',')
+  const ultimoPonto = raw.lastIndexOf('.')
+  let normalized = raw
+
+  if (ultimaVirgula >= 0 && ultimoPonto >= 0) {
+    normalized = ultimaVirgula > ultimoPonto
+      ? raw.replace(/\./g, '').replace(',', '.')
+      : raw.replace(/,/g, '')
+  } else if (ultimaVirgula >= 0) {
+    normalized = raw.replace(/\./g, '').replace(',', '.')
+  } else {
+    // XML/logs do TISS persistem valores como 300.00; ponto isolado é decimal.
+    normalized = raw.replace(/,/g, '')
+  }
+
   const number = Number(normalized)
   if (!Number.isFinite(number)) return `R$ ${valor}`
-  return `R$ ${number.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+  return `R$ ${number.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 export default function HistoricoObservacoes({ observacoes = '', compacto = false, onAbrirCompleto }) {
