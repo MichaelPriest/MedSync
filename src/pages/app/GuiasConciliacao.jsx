@@ -1025,7 +1025,9 @@ export default function GuiasConciliacao() {
         const { data: recurso } = await supabase
           .from('recursos')
           .select('*')
-          .eq('metadata->>guia_id', guia.id)
+          .eq('guia_tiss_id', guia.id)
+          .order('created_at', { ascending: false })
+          .limit(1)
           .maybeSingle()
         
         if (recurso) {
