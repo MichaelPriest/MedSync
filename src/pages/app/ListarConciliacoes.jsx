@@ -2,6 +2,7 @@ import { swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
+import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService'
 import { 
   FileText, Search, Eye, ChevronLeft, Calendar, 
   Building2, CreditCard, Download, Filter, ChevronDown,
@@ -1041,23 +1042,7 @@ export default function ListarConciliacoes() {
         })
         .eq('id', guiaId)
       
-      // Recalcular totais da conciliação
-      const { data: allGuias } = await supabase
-        .from('guias_tiss')
-        .select('*')
-        .eq('conciliacao_id', id)
-      
-      const totalPago = allGuias.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
-      const totalGlosa = allGuias.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
-      
-      await supabase
-        .from('conciliacoes')
-        .update({
-          valor_pago: totalPago,
-          valor_glosa: totalGlosa,
-          updated_at: new Date()
-        })
-        .eq('id', id)
+      await recalcularFinanceiroConciliacao(supabase, id)
       
       await carregarDados()
       void swalInfo('Aviso', `Baixa parcial de R$ ${valor.toLocaleString('pt-BR')} registrada com sucesso!${estaPaga ? ' Guia totalmente paga.' : ''}`)
