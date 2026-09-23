@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { extrairEventosObservacoes, filtrarEventosObservacoes } from '../src/utils/observacoesConciliacao.js'
+import { extrairEventosObservacoes, filtrarEventosObservacoes, formatarMoedaLog, normalizarNumeroMoedaLog } from '../src/utils/observacoesConciliacao.js'
 
 const observacoes = `Lote 287 - 10 guias | Protocolo: 223814017 | Recurso: 16318779
 
@@ -36,7 +36,7 @@ test('observações são separadas em resumo e eventos pesquisáveis', () => {
   assert.equal(evento.dataPagamento, '2026-07-14')
   assert.equal(evento.guias, '1')
   assert.equal(evento.pagamento, '300.00')
-  assert.equal(evento.glosa, '300.00')
+  assert.equal(evento.glosa, '0.00')
   assert.equal(evento.tributos, '13.95')
 })
 
@@ -51,4 +51,27 @@ test('observação simples continua disponível mesmo sem log estruturado', () =
   const parsed = extrairEventosObservacoes('Qtd Contas: 3 | Protocolo: 1168970737')
   assert.equal(parsed.eventos.length, 0)
   assert.equal(parsed.resumo, 'Qtd Contas: 3 | Protocolo: 1168970737')
+})
+
+
+test('valores monetários de logs aceitam decimal TISS e formato pt-BR sem multiplicar por 100', () => {
+  assert.equal(normalizarNumeroMoedaLog('300.00'), 300)
+  assert.equal(normalizarNumeroMoedaLog('2,420.01'), 2420.01)
+  assert.equal(normalizarNumeroMoedaLog('2.420,01'), 2420.01)
+  assert.equal(normalizarNumeroMoedaLog('300,00'), 300)
+  assert.equal(formatarMoedaLog('300.00'), 'R$ 300,00')
+  assert.equal(formatarMoedaLog('2420.01'), 'R$ 2.420,01')
+})
+
+
+test('campos do movimento não confundem Glosa com valor_glosa acumulado', () => {
+  const parsed = extrairEventosObservacoes(`[2026-09-23T21:23:33.610Z] DEMONSTRATIVO 005711_522224419.xml
+   valor_pago: R$ 2120.00
+   valor_glosa: R$ 300.00
+   valor_tributos: R$ 149.76
+   Detalhes dos lotes:
+   [2026-09-23T21:23:33.000Z] Demonstrativo 522224419 - Pagamento: R$ 300.00 | Glosa: R$ 0.00 | Tributos XML: R$ 13.95 | Guias: 1`)
+  assert.equal(parsed.eventos[0].pagamento, '300.00')
+  assert.equal(parsed.eventos[0].glosa, '0.00')
+  assert.equal(parsed.eventos[0].tributos, '13.95')
 })
