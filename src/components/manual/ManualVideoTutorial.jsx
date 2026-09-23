@@ -30,6 +30,16 @@ const normalizar = (value = '') => String(value)
   .replace(/\s+/g, ' ')
   .trim()
 
+const normalizarPasso = (passo) => {
+  if (typeof passo === 'string') return { texto: passo, alvo: null }
+  if (!passo || typeof passo !== 'object') return { texto: '', alvo: null }
+  return {
+    ...passo,
+    texto: String(passo.texto || passo.label || ''),
+    alvo: passo.alvo && typeof passo.alvo === 'object' ? passo.alvo : null,
+  }
+}
+
 const palavrasChave = (texto) => normalizar(texto)
   .split(' ')
   .filter((word) => word.length >= 3 && !STOP_WORDS.has(word))
@@ -44,8 +54,30 @@ const textoElemento = (element) => normalizar([
   element.getAttribute?.('name'),
 ].filter(Boolean).join(' '))
 
-const encontrarAlvo = (doc, passo) => {
-  const words = palavrasChave(passo)
+const elementoVisivel = (element) => {
+  if (!element) return false
+  const rect = element.getBoundingClientRect()
+  const style = element.ownerDocument?.defaultView?.getComputedStyle(element)
+  return rect.width >= 4
+    && rect.height >= 4
+    && style?.display !== 'none'
+    && style?.visibility !== 'hidden'
+}
+
+const primeiroSeletorValido = (doc, selectors = []) => {
+  for (const selector of selectors) {
+    try {
+      const element = doc.querySelector(selector)
+      if (elementoVisivel(element)) return element
+    } catch {
+      // seletor inválido é ignorado; o próximo fallback ainda pode funcionar
+    }
+  }
+  return null
+}
+
+const encontrarAlvoPorTexto = (doc, texto) => {
+  const words = palavrasChave(texto)
   if (!words.length) return null
 
   const selectors = [
@@ -64,16 +96,15 @@ const encontrarAlvo = (doc, passo) => {
     'h4',
     'th',
     '[data-testid]',
+    '[data-manual-id]',
   ]
 
-  const elements = Array.from(doc.querySelectorAll(selectors.join(','))).slice(0, 1000)
+  const elements = Array.from(doc.querySelectorAll(selectors.join(','))).slice(0, 1200)
   let best = null
   let bestScore = 0
 
   for (const element of elements) {
-    const rect = element.getBoundingClientRect()
-    if (rect.width < 4 || rect.height < 4) continue
-
+    if (!elementoVisivel(element)) continue
     const text = textoElemento(element)
     if (!text) continue
 
@@ -85,6 +116,7 @@ const encontrarAlvo = (doc, passo) => {
     const tag = element.tagName?.toLowerCase()
     if (['button', 'a', 'input', 'select', 'textarea'].includes(tag)) score += 1
     if (element.getAttribute?.('role') === 'button') score += 1
+    if (element.hasAttribute?.('data-manual-id')) score += 2
 
     if (score > bestScore) {
       best = element
@@ -92,12 +124,63 @@ const encontrarAlvo = (doc, passo) => {
     }
   }
 
-  return bestScore >= 2.5 ? best : null
+  return bestScore >= 3 ? best : null
+}
+
+const encontrarAlvo = (doc, passo) => {
+  const config = normalizarPasso(passo)
+  const alvo = config.alvo
+
+  if (alvo) {
+    const selectors = [
+      ...(alvo.manualId ? [`[data-manual-id="${CSS.escape(String(alvo.manualId))}"]`] : []),
+      ...(Array.isArray(alvo.selectors) ? alvo.selectors : []),
+      ...(alvo.selector ? [alvo.selector] : []),
+    ]
+
+    const explicit = primeiroSeletorValido(doc, selectors)
+    if (explicit) return { element: explicit, explicit: true }
+
+    // Alvo explícito configurado: não inventar outro lugar.
+    if (selectors.length > 0 && alvo.fallbackTexto !== true) {
+      return { element: null, explicit: true }
+    }
+  }
+
+  return {
+    element: encontrarAlvoPorTexto(doc, config.texto),
+    explicit: false,
+  }
+}
+
+const encontrarScrollParent = (element) => {
+  let parent = element?.parentElement
+  while (parent && parent !== element.ownerDocument.body) {
+    const style = element.ownerDocument.defaultView?.getComputedStyle(parent)
+    const overflow = `${style?.overflow || ''} ${style?.overflowY || ''} ${style?.overflowX || ''}`
+    if (/(auto|scroll)/i.test(overflow) && (parent.scrollHeight > parent.clientHeight || parent.scrollWidth > parent.clientWidth)) {
+      return parent
+    }
+    parent = parent.parentElement
+  }
+  return null
+}
+
+const rolarParaAlvo = (element, block = 'center') => {
+  const scrollParent = encontrarScrollParent(element)
+  if (scrollParent) {
+    const parentRect = scrollParent.getBoundingClientRect()
+    const rect = element.getBoundingClientRect()
+    const targetTop = scrollParent.scrollTop + rect.top - parentRect.top - (scrollParent.clientHeight / 2) + (rect.height / 2)
+    scrollParent.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' })
+  }
+  element.scrollIntoView({ behavior: 'smooth', block, inline: 'center' })
 }
 
 export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
   const iframeRef = useRef(null)
   const loadTimerRef = useRef(null)
+  const focusTimerRef = useRef(null)
   const autoplayRef = useRef(null)
   const [status, setStatus] = useState('carregando')
   const [erro, setErro] = useState('')
@@ -109,9 +192,11 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
   const [cursor, setCursor] = useState({ visible: false, x: 50, y: 50 })
   const [highlight, setHighlight] = useState(null)
   const [zoom, setZoom] = useState({ scale: 1, originX: 50, originY: 50 })
+  const [alvoEncontrado, setAlvoEncontrado] = useState(true)
 
   const total = Math.max(passos.length, 1)
-  const passo = passos[passoAtual] || 'Explore a tela e confira as informações apresentadas.'
+  const passoConfig = normalizarPasso(passos[passoAtual] || 'Explore a tela e confira as informações apresentadas.')
+  const passoTexto = passoConfig.texto || 'Explore a tela e confira as informações apresentadas.'
   const duracao = Math.round(STEP_MS / velocidade)
 
   const progresso = useMemo(() => {
@@ -121,8 +206,10 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
 
   const limparTimers = () => {
     if (loadTimerRef.current) window.clearTimeout(loadTimerRef.current)
+    if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current)
     if (autoplayRef.current) window.clearTimeout(autoplayRef.current)
     loadTimerRef.current = null
+    focusTimerRef.current = null
     autoplayRef.current = null
   }
 
@@ -151,31 +238,45 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
       delete element.dataset.manualPreviousBoxShadow
     })
     setHighlight(null)
+    setCursor((current) => ({ ...current, visible: false }))
     setZoom({ scale: 1, originX: 50, originY: 50 })
   }, [])
 
-  const focarPasso = useCallback((texto) => {
+  const focarPasso = useCallback((rawPasso) => {
     const frame = iframeRef.current
     const doc = frame?.contentDocument
     const win = frame?.contentWindow
     if (!frame || !doc || !win) return
 
     limparDestaques()
-    const alvo = encontrarAlvo(doc, texto)
+    const config = normalizarPasso(rawPasso)
+    const resultado = encontrarAlvo(doc, config)
+    const alvo = resultado.element
 
     if (!alvo) {
-      win.scrollTo({ top: 0, behavior: 'smooth' })
-      setCursor({ visible: true, x: 50, y: 42 })
-      setZoom({ scale: 1, originX: 50, originY: 50 })
+      setAlvoEncontrado(!resultado.explicit)
+      if (!resultado.explicit) win.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
 
-    alvo.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+    setAlvoEncontrado(true)
+    const target = config.alvo || {}
+    rolarParaAlvo(alvo, target.scrollBlock || 'center')
 
-    window.setTimeout(() => {
+    focusTimerRef.current = window.setTimeout(() => {
+      if (!alvo.isConnected) return
+
       const rect = alvo.getBoundingClientRect()
-      const frameRect = frame.getBoundingClientRect()
-      const containerRect = frame.parentElement?.getBoundingClientRect() || frameRect
+      const frameWidth = Math.max(frame.clientWidth, 1)
+      const frameHeight = Math.max(frame.clientHeight, 1)
+      const padding = Number(target.highlightPadding ?? 6)
+      const anchor = target.cursorAnchor || { x: 0.72, y: 0.68 }
+      const anchorX = Math.min(1, Math.max(0, Number(anchor.x ?? 0.72)))
+      const anchorY = Math.min(1, Math.max(0, Number(anchor.y ?? 0.68)))
+      const offsetX = Number(target.offsetX || 0)
+      const offsetY = Number(target.offsetY || 0)
+      const requestedZoom = Number(target.zoom ?? 1.08)
+      const scale = Math.min(1.24, Math.max(1, requestedZoom))
 
       alvo.dataset.medsyncManualFocus = '1'
       alvo.dataset.manualPreviousOutline = alvo.style.outline || ''
@@ -185,21 +286,24 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
       alvo.style.outlineOffset = '5px'
       alvo.style.boxShadow = '0 0 0 10px rgba(99, 102, 241, .18)'
 
-      const x = frameRect.left - containerRect.left + rect.left + Math.min(rect.width * 0.72, rect.width - 8)
-      const y = frameRect.top - containerRect.top + rect.top + Math.min(rect.height * 0.72, rect.height - 8)
+      const x = rect.left + (rect.width * anchorX) + offsetX
+      const y = rect.top + (rect.height * anchorY) + offsetY
+      const centerX = rect.left + (rect.width / 2)
+      const centerY = rect.top + (rect.height / 2)
 
-      const originX = ((rect.left + rect.width / 2) / Math.max(frameRect.width, 1)) * 100
-      const originY = ((rect.top + rect.height / 2) / Math.max(frameRect.height, 1)) * 100
-
-      setZoom({ scale: 1.08, originX, originY })
       setCursor({ visible: true, x, y })
       setHighlight({
-        left: frameRect.left - containerRect.left + rect.left,
-        top: frameRect.top - containerRect.top + rect.top,
-        width: rect.width,
-        height: rect.height,
+        left: rect.left - padding,
+        top: rect.top - padding,
+        width: rect.width + (padding * 2),
+        height: rect.height + (padding * 2),
       })
-    }, 650)
+      setZoom({
+        scale,
+        originX: Math.min(100, Math.max(0, (centerX / frameWidth) * 100)),
+        originY: Math.min(100, Math.max(0, (centerY / frameHeight) * 100)),
+      })
+    }, Number(target.focusDelayMs ?? 700))
   }, [limparDestaques])
 
   useEffect(() => {
@@ -207,7 +311,7 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
     setErro('')
     setPassoAtual(0)
     setTocando(false)
-    setCursor({ visible: false, x: 50, y: 50 })
+    setAlvoEncontrado(true)
     limparDestaques()
     pararNarracao()
     return () => {
@@ -219,13 +323,13 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
 
   useEffect(() => {
     if (status !== 'pronto') return
-    focarPasso(passo)
-  }, [status, passoAtual, passo, focarPasso])
+    focarPasso(passos[passoAtual] || passoConfig)
+  }, [status, passoAtual, passos, passoConfig.texto, focarPasso])
 
   useEffect(() => {
     if (!tocando || !passos.length || status !== 'pronto') return
 
-    falar(`Passo ${passoAtual + 1} de ${passos.length}. ${passo}`)
+    falar(`Passo ${passoAtual + 1} de ${passos.length}. ${passoTexto}`)
 
     autoplayRef.current = window.setTimeout(() => {
       if (passoAtual >= passos.length - 1) {
@@ -240,7 +344,7 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
       if (autoplayRef.current) window.clearTimeout(autoplayRef.current)
       autoplayRef.current = null
     }
-  }, [tocando, passoAtual, passos, passo, duracao, falar, status])
+  }, [tocando, passoAtual, passos, passoTexto, duracao, falar, status])
 
   const irPara = (index) => {
     setPassoAtual(Math.min(Math.max(index, 0), total - 1))
@@ -304,18 +408,48 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
       </div>
 
       <div className="relative aspect-[16/9] min-h-[360px] overflow-hidden bg-black">
-        {status !== 'erro' && (
-          <iframe
-            key={revisao}
-            ref={iframeRef}
-            title={`Tutorial real: ${titulo}`}
-            src={src}
-            onLoad={handleLoad}
-            tabIndex={-1}
-            className="pointer-events-none absolute inset-0 h-full w-full border-0 bg-white transition-transform duration-700 ease-in-out"
-            style={{ transform: `scale(${zoom.scale})`, transformOrigin: `${zoom.originX}% ${zoom.originY}%` }}
-          />
-        )}
+        <div
+          className="absolute inset-0 transition-transform duration-700 ease-in-out"
+          style={{ transform: `scale(${zoom.scale})`, transformOrigin: `${zoom.originX}% ${zoom.originY}%` }}
+        >
+          {status !== 'erro' && (
+            <iframe
+              key={revisao}
+              ref={iframeRef}
+              title={`Tutorial real: ${titulo}`}
+              src={src}
+              onLoad={handleLoad}
+              tabIndex={-1}
+              className="pointer-events-none absolute inset-0 h-full w-full border-0 bg-white"
+            />
+          )}
+
+          {status === 'pronto' && (
+            <>
+              <div className="pointer-events-none absolute inset-0 z-10 ring-1 ring-inset ring-white/10" />
+
+              {highlight && (
+                <div
+                  className="pointer-events-none absolute z-20 rounded-lg border-2 border-indigo-300 bg-indigo-300/10 shadow-[0_0_0_9999px_rgba(2,6,23,0.18)] transition-all duration-500"
+                  style={{
+                    left: highlight.left,
+                    top: highlight.top,
+                    width: highlight.width,
+                    height: highlight.height,
+                  }}
+                />
+              )}
+
+              <div
+                className={`pointer-events-none absolute z-30 transition-all duration-700 ease-in-out ${cursor.visible ? 'opacity-100' : 'opacity-0'}`}
+                style={{ left: cursor.x, top: cursor.y, transform: 'translate(-4px, -3px)' }}
+              >
+                <MousePointer2 className="h-8 w-8 fill-white text-slate-950 drop-shadow-lg" />
+                <span className="absolute left-5 top-5 h-4 w-4 animate-ping rounded-full bg-indigo-400/80" />
+              </div>
+            </>
+          )}
+        </div>
 
         {status === 'carregando' && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/85 text-slate-200">
@@ -337,46 +471,25 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
         )}
 
         {status === 'pronto' && (
-          <>
-            <div className="pointer-events-none absolute inset-0 z-10 ring-1 ring-inset ring-white/10" />
-
-            {highlight && (
-              <div
-                className="pointer-events-none absolute z-20 rounded-lg border-2 border-indigo-300 bg-indigo-300/10 shadow-[0_0_0_9999px_rgba(2,6,23,0.18)] transition-all duration-700"
-                style={{
-                  left: highlight.left,
-                  top: highlight.top,
-                  width: highlight.width,
-                  height: highlight.height,
-                }}
-              />
-            )}
-
-            <div
-              className={`pointer-events-none absolute z-30 transition-all duration-700 ease-in-out ${cursor.visible ? 'opacity-100' : 'opacity-0'}`}
-              style={{ left: cursor.x, top: cursor.y, transform: 'translate(-4px, -3px)' }}
-            >
-              <MousePointer2 className="h-8 w-8 fill-white text-slate-950 drop-shadow-lg" />
-              <span className="absolute left-5 top-5 h-4 w-4 animate-ping rounded-full bg-indigo-400/80" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 bg-gradient-to-t from-black via-black/85 to-transparent px-5 pb-5 pt-24 text-white lg:px-8 lg:pb-7">
+            <div className="mb-2 flex items-center justify-between gap-4 text-xs font-semibold text-slate-300">
+              <span>Passo {passoAtual + 1} de {total}</span>
+              <span>{Math.round(progresso)}%</span>
             </div>
-
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 bg-gradient-to-t from-black via-black/85 to-transparent px-5 pb-5 pt-24 text-white lg:px-8 lg:pb-7">
-              <div className="mb-2 flex items-center justify-between gap-4 text-xs font-semibold text-slate-300">
-                <span>Passo {passoAtual + 1} de {total}</span>
-                <span>{Math.round(progresso)}%</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-white/20">
-                <div className="h-full rounded-full bg-indigo-400 transition-all duration-500" style={{ width: `${progresso}%` }} />
-              </div>
-              <div className="mt-4 flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-sm font-bold">{passoAtual + 1}</span>
-                <div>
-                  <h3 className="text-base font-semibold lg:text-lg">{titulo}</h3>
-                  <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-100 lg:text-base">{passo}</p>
-                </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-white/20">
+              <div className="h-full rounded-full bg-indigo-400 transition-all duration-500" style={{ width: `${progresso}%` }} />
+            </div>
+            <div className="mt-4 flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-sm font-bold">{passoAtual + 1}</span>
+              <div>
+                <h3 className="text-base font-semibold lg:text-lg">{titulo}</h3>
+                <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-100 lg:text-base">{passoTexto}</p>
+                {!alvoEncontrado && (
+                  <p className="mt-1 text-xs font-medium text-amber-300">O controle deste passo não está visível nesta tela/perfil; o tutorial não apontará para outro elemento por aproximação.</p>
+                )}
               </div>
             </div>
-          </>
+          </div>
         )}
       </div>
 
@@ -397,7 +510,7 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
           </button>
         </div>
 
-        <p className="text-xs text-slate-400">Modo demonstração: a tela rola e aproxima a área explicada; o cursor aponta sem clicar nem alterar dados.</p>
+        <p className="text-xs text-slate-400">Modo demonstração: usa alvos exatos quando mapeados e nunca executa cliques nem altera dados.</p>
       </div>
     </section>
   )
