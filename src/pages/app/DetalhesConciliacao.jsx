@@ -1364,7 +1364,7 @@ const exportToPDF = () => {
     { id: 'geral', label: 'Geral', icon: FileText },
     { id: 'valores', label: 'Valores', icon: DollarSign },
     { id: 'glosas', label: `Glosas (${glosas.length})`, icon: AlertCircle },
-    { id: 'recursos', label: `Recursos (${recursos.length})`, icon: Scale },
+    { id: 'recursos', label: `Itens de recurso (${recursos.length})`, icon: Scale },
     { id: 'guias', label: `Guias (${guias.length})`, icon: FileCode },
     { id: 'historico', label: 'Histórico / Logs', icon: Clock },
     { id: 'anexos', label: `Anexos (${anexos.length})`, icon: Paperclip }
@@ -2083,7 +2083,7 @@ const exportToPDF = () => {
                   <div className="flex flex-col gap-3 rounded-t-2xl border-b bg-gradient-to-r from-gray-50 to-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                     <h2 className="font-semibold text-gray-900 flex items-center gap-2">
                       <Scale className="w-4 h-4 text-purple-600" />
-                      Recursos ({recursos.length})
+                      Itens de recurso ({recursos.length})
                     </h2>
                     <Link to={`/conciliacao/recursos/${id}`} className="px-4 py-2 bg-gradient-to-r from-purple-500 to-indigo-500 text-white rounded-xl hover:from-purple-600 hover:to-indigo-600 flex items-center gap-1.5 text-sm font-medium shadow-sm">
                       <Plus className="w-3.5 h-3.5" /> Adicionar
