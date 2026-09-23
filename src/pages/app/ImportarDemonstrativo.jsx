@@ -6,6 +6,7 @@ import { calcularStatusDemonstrativo, extrairNumeroDemonstrativo, somarDemonstra
 import { calcularEstadoGuiaAposPagamentoRecurso, classificarTipoPagamentoTiss, criarIndicesPagamentoTiss, localizarConciliacaoPagamentoTiss } from '../../utils/tissPagamento';
 import { calcularTributosOperadora, obterBaseRateioPagamento, ratearValorEmCentavos } from '../../utils/tissTributos';
 import { consolidarDemonstrativosPagamento } from '../../utils/pagamentoPorData';
+import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService';
 import { toast } from 'react-hot-toast';
 import { swalError, swalWarning } from '../../lib/swal';
 import {
@@ -1532,8 +1533,6 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
       .update({
         valor_pago: valorPagoCalculado,
         valor_glosa: totalGlosaGuias !== null ? totalGlosaGuias : valorTotalGlosa,
-        valor_recurso_deferido: totalRecursoDeferidoGuias !== null ? totalRecursoDeferidoGuias : (Number(conciliacao.valor_recurso_deferido) || 0),
-        valor_recurso_indeferido: totalRecursoIndeferidoGuias !== null ? totalRecursoIndeferidoGuias : (Number(conciliacao.valor_recurso_indeferido) || 0),
         valor_tributos: Number(metadata.totais_demonstrativos?.tributosOperadora || valorTotalTributos || 0),
         data_pagamento_realizada: dataPagamentoRealizadaFinal || null,
         historico_pagamentos: historicoConsolidado,
@@ -1543,6 +1542,9 @@ const processarDemonstrativoPagamento = async (xmlDoc, tenantId, fileName, addLo
         updated_at: now
       })
       .eq('id', conciliacaoId);
+
+    // Recursos e glosa original são consolidados por uma única regra canônica.
+    await recalcularFinanceiroConciliacao(supabase, conciliacaoId);
   }
 
   addLog(`   ✅ Processamento concluído: ${guiasSalvas.length} guias salvas`);
