@@ -1811,6 +1811,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           valorPago: 0,
           valorPagoBruto: 0,
           valorPagoComDescTributosNF: 0,
+          valorPagoProducao: 0,
+          valorPagoRecurso: 0,
           valorGlosado: 0,
           valorGlosaAceito: 0,
           valorRecursado: 0,
