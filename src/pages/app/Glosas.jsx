@@ -1312,7 +1312,7 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
         if (guiaCompleta.valor_glosa_guia > 0) {
           const { data: glosaExistente } = await supabase
             .from('glosas')
-            .select('id')
+            .select('id, status, possui_recurso, recurso_id, valor, metadata')
             .eq('conciliacao_id', conciliacaoId)
             .eq('guia_tiss_id', guiaId)
             .maybeSingle()
@@ -1354,9 +1354,21 @@ const UploadXMLGlosas = ({ conciliacaoId, tenantId, conciliacao, onProcessado, v
           }
 
           if (glosaExistente) {
+            const temRecursoVinculado = glosaExistente.possui_recurso === true || Boolean(glosaExistente.recurso_id)
+            const atualizacaoGlosa = {
+              ...glosaData,
+              // Reimportar o demonstrativo nunca pode reabrir/desfazer uma decisão já existente.
+              status: glosaExistente.status || glosaData.status,
+              possui_recurso: glosaExistente.possui_recurso === true,
+              valor: temRecursoVinculado ? glosaExistente.valor : glosaData.valor,
+              metadata: {
+                ...(glosaExistente.metadata || {}),
+                ...(glosaData.metadata || {})
+              }
+            }
             await supabase
               .from('glosas')
-              .update(glosaData)
+              .update(atualizacaoGlosa)
               .eq('id', glosaExistente.id)
           } else {
             await supabase
@@ -1662,6 +1674,16 @@ export default function Glosas() {
         .eq('id', id)
         .single()
       setConciliacao(conc)
+
+      // Se a glosa já foi reconhecida em uma guia por análise/pagamento,
+      // materializa o registro operacional sem exigir nova importação.
+      const { error: materializacaoError } = await supabase.rpc(
+        'materializar_glosas_existentes_conciliacao',
+        { p_conciliacao_id: id }
+      )
+      if (materializacaoError) {
+        console.warn('Não foi possível materializar glosas já existentes:', materializacaoError)
+      }
 
       const { data: glos } = await supabase
         .from('glosas')
@@ -1977,7 +1999,7 @@ export default function Glosas() {
                 <AlertTriangle className="w-5 h-5 text-yellow-600" />
                 <div>
                   <p className="text-sm font-medium text-yellow-800">Status: {conciliacao?.status?.toUpperCase()}</p>
-                  <p className="text-xs text-yellow-700">Após adicionar as glosas, você poderá registrar um recurso na próxima etapa.</p>
+                  <p className="text-xs text-yellow-700">Glosas já identificadas em demonstrativos de análise ou pagamento são aproveitadas automaticamente. Não é necessário reimportar o demonstrativo para registrar recurso.</p>
                 </div>
               </div>
             </div>
