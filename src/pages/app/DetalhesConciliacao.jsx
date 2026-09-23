@@ -840,27 +840,44 @@ export default function DetalhesConciliacao() {
   const carregarDados = async () => {
     setLoading(true)
     try {
-      const { data: conc } = await supabase
-        .from('conciliacoes')
-        .select(`*, unidades (id, nome, cidade, uf, cnpj, telefone, email), convenios (id, nome, codigo_ans, cnpj)`)
-        .eq('id', id)
-        .single()
-      setConciliacao(conc)
+      const [concResult, glosasResult, recursosResult, anexosResult, guiasResult] = await Promise.all([
+        supabase
+          .from('conciliacoes')
+          .select(`*, unidades (id, nome, cidade, uf, cnpj, telefone, email), convenios (id, nome, codigo_ans, cnpj)`)
+          .eq('id', id)
+          .single(),
+        supabase.from('glosas').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false }),
+        supabase.from('recursos').select('*, glosas(descricao, valor)').eq('conciliacao_id', id).order('created_at', { ascending: false }),
+        supabase.from('anexos').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false }),
+        supabase.from('guias_tiss').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false }),
+      ])
 
-      const { data: glos } = await supabase.from('glosas').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
-      setGlosas(glos || [])
+      const falhas = [
+        ['conciliação', concResult.error],
+        ['glosas', glosasResult.error],
+        ['recursos', recursosResult.error],
+        ['anexos', anexosResult.error],
+        ['guias', guiasResult.error],
+      ].filter(([, error]) => Boolean(error))
 
-      const { data: rec } = await supabase.from('recursos').select('*, glosas(descricao, valor)').eq('conciliacao_id', id).order('created_at', { ascending: false })
-      setRecursos(rec || [])
+      if (falhas.length > 0) {
+        const descricao = falhas.map(([nome, error]) => `${nome}: ${error.message || 'erro desconhecido'}`).join(' | ')
+        throw new Error(descricao)
+      }
 
-      const { data: anex } = await supabase.from('anexos').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
-      setAnexos(anex || [])
-
-      const { data: guiasData } = await supabase.from('guias_tiss').select('*').eq('conciliacao_id', id).order('created_at', { ascending: false })
-      setGuias(guiasData || [])
+      setConciliacao(concResult.data)
+      setGlosas(glosasResult.data || [])
+      setRecursos(recursosResult.data || [])
+      setAnexos(anexosResult.data || [])
+      setGuias(guiasResult.data || [])
     } catch (error) {
-      console.error('Erro ao carregar:', error)
-      notify.error('Erro ao carregar dados')
+      console.error('Erro ao carregar detalhes da conciliação:', error)
+      setConciliacao(null)
+      setGlosas([])
+      setRecursos([])
+      setAnexos([])
+      setGuias([])
+      notify.error('Erro ao carregar os dados completos da conciliação')
     } finally {
       setLoading(false)
     }
@@ -1002,13 +1019,18 @@ const exportToExcel = async () => {
 
     // ABA 4: RECURSOS
     const dadosRecursos = recursos.map(r => ({
-      'Protocolo': r.numero_protocolo || 'N/A',
-      'Valor Solicitado': r.valor_solicitado || 0,
-      'Valor Deferido': r.valor_deferido || 0,
-      'Status': r.status || 'N/A'
+      'Protocolo': r.numero_protocolo || r.metadata?.protocolo_resposta_recurso || 'N/A',
+      'Guia': r.metadata?.numero_guia_origem || 'N/A',
+      'Procedimento': r.metadata?.codigo_procedimento || 'N/A',
+      'Valor Solicitado': Number(r.valor_solicitado) || 0,
+      'Valor Deferido': Number(r.valor_deferido) || 0,
+      'Valor Indeferido': Number(r.valor_indeferido ?? r.metadata?.valor_indeferido) || 0,
+      'Status': r.status || 'N/A',
+      'Data Resposta': r.data_resposta || 'N/A',
+      'Parecer Operadora': r.parecer || r.metadata?.justificativa_operadora || 'N/A'
     }))
     const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
-    wsRecursos['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 15 }]
+    wsRecursos['!cols'] = [{ wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 45 }]
 
     // ABA 5: GUIAS TISS
     const dadosGuias = guias.map(g => ({
@@ -1142,12 +1164,12 @@ const exportToPDF = () => {
     doc.setFont('helvetica', 'bold')
     doc.text(`R$ ${(conciliacao.valor_cobrado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginLeft + 5, yPos + 26)
 
-    // Base para Pagamento
+    // Produção liberada inicial
     doc.setFillColor(219, 234, 254)
     doc.roundedRect(marginLeft + cardWidth + 5, yPos + 8, cardWidth, 25, 3, 3, 'F')
     doc.setTextColor(37, 99, 235)
     doc.setFontSize(8)
-    doc.text('Base para Pagamento', marginLeft + 5 + cardWidth + 5, yPos + 15)
+    doc.text('Produção liberada', marginLeft + 5 + cardWidth + 5, yPos + 15)
     doc.setTextColor(0, 0, 0)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
