@@ -54,7 +54,11 @@ export const recalcularRecursosConciliacao = async (supabase, conciliacaoId, con
   return { ...totais, recursos }
 }
 
-export const recalcularFinanceiroConciliacao = async (supabase, conciliacaoId) => {
+export const recalcularFinanceiroConciliacao = async (
+  supabase,
+  conciliacaoId,
+  { recalcularPagamento = true, recalcularGlosa = true, recalcularStatus = true } = {}
+) => {
   const [conciliacaoResult, guiasResult, recursosResult] = await Promise.all([
     supabase.from('conciliacoes')
       .select('id, valor_cobrado, valor_pago, valor_glosa, valor_glosa_original, valor_glosa_aceito, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, metadata, status')
@@ -77,8 +81,12 @@ export const recalcularFinanceiroConciliacao = async (supabase, conciliacaoId) =
 
   const temGuias = guias.length > 0
   const valorCobrado = temGuias ? sum(guias, 'valor_informado_guia') : n(conciliacao.valor_cobrado)
-  const valorPago = temGuias ? sum(guias, 'valor_pago_guia') : n(conciliacao.valor_pago)
-  const valorGlosaAtual = temGuias ? sum(guias, 'valor_glosa_guia') : n(conciliacao.valor_glosa)
+  const valorPago = recalcularPagamento && temGuias
+    ? sum(guias, 'valor_pago_guia')
+    : n(conciliacao.valor_pago)
+  const valorGlosaAtual = recalcularGlosa && temGuias
+    ? sum(guias, 'valor_glosa_guia')
+    : n(conciliacao.valor_glosa)
   const valorGlosaAceitaGuias = temGuias ? sum(guias, 'valor_glosa_aceito') : n(conciliacao.valor_glosa_aceito)
   const originalGuias = temGuias ? sum(guias, 'valor_glosa_original') : 0
   const valorGlosaOriginalCalculado = Math.max(
@@ -95,20 +103,25 @@ export const recalcularFinanceiroConciliacao = async (supabase, conciliacaoId) =
     : valorGlosaOriginalCalculado
 
   let status = conciliacao.status || 'pendente'
-  if (valorCobrado > 0 && valorPago >= valorCobrado) status = 'conciliada'
-  else if (valorGlosaAtual > 0) status = 'processada'
+  const statusProtegido = ['cancelada', 'conciliada', 'conciliada_com_glosa'].includes(String(status))
+  if (recalcularStatus && !statusProtegido) {
+    if (valorCobrado > 0 && valorPago >= valorCobrado) status = 'conciliada'
+    else if (valorGlosaAtual > 0) status = 'processada'
+  }
 
-  const { error } = await supabase.from('conciliacoes').update({
-    valor_pago: Number(valorPago.toFixed(2)),
-    valor_glosa: Number(valorGlosaAtual.toFixed(2)),
+  const update = {
     valor_glosa_original: Number(valorGlosaOriginal.toFixed(2)),
     valor_recurso: recursosTotais.solicitado,
     valor_recurso_deferido: recursosTotais.deferido,
     valor_recurso_indeferido: recursosTotais.indeferido,
     valor_recurso_em_aberto: recursosTotais.emAberto,
-    status,
     updated_at: new Date().toISOString(),
-  }).eq('id', conciliacaoId)
+  }
+  if (recalcularPagamento) update.valor_pago = Number(valorPago.toFixed(2))
+  if (recalcularGlosa) update.valor_glosa = Number(valorGlosaAtual.toFixed(2))
+  if (recalcularStatus) update.status = status
+
+  const { error } = await supabase.from('conciliacoes').update(update).eq('id', conciliacaoId)
   if (error) throw error
 
   return { valorCobrado, valorPago, valorGlosaAtual, valorGlosaOriginal, ...recursosTotais }
