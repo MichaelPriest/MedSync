@@ -1681,8 +1681,12 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorAberto,
         metadata,
         status: c.status || 'pendente',
-        recursos: recursosCombinados,
-        qtdRecursos: recursosCombinados.length
+        recursos: recursosBanco,
+        qtdRecursos: recursosBanco.length > 0
+          ? recursosBanco.length
+          : (Array.isArray(metadata?.protocolos)
+              ? metadata.protocolos.filter(p => p?.tipo === 'recurso').length
+              : 0)
       }
     })
 
