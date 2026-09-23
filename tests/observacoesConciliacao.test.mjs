@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { extrairEventosObservacoes, filtrarEventosObservacoes } from '../src/utils/observacoesConciliacao.js'
+import { extrairEventosObservacoes, filtrarEventosObservacoes, formatarMoedaLog, normalizarNumeroMoedaLog } from '../src/utils/observacoesConciliacao.js'
 
 const observacoes = `Lote 287 - 10 guias | Protocolo: 223814017 | Recurso: 16318779
 
@@ -51,4 +51,14 @@ test('observação simples continua disponível mesmo sem log estruturado', () =
   const parsed = extrairEventosObservacoes('Qtd Contas: 3 | Protocolo: 1168970737')
   assert.equal(parsed.eventos.length, 0)
   assert.equal(parsed.resumo, 'Qtd Contas: 3 | Protocolo: 1168970737')
+})
+
+
+test('valores monetários de logs aceitam decimal TISS e formato pt-BR sem multiplicar por 100', () => {
+  assert.equal(normalizarNumeroMoedaLog('300.00'), 300)
+  assert.equal(normalizarNumeroMoedaLog('2,420.01'), 2420.01)
+  assert.equal(normalizarNumeroMoedaLog('2.420,01'), 2420.01)
+  assert.equal(normalizarNumeroMoedaLog('300,00'), 300)
+  assert.equal(formatarMoedaLog('300.00'), 'R$ 300,00')
+  assert.equal(formatarMoedaLog('2420.01'), 'R$ 2.420,01')
 })
