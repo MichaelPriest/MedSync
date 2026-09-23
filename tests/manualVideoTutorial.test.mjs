@@ -17,6 +17,11 @@ test('manual oferece tutorial vivo usando a rota real do MedSync', () => {
   assert.match(source, /data-medsync-manual-focus/)
   assert.match(source, /zoom\.scale/)
   assert.match(source, /pointer-events-none/)
+  assert.match(source, /normalizarPasso/)
+  assert.match(source, /alvo\.manualId/)
+  assert.match(source, /cursorAnchor/)
+  assert.match(source, /alvo\.apontar === false/)
+  assert.match(source, /fallbackTexto !== true/)
   assert.doesNotMatch(source, /https?:\/\//)
 })
 
