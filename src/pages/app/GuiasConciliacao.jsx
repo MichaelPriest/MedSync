@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
+import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService'
 import { 
   ArrowLeft, FileCode, Search, Eye, CheckCircle, AlertCircle, 
   Clock, DollarSign, Hash, Calendar, Building2, CreditCard,
@@ -620,7 +621,9 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
       const { data: recurso, error } = await supabase
         .from('recursos')
         .select('*')
-        .eq('metadata->>guia_id', guia.id)
+        .eq('guia_tiss_id', guia.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
         .maybeSingle()
       
       if (recurso && !error) {
@@ -1121,33 +1124,7 @@ export default function GuiasConciliacao() {
 
   const recalcularTotaisConciliacao = async () => {
     try {
-      const { data: guiasData } = await supabase
-        .from('guias_tiss')
-        .select('*')
-        .eq('conciliacao_id', id)
-      
-      if (!guiasData) return
-      
-      const totalPago = guiasData.reduce((sum, g) => sum + (g.valor_pago_guia || 0), 0)
-      const totalGlosa = guiasData.reduce((sum, g) => sum + (g.valor_glosa_guia || 0), 0)
-      const totalCobrado = guiasData.reduce((sum, g) => sum + (g.valor_informado_guia || 0), 0)
-      
-      let statusConciliacao = 'pendente'
-      if (totalPago >= totalCobrado && totalCobrado > 0) {
-        statusConciliacao = 'conciliada'
-      } else if (totalGlosa > 0) {
-        statusConciliacao = 'processada'
-      }
-      
-      await supabase
-        .from('conciliacoes')
-        .update({
-          valor_pago: totalPago,
-          valor_glosa: totalGlosa,
-          status: statusConciliacao,
-          updated_at: new Date()
-        })
-        .eq('id', id)
+      await recalcularFinanceiroConciliacao(supabase, id)
     } catch (error) {
       console.error('Erro ao recalcular totais:', error)
     }
@@ -1318,7 +1295,10 @@ export default function GuiasConciliacao() {
       const { error: recursoError } = await supabase
         .from('recursos')
         .insert({
-          guia_id: guiaId,
+          tenant_id: guia.tenant_id,
+          conciliacao_id: guia.conciliacao_id || id,
+          guia_tiss_id: guiaId,
+          glosa_id: guia.glosa_id || null,
           valor_solicitado: valorRecurso,
           motivo: motivoRecurso,
           tipo: tipoRecurso,
@@ -1341,10 +1321,8 @@ export default function GuiasConciliacao() {
         .update({
           status_conciliacao: 'em_recurso',
           status_recurso: 'pendente',
-          data_recurso_protocolo: dataProtocolo,
-          numero_recurso_protocolo: numeroProtocolo,
-          motivo_recurso: motivoRecurso,
-          valor_recurso_solicitado: valorRecurso,
+          valor_recurso_em_aberto: valorRecurso,
+          valor_glosa_original: Math.max(Number(guia.valor_glosa_original) || 0, Number(guia.valor_glosa_guia) || 0),
           updated_at: new Date()
         })
         .eq('id', guiaId)
