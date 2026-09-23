@@ -183,3 +183,22 @@ test('detalhamento persistido é preferido quando fecha com o total de tributos'
   assert.equal(detalhe.somaDetalhada, 61.5)
   assert.equal(detalhe.naoDetalhado, 0)
 })
+
+
+test('detalhamento parcial persistido preserva componentes conhecidos e expõe diferença sem inventar tipo', () => {
+  const detalhe = calcularDetalhamentoTributosConciliacao({
+    valor_tributos: 100,
+    valor_irrf: 15,
+    valor_pis: 6.5,
+    valor_cofins: 0,
+    valor_csll: 0,
+  })
+
+  const porTipo = Object.fromEntries(detalhe.itens.map((item) => [item.natureza, item.valor]))
+  assert.equal(detalhe.fonte, 'colunas_conciliacao_parcial')
+  assert.equal(detalhe.somaDetalhada, 21.5)
+  assert.equal(detalhe.naoDetalhado, 78.5)
+  assert.equal(detalhe.fechaComTotal, true)
+  assert.equal(porTipo.irrf, 15)
+  assert.equal(porTipo.pis, 6.5)
+})
