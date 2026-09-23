@@ -1,3 +1,6 @@
+const apontar = (texto, manualId, opcoes = {}) => ({ texto, alvo: { manualId, ...opcoes } })
+const explicar = (texto) => ({ texto, alvo: { apontar: false } })
+
 export const manualCapitulos = [
   {
     id: 'dashboard',
@@ -6,11 +9,11 @@ export const manualCapitulos = [
     rota: '/dashboard',
     resumo: 'Acompanhe indicadores financeiros e operacionais do ciclo pós-faturamento.',
     passos: [
-      'Escolha o mês e o ano no filtro de período.',
-      'Clique em Filtrar para atualizar os indicadores.',
-      'Use os cartões e gráficos para identificar valores apresentados, recebimentos, glosas e evolução do faturamento.',
-      'Abra os atalhos e detalhes quando precisar investigar um indicador.',
-      'Use as opções de exportação/impressão quando precisar compartilhar a visão do período.'
+      apontar('Escolha o mês e o ano no filtro de período.', 'dashboard-mes', { zoom: 1.12 }),
+      apontar('Clique em Filtrar para atualizar os indicadores.', 'dashboard-filtrar', { zoom: 1.12 }),
+      apontar('Use os cartões e gráficos para identificar valores apresentados, recebimentos, glosas e evolução do faturamento.', 'dashboard-indicadores', { zoom: 1.04, cursorAnchor: { x: 0.3, y: 0.35 } }),
+      apontar('Abra os atalhos e detalhes quando precisar investigar um indicador.', 'dashboard-indicadores', { zoom: 1.06, cursorAnchor: { x: 0.18, y: 0.5 } }),
+      apontar('Use as opções de exportação/impressão quando precisar compartilhar a visão do período.', 'dashboard-exportar', { zoom: 1.12 })
     ],
     dicas: ['O dashboard considera o período selecionado; confirme mês e ano antes de comparar valores.']
   },
@@ -49,13 +52,13 @@ export const manualCapitulos = [
     rota: '/conciliacao/nova',
     resumo: 'Registre uma conta já faturada/apresentada e inicie o acompanhamento financeiro.',
     passos: [
-      'Clique em Nova Conciliação.',
-      'Selecione unidade e convênio.',
-      'Informe lote/pré-nota, protocolo, competência e demais identificadores disponíveis.',
-      'Informe o valor cobrado/apresentado.',
-      'Quando houver integração TISS ativa, use a consulta disponível apenas se o retorno corresponder exatamente ao lote/protocolo informado.',
-      'Revise os dados e salve a conciliação.',
-      'Após salvar, anexe documentos e acompanhe recebimento, glosas e recursos pela conciliação criada.'
+      explicar('A tela Nova Conciliação reúne os dados necessários para iniciar o acompanhamento pós-faturamento.'),
+      apontar('Selecione unidade e convênio.', 'nova-conciliacao-convenio', { zoom: 1.14 }),
+      apontar('Informe lote/pré-nota, protocolo, competência e demais identificadores disponíveis.', 'nova-conciliacao-lote', { zoom: 1.14 }),
+      apontar('Informe o valor cobrado/apresentado.', 'nova-conciliacao-valor', { zoom: 1.14 }),
+      apontar('Quando houver integração TISS ativa, confira o protocolo usado para a consulta e valide se o retorno corresponde exatamente ao lote informado.', 'nova-conciliacao-protocolo', { zoom: 1.14 }),
+      apontar('Revise os dados e salve a conciliação.', 'nova-conciliacao-salvar', { zoom: 1.12 }),
+      explicar('Após salvar, anexe documentos e acompanhe recebimento, glosas e recursos pela conciliação criada.')
     ],
     alertas: ['O MedSync acompanha o pós-faturamento; ele não substitui o faturamento assistencial.']
   },
@@ -66,12 +69,12 @@ export const manualCapitulos = [
     rota: '/conciliacao',
     resumo: 'Localize contas, filtre pendências e acesse as ações operacionais de cada conciliação.',
     passos: [
-      'Use a busca e os filtros para localizar a conta desejada.',
-      'Alterne entre as visualizações disponíveis quando isso facilitar a análise.',
-      'Confira Cobrado, Recebido evidenciado, Apresentação, Previsão, Pagamento real, Competência e Status.',
-      'Use a visualização rápida para confirmar os principais dados sem sair da lista.',
-      'Abra Detalhes para consultar histórico, documentos e situação financeira completa.',
-      'Use as ações da linha somente depois de confirmar que está trabalhando na conta correta.'
+      apontar('Use a busca e os filtros para localizar a conta desejada.', 'conciliacao-busca', { zoom: 1.12 }),
+      apontar('Alterne entre as visualizações disponíveis quando isso facilitar a análise.', 'conciliacao-visualizacoes', { zoom: 1.08, cursorAnchor: { x: 0.22, y: 0.5 } }),
+      apontar('Confira Cobrado, Recebido evidenciado, Apresentação, Previsão, Pagamento real, Competência e Status.', 'conciliacao-tabela', { zoom: 1.04, cursorAnchor: { x: 0.55, y: 0.22 } }),
+      apontar('Use a visualização rápida para confirmar os principais dados sem sair da lista.', 'conciliacao-tabela', { zoom: 1.05, cursorAnchor: { x: 0.88, y: 0.35 } }),
+      apontar('Abra Detalhes para consultar histórico, documentos e situação financeira completa.', 'conciliacao-tabela', { zoom: 1.05, cursorAnchor: { x: 0.9, y: 0.5 } }),
+      explicar('Use as ações da linha somente depois de confirmar que está trabalhando na conta correta.')
     ],
     dicas: ['Valor pago isolado não comprova recebimento; o sistema diferencia previsão de pagamento e pagamento real evidenciado.']
   },
@@ -112,12 +115,12 @@ export const manualCapitulos = [
     rota: '/conciliacao/glosas-recursos',
     resumo: 'Acompanhe glosas já registradas, recursos, prazos e retorno financeiro dos recursos.',
     passos: [
-      'Abra a Central de Glosas e Recursos.',
-      'Use filtros para localizar convênio, conciliação ou situação do recurso.',
-      'Confirme a glosa registrada e o valor associado antes de abrir o recurso.',
-      'Quando a glosa já estiver disponível no pagamento, análise de contas ou importação anterior, utilize o registro existente em vez de exigir nova importação.',
-      'Registre/protocole o recurso e acompanhe o status até o retorno.',
-      'Quando houver deferimento ou pagamento do recurso, registre o valor recebido e confira o reflexo no saldo da conciliação.'
+      explicar('A Central de Glosas e Recursos consolida as glosas e o andamento dos recursos.'),
+      apontar('Use filtros para localizar convênio, conciliação ou situação do recurso.', 'glosas-recursos-busca', { zoom: 1.12 }),
+      apontar('Confirme a glosa registrada e o valor associado antes de abrir o recurso.', 'glosas-recursos-tabela', { zoom: 1.05, cursorAnchor: { x: 0.48, y: 0.3 } }),
+      apontar('Quando a glosa já estiver disponível no pagamento, análise de contas ou importação anterior, utilize o registro existente em vez de exigir nova importação.', 'glosas-recursos-tabela', { zoom: 1.05, cursorAnchor: { x: 0.3, y: 0.45 } }),
+      apontar('Registre/protocole o recurso e acompanhe o status até o retorno.', 'glosas-recursos-tabela', { zoom: 1.05, cursorAnchor: { x: 0.72, y: 0.45 } }),
+      apontar('Quando houver deferimento ou pagamento do recurso, registre o valor recebido e confira o reflexo no saldo da conciliação.', 'glosas-recursos-tabela', { zoom: 1.05, cursorAnchor: { x: 0.8, y: 0.55 } })
     ],
     dicas: ['O saldo a receber considera também valores de recurso ainda sem retorno, conforme a situação financeira da conciliação.']
   },
@@ -217,12 +220,12 @@ export const manualCapitulos = [
     rota: '/relatorios',
     resumo: 'Gere análises de pagamentos, saldos, glosas, recursos e comparativos de nota fiscal.',
     passos: [
-      'Abra Relatórios e escolha o tipo de relatório.',
-      'Defina período, unidade, convênio e demais filtros aplicáveis.',
-      'No detalhamento por data de pagamento, confira o valor sem desconto de tributos e os valores efetivamente recebidos.',
-      'Use a coluna Valor com desc. tributos NF para comparar o valor da nota após tributos com o realizado.',
-      'Confira a coluna Saldo considerando o total ainda a receber, inclusive recursos ainda sem retorno quando aplicável.',
-      'Exporte ou imprima somente depois de revisar filtros e totais.'
+      apontar('Abra Relatórios e escolha o tipo de relatório.', 'relatorios-central', { zoom: 1.05, cursorAnchor: { x: 0.25, y: 0.45 } }),
+      apontar('Defina período, unidade, convênio e demais filtros aplicáveis.', 'relatorios-filtros', { zoom: 1.07, cursorAnchor: { x: 0.3, y: 0.5 } }),
+      explicar('No detalhamento por data de pagamento, confira o valor sem desconto de tributos e os valores efetivamente recebidos.'),
+      explicar('Use a coluna Valor com desc. tributos NF para comparar o valor da nota após tributos com o realizado.'),
+      explicar('Confira a coluna Saldo considerando o total ainda a receber, inclusive recursos ainda sem retorno quando aplicável.'),
+      explicar('Exporte ou imprima somente depois de revisar filtros e totais.')
     ]
   },
   {
@@ -262,14 +265,14 @@ export const manualCapitulos = [
     rota: '/configuracoes/integracao',
     resumo: 'Configure WebService, autenticação, identidade do prestador, versões e sincronização por convênio/unidade.',
     passos: [
-      'Selecione o convênio e, quando necessário, a unidade.',
-      'Defina o provedor/canal de integração e o ambiente.',
-      'Configure endpoints suportados pela operadora.',
-      'Informe o método de autenticação e as credenciais nos campos protegidos.',
-      'Configure corretamente a identidade do prestador: CNPJ ou código do prestador na operadora conforme o contrato.',
-      'Selecione a versão TISS suportada pela integração.',
-      'Teste uma operação segura antes de ativar a sincronização automática.',
-      'Salve e confira o status da última sincronização.'
+      apontar('Selecione o convênio e, quando necessário, a unidade.', 'tiss-config-convenio', { zoom: 1.12 }),
+      explicar('Defina o provedor/canal de integração e o ambiente conforme o contrato e a homologação da operadora.'),
+      apontar('Configure endpoints suportados pela operadora.', 'tiss-config-url-base', { zoom: 1.12 }),
+      apontar('Informe o método de autenticação e as credenciais nos campos protegidos.', 'tiss-config-auth', { zoom: 1.12 }),
+      apontar('Configure corretamente a identidade do prestador: CNPJ ou código do prestador na operadora conforme o contrato.', 'tiss-config-codigo-prestador', { zoom: 1.12 }),
+      apontar('Selecione a versão TISS suportada pela integração.', 'tiss-config-versao', { zoom: 1.12 }),
+      apontar('Teste uma operação segura antes de ativar a sincronização automática.', 'tiss-config-testar', { zoom: 1.12 }),
+      apontar('Salve e confira o status da última sincronização.', 'tiss-config-salvar', { zoom: 1.12 })
     ],
     alertas: ['Não reutilize homologação de uma operadora como evidência para outra operadora ou outro registro ANS.']
   },
