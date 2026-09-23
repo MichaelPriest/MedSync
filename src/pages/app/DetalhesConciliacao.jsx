@@ -1742,14 +1742,14 @@ const exportToPDF = () => {
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-gray-500">Base para Pagamento</p>
+                          <p className="text-xs text-gray-500">Produção liberada inicial</p>
                           <p className="text-xl font-bold text-blue-600">
                             R$ {valorBasePago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
-                          <p className="text-xs text-gray-400">Cobrado - Glosa</p>
+                          <p className="text-xs text-gray-400">Cobrado - glosa original</p>
                         </div>
                         <div>
-                          <p className="text-xs text-gray-500">Valor Pago (bruto)</p>
+                          <p className="text-xs text-gray-500">Recebido evidenciado</p>
                           <p className="text-xl font-bold text-emerald-600">
                             R$ {valorPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
@@ -1761,53 +1761,59 @@ const exportToPDF = () => {
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-gray-500">Glosa</p>
+                          <p className="text-xs text-gray-500">Glosa original</p>
                           <p className="text-xl font-bold text-rose-600">
+                            R$ {glosaOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-500">Glosa atual</p>
+                          <p className="text-xl font-bold text-rose-500">
                             R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-gray-500">Base Ajustada c/ Recursos</p>
+                          <p className="text-xs text-gray-500">Potencialmente recuperável</p>
                           <p className="text-xl font-bold text-indigo-600">
                             R$ {valorBaseAjustado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
-                          <p className="text-xs text-gray-400">Base + Deferidos - Indeferidos</p>
+                          <p className="text-xs text-gray-400">Cobrado - perdas definitivas</p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-500">Saldo a Receber</p>
                           <p className="text-xl font-bold text-amber-600">
                             R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
-                          <p className="text-xs text-gray-400">Base - Pago - Tributos</p>
+                          <p className="text-xs text-gray-400">Potencial - recebido evidenciado</p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-500">Valor Líquido Recebido</p>
                           <p className="text-xl font-bold text-emerald-700">
                             R$ {valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
-                          <p className="text-xs text-gray-400">Pago - Tributos</p>
+                          <p className="text-xs text-gray-400">Recebido - tributos</p>
                         </div>
                       </div>
                     </div>
 
                     <div className="space-y-4">
                       <ProgressBar
-                        value={valorPago + totalGlosas}
+                        value={valorPago + perdasDefinitivas}
                         max={valorCobrado || 1}
                         color="green"
-                        label="Percentual Pago + Glosa (total processado)"
+                        label="Recebido + perdas definitivas"
                       />
                       <ProgressBar
                         value={valorPago}
                         max={valorCobrado || 1}
                         color="green"
-                        label="Percentual Pago (bruto)"
+                        label="Percentual recebido (bruto)"
                       />
                       <ProgressBar
-                        value={totalGlosas}
+                        value={glosaOriginal}
                         max={valorCobrado || 1}
                         color="red"
-                        label="Percentual Glosado"
+                        label="Percentual de glosa original"
                       />
                       <ProgressBar
                         value={totalRecursosDeferidos}
@@ -1823,15 +1829,15 @@ const exportToPDF = () => {
                       />
                       <ProgressBar
                         value={totalTributos}
-                        max={valorBasePago || 1}
+                        max={valorPago || 1}
                         color="red"
-                        label="Percentual Tributos Retidos (sobre a base)"
+                        label="Percentual Tributos Retidos (sobre o recebido)"
                       />
                       <ProgressBar
                         value={valorLiquidoRecebido}
-                        max={valorCobrado || 1}
+                        max={valorPago || 1}
                         color="purple"
-                        label="Percentual Líquido Recebido"
+                        label="Percentual líquido do recebido"
                       />
                     </div>
 
@@ -1871,11 +1877,11 @@ const exportToPDF = () => {
 
                     <div className="mt-6 grid grid-cols-1 gap-3 border-t border-gray-100 pt-5 sm:grid-cols-2 sm:gap-4">
                       <div className="bg-red-50 p-4 rounded-xl">
-                        <p className="text-xs text-gray-500">Total de Descontos</p>
+                        <p className="text-xs text-gray-500">Perdas definitivas + tributos</p>
                         <p className="text-xl font-bold text-red-600">
                           R$ {totalDescontos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                         </p>
-                        <p className="text-xs text-gray-400 mt-1">Glosa + Tributos + Recurso Indeferido</p>
+                        <p className="text-xs text-gray-400 mt-1">Glosa aceita + recurso indeferido + tributos</p>
                       </div>
                       <div className="bg-emerald-50 p-4 rounded-xl">
                         <p className="text-xs text-gray-500">Valor Líquido Recebido</p>
@@ -1886,12 +1892,12 @@ const exportToPDF = () => {
                       </div>
                     </div>
 
-                    {/* Saldo a Receber Líquido */}
+                    {/* Saldo a Receber Bruto */}
                     <div className="mt-4 bg-gradient-to-r from-amber-50 to-orange-50 rounded-xl p-4 border border-amber-200">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <p className="text-xs text-gray-500">Saldo a Receber (Líquido)</p>
-                          <p className="text-xs text-gray-400">(Base Ajustada - Pago - Tributos)</p>
+                          <p className="text-xs text-gray-500">Saldo a Receber (Bruto)</p>
+                          <p className="text-xs text-gray-400">Cobrado - recebido - glosa aceita - recurso indeferido</p>
                         </div>
                         <p className="text-2xl font-bold text-amber-700">
                           R$ {saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
