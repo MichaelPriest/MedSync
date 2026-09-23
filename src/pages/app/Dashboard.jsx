@@ -66,6 +66,7 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
       </div>
       
       <select
+        data-manual-id="dashboard-mes"
         value={mesSelecionado}
         onChange={(e) => setMesSelecionado(parseInt(e.target.value))}
         className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
@@ -76,6 +77,7 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
       </select>
       
       <select
+        data-manual-id="dashboard-ano"
         value={anoSelecionado}
         onChange={(e) => setAnoSelecionado(parseInt(e.target.value))}
         className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
@@ -91,6 +93,7 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
       </select>
       
       <button
+        data-manual-id="dashboard-filtrar"
         onClick={onFilter}
         className="flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-2 text-sm text-white shadow-sm transition hover:from-sky-600 hover:to-indigo-600 sm:py-1.5"
       >
@@ -2725,6 +2728,7 @@ export default function Dashboard() {
             </button>
             
             <button 
+              data-manual-id="dashboard-exportar"
               onClick={handleExportar}
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-2 font-medium text-white shadow-md transition hover:from-sky-600 hover:to-indigo-600 sm:flex-none"
             >
@@ -2749,7 +2753,7 @@ export default function Dashboard() {
       </div>
 
       {/* Quick Stats Cards - SEM PERÍODO */}
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
+      <div data-manual-id="dashboard-indicadores" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
         <QuickStatCard
           title="Glosas em Aberto"
           value={totaisGerais.total_glosas}
