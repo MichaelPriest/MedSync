@@ -26,7 +26,7 @@ export const TIPOS_TRIBUTOS_CONCILIACAO = Object.freeze([
 ])
 
 const arredondarCentavos = (value) => Number(n(value).toFixed(2))
-const quaseIgual = (a, b) => Math.abs(arredondarCentavos(a) - arredondarCentavos(b)) <= 0.01
+const quaseIgual = (a, b) => Math.round(arredondarCentavos(a) * 100) === Math.round(arredondarCentavos(b) * 100)
 
 const ehDebitoTributario = (item = {}) => {
   const indicador = String(item?.indicador || '').trim().toUpperCase()
@@ -149,17 +149,29 @@ export const calcularDetalhamentoTributosConciliacao = (conciliacao = {}) => {
     totalSemBase = 0
   }
 
+  // Sem composição útil no XML, preserva eventual detalhamento parcial já persistido
+  // e mantém a diferença explicitamente como "não detalhado".
+  if (somaDetalhada === 0 && somaPersistida > 0 && somaPersistida <= totalTributos) {
+    for (const { natureza } of TIPOS_TRIBUTOS_CONCILIACAO) {
+      acumulado[natureza] = componentesPersistidos[natureza] || 0
+    }
+    somaDetalhada = somaPersistida
+  }
+
   const naoDetalhado = arredondarCentavos(Math.max(0, totalTributos - somaDetalhada))
   const itens = TIPOS_TRIBUTOS_CONCILIACAO.map((item) => ({
     ...item,
     valor: acumulado[item.natureza] || 0,
   }))
+  const fonte = somaDetalhada > 0
+    ? (demonstrativos.length > 0 ? 'demonstrativos_tiss_rateados' : 'colunas_conciliacao_parcial')
+    : 'sem_detalhamento'
 
   return {
     total: arredondarCentavos(totalTributos),
     somaDetalhada,
     naoDetalhado,
-    fonte: demonstrativos.length > 0 ? 'demonstrativos_tiss_rateados' : 'sem_detalhamento',
+    fonte,
     fechaComTotal: quaseIgual(somaDetalhada + naoDetalhado, totalTributos),
     totalDemonstrativosComBase: arredondarCentavos(totalComBase),
     totalDemonstrativosSemBase: arredondarCentavos(totalSemBase),
