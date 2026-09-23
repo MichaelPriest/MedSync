@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calcularResumoFinanceiroConciliacao } from '../src/utils/detalhesConciliacaoFinanceiro.js'
+import { calcularDetalhamentoTributosConciliacao, calcularResumoFinanceiroConciliacao } from '../src/utils/detalhesConciliacaoFinanceiro.js'
 
 test('AMB/287 fecha com valores evidenciados e recurso decidido', () => {
   const conciliacao = {
@@ -87,4 +87,118 @@ test('recurso parcial usa valores explícitos deferido e indeferido', () => {
   assert.equal(resumo.totalRecursosIndeferidos, 70)
   assert.equal(resumo.totalRecursosEmAberto, 50)
   assert.equal(resumo.saldoReceber, 130)
+})
+
+
+test('AMB/287 detalha R$ 149,76 de tributos por natureza TISS sem usar valores brutos repetidos do XML', () => {
+  const conciliacao = {
+    valor_tributos: 149.76,
+    valor_irrf: 0,
+    valor_iss: 0,
+    valor_inss: 0,
+    valor_pis: 0,
+    valor_cofins: 0,
+    valor_csll: 0,
+    metadata: {
+      demonstrativos_pagamento: [
+        {
+          numero_demonstrativo: '521320831', numero_lote: 'AMB/287', valor_informado: 840, valor_glosa: 0, valor_liberado: 840, valor_tributos: 51.66, guias_movimento: ['1'],
+          debitos_creditos: [
+            { indicador: 'D', tipo_debito_credito: '01', valor: 80.4 },
+            { indicador: 'D', tipo_debito_credito: '04', valor: 34.84 },
+            { indicador: 'D', tipo_debito_credito: '05', valor: 160.8 },
+            { indicador: 'D', tipo_debito_credito: '06', valor: 53.6 },
+          ],
+        },
+        {
+          numero_demonstrativo: '521384037', numero_lote: 'AMB/287', valor_informado: 560, valor_glosa: 0, valor_liberado: 560, valor_tributos: 34.44, guias_movimento: ['2'],
+          debitos_creditos: [
+            { indicador: 'D', tipo_debito_credito: '01', valor: 37.5 },
+            { indicador: 'D', tipo_debito_credito: '04', valor: 16.25 },
+            { indicador: 'D', tipo_debito_credito: '05', valor: 75 },
+            { indicador: 'D', tipo_debito_credito: '06', valor: 25 },
+          ],
+        },
+        {
+          numero_demonstrativo: '521387249', numero_lote: 'AMB/287', valor_informado: 420, valor_glosa: 0, valor_liberado: 420, valor_tributos: 25.83, guias_movimento: ['3'],
+          debitos_creditos: [
+            { indicador: 'D', tipo_debito_credito: '01', valor: 18.9 },
+            { indicador: 'D', tipo_debito_credito: '04', valor: 8.19 },
+            { indicador: 'D', tipo_debito_credito: '05', valor: 37.8 },
+            { indicador: 'D', tipo_debito_credito: '06', valor: 12.6 },
+          ],
+        },
+        {
+          numero_demonstrativo: '521386036', numero_lote: 'AMB/287', valor_informado: 600, valor_glosa: 600, valor_liberado: 0, valor_tributos: 23.88, guias_movimento: ['4'],
+          debitos_creditos: [
+            { indicador: 'D', tipo_debito_credito: '01', valor: 49.5 },
+            { indicador: 'D', tipo_debito_credito: '04', valor: 21.45 },
+            { indicador: 'D', tipo_debito_credito: '05', valor: 99 },
+            { indicador: 'D', tipo_debito_credito: '06', valor: 33 },
+          ],
+        },
+        {
+          numero_demonstrativo: '522224419', numero_lote: 'AMB/287', valor_informado: 300, valor_glosa: 0, valor_liberado: 300, valor_tributos: 13.95, guias_movimento: ['5'],
+          debitos_creditos: [
+            { indicador: 'D', tipo_debito_credito: '01', valor: 0 },
+            { indicador: 'D', tipo_debito_credito: '04', valor: 3.64 },
+            { indicador: 'D', tipo_debito_credito: '05', valor: 16.8 },
+            { indicador: 'D', tipo_debito_credito: '06', valor: 5.6 },
+          ],
+        },
+      ],
+    },
+  }
+
+  const detalhe = calcularDetalhamentoTributosConciliacao(conciliacao)
+  const porTipo = Object.fromEntries(detalhe.itens.map((item) => [item.natureza, item.valor]))
+
+  assert.equal(detalhe.total, 149.76)
+  assert.equal(detalhe.somaDetalhada, 149.76)
+  assert.equal(detalhe.naoDetalhado, 0)
+  assert.equal(detalhe.fechaComTotal, true)
+  assert.equal(detalhe.fonte, 'demonstrativos_tiss_rateados')
+  assert.deepEqual(porTipo, {
+    irrf: 33.13,
+    iss: 0,
+    inss: 0,
+    pis: 16.3,
+    cofins: 75.25,
+    csll: 25.08,
+  })
+})
+
+test('detalhamento persistido é preferido quando fecha com o total de tributos', () => {
+  const detalhe = calcularDetalhamentoTributosConciliacao({
+    valor_tributos: 61.5,
+    valor_irrf: 15,
+    valor_iss: 0,
+    valor_inss: 0,
+    valor_pis: 6.5,
+    valor_cofins: 30,
+    valor_csll: 10,
+  })
+
+  assert.equal(detalhe.fonte, 'colunas_conciliacao')
+  assert.equal(detalhe.somaDetalhada, 61.5)
+  assert.equal(detalhe.naoDetalhado, 0)
+})
+
+
+test('detalhamento parcial persistido preserva componentes conhecidos e expõe diferença sem inventar tipo', () => {
+  const detalhe = calcularDetalhamentoTributosConciliacao({
+    valor_tributos: 100,
+    valor_irrf: 15,
+    valor_pis: 6.5,
+    valor_cofins: 0,
+    valor_csll: 0,
+  })
+
+  const porTipo = Object.fromEntries(detalhe.itens.map((item) => [item.natureza, item.valor]))
+  assert.equal(detalhe.fonte, 'colunas_conciliacao_parcial')
+  assert.equal(detalhe.somaDetalhada, 21.5)
+  assert.equal(detalhe.naoDetalhado, 78.5)
+  assert.equal(detalhe.fechaComTotal, true)
+  assert.equal(porTipo.irrf, 15)
+  assert.equal(porTipo.pis, 6.5)
 })

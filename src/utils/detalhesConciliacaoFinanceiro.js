@@ -5,6 +5,8 @@ import {
 } from './conciliacaoPageModel.js'
 import { calcularGlosaOriginal, consolidarRecursosComFallback } from './recursoConsolidacao.js'
 import { calcularSaldoReceber } from './tissPagamento.js'
+import { consolidarDemonstrativosPagamento } from './pagamentoPorData.js'
+import { ratearValorEmCentavos } from './tissTributos.js'
 
 const n = (value) => {
   const parsed = Number(value)
@@ -12,6 +14,170 @@ const n = (value) => {
 }
 
 const positive = (value) => Math.max(0, n(value))
+
+
+export const TIPOS_TRIBUTOS_CONCILIACAO = Object.freeze([
+  { codigo: '01', natureza: 'irrf', campo: 'valor_irrf', label: 'IRRF', descricao: 'Imposto de Renda Retido na Fonte' },
+  { codigo: '02', natureza: 'iss', campo: 'valor_iss', label: 'ISS', descricao: 'Imposto Sobre Serviços' },
+  { codigo: '03', natureza: 'inss', campo: 'valor_inss', label: 'INSS', descricao: 'Instituto Nacional do Seguro Social' },
+  { codigo: '04', natureza: 'pis', campo: 'valor_pis', label: 'PIS', descricao: 'Programa de Integração Social' },
+  { codigo: '05', natureza: 'cofins', campo: 'valor_cofins', label: 'COFINS', descricao: 'Contribuição para o Financiamento da Seguridade Social' },
+  { codigo: '06', natureza: 'csll', campo: 'valor_csll', label: 'CSLL', descricao: 'Contribuição Social sobre o Lucro Líquido' },
+])
+
+const arredondarCentavos = (value) => Number(n(value).toFixed(2))
+const quaseIgual = (a, b) => Math.round(arredondarCentavos(a) * 100) === Math.round(arredondarCentavos(b) * 100)
+
+const ehDebitoTributario = (item = {}) => {
+  const indicador = String(item?.indicador || '').trim().toUpperCase()
+  return ['D', '1', 'DEBITO', 'DÉBITO'].includes(indicador)
+}
+
+const codigoDebitoCredito = (item = {}) => String(
+  item?.tipo_debito_credito || item?.tipoDebitoCredito || ''
+).trim().padStart(2, '0')
+
+const detalhamentoVazio = () => Object.fromEntries(
+  TIPOS_TRIBUTOS_CONCILIACAO.map(({ natureza }) => [natureza, 0])
+)
+
+const detalharDemonstrativoPorNatureza = (demo = {}) => {
+  const valorTributos = positive(demo?.valor_tributos ?? demo?.valorTributos)
+  if (valorTributos <= 0) {
+    return { valorTributos: 0, detalhamento: detalhamentoVazio(), possuiBase: false }
+  }
+
+  const debitosCreditos = Array.isArray(demo?.debitos_creditos)
+    ? demo.debitos_creditos
+    : Array.isArray(demo?.debitosCreditos) ? demo.debitosCreditos : []
+
+  const bases = TIPOS_TRIBUTOS_CONCILIACAO.map(({ codigo }) => debitosCreditos
+    .filter((item) => ehDebitoTributario(item) && codigoDebitoCredito(item) === codigo)
+    .reduce((sum, item) => sum + positive(item?.valor), 0))
+
+  const possuiBase = bases.some((value) => value > 0)
+  if (!possuiBase) {
+    return { valorTributos, detalhamento: detalhamentoVazio(), possuiBase: false }
+  }
+
+  // O valor tributário consolidado do demonstrativo é a referência financeira.
+  // Os débitos/créditos identificam a composição por natureza e podem representar
+  // uma retenção documental compartilhada/repetida; por isso usamos apenas sua proporção.
+  const rateio = ratearValorEmCentavos(valorTributos, bases)
+  const detalhamento = detalhamentoVazio()
+  TIPOS_TRIBUTOS_CONCILIACAO.forEach(({ natureza }, index) => {
+    detalhamento[natureza] = arredondarCentavos(rateio[index] || 0)
+  })
+
+  return { valorTributos, detalhamento, possuiBase: true }
+}
+
+export const calcularDetalhamentoTributosConciliacao = (conciliacao = {}) => {
+  const totalTributos = positive(conciliacao?.valor_tributos)
+  const componentesPersistidos = Object.fromEntries(
+    TIPOS_TRIBUTOS_CONCILIACAO.map(({ natureza, campo }) => [natureza, positive(conciliacao?.[campo])])
+  )
+  const somaPersistida = arredondarCentavos(
+    Object.values(componentesPersistidos).reduce((sum, value) => sum + value, 0)
+  )
+
+  if (totalTributos <= 0) {
+    return {
+      total: 0,
+      somaDetalhada: 0,
+      naoDetalhado: 0,
+      fonte: 'sem_tributos',
+      fechaComTotal: true,
+      itens: TIPOS_TRIBUTOS_CONCILIACAO.map((item) => ({ ...item, valor: 0 })),
+    }
+  }
+
+  if (somaPersistida > 0 && quaseIgual(somaPersistida, totalTributos)) {
+    return {
+      total: arredondarCentavos(totalTributos),
+      somaDetalhada: somaPersistida,
+      naoDetalhado: 0,
+      fonte: 'colunas_conciliacao',
+      fechaComTotal: true,
+      itens: TIPOS_TRIBUTOS_CONCILIACAO.map((item) => ({
+        ...item,
+        valor: componentesPersistidos[item.natureza] || 0,
+      })),
+    }
+  }
+
+  const metadata = conciliacao?.metadata && typeof conciliacao.metadata === 'object'
+    ? conciliacao.metadata
+    : {}
+  const demonstrativos = consolidarDemonstrativosPagamento(metadata)
+  const acumulado = detalhamentoVazio()
+  let totalComBase = 0
+  let totalSemBase = 0
+
+  for (const demo of demonstrativos) {
+    const detalhe = detalharDemonstrativoPorNatureza(demo)
+    if (detalhe.valorTributos <= 0) continue
+    if (!detalhe.possuiBase) {
+      totalSemBase += detalhe.valorTributos
+      continue
+    }
+    totalComBase += detalhe.valorTributos
+    for (const { natureza } of TIPOS_TRIBUTOS_CONCILIACAO) {
+      acumulado[natureza] = arredondarCentavos(
+        acumulado[natureza] + positive(detalhe.detalhamento[natureza])
+      )
+    }
+  }
+
+  let somaDetalhada = arredondarCentavos(
+    Object.values(acumulado).reduce((sum, value) => sum + value, 0)
+  )
+
+  // Se os demonstrativos consolidados excederem o total financeiro, preservamos
+  // a proporção das naturezas e reescalamos para o total efetivamente considerado.
+  if (somaDetalhada > totalTributos + 0.01) {
+    const rateio = ratearValorEmCentavos(
+      totalTributos,
+      TIPOS_TRIBUTOS_CONCILIACAO.map(({ natureza }) => acumulado[natureza])
+    )
+    TIPOS_TRIBUTOS_CONCILIACAO.forEach(({ natureza }, index) => {
+      acumulado[natureza] = arredondarCentavos(rateio[index] || 0)
+    })
+    somaDetalhada = arredondarCentavos(
+      Object.values(acumulado).reduce((sum, value) => sum + value, 0)
+    )
+    totalSemBase = 0
+  }
+
+  // Sem composição útil no XML, preserva eventual detalhamento parcial já persistido
+  // e mantém a diferença explicitamente como "não detalhado".
+  if (somaDetalhada === 0 && somaPersistida > 0 && somaPersistida <= totalTributos) {
+    for (const { natureza } of TIPOS_TRIBUTOS_CONCILIACAO) {
+      acumulado[natureza] = componentesPersistidos[natureza] || 0
+    }
+    somaDetalhada = somaPersistida
+  }
+
+  const naoDetalhado = arredondarCentavos(Math.max(0, totalTributos - somaDetalhada))
+  const itens = TIPOS_TRIBUTOS_CONCILIACAO.map((item) => ({
+    ...item,
+    valor: acumulado[item.natureza] || 0,
+  }))
+  const fonte = somaDetalhada > 0
+    ? (demonstrativos.length > 0 ? 'demonstrativos_tiss_rateados' : 'colunas_conciliacao_parcial')
+    : 'sem_detalhamento'
+
+  return {
+    total: arredondarCentavos(totalTributos),
+    somaDetalhada,
+    naoDetalhado,
+    fonte,
+    fechaComTotal: quaseIgual(somaDetalhada + naoDetalhado, totalTributos),
+    totalDemonstrativosComBase: arredondarCentavos(totalComBase),
+    totalDemonstrativosSemBase: arredondarCentavos(totalSemBase),
+    itens,
+  }
+}
 
 export const calcularResumoFinanceiroConciliacao = ({
   conciliacao = {},
@@ -26,6 +192,7 @@ export const calcularResumoFinanceiroConciliacao = ({
   const valorCobrado = positive(conciliacao?.valor_cobrado)
   const valorPago = positive(valorPagoEvidenciado(conciliacao))
   const totalTributos = positive(conciliacao?.valor_tributos)
+  const detalhamentoTributos = calcularDetalhamentoTributosConciliacao(conciliacao)
   const glosaAtual = positive(conciliacao?.valor_glosa)
   const glosaAceita = positive(conciliacao?.valor_glosa_aceito)
 
@@ -84,6 +251,7 @@ export const calcularResumoFinanceiroConciliacao = ({
     valorCobrado,
     valorPago,
     totalTributos,
+    detalhamentoTributos,
     glosaAtual,
     glosaAceita,
     glosaOriginal,
