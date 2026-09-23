@@ -1218,6 +1218,8 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   const [agruparConvenio, setAgruparConvenio] = useState(false)
   const [filtroStatus, setFiltroStatus] = useState('todos')
   const [expandirFaturamento, setExpandirFaturamento] = useState({})
+  const [expandirDetalhesFinanceiros, setExpandirDetalhesFinanceiros] = useState({})
+  const [resumoPorDataAberto, setResumoPorDataAberto] = useState(false)
   const [colunasVisiveis, setColunasVisiveis] = useState({})
   const linhas = agruparConvenio ? data?.agrupadoPorConvenio || [] : data?.pagamentos || []
   const linhasFiltradas = useMemo(() => {
@@ -1257,19 +1259,120 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   const resumoPorData = useMemo(() => {
     const mapa = {}
     linhasFiltradas.forEach(p => {
-      if (!p.pagamentoReal) return
-      const datas = p.pagamentoReal.split(',').map(d => d.trim()).filter(d => d)
-      datas.forEach(data => {
-        if (!mapa[data]) mapa[data] = { data, valorPago: 0, qtdLotes: 0, qtdGuias: 0 }
-        mapa[data].valorPago += Number(p.valorPago) || 0
-        mapa[data].qtdLotes += 1
-        mapa[data].qtdGuias += Number(p.qtdGuias) || 0
+      const movimentos = Array.isArray(p.pagamentosPorData) ? p.pagamentosPorData.filter(item => item?.data) : []
+      movimentos.forEach(item => {
+        const data = item.data
+        if (!mapa[data]) mapa[data] = { data, valorPago: 0, qtdLotes: 0, qtdGuias: 0, lotes: new Set() }
+        mapa[data].valorPago += Number(item.valorLiquido ?? item.valorBruto ?? 0) || 0
+        const loteKey = p.id || p.lote
+        if (loteKey && !mapa[data].lotes.has(loteKey)) {
+          mapa[data].lotes.add(loteKey)
+          mapa[data].qtdLotes += 1
+          mapa[data].qtdGuias += Number(item.totalGuias) || 0
+        }
       })
     })
-    return Object.values(mapa).sort((a, b) => a.data.localeCompare(b.data))
+    return Object.values(mapa)
+      .map(({ lotes, ...item }) => item)
+      .sort((a, b) => a.data.localeCompare(b.data))
   }, [linhasFiltradas])
 
   const chartData = resumoPorData.map(item => ({ data: formatarDataRelatorio(item.data), valorPago: Number(item.valorPago) || 0, qtdLotes: Number(item.qtdLotes) || 0, qtdGuias: Number(item.qtdGuias) || 0 }))
+
+  const alternarDetalheFinanceiro = (row, campo) => {
+    const chave = `${row.id || row.lote || 'linha'}|${campo}`
+    setExpandirDetalhesFinanceiros(prev => ({ ...prev, [chave]: !prev[chave] }))
+  }
+
+  const detalheFinanceiroAberto = (row, campo) => Boolean(expandirDetalhesFinanceiros[`${row.id || row.lote || 'linha'}|${campo}`])
+
+  const formatterDetalheFinanceiro = (campo) => (valor, row) => {
+    const total = Number(valor) || 0
+    if (total <= 0) return '-'
+
+    const pagamentoRecurso = campo === 'valorPagoRecurso'
+    const recursos = Array.isArray(row.recursos) ? row.recursos : []
+    const itens = pagamentoRecurso
+      ? (Array.isArray(row.pagamentosPorData) ? row.pagamentosPorData : [])
+          .filter(item => item?.categoriaPagamento === 'recurso' && (Number(item.valorBruto) || 0) > 0)
+          .map(item => ({
+            id: `pag|${item.numeroDemonstrativo || ''}|${item.data || ''}`,
+            data: item.data,
+            referencia: item.numeroDemonstrativo ? `Demonstrativo ${item.numeroDemonstrativo}` : 'Pagamento de recurso',
+            guia: Array.isArray(item.guiasMovimento) ? item.guiasMovimento.join(', ') : '',
+            procedimento: '',
+            protocolo: '',
+            status: 'pago',
+            valor: Number(item.valorBruto) || 0,
+            observacao: item.arquivo || '',
+          }))
+      : recursos
+          .map(recurso => {
+            const metadata = recurso?.metadata || {}
+            const solicitado = Number(recurso?.valor_solicitado) || 0
+            const deferido = Number(recurso?.valor_deferido) || 0
+            const indeferido = Number(recurso?.valor_indeferido ?? metadata?.valor_indeferido) || 0
+            const valorItem = campo === 'valorRecursado'
+              ? solicitado
+              : campo === 'valorRecursoDeferido'
+                ? deferido
+                : campo === 'valorRecursoIndeferido'
+                  ? indeferido
+                  : Math.max(0, solicitado - deferido - indeferido)
+            return {
+              id: recurso.id || `${metadata.numero_guia_origem || ''}|${metadata.codigo_procedimento || ''}`,
+              data: recurso.data_resposta || recurso.data_protocolo || recurso.data_abertura || '',
+              referencia: metadata.numero_guia_origem ? `Guia ${metadata.numero_guia_origem}` : 'Recurso',
+              guia: metadata.numero_guia_origem || '',
+              procedimento: metadata.codigo_procedimento || '',
+              protocolo: recurso.numero_protocolo || metadata.protocolo_resposta_recurso || '',
+              status: recurso.status || '',
+              valor: valorItem,
+              observacao: recurso.parecer || metadata.justificativa_operadora || '',
+            }
+          })
+          .filter(item => item.valor > 0)
+
+    const aberto = detalheFinanceiroAberto(row, campo)
+    return (
+      <div className="min-w-[150px] text-right">
+        <div className="font-medium">{formatarMoedaSeguro(total)}</div>
+        {itens.length > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={() => alternarDetalheFinanceiro(row, campo)}
+              className="ml-auto mt-0.5 flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"
+            >
+              {aberto ? '▲ Ocultar dados' : '▼ Ver dados'}
+            </button>
+            {aberto && (
+              <div className="mt-2 min-w-[360px] rounded-lg border border-gray-200 bg-gray-50 p-2 text-left text-xs shadow-sm">
+                <div className="mb-1 font-medium text-gray-700">{pagamentoRecurso ? 'Pagamentos de recurso' : 'Detalhamento do recurso'}</div>
+                <div className="space-y-1.5">
+                  {itens.map((item, index) => (
+                    <div key={item.id || index} className="rounded border border-gray-100 bg-white p-2">
+                      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                        <span className="font-medium text-gray-800">{item.referencia}</span>
+                        <span className="font-semibold text-gray-900">{formatarMoedaSeguro(item.valor)}</span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-gray-500">
+                        {item.data && <span>Data: {formatarDataRelatorio(item.data)}</span>}
+                        {item.protocolo && <span>Protocolo: {item.protocolo}</span>}
+                        {item.procedimento && <span>Proc.: {item.procedimento}</span>}
+                        {item.status && <span>Status: {item.status}</span>}
+                      </div>
+                      {item.observacao && <div className="mt-1 text-gray-600">{item.observacao}</div>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    )
+  }
 
   const colunasPagamentos = [
     { key: 'unidade', label: 'Unidade' },
@@ -1369,7 +1472,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     { key: 'dataEmissaoNotaFiscal', label: 'Data Emissão Nota Fiscal', defaultVisible: false, formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
     { key: 'valorPagoBruto', label: 'Total recebido', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
     { key: 'valorPagoProducao', label: 'Recebido · Produção', alinhamento: 'right', defaultVisible: false, formatter: (v) => formatarMoedaSeguro(v) },
-    { key: 'valorPagoRecurso', label: 'Recebido · Recurso', alinhamento: 'right', defaultVisible: false, formatter: (v) => formatarMoedaSeguro(v) },
+    { key: 'valorPagoRecurso', label: 'Recebido · Recurso', alinhamento: 'right', defaultVisible: false, formatter: formatterDetalheFinanceiro('valorPagoRecurso') },
     { key: 'pagamentoReal', label: 'Data(s) Pagamento Real', formatter: (v) => v ? formatarDatasPagamentoRelatorio(v) : 'N/A' },
     { key: 'tributos', label: 'Tributos Retidos', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
     { key: 'tributosNF', label: 'Tributos NF (6,15%)', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `- ${formatarMoedaSeguro(v)}` : '-' },
@@ -1377,10 +1480,10 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     { key: 'valorPagoComDescTributosNF', label: 'Valor c/ Desc. Tributos NF', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v), className: 'font-semibold text-emerald-700' },
     { key: 'valorGlosado', label: 'Glosa original', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) },
     { key: 'valorGlosaAceito', label: 'Glosa aceita', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
-    { key: 'valorRecursado', label: 'Valor Recursado', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
+    { key: 'valorRecursado', label: 'Valor Recursado', alinhamento: 'right', formatter: formatterDetalheFinanceiro('valorRecursado') },
     { key: 'qtdGuiasRecursadas', label: 'Qtd Guias Recursadas', alinhamento: 'right', defaultVisible: false },
-    { key: 'valorRecursoDeferido', label: 'Recurso Deferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
-    { key: 'valorRecursoIndeferido', label: 'Recurso Indeferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
+    { key: 'valorRecursoDeferido', label: 'Recurso Deferido', alinhamento: 'right', formatter: formatterDetalheFinanceiro('valorRecursoDeferido') },
+    { key: 'valorRecursoIndeferido', label: 'Recurso Indeferido', alinhamento: 'right', formatter: formatterDetalheFinanceiro('valorRecursoIndeferido') },
     { key: 'valorRecursoEmAberto', label: 'Recurso Em Aberto', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? formatarMoedaSeguro(v) : '-' },
     { key: 'valorAberto', label: 'Saldo a Receber', alinhamento: 'right', formatter: (v) => formatarMoedaSeguro(v) }
   ]
@@ -1422,8 +1525,18 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       </div>
       {resumoPorData.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
-          <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2"><Calendar className="w-5 h-5 text-sky-600" /> Resumo por Data de Pagamento Real</h3>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <button
+            type="button"
+            onClick={() => setResumoPorDataAberto(prev => !prev)}
+            className="flex w-full items-center justify-between gap-3 text-left"
+          >
+            <h3 className="font-semibold text-gray-900 flex items-center gap-2"><Calendar className="w-5 h-5 text-sky-600" /> Resumo por Data de Pagamento Real</h3>
+            <span className="flex items-center gap-1 text-xs font-medium text-blue-600">
+              {resumoPorDataAberto ? 'Ocultar' : 'Abrir'} {resumoPorDataAberto ? <ChevronDown className="h-4 w-4 rotate-180" /> : <ChevronDown className="h-4 w-4" />}
+            </span>
+          </button>
+          {resumoPorDataAberto && (
+          <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100"><tr><th className="text-left py-2 px-3 font-semibold text-gray-600">Data</th><th className="text-right py-2 px-3 font-semibold text-gray-600">Valor Pago</th><th className="text-center py-2 px-3 font-semibold text-gray-600">Lotes</th><th className="text-center py-2 px-3 font-semibold text-gray-600">Guias</th></tr></thead>
@@ -1439,6 +1552,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
               </ResponsiveContainer>
             </div>
           </div>
+          )}
         </div>
       )}
       <TabelaDetalhada
@@ -1610,6 +1724,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
             status_calculado: item.status_calculado || '',
             arquivo: item.arquivo || '',
             totalGuias: Number(item.totalGuias) || Number(item.qtd_contas_original) || 0,
+            guiasMovimento: Array.isArray(item.guiasMovimento) ? item.guiasMovimento : [],
             origemData: 'demonstrativo_pagamento',
             tipoPagamento: item.tipoPagamento || '',
             categoriaPagamento: item.categoriaPagamento || 'producao'
@@ -1827,7 +1942,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           valorRecursoEmAberto: 0,
           valorAberto: 0,
           qtdRecursos: 0,
-          pagamentosPorData: []
+          pagamentosPorData: [],
+          recursos: []
         }
       }
 
@@ -1854,6 +1970,9 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
       if (p.pagamentosPorData && p.pagamentosPorData.length > 0) {
         item.pagamentosPorData = [...item.pagamentosPorData, ...p.pagamentosPorData]
+      }
+      if (Array.isArray(p.recursos) && p.recursos.length > 0) {
+        item.recursos = [...item.recursos, ...p.recursos]
       }
       
       if (p.lote && p.lote !== 'N/A') {
