@@ -11,7 +11,9 @@ const classificarEvento = (titulo = '', corpo = '') => {
 }
 
 const extrairMoeda = (corpo, rotulo) => {
-  const match = corpo.match(new RegExp(`${rotulo}\\s*:\\s*R\\$\\s*([0-9.,]+)`, 'i'))
+  // Ancora no início da linha ou após "|" para não confundir "Glosa:"
+  // com o sufixo de "valor_glosa:" (idem para tributos).
+  const match = corpo.match(new RegExp(`(?:^|[|\\n])\\s*${rotulo}\\s*:\\s*R\\$\\s*([0-9.,]+)`, 'im'))
   return match?.[1] || ''
 }
 
