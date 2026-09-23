@@ -1518,7 +1518,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       let valorPago = 0
       let valorPagoBruto = 0
       let valorPagoProducao = 0
-      let valorPagoRecurso = 0
+      let valorPagoRecursoPeriodo = 0
       const pagamentosPorData = []
 
       const historicoComValores = historicoPagamentoReal.filter(item => item.valorBruto > 0 || item.valorLiquido > 0)
@@ -1533,7 +1533,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
           valorPago += valorLiquidoXml
           valorPagoBruto += valorBrutoXml
-          if (item.categoriaPagamento === 'recurso') valorPagoRecurso += valorBrutoXml
+          if (item.categoriaPagamento === 'recurso') valorPagoRecursoPeriodo += valorBrutoXml
           else valorPagoProducao += valorBrutoXml
 
           pagamentosPorData.push({
@@ -1561,7 +1561,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           valorPago += Number(item.valorLiquido) || 0
           const valorBrutoHistorico = Number(item.valorBruto) || Number(item.valorLiquido) || 0
           valorPagoBruto += valorBrutoHistorico
-          if (item.categoriaPagamento === 'recurso') valorPagoRecurso += valorBrutoHistorico
+          if (item.categoriaPagamento === 'recurso') valorPagoRecursoPeriodo += valorBrutoHistorico
           else valorPagoProducao += valorBrutoHistorico
           pagamentosPorData.push({
             data: item.data,
@@ -1610,7 +1610,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorPagoProducao = pagamentosPorDataPeriodo
           .filter(item => item.categoriaPagamento !== 'recurso')
           .reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
-        valorPagoRecurso = pagamentosPorDataPeriodo
+        valorPagoRecursoPeriodo = pagamentosPorDataPeriodo
           .filter(item => item.categoriaPagamento === 'recurso')
           .reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
       }
@@ -1634,14 +1634,14 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorGlosaAtual,
         valorGlosaAceita: valorGlosaAceito,
       })
-      const valorPagoRecurso = obterValorPagoRecursoConciliacao(c)
+      const valorPagoRecursoConciliacao = obterValorPagoRecursoConciliacao(c)
       
       // Saldo operacional exclui valores enviados a recurso. Quando um recurso já
       // foi pago, retiramos essa parcela do pago de produção para não descontá-la duas vezes.
       const valorAberto = calcularSaldoReceber({
         valorApresentado: valor,
         valorPagoBruto,
-        valorPagoRecurso,
+        valorPagoRecurso: valorPagoRecursoConciliacao,
         valorGlosaAceita: valorGlosaAceito,
         valorRecursado
       })
@@ -1671,7 +1671,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorPago,
         valorPagoBruto,
         valorPagoProducao,
-        valorPagoRecurso,
+        valorPagoRecurso: valorPagoRecursoPeriodo,
         valorGlosado,
         valorGlosaAceito,
         valorRecursado,
