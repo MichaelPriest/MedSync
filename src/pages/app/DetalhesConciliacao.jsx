@@ -1301,25 +1301,20 @@ const exportToPDF = () => {
     glosaAtual: totalGlosas,
     glosaAceita: totalGlosasAceitas,
     glosaOriginal,
-    totalGlosasRegistradas,
     totalRecursos,
     totalRecursosDeferidos,
     totalRecursosIndeferidos,
     totalRecursosEmAberto,
     valorBaseProducao: valorBasePago,
     valorPotencialReceber: valorBaseAjustado,
-    saldoReceber: valorEmAbertoBase,
     valorLiquidoRecebido,
     saldoReceber,
     perdasDefinitivas,
     totalDescontos,
     taxaGlosa,
     taxaTributos,
-    taxaPagamento,
     taxaRecursoDeferido,
     guiasComGlosa,
-    guiasComRecursoDeferido,
-    guiasPagas,
     historicoPagamentos,
     datasPagamentoReal,
   } = resumoFinanceiro
@@ -1927,11 +1922,12 @@ const exportToPDF = () => {
                                   <p className="text-sm font-medium text-gray-900">
                                     {item.data_pagamento ? formatarData(item.data_pagamento) : 'N/A'}
                                   </p>
-                                  <p className="text-xs text-gray-500">
-                                    {item.total_guias_pagas || item.total_guias || 0} guias pagas
-                                  </p>
+                                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+                                    {item.numero_demonstrativo && <span>Demonstrativo: {item.numero_demonstrativo}</span>}
+                                    {item.categoria_pagamento && <span>{item.categoria_pagamento === 'recurso' ? 'Recebimento de recurso' : 'Recebimento de produção'}</span>}
+                                  </div>
                                   {item.arquivo && (
-                                    <p className="text-xs text-gray-400">Arquivo: {item.arquivo}</p>
+                                    <p className="mt-1 text-xs text-gray-400">Arquivo: {item.arquivo}</p>
                                   )}
                                 </div>
                                 <div className="text-right">
@@ -2006,9 +2002,15 @@ const exportToPDF = () => {
                     )}
                   </div>
                   {glosas.length > 0 && (
-                    <div className="px-5 py-4 border-t bg-gray-50 rounded-b-2xl flex justify-between">
-                      <span className="font-medium text-gray-700">Total</span>
-                      <span className="font-bold text-rose-600">R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                    <div className="space-y-2 rounded-b-2xl border-t bg-gray-50 px-5 py-4">
+                      <div className="flex justify-between gap-3">
+                        <span className="font-medium text-gray-700">Glosa original consolidada</span>
+                        <span className="font-bold text-rose-600">R$ {glosaOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="font-medium text-gray-700">Glosa atual</span>
+                        <span className="font-bold text-rose-500">R$ {totalGlosas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2040,25 +2042,45 @@ const exportToPDF = () => {
                       recursos.map((recurso) => (
                         <div key={recurso.id} className="p-4 hover:bg-gray-50 transition">
                           <div className="mb-3">
-                            <p className="font-medium text-gray-900">{recurso.glosas?.descricao || 'N/A'}</p>
-                            <p className="text-xs text-gray-500">Protocolo: {recurso.numero_protocolo || 'N/A'}</p>
+                            <p className="font-medium text-gray-900">
+                              {recurso.glosas?.descricao || recurso.metadata?.descricao_procedimento || (recurso.metadata?.numero_guia_origem ? `Guia ${recurso.metadata.numero_guia_origem}` : 'Recurso')}
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+                              <span>Protocolo: {recurso.numero_protocolo || recurso.metadata?.protocolo_resposta_recurso || 'N/A'}</span>
+                              {recurso.metadata?.numero_guia_origem && <span>Guia: {recurso.metadata.numero_guia_origem}</span>}
+                              {recurso.metadata?.codigo_procedimento && <span>Proc.: {recurso.metadata.codigo_procedimento}</span>}
+                            </div>
                           </div>
                           <div className="bg-gray-50 p-3 rounded-xl mb-3">
-                            <p className="text-sm text-gray-600">{recurso.justificativa || 'Sem justificativa'}</p>
+                            <p className="text-sm text-gray-600">{recurso.justificativa || 'Sem justificativa do prestador'}</p>
+                            {(recurso.parecer || recurso.metadata?.justificativa_operadora) && (
+                              <div className="mt-2 border-t border-gray-200 pt-2">
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Retorno da operadora</p>
+                                <p className="mt-1 text-sm text-gray-700">{recurso.parecer || recurso.metadata?.justificativa_operadora}</p>
+                              </div>
+                            )}
                           </div>
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                               <StatusBadge status={recurso.status} />
                               <span className="text-xs text-gray-400">{recurso.data_abertura ? formatarData(recurso.data_abertura) : 'N/A'}</span>
                             </div>
-                            <div className="text-right">
-                              <p className="text-xs text-gray-500">Solicitado</p>
-                              <p className="font-bold text-purple-600">R$ {recurso.valor_solicitado?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                              {recurso.valor_deferido > 0 && (
-                                <>
-                                  <p className="text-xs text-gray-500 mt-1">Deferido</p>
-                                  <p className="font-bold text-emerald-600">R$ {recurso.valor_deferido?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                                </>
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-right sm:grid-cols-1">
+                              <div>
+                                <p className="text-xs text-gray-500">Solicitado</p>
+                                <p className="font-bold text-purple-600">R$ {(Number(recurso.valor_solicitado) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                              </div>
+                              {(Number(recurso.valor_deferido) || 0) > 0 && (
+                                <div>
+                                  <p className="text-xs text-gray-500">Deferido</p>
+                                  <p className="font-bold text-emerald-600">R$ {(Number(recurso.valor_deferido) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                                </div>
+                              )}
+                              {(Number(recurso.valor_indeferido ?? recurso.metadata?.valor_indeferido) || 0) > 0 && (
+                                <div>
+                                  <p className="text-xs text-gray-500">Indeferido</p>
+                                  <p className="font-bold text-rose-600">R$ {(Number(recurso.valor_indeferido ?? recurso.metadata?.valor_indeferido) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                                </div>
                               )}
                             </div>
                           </div>
