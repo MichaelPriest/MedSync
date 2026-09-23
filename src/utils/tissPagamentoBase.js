@@ -211,20 +211,23 @@ export const obterValorPagoRecursoConciliacao = (conciliacao = {}) => {
 export const calcularSaldoReceber = ({
   valorApresentado = 0,
   valorPagoBruto = 0,
-  valorPagoRecurso = 0,
   valorGlosaAceita = 0,
-  valorRecursado = 0
+  valorRecursoIndeferido = 0
 } = {}) => {
+  // Saldo financeiro = tudo o que ainda pode entrar no caixa.
+  // Recursos em aberto e deferidos sem pagamento continuam a receber.
+  // Só saem do saldo valores efetivamente recebidos e perdas definitivas
+  // (glosa aceita e recurso indeferido).
   const pagoTotal = Math.max(0, Number(valorPagoBruto || 0))
-  const pagoRecurso = Math.min(pagoTotal, Math.max(0, Number(valorPagoRecurso || 0)))
-  const pagoProducao = Math.max(0, pagoTotal - pagoRecurso)
+  const glosaAceita = Math.max(0, Number(valorGlosaAceita || 0))
+  const recursoIndeferido = Math.max(0, Number(valorRecursoIndeferido || 0))
 
   return Math.max(
     0,
     Number(valorApresentado || 0)
-      - pagoProducao
-      - Number(valorGlosaAceita || 0)
-      - Number(valorRecursado || 0)
+      - pagoTotal
+      - glosaAceita
+      - recursoIndeferido
   )
 }
 
