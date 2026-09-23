@@ -760,7 +760,7 @@ export default function DetalhesGuia() {
         }).eq('id', guiaId)
       }
 
-      await recalcularFinanceiroConciliacao(supabase, guia.conciliacao_id)
+      await recalcularFinanceiroConciliacao(supabase, guia.conciliacao_id, { recalcularPagamento: false })
       void swalInfo('Aviso', 'Guia atualizada com sucesso!')
       carregarDados()
       setEditMode(false)
