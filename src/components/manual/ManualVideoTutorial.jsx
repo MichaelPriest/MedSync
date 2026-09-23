@@ -132,6 +132,8 @@ const encontrarAlvo = (doc, passo) => {
   const alvo = config.alvo
 
   if (alvo) {
+    if (alvo.apontar === false) return { element: null, explicit: true, disabled: true }
+
     const selectors = [
       ...(alvo.manualId ? [`[data-manual-id="${CSS.escape(String(alvo.manualId))}"]`] : []),
       ...(Array.isArray(alvo.selectors) ? alvo.selectors : []),
@@ -254,7 +256,7 @@ export default function ManualVideoTutorial({ rota, titulo, passos = [] }) {
     const alvo = resultado.element
 
     if (!alvo) {
-      setAlvoEncontrado(!resultado.explicit)
+      setAlvoEncontrado(resultado.disabled ? true : !resultado.explicit)
       if (!resultado.explicit) win.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
