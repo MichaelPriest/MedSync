@@ -61,14 +61,16 @@ test('demonstrativos detalhados prevalecem sobre histórico agregado legado', ()
 })
 
 
-test('pagamento manual explícito é preservado junto aos demonstrativos TISS', () => {
+test('ajuste manual de pagamento substitui o total em vez de somar aos demonstrativos', () => {
   const conciliacao = {
     valor_pago: 500,
+    data_pagamento_realizada: '2026-09-20',
     historico_pagamentos: [
-      { origem: 'ajuste_manual', data_pagamento: '2026-09-20', valor_pago: 100 },
+      { origem: 'ajuste_manual', data_pagamento: '2026-09-20', valor_pago: 500 },
       { arquivo: 'legado.xml', data_pagamento: '2026-09-01', valor_pago: 999 },
     ],
     metadata: {
+      ultimo_ajuste_manual_pagamento: { origem: 'editor_conciliacao', valor_novo: 500 },
       demonstrativos_pagamento: [
         { numero_demonstrativo: 'D1', numero_lote: '10', data_pagamento: '2026-09-01', valor_informado: 400, valor_glosa: 0, valor_liberado: 400, total_guias: 1, guias_movimento: ['1'] },
       ],
