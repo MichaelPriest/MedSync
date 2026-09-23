@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase/client'
 import { notify } from '../../lib/notify'
-import { recalcularFinanceiroConciliacao } from '../../services/conciliacaoFinanceiroService'
+import { recalcularFinanceiroConciliacao, recalcularRecursosConciliacao } from '../../services/conciliacaoFinanceiroService'
 import { 
   ArrowLeft, FileCode, Search, Eye, CheckCircle, AlertCircle, 
   Clock, DollarSign, Hash, Calendar, Building2, CreditCard,
@@ -1331,7 +1331,7 @@ export default function GuiasConciliacao() {
         })
         .eq('id', guiaId)
       
-      await recalcularTotaisConciliacao()
+      await recalcularRecursosConciliacao(supabase, id)
       await carregarDados()
       
       setModalRecursoOpen(false)
