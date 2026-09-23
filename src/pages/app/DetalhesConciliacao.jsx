@@ -1980,25 +1980,57 @@ const exportToPDF = () => {
                     {glosas.length === 0 ? (
                       <p className="p-8 text-center text-gray-500 text-sm">Nenhuma glosa registrada</p>
                     ) : (
-                      glosas.map((glosa) => (
-                        <div key={glosa.id} className="p-4 hover:bg-gray-50 transition">
-                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                            <div className="flex-1">
-                              <p className="font-medium text-gray-900">{glosa.descricao}</p>
-                              <p className="text-xs text-gray-500 mt-1">Código: {glosa.codigo_glosa}</p>
-                              {glosa.motivo && <p className="text-sm text-gray-600 mt-2 bg-gray-50 p-2 rounded-lg">{glosa.motivo}</p>}
-                              <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
-                                <StatusBadge status={glosa.status} />
-                                <span className="text-xs text-gray-400">{glosa.data_identificacao ? formatarData(glosa.data_identificacao) : 'N/A'}</span>
-                                {glosa.possui_recurso && (
-                                  <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">Possui recurso</span>
+                      glosas.map((glosa) => {
+                        const recursosRelacionados = recursos.filter((recurso) => (
+                          recurso.glosa_id === glosa.id
+                          || recurso.metadata?.glosa_origem_id === glosa.id
+                          || (glosa.guia_tiss_id && recurso.guia_tiss_id === glosa.guia_tiss_id)
+                        ))
+                        const recursado = recursosRelacionados.reduce((sum, recurso) => sum + (Number(recurso.valor_solicitado) || 0), 0)
+                        const deferido = recursosRelacionados.reduce((sum, recurso) => sum + (Number(recurso.valor_deferido) || 0), 0)
+                        const indeferido = recursosRelacionados.reduce((sum, recurso) => sum + (Number(recurso.valor_indeferido ?? recurso.metadata?.valor_indeferido) || 0), 0)
+                        const emAberto = Math.max(0, recursado - deferido - indeferido)
+                        const statusEfetivo = recursosRelacionados.length === 0
+                          ? glosa.status
+                          : emAberto > 0
+                            ? 'em_analise'
+                            : deferido > 0 && indeferido > 0
+                              ? 'parcialmente_deferido'
+                              : deferido > 0
+                                ? 'deferido'
+                                : indeferido > 0
+                                  ? 'indeferido'
+                                  : glosa.status
+
+                        return (
+                          <div key={glosa.id} className="p-4 hover:bg-gray-50 transition">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                              <div className="flex-1">
+                                <p className="font-medium text-gray-900">{glosa.descricao}</p>
+                                <p className="text-xs text-gray-500 mt-1">Código: {glosa.codigo_glosa}</p>
+                                {glosa.motivo && <p className="text-sm text-gray-600 mt-2 bg-gray-50 p-2 rounded-lg">{glosa.motivo}</p>}
+                                <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
+                                  <StatusBadge status={statusEfetivo} />
+                                  <span className="text-xs text-gray-400">{glosa.data_identificacao ? formatarData(glosa.data_identificacao) : 'N/A'}</span>
+                                  {recursosRelacionados.length > 0 && (
+                                    <span className="rounded-full bg-purple-100 px-2 py-0.5 text-xs text-purple-700">
+                                      Recursada: R$ {recursado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                    </span>
+                                  )}
+                                </div>
+                                {recursosRelacionados.length > 0 && (
+                                  <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                                    {deferido > 0 && <span className="rounded-lg bg-emerald-50 px-2 py-1 text-emerald-700">Deferido: R$ {deferido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                                    {indeferido > 0 && <span className="rounded-lg bg-rose-50 px-2 py-1 text-rose-700">Indeferido: R$ {indeferido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                                    {emAberto > 0 && <span className="rounded-lg bg-amber-50 px-2 py-1 text-amber-700">Em aberto: R$ {emAberto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                                  </div>
                                 )}
                               </div>
+                              <p className="text-lg font-bold text-rose-600">R$ {(Number(glosa.valor) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                             </div>
-                            <p className="text-lg font-bold text-rose-600">R$ {glosa.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                           </div>
-                        </div>
-                      ))
+                        )
+                      })
                     )}
                   </div>
                   {glosas.length > 0 && (
