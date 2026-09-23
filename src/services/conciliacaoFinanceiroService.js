@@ -11,7 +11,7 @@ export const obterConsolidacaoRecursosConciliacao = async (supabase, conciliacao
     conciliacaoAtual
       ? Promise.resolve({ data: conciliacaoAtual, error: null })
       : supabase.from('conciliacoes')
-          .select('id, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, valor_glosa, valor_glosa_original, valor_glosa_aceito, metadata')
+          .select('id, valor_cobrado, valor_recurso, valor_recurso_deferido, valor_recurso_indeferido, valor_recurso_em_aberto, valor_glosa, valor_glosa_original, valor_glosa_aceito, metadata')
           .eq('id', conciliacaoId).single(),
     supabase.from('recursos')
       .select('id, glosa_id, guia_tiss_id, valor_solicitado, valor_deferido, valor_indeferido, status, metadata')
@@ -34,10 +34,13 @@ export const obterConsolidacaoRecursosConciliacao = async (supabase, conciliacao
 
 export const recalcularRecursosConciliacao = async (supabase, conciliacaoId, conciliacaoAtual = null) => {
   const { conciliacao, recursos, totais } = await obterConsolidacaoRecursosConciliacao(supabase, conciliacaoId, conciliacaoAtual)
-  const valorGlosaOriginal = calcularGlosaOriginal({
+  const valorGlosaOriginalCalculado = calcularGlosaOriginal({
     conciliacao,
     valorRecursado: totais.solicitado,
   })
+  const valorGlosaOriginal = n(conciliacao.valor_cobrado) > 0
+    ? Math.min(n(conciliacao.valor_cobrado), valorGlosaOriginalCalculado)
+    : valorGlosaOriginalCalculado
 
   const { error } = await supabase.from('conciliacoes').update({
     valor_recurso: totais.solicitado,
@@ -78,7 +81,7 @@ export const recalcularFinanceiroConciliacao = async (supabase, conciliacaoId) =
   const valorGlosaAtual = temGuias ? sum(guias, 'valor_glosa_guia') : n(conciliacao.valor_glosa)
   const valorGlosaAceitaGuias = temGuias ? sum(guias, 'valor_glosa_aceito') : n(conciliacao.valor_glosa_aceito)
   const originalGuias = temGuias ? sum(guias, 'valor_glosa_original') : 0
-  const valorGlosaOriginal = Math.max(
+  const valorGlosaOriginalCalculado = Math.max(
     originalGuias,
     calcularGlosaOriginal({
       conciliacao,
@@ -87,6 +90,9 @@ export const recalcularFinanceiroConciliacao = async (supabase, conciliacaoId) =
       valorGlosaAceita: Math.max(n(conciliacao.valor_glosa_aceito), valorGlosaAceitaGuias),
     })
   )
+  const valorGlosaOriginal = valorCobrado > 0
+    ? Math.min(valorCobrado, valorGlosaOriginalCalculado)
+    : valorGlosaOriginalCalculado
 
   let status = conciliacao.status || 'pendente'
   if (valorCobrado > 0 && valorPago >= valorCobrado) status = 'conciliada'
