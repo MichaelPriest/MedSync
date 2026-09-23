@@ -14,11 +14,20 @@ export const temEvidenciaPagamento = (conciliacao = {}) => Boolean(
   || hasConciliacaoPaymentEvidence(conciliacao)
 )
 
+const ehPagamentoManual = (item = {}) => {
+  const origem = texto(item.origem).toLowerCase()
+  return item.manual === true || ['ajuste_manual', 'manual', 'recebimento_manual'].includes(origem)
+}
+
 export const historicoPagamentos = (conciliacao = {}) => {
   const metadata = conciliacao?.metadata && typeof conciliacao.metadata === 'object' ? conciliacao.metadata : {}
+  const historicoBase = [
+    ...array(conciliacao.historico_pagamentos),
+    ...array(metadata.historico_pagamentos),
+  ]
   const pagamentosDemonstrativo = extrairPagamentosPorDemonstrativo(metadata)
   if (pagamentosDemonstrativo.length > 0) {
-    return pagamentosDemonstrativo.map((item) => ({
+    const demonstrativos = pagamentosDemonstrativo.map((item) => ({
       numero_demonstrativo: item.numeroDemonstrativo || '',
       data_pagamento: item.data,
       valor_pago: item.valorBruto,
@@ -27,12 +36,10 @@ export const historicoPagamentos = (conciliacao = {}) => {
       arquivo: item.arquivo || '',
       origem: 'demonstrativo_pagamento',
     }))
+    return [...demonstrativos, ...historicoBase.filter(ehPagamentoManual)]
   }
 
-  const candidatos = [
-    ...array(conciliacao.historico_pagamentos),
-    ...array(metadata.historico_pagamentos),
-  ]
+  const candidatos = historicoBase
   const vistos = new Set()
   return candidatos.filter((item, index) => {
     if (!item || typeof item !== 'object') return false
