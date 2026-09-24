@@ -1,6 +1,7 @@
 import { swalConfirmText, swalInfo } from '../../lib/swal'
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase/client'
+import { loadProductsCompat, loadTenantProductsCompat } from '../../services/saasProductCompatibilityService'
 import { 
   Building2, Users, CreditCard, Calendar, Search, Filter, 
   Plus, Edit, Trash2, Eye, RefreshCw, Download, X,
@@ -14,6 +15,7 @@ export default function AdminTenants() {
   const [products, setProducts] = useState([])
   const [tenantProducts, setTenantProducts] = useState([])
   const [loading, setLoading] = useState(true)
+  const [multiProductReady, setMultiProductReady] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterPlano, setFilterPlano] = useState('todos')
   const [filterStatus, setFilterStatus] = useState('todos')
@@ -37,19 +39,19 @@ export default function AdminTenants() {
   const carregarTenants = async () => {
     setLoading(true)
     try {
-      const [tenantsResult, productsResult, tenantProductsResult] = await Promise.all([
-        supabase.from('tenants').select('*').order('created_at', { ascending: false }),
-        supabase.from('saas_produtos').select('product_key,nome,descricao,ativo').eq('ativo', true).order('ordem'),
-        supabase.from('tenant_produtos').select('tenant_id,product_key,status,source,plan_id,assinatura_id,starts_at,ends_at,config')
+      const tenantsResult = await supabase.from('tenants').select('*').order('created_at', { ascending: false })
+      if (tenantsResult.error) throw tenantsResult.error
+
+      const tenantRows = tenantsResult.data || []
+      const [productsResult, tenantProductsResult] = await Promise.all([
+        loadProductsCompat(),
+        loadTenantProductsCompat(tenantRows)
       ])
 
-      if (tenantsResult.error) throw tenantsResult.error
-      if (productsResult.error) throw productsResult.error
-      if (tenantProductsResult.error) throw tenantProductsResult.error
-
-      setTenants(tenantsResult.data || [])
-      setProducts(productsResult.data || [])
-      setTenantProducts(tenantProductsResult.data || [])
+      setTenants(tenantRows)
+      setProducts(productsResult.products || [])
+      setTenantProducts(tenantProductsResult.tenantProducts || [])
+      setMultiProductReady(productsResult.multiProductReady && tenantProductsResult.multiProductReady)
     } catch (error) {
       console.error('Erro ao carregar tenants:', error)
     } finally {
@@ -98,6 +100,7 @@ export default function AdminTenants() {
 
       if (!tenantId) throw new Error('Tenant salvo sem identificador.')
 
+      if (multiProductReady) {
       const selecionados = new Set(formData.produtos || [])
       const existentes = tenantProducts.filter((item) => item.tenant_id === tenantId)
 
@@ -133,6 +136,7 @@ export default function AdminTenants() {
             .eq('product_key', produto.product_key)
           if (error) throw error
         }
+      }
       }
 
       setShowModal(false)
@@ -602,6 +606,7 @@ export default function AdminTenants() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Produtos contratados</label>
+                  {!multiProductReady && <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Banco atual em modo legado: a gestão multi-produto fica somente no ambiente de desenvolvimento. A Conciliação continua ativa normalmente.</div>}
                   <div className="grid gap-2 sm:grid-cols-2">
                     {products.map((product) => {
                       const existing = selectedTenant
@@ -615,7 +620,7 @@ export default function AdminTenants() {
                             type="checkbox"
                             className="mt-1"
                             checked={checked}
-                            disabled={billingManaged}
+                            disabled={billingManaged || !multiProductReady}
                             onChange={(event) => setFormData((current) => ({
                               ...current,
                               produtos: event.target.checked
