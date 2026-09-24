@@ -351,3 +351,25 @@ export function avaliarPendenciasGuia(guia) {
   if (!guia?.numero_guia_prestador) pendencias.push('Número da guia do prestador')
   return pendencias
 }
+
+
+export async function listarLotesClinica({ tenantId, unidadeId = null }) {
+  if (!tenantId) return []
+  let query = supabase
+    .from('clinica_lotes_tiss')
+    .select('*,convenios(nome),clinica_lote_guias(id,guia_id,valor_guia,tipo_guia)')
+    .eq('tenant_id', tenantId)
+    .order('created_at', { ascending: false })
+  if (unidadeId) query = query.eq('unidade_id', unidadeId)
+  const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
+export async function criarLoteClinica({ guiaIds }) {
+  const ids = [...new Set((guiaIds || []).filter(Boolean))]
+  if (!ids.length) throw new Error('Selecione ao menos uma guia.')
+  const { data, error } = await supabase.rpc('criar_lote_clinica_tiss', { p_guia_ids: ids })
+  if (error) throw error
+  return data
+}
