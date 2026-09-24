@@ -8,6 +8,59 @@ const SUBSCRIPTION_ACTIVE_STATUSES = [
 const PRODUCT_ACTIVE_STATUSES = ['ativo', 'trial']
 const normalizeSlug = (value) => String(value || 'trial').trim().toLowerCase()
 
+const CLINICA_PREVIEW_FEATURES = [
+  'clinica',
+  'clinica_dashboard',
+  'clinica_pacientes',
+  'clinica_profissionais',
+  'clinica_agenda',
+  'clinica_atendimentos',
+  'clinica_autorizacoes',
+  'clinica_prontuario',
+  'clinica_faturamento_tiss',
+  'clinica_lotes_tiss',
+]
+
+const isVercelPreviewHost = () => {
+  if (typeof window === 'undefined') return false
+  const host = String(window.location?.hostname || '').toLowerCase()
+  return host.endsWith('.vercel.app')
+}
+
+const withClinicPreviewAccess = (access) => {
+  if (!isVercelPreviewHost()) return access
+
+  const clinicEntitlements = Object.fromEntries(CLINICA_PREVIEW_FEATURES.map((featureKey) => [
+    featureKey,
+    {
+      enabled: true,
+      limit: null,
+      config: { previewOnly: true },
+      source: 'preview-compat',
+      products: ['clinica'],
+    }
+  ]))
+
+  return {
+    ...access,
+    products: {
+      ...(access.products || {}),
+      clinica: access.products?.clinica || {
+        productKey: 'clinica',
+        status: 'trial',
+        source: 'preview-compat',
+        plan: null,
+        planSlug: 'preview',
+        subscription: null,
+      },
+    },
+    activeProducts: [...new Set([...(access.activeProducts || []), 'clinica'])],
+    entitlements: mergeEntitlements(access.entitlements || {}, clinicEntitlements),
+    source: access.source === 'multi-product' ? access.source : 'preview-compat',
+    clinicPreviewOnly: true,
+  }
+}
+
 export const LEGACY_ENTITLEMENTS = {
   trial: {
     dashboard: true,
@@ -343,7 +396,7 @@ export const planosService = {
           ? mapEntitlements(rows, 'conciliacao')
           : mapLegacyEntitlements(plan?.slug || legacySlug)
 
-        return {
+        return withClinicPreviewAccess({
           plan,
           plans: { conciliacao: plan },
           subscription,
@@ -363,7 +416,7 @@ export const planosService = {
           entitlements,
           enforcementEnabled,
           source: rows.length > 0 ? 'database' : 'legacy'
-        }
+        })
       }
 
       const resolvedProducts = await Promise.all(products.map((product) => resolveProductAccess({
@@ -404,7 +457,7 @@ export const planosService = {
       }
     } catch (error) {
       console.error('Erro ao resolver produtos/entitlements:', error)
-      return {
+      return withClinicPreviewAccess({
         plan: null,
         plans: {},
         subscription: null,
@@ -425,7 +478,7 @@ export const planosService = {
         enforcementEnabled,
         source: 'legacy-fallback',
         error
-      }
+      })
     }
   },
 
