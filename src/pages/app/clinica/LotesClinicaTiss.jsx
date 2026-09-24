@@ -1,9 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Layers3, Loader2, PackagePlus } from 'lucide-react'
+import {
+  CheckCircle2, CircleDollarSign, FileCheck2, Layers3, Loader2, PackagePlus
+} from 'lucide-react'
 import ClinicaTissNav from '../../../components/clinica/ClinicaTissNav'
+import {
+  ClinicEmptyState,
+  ClinicLoading,
+  ClinicMetricCard,
+  ClinicPage,
+  ClinicPageHeader,
+  ClinicPanel,
+  ClinicStatusBadge,
+  clinicPrimaryButtonClass,
+} from '../../../components/clinica/ClinicUI'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
-import { criarLoteClinica, listarGuiasClinica, listarLotesClinica } from '../../../services/clinicaTissRuntimeService'
+import {
+  criarLoteClinica,
+  listarGuiasClinica,
+  listarLotesClinica
+} from '../../../services/clinicaTissRuntimeService'
+
+const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 export default function LotesClinicaTiss() {
   const { tenantAtual, unidadeAtual } = useTenant()
@@ -50,6 +68,16 @@ export default function LotesClinicaTiss() {
       : [...atual, guia.id])
   }
 
+  const valorSelecionado = useMemo(
+    () => guias.filter((g) => selecionadas.includes(g.id)).reduce((sum, g) => sum + Number(g.valor_total || 0), 0),
+    [guias, selecionadas]
+  )
+
+  const valorLotes = useMemo(
+    () => lotes.reduce((sum, l) => sum + Number(l.valor_total || 0), 0),
+    [lotes]
+  )
+
   const criar = async () => {
     setCriando(true)
     try {
@@ -65,41 +93,103 @@ export default function LotesClinicaTiss() {
   }
 
   return (
-    <div className="min-h-full bg-slate-50 p-4 md:p-6"><div className="mx-auto max-w-7xl space-y-5">
+    <ClinicPage>
       <ClinicaTissNav />
-      <div className="rounded-2xl border bg-white p-5 shadow-sm">
-        <h1 className="flex items-center gap-2 text-xl font-bold"><Layers3 className="h-5 w-5 text-violet-600" />Lotes TISS clínicos</h1>
-        <p className="mt-1 text-sm text-slate-500">Agrupa somente guias da mesma operadora, unidade e versão de comunicação TISS.</p>
-      </div>
+
+      <ClinicPageHeader
+        title="Lotes TISS clínicos"
+        description="Agrupe guias da mesma operadora, unidade e versão TISS para formar lotes consistentes antes do envio."
+        icon={Layers3}
+        meta={<ClinicStatusBadge tone="violet">Fechamento TISS</ClinicStatusBadge>}
+      />
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <ClinicMetricCard label="Guias prontas" value={guias.length} hint="disponíveis para seleção" icon={FileCheck2} tone="emerald" />
+        <ClinicMetricCard label="Selecionadas" value={selecionadas.length} hint="para o próximo lote" icon={CheckCircle2} tone="sky" />
+        <ClinicMetricCard label="Valor selecionado" value={money(valorSelecionado)} hint="somatório atual" icon={CircleDollarSign} tone="violet" />
+        <ClinicMetricCard label="Lotes formados" value={lotes.length} hint={money(valorLotes)} icon={Layers3} tone="amber" />
+      </section>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <section className="rounded-2xl border bg-white p-5 shadow-sm">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div><h2 className="font-semibold">Guias prontas</h2><p className="text-xs text-slate-500">{selecionadas.length} selecionada(s)</p></div>
-            <button disabled={!selecionadas.length || criando} onClick={criar} className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
-              {criando ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackagePlus className="h-4 w-4" />}Criar lote
+        <ClinicPanel
+          title="Guias prontas"
+          description="Ao selecionar a primeira guia, o sistema restringe as demais ao mesmo convênio, unidade e versão TISS."
+          icon={FileCheck2}
+          action={
+            <button
+              disabled={!selecionadas.length || criando}
+              onClick={criar}
+              className={clinicPrimaryButtonClass}
+            >
+              {criando ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackagePlus className="h-4 w-4" />}
+              Criar lote
             </button>
-          </div>
-          {loading ? <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div> : <div className="space-y-2">
-            {guias.map((g) => {
-              const habilitada = podeSelecionar(g) || selecionadas.includes(g.id)
-              return <label key={g.id} className={`flex items-start gap-3 rounded-xl border p-3 ${habilitada ? 'cursor-pointer' : 'cursor-not-allowed opacity-40'}`}>
-                <input type="checkbox" className="mt-1" disabled={!habilitada} checked={selecionadas.includes(g.id)} onChange={() => alternar(g)} />
-                <div className="min-w-0 flex-1"><p className="font-medium">{g.paciente_nome}</p><p className="text-xs text-slate-500">{g.convenio_nome} · {g.tipo_guia} · TISS {g.versao_tiss}</p><p className="text-xs text-slate-500">Guia {g.numero_guia_prestador} · R$ {Number(g.valor_total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div>
-              </label>
-            })}
-            {!guias.length && <p className="py-8 text-center text-sm text-slate-500">Nenhuma guia liberada para lote.</p>}
-          </div>}
-        </section>
+          }
+        >
+          {loading ? <ClinicLoading label="Carregando guias prontas..." /> : guias.length ? (
+            <div className="space-y-2">
+              {guias.map((g) => {
+                const habilitada = podeSelecionar(g) || selecionadas.includes(g.id)
+                const checked = selecionadas.includes(g.id)
+                return (
+                  <label
+                    key={g.id}
+                    className={`group flex items-start gap-3 rounded-2xl border p-4 transition-all ${habilitada
+                      ? 'cursor-pointer border-slate-200 bg-white hover:-translate-y-0.5 hover:border-sky-200 hover:shadow-sm'
+                      : 'cursor-not-allowed border-slate-100 bg-slate-50 opacity-45'} ${checked ? 'border-sky-300 bg-gradient-to-r from-sky-50 to-indigo-50 ring-2 ring-sky-100' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                      disabled={!habilitada}
+                      checked={checked}
+                      onChange={() => alternar(g)}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="truncate font-semibold text-slate-950">{g.paciente_nome}</p>
+                        <ClinicStatusBadge tone="emerald">{money(g.valor_total)}</ClinicStatusBadge>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">{g.convenio_nome} · {g.tipo_guia} · TISS {g.versao_tiss}</p>
+                      <p className="mt-1 text-xs text-slate-500">Guia {g.numero_guia_prestador || 'pendente'}</p>
+                    </div>
+                  </label>
+                )
+              })}
+            </div>
+          ) : (
+            <ClinicEmptyState title="Nenhuma guia liberada" description="As guias prontas para lote aparecerão aqui após a validação do faturamento." icon={FileCheck2} />
+          )}
+        </ClinicPanel>
 
-        <section className="rounded-2xl border bg-white p-5 shadow-sm">
-          <h2 className="mb-4 font-semibold">Lotes formados</h2>
-          <div className="space-y-3">
-            {lotes.map((l) => <div key={l.id} className="rounded-xl border p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">Lote {l.numero_lote}</p><p className="text-sm text-slate-500">{l.convenios?.nome} · TISS {l.versao_tiss}</p><p className="mt-1 text-xs text-slate-500">{l.quantidade_guias} guia(s) · R$ {Number(l.valor_total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></div><span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-700"><CheckCircle2 className="h-3 w-3" />{l.status}</span></div></div>)}
-            {!lotes.length && <p className="py-8 text-center text-sm text-slate-500">Nenhum lote clínico criado.</p>}
-          </div>
-        </section>
+        <ClinicPanel
+          title="Lotes formados"
+          description="Histórico dos agrupamentos clínicos já montados."
+          icon={Layers3}
+        >
+          {lotes.length ? (
+            <div className="space-y-3">
+              {lotes.map((l) => (
+                <article key={l.id} className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50/60 p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-sky-200 hover:shadow-md">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-950">Lote {l.numero_lote}</p>
+                      <p className="mt-1 text-sm text-slate-600">{l.convenios?.nome} · TISS {l.versao_tiss}</p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{l.quantidade_guias} guia(s)</span>
+                        <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700 ring-1 ring-violet-100">{money(l.valor_total)}</span>
+                      </div>
+                    </div>
+                    <ClinicStatusBadge tone="emerald">{l.status}</ClinicStatusBadge>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <ClinicEmptyState title="Nenhum lote clínico criado" description="Selecione guias prontas e crie o primeiro lote TISS." icon={Layers3} />
+          )}
+        </ClinicPanel>
       </div>
-    </div></div>
+    </ClinicPage>
   )
 }
