@@ -424,7 +424,7 @@ export default function AdminTenants() {
                 </tr>
               ) : tenantsFiltrados.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-16 text-center">
+                  <td colSpan="8" className="py-16 text-center">
                     <Building2 className="w-12 h-12 mx-auto mb-3 text-gray-300" />
                     <p className="text-gray-500">Nenhuma empresa encontrada</p>
                     <p className="text-sm text-gray-400 mt-1">Tente ajustar os filtros ou cadastrar uma nova empresa</p>
@@ -641,10 +641,10 @@ export default function AdminTenants() {
                       onChange={(e) => setFormData({ ...formData, plano: e.target.value })}
                       className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                     >
-                      <option value="trial">Trial (Grátis)</option>
-                      <option value="basic">Basic - R$ 297/mês</option>
-                      <option value="pro">Pro - R$ 597/mês</option>
-                      <option value="enterprise">Enterprise - Sob consulta</option>
+                      <option value="trial">Trial</option>
+                      <option value="basic">Basic</option>
+                      <option value="pro">Pro</option>
+                      <option value="enterprise">Enterprise</option>
                     </select>
                   </div>
                   <div>
@@ -670,7 +670,7 @@ export default function AdminTenants() {
                       onChange={(e) => setFormData({ ...formData, data_expiracao_trial: e.target.value })}
                       className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
-                    <p className="text-xs text-gray-500 mt-1">Deixe em branco para usar 30 dias padrão</p>
+                    <p className="text-xs text-gray-500 mt-1">Campo legado de transição; os novos trials são definidos nos planos por produto</p>
                   </div>
                 )}
               </div>
