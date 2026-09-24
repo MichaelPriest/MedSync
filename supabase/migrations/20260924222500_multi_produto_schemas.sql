@@ -259,7 +259,29 @@ drop policy if exists saas_produtos_select_catalogo on public.saas_produtos;
 create policy saas_produtos_select_catalogo
 on public.saas_produtos for select
 to anon, authenticated
-using (ativo = true and (public_visible = true or auth.uid() is not null));
+using (
+  (ativo = true and (public_visible = true or auth.uid() is not null))
+  or (auth.uid() is not null and (select private.is_platform_admin()))
+);
+
+drop policy if exists saas_produtos_insert_platform on public.saas_produtos;
+create policy saas_produtos_insert_platform
+on public.saas_produtos for insert
+to authenticated
+with check ((select private.is_platform_admin()));
+
+drop policy if exists saas_produtos_update_platform on public.saas_produtos;
+create policy saas_produtos_update_platform
+on public.saas_produtos for update
+to authenticated
+using ((select private.is_platform_admin()))
+with check ((select private.is_platform_admin()));
+
+drop policy if exists saas_produtos_delete_platform on public.saas_produtos;
+create policy saas_produtos_delete_platform
+on public.saas_produtos for delete
+to authenticated
+using ((select private.is_platform_admin()));
 
 drop policy if exists saas_produto_features_select_catalogo on public.saas_produto_features;
 create policy saas_produto_features_select_catalogo
@@ -267,12 +289,32 @@ on public.saas_produto_features for select
 to authenticated
 using (true);
 
+drop policy if exists saas_produto_features_insert_platform on public.saas_produto_features;
+create policy saas_produto_features_insert_platform
+on public.saas_produto_features for insert
+to authenticated
+with check ((select private.is_platform_admin()));
+
+drop policy if exists saas_produto_features_update_platform on public.saas_produto_features;
+create policy saas_produto_features_update_platform
+on public.saas_produto_features for update
+to authenticated
+using ((select private.is_platform_admin()))
+with check ((select private.is_platform_admin()));
+
+drop policy if exists saas_produto_features_delete_platform on public.saas_produto_features;
+create policy saas_produto_features_delete_platform
+on public.saas_produto_features for delete
+to authenticated
+using ((select private.is_platform_admin()));
+
 drop policy if exists tenant_produtos_select_tenant on public.tenant_produtos;
 create policy tenant_produtos_select_tenant
 on public.tenant_produtos for select
 to authenticated
 using (
-  exists (
+  (select private.is_platform_admin())
+  or exists (
     select 1 from public.profiles p
     where p.id = auth.uid()
       and coalesce(p.status, 'ativo') = 'ativo'
@@ -280,11 +322,33 @@ using (
   )
 );
 
+drop policy if exists tenant_produtos_insert_platform on public.tenant_produtos;
+create policy tenant_produtos_insert_platform
+on public.tenant_produtos for insert
+to authenticated
+with check ((select private.is_platform_admin()));
+
+drop policy if exists tenant_produtos_update_platform on public.tenant_produtos;
+create policy tenant_produtos_update_platform
+on public.tenant_produtos for update
+to authenticated
+using ((select private.is_platform_admin()))
+with check ((select private.is_platform_admin()));
+
+drop policy if exists tenant_produtos_delete_platform on public.tenant_produtos;
+create policy tenant_produtos_delete_platform
+on public.tenant_produtos for delete
+to authenticated
+using ((select private.is_platform_admin()));
+
 revoke insert, update, delete, truncate, references, trigger
   on public.saas_produtos, public.saas_produto_features, public.tenant_produtos
-  from anon, authenticated;
+  from anon;
+revoke truncate, references, trigger
+  on public.saas_produtos, public.saas_produto_features, public.tenant_produtos
+  from authenticated;
 grant select on public.saas_produtos to anon, authenticated;
-grant select on public.saas_produto_features, public.tenant_produtos to authenticated;
+grant select, insert, update, delete on public.saas_produtos, public.saas_produto_features, public.tenant_produtos to authenticated;
 
 -- Views de domínio. Mantêm uma única fonte de verdade e permitem migração gradual.
 create or replace view medsync_core.tenants
