@@ -491,3 +491,56 @@ export async function registrarEvolucaoClinica({ tenantId, atendimentoId, profis
   if (error) throw error
   return data
 }
+
+
+export async function obterResumoClinica({ tenantId, unidadeId = null }) {
+  if (!tenantId) return {
+    pacientes: 0,
+    agendaHoje: 0,
+    atendimentosAbertos: 0,
+    guiasPendentes: 0,
+    guiasProntas: 0,
+    lotesAbertos: 0,
+    valorProntoFaturar: 0,
+  }
+
+  const hoje = new Date()
+  const inicioDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).toISOString()
+  const fimDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1).toISOString()
+
+  const unidade = (query) => unidadeId ? query.eq('unidade_id', unidadeId) : query
+
+  const [
+    pacientesResult,
+    agendaResult,
+    atendimentosResult,
+    guiasPendentesResult,
+    guiasProntasResult,
+    lotesResult,
+    valoresResult,
+  ] = await Promise.all([
+    supabase.from('clinica_pacientes').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'ativo'),
+    unidade(supabase.from('clinica_agenda').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).gte('inicio', inicioDia).lt('inicio', fimDia).neq('status', 'cancelado')),
+    unidade(supabase.from('clinica_atendimentos').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['aberto','em_atendimento','aguardando_autorizacao'])),
+    unidade(supabase.from('clinica_guias_tiss').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['rascunho','pendencia'])),
+    unidade(supabase.from('clinica_guias_tiss').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pronta_envio')),
+    unidade(supabase.from('clinica_lotes_tiss').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['rascunho','pronto_envio','enviado','protocolado'])),
+    unidade(supabase.from('clinica_guias_tiss').select('valor_total').eq('tenant_id', tenantId).eq('status', 'pronta_envio')),
+  ])
+
+  const firstError = [
+    pacientesResult, agendaResult, atendimentosResult, guiasPendentesResult,
+    guiasProntasResult, lotesResult, valoresResult,
+  ].find((result) => result.error)?.error
+  if (firstError) throw firstError
+
+  return {
+    pacientes: pacientesResult.count || 0,
+    agendaHoje: agendaResult.count || 0,
+    atendimentosAbertos: atendimentosResult.count || 0,
+    guiasPendentes: guiasPendentesResult.count || 0,
+    guiasProntas: guiasProntasResult.count || 0,
+    lotesAbertos: lotesResult.count || 0,
+    valorProntoFaturar: (valoresResult.data || []).reduce((total, guia) => total + Number(guia.valor_total || 0), 0),
+  }
+}
