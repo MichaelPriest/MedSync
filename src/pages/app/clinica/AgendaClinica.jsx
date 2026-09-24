@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, CheckCircle2, Loader2, Plus, XCircle } from 'lucide-react'
 import ClinicaTissNav from '../../../components/clinica/ClinicaTissNav'
 import { useTenant } from '../../../contexts/TenantContext'
@@ -14,7 +14,7 @@ export default function AgendaClinica() {
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState({ pacienteId: '', beneficiarioId: '', profissionalId: '', inicio: '', fim: '', tipo: 'consulta', observacao: '' })
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
@@ -28,9 +28,9 @@ export default function AgendaClinica() {
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar agenda.')
     } finally { setLoading(false) }
-  }
+  }, [tenantAtual?.id, unidadeAtual?.id])
 
-  useEffect(() => { void carregar() }, [tenantAtual?.id, unidadeAtual?.id])
+  useEffect(() => { void carregar() }, [carregar])
 
   const beneficiosPaciente = useMemo(() => beneficiarios.filter((b) => b.paciente_id === form.pacienteId), [beneficiarios, form.pacienteId])
 
