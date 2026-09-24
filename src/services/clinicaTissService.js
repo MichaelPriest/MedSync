@@ -1,0 +1,291 @@
+import { supabase } from '../lib/supabase/client'
+import { TISS_VERSAO_PREFERENCIAL_ATUAL, normalizarVersaoTiss } from '../utils/tissVersionRegistry'
+
+const clean = (value) => {
+  const text = String(value ?? '').trim()
+  return text || null
+}
+
+const codigoAtendimento = () => {
+  const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14)
+  return `ATD-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+}
+
+export async function listarPacientesClinica({ tenantId, busca = '' }) {
+  if (!tenantId) return []
+  let query = supabase
+    .from('clinica_pacientes')
+    .select('id,nome,nome_social,cpf,cns,data_nascimento,telefone,email,status,created_at,clinica_beneficiarios(id,convenio_id,numero_carteira,plano,validade_carteira,ativo,convenios(nome,registro_ans,codigo_ans))')
+    .eq('tenant_id', tenantId)
+    .order('nome')
+
+  if (busca.trim()) query = query.ilike('nome', `%${busca.trim()}%`)
+  const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
+export async function criarPacienteClinica({ tenantId, unidadeId = null, paciente, beneficiario = null }) {
+  if (!tenantId) throw new Error('Organização não selecionada.')
+  if (!clean(paciente?.nome)) throw new Error('Nome do paciente é obrigatório.')
+
+  const { data: criado, error } = await supabase
+    .from('clinica_pacientes')
+    .insert({
+      tenant_id: tenantId,
+      nome: clean(paciente.nome),
+      nome_social: clean(paciente.nomeSocial),
+      cpf: clean(paciente.cpf),
+      cns: clean(paciente.cns),
+      data_nascimento: paciente.dataNascimento || null,
+      sexo: clean(paciente.sexo),
+      telefone: clean(paciente.telefone),
+      email: clean(paciente.email),
+    })
+    .select('*')
+    .single()
+
+  if (error) throw error
+
+  if (beneficiario?.convenioId && clean(beneficiario.numeroCarteira)) {
+    const { error: benError } = await supabase
+      .from('clinica_beneficiarios')
+      .insert({
+        tenant_id: tenantId,
+        paciente_id: criado.id,
+        convenio_id: beneficiario.convenioId,
+        unidade_id: unidadeId || null,
+        numero_carteira: clean(beneficiario.numeroCarteira),
+        plano: clean(beneficiario.plano),
+        validade_carteira: beneficiario.validadeCarteira || null,
+        registro_ans: clean(beneficiario.registroAns),
+      })
+
+    if (benError) throw benError
+  }
+
+  return criado
+}
+
+export async function listarProfissionaisClinica({ tenantId, unidadeId = null }) {
+  if (!tenantId) return []
+  let query = supabase
+    .from('clinica_profissionais')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('ativo', true)
+    .order('nome')
+  if (unidadeId) query = query.or(`unidade_id.eq.${unidadeId},unidade_id.is.null`)
+  const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
+export async function criarProfissionalClinica({ tenantId, unidadeId = null, profissional }) {
+  const { data, error } = await supabase
+    .from('clinica_profissionais')
+    .insert({
+      tenant_id: tenantId,
+      unidade_id: unidadeId || null,
+      nome: clean(profissional.nome),
+      cpf: clean(profissional.cpf),
+      conselho: clean(profissional.conselho),
+      numero_conselho: clean(profissional.numeroConselho),
+      uf_conselho: clean(profissional.ufConselho)?.toUpperCase(),
+      cbo: clean(profissional.cbo),
+      especialidade: clean(profissional.especialidade),
+      codigo_prestador: clean(profissional.codigoPrestador),
+    })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function listarBeneficiariosClinica({ tenantId, pacienteId = null }) {
+  if (!tenantId) return []
+  let query = supabase
+    .from('clinica_beneficiarios')
+    .select('*,clinica_pacientes(nome),convenios(nome,registro_ans,codigo_ans)')
+    .eq('tenant_id', tenantId)
+    .eq('ativo', true)
+    .order('created_at', { ascending: false })
+  if (pacienteId) query = query.eq('paciente_id', pacienteId)
+  const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
+export async function listarAtendimentosClinica({ tenantId, unidadeId = null }) {
+  if (!tenantId) return []
+  let query = supabase
+    .from('clinica_atendimentos')
+    .select('*,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,plano),clinica_profissionais(nome,cbo,conselho,numero_conselho),convenios(nome)')
+    .eq('tenant_id', tenantId)
+    .order('data_entrada', { ascending: false })
+  if (unidadeId) query = query.eq('unidade_id', unidadeId)
+  const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
+export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payload }) {
+  if (!payload?.pacienteId) throw new Error('Selecione o paciente.')
+  if (!payload?.beneficiarioId) throw new Error('Selecione o convênio/carteirinha do beneficiário.')
+  if (!payload?.profissionalId) throw new Error('Selecione o profissional executante.')
+
+  const { data: beneficio, error: beneficioError } = await supabase
+    .from('clinica_beneficiarios')
+    .select('id,convenio_id')
+    .eq('id', payload.beneficiarioId)
+    .eq('tenant_id', tenantId)
+    .single()
+  if (beneficioError) throw beneficioError
+
+  const { data, error } = await supabase
+    .from('clinica_atendimentos')
+    .insert({
+      tenant_id: tenantId,
+      unidade_id: unidadeId || null,
+      paciente_id: payload.pacienteId,
+      beneficiario_id: payload.beneficiarioId,
+      convenio_id: beneficio.convenio_id,
+      profissional_id: payload.profissionalId,
+      codigo_atendimento: codigoAtendimento(),
+      tipo_atendimento: payload.tipoAtendimento || 'ambulatorial',
+      tipo_guia_tiss: payload.tipoGuiaTiss || 'SP_SADT',
+      carater_atendimento: payload.caraterAtendimento || 'ELETIVO',
+      indicacao_clinica: clean(payload.indicacaoClinica),
+      status: 'aberto',
+    })
+    .select('*')
+    .single()
+
+  if (error) throw error
+  return data
+}
+
+async function resolverVersaoTiss({ convenioId, unidadeId }) {
+  if (!convenioId) return TISS_VERSAO_PREFERENCIAL_ATUAL
+
+  if (unidadeId) {
+    const { data } = await supabase
+      .from('convenios_integracao_unidades')
+      .select('versao_padrao')
+      .eq('convenio_id', convenioId)
+      .eq('unidade_id', unidadeId)
+      .maybeSingle()
+    const versao = normalizarVersaoTiss(data?.versao_padrao)
+    if (versao) return versao
+  }
+
+  const { data } = await supabase
+    .from('convenios_integracao')
+    .select('versao_padrao')
+    .eq('convenio_id', convenioId)
+    .maybeSingle()
+
+  return normalizarVersaoTiss(data?.versao_padrao) || TISS_VERSAO_PREFERENCIAL_ATUAL
+}
+
+export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
+  const { data: atendimento, error: atdError } = await supabase
+    .from('clinica_atendimentos')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('id', atendimentoId)
+    .single()
+  if (atdError) throw atdError
+
+  const versaoTiss = await resolverVersaoTiss({
+    convenioId: atendimento.convenio_id,
+    unidadeId: atendimento.unidade_id,
+  })
+
+  const { data, error } = await supabase
+    .from('clinica_guias_tiss')
+    .upsert({
+      tenant_id: tenantId,
+      unidade_id: atendimento.unidade_id,
+      atendimento_id: atendimento.id,
+      paciente_id: atendimento.paciente_id,
+      beneficiario_id: atendimento.beneficiario_id,
+      convenio_id: atendimento.convenio_id,
+      profissional_id: atendimento.profissional_id,
+      tipo_guia: atendimento.tipo_guia_tiss,
+      versao_tiss: versaoTiss,
+      status: 'rascunho',
+      campos_tiss: {
+        caraterAtendimento: atendimento.carater_atendimento,
+        indicacaoClinica: atendimento.indicacao_clinica || null,
+      },
+    }, { onConflict: 'atendimento_id,tipo_guia' })
+    .select('*')
+    .single()
+
+  if (error) throw error
+
+  await supabase
+    .from('clinica_atendimentos')
+    .update({ status: 'pronto_faturar', updated_at: new Date().toISOString() })
+    .eq('id', atendimento.id)
+    .eq('tenant_id', tenantId)
+
+  return data
+}
+
+export async function listarGuiasClinica({ tenantId, unidadeId = null }) {
+  if (!tenantId) return []
+  let query = supabase
+    .from('clinica_tiss_fila_faturamento')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .order('created_at', { ascending: false })
+  if (unidadeId) query = query.eq('unidade_id', unidadeId)
+  const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
+export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
+  const { data: existentes, error: seqError } = await supabase
+    .from('clinica_guia_itens')
+    .select('sequencia')
+    .eq('tenant_id', tenantId)
+    .eq('guia_id', guiaId)
+    .order('sequencia', { ascending: false })
+    .limit(1)
+  if (seqError) throw seqError
+
+  const sequencia = Number(existentes?.[0]?.sequencia || 0) + 1
+  const { data, error } = await supabase
+    .from('clinica_guia_itens')
+    .insert({
+      tenant_id: tenantId,
+      guia_id: guiaId,
+      sequencia,
+      codigo_tabela: clean(item.codigoTabela) || '22',
+      codigo_procedimento: clean(item.codigoProcedimento),
+      descricao: clean(item.descricao),
+      data_execucao: item.dataExecucao || new Date().toISOString(),
+      quantidade: Number(item.quantidade || 1),
+      valor_unitario: Number(item.valorUnitario || 0),
+      profissional_id: item.profissionalId || null,
+      cbo: clean(item.cbo),
+    })
+    .select('*')
+    .single()
+
+  if (error) throw error
+  return data
+}
+
+export function avaliarPendenciasGuia(guia) {
+  const pendencias = []
+  if (!guia?.numero_carteira) pendencias.push('Carteirinha do beneficiário')
+  if (!guia?.profissional_nome) pendencias.push('Profissional executante')
+  if (!guia?.cbo) pendencias.push('CBO do profissional')
+  if (!guia?.tem_itens) pendencias.push('Procedimento/TUSS')
+  if (!guia?.numero_guia_prestador) pendencias.push('Número da guia do prestador')
+  return pendencias
+}
