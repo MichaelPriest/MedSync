@@ -1,5 +1,8 @@
 import { NavLink } from 'react-router-dom'
-import { BookOpen, CalendarDays, FileText, Gauge, Layers3, ShieldCheck, Stethoscope, UserCog, UsersRound } from 'lucide-react'
+import {
+  BookOpen, CalendarDays, FileText, Gauge, Layers3, ShieldCheck,
+  Sparkles, Stethoscope, UserCog, UsersRound
+} from 'lucide-react'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
 
 const links = [
@@ -19,35 +22,48 @@ export default function ClinicaTissNav() {
   const visible = links.filter((item) => hasFeature(item.feature))
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex flex-col gap-3 border-b border-slate-100 bg-gradient-to-r from-sky-50 via-white to-cyan-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-600 text-white shadow-sm">
+    <div className="sticky top-[72px] z-30 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-sm backdrop-blur-xl">
+      <div className="flex flex-col gap-3 border-b border-slate-100 bg-gradient-to-r from-sky-50/90 via-white to-indigo-50/80 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-lg shadow-sky-200/70">
             <Stethoscope className="h-5 w-5" />
+            <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-sky-600 shadow">
+              <Sparkles className="h-2.5 w-2.5" />
+            </span>
           </div>
-          <div>
-            <p className="text-sm font-bold text-slate-900">MedSync Clínica</p>
-            <p className="text-xs text-slate-500">Operação assistencial + faturamento TISS</p>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="truncate text-sm font-bold text-slate-950">MedSync Clínica</p>
+              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-700">TISS</span>
+            </div>
+            <p className="truncate text-xs text-slate-500">Operação assistencial integrada ao ecossistema MedSync</p>
           </div>
         </div>
+
         {hasProduct('conciliacao') && (
-          <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          <div className="inline-flex w-fit items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-50" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            </span>
             Integrado à Conciliação
           </div>
         )}
       </div>
-      <div className="flex gap-1 overflow-x-auto p-2">
+
+      <div className="flex gap-1.5 overflow-x-auto px-2 py-2 scrollbar-thin">
         {visible.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
             className={({ isActive }) =>
-              `inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`
+              `group inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200 ${isActive
+                ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-md shadow-sky-200/70'
+                : 'text-slate-600 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-950'}`
             }
           >
-            <Icon className="h-4 w-4" />
+            <Icon className="h-4 w-4 transition-transform group-hover:scale-110" />
             {label}
           </NavLink>
         ))}
