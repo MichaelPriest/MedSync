@@ -237,6 +237,85 @@ on conflict (product_key, feature_key) do update set
   default_enabled = excluded.default_enabled,
   ordem = excluded.ordem;
 
+-- Integridade comercial: um plano só pode habilitar features mapeadas ao seu produto.
+create or replace function private.guard_plan_entitlement_product()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_product_key text;
+begin
+  select p.produto_key
+    into v_product_key
+  from public.planos_config p
+  where p.id = new.plan_id;
+
+  if v_product_key is null then
+    raise exception 'Plano sem produto associado.' using errcode = '23514';
+  end if;
+
+  if not exists (
+    select 1
+    from public.saas_produto_features pf
+    where pf.product_key = v_product_key
+      and pf.feature_key = new.feature_key
+  ) then
+    raise exception 'A funcionalidade % não pertence ao produto %.', new.feature_key, v_product_key
+      using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function private.guard_plan_entitlement_product() from public, anon, authenticated;
+
+drop trigger if exists trg_guard_plan_entitlement_product on public.plano_entitlements;
+create trigger trg_guard_plan_entitlement_product
+before insert or update of plan_id, feature_key
+on public.plano_entitlements
+for each row execute function private.guard_plan_entitlement_product();
+
+create or replace function private.guard_plan_product_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if new.produto_key is not distinct from old.produto_key then
+    return new;
+  end if;
+
+  if exists (
+    select 1
+    from public.plano_entitlements pe
+    where pe.plan_id = new.id
+      and not exists (
+        select 1
+        from public.saas_produto_features pf
+        where pf.product_key = new.produto_key
+          and pf.feature_key = pe.feature_key
+      )
+  ) then
+    raise exception 'O plano possui funcionalidades incompatíveis com o produto de destino.'
+      using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function private.guard_plan_product_change() from public, anon, authenticated;
+
+drop trigger if exists trg_guard_plan_product_change on public.planos_config;
+create trigger trg_guard_plan_product_change
+before update of produto_key
+on public.planos_config
+for each row execute function private.guard_plan_product_change();
+
 -- Todo tenant legado já utiliza o produto Conciliação.
 insert into public.tenant_produtos (tenant_id, product_key, status, source, config)
 select t.id, 'conciliacao', 'ativo', 'legacy', '{"migrado_do_produto_original":true}'::jsonb
