@@ -115,6 +115,13 @@ where produto_key is null or btrim(produto_key) = '';
 alter table public.planos_config
   alter column produto_key set default 'conciliacao';
 
+alter table public.planos_config
+  alter column produto_key set not null;
+
+drop index if exists public.planos_config_slug_uidx;
+create unique index if not exists planos_config_produto_slug_uidx
+  on public.planos_config (produto_key, slug);
+
 do $$
 begin
   if not exists (
@@ -147,6 +154,9 @@ where produto_key is null or btrim(produto_key) = '';
 
 alter table public.assinaturas
   alter column produto_key set default 'conciliacao';
+
+alter table public.assinaturas
+  alter column produto_key set not null;
 
 do $$
 begin
