@@ -1508,9 +1508,9 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <KpiCard title="Recebido · Produção" value={formatarMoedaSeguro(totaisFiltrados.valorPagoProducao)} icon={Wallet} color="green" tooltip="Pagamentos TISS de produção efetivamente documentados" />
         <KpiCard title="Recebido · Recurso" value={formatarMoedaSeguro(totaisFiltrados.valorPagoRecurso)} icon={Scale} color="purple" tooltip="Pagamentos TISS tipo 2 efetivamente documentados; recurso apenas deferido não entra" />
         <KpiCard title="Tributos Retidos" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributos)}`} icon={Receipt} color="red" tooltip="Tributos descontados do valor faturado" />
-        <KpiCard title="Tributos NF (6,15%)" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributosNF)}`} icon={FileText} color="orange" tooltip="Tributos sobre nota fiscal (6,15% do faturamento)" />
+        <KpiCard title="Tributos NF (6,15%)" value={`- ${formatarMoedaSeguro(totaisFiltrados.tributosNF)}`} icon={FileText} color="orange" tooltip="Tributos estimados da NF: 6,15% sobre o total recebido bruto" />
         <KpiCard title="Líquido · Operadora" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor líquido efetivamente recebido após retenções da operadora" />
-        <KpiCard title="Líquido · NF 6,15%" value={formatarMoedaSeguro(totaisFiltrados.valorPagoComDescTributosNF)} icon={FileCheck} color="green" tooltip="Comparativo: total recebido bruto menos 6,15% de tributos da nota fiscal" />
+        <KpiCard title="Líquido · NF 6,15%" value={formatarMoedaSeguro(totaisFiltrados.valorPagoComDescTributosNF)} icon={FileCheck} color="green" tooltip="Comparativo: total recebido bruto menos 6,15% calculado sobre o próprio total recebido" />
         <KpiCard title="Glosa original" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor original glosado antes das decisões de recurso" />
         <KpiCard title="Glosas em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorGlosaEmAberto)} icon={Clock} color="yellow" tooltip="Glosas pendentes ainda não recursadas e sem decisão definitiva" />
         <KpiCard title="Glosa Aceita" value={formatarMoedaSeguro(totaisFiltrados.valorGlosaAceito)} icon={CheckCircle} color="orange" tooltip="Valor da glosa aceito pelo prestador sem recurso" />
@@ -1681,7 +1681,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       }
     }
 
-    const TAXA_TRIBUTOS_NF = 0.0615
 
     const pagamentos = conciliacoesFiltradas.map(c => {
       const metadata = c.metadata || {}
@@ -1694,7 +1693,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       const valorGlosaAtual = Number(c.valor_glosa || 0)
       const valorGlosaAceito = Number(c.valor_glosa_aceito) || 0
       const tributos = Number(c.valor_tributos || 0)
-      const tributosNF = Number((valor * TAXA_TRIBUTOS_NF).toFixed(2))
 
       const historicoPagamentoReal = obterHistoricoPagamentoReal(c)
       const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo(metadata)
@@ -1807,8 +1805,10 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           .reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
       }
 
-      const tributosNFPagamento = calcularTributoNF(valorPagoBruto)
-      const valorPagoComDescTributosNF = Math.max(0, valorPagoBruto - tributosNFPagamento)
+      // Tributos NF comparativos usam a mesma base do card "Total recebido":
+      // 6,15% sobre o valor bruto efetivamente recebido, nunca sobre o faturado.
+      const tributosNF = calcularTributoNF(valorPagoBruto)
+      const valorPagoComDescTributosNF = Math.max(0, valorPagoBruto - tributosNF)
 
       const recursosBanco = recursosPorConciliacao[c.id] || []
       const glosasBanco = glosasPorConciliacao[c.id] || []
@@ -1901,7 +1901,6 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         pagamentosPorData: pagamentosPorDataPeriodo,
         valorPago,
         valorPagoBruto,
-        tributosNFPagamento,
         valorPagoComDescTributosNF,
         valorPagoProducao,
         valorPagoRecurso: valorPagoRecursoPeriodo,

@@ -200,3 +200,18 @@ test('glosas em aberto acompanham filtros e agrupamento do relatório', () => {
   assert.match(source, /item\.valorGlosaEmAberto \+= p\.valorGlosaEmAberto/)
   assert.match(source, /item\.qtdGlosasEmAberto \+= p\.qtdGlosasEmAberto/)
 })
+
+
+test('Tributos NF 6,15% usam Total recebido como base, nunca o faturado', () => {
+  assert.match(source, /const tributosNF = calcularTributoNF\(valorPagoBruto\)/)
+  assert.match(source, /const valorPagoComDescTributosNF = Math\.max\(0, valorPagoBruto - tributosNF\)/)
+  assert.doesNotMatch(source, /valor \* TAXA_TRIBUTOS_NF/)
+  assert.doesNotMatch(source, /const tributosNF = Number\(\(valor \*/)
+  assert.match(source, /6,15% sobre o total recebido bruto/)
+})
+
+test('card Líquido NF desconta os 6,15% da mesma base recebida', () => {
+  assert.match(source, /total recebido bruto menos 6,15% calculado sobre o próprio total recebido/)
+  assert.match(source, /tributosNF: a\.tributosNF \+ p\.tributosNF/)
+  assert.match(source, /valorPagoComDescTributosNF: a\.valorPagoComDescTributosNF \+ p\.valorPagoComDescTributosNF/)
+})
