@@ -40,6 +40,7 @@ import { useTenant } from '../../contexts/TenantContext'
 import { useNotifications } from '../../contexts/NotificationContext'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
 import { applyTheme, getSavedTheme, resolveTheme } from '../../lib/theme'
+import ProductSwitcher from './ProductSwitcher'
 
 export default function AppSidebar() {
   const { tenantAtual } = useTenant()
@@ -160,14 +161,15 @@ export default function AppSidebar() {
       id: 'clinica',
       label: 'Clínica',
       items: [
-        { href: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound, color: 'text-sky-600', description: 'Pacientes e beneficiários TISS' },
-        { href: '/clinica/profissionais', label: 'Profissionais', icon: UserCog, color: 'text-cyan-700', description: 'Profissionais, conselhos e CBO' },
-        { href: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, color: 'text-emerald-600', description: 'Agenda clínica e ambulatorial' },
-        { href: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope, color: 'text-indigo-600', description: 'Atendimento e origem da guia TISS' },
-        { href: '/clinica/autorizacoes', label: 'Autorizações TISS', icon: Shield, color: 'text-emerald-700', description: 'Consultar autorizações na operadora' },
-        { href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, color: 'text-sky-700', description: 'Evoluções e registros clínicos' },
-        { href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, color: 'text-violet-600', description: 'Procedimentos, guias e fila TISS' },
-        { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, color: 'text-fuchsia-600', description: 'Agrupar guias por operadora e versão TISS' }
+        { href: '/clinica', label: 'Visão Geral', icon: LayoutDashboard, color: 'text-sky-700', description: 'Dashboard operacional da clínica', feature: 'clinica_dashboard' },
+        { href: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound, color: 'text-sky-600', description: 'Pacientes e beneficiários TISS', feature: 'clinica_pacientes' },
+        { href: '/clinica/profissionais', label: 'Profissionais', icon: UserCog, color: 'text-cyan-700', description: 'Profissionais, conselhos e CBO', feature: 'clinica_profissionais' },
+        { href: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, color: 'text-emerald-600', description: 'Agenda clínica e ambulatorial', feature: 'clinica_agenda' },
+        { href: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope, color: 'text-indigo-600', description: 'Atendimento e origem da guia TISS', feature: 'clinica_atendimentos' },
+        { href: '/clinica/autorizacoes', label: 'Autorizações TISS', icon: Shield, color: 'text-emerald-700', description: 'Consultar autorizações na operadora', feature: 'clinica_autorizacoes' },
+        { href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, color: 'text-sky-700', description: 'Evoluções e registros clínicos', feature: 'clinica_prontuario' },
+        { href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, color: 'text-violet-600', description: 'Procedimentos, guias e fila TISS', feature: 'clinica_faturamento_tiss' },
+        { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, color: 'text-fuchsia-600', description: 'Agrupar guias por operadora e versão TISS', feature: 'clinica_lotes_tiss' }
       ]
     },
     {
@@ -256,6 +258,8 @@ export default function AppSidebar() {
           )}
         </div>
       </div>
+
+      <ProductSwitcher collapsed={collapsed} onNavigate={() => isMobile && setMobileOpen(false)} />
 
       <nav className="scrollbar-thin scrollbar-thumb-gray-200 scrollbar-track-transparent flex-1 overflow-y-auto px-3 py-4">
         {menuGroups.map((group) => {
