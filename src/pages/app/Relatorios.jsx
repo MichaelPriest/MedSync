@@ -37,6 +37,7 @@ import { calcularGlosaOriginal, consolidarRecursosComFallback } from '../../util
 import { gerarRelatorioAtendimentosBeneficiario } from '../../services/relatorioAtendimentoService'
 import RelatorioAtendimentosBeneficiario from '../../components/relatorios/RelatorioAtendimentosBeneficiario'
 import { agruparPendenciasPorConvenio, calcularDiasAtraso, calcularPerformanceConvenio, calcularProjecaoMensal, calcularScoreFinanceiro, calcularValorEmAberto, gerarAlertasFinanceiros, obterDataVencimento } from '../../utils/financeMetrics'
+import { resumirGlosasDaConciliacao } from '../../utils/conferenciaFinanceira'
 
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1']
 
@@ -336,9 +337,9 @@ const StatCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix
       <p className="text-2xl font-bold text-gray-900">{prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}{suffix}</p>
       {subtitle && <p className="text-xs text-gray-500 mt-1">{subtitle}</p>}
       {change !== undefined && (
-        <div className="flex items-center gap-1 mt-2">
+        <div className="mt-1.5 flex items-center gap-1">
           {change >= 0 ? <TrendingUp className="w-4 h-4 text-green-600" /> : <TrendingDown className="w-4 h-4 text-red-600" />}
-          <span className={`text-sm ${change >= 0 ? 'text-green-600' : 'text-red-600'}`}>{Math.abs(change)}% vs mês anterior</span>
+          <span className={`text-[11px] ${change >= 0 ? 'text-green-600' : 'text-red-600'}`}>{Math.abs(change)}% vs mês anterior</span>
         </div>
       )}
     </div>
@@ -346,13 +347,13 @@ const StatCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix
 }
 
 const ReportHeader = ({ title, subtitle, periodo }) => (
-  <div className="mb-6 border-b border-gray-100 pb-4 text-center">
-    <div className="inline-flex items-center justify-center p-2 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-xl shadow-md mb-3">
-      <BarChart3 className="w-6 h-6 text-white" />
+  <div className="mb-3 border-b border-gray-100 pb-2.5 text-center">
+    <div className="mb-1.5 inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-blue-500 to-indigo-500 p-1.5 shadow-sm">
+      <BarChart3 className="h-4 w-4 text-white" />
     </div>
-    <h2 className="bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-xl font-bold text-transparent sm:text-2xl">{title}</h2>
-    {subtitle && <p className="text-sm text-gray-600 mt-1">{subtitle}</p>}
-    <div className="mt-2 flex flex-col items-center justify-center gap-1 text-xs text-gray-400 sm:flex-row sm:gap-4">
+    <h2 className="bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-lg font-bold leading-tight text-transparent sm:text-xl">{title}</h2>
+    {subtitle && <p className="mt-0.5 text-xs text-gray-500">{subtitle}</p>}
+    <div className="mt-1 flex flex-col items-center justify-center gap-0.5 text-[11px] text-gray-400 sm:flex-row sm:gap-3">
       <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> Período: {periodo}</span>
       <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> Gerado em: {new Date().toLocaleString('pt-BR')}</span>
     </div>
@@ -364,16 +365,16 @@ const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix 
   const gradient = gradients[color] || gradients.blue
   
   return (
-    <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-lg transition-all duration-200 relative group">
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-sm text-gray-600">{title}</p>
-        <div className={`p-2 rounded-xl bg-gradient-to-r ${gradient} shadow-sm`}><Icon className="w-4 h-4 text-white" /></div>
+    <div className="group relative min-w-0 rounded-lg border border-gray-100 bg-white p-2.5 transition-all duration-150 hover:shadow-md sm:p-3">
+      <div className="mb-1 flex items-start justify-between gap-2">
+        <p className="min-w-0 pr-1 text-[11px] font-medium leading-4 text-gray-600 sm:text-xs">{title}</p>
+        <div className={`shrink-0 rounded-lg bg-gradient-to-r ${gradient} p-1.5 shadow-sm`}><Icon className="h-3.5 w-3.5 text-white" /></div>
       </div>
-      <p className="text-2xl font-bold text-gray-900">{prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}{suffix}</p>
+      <p className="break-words text-lg font-bold leading-tight text-gray-900 xl:text-xl">{prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}{suffix}</p>
       {tooltip && (
-        <div className="absolute top-1 right-1">
+        <div className="absolute right-0.5 top-0.5">
           <span className="text-gray-400 text-xs cursor-help">ⓘ</span>
-          <div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-gray-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition pointer-events-none whitespace-nowrap z-10">
+          <div className="pointer-events-none absolute bottom-full right-0 z-20 mb-1.5 max-w-[260px] whitespace-normal rounded-lg bg-gray-900 px-2.5 py-1.5 text-[11px] text-white opacity-0 shadow-lg transition group-hover:opacity-100">
             {tooltip}
             <div className="absolute top-full right-3 border-4 border-transparent border-t-gray-900"></div>
           </div>
@@ -507,23 +508,23 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
   const colunasVisiveisLista = colunas.filter(col => colunasVisiveis?.[col.key] !== false)
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm mt-6">
-      <div className="border-b bg-gradient-to-r from-gray-50 to-white px-4 py-4 sm:px-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+    <div className="mt-4 overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+      <div className="border-b bg-gradient-to-r from-gray-50 to-white px-3 py-2.5 sm:px-4">
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
             <FileText className="w-4 h-4 text-blue-600" />
             {titulo}
-            <span className="text-xs font-normal text-gray-400 ml-2">({dadosOrdenados.length} {dadosOrdenados.length === 1 ? 'registro' : 'registros'})</span>
+            <span className="ml-1 text-[11px] font-normal text-gray-400">({dadosOrdenados.length} {dadosOrdenados.length === 1 ? 'registro' : 'registros'})</span>
           </h3>
-          <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-            <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
-              <button type="button" onClick={mostrarColunasEssenciais} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-white hover:text-blue-700 hover:shadow-sm">Essenciais</button>
-              <button type="button" onClick={mostrarTodasColunas} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-white hover:text-blue-700 hover:shadow-sm">Todas</button>
+          <div className="grid w-full grid-cols-1 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5">
+              <button type="button" onClick={mostrarColunasEssenciais} className="rounded-md px-2 py-1 text-[11px] font-medium text-gray-600 transition hover:bg-white hover:text-blue-700 hover:shadow-sm">Essenciais</button>
+              <button type="button" onClick={mostrarTodasColunas} className="rounded-md px-2 py-1 text-[11px] font-medium text-gray-600 transition hover:bg-white hover:text-blue-700 hover:shadow-sm">Todas</button>
             </div>
             <SeletorColunas colunas={colunas} colunasVisiveis={colunasVisiveis} setColunasVisiveis={setColunasVisiveis} />
-            <div className="relative w-full md:w-64">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input type="search" value={pesquisa} onChange={(e) => setPesquisa(e.target.value)} placeholder="Pesquisar..." className="w-full rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500" />
+            <div className="relative w-full md:w-52">
+              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+              <input type="search" value={pesquisa} onChange={(e) => setPesquisa(e.target.value)} placeholder="Pesquisar..." className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-2.5 text-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500" />
             </div>
             {temFiltroAtivo && (
               <button onClick={limparTodosFiltros} className="px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-xl transition">
@@ -554,7 +555,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
           <thead className="sticky top-0 z-10 bg-gray-50 shadow-[0_1px_0_rgba(229,231,235,1)]">
             <tr>
               {colunasVisiveisLista.map((col, idx) => (
-                <th key={idx} className={`text-${col.alinhamento || 'left'} py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider`}>
+                <th key={idx} className={`text-${col.alinhamento || 'left'} px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-gray-500 sm:text-[11px]`}>
                   <div className="flex items-center gap-1">
                     <button type="button" onClick={() => alternarOrdenacao(col.key)} className={`inline-flex items-center gap-1 hover:text-blue-600 transition ${col.alinhamento === 'right' ? 'justify-end w-full' : ''}`}>
                       {col.label}
@@ -588,7 +589,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
               dadosOrdenados.map((row, idx) => (
                 <tr key={idx} className="hover:bg-gray-50 transition cursor-pointer" onClick={() => onRowClick && onRowClick(row)}>
                   {colunasVisiveisLista.map((col, colIdx) => (
-                    <td key={colIdx} className={`whitespace-nowrap py-2 px-3 text-xs sm:text-sm ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
+                    <td key={colIdx} className={`whitespace-nowrap px-2.5 py-1.5 text-[11px] sm:text-xs ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
                       {col.formatter ? col.formatter(row[col.key], row) : normalizarValorRelatorio(row[col.key])}
                     </td>
                   ))}
@@ -601,7 +602,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
               <tr>
                 {colunasVisiveisLista.map((col, idx) => {
                   const valorTotal = totaisDinamicos?.[col.key]
-                  return <td key={idx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : 'text-left'}`}>{valorTotal || (totalizadores[col.key] || '')}</td>
+                  return <td key={idx} className={`px-2.5 py-2 text-xs ${col.alinhamento === 'right' ? 'text-right' : 'text-left'}`}>{valorTotal || (totalizadores[col.key] || '')}</td>
                 })}
               </tr>
             </tfoot>
@@ -1057,7 +1058,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
 
       {/* Gráfico de evolução */}
       {chartData.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
+        <div className="mb-4 rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:p-3.5">
           <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-blue-600" />
             Evolução Diária dos Pagamentos
@@ -1241,6 +1242,8 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       valorPagoProducao: acc.valorPagoProducao + (Number(p.valorPagoProducao) || 0),
       valorPagoRecurso: acc.valorPagoRecurso + (Number(p.valorPagoRecurso) || 0),
       valorGlosado: acc.valorGlosado + (Number(p.valorGlosado) || 0),
+      valorGlosaEmAberto: acc.valorGlosaEmAberto + (Number(p.valorGlosaEmAberto) || 0),
+      qtdGlosasEmAberto: acc.qtdGlosasEmAberto + (Number(p.qtdGlosasEmAberto) || 0),
       valorGlosaAceito: acc.valorGlosaAceito + (Number(p.valorGlosaAceito) || 0),
       valorRecursado: acc.valorRecursado + (Number(p.valorRecursado) || 0),
       valorRecursoDeferido: acc.valorRecursoDeferido + (Number(p.valorRecursoDeferido) || 0),
@@ -1253,7 +1256,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       qtdLotes: acc.qtdLotes + 1,
       qtdRecursos: acc.qtdRecursos + (Number(p.qtdRecursos) || 0),
       qtdGuiasRecursadas: acc.qtdGuiasRecursadas + (Number(p.qtdGuiasRecursadas) || 0)
-    }), { valor: 0, valorPago: 0, valorPagoBruto: 0, valorPagoComDescTributosNF: 0, valorPagoProducao: 0, valorPagoRecurso: 0, valorGlosado: 0, valorGlosaAceito: 0, valorRecursado: 0, valorRecursoDeferido: 0, valorRecursoIndeferido: 0, valorRecursoEmAberto: 0, valorAberto: 0, tributos: 0, tributosNF: 0, qtdGuias: 0, qtdLotes: 0, qtdRecursos: 0, qtdGuiasRecursadas: 0 })
+    }), { valor: 0, valorPago: 0, valorPagoBruto: 0, valorPagoComDescTributosNF: 0, valorPagoProducao: 0, valorPagoRecurso: 0, valorGlosado: 0, valorGlosaEmAberto: 0, qtdGlosasEmAberto: 0, valorGlosaAceito: 0, valorRecursado: 0, valorRecursoDeferido: 0, valorRecursoIndeferido: 0, valorRecursoEmAberto: 0, valorAberto: 0, tributos: 0, tributosNF: 0, qtdGuias: 0, qtdLotes: 0, qtdRecursos: 0, qtdGuiasRecursadas: 0 })
   }, [linhasFiltradas])
 
   const resumoPorData = useMemo(() => {
@@ -1290,7 +1293,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     const total = Number(valor) || 0
     if (total <= 0) return '-'
 
-    const pagamentoRecurso = campo === 'valorPagoRecurso'
+    const pagamentoRecurso = campo === 'valorPagoRecurso' || campo === 'valorRecursoDeferido'
     const recursos = Array.isArray(row.recursos) ? row.recursos : []
     const itens = pagamentoRecurso
       ? (Array.isArray(row.pagamentosPorData) ? row.pagamentosPorData : [])
@@ -1310,15 +1313,8 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           .map(recurso => {
             const metadata = recurso?.metadata || {}
             const solicitado = Number(recurso?.valor_solicitado) || 0
-            const deferido = Number(recurso?.valor_deferido) || 0
             const indeferido = Number(recurso?.valor_indeferido ?? metadata?.valor_indeferido) || 0
-            const valorItem = campo === 'valorRecursado'
-              ? solicitado
-              : campo === 'valorRecursoDeferido'
-                ? deferido
-                : campo === 'valorRecursoIndeferido'
-                  ? indeferido
-                  : Math.max(0, solicitado - deferido - indeferido)
+            const valorItem = campo === 'valorRecursado' ? solicitado : indeferido
             return {
               id: recurso.id || `${metadata.numero_guia_origem || ''}|${metadata.codigo_procedimento || ''}`,
               data: recurso.data_resposta || recurso.data_protocolo || recurso.data_abertura || '',
@@ -1348,7 +1344,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
             </button>
             {aberto && (
               <div className="mt-2 min-w-[360px] rounded-lg border border-gray-200 bg-gray-50 p-2 text-left text-xs shadow-sm">
-                <div className="mb-1 font-medium text-gray-700">{pagamentoRecurso ? 'Pagamentos de recurso' : 'Detalhamento do recurso'}</div>
+                <div className="mb-1 font-medium text-gray-700">{pagamentoRecurso ? 'Pagamentos de recurso (deferido)' : 'Detalhamento do recurso'}</div>
                 <div className="space-y-1.5">
                   {itens.map((item, index) => (
                     <div key={item.id || index} className="rounded border border-gray-100 bg-white p-2">
@@ -1491,12 +1487,12 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   return (
     <div>
       <ReportHeader title="Relatório de Pagamentos" subtitle="Todos os pagamentos por unidade, convênio, lote e data de recebimento" periodo={periodo} />
-      <div className="flex flex-wrap items-center gap-3 mb-5">
-        <label className="inline-flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 rounded-xl text-sm text-blue-700 cursor-pointer">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1.5 text-xs text-blue-700">
           <input type="checkbox" checked={agruparConvenio} onChange={(e) => setAgruparConvenio(e.target.checked)} className="rounded border-blue-300" />
           Agrupar por convênio na mesma previsão de pagamento
         </label>
-        <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500">
+        <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-blue-500">
           <option value="todos">Todos os status</option>
           <option value="pagos">✅ Pagos</option>
           <option value="abertos">⏳ Em aberto</option>
@@ -1506,7 +1502,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         </select>
         <span className="text-xs text-gray-500">{linhasFiltradas.length} linha(s) exibidas</span>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mb-6">
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-12">
         <KpiCard title="Valor Faturado" value={formatarMoedaSeguro(totaisFiltrados.valor)} icon={DollarSign} color="blue" tooltip="Valor total faturado (bruto)" />
         <KpiCard title="Total recebido" value={formatarMoedaSeguro(totaisFiltrados.valorPagoBruto)} icon={CreditCard} color="blue" tooltip="Produção recebida + recursos efetivamente pagos, antes dos tributos" />
         <KpiCard title="Recebido · Produção" value={formatarMoedaSeguro(totaisFiltrados.valorPagoProducao)} icon={Wallet} color="green" tooltip="Pagamentos TISS de produção efetivamente documentados" />
@@ -1516,27 +1512,28 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <KpiCard title="Líquido · Operadora" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor líquido efetivamente recebido após retenções da operadora" />
         <KpiCard title="Líquido · NF 6,15%" value={formatarMoedaSeguro(totaisFiltrados.valorPagoComDescTributosNF)} icon={FileCheck} color="green" tooltip="Comparativo: total recebido bruto menos 6,15% de tributos da nota fiscal" />
         <KpiCard title="Glosa original" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor original glosado antes das decisões de recurso" />
+        <KpiCard title="Glosas em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorGlosaEmAberto)} icon={Clock} color="yellow" tooltip="Glosas pendentes ainda não recursadas e sem decisão definitiva" />
         <KpiCard title="Glosa Aceita" value={formatarMoedaSeguro(totaisFiltrados.valorGlosaAceito)} icon={CheckCircle} color="orange" tooltip="Valor da glosa aceito pelo prestador sem recurso" />
         <KpiCard title="Valor Recursado" value={formatarMoedaSeguro(totaisFiltrados.valorRecursado)} icon={Scale} color="orange" tooltip="Valor total em recursos: deferido + indeferido + em aberto" />
-        <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor deferido em recurso (a receber)" />
+        <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor de recurso efetivamente pago em demonstrativo TISS; deve acompanhar Recebido · Recurso no mesmo filtro" />
         <KpiCard title="Recurso Indeferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido)} icon={XCircle} color="red" tooltip="Valor indeferido em recurso (perdido)" />
-        <KpiCard title="Recurso Em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoEmAberto)} icon={Clock} color="yellow" tooltip="Valor em recurso aguardando decisão" />
-        <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Tudo que ainda pode entrar no caixa: inclui recurso em aberto e deferido ainda não pago; exclui glosa aceita e recurso indeferido" />
+        <KpiCard title="Recurso Em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoEmAberto)} icon={Clock} color="yellow" tooltip="Valor recursado ainda não pago e não indeferido" />
+        <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Tudo que ainda pode entrar no caixa; exclui glosa aceita, recurso indeferido e valores já pagos" />
       </div>
       {resumoPorData.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
+        <div className="mb-4 rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:p-3.5">
           <button
             type="button"
             onClick={() => setResumoPorDataAberto(prev => !prev)}
             className="flex w-full items-center justify-between gap-3 text-left"
           >
-            <h3 className="font-semibold text-gray-900 flex items-center gap-2"><Calendar className="w-5 h-5 text-sky-600" /> Resumo por Data de Pagamento Real</h3>
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold text-gray-900"><Calendar className="h-4 w-4 text-sky-600" /> Resumo por Data de Pagamento Real</h3>
             <span className="flex items-center gap-1 text-xs font-medium text-blue-600">
               {resumoPorDataAberto ? 'Ocultar' : 'Abrir'} {resumoPorDataAberto ? <ChevronDown className="h-4 w-4 rotate-180" /> : <ChevronDown className="h-4 w-4" />}
             </span>
           </button>
           {resumoPorDataAberto && (
-          <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100"><tr><th className="text-left py-2 px-3 font-semibold text-gray-600">Data</th><th className="text-right py-2 px-3 font-semibold text-gray-600">Valor Pago</th><th className="text-center py-2 px-3 font-semibold text-gray-600">Lotes</th><th className="text-center py-2 px-3 font-semibold text-gray-600">Guias</th></tr></thead>
@@ -1546,7 +1543,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
                 <tfoot className="bg-gray-50 border-t font-semibold"><tr><td className="py-2 px-3">TOTAL</td><td className="py-2 px-3 text-right text-emerald-700">{formatarMoedaSeguro(resumoPorData.reduce((acc, i) => acc + Number(i.valorPago), 0))}</td><td className="py-2 px-3 text-center">{resumoPorData.reduce((acc, i) => acc + Number(i.qtdLotes), 0)}</td><td className="py-2 px-3 text-center">{resumoPorData.reduce((acc, i) => acc + Number(i.qtdGuias), 0)}</td></tr></tfoot>
               </table>
             </div>
-            <div className="h-64">
+            <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="data" /><YAxis tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} /><RechartsTooltip formatter={(v) => `R$ ${Number(v)?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} /><Bar dataKey="valorPago" fill="#10B981" name="Valor Pago" radius={[4, 4, 0, 0]} /></BarChart>
               </ResponsiveContainer>
@@ -1569,6 +1566,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           valorPago: formatarMoedaSeguro(totaisFiltrados.valorPago),
           valorPagoComDescTributosNF: formatarMoedaSeguro(totaisFiltrados.valorPagoComDescTributosNF),
           valorGlosado: formatarMoedaSeguro(totaisFiltrados.valorGlosado),
+          valorGlosaEmAberto: formatarMoedaSeguro(totaisFiltrados.valorGlosaEmAberto),
           valorRecursado: formatarMoedaSeguro(totaisFiltrados.valorRecursado),
           valorRecursoDeferido: formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido),
           valorRecursoIndeferido: formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido),
@@ -1618,6 +1616,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           valorPagoProducao: 0,
           valorPagoRecurso: 0,
           valorGlosado: 0,
+          valorGlosaEmAberto: 0,
+          qtdGlosasEmAberto: 0,
           valorRecursado: 0,
           valorRecursoDeferido: 0,
           valorRecursoIndeferido: 0,
@@ -1657,15 +1657,25 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
     const idsConciliacoes = conciliacoesFiltradas.map(c => c.id)
     let recursosPorConciliacao = {}
+    let glosasPorConciliacao = {}
     if (idsConciliacoes.length > 0) {
-      const { data: recursos, error: errRecursos } = await supabase
-        .from('recursos')
-        .select('*')
-        .in('conciliacao_id', idsConciliacoes)
+      const [{ data: recursos, error: errRecursos }, { data: glosas, error: errGlosas }] = await Promise.all([
+        supabase.from('recursos').select('*').in('conciliacao_id', idsConciliacoes),
+        supabase.from('glosas').select('*').in('conciliacao_id', idsConciliacoes),
+      ])
+
       if (!errRecursos && recursos) {
         recursosPorConciliacao = recursos.reduce((acc, r) => {
           if (!acc[r.conciliacao_id]) acc[r.conciliacao_id] = []
           acc[r.conciliacao_id].push(r)
+          return acc
+        }, {})
+      }
+
+      if (!errGlosas && glosas) {
+        glosasPorConciliacao = glosas.reduce((acc, g) => {
+          if (!acc[g.conciliacao_id]) acc[g.conciliacao_id] = []
+          acc[g.conciliacao_id].push(g)
           return acc
         }, {})
       }
@@ -1801,6 +1811,11 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       const valorPagoComDescTributosNF = Math.max(0, valorPagoBruto - tributosNFPagamento)
 
       const recursosBanco = recursosPorConciliacao[c.id] || []
+      const glosasBanco = glosasPorConciliacao[c.id] || []
+      const resumoGlosas = resumirGlosasDaConciliacao(glosasBanco, recursosBanco)
+      const valorGlosaEmAberto = Number(resumoGlosas.valorDisponivel || 0)
+      const qtdGlosasEmAberto = resumoGlosas.disponiveis.length
+
       // A tabela recursos é a fonte primária. Metadata só entra como fallback legado,
       // nunca somada ao mesmo recurso já persistido no banco.
       const recursosConsolidados = consolidarRecursosComFallback({
@@ -1809,18 +1824,17 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         metadata,
       })
       const valorRecursado = recursosConsolidados.solicitado
-      const valorRecursoDeferido = recursosConsolidados.deferido
       const valorRecursoIndeferido = recursosConsolidados.indeferido
-      const valorRecursoEmAberto = recursosConsolidados.emAberto
       const qtdGuiasRecursadas = recursosConsolidados.qtdGuias
 
-      // Demonstrativos legados podem não trazer tipo_pagamento_tiss. Quando o
-      // recurso deferido persistido fecha exatamente com um subconjunto desses
-      // pagamentos, classificamos esse subconjunto como recurso sem alterar o
-      // valor total recebido. Se não fechar exatamente, mantemos produção.
+      // Compatibilidade legada: respostas antigas de recurso podem ser a única
+      // pista para classificar um pagamento sem tipo TISS. Esse valor NÃO entra
+      // como "Recurso Deferido" no relatório; serve apenas para reconhecer o
+      // movimento financeiro antigo.
+      const referenciaLegadaPagamentoRecurso = recursosConsolidados.deferido
       const pagamentosReconciliados = reconciliarCategoriasPagamento(
         pagamentosPorData,
-        valorRecursoDeferido
+        referenciaLegadaPagamentoRecurso
       )
       pagamentosPorDataPeriodo = filtrarPorDataRecebimento
         ? pagamentosReconciliados.filter(item => dataDentroPeriodo(
@@ -1836,6 +1850,16 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valorPagoRecursoPeriodo = pagamentosPorDataPeriodo
         .filter(item => item.categoriaPagamento === 'recurso')
         .reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
+
+      // Regra financeira MedSync:
+      // "Recurso Deferido" só existe quando há pagamento de recurso documentado.
+      // Resposta/acatamento da operadora não cria um estágio financeiro separado.
+      const valorRecursoDeferido = Number(valorPagoRecursoPeriodo.toFixed(2))
+      const valorRecursoEmAberto = Number(Math.max(
+        0,
+        valorRecursado - valorRecursoDeferido - valorRecursoIndeferido
+      ).toFixed(2))
+
       const valorGlosado = calcularGlosaOriginal({
         conciliacao: c,
         valorRecursado,
@@ -1882,6 +1906,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorPagoProducao,
         valorPagoRecurso: valorPagoRecursoPeriodo,
         valorGlosado,
+        valorGlosaEmAberto,
+        qtdGlosasEmAberto,
         valorGlosaAceito,
         valorRecursado,
         valorRecursoDeferido,
@@ -1907,6 +1933,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valorPagoProducao: a.valorPagoProducao + p.valorPagoProducao,
       valorPagoRecurso: a.valorPagoRecurso + p.valorPagoRecurso,
       valorGlosado: a.valorGlosado + p.valorGlosado,
+      valorGlosaEmAberto: a.valorGlosaEmAberto + p.valorGlosaEmAberto,
+      qtdGlosasEmAberto: a.qtdGlosasEmAberto + p.qtdGlosasEmAberto,
       valorGlosaAceito: a.valorGlosaAceito + p.valorGlosaAceito,
       valorRecursado: a.valorRecursado + p.valorRecursado,
       valorRecursoDeferido: a.valorRecursoDeferido + p.valorRecursoDeferido,
@@ -1927,6 +1955,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valorPagoProducao: 0,
       valorPagoRecurso: 0,
       valorGlosado: 0,
+      valorGlosaEmAberto: 0,
+      qtdGlosasEmAberto: 0,
       valorGlosaAceito: 0,
       valorRecursado: 0,
       valorRecursoDeferido: 0,
@@ -1965,6 +1995,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           valorPagoProducao: 0,
           valorPagoRecurso: 0,
           valorGlosado: 0,
+          valorGlosaEmAberto: 0,
+          qtdGlosasEmAberto: 0,
           valorGlosaAceito: 0,
           valorRecursado: 0,
           valorRecursoDeferido: 0,
@@ -1990,6 +2022,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       item.valorPagoProducao += p.valorPagoProducao
       item.valorPagoRecurso += p.valorPagoRecurso
       item.valorGlosado += p.valorGlosado
+      item.valorGlosaEmAberto += p.valorGlosaEmAberto
+      item.qtdGlosasEmAberto += p.qtdGlosasEmAberto
       item.valorGlosaAceito += p.valorGlosaAceito
       item.valorRecursado += p.valorRecursado
       item.valorRecursoDeferido += p.valorRecursoDeferido
@@ -2053,6 +2087,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorPagoBruto: 0,
         valorPagoComDescTributosNF: 0,
         valorGlosado: 0,
+        valorGlosaEmAberto: 0,
+        qtdGlosasEmAberto: 0,
         valorRecursado: 0,
         valorRecursoDeferido: 0,
         valorRecursoIndeferido: 0,
@@ -2201,28 +2237,38 @@ const RelatorioRecursosDetalhado = ({ data, periodo }) => {
     { key: 'dataAbertura', label: 'Data Abertura', alinhamento: 'left', formatter: (v) => new Date(v).toLocaleDateString('pt-BR') },
     { key: 'unidade', label: 'Unidade' },
     { key: 'protocolo', label: 'Protocolo', className: 'font-mono' },
-    { key: 'valorSolicitado', label: 'Valor Solicitado', alinhamento: 'right', formatter: (v) => `R$ ${v?.toLocaleString('pt-BR')}` },
-    { key: 'valorDeferido', label: 'Valor Deferido', alinhamento: 'right', formatter: (v) => `R$ ${v?.toLocaleString('pt-BR')}`, className: 'text-green-600 font-medium' },
-    { key: 'status', label: 'Status', alinhamento: 'center', formatter: (v) => {
-      const statusClass = v === 'deferido' ? 'bg-green-100 text-green-700' : v === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'
+    { key: 'valorSolicitado', label: 'Valor Recursado', alinhamento: 'right', formatter: (v) => `R$ ${v?.toLocaleString('pt-BR')}` },
+    { key: 'valorIndeferido', label: 'Valor Indeferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `R$ ${v?.toLocaleString('pt-BR')}` : '-', className: 'text-red-600 font-medium' },
+    { key: 'status', label: 'Status do retorno', alinhamento: 'center', formatter: (v) => {
+      const statusClass = v === 'indeferido' ? 'bg-red-100 text-red-700' : v === 'aberto' || v === 'em_analise' ? 'bg-yellow-100 text-yellow-700' : 'bg-blue-100 text-blue-700'
       return <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusClass}`}>{v}</span>
     }}
   ]
   return (
     <div className="space-y-6">
-      <ReportHeader title="Relatório de Recursos" subtitle="Acompanhamento de recursos abertos, deferidos e indeferidos" periodo={periodo} />
+      <ReportHeader title="Relatório de Recursos" subtitle="Recursado, pagamentos efetivos de recurso, indeferidos e valores ainda em aberto" periodo={periodo} />
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard title="Total Solicitado" value={data?.totalSolicitado || 0} icon={TrendingUp} color="blue" prefix="R$ " />
-        <KpiCard title="Total Deferido" value={data?.totalDeferido || 0} icon={CheckCircle} color="green" prefix="R$ " />
-        <KpiCard title="Taxa de Sucesso" value={taxaSucesso} icon={Target} color="purple" suffix="%" />
-        <KpiCard title="Quantidade" value={data?.quantidade || 0} icon={FileText} color="orange" />
+        <KpiCard title="Valor Recursado" value={data?.totalSolicitado || 0} icon={TrendingUp} color="blue" prefix="R$ " />
+        <KpiCard title="Recurso Deferido (Pago)" value={data?.totalDeferido || 0} icon={CheckCircle} color="green" prefix="R$ " />
+        <KpiCard title="Recurso Indeferido" value={data?.totalIndeferido || 0} icon={XCircle} color="red" prefix="R$ " />
+        <KpiCard title="Recurso Em Aberto" value={data?.totalEmAberto || 0} icon={Clock} color="yellow" prefix="R$ " />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 text-center border border-blue-100"><p className="text-sm text-gray-600">Ticket Médio Solicitado</p><p className="text-xl font-bold text-blue-600">R$ {(data?.totalSolicitado / (data?.quantidade || 1)).toLocaleString('pt-BR')}</p></div>
-        <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-4 text-center border border-green-100"><p className="text-sm text-gray-600">Ticket Médio Deferido</p><p className="text-xl font-bold text-green-600">R$ {(data?.totalDeferido / (data?.quantidade || 1)).toLocaleString('pt-BR')}</p></div>
-        <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl p-4 text-center border border-purple-100"><p className="text-sm text-gray-600">Eficiência de Recursos</p><p className="text-xl font-bold text-purple-600">{taxaSucesso.toFixed(1)}%</p></div>
+        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 text-center border border-blue-100"><p className="text-sm text-gray-600">Ticket Médio Recursado</p><p className="text-xl font-bold text-blue-600">R$ {(data?.totalSolicitado / (data?.quantidade || 1)).toLocaleString('pt-BR')}</p></div>
+        <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-4 text-center border border-green-100"><p className="text-sm text-gray-600">Ticket Médio Deferido (Pago)</p><p className="text-xl font-bold text-green-600">R$ {(data?.totalDeferido / (data?.quantidade || 1)).toLocaleString('pt-BR')}</p></div>
+        <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl p-4 text-center border border-purple-100"><p className="text-sm text-gray-600">Recuperação efetiva</p><p className="text-xl font-bold text-purple-600">{taxaSucesso.toFixed(1)}%</p></div>
       </div>
-      <TabelaDetalhada titulo="Lista de Recursos" colunas={colunas} dados={data?.listaRecursos || []} colunasVisiveis={colunasVisiveis} setColunasVisiveis={setColunasVisiveis} totalizadores={{ valorSolicitado: `R$ ${data?.totalSolicitado?.toLocaleString('pt-BR')}`, valorDeferido: `R$ ${data?.totalDeferido?.toLocaleString('pt-BR')}` }} />
+      <TabelaDetalhada
+        titulo="Itens de Recurso"
+        colunas={colunas}
+        dados={data?.listaRecursos || []}
+        colunasVisiveis={colunasVisiveis}
+        setColunasVisiveis={setColunasVisiveis}
+        totalizadores={{
+          valorSolicitado: `R$ ${data?.totalSolicitado?.toLocaleString('pt-BR')}`,
+          valorIndeferido: `R$ ${data?.totalIndeferido?.toLocaleString('pt-BR')}`
+        }}
+      />
     </div>
   )
 }
@@ -2958,7 +3004,7 @@ export default function Relatorios() {
         protocolo: r.numero_protocolo || 'N/A',
         convenio: r.unidades?.nome || 'N/A',
         valorSolicitado: r.valor_solicitado,
-        valorDeferido: r.valor_deferido || 0,
+        valorIndeferido: Number(r.valor_indeferido ?? r.metadata?.valor_indeferido) || 0,
         dataAbertura: r.data_abertura,
         diasAguardando: Math.floor((new Date() - new Date(r.data_abertura)) / (1000 * 60 * 60 * 24))
       }))
@@ -2966,8 +3012,33 @@ export default function Relatorios() {
       const taxaGlosaFinanceira = totalFaturado > 0 ? (totalGlosasAberto / totalFaturado) * 100 : 0
       const taxaRecebimento = totalFaturado > 0 ? (totalRecebido / totalFaturado) * 100 : 0
       const taxaAtraso = totalFaturado > 0 ? (vencidos / totalFaturado) * 100 : 0
-      const totalRecursosDeferidos = recursos.reduce((s, r) => s + (Number(r.valor_deferido) || 0), 0)
-      const totalRecursosSolicitados = recursos.reduce((s, r) => s + (Number(r.valor_solicitado) || 0), 0)
+
+      const recursosPorConciliacaoFinanceiro = recursos.reduce((acc, recurso) => {
+        if (!acc[recurso.conciliacao_id]) acc[recurso.conciliacao_id] = []
+        acc[recurso.conciliacao_id].push(recurso)
+        return acc
+      }, {})
+      let totalRecursosDeferidos = 0
+      let totalRecursosSolicitados = 0
+
+      for (const conciliacao of conciliacoes || []) {
+        const consolidado = consolidarRecursosComFallback({
+          recursos: recursosPorConciliacaoFinanceiro[conciliacao.id] || [],
+          conciliacao,
+          metadata: conciliacao.metadata || {},
+        })
+        const pagamentos = reconciliarCategoriasPagamento(
+          extrairPagamentosPorDemonstrativo(conciliacao.metadata || {}),
+          consolidado.deferido
+        )
+        const pagoRecurso = pagamentos
+          .filter((item) => item.categoriaPagamento === 'recurso')
+          .reduce((sum, item) => sum + (Number(item.valorBruto) || 0), 0)
+
+        totalRecursosSolicitados += Number(consolidado.solicitado) || 0
+        totalRecursosDeferidos += pagoRecurso
+      }
+
       const taxaRecuperacaoRecursos = totalRecursosSolicitados > 0 ? (totalRecursosDeferidos / totalRecursosSolicitados) * 100 : 0
       const conciliadas = (conciliacoes || []).filter(c => ['conciliada', 'conciliada_com_glosa'].includes(c.status)).length
       const taxaConclusao = (conciliacoes || []).length > 0 ? (conciliadas / conciliacoes.length) * 100 : 0
@@ -3226,23 +3297,63 @@ export default function Relatorios() {
         const mediaGlosa = total / (glosas.length || 1)
         processedData = { total, totalAceito, porStatus, porMotivo, listaGlosas, quantidade: glosas.length, taxaGlosa, mediaGlosa }
       } else if (tipo === 'recursos') {
-        let totalSolicitado = 0, totalDeferido = 0
+        const recursosPorConciliacao = recursos.reduce((acc, recurso) => {
+          if (!acc[recurso.conciliacao_id]) acc[recurso.conciliacao_id] = []
+          acc[recurso.conciliacao_id].push(recurso)
+          return acc
+        }, {})
+
+        let totalSolicitado = 0
+        let totalDeferido = 0
+        let totalIndeferido = 0
+        let totalEmAberto = 0
         const porStatus = { aberto: 0, deferido: 0, indeferido: 0 }
-        const listaRecursos = []
-        recursos.forEach(r => {
-          totalSolicitado += r.valor_solicitado || 0
-          totalDeferido += r.valor_deferido || 0
-          porStatus[r.status] = (porStatus[r.status] || 0) + (r.valor_solicitado || 0)
-          listaRecursos.push({
-            dataAbertura: r.data_abertura,
-            unidade: r.unidades?.nome || 'N/A',
-            protocolo: r.numero_protocolo,
-            valorSolicitado: r.valor_solicitado,
-            valorDeferido: r.valor_deferido,
-            status: r.status
+
+        for (const conciliacao of conciliacoes || []) {
+          const recursosConciliacao = recursosPorConciliacao[conciliacao.id] || []
+          const consolidado = consolidarRecursosComFallback({
+            recursos: recursosConciliacao,
+            conciliacao,
+            metadata: conciliacao.metadata || {},
           })
-        })
-        processedData = { totalSolicitado, totalDeferido, porStatus, listaRecursos, quantidade: recursos.length }
+
+          const pagamentos = reconciliarCategoriasPagamento(
+            extrairPagamentosPorDemonstrativo(conciliacao.metadata || {}),
+            consolidado.deferido
+          )
+          const deferidoPago = pagamentos
+            .filter((item) => item.categoriaPagamento === 'recurso')
+            .reduce((sum, item) => sum + (Number(item.valorBruto) || 0), 0)
+
+          totalSolicitado += Number(consolidado.solicitado) || 0
+          totalDeferido += deferidoPago
+          totalIndeferido += Number(consolidado.indeferido) || 0
+          totalEmAberto += Math.max(
+            0,
+            (Number(consolidado.solicitado) || 0)
+              - deferidoPago
+              - (Number(consolidado.indeferido) || 0)
+          )
+        }
+
+        const listaRecursos = recursos.map((r) => ({
+          dataAbertura: r.data_abertura,
+          unidade: r.unidades?.nome || 'N/A',
+          protocolo: r.numero_protocolo,
+          valorSolicitado: Number(r.valor_solicitado) || 0,
+          valorIndeferido: Number(r.valor_indeferido ?? r.metadata?.valor_indeferido) || 0,
+          status: r.status
+        }))
+
+        processedData = {
+          totalSolicitado: Number(totalSolicitado.toFixed(2)),
+          totalDeferido: Number(totalDeferido.toFixed(2)),
+          totalIndeferido: Number(totalIndeferido.toFixed(2)),
+          totalEmAberto: Number(totalEmAberto.toFixed(2)),
+          porStatus,
+          listaRecursos,
+          quantidade: recursos.length
+        }
       } else if (tipo === 'conciliacao') {
         const porStatus = { pendente: 0, processada: 0, conciliada: 0, cancelada: 0 }
         let totalCobrado = 0, totalPago = 0, totalGlosa = 0, conciliadas = 0
@@ -3425,22 +3536,22 @@ export default function Relatorios() {
             </div>
           )}
           {showPreview && previewData && (
-            <div data-manual-id="relatorios-preview" className="mt-6 animate-fadeIn">
-              <div className="sticky top-0 z-10 mb-4 flex flex-col gap-3 rounded-xl border border-gray-100 bg-white p-3 shadow-md sm:flex-row sm:items-center sm:justify-between sm:p-4">
-                <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+            <div data-manual-id="relatorios-preview" className="mt-4 animate-fadeIn">
+              <div className="sticky top-0 z-10 mb-3 flex flex-col gap-2 rounded-lg border border-gray-100 bg-white p-2.5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-3">
+                <h2 className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
                   <Eye className="w-4 h-4 text-blue-600" />
                   {relatorios.find(r => r.id === previewData.tipo)?.title || 'Dashboard Financeiro'}
                 </h2>
-                <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 scrollbar-none sm:w-auto sm:overflow-visible sm:pb-0">
-                  <CustomTooltip content="Exportar CSV"><button data-manual-id="relatorios-exportar" onClick={exportarCSV} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-green-600" /> CSV</button></CustomTooltip>
-                  <CustomTooltip content="Exportar Excel"><button onClick={exportarExcel} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-emerald-600" /> Excel</button></CustomTooltip>
-                  <CustomTooltip content="Exportar JSON"><button onClick={exportarJSON} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><Download className="w-4 h-4 text-blue-600" /> JSON</button></CustomTooltip>
-                  <CustomTooltip content="Imprimir"><button onClick={imprimirRelatorio} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><Printer className="w-4 h-4 text-gray-600" /> Imprimir</button></CustomTooltip>
-                  <CustomTooltip content="Exportar PDF"><button onClick={exportarPDF} className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl hover:from-red-600 hover:to-red-700 text-sm transition shadow-sm"><FileText className="w-4 h-4" /> PDF</button></CustomTooltip>
+                <div className="flex w-full items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none sm:w-auto sm:overflow-visible sm:pb-0">
+                  <CustomTooltip content="Exportar CSV"><button data-manual-id="relatorios-exportar" onClick={exportarCSV} className="flex items-center gap-1 px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 transition"><FileSpreadsheet className="w-4 h-4 text-green-600" /> CSV</button></CustomTooltip>
+                  <CustomTooltip content="Exportar Excel"><button onClick={exportarExcel} className="flex items-center gap-1 px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 transition"><FileSpreadsheet className="w-4 h-4 text-emerald-600" /> Excel</button></CustomTooltip>
+                  <CustomTooltip content="Exportar JSON"><button onClick={exportarJSON} className="flex items-center gap-1 px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 transition"><Download className="w-4 h-4 text-blue-600" /> JSON</button></CustomTooltip>
+                  <CustomTooltip content="Imprimir"><button onClick={imprimirRelatorio} className="flex items-center gap-1 px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 transition"><Printer className="w-4 h-4 text-gray-600" /> Imprimir</button></CustomTooltip>
+                  <CustomTooltip content="Exportar PDF"><button onClick={exportarPDF} className="flex items-center gap-1 px-2.5 py-1.5 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-lg hover:from-red-600 hover:to-red-700 text-xs transition shadow-sm"><FileText className="w-4 h-4" /> PDF</button></CustomTooltip>
                   <CustomTooltip content="Fechar pré-visualização"><button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-gray-100 rounded-lg transition"><X className="w-4 h-4 text-gray-500" /></button></CustomTooltip>
                 </div>
               </div>
-              <div data-manual-id="relatorios-conteudo" ref={previewRef} className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:p-6">
+              <div data-manual-id="relatorios-conteudo" ref={previewRef} className="rounded-xl border border-gray-100 bg-white p-2.5 shadow-sm sm:p-4">
                 {renderPreview()}
               </div>
             </div>

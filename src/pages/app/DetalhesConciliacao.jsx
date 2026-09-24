@@ -909,7 +909,7 @@ export default function DetalhesConciliacao() {
         ...Object.fromEntries(detalhamentoTributos.itens.map((item) => [`Tributo ${item.label}`, item.valor])),
         'Tributo não detalhado': detalhamentoTributos.naoDetalhado,
         'Valor Recurso Solicitado': totalRecursos,
-        'Valor Recurso Deferido': totalRecursosDeferidos,
+        'Recurso Deferido (Pago)': totalRecursosDeferidos,
         'Valor Recurso Indeferido': totalRecursosIndeferidos,
         'Saldo a Receber': saldoReceber,
         'Valor Líquido Recebido': valorLiquidoRecebido,
@@ -967,7 +967,7 @@ const exportToExcel = async () => {
       ...detalhamentoTributos.itens.map((item) => [`  ${item.label}`, item.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), item.descricao]),
       ...(detalhamentoTributos.naoDetalhado > 0 ? [['  Não detalhado', detalhamentoTributos.naoDetalhado.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), 'Sem natureza tributária identificável no TISS']] : []),
       ['Valor Recurso Solicitado', totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), ''],
-      ['Valor Recurso Deferido', totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
+      ['Recurso Deferido (Pago)', totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
       ['Valor Recurso Indeferido', totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosIndeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
       ['Saldo a Receber', saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorBaseAjustado > 0 ? ((saldoReceber / valorBaseAjustado) * 100).toFixed(1) : 0}%`],
       ['Valor Líquido Recebido', valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorLiquidoRecebido / valorCobrado) * 100).toFixed(1) : 0}%`]
@@ -992,7 +992,7 @@ const exportToExcel = async () => {
       ...Object.fromEntries(detalhamentoTributos.itens.map((item) => [`Tributo ${item.label}`, item.valor])),
       'Tributo não detalhado': detalhamentoTributos.naoDetalhado,
       'Valor Recurso Solicitado': totalRecursos,
-      'Valor Recurso Deferido': totalRecursosDeferidos,
+      'Recurso Deferido (Pago)': totalRecursosDeferidos,
       'Valor Recurso Indeferido': totalRecursosIndeferidos,
       'Saldo a Receber': saldoReceber,
       'Valor Líquido Recebido': valorLiquidoRecebido,
@@ -1029,14 +1029,13 @@ const exportToExcel = async () => {
       'Guia': r.metadata?.numero_guia_origem || 'N/A',
       'Procedimento': r.metadata?.codigo_procedimento || 'N/A',
       'Valor Solicitado': Number(r.valor_solicitado) || 0,
-      'Valor Deferido': Number(r.valor_deferido) || 0,
       'Valor Indeferido': Number(r.valor_indeferido ?? r.metadata?.valor_indeferido) || 0,
       'Status': r.status || 'N/A',
       'Data Resposta': r.data_resposta || 'N/A',
       'Parecer Operadora': r.parecer || r.metadata?.justificativa_operadora || 'N/A'
     }))
     const wsRecursos = XLSX.utils.json_to_sheet(dadosRecursos)
-    wsRecursos['!cols'] = [{ wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 45 }]
+    wsRecursos['!cols'] = [{ wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 45 }]
 
     // ABA 5: GUIAS TISS
     const dadosGuias = guias.map(g => ({
@@ -1232,7 +1231,7 @@ const exportToPDF = () => {
     doc.roundedRect(marginLeft + smallCardWidth + 5, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
     doc.setTextColor(16, 185, 129)
     doc.setFontSize(8)
-    doc.text('Recurso Deferido', marginLeft + 5 + smallCardWidth + 5, yPos + 15)
+    doc.text('Recurso Deferido (Pago)', marginLeft + 5 + smallCardWidth + 5, yPos + 15)
     doc.setTextColor(0, 0, 0)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
@@ -1512,7 +1511,7 @@ const exportToPDF = () => {
             icon={CheckCircle}
             color="green"
             subtitle={`${taxaRecursoDeferido.toFixed(1)}%`}
-            tooltip="Valor deferido nos recursos"
+            tooltip="Valor de recurso efetivamente pago em demonstrativo TISS"
           />
           <InfoCard
             title="Recurso Indefer."
@@ -1948,7 +1947,7 @@ const exportToPDF = () => {
                           </p>
                         </div>
                         <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
-                          <p className="text-xs text-gray-500">Deferido</p>
+                          <p className="text-xs text-gray-500">Deferido (pago)</p>
                           <p className="text-xl font-bold text-emerald-600">
                             R$ {totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </p>
@@ -2082,16 +2081,17 @@ const exportToPDF = () => {
                           || (glosa.guia_tiss_id && recurso.guia_tiss_id === glosa.guia_tiss_id)
                         ))
                         const recursado = recursosRelacionados.reduce((sum, recurso) => sum + (Number(recurso.valor_solicitado) || 0), 0)
-                        const deferido = recursosRelacionados.reduce((sum, recurso) => sum + (Number(recurso.valor_deferido) || 0), 0)
                         const indeferido = recursosRelacionados.reduce((sum, recurso) => sum + (Number(recurso.valor_indeferido ?? recurso.metadata?.valor_indeferido) || 0), 0)
-                        const emAberto = Math.max(0, recursado - deferido - indeferido)
+                        const guiaRelacionada = guias.find((guia) => guia.id === glosa.guia_tiss_id)
+                        const deferidoPago = Number(guiaRelacionada?.valor_recurso_deferido) || 0
+                        const emAberto = Math.max(0, recursado - deferidoPago - indeferido)
                         const statusEfetivo = recursosRelacionados.length === 0
                           ? glosa.status
                           : emAberto > 0
                             ? 'em_analise'
-                            : deferido > 0 && indeferido > 0
+                            : deferidoPago > 0 && indeferido > 0
                               ? 'parcialmente_deferido'
-                              : deferido > 0
+                              : deferidoPago > 0
                                 ? 'deferido'
                                 : indeferido > 0
                                   ? 'indeferido'
@@ -2115,7 +2115,7 @@ const exportToPDF = () => {
                                 </div>
                                 {recursosRelacionados.length > 0 && (
                                   <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                                    {deferido > 0 && <span className="rounded-lg bg-emerald-50 px-2 py-1 text-emerald-700">Deferido: R$ {deferido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                                    {deferidoPago > 0 && <span className="rounded-lg bg-emerald-50 px-2 py-1 text-emerald-700">Deferido pago: R$ {deferidoPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
                                     {indeferido > 0 && <span className="rounded-lg bg-rose-50 px-2 py-1 text-rose-700">Indeferido: R$ {indeferido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
                                     {emAberto > 0 && <span className="rounded-lg bg-amber-50 px-2 py-1 text-amber-700">Em aberto: R$ {emAberto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
                                   </div>
@@ -2197,12 +2197,6 @@ const exportToPDF = () => {
                                 <p className="text-xs text-gray-500">Solicitado</p>
                                 <p className="font-bold text-purple-600">R$ {(Number(recurso.valor_solicitado) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                               </div>
-                              {(Number(recurso.valor_deferido) || 0) > 0 && (
-                                <div>
-                                  <p className="text-xs text-gray-500">Deferido</p>
-                                  <p className="font-bold text-emerald-600">R$ {(Number(recurso.valor_deferido) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                                </div>
-                              )}
                               {(Number(recurso.valor_indeferido ?? recurso.metadata?.valor_indeferido) || 0) > 0 && (
                                 <div>
                                   <p className="text-xs text-gray-500">Indeferido</p>
@@ -2222,7 +2216,7 @@ const exportToPDF = () => {
                         <span className="font-bold text-purple-600">R$ {totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="font-medium text-gray-700">Total Deferido</span>
+                        <span className="font-medium text-gray-700">Total Deferido (pago)</span>
                         <span className="font-bold text-emerald-600">R$ {totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                       </div>
                       <div className="flex justify-between">

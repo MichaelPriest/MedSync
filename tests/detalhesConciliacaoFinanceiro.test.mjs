@@ -70,7 +70,7 @@ test('tributos reduzem líquido, nunca o saldo bruto a receber', () => {
   assert.equal(resumo.valorLiquidoRecebido, 540)
 })
 
-test('recurso parcial usa valores explícitos deferido e indeferido', () => {
+test('resposta acatada sem pagamento continua em aberto financeiramente', () => {
   const resumo = calcularResumoFinanceiroConciliacao({
     conciliacao: { valor_cobrado: 1000, valor_pago: 800, valor_glosa: 200, valor_glosa_original: 200 },
     recursos: [{
@@ -83,10 +83,49 @@ test('recurso parcial usa valores explícitos deferido e indeferido', () => {
   })
 
   assert.equal(resumo.totalRecursos, 200)
-  assert.equal(resumo.totalRecursosDeferidos, 80)
+  assert.equal(resumo.totalRecursosDeferidos, 0)
   assert.equal(resumo.totalRecursosIndeferidos, 70)
-  assert.equal(resumo.totalRecursosEmAberto, 50)
+  assert.equal(resumo.totalRecursosEmAberto, 130)
   assert.equal(resumo.saldoReceber, 130)
+})
+
+test('recurso deferido só nasce de demonstrativo de pagamento de recurso', () => {
+  const resumo = calcularResumoFinanceiroConciliacao({
+    conciliacao: {
+      valor_cobrado: 1000,
+      valor_pago: 880,
+      valor_glosa: 120,
+      valor_glosa_original: 200,
+      metadata: {
+        demonstrativos_pagamento: [
+          {
+            numero_demonstrativo: 'P1',
+            numero_lote: 'AMB/TESTE',
+            data_pagamento: '2026-07-14',
+            tipo_pagamento_tiss: '2',
+            valor_informado: 80,
+            valor_liberado: 80,
+            valor_glosa: 0,
+            valor_tributos: 0,
+            total_guias: 1,
+            guias_movimento: ['g1'],
+          },
+        ],
+      },
+    },
+    recursos: [{
+      guia_tiss_id: 'g1',
+      valor_solicitado: 200,
+      valor_deferido: 120,
+      valor_indeferido: 30,
+      status: 'parcialmente_deferido',
+    }],
+  })
+
+  assert.equal(resumo.totalRecursos, 200)
+  assert.equal(resumo.totalRecursosDeferidos, 80)
+  assert.equal(resumo.totalRecursosIndeferidos, 30)
+  assert.equal(resumo.totalRecursosEmAberto, 90)
 })
 
 

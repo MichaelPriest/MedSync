@@ -543,10 +543,10 @@ const ModalVisualizarDetalhes = ({ isOpen, onClose, guia, recursosInfo, onStatus
                   <span className="text-purple-700">Valor Solicitado:</span>
                   <span className="font-medium">R$ {Number(recurso.valor_solicitado || 0).toLocaleString('pt-BR')}</span>
                 </div>
-                {recurso.valor_deferido > 0 && (
+                {(Number(guia.valor_recurso_deferido) || 0) > 0 && (
                   <div className="flex justify-between text-green-600">
-                    <span>Valor Deferido:</span>
-                    <span className="font-medium">+ R$ {Number(recurso.valor_deferido).toLocaleString('pt-BR')}</span>
+                    <span>Recurso Deferido (Pago):</span>
+                    <span className="font-medium">+ R$ {Number(guia.valor_recurso_deferido).toLocaleString('pt-BR')}</span>
                   </div>
                 )}
                 <div className="flex justify-between">
@@ -714,10 +714,10 @@ const ModalPagamento = ({ isOpen, onClose, onConfirm, guia, loading }) => {
                     <span>Solicitado:</span>
                     <strong>R$ {recursoInfo.valor_solicitado?.toLocaleString('pt-BR')}</strong>
                   </div>
-                  {recursoInfo.valor_deferido > 0 && (
+                  {(Number(guia.valor_recurso_deferido) || 0) > 0 && (
                     <div className="flex justify-between text-green-600">
-                      <span>Deferido:</span>
-                      <strong>+ R$ {recursoInfo.valor_deferido.toLocaleString('pt-BR')}</strong>
+                      <span>Deferido (pago):</span>
+                      <strong>+ R$ {Number(guia.valor_recurso_deferido).toLocaleString('pt-BR')}</strong>
                     </div>
                   )}
                   <div className="flex justify-between">
@@ -1407,7 +1407,7 @@ export default function GuiasConciliacao() {
   }
 
   const handleExport = () => {
-    const headers = ['Guia Prestador', 'Guia Operadora', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Pago', 'Valor Glosa Original', 'Valor Glosa Atual', 'Valor Glosa Aceito', 'Valor Líquido', 'Saldo Pendente', 'Valor Recurso Deferido', 'Status Recurso', 'Status']
+    const headers = ['Guia Prestador', 'Guia Operadora', 'Senha', 'Carteira', 'Data Início', 'Valor Informado', 'Valor Pago', 'Valor Glosa Original', 'Valor Glosa Atual', 'Valor Glosa Aceito', 'Valor Líquido', 'Saldo Pendente', 'Valor Recurso Deferido (Pago)', 'Status Recurso', 'Status']
     const rows = filteredGuias.map(g => {
       const valorInformado = Number(g.valor_informado_guia) || 0
       const valorGlosa = Number(g.valor_glosa_guia) || 0

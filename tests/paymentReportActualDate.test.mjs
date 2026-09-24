@@ -102,7 +102,8 @@ test('valor liberado continua sendo fallback quando o demonstrativo não tem bas
 })
 
 test('relatório prioriza demonstrativo detalhado e histórico fica como fallback', () => {
-  assert.match(source, /import \{ extrairPagamentosPorDemonstrativo \} from '\.\.\/\.\.\/utils\/pagamentoPorData'/)
+  assert.match(source, /extrairPagamentosPorDemonstrativo/)
+  assert.match(source, /reconciliarCategoriasPagamento/)
   assert.match(source, /const pagamentosPorDemonstrativo = extrairPagamentosPorDemonstrativo\(metadata\)/)
   const indiceDemo = source.indexOf('if (pagamentosPorDemonstrativo.length > 0)')
   const indiceHistorico = source.indexOf('else if (historicoComValores.length > 0)')
@@ -167,4 +168,35 @@ test('resumo por data é recolhível e soma o valor específico de cada moviment
   assert.match(source, /const movimentos = Array\.isArray\(p\.pagamentosPorData\)/)
   assert.match(source, /mapa\[data\]\.valorPago \+= Number\(item\.valorLiquido \?\? item\.valorBruto \?\? 0\)/)
   assert.doesNotMatch(source, /mapa\[data\]\.valorPago \+= Number\(p\.valorPago\)/)
+})
+
+
+test('Recurso Deferido do relatório vem exclusivamente de pagamentos de recurso', () => {
+  assert.match(source, /const valorRecursoDeferido = Number\(valorPagoRecursoPeriodo\.toFixed\(2\)\)/)
+  assert.match(source, /valorRecursado - valorRecursoDeferido - valorRecursoIndeferido/)
+  assert.match(source, /Recurso Deferido.*efetivamente pago em demonstrativo TISS/s)
+  assert.match(source, /campo === 'valorPagoRecurso' \|\| campo === 'valorRecursoDeferido'/)
+  assert.doesNotMatch(source, /const valorRecursoDeferido = recursosConsolidados\.deferido/)
+})
+
+test('valor acatado da resposta só pode atuar como pista técnica de compatibilidade legada', () => {
+  assert.match(source, /const referenciaLegadaPagamentoRecurso = recursosConsolidados\.deferido/)
+  assert.match(source, /Esse valor NÃO entra/)
+  assert.match(source, /reconciliarCategoriasPagamento\(\s*pagamentosPorData,\s*referenciaLegadaPagamentoRecurso/s)
+})
+
+
+test('relatório exibe card de glosas em aberto usando a regra oficial de glosa ainda não recursada', () => {
+  assert.match(source, /resumirGlosasDaConciliacao/)
+  assert.match(source, /const valorGlosaEmAberto = Number\(resumoGlosas\.valorDisponivel \|\| 0\)/)
+  assert.match(source, /const qtdGlosasEmAberto = resumoGlosas\.disponiveis\.length/)
+  assert.match(source, /title="Glosas em Aberto"/)
+  assert.match(source, /Glosas pendentes ainda não recursadas e sem decisão definitiva/)
+})
+
+test('glosas em aberto acompanham filtros e agrupamento do relatório', () => {
+  assert.match(source, /valorGlosaEmAberto: acc\.valorGlosaEmAberto \+ \(Number\(p\.valorGlosaEmAberto\) \|\| 0\)/)
+  assert.match(source, /qtdGlosasEmAberto: acc\.qtdGlosasEmAberto \+ \(Number\(p\.qtdGlosasEmAberto\) \|\| 0\)/)
+  assert.match(source, /item\.valorGlosaEmAberto \+= p\.valorGlosaEmAberto/)
+  assert.match(source, /item\.qtdGlosasEmAberto \+= p\.qtdGlosasEmAberto/)
 })

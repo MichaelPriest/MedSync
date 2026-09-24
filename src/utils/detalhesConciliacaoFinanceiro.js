@@ -5,7 +5,7 @@ import {
 } from './conciliacaoPageModel.js'
 import { calcularGlosaOriginal, consolidarRecursosComFallback } from './recursoConsolidacao.js'
 import { calcularSaldoReceber } from './tissPagamento.js'
-import { consolidarDemonstrativosPagamento } from './pagamentoPorData.js'
+import { consolidarDemonstrativosPagamento, extrairPagamentosPorDemonstrativo, reconciliarCategoriasPagamento } from './pagamentoPorData.js'
 import { ratearValorEmCentavos } from './tissTributos.js'
 
 const n = (value) => {
@@ -202,9 +202,32 @@ export const calcularResumoFinanceiroConciliacao = ({
     metadata,
   })
   const totalRecursos = positive(recursosConsolidados.solicitado)
-  const totalRecursosDeferidos = positive(recursosConsolidados.deferido)
   const totalRecursosIndeferidos = positive(recursosConsolidados.indeferido)
-  const totalRecursosEmAberto = positive(recursosConsolidados.emAberto)
+
+  // "Deferido" é financeiro: só entra quando existe pagamento de recurso.
+  // O valor retornado/acatado pela operadora permanece apenas como dado técnico
+  // de compatibilidade para classificar pagamentos legados sem tipo TISS.
+  const pagamentosRecurso = reconciliarCategoriasPagamento(
+    extrairPagamentosPorDemonstrativo(metadata),
+    positive(recursosConsolidados.deferido)
+  )
+  const totalPagoRecursoPorDemonstrativo = pagamentosRecurso
+    .filter((item) => item?.categoriaPagamento === 'recurso')
+    .reduce((sum, item) => sum + positive(item?.valorBruto), 0)
+
+  const guiasLista = Array.isArray(guias) ? guias : []
+  const totalPagoRecursoPorGuia = guiasLista
+    .reduce((sum, guia) => sum + positive(guia?.valor_recurso_deferido), 0)
+
+  const totalRecursosDeferidos = Number((
+    totalPagoRecursoPorDemonstrativo > 0
+      ? totalPagoRecursoPorDemonstrativo
+      : totalPagoRecursoPorGuia
+  ).toFixed(2))
+  const totalRecursosEmAberto = Number(Math.max(
+    0,
+    totalRecursos - totalRecursosDeferidos - totalRecursosIndeferidos
+  ).toFixed(2))
 
   const glosaOriginal = calcularGlosaOriginal({
     conciliacao,
@@ -239,12 +262,8 @@ export const calcularResumoFinanceiroConciliacao = ({
   const totalGlosasRegistradas = (Array.isArray(glosas) ? glosas : [])
     .reduce((sum, item) => sum + positive(item?.valor), 0)
 
-  const guiasLista = Array.isArray(guias) ? guias : []
   const guiasComGlosa = guiasLista.filter((guia) => positive(guia?.valor_glosa_original ?? guia?.valor_glosa_guia) > 0).length
-  const guiasComRecursoDeferido = guiasLista.filter((guia) => (
-    positive(guia?.valor_recurso_deferido) > 0
-    || ['deferido', 'parcialmente_deferido'].includes(String(guia?.status_recurso || '').toLowerCase())
-  )).length
+  const guiasComRecursoDeferido = guiasLista.filter((guia) => positive(guia?.valor_recurso_deferido) > 0).length
   const guiasPagas = guiasLista.filter((guia) => positive(guia?.valor_pago_guia) > 0).length
 
   return {
