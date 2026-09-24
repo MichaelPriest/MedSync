@@ -179,6 +179,79 @@ async function findSubscriptionForPayment(supabaseAdmin: any, payment: any) {
   return data
 }
 
+async function syncTenantProductAccess(supabaseAdmin: any, localSubscription: any, active: boolean) {
+  const productKey = String(localSubscription?.produto_key || 'conciliacao').trim() || 'conciliacao'
+  if (!localSubscription?.tenant_id) return
+
+  if (active) {
+    const { error } = await supabaseAdmin
+      .from('tenant_produtos')
+      .upsert({
+        tenant_id: localSubscription.tenant_id,
+        product_key: productKey,
+        status: 'ativo',
+        source: 'billing',
+        plan_id: localSubscription.plan_id || null,
+        assinatura_id: localSubscription.id,
+        starts_at: localSubscription.current_period_start || localSubscription.data_inicio || new Date().toISOString(),
+        ends_at: null,
+        config: {
+          provider: PROVIDER,
+          provider_subscription_id: localSubscription.provider_subscription_id || null,
+        },
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'tenant_id,product_key' })
+    if (error) throw error
+    return
+  }
+
+  const { data: otherActive, error: lookupError } = await supabaseAdmin
+    .from('assinaturas')
+    .select('id,plan_id,produto_key,current_period_start,data_inicio,provider_subscription_id')
+    .eq('tenant_id', localSubscription.tenant_id)
+    .eq('produto_key', productKey)
+    .neq('id', localSubscription.id)
+    .in('status', ['ativa','trial','vencendo','active','trialing','past_due'])
+    .order('updated_at', { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle()
+  if (lookupError) throw lookupError
+
+  if (otherActive) {
+    const { error } = await supabaseAdmin
+      .from('tenant_produtos')
+      .upsert({
+        tenant_id: localSubscription.tenant_id,
+        product_key: productKey,
+        status: 'ativo',
+        source: 'billing',
+        plan_id: otherActive.plan_id || null,
+        assinatura_id: otherActive.id,
+        starts_at: otherActive.current_period_start || otherActive.data_inicio || new Date().toISOString(),
+        ends_at: null,
+        config: {
+          provider: PROVIDER,
+          provider_subscription_id: otherActive.provider_subscription_id || null,
+        },
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'tenant_id,product_key' })
+    if (error) throw error
+    return
+  }
+
+  const { error } = await supabaseAdmin
+    .from('tenant_produtos')
+    .update({
+      status: 'cancelado',
+      assinatura_id: localSubscription.id,
+      ends_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('tenant_id', localSubscription.tenant_id)
+    .eq('product_key', productKey)
+  if (error) throw error
+}
+
 async function processCheckoutEvent(supabaseAdmin: any, eventType: string, checkout: any) {
   const localSubscription = await findSubscriptionByCheckout(supabaseAdmin, checkout)
   if (!localSubscription) throw new Error(`Checkout Asaas sem assinatura local: ${checkout?.id || 'sem-id'}`)
@@ -237,6 +310,13 @@ async function processSubscriptionEvent(supabaseAdmin: any, eventType: string, s
 
   const { error } = await supabaseAdmin.from('assinaturas').update(update).eq('id', localSubscription.id)
   if (error) throw error
+
+  const active = ['ativa','active','trial','trialing','vencendo','past_due'].includes(String(localStatus || '').toLowerCase())
+  await syncTenantProductAccess(supabaseAdmin, {
+    ...localSubscription,
+    ...update,
+    status: localStatus,
+  }, active)
 }
 
 async function upsertInvoice(supabaseAdmin: any, localSubscription: any, eventType: string, payment: any) {
@@ -351,6 +431,13 @@ async function processPaymentEvent(supabaseAdmin: any, eventType: string, paymen
     .update({ provider_status: nextStatus || providerStatus, updated_at: new Date().toISOString() })
     .eq('id', localSubscription.id)
   if (error) throw error
+
+  if (['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED'].includes(eventType)) {
+    await syncTenantProductAccess(supabaseAdmin, {
+      ...localSubscription,
+      provider_status: nextStatus || providerStatus,
+    }, true)
+  }
 }
 
 async function updateEventState(supabaseAdmin: any, eventRow: any, status: string, errorMessage: string | null = null) {
