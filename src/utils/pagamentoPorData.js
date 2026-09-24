@@ -188,8 +188,19 @@ const mesmoPagamentoReimportado = (a = {}, b = {}) => {
   const legadoB = !possuiTipoPagamentoExplicito(b) && !possuiGuiasMovimento(b)
 
   // Só elimina a versão antiga quando existe uma reimportação estruturalmente
-  // mais rica do MESMO movimento: tipo TISS + guia(s), mesma data/valor/tributo.
-  return (legadoA && modernoB) || (legadoB && modernoA)
+  // mais rica do MESMO movimento: tipo TISS + guia(s), mesma data/valor/tributo,
+  // e a versão rica não é anterior à versão legada.
+  if (legadoA && modernoB) {
+    const antigo = timestampDetalhamento(a)
+    const novo = timestampDetalhamento(b)
+    return antigo === 0 || novo === 0 || novo >= antigo
+  }
+  if (legadoB && modernoA) {
+    const antigo = timestampDetalhamento(b)
+    const novo = timestampDetalhamento(a)
+    return antigo === 0 || novo === 0 || novo >= antigo
+  }
+  return false
 }
 
 const deduplicarReimportacoesSubstituidas = (lista = []) => {
@@ -421,15 +432,26 @@ const localizarSubsetExato = (itens = [], alvoCentavos = 0) => {
 
 export const reconciliarCategoriasPagamento = (pagamentos = [], valorRecursoDeferido = 0) => {
   const lista = (Array.isArray(pagamentos) ? pagamentos : []).map((item) => ({ ...item }))
+  const recursosExplicitos = lista.filter((item) => item?.categoriaPagamento === 'recurso')
   const recursoDeferidoCentavos = Math.max(0, emCentavos(valorRecursoDeferido))
-  const recursoExplicitoCentavos = lista
-    .filter((item) => item?.categoriaPagamento === 'recurso')
+  const recursoExplicitoCentavos = recursosExplicitos
     .reduce((soma, item) => soma + Math.max(0, emCentavos(item?.valorBruto)), 0)
 
   const faltante = Math.max(0, recursoDeferidoCentavos - recursoExplicitoCentavos)
+  const ultimaDataRecursoExplicito = recursosExplicitos
+    .map((item) => String(item?.data || '').trim())
+    .filter(Boolean)
+    .sort()
+    .at(-1) || ''
+
   const indefinidos = lista
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => !item?.categoriaPagamento || item.categoriaPagamento === 'indefinido')
+    .filter(({ item }) => {
+      if (item?.categoriaPagamento && item.categoriaPagamento !== 'indefinido') return false
+      if (recursosExplicitos.length === 0) return false
+      const data = String(item?.data || '').trim()
+      return !ultimaDataRecursoExplicito || !data || data >= ultimaDataRecursoExplicito
+    })
 
   const indicesRecurso = localizarSubsetExato(indefinidos, faltante)
 
