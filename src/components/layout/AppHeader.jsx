@@ -29,7 +29,7 @@ export default function AppHeader() {
   const navigate = useNavigate()
   const { profile, logout, isPlatformAdmin } = useAuth()
   const { tenantAtual, unidades, unidadeAtual, setUnidadeAtual, loading: loadingUnidades } = useTenant()
-  const { hasFeature } = useEntitlements()
+  const { hasFeature, activeProducts = [], products = {} } = useEntitlements()
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [showUnidadeMenu, setShowUnidadeMenu] = useState(false)
   const [avatarError, setAvatarError] = useState(false)
@@ -99,11 +99,16 @@ export default function AppHeader() {
     return 'Carregando...'
   }
 
-  // Obter plano
-  const getTenantPlan = () => {
-    if (tenantAtual?.plano) return tenantAtual.plano.toUpperCase()
-    if (profile?.tenants?.plano) return profile.tenants.plano.toUpperCase()
-    return 'TRIAL'
+  const productLabel = (key) => key === 'clinica' ? 'Clínica' : key === 'conciliacao' ? 'Conciliação' : key
+
+  const productBadgeClass = (key) => key === 'clinica'
+    ? 'bg-sky-100 text-sky-700'
+    : 'bg-violet-100 text-violet-700'
+
+  const productPlanLabel = (key) => {
+    const slug = String(products?.[key]?.planSlug || '').trim()
+    if (!slug || slug === 'custom') return ''
+    return slug.toUpperCase()
   }
 
   // Verificar se deve mostrar avatar ou iniciais
@@ -114,17 +119,6 @@ export default function AppHeader() {
   
   // Verificar se é admin do tenant (cliente)
   const isTenantAdmin = profile?.role === 'admin_grupo'
-
-  // Obter cor do plano
-  const getPlanColor = () => {
-    const plan = getTenantPlan()
-    switch(plan) {
-      case 'ENTERPRISE': return 'from-purple-500 to-indigo-500'
-      case 'PRO': return 'from-sky-500 to-blue-500'
-      case 'BASIC': return 'from-emerald-500 to-teal-500'
-      default: return 'from-gray-500 to-gray-600'
-    }
-  }
 
   return (
     <header className="bg-white/80 backdrop-blur-md border-b border-gray-100 px-4 lg:px-6 py-3 sticky top-0 z-40 shadow-sm">
@@ -146,10 +140,15 @@ export default function AppHeader() {
                 <Building2 className="w-3 h-3" />
                 {getTenantName()}
               </p>
-              <span className="text-gray-300 hidden sm:inline">•</span>
-              <span className={`text-xs px-2 py-0.5 rounded-full bg-gradient-to-r ${getPlanColor()} text-white shadow-sm`}>
-                {getTenantPlan()}
-              </span>
+              {activeProducts.length > 0 && <span className="text-gray-300 hidden sm:inline">•</span>}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {activeProducts.map((productKey) => (
+                  <span key={productKey} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${productBadgeClass(productKey)}`}>
+                    {productLabel(productKey)}
+                    {productPlanLabel(productKey) && <span className="opacity-70">· {productPlanLabel(productKey)}</span>}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -307,11 +306,11 @@ export default function AppHeader() {
                     }`}>
                       {isSystemAdmin ? '👑 Gestor SaaS' : (isTenantAdmin ? '🛡️ Administrador' : '👤 Usuário')}
                     </span>
-                    {tenantAtual?.plano && !isSystemAdmin && (
-                      <span className={`px-2.5 py-1 text-xs font-medium rounded-full bg-gradient-to-r ${getPlanColor()} text-white shadow-sm`}>
-                        {tenantAtual.plano.toUpperCase()}
+                    {!isSystemAdmin && activeProducts.map((productKey) => (
+                      <span key={productKey} className={`px-2.5 py-1 text-xs font-semibold rounded-full ${productBadgeClass(productKey)}`}>
+                        {productLabel(productKey)}{productPlanLabel(productKey) ? ` · ${productPlanLabel(productKey)}` : ''}
                       </span>
-                    )}
+                    ))}
                   </div>
                 </div>
                 
