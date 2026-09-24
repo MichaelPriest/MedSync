@@ -4,6 +4,7 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  CalendarDays,
   Building2,
   ChevronDown,
   ChevronLeft,
@@ -24,8 +25,11 @@ import {
   Settings,
   Shield,
   Sparkles,
+  Stethoscope,
   Sun,
   User,
+  UserCog,
+  UsersRound,
   X,
   Zap
 } from 'lucide-react'
@@ -149,6 +153,17 @@ export default function AppSidebar() {
       items: [
         { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, color: 'text-sky-600', description: 'Visão geral do sistema', feature: 'dashboard' },
         { href: '/conciliacao/dashboard-executivo', label: 'Dashboard Executivo', icon: BarChart3, color: 'text-indigo-700', description: 'Indicadores financeiros consolidados', feature: 'conciliacoes' }
+      ]
+    },
+    {
+      id: 'clinica',
+      label: 'Clínica',
+      items: [
+        { href: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound, color: 'text-sky-600', description: 'Pacientes e beneficiários TISS' },
+        { href: '/clinica/profissionais', label: 'Profissionais', icon: UserCog, color: 'text-cyan-700', description: 'Profissionais, conselhos e CBO' },
+        { href: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, color: 'text-emerald-600', description: 'Agenda clínica e ambulatorial' },
+        { href: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope, color: 'text-indigo-600', description: 'Atendimento e origem da guia TISS' },
+        { href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, color: 'text-violet-600', description: 'Procedimentos, guias e fila TISS' }
       ]
     },
     {
