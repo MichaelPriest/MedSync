@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CreditCard, Loader2, Plus, Search, ShieldCheck, UserRound } from 'lucide-react'
 import ClinicaTissNav from '../../../components/clinica/ClinicaTissNav'
 import { useTenant } from '../../../contexts/TenantContext'
@@ -22,7 +22,7 @@ export default function PacientesClinica() {
   const [salvando, setSalvando] = useState(false)
   const [checando, setChecando] = useState(null)
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
@@ -38,9 +38,9 @@ export default function PacientesClinica() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenantAtual?.id])
 
-  useEffect(() => { void carregar() }, [tenantAtual?.id])
+  useEffect(() => { void carregar() }, [carregar])
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
