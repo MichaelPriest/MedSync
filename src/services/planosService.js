@@ -321,7 +321,10 @@ export const planosService = {
               ? await loadPlanBySlug(subscription.plano)
               : null
         }
-        if (!plan) plan = await loadPlanBySlug(legacySlug)
+        if (!plan) {
+          plan = await loadPlanBySlug(legacySlug, 'conciliacao')
+            || await loadPlanBySlug(legacySlug)
+        }
 
         const rows = plan?.id ? await loadEntitlements(plan.id) : []
         const entitlements = rows.length > 0
