@@ -148,6 +148,76 @@ const deduplicarCompatibilidadeLegada = (lista = []) => {
   return unicos
 }
 
+
+const possuiTipoPagamentoExplicito = (demo = {}) => Boolean(
+  String(demo?.tipo_pagamento_tiss || demo?.tipoPagamentoTiss || '').trim()
+  || (Array.isArray(demo?.tipos_pagamento_tiss) && demo.tipos_pagamento_tiss.some((tipo) => String(tipo || '').trim()))
+)
+
+const possuiGuiasMovimento = (demo = {}) => (
+  (Array.isArray(demo?.guias_movimento) && demo.guias_movimento.some(Boolean))
+  || (Array.isArray(demo?.guiasMovimento) && demo.guiasMovimento.some(Boolean))
+)
+
+const mesmoPagamentoReimportado = (a = {}, b = {}) => {
+  const loteA = normalizarLoteContexto(a?.numero_lote || a?.numeroLote)
+  const loteB = normalizarLoteContexto(b?.numero_lote || b?.numeroLote)
+  const dataA = String(a?.data_pagamento || a?.dataPagamento || '').trim()
+  const dataB = String(b?.data_pagamento || b?.dataPagamento || '').trim()
+  if (!loteA || loteA !== loteB || !dataA || dataA !== dataB) return false
+
+  const brutoA = obterValorFinanceiroDemonstrativo(a)
+  const brutoB = obterValorFinanceiroDemonstrativo(b)
+  if (brutoA <= 0 || brutoA !== brutoB) return false
+
+  const tributosA = arredondarCentavos(a?.valor_tributos ?? a?.valorTributos)
+  const tributosB = arredondarCentavos(b?.valor_tributos ?? b?.valorTributos)
+  if (tributosA !== tributosB) return false
+
+  const totalGuiasA = numero(a?.total_guias ?? a?.totalGuias)
+  const totalGuiasB = numero(b?.total_guias ?? b?.totalGuias)
+  if (totalGuiasA <= 0 || totalGuiasB <= 0 || totalGuiasA !== totalGuiasB) return false
+
+  const qtdOriginalA = numero(a?.qtd_contas_original ?? a?.qtdContasOriginal)
+  const qtdOriginalB = numero(b?.qtd_contas_original ?? b?.qtdContasOriginal)
+  if (qtdOriginalA > 0 && qtdOriginalB > 0 && qtdOriginalA !== qtdOriginalB) return false
+
+  const modernoA = possuiTipoPagamentoExplicito(a) && possuiGuiasMovimento(a)
+  const modernoB = possuiTipoPagamentoExplicito(b) && possuiGuiasMovimento(b)
+  const legadoA = !possuiTipoPagamentoExplicito(a) && !possuiGuiasMovimento(a)
+  const legadoB = !possuiTipoPagamentoExplicito(b) && !possuiGuiasMovimento(b)
+
+  // Só elimina a versão antiga quando existe uma reimportação estruturalmente
+  // mais rica do MESMO movimento: tipo TISS + guia(s), mesma data/valor/tributo,
+  // e a versão rica não é anterior à versão legada.
+  if (legadoA && modernoB) {
+    const antigo = timestampDetalhamento(a)
+    const novo = timestampDetalhamento(b)
+    return antigo === 0 || novo === 0 || novo >= antigo
+  }
+  if (legadoB && modernoA) {
+    const antigo = timestampDetalhamento(b)
+    const novo = timestampDetalhamento(a)
+    return antigo === 0 || novo === 0 || novo >= antigo
+  }
+  return false
+}
+
+const deduplicarReimportacoesSubstituidas = (lista = []) => {
+  const unicos = []
+
+  for (const demo of Array.isArray(lista) ? lista : []) {
+    const indice = unicos.findIndex((existente) => mesmoPagamentoReimportado(existente, demo))
+    if (indice < 0) {
+      unicos.push(demo)
+      continue
+    }
+    unicos[indice] = escolherDemonstrativoMaisDetalhado(unicos[indice], demo)
+  }
+
+  return unicos
+}
+
 const legadoAgregadoInferido = (demo = {}) => {
   const protocolo = String(demo?.numero_protocolo || demo?.numeroProtocolo || '').trim()
   const tipo = String(demo?.tipo_pagamento_tiss || demo?.tipoPagamentoTiss || '').trim()
@@ -246,7 +316,9 @@ export const consolidarDemonstrativosPagamento = (metadata) => {
 
   const preparados = prepararDemonstrativosParaDeduplicacao(metadata)
     .filter((demo) => !demonstrativoIgnoradoFinanceiramente(demo))
-  const demonstrativosBase = deduplicarCompatibilidadeLegada(deduplicarDemonstrativos(preparados))
+  const demonstrativosBase = deduplicarReimportacoesSubstituidas(
+    deduplicarCompatibilidadeLegada(deduplicarDemonstrativos(preparados))
+  )
   const demonstrativos = removerAgregadosLegadosDistribuidos(demonstrativosBase)
 
   return demonstrativos.map((demo) => {
@@ -293,7 +365,11 @@ export const extrairPagamentosPorDemonstrativo = (metadata) => {
       tiposPagamento[0] ||
       ''
     ).trim()
-    const categoriaPagamento = tipoPagamento === '2' ? 'recurso' : 'producao'
+    const categoriaPagamento = tipoPagamento === '2'
+      ? 'recurso'
+      : tipoPagamento
+        ? 'producao'
+        : 'indefinido'
 
     pagamentos.push({
       data: dataPagamento,
@@ -326,4 +402,68 @@ export const extrairPagamentosPorDemonstrativo = (metadata) => {
   })
 
   return pagamentos.sort((a, b) => a.data.localeCompare(b.data))
+}
+
+
+const localizarSubsetExato = (itens = [], alvoCentavos = 0) => {
+  if (alvoCentavos <= 0 || itens.length === 0) return new Set()
+
+  // Mais recentes primeiro: em migrações antigas, complementos de recurso
+  // costumam aparecer depois do pagamento de produção.
+  const ordenados = [...itens].sort((a, b) => String(b.item?.data || '').localeCompare(String(a.item?.data || '')))
+  const estados = new Map([[0, []]])
+
+  for (const candidato of ordenados) {
+    const valor = Math.max(0, emCentavos(candidato.item?.valorBruto))
+    if (valor <= 0 || valor > alvoCentavos) continue
+
+    const atuais = [...estados.entries()]
+    for (const [soma, indices] of atuais) {
+      const novaSoma = soma + valor
+      if (novaSoma > alvoCentavos || estados.has(novaSoma)) continue
+      const novos = [...indices, candidato.index]
+      if (novaSoma === alvoCentavos) return new Set(novos)
+      estados.set(novaSoma, novos)
+    }
+  }
+
+  return new Set()
+}
+
+export const reconciliarCategoriasPagamento = (pagamentos = [], valorRecursoDeferido = 0) => {
+  const lista = (Array.isArray(pagamentos) ? pagamentos : []).map((item) => ({ ...item }))
+  const recursosExplicitos = lista.filter((item) => item?.categoriaPagamento === 'recurso')
+  const recursoDeferidoCentavos = Math.max(0, emCentavos(valorRecursoDeferido))
+  const recursoExplicitoCentavos = recursosExplicitos
+    .reduce((soma, item) => soma + Math.max(0, emCentavos(item?.valorBruto)), 0)
+
+  const faltante = Math.max(0, recursoDeferidoCentavos - recursoExplicitoCentavos)
+  const ultimaDataRecursoExplicito = recursosExplicitos
+    .map((item) => String(item?.data || '').trim())
+    .filter(Boolean)
+    .sort()
+    .at(-1) || ''
+
+  const indefinidos = lista
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => {
+      if (item?.categoriaPagamento && item.categoriaPagamento !== 'indefinido') return false
+      if (recursosExplicitos.length === 0) return false
+      const data = String(item?.data || '').trim()
+      return !ultimaDataRecursoExplicito || !data || data >= ultimaDataRecursoExplicito
+    })
+
+  const indicesRecurso = localizarSubsetExato(indefinidos, faltante)
+
+  return lista.map((item, index) => {
+    if (item.categoriaPagamento === 'recurso' || item.categoriaPagamento === 'producao') return item
+    return {
+      ...item,
+      categoriaPagamento: indicesRecurso.has(index) ? 'recurso' : 'producao',
+      categoriaPagamentoInferida: true,
+      motivoCategoriaPagamento: indicesRecurso.has(index)
+        ? 'reconciliado_com_recurso_deferido'
+        : 'fallback_producao_sem_tipo_tiss'
+    }
+  })
 }
