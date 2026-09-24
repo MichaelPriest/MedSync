@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Check, Crown, Edit, Layers3, Plus, RefreshCw, Save, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
+import { loadPlansCompat, loadProductsCompat } from '../../services/saasProductCompatibilityService'
 
 const blank = {
   produto_key: 'conciliacao', nome: '', slug: '', descricao: '', preco_mensal: '', preco_anual: '', moeda: 'BRL',
@@ -22,18 +23,18 @@ export default function AdminPlanosConfig() {
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(blank)
   const [saving, setSaving] = useState(false)
+  const [multiProductReady, setMultiProductReady] = useState(false)
 
   const load = async () => {
     setLoading(true)
     try {
       const [plansResult, productsResult] = await Promise.all([
-        supabase.from('planos_config').select('*').order('produto_key').order('ordem'),
-        supabase.from('saas_produtos').select('product_key,nome,descricao,ativo').eq('ativo', true).order('ordem')
+        loadPlansCompat(),
+        loadProductsCompat()
       ])
-      if (plansResult.error) throw plansResult.error
-      if (productsResult.error) throw productsResult.error
-      setPlans(plansResult.data || [])
-      setProducts(productsResult.data || [])
+      setPlans(plansResult.plans || [])
+      setProducts(productsResult.products || [])
+      setMultiProductReady(plansResult.multiProductReady && productsResult.multiProductReady)
     } catch (error) {
       console.error(error)
       toast.error('Não foi possível carregar o catálogo de planos.')
@@ -64,7 +65,7 @@ export default function AdminPlanosConfig() {
     if (form.checkout_enabled && !(monthly > 0 || yearly > 0)) return toast.error('Checkout exige ao menos um preço maior que zero.')
 
     const payload = {
-      produto_key: form.produto_key || 'conciliacao',
+      ...(multiProductReady ? { produto_key: form.produto_key || 'conciliacao' } : {}),
       nome: form.nome.trim(), slug: form.slug.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-'), descricao: form.descricao.trim() || null,
       preco_mensal: monthly, preco_anual: yearly, moeda: form.moeda || 'BRL', pricing_status: form.pricing_status,
       public_visible: form.public_visible === true, checkout_enabled: form.checkout_enabled === true,
@@ -114,7 +115,7 @@ export default function AdminPlanosConfig() {
       {modal && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"><div className="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-bold">{editing ? 'Editar plano' : 'Novo plano'}</h2><p className="text-sm text-gray-500">Valores permanecem draft até publicação explícita.</p></div><button onClick={() => setModal(false)} className="rounded-lg p-2 text-gray-500"><X className="h-5 w-5" /></button></div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="text-sm text-gray-600">Produto<select value={form.produto_key} onChange={(event) => setForm((current) => ({ ...current, produto_key: event.target.value }))} className="mt-1 w-full rounded-xl border px-3 py-2">{products.map((product) => <option key={product.product_key} value={product.product_key}>{product.nome}</option>)}</select></label>
+          {multiProductReady ? <label className="text-sm text-gray-600">Produto<select value={form.produto_key} onChange={(event) => setForm((current) => ({ ...current, produto_key: event.target.value }))} className="mt-1 w-full rounded-xl border px-3 py-2">{products.map((product) => <option key={product.product_key} value={product.product_key}>{product.nome}</option>)}</select></label> : <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><strong>Modo compatibilidade:</strong> o banco atual ainda usa o catálogo SaaS legado. Os planos continuam funcionando como MedSync Conciliação.</div>}
           {[['nome','Nome','text'],['slug','Slug','text'],['preco_mensal','Preço mensal','number'],['preco_anual','Preço anual','number'],['trial_days','Dias de trial','number'],['ordem','Ordem','number'],['max_unidades','Máx. unidades','number'],['max_usuarios','Máx. usuários','number'],['max_guias_por_mes','Máx. guias/mês','number']].map(([key,label,type]) => <label key={key} className="text-sm text-gray-600">{label}<input type={type} value={form[key]} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))} className="mt-1 w-full rounded-xl border px-3 py-2 outline-none focus:border-violet-500" /></label>)}
           <label className="text-sm text-gray-600">Status de preço<select value={form.pricing_status} onChange={(event) => setForm((current) => ({ ...current, pricing_status: event.target.value, checkout_enabled: event.target.value === 'published' ? current.checkout_enabled : false }))} className="mt-1 w-full rounded-xl border px-3 py-2"><option value="draft">Draft</option><option value="published">Publicado</option><option value="archived">Arquivado</option></select></label>
           <label className="sm:col-span-2 text-sm text-gray-600">Descrição<textarea rows={3} value={form.descricao} onChange={(event) => setForm((current) => ({ ...current, descricao: event.target.value }))} className="mt-1 w-full rounded-xl border px-3 py-2 outline-none focus:border-violet-500" /></label>
