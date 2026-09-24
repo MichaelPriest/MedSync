@@ -90,7 +90,7 @@ create table if not exists public.tenant_produtos (
   status text not null default 'ativo'
     check (status in ('trial','ativo','suspenso','cancelado','expirado')),
   source text not null default 'manual'
-    check (source in ('legacy','manual','billing','internal_preview','migration')),
+    check (source in ('legacy','manual','billing','internal_preview','migration','signup')),
   plan_id uuid references public.planos_config(id) on delete set null,
   assinatura_id uuid references public.assinaturas(id) on delete set null,
   starts_at timestamptz not null default now(),
@@ -349,6 +349,106 @@ revoke truncate, references, trigger
   from authenticated;
 grant select on public.saas_produtos to anon, authenticated;
 grant select, insert, update, delete on public.saas_produtos, public.saas_produto_features, public.tenant_produtos to authenticated;
+
+-- Provisionamento inicial no cadastro público. A escolha vem do metadata
+-- do próprio signup e só aceita produtos públicos/ativos do catálogo.
+create or replace function private.provision_signup_products()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_metadata jsonb := '{}'::jsonb;
+  v_products jsonb := '[]'::jsonb;
+  v_product_key text;
+  v_plan_id uuid;
+begin
+  if new.tenant_id is null then
+    return new;
+  end if;
+
+  select coalesce(u.raw_user_meta_data, '{}'::jsonb)
+    into v_metadata
+  from auth.users u
+  where u.id = new.id;
+
+  v_products := v_metadata->'produtos_interesse';
+  if jsonb_typeof(v_products) <> 'array' or jsonb_array_length(v_products) = 0 then
+    v_products := '["conciliacao"]'::jsonb;
+  end if;
+
+  for v_product_key in
+    select distinct value
+    from jsonb_array_elements_text(v_products)
+  loop
+    if not exists (
+      select 1
+      from public.saas_produtos sp
+      where sp.product_key = v_product_key
+        and sp.ativo = true
+        and sp.public_visible = true
+    ) then
+      continue;
+    end if;
+
+    select p.id
+      into v_plan_id
+    from public.planos_config p
+    where p.produto_key = v_product_key
+      and p.slug = 'trial'
+      and p.ativo = true
+    order by p.ordem, p.created_at
+    limit 1;
+
+    insert into public.tenant_produtos (
+      tenant_id, product_key, status, source, plan_id, starts_at, config
+    ) values (
+      new.tenant_id,
+      v_product_key,
+      'trial',
+      'signup',
+      v_plan_id,
+      now(),
+      jsonb_build_object('signup_user_id', new.id)
+    )
+    on conflict (tenant_id, product_key) do nothing;
+
+    v_plan_id := null;
+  end loop;
+
+  if not exists (
+    select 1
+    from public.tenant_produtos tp
+    where tp.tenant_id = new.tenant_id
+      and tp.status in ('ativo','trial')
+  ) then
+    insert into public.tenant_produtos (
+      tenant_id, product_key, status, source, starts_at, config
+    ) values (
+      new.tenant_id,
+      'conciliacao',
+      'trial',
+      'signup',
+      now(),
+      jsonb_build_object('signup_user_id', new.id, 'fallback', true)
+    )
+    on conflict (tenant_id, product_key) do nothing;
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function private.provision_signup_products() from public, anon, authenticated;
+
+drop trigger if exists trg_provision_signup_products on public.profiles;
+create trigger trg_provision_signup_products
+after insert or update of tenant_id
+on public.profiles
+for each row
+when (new.tenant_id is not null)
+execute function private.provision_signup_products();
 
 -- Views de domínio. Mantêm uma única fonte de verdade e permitem migração gradual.
 create or replace view medsync_core.tenants
