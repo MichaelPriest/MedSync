@@ -164,6 +164,8 @@ export default function AppSidebar() {
         { href: '/clinica/profissionais', label: 'Profissionais', icon: UserCog, color: 'text-cyan-700', description: 'Profissionais, conselhos e CBO' },
         { href: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, color: 'text-emerald-600', description: 'Agenda clínica e ambulatorial' },
         { href: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope, color: 'text-indigo-600', description: 'Atendimento e origem da guia TISS' },
+        { href: '/clinica/autorizacoes', label: 'Autorizações TISS', icon: Shield, color: 'text-emerald-700', description: 'Consultar autorizações na operadora' },
+        { href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, color: 'text-sky-700', description: 'Evoluções e registros clínicos' },
         { href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, color: 'text-violet-600', description: 'Procedimentos, guias e fila TISS' },
         { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, color: 'text-fuchsia-600', description: 'Agrupar guias por operadora e versão TISS' }
       ]
