@@ -909,7 +909,7 @@ export default function DetalhesConciliacao() {
         ...Object.fromEntries(detalhamentoTributos.itens.map((item) => [`Tributo ${item.label}`, item.valor])),
         'Tributo não detalhado': detalhamentoTributos.naoDetalhado,
         'Valor Recurso Solicitado': totalRecursos,
-        'Valor Recurso Deferido': totalRecursosDeferidos,
+        'Recurso Deferido (Pago)': totalRecursosDeferidos,
         'Valor Recurso Indeferido': totalRecursosIndeferidos,
         'Saldo a Receber': saldoReceber,
         'Valor Líquido Recebido': valorLiquidoRecebido,
@@ -967,7 +967,7 @@ const exportToExcel = async () => {
       ...detalhamentoTributos.itens.map((item) => [`  ${item.label}`, item.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), item.descricao]),
       ...(detalhamentoTributos.naoDetalhado > 0 ? [['  Não detalhado', detalhamentoTributos.naoDetalhado.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), 'Sem natureza tributária identificável no TISS']] : []),
       ['Valor Recurso Solicitado', totalRecursos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), ''],
-      ['Valor Recurso Deferido', totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
+      ['Recurso Deferido (Pago)', totalRecursosDeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosDeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
       ['Valor Recurso Indeferido', totalRecursosIndeferidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${totalRecursos > 0 ? ((totalRecursosIndeferidos / totalRecursos) * 100).toFixed(1) : 0}%`],
       ['Saldo a Receber', saldoReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorBaseAjustado > 0 ? ((saldoReceber / valorBaseAjustado) * 100).toFixed(1) : 0}%`],
       ['Valor Líquido Recebido', valorLiquidoRecebido.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), `${valorCobrado > 0 ? ((valorLiquidoRecebido / valorCobrado) * 100).toFixed(1) : 0}%`]
@@ -992,7 +992,7 @@ const exportToExcel = async () => {
       ...Object.fromEntries(detalhamentoTributos.itens.map((item) => [`Tributo ${item.label}`, item.valor])),
       'Tributo não detalhado': detalhamentoTributos.naoDetalhado,
       'Valor Recurso Solicitado': totalRecursos,
-      'Valor Recurso Deferido': totalRecursosDeferidos,
+      'Recurso Deferido (Pago)': totalRecursosDeferidos,
       'Valor Recurso Indeferido': totalRecursosIndeferidos,
       'Saldo a Receber': saldoReceber,
       'Valor Líquido Recebido': valorLiquidoRecebido,
@@ -1231,7 +1231,7 @@ const exportToPDF = () => {
     doc.roundedRect(marginLeft + smallCardWidth + 5, yPos + 8, smallCardWidth, 25, 3, 3, 'F')
     doc.setTextColor(16, 185, 129)
     doc.setFontSize(8)
-    doc.text('Recurso Deferido', marginLeft + 5 + smallCardWidth + 5, yPos + 15)
+    doc.text('Recurso Deferido (Pago)', marginLeft + 5 + smallCardWidth + 5, yPos + 15)
     doc.setTextColor(0, 0, 0)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'bold')
@@ -2197,12 +2197,6 @@ const exportToPDF = () => {
                                 <p className="text-xs text-gray-500">Solicitado</p>
                                 <p className="font-bold text-purple-600">R$ {(Number(recurso.valor_solicitado) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                               </div>
-                              {(Number(recurso.valor_deferido) || 0) > 0 && (
-                                <div>
-                                  <p className="text-xs text-gray-500">Deferido</p>
-                                  <p className="font-bold text-emerald-600">R$ {(Number(recurso.valor_deferido) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                                </div>
-                              )}
                               {(Number(recurso.valor_indeferido ?? recurso.metadata?.valor_indeferido) || 0) > 0 && (
                                 <div>
                                   <p className="text-xs text-gray-500">Indeferido</p>
