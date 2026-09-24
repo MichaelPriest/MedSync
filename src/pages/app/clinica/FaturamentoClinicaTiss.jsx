@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileText, Loader2, Plus, Save } from 'lucide-react'
 import ClinicaTissNav from '../../../components/clinica/ClinicaTissNav'
 import { useTenant } from '../../../contexts/TenantContext'
@@ -15,7 +15,7 @@ export default function FaturamentoClinicaTiss() {
   const [cab, setCab] = useState({ numeroGuiaPrestador: '', numeroGuiaOperadora: '', numeroLote: '', protocolo: '' })
   const [item, setItem] = useState({ codigoTabela: '22', codigoProcedimento: '', descricao: '', quantidade: '1', valorUnitario: '', profissionalId: '', cbo: '' })
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
@@ -24,15 +24,15 @@ export default function FaturamentoClinicaTiss() {
         listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
       ])
       setGuias(g); setProfissionais(p)
-      if (selecionada) {
-        const atual = g.find((x) => x.id === selecionada.id)
-        if (atual) setSelecionada(atual)
-      }
+      setSelecionada((anterior) => {
+        if (!anterior) return anterior
+        return g.find((x) => x.id === anterior.id) || anterior
+      })
     } catch (error) { notify.error(error.message || 'Falha ao carregar faturamento TISS.') }
     finally { setLoading(false) }
-  }
+  }, [tenantAtual?.id, unidadeAtual?.id])
 
-  useEffect(() => { void carregar() }, [tenantAtual?.id, unidadeAtual?.id])
+  useEffect(() => { void carregar() }, [carregar])
 
   const abrirGuia = async (guia) => {
     setSelecionada(guia)
