@@ -1310,15 +1310,8 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           .map(recurso => {
             const metadata = recurso?.metadata || {}
             const solicitado = Number(recurso?.valor_solicitado) || 0
-            const deferido = Number(recurso?.valor_deferido) || 0
             const indeferido = Number(recurso?.valor_indeferido ?? metadata?.valor_indeferido) || 0
-            const valorItem = campo === 'valorRecursado'
-              ? solicitado
-              : campo === 'valorRecursoDeferido'
-                ? deferido
-                : campo === 'valorRecursoIndeferido'
-                  ? indeferido
-                  : Math.max(0, solicitado - deferido - indeferido)
+            const valorItem = campo === 'valorRecursado' ? solicitado : indeferido
             return {
               id: recurso.id || `${metadata.numero_guia_origem || ''}|${metadata.codigo_procedimento || ''}`,
               data: recurso.data_resposta || recurso.data_protocolo || recurso.data_abertura || '',
