@@ -1290,7 +1290,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
     const total = Number(valor) || 0
     if (total <= 0) return '-'
 
-    const pagamentoRecurso = campo === 'valorPagoRecurso'
+    const pagamentoRecurso = campo === 'valorPagoRecurso' || campo === 'valorRecursoDeferido'
     const recursos = Array.isArray(row.recursos) ? row.recursos : []
     const itens = pagamentoRecurso
       ? (Array.isArray(row.pagamentosPorData) ? row.pagamentosPorData : [])
@@ -1348,7 +1348,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
             </button>
             {aberto && (
               <div className="mt-2 min-w-[360px] rounded-lg border border-gray-200 bg-gray-50 p-2 text-left text-xs shadow-sm">
-                <div className="mb-1 font-medium text-gray-700">{pagamentoRecurso ? 'Pagamentos de recurso' : 'Detalhamento do recurso'}</div>
+                <div className="mb-1 font-medium text-gray-700">{pagamentoRecurso ? 'Pagamentos de recurso (deferido)' : 'Detalhamento do recurso'}</div>
                 <div className="space-y-1.5">
                   {itens.map((item, index) => (
                     <div key={item.id || index} className="rounded border border-gray-100 bg-white p-2">
@@ -1518,10 +1518,10 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <KpiCard title="Glosa original" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor original glosado antes das decisões de recurso" />
         <KpiCard title="Glosa Aceita" value={formatarMoedaSeguro(totaisFiltrados.valorGlosaAceito)} icon={CheckCircle} color="orange" tooltip="Valor da glosa aceito pelo prestador sem recurso" />
         <KpiCard title="Valor Recursado" value={formatarMoedaSeguro(totaisFiltrados.valorRecursado)} icon={Scale} color="orange" tooltip="Valor total em recursos: deferido + indeferido + em aberto" />
-        <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor deferido em recurso (a receber)" />
+        <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor de recurso efetivamente pago em demonstrativo TISS; deve acompanhar Recebido · Recurso no mesmo filtro" />
         <KpiCard title="Recurso Indeferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido)} icon={XCircle} color="red" tooltip="Valor indeferido em recurso (perdido)" />
-        <KpiCard title="Recurso Em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoEmAberto)} icon={Clock} color="yellow" tooltip="Valor em recurso aguardando decisão" />
-        <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Tudo que ainda pode entrar no caixa: inclui recurso em aberto e deferido ainda não pago; exclui glosa aceita e recurso indeferido" />
+        <KpiCard title="Recurso Em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoEmAberto)} icon={Clock} color="yellow" tooltip="Valor recursado ainda não pago e não indeferido" />
+        <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Tudo que ainda pode entrar no caixa; exclui glosa aceita, recurso indeferido e valores já pagos" />
       </div>
       {resumoPorData.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
@@ -1809,18 +1809,17 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         metadata,
       })
       const valorRecursado = recursosConsolidados.solicitado
-      const valorRecursoDeferido = recursosConsolidados.deferido
       const valorRecursoIndeferido = recursosConsolidados.indeferido
-      const valorRecursoEmAberto = recursosConsolidados.emAberto
       const qtdGuiasRecursadas = recursosConsolidados.qtdGuias
 
-      // Demonstrativos legados podem não trazer tipo_pagamento_tiss. Quando o
-      // recurso deferido persistido fecha exatamente com um subconjunto desses
-      // pagamentos, classificamos esse subconjunto como recurso sem alterar o
-      // valor total recebido. Se não fechar exatamente, mantemos produção.
+      // Compatibilidade legada: respostas antigas de recurso podem ser a única
+      // pista para classificar um pagamento sem tipo TISS. Esse valor NÃO entra
+      // como "Recurso Deferido" no relatório; serve apenas para reconhecer o
+      // movimento financeiro antigo.
+      const referenciaLegadaPagamentoRecurso = recursosConsolidados.deferido
       const pagamentosReconciliados = reconciliarCategoriasPagamento(
         pagamentosPorData,
-        valorRecursoDeferido
+        referenciaLegadaPagamentoRecurso
       )
       pagamentosPorDataPeriodo = filtrarPorDataRecebimento
         ? pagamentosReconciliados.filter(item => dataDentroPeriodo(
@@ -1836,6 +1835,16 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valorPagoRecursoPeriodo = pagamentosPorDataPeriodo
         .filter(item => item.categoriaPagamento === 'recurso')
         .reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
+
+      // Regra financeira MedSync:
+      // "Recurso Deferido" só existe quando há pagamento de recurso documentado.
+      // Resposta/acatamento da operadora não cria um estágio financeiro separado.
+      const valorRecursoDeferido = Number(valorPagoRecursoPeriodo.toFixed(2))
+      const valorRecursoEmAberto = Number(Math.max(
+        0,
+        valorRecursado - valorRecursoDeferido - valorRecursoIndeferido
+      ).toFixed(2))
+
       const valorGlosado = calcularGlosaOriginal({
         conciliacao: c,
         valorRecursado,
