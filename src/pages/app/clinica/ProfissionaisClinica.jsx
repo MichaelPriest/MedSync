@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BadgeCheck, Loader2, Plus, Search, Stethoscope } from 'lucide-react'
 import ClinicaTissNav from '../../../components/clinica/ClinicaTissNav'
 import { useTenant } from '../../../contexts/TenantContext'
@@ -15,7 +15,7 @@ export default function ProfissionaisClinica() {
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
@@ -25,9 +25,9 @@ export default function ProfissionaisClinica() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenantAtual?.id, unidadeAtual?.id])
 
-  useEffect(() => { void carregar() }, [tenantAtual?.id, unidadeAtual?.id])
+  useEffect(() => { void carregar() }, [carregar])
 
   const salvar = async (event) => {
     event.preventDefault()
