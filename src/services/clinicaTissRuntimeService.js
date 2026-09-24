@@ -373,3 +373,121 @@ export async function criarLoteClinica({ guiaIds }) {
   if (error) throw error
   return data
 }
+
+
+const mapearStatusAutorizacao = (situacao) => {
+  const texto = String(situacao || '').trim().toUpperCase()
+  if (!texto) return 'solicitada'
+  if (texto.includes('PARC')) return 'parcial'
+  if (texto.includes('NEG') || texto.includes('NÃO AUT') || texto.includes('NAO AUT')) return 'negada'
+  if (texto.includes('AUTORIZ')) return 'autorizada'
+  if (texto.includes('CANCEL')) return 'cancelada'
+  return 'solicitada'
+}
+
+export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null }) {
+  if (!tenantId) return []
+  let query = supabase
+    .from('clinica_guias_tiss')
+    .select('id,tenant_id,unidade_id,atendimento_id,convenio_id,numero_guia_prestador,numero_guia_operadora,tipo_guia,status,autorizacao_id,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn),convenios(nome)')
+    .eq('tenant_id', tenantId)
+    .neq('status', 'cancelada')
+    .order('created_at', { ascending: false })
+  if (unidadeId) query = query.eq('unidade_id', unidadeId)
+  const { data: guias, error } = await query
+  if (error) throw error
+
+  const ids = (guias || []).map((g) => g.atendimento_id).filter(Boolean)
+  if (!ids.length) return guias || []
+
+  const { data: autorizacoes, error: authError } = await supabase
+    .from('clinica_autorizacoes_tiss')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .in('atendimento_id', ids)
+    .order('created_at', { ascending: false })
+  if (authError) throw authError
+
+  const ultima = new Map()
+  for (const item of autorizacoes || []) {
+    if (!ultima.has(item.atendimento_id)) ultima.set(item.atendimento_id, item)
+  }
+
+  return (guias || []).map((guia) => ({ ...guia, ultima_autorizacao: ultima.get(guia.atendimento_id) || null }))
+}
+
+export async function consultarAutorizacaoClinica({ tenantId, guia }) {
+  if (!guia?.numero_guia_prestador) throw new Error('Informe o número da guia do prestador antes de consultar a autorização.')
+  if (!guia?.clinica_beneficiarios?.numero_carteira) throw new Error('A guia não possui carteirinha do beneficiário.')
+
+  const resposta = await integracaoTissService.consultarStatusAutorizacao(
+    guia.convenio_id,
+    guia.numero_guia_prestador,
+    {
+      unidade_id: guia.unidade_id || undefined,
+      numero_carteira: guia.clinica_beneficiarios.numero_carteira,
+      atendimento_rn: guia.clinica_beneficiarios.atendimento_rn ? 'S' : 'N',
+      nome_beneficiario: guia.clinica_pacientes?.nome || undefined,
+    },
+  )
+
+  const status = mapearStatusAutorizacao(resposta?.situacao)
+  const { data: registro, error } = await supabase
+    .from('clinica_autorizacoes_tiss')
+    .insert({
+      tenant_id: tenantId,
+      atendimento_id: guia.atendimento_id,
+      convenio_id: guia.convenio_id,
+      numero_guia_operadora: resposta?.numero_guia_operadora || guia.numero_guia_operadora || null,
+      senha_autorizacao: resposta?.senha || null,
+      validade_senha: resposta?.validade_senha || null,
+      status,
+      resposta: resposta || {},
+      respondido_em: new Date().toISOString(),
+    })
+    .select('*')
+    .single()
+  if (error) throw error
+
+  const { error: guiaError } = await supabase
+    .from('clinica_guias_tiss')
+    .update({
+      autorizacao_id: registro.id,
+      numero_guia_operadora: resposta?.numero_guia_operadora || guia.numero_guia_operadora || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('tenant_id', tenantId)
+    .eq('id', guia.id)
+  if (guiaError) throw guiaError
+
+  return { ...registro, resposta }
+}
+
+export async function listarEvolucoesClinica({ tenantId, atendimentoId }) {
+  if (!tenantId || !atendimentoId) return []
+  const { data, error } = await supabase
+    .from('clinica_prontuario_evolucoes')
+    .select('*,clinica_profissionais(nome,conselho,numero_conselho,cbo)')
+    .eq('tenant_id', tenantId)
+    .eq('atendimento_id', atendimentoId)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data || []
+}
+
+export async function registrarEvolucaoClinica({ tenantId, atendimentoId, profissionalId = null, tipo = 'evolucao', conteudo }) {
+  if (!String(conteudo || '').trim()) throw new Error('A evolução clínica não pode ficar vazia.')
+  const { data, error } = await supabase
+    .from('clinica_prontuario_evolucoes')
+    .insert({
+      tenant_id: tenantId,
+      atendimento_id: atendimentoId,
+      profissional_id: profissionalId || null,
+      tipo,
+      conteudo: String(conteudo).trim(),
+    })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data
+}
