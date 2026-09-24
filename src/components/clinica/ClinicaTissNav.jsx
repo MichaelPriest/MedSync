@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { CalendarDays, FileText, Stethoscope, UserCog, UsersRound } from 'lucide-react'
+import { CalendarDays, FileText, Layers3, Stethoscope, UserCog, UsersRound } from 'lucide-react'
 
 const links = [
   { to: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound },
@@ -7,6 +7,7 @@ const links = [
   { to: '/clinica/agenda', label: 'Agenda', icon: CalendarDays },
   { to: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope },
   { to: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText },
+  { to: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3 },
 ]
 
 export default function ClinicaTissNav() {
