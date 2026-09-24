@@ -12,18 +12,24 @@ const attachTenantNames = (rows = [], tenantMap = new Map()) => rows.map((row) =
 
 export const saasAdminService = {
   async loadFeatureMatrix() {
-    const [featuresResult, plansResult, entitlementsResult] = await Promise.all([
+    const [featuresResult, plansResult, entitlementsResult, productsResult, productFeaturesResult] = await Promise.all([
       supabase.from('saas_features').select('*').order('categoria').order('ordem'),
-      supabase.from('planos_config').select('*').order('ordem'),
+      supabase.from('planos_config').select('*').order('produto_key').order('ordem'),
       supabase.from('plano_entitlements').select('*'),
+      supabase.from('saas_produtos').select('*').eq('ativo', true).order('ordem'),
+      supabase.from('saas_produto_features').select('*').order('ordem'),
     ])
     assertOk(featuresResult.error)
     assertOk(plansResult.error)
     assertOk(entitlementsResult.error)
+    assertOk(productsResult.error)
+    assertOk(productFeaturesResult.error)
     return {
       features: featuresResult.data || [],
       plans: plansResult.data || [],
       entitlements: entitlementsResult.data || [],
+      products: productsResult.data || [],
+      productFeatures: productFeaturesResult.data || [],
     }
   },
 
