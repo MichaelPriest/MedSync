@@ -126,7 +126,7 @@ const PerformanceIndicators = ({ conciliacao, stats, taxaGlosa, taxaRecurso, tax
         </div>
       </div>
       <div className="bg-white rounded-lg border p-3 text-center">
-        <p className="text-xs text-gray-500">Taxa de Sucesso em Recursos</p>
+        <p className="text-xs text-gray-500">Recuperação Efetiva de Recursos</p>
         <p className="text-2xl font-bold text-green-600">{taxaRecursoSucesso}%</p>
         <div className="w-full bg-gray-200 rounded-full h-1.5 mt-2">
           <div className="bg-green-600 h-1.5 rounded-full" style={{ width: `${taxaRecursoSucesso}%` }}></div>
@@ -140,9 +140,8 @@ const PerformanceIndicators = ({ conciliacao, stats, taxaGlosa, taxaRecurso, tax
 // COMPONENTE: EspelhoConta (Versão para PDF/Impressão)
 // =============================================
 const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose, onGeneratePDF }) => {
-  const totalRecursosDeferidos = recursos
-    .filter(r => r.status === 'deferido' || r.status === 'parcialmente_deferido')
-    .reduce((sum, r) => sum + (r.valor_deferido || r.valor_solicitado || 0), 0)
+  const totalRecursosDeferidos = guias
+    .reduce((sum, guia) => sum + (Number(guia.valor_recurso_deferido) || 0), 0)
   
   const totalRecursosIndeferidos = recursos
     .filter(r => r.status === 'indeferido')
@@ -186,7 +185,7 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose, onGenerat
             <div className="text-center p-3 bg-amber-50 rounded"><p className="text-xs text-gray-500">Tributos</p><p className="text-xl font-bold text-amber-600">R$ {(conciliacao?.valor_tributos || 0).toLocaleString('pt-BR')}</p></div>
             <div className="text-center p-3 bg-red-50 rounded"><p className="text-xs text-gray-500">Valor Glosa</p><p className="text-xl font-bold text-red-600">R$ {totalGlosas.toLocaleString('pt-BR')}</p></div>
             <div className="text-center p-3 bg-purple-50 rounded"><p className="text-xs text-gray-500">Recurso Solicitado</p><p className="text-xl font-bold text-purple-600">R$ {totalRecursosSolicitados.toLocaleString('pt-BR')}</p></div>
-            <div className="text-center p-3 bg-green-50 rounded"><p className="text-xs text-gray-500">Recurso Deferido</p><p className="text-xl font-bold text-green-600">R$ {totalRecursosDeferidos.toLocaleString('pt-BR')}</p></div>
+            <div className="text-center p-3 bg-green-50 rounded"><p className="text-xs text-gray-500">Recurso Deferido (Pago)</p><p className="text-xl font-bold text-green-600">R$ {totalRecursosDeferidos.toLocaleString('pt-BR')}</p></div>
             <div className="text-center p-3 bg-orange-50 rounded"><p className="text-xs text-gray-500">Recurso Indeferido</p><p className="text-xl font-bold text-red-600">R$ {totalRecursosIndeferidos.toLocaleString('pt-BR')}</p></div>
           </div>
         </div>
@@ -285,7 +284,6 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose, onGenerat
                     <th className="border p-2 text-left">Protocolo</th>
                     <th className="border p-2 text-left">Justificativa</th>
                     <th className="border p-2 text-right">Valor Solicitado</th>
-                    <th className="border p-2 text-right">Valor Deferido</th>
                     <th className="border p-2 text-center">Status</th>
                     <th className="border p-2 text-center">Data Resposta</th>
                   </tr>
@@ -296,7 +294,6 @@ const EspelhoConta = ({ conciliacao, guias, glosas, recursos, onClose, onGenerat
                       <td className="border p-2 font-mono">{recurso.numero_protocolo || 'N/A'}</td>
                       <td className="border p-2">{recurso.justificativa || '-'}</td>
                       <td className="border p-2 text-right">R$ {(recurso.valor_solicitado || 0).toLocaleString('pt-BR')}</td>
-                      <td className="border p-2 text-right text-green-600">R$ {(recurso.valor_deferido || 0).toLocaleString('pt-BR')}</td>
                       <td className="border p-2 text-center">
                         <span className={`px-2 py-0.5 rounded-full text-xs ${recurso.status === 'deferido' ? 'bg-green-100 text-green-700' : recurso.status === 'indeferido' ? 'bg-red-100 text-red-700' : recurso.status === 'parcialmente_deferido' ? 'bg-yellow-100 text-yellow-700' : 'bg-blue-100 text-blue-700'}`}>
                           {recurso.status === 'deferido' ? 'Deferido' : recurso.status === 'indeferido' ? 'Indeferido' : recurso.status === 'parcialmente_deferido' ? 'Parcial' : 'Em Análise'}
@@ -396,7 +393,10 @@ export default function ResumoConciliacao() {
       const totalGlosaAtual = guiasList.reduce((sum, g) => sum + (Number(g.valor_glosa_guia) || 0), 0)
       const totaisRecurso = consolidarRecursos(recursosList)
       const totalRecursoSolicitadoReal = totaisRecurso.solicitado
-      const totalRecursoDeferidoReal = totaisRecurso.deferido
+      const totalRecursoDeferidoReal = guiasList.reduce(
+        (sum, guia) => sum + (Number(guia.valor_recurso_deferido) || 0),
+        0
+      )
       const totalRecursoIndeferidoReal = totaisRecurso.indeferido
 
       setConciliacao({ ...conc, valor_glosa: totalGlosaAtual, valor_glosa_original: Math.max(Number(conc?.valor_glosa_original) || 0, totalGlosaReal), valor_recurso: totalRecursoSolicitadoReal })
@@ -420,7 +420,7 @@ export default function ResumoConciliacao() {
           valorDeferido: totalRecursoDeferidoReal, 
           valorIndeferido: totalRecursoIndeferidoReal, 
           abertos: recursosList.filter(r => r.status === 'aberto' || r.status === 'em_analise').length, 
-          deferidos: recursosList.filter(r => r.status === 'deferido').length, 
+          deferidos: guiasList.filter(g => (Number(g.valor_recurso_deferido) || 0) > 0).length, 
           indeferidos: recursosList.filter(r => r.status === 'indeferido').length, 
           parciais: recursosList.filter(r => r.status === 'parcialmente_deferido').length 
         },
@@ -472,7 +472,7 @@ Valor Cobrado: R$ ${conciliacao?.valor_cobrado?.toLocaleString('pt-BR')}
 Valor Pago: R$ ${conciliacao?.valor_pago?.toLocaleString('pt-BR')}
 Valor Glosa: R$ ${stats.glosas.valor.toLocaleString('pt-BR')}
 Recurso Solicitado: R$ ${stats.recursos.valorSolicitado.toLocaleString('pt-BR')}
-Recurso Deferido: R$ ${stats.recursos.valorDeferido.toLocaleString('pt-BR')}
+Recurso Deferido (Pago): R$ ${stats.recursos.valorDeferido.toLocaleString('pt-BR')}
 Saldo a Receber: R$ ${(conciliacao?.valor_cobrado - conciliacao?.valor_pago).toLocaleString('pt-BR')}
 Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conciliacao.valor_cobrado) * 100).toFixed(1) : 0}%
     `.trim()
@@ -501,7 +501,7 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
         ['Valor Pago', `R$ ${(conciliacao?.valor_pago || 0).toLocaleString('pt-BR')}`],
         ['Valor Glosa', `R$ ${stats.glosas.valor.toLocaleString('pt-BR')}`],
         ['Recurso Solicitado', `R$ ${stats.recursos.valorSolicitado.toLocaleString('pt-BR')}`],
-        ['Recurso Deferido', `R$ ${stats.recursos.valorDeferido.toLocaleString('pt-BR')}`],
+        ['Recurso Deferido (Pago)', `R$ ${stats.recursos.valorDeferido.toLocaleString('pt-BR')}`],
         ['Recurso Indeferido', `R$ ${stats.recursos.valorIndeferido.toLocaleString('pt-BR')}`],
         ['Saldo a Receber', `R$ ${(conciliacao?.valor_cobrado - conciliacao?.valor_pago).toLocaleString('pt-BR')}`]
       ],
@@ -613,9 +613,9 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
             </div>
           
             <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200">
-              <div className="flex items-center gap-2 mb-2"><CheckCircle className="w-5 h-5 text-green-600" /><span className="text-sm font-medium text-gray-700">Recurso Deferido</span></div>
+              <div className="flex items-center gap-2 mb-2"><CheckCircle className="w-5 h-5 text-green-600" /><span className="text-sm font-medium text-gray-700">Recurso Deferido (Pago)</span></div>
               <p className="text-2xl font-bold text-green-600">R$ {stats.recursos.valorDeferido.toLocaleString('pt-BR')}</p>
-              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-green-500">Recuperação: {taxaRecuperacao}%</p><Tooltip content="Percentual do valor glosado que foi recuperado via recurso"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
+              <div className="flex items-center gap-1 mt-1"><p className="text-xs text-green-500">Recuperação: {taxaRecuperacao}%</p><Tooltip content="Percentual do valor recursado que foi efetivamente pago"><HelpCircle className="w-3 h-3 text-gray-400" /></Tooltip></div>
             </div>
           
             <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border border-orange-200">
@@ -642,10 +642,10 @@ Eficiência: ${conciliacao?.valor_cobrado > 0 ? ((conciliacao?.valor_pago / conc
               <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2 text-sm"><Scale className="w-4 h-4 text-purple-600" />Recursos ({stats.recursos.count})</h3>
               <div className="space-y-2">
                 <div className="flex justify-between py-1.5 border-b text-sm"><span className="text-gray-600">Valor Solicitado</span><span className="font-medium text-purple-600">R$ {stats.recursos.valorSolicitado.toLocaleString('pt-BR')}</span></div>
-                <div className="flex justify-between py-1.5 border-b text-sm"><span className="text-gray-600">Valor Deferido</span><span className="font-medium text-green-600">R$ {stats.recursos.valorDeferido.toLocaleString('pt-BR')}</span></div>
+                <div className="flex justify-between py-1.5 border-b text-sm"><span className="text-gray-600">Valor Deferido (Pago)</span><span className="font-medium text-green-600">R$ {stats.recursos.valorDeferido.toLocaleString('pt-BR')}</span></div>
                 <div className="flex justify-between py-1.5 border-b text-sm"><span className="text-gray-600">Valor Indeferido</span><span className="font-medium text-red-600">R$ {stats.recursos.valorIndeferido.toLocaleString('pt-BR')}</span></div>
                 <div className="flex justify-between py-1.5 border-b text-sm"><span className="text-gray-600">Abertos</span><span className="font-medium text-yellow-600">{stats.recursos.abertos}</span></div>
-                <div className="flex justify-between py-1.5 border-b text-sm"><span className="text-gray-600">Deferidos</span><span className="font-medium text-green-600">{stats.recursos.deferidos}</span></div>
+                <div className="flex justify-between py-1.5 border-b text-sm"><span className="text-gray-600">Guias com recurso pago</span><span className="font-medium text-green-600">{stats.recursos.deferidos}</span></div>
                 <div className="flex justify-between py-1.5 text-sm"><span className="text-gray-600">Indeferidos</span><span className="font-medium text-red-600">{stats.recursos.indeferidos}</span></div>
               </div>
             </div>
