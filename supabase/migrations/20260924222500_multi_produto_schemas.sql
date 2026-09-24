@@ -368,6 +368,16 @@ begin
     return new;
   end if;
 
+  -- Somente o primeiro provisionamento do tenant pode nascer do signup.
+  -- Usuários adicionais/invitados nunca podem ampliar o catálogo contratado.
+  if exists (
+    select 1
+    from public.tenant_produtos tp
+    where tp.tenant_id = new.tenant_id
+  ) then
+    return new;
+  end if;
+
   select coalesce(u.raw_user_meta_data, '{}'::jsonb)
     into v_metadata
   from auth.users u
