@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { BadgeCheck, BriefcaseMedical, Loader2, Plus, Stethoscope, UserRoundCheck } from 'lucide-react'
+import { BadgeCheck, Loader2, Plus, Stethoscope, UserCog } from 'lucide-react'
 import ClinicaTissNav from '../../../components/clinica/ClinicaTissNav'
 import {
   ClinicEmptyState,
@@ -75,9 +75,9 @@ export default function ProfissionaisClinica() {
       />
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <ClinicMetricCard label="Profissionais" value={lista.length} hint="cadastrados na unidade" icon={UserRoundCheck} tone="sky" />
+        <ClinicMetricCard label="Profissionais" value={lista.length} hint="cadastrados na unidade" icon={UserCog} tone="sky" />
         <ClinicMetricCard label="Com CBO" value={comCbo} hint="aptos para composição TISS" icon={BadgeCheck} tone="emerald" />
-        <ClinicMetricCard label="Especialidades" value={especialidades} hint="áreas distintas cadastradas" icon={BriefcaseMedical} tone="violet" />
+        <ClinicMetricCard label="Especialidades" value={especialidades} hint="áreas distintas cadastradas" icon={Stethoscope} tone="violet" />
       </section>
 
       <ClinicPanel
