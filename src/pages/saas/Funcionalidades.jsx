@@ -10,6 +10,9 @@ export default function FuncionalidadesSaaS() {
   const [saving, setSaving] = useState(null)
   const [features, setFeatures] = useState([])
   const [plans, setPlans] = useState([])
+  const [products, setProducts] = useState([])
+  const [productFeatures, setProductFeatures] = useState([])
+  const [productKey, setProductKey] = useState('conciliacao')
   const [matrix, setMatrix] = useState({})
 
   const load = async () => {
@@ -18,6 +21,11 @@ export default function FuncionalidadesSaaS() {
       const data = await saasAdminService.loadFeatureMatrix()
       setFeatures(data.features)
       setPlans(data.plans)
+      setProducts(data.products || [])
+      setProductFeatures(data.productFeatures || [])
+      if (data.products?.length && !data.products.some((item) => item.product_key === productKey)) {
+        setProductKey(data.products[0].product_key)
+      }
       setMatrix(Object.fromEntries(data.entitlements.map((item) => [keyOf(item.plan_id, item.feature_key), {
         enabled: item.enabled === true,
         limit: item.limit_value ?? '',
@@ -33,7 +41,24 @@ export default function FuncionalidadesSaaS() {
 
   useEffect(() => { void load() }, [])
 
-  const categories = useMemo(() => [...new Set(features.map((item) => item.categoria || 'Geral'))], [features])
+  const productPlanos = useMemo(
+    () => plans.filter((plan) => (plan.produto_key || 'conciliacao') === productKey),
+    [plans, productKey]
+  )
+
+  const productFeatureKeys = useMemo(
+    () => new Set(productFeatures.filter((item) => item.product_key === productKey).map((item) => item.feature_key)),
+    [productFeatures, productKey]
+  )
+
+  const visibleFeatures = useMemo(
+    () => productFeatureKeys.size
+      ? features.filter((feature) => productFeatureKeys.has(feature.feature_key))
+      : features,
+    [features, productFeatureKeys]
+  )
+
+  const categories = useMemo(() => [...new Set(visibleFeatures.map((item) => item.categoria || 'Geral'))], [visibleFeatures])
 
   const saveCell = async (plan, feature, next) => {
     const key = keyOf(plan.id, feature.feature_key)
@@ -65,18 +90,23 @@ export default function FuncionalidadesSaaS() {
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="mb-2 flex items-center gap-2 text-sm text-indigo-100"><Layers3 className="h-5 w-5" /> Catálogo e entitlements</div>
-            <h1 className="text-2xl font-bold md:text-3xl">Funcionalidades por plano</h1>
-            <p className="mt-1 text-sm text-indigo-100">Fonte de verdade para liberar módulos e definir limites, sem depender de hierarquia hardcoded.</p>
+            <h1 className="text-2xl font-bold md:text-3xl">Funcionalidades por produto e plano</h1>
+            <p className="mt-1 text-sm text-indigo-100">Clínica e Conciliação compartilham o SaaS, mas cada produto mantém sua própria matriz de recursos e limites.</p>
           </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <select value={productKey} onChange={(event) => setProductKey(event.target.value)} className="rounded-xl border border-white/20 bg-white/15 px-3 py-2 text-sm text-white outline-none">
+              {products.map((product) => <option key={product.product_key} value={product.product_key} className="text-gray-900">{product.nome}</option>)}
+            </select>
           <button type="button" onClick={load} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium hover:bg-white/20">
             <RefreshCw className="h-4 w-4" /> Atualizar
           </button>
+          </div>
         </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border bg-white p-5"><ShieldCheck className="mb-3 h-6 w-6 text-indigo-600" /><p className="text-2xl font-bold">{features.length}</p><p className="text-sm text-gray-500">Funcionalidades catalogadas</p></div>
-        <div className="rounded-2xl border bg-white p-5"><Gauge className="mb-3 h-6 w-6 text-emerald-600" /><p className="text-2xl font-bold">{plans.length}</p><p className="text-sm text-gray-500">Planos configurados</p></div>
+        <div className="rounded-2xl border bg-white p-5"><ShieldCheck className="mb-3 h-6 w-6 text-indigo-600" /><p className="text-2xl font-bold">{visibleFeatures.length}</p><p className="text-sm text-gray-500">Funcionalidades catalogadas</p></div>
+        <div className="rounded-2xl border bg-white p-5"><Gauge className="mb-3 h-6 w-6 text-emerald-600" /><p className="text-2xl font-bold">{productPlanos.length}</p><p className="text-sm text-gray-500">Planos configurados</p></div>
         <div className="rounded-2xl border bg-white p-5"><Save className="mb-3 h-6 w-6 text-amber-600" /><p className="text-2xl font-bold">{categories.length}</p><p className="text-sm text-gray-500">Categorias de recursos</p></div>
       </div>
 
@@ -86,18 +116,18 @@ export default function FuncionalidadesSaaS() {
             <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
               <tr>
                 <th className="sticky left-0 z-10 min-w-[260px] bg-gray-50 px-4 py-3">Funcionalidade</th>
-                {plans.map((plan) => <th key={plan.id} className="min-w-[180px] px-4 py-3 text-center">{plan.nome}<div className="mt-1 font-normal normal-case text-gray-400">{plan.pricing_status || 'draft'}</div></th>)}
+                {productPlanos.map((plan) => <th key={plan.id} className="min-w-[180px] px-4 py-3 text-center">{plan.nome}<div className="mt-1 font-normal normal-case text-gray-400">{plan.pricing_status || 'draft'}</div></th>)}
               </tr>
             </thead>
             <tbody className="divide-y">
-              {features.map((feature) => (
+              {visibleFeatures.map((feature) => (
                 <tr key={feature.feature_key} className="align-top">
                   <td className="sticky left-0 z-10 bg-white px-4 py-4">
                     <p className="font-semibold text-gray-900">{feature.nome}</p>
                     <p className="mt-1 text-xs text-gray-500">{feature.descricao || feature.feature_key}</p>
                     <span className="mt-2 inline-flex rounded-full bg-gray-100 px-2 py-1 text-[11px] text-gray-600">{feature.categoria || 'Geral'} · {feature.tipo || 'boolean'}</span>
                   </td>
-                  {plans.map((plan) => {
+                  {productPlanos.map((plan) => {
                     const key = keyOf(plan.id, feature.feature_key)
                     const value = matrix[key] || { enabled: false, limit: '', config: {} }
                     return (
