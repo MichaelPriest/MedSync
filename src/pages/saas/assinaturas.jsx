@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { AlertCircle, Building2, CreditCard, RefreshCw, Search, ServerCog } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
+import { loadPlansCompat, loadProductsCompat } from '../../services/saasProductCompatibilityService'
 
 const money = (value, currency = 'BRL') => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: currency || 'BRL' }).format(Number(value || 0))
 const date = (value) => value ? new Date(value).toLocaleDateString('pt-BR') : '—'
@@ -23,14 +24,14 @@ export default function AdminAssinaturas() {
       const [subsResult, tenantsResult, plansResult, productsResult] = await Promise.all([
         supabase.from('assinaturas').select('*').order('created_at', { ascending: false }),
         supabase.from('tenants').select('id,nome,status,plano,billing_enforcement_enabled'),
-        supabase.from('planos_config').select('id,slug,nome,produto_key,preco_mensal,preco_anual,pricing_status,checkout_enabled').order('produto_key').order('ordem'),
-        supabase.from('saas_produtos').select('product_key,nome').eq('ativo', true).order('ordem'),
+        loadPlansCompat(),
+        loadProductsCompat(),
       ])
-      for (const result of [subsResult, tenantsResult, plansResult, productsResult]) if (result.error) throw result.error
-      setSubscriptions(subsResult.data || [])
+      for (const result of [subsResult, tenantsResult]) if (result.error) throw result.error
+      setSubscriptions((subsResult.data || []).map((item) => ({ ...item, produto_key: item.produto_key || 'conciliacao' })))
       setTenants(tenantsResult.data || [])
-      setPlans(plansResult.data || [])
-      setProducts(productsResult.data || [])
+      setPlans(plansResult.plans || [])
+      setProducts(productsResult.products || [])
     } catch (error) {
       console.error(error)
       toast.error('Não foi possível carregar as assinaturas.')
