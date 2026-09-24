@@ -75,6 +75,16 @@ begin
 
   v_clinica_guia_id := v_ids[1];
 
+  if exists (
+    select 1
+    from medsync_core.clinica_conciliacao_bridge b
+    where b.conciliacao_guia_id = new.id
+      and b.clinica_guia_id <> v_clinica_guia_id
+      and b.status <> 'desvinculado'
+  ) then
+    return new;
+  end if;
+
   update public.clinica_guias_tiss cg
      set guia_conciliacao_id = new.id,
          updated_at = now()
@@ -160,6 +170,22 @@ begin
     into v_conciliacao_id
   from public.guias_tiss g
   where g.id = v_conciliacao_guia_id;
+
+  if exists (
+    select 1
+    from medsync_core.clinica_conciliacao_bridge b
+    where b.conciliacao_guia_id = v_conciliacao_guia_id
+      and b.clinica_guia_id <> new.id
+      and b.status <> 'desvinculado'
+  ) or exists (
+    select 1
+    from medsync_core.clinica_conciliacao_bridge b
+    where b.clinica_guia_id = new.id
+      and b.conciliacao_guia_id <> v_conciliacao_guia_id
+      and b.status <> 'desvinculado'
+  ) then
+    return new;
+  end if;
 
   update public.clinica_guias_tiss
      set guia_conciliacao_id = v_conciliacao_guia_id,
