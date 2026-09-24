@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  CreditCard, IdCard, Loader2, Plus, ShieldCheck, UserRound, UsersRound
+  CreditCard, Loader2, Plus, ShieldCheck, UserRound, UsersRound
 } from 'lucide-react'
 import ClinicaTissNav from '../../../components/clinica/ClinicaTissNav'
 import {
@@ -162,7 +162,7 @@ export default function PacientesClinica() {
       <ClinicPanel
         title="Base de pacientes"
         description="Busca rápida por nome, CPF ou CNS, com os vínculos de beneficiário exibidos no mesmo card."
-        icon={IdCard}
+        icon={UserRound}
       >
         <ClinicSearch value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, CPF ou CNS" />
 
