@@ -1459,7 +1459,7 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner (convenio_id)
+        conciliacoes!inner(convenio_id)
       `)
       .eq('tenant_id', tenantId)
       .in('status', ['aberto', 'em_analise'])
@@ -1881,7 +1881,7 @@ export default function Dashboard() {
         conciliacao_id,
         unidades (id, nome),
         glosas (valor, descricao),
-        conciliacoes!inner (convenio_id)
+        conciliacoes!inner(convenio_id)
       `)
       .eq('tenant_id', tenantId)
       .in('status', statusList)
