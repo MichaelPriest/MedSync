@@ -1242,6 +1242,8 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       valorPagoProducao: acc.valorPagoProducao + (Number(p.valorPagoProducao) || 0),
       valorPagoRecurso: acc.valorPagoRecurso + (Number(p.valorPagoRecurso) || 0),
       valorGlosado: acc.valorGlosado + (Number(p.valorGlosado) || 0),
+      valorGlosaEmAberto: acc.valorGlosaEmAberto + (Number(p.valorGlosaEmAberto) || 0),
+      qtdGlosasEmAberto: acc.qtdGlosasEmAberto + (Number(p.qtdGlosasEmAberto) || 0),
       valorGlosaAceito: acc.valorGlosaAceito + (Number(p.valorGlosaAceito) || 0),
       valorRecursado: acc.valorRecursado + (Number(p.valorRecursado) || 0),
       valorRecursoDeferido: acc.valorRecursoDeferido + (Number(p.valorRecursoDeferido) || 0),
@@ -1564,6 +1566,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
           valorPago: formatarMoedaSeguro(totaisFiltrados.valorPago),
           valorPagoComDescTributosNF: formatarMoedaSeguro(totaisFiltrados.valorPagoComDescTributosNF),
           valorGlosado: formatarMoedaSeguro(totaisFiltrados.valorGlosado),
+          valorGlosaEmAberto: formatarMoedaSeguro(totaisFiltrados.valorGlosaEmAberto),
           valorRecursado: formatarMoedaSeguro(totaisFiltrados.valorRecursado),
           valorRecursoDeferido: formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido),
           valorRecursoIndeferido: formatarMoedaSeguro(totaisFiltrados.valorRecursoIndeferido),
@@ -1952,6 +1955,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valorPagoProducao: 0,
       valorPagoRecurso: 0,
       valorGlosado: 0,
+      valorGlosaEmAberto: 0,
+      qtdGlosasEmAberto: 0,
       valorGlosaAceito: 0,
       valorRecursado: 0,
       valorRecursoDeferido: 0,
@@ -1990,6 +1995,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           valorPagoProducao: 0,
           valorPagoRecurso: 0,
           valorGlosado: 0,
+          valorGlosaEmAberto: 0,
+          qtdGlosasEmAberto: 0,
           valorGlosaAceito: 0,
           valorRecursado: 0,
           valorRecursoDeferido: 0,
@@ -2015,6 +2022,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       item.valorPagoProducao += p.valorPagoProducao
       item.valorPagoRecurso += p.valorPagoRecurso
       item.valorGlosado += p.valorGlosado
+      item.valorGlosaEmAberto += p.valorGlosaEmAberto
+      item.qtdGlosasEmAberto += p.qtdGlosasEmAberto
       item.valorGlosaAceito += p.valorGlosaAceito
       item.valorRecursado += p.valorRecursado
       item.valorRecursoDeferido += p.valorRecursoDeferido
@@ -2078,6 +2087,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorPagoBruto: 0,
         valorPagoComDescTributosNF: 0,
         valorGlosado: 0,
+        valorGlosaEmAberto: 0,
+        qtdGlosasEmAberto: 0,
         valorRecursado: 0,
         valorRecursoDeferido: 0,
         valorRecursoIndeferido: 0,
