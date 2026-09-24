@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  AlertCircle, CheckCircle2, KeyRound, Loader2, ShieldCheck, ShieldQuestion, XCircle
+  AlertCircle, CheckCircle2, KeyRound, Loader2, ShieldCheck, XCircle
 } from 'lucide-react'
 import ClinicaTissNav from '../../../components/clinica/ClinicaTissNav'
 import {
@@ -85,7 +85,7 @@ export default function AutorizacoesClinica() {
       />
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <ClinicMetricCard label="Guias" value={stats.total} hint="disponíveis para autorização" icon={ShieldQuestion} tone="sky" />
+        <ClinicMetricCard label="Guias" value={stats.total} hint="disponíveis para autorização" icon={ShieldCheck} tone="sky" />
         <ClinicMetricCard label="Autorizadas" value={stats.autorizadas} hint="confirmadas pela operadora" icon={CheckCircle2} tone="emerald" />
         <ClinicMetricCard label="Pendentes" value={stats.pendentes} hint="aguardando ou parcial" icon={AlertCircle} tone="amber" />
         <ClinicMetricCard label="Negadas" value={stats.negadas} hint="retorno negativo" icon={XCircle} tone="rose" />
