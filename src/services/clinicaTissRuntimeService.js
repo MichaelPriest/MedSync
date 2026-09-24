@@ -7,6 +7,20 @@ const clean = (value) => {
   return text || null
 }
 
+const clinicRuntimeError = (error) => {
+  if (!error) return error
+  const code = String(error.code || '')
+  const message = String(error.message || '').toLowerCase()
+  if (
+    ['42P01', 'PGRST204', 'PGRST205'].includes(code)
+    || message.includes('clinica_')
+    || message.includes('schema cache')
+  ) {
+    return new Error('A interface da Clínica está disponível nesta preview, mas o banco clínico de desenvolvimento ainda não está conectado. O banco principal não será alterado.')
+  }
+  return error
+}
+
 const gerarCodigoAtendimento = () => {
   const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14)
   return `ATD-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
@@ -21,7 +35,7 @@ export async function listarPacientesClinica({ tenantId, busca = '' }) {
     .order('nome')
   if (busca.trim()) query = query.ilike('nome', `%${busca.trim()}%`)
   const { data, error } = await query
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data || []
 }
 
@@ -44,7 +58,7 @@ export async function criarPacienteClinica({ tenantId, unidadeId = null, pacient
     })
     .select('*')
     .single()
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
 
   if (beneficiario?.convenioId && clean(beneficiario.numeroCarteira)) {
     const { error: benError } = await supabase
@@ -75,7 +89,7 @@ export async function listarBeneficiariosClinica({ tenantId, pacienteId = null }
     .order('created_at', { ascending: false })
   if (pacienteId) query = query.eq('paciente_id', pacienteId)
   const { data, error } = await query
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data || []
 }
 
@@ -89,7 +103,7 @@ export async function listarProfissionaisClinica({ tenantId, unidadeId = null })
     .order('nome')
   if (unidadeId) query = query.or(`unidade_id.eq.${unidadeId},unidade_id.is.null`)
   const { data, error } = await query
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data || []
 }
 
@@ -111,7 +125,7 @@ export async function criarProfissionalClinica({ tenantId, unidadeId = null, pro
     })
     .select('*')
     .single()
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data
 }
 
@@ -124,7 +138,7 @@ export async function listarAgendaClinica({ tenantId, unidadeId = null }) {
     .order('inicio', { ascending: true })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   const { data, error } = await query
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data || []
 }
 
@@ -147,7 +161,7 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     })
     .select('*')
     .single()
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data
 }
 
@@ -157,7 +171,7 @@ export async function atualizarStatusAgendaClinica({ tenantId, id, status }) {
     .update({ status, updated_at: new Date().toISOString() })
     .eq('id', id)
     .eq('tenant_id', tenantId)
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
 }
 
 export async function listarAtendimentosClinica({ tenantId, unidadeId = null }) {
@@ -169,7 +183,7 @@ export async function listarAtendimentosClinica({ tenantId, unidadeId = null }) 
     .order('data_entrada', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   const { data, error } = await query
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data || []
 }
 
@@ -204,7 +218,7 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
     })
     .select('*')
     .single()
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data
 }
 
@@ -253,7 +267,7 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
     }, { onConflict: 'atendimento_id,tipo_guia' })
     .select('*')
     .single()
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
 
   await supabase
     .from('clinica_atendimentos')
@@ -273,7 +287,7 @@ export async function listarGuiasClinica({ tenantId, unidadeId = null }) {
     .order('created_at', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   const { data, error } = await query
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data || []
 }
 
@@ -284,7 +298,7 @@ export async function listarItensGuiaClinica({ tenantId, guiaId }) {
     .eq('tenant_id', tenantId)
     .eq('guia_id', guiaId)
     .order('sequencia')
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data || []
 }
 
@@ -317,7 +331,7 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
     })
     .select('*')
     .single()
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data
 }
 
@@ -338,7 +352,7 @@ export async function atualizarGuiaClinica({ tenantId, guiaId, patch }) {
     .eq('id', guiaId)
     .select('*')
     .single()
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data
 }
 
@@ -362,7 +376,7 @@ export async function listarLotesClinica({ tenantId, unidadeId = null }) {
     .order('created_at', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   const { data, error } = await query
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data || []
 }
 
@@ -370,7 +384,7 @@ export async function criarLoteClinica({ guiaIds }) {
   const ids = [...new Set((guiaIds || []).filter(Boolean))]
   if (!ids.length) throw new Error('Selecione ao menos uma guia.')
   const { data, error } = await supabase.rpc('criar_lote_clinica_tiss', { p_guia_ids: ids })
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data
 }
 
@@ -395,7 +409,7 @@ export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null
     .order('created_at', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   const { data: guias, error } = await query
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
 
   const ids = (guias || []).map((g) => g.atendimento_id).filter(Boolean)
   if (!ids.length) return guias || []
@@ -406,7 +420,7 @@ export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null
     .eq('tenant_id', tenantId)
     .in('atendimento_id', ids)
     .order('created_at', { ascending: false })
-  if (authError) throw authError
+  if (authError) throw clinicRuntimeError(authError)
 
   const ultima = new Map()
   for (const item of autorizacoes || []) {
@@ -447,7 +461,7 @@ export async function consultarAutorizacaoClinica({ tenantId, guia }) {
     })
     .select('*')
     .single()
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
 
   const { error: guiaError } = await supabase
     .from('clinica_guias_tiss')
@@ -458,7 +472,7 @@ export async function consultarAutorizacaoClinica({ tenantId, guia }) {
     })
     .eq('tenant_id', tenantId)
     .eq('id', guia.id)
-  if (guiaError) throw guiaError
+  if (guiaError) throw clinicRuntimeError(guiaError)
 
   return { ...registro, resposta }
 }
@@ -471,7 +485,7 @@ export async function listarEvolucoesClinica({ tenantId, atendimentoId }) {
     .eq('tenant_id', tenantId)
     .eq('atendimento_id', atendimentoId)
     .order('created_at', { ascending: false })
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data || []
 }
 
@@ -488,7 +502,7 @@ export async function registrarEvolucaoClinica({ tenantId, atendimentoId, profis
     })
     .select('*')
     .single()
-  if (error) throw error
+  if (error) throw clinicRuntimeError(error)
   return data
 }
 
@@ -532,7 +546,7 @@ export async function obterResumoClinica({ tenantId, unidadeId = null }) {
     pacientesResult, agendaResult, atendimentosResult, guiasPendentesResult,
     guiasProntasResult, lotesResult, valoresResult,
   ].find((result) => result.error)?.error
-  if (firstError) throw firstError
+  if (firstError) throw clinicRuntimeError(firstError)
 
   return {
     pacientes: pacientesResult.count || 0,
