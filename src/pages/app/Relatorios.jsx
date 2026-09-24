@@ -2210,28 +2210,38 @@ const RelatorioRecursosDetalhado = ({ data, periodo }) => {
     { key: 'dataAbertura', label: 'Data Abertura', alinhamento: 'left', formatter: (v) => new Date(v).toLocaleDateString('pt-BR') },
     { key: 'unidade', label: 'Unidade' },
     { key: 'protocolo', label: 'Protocolo', className: 'font-mono' },
-    { key: 'valorSolicitado', label: 'Valor Solicitado', alinhamento: 'right', formatter: (v) => `R$ ${v?.toLocaleString('pt-BR')}` },
-    { key: 'valorDeferido', label: 'Valor Deferido', alinhamento: 'right', formatter: (v) => `R$ ${v?.toLocaleString('pt-BR')}`, className: 'text-green-600 font-medium' },
-    { key: 'status', label: 'Status', alinhamento: 'center', formatter: (v) => {
-      const statusClass = v === 'deferido' ? 'bg-green-100 text-green-700' : v === 'aberto' ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'
+    { key: 'valorSolicitado', label: 'Valor Recursado', alinhamento: 'right', formatter: (v) => `R$ ${v?.toLocaleString('pt-BR')}` },
+    { key: 'valorIndeferido', label: 'Valor Indeferido', alinhamento: 'right', formatter: (v) => Number(v) > 0 ? `R$ ${v?.toLocaleString('pt-BR')}` : '-', className: 'text-red-600 font-medium' },
+    { key: 'status', label: 'Status do retorno', alinhamento: 'center', formatter: (v) => {
+      const statusClass = v === 'indeferido' ? 'bg-red-100 text-red-700' : v === 'aberto' || v === 'em_analise' ? 'bg-yellow-100 text-yellow-700' : 'bg-blue-100 text-blue-700'
       return <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusClass}`}>{v}</span>
     }}
   ]
   return (
     <div className="space-y-6">
-      <ReportHeader title="Relatório de Recursos" subtitle="Acompanhamento de recursos abertos, deferidos e indeferidos" periodo={periodo} />
+      <ReportHeader title="Relatório de Recursos" subtitle="Recursado, pagamentos efetivos de recurso, indeferidos e valores ainda em aberto" periodo={periodo} />
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard title="Total Solicitado" value={data?.totalSolicitado || 0} icon={TrendingUp} color="blue" prefix="R$ " />
-        <KpiCard title="Total Deferido" value={data?.totalDeferido || 0} icon={CheckCircle} color="green" prefix="R$ " />
-        <KpiCard title="Taxa de Sucesso" value={taxaSucesso} icon={Target} color="purple" suffix="%" />
-        <KpiCard title="Quantidade" value={data?.quantidade || 0} icon={FileText} color="orange" />
+        <KpiCard title="Valor Recursado" value={data?.totalSolicitado || 0} icon={TrendingUp} color="blue" prefix="R$ " />
+        <KpiCard title="Recurso Deferido (Pago)" value={data?.totalDeferido || 0} icon={CheckCircle} color="green" prefix="R$ " />
+        <KpiCard title="Recurso Indeferido" value={data?.totalIndeferido || 0} icon={XCircle} color="red" prefix="R$ " />
+        <KpiCard title="Recurso Em Aberto" value={data?.totalEmAberto || 0} icon={Clock} color="yellow" prefix="R$ " />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 text-center border border-blue-100"><p className="text-sm text-gray-600">Ticket Médio Solicitado</p><p className="text-xl font-bold text-blue-600">R$ {(data?.totalSolicitado / (data?.quantidade || 1)).toLocaleString('pt-BR')}</p></div>
-        <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-4 text-center border border-green-100"><p className="text-sm text-gray-600">Ticket Médio Deferido</p><p className="text-xl font-bold text-green-600">R$ {(data?.totalDeferido / (data?.quantidade || 1)).toLocaleString('pt-BR')}</p></div>
-        <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl p-4 text-center border border-purple-100"><p className="text-sm text-gray-600">Eficiência de Recursos</p><p className="text-xl font-bold text-purple-600">{taxaSucesso.toFixed(1)}%</p></div>
+        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 text-center border border-blue-100"><p className="text-sm text-gray-600">Ticket Médio Recursado</p><p className="text-xl font-bold text-blue-600">R$ {(data?.totalSolicitado / (data?.quantidade || 1)).toLocaleString('pt-BR')}</p></div>
+        <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-4 text-center border border-green-100"><p className="text-sm text-gray-600">Ticket Médio Deferido (Pago)</p><p className="text-xl font-bold text-green-600">R$ {(data?.totalDeferido / (data?.quantidade || 1)).toLocaleString('pt-BR')}</p></div>
+        <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl p-4 text-center border border-purple-100"><p className="text-sm text-gray-600">Recuperação efetiva</p><p className="text-xl font-bold text-purple-600">{taxaSucesso.toFixed(1)}%</p></div>
       </div>
-      <TabelaDetalhada titulo="Lista de Recursos" colunas={colunas} dados={data?.listaRecursos || []} colunasVisiveis={colunasVisiveis} setColunasVisiveis={setColunasVisiveis} totalizadores={{ valorSolicitado: `R$ ${data?.totalSolicitado?.toLocaleString('pt-BR')}`, valorDeferido: `R$ ${data?.totalDeferido?.toLocaleString('pt-BR')}` }} />
+      <TabelaDetalhada
+        titulo="Itens de Recurso"
+        colunas={colunas}
+        dados={data?.listaRecursos || []}
+        colunasVisiveis={colunasVisiveis}
+        setColunasVisiveis={setColunasVisiveis}
+        totalizadores={{
+          valorSolicitado: `R$ ${data?.totalSolicitado?.toLocaleString('pt-BR')}`,
+          valorIndeferido: `R$ ${data?.totalIndeferido?.toLocaleString('pt-BR')}`
+        }}
+      />
     </div>
   )
 }
@@ -3235,23 +3245,63 @@ export default function Relatorios() {
         const mediaGlosa = total / (glosas.length || 1)
         processedData = { total, totalAceito, porStatus, porMotivo, listaGlosas, quantidade: glosas.length, taxaGlosa, mediaGlosa }
       } else if (tipo === 'recursos') {
-        let totalSolicitado = 0, totalDeferido = 0
+        const recursosPorConciliacao = recursos.reduce((acc, recurso) => {
+          if (!acc[recurso.conciliacao_id]) acc[recurso.conciliacao_id] = []
+          acc[recurso.conciliacao_id].push(recurso)
+          return acc
+        }, {})
+
+        let totalSolicitado = 0
+        let totalDeferido = 0
+        let totalIndeferido = 0
+        let totalEmAberto = 0
         const porStatus = { aberto: 0, deferido: 0, indeferido: 0 }
-        const listaRecursos = []
-        recursos.forEach(r => {
-          totalSolicitado += r.valor_solicitado || 0
-          totalDeferido += r.valor_deferido || 0
-          porStatus[r.status] = (porStatus[r.status] || 0) + (r.valor_solicitado || 0)
-          listaRecursos.push({
-            dataAbertura: r.data_abertura,
-            unidade: r.unidades?.nome || 'N/A',
-            protocolo: r.numero_protocolo,
-            valorSolicitado: r.valor_solicitado,
-            valorDeferido: r.valor_deferido,
-            status: r.status
+
+        for (const conciliacao of conciliacoes || []) {
+          const recursosConciliacao = recursosPorConciliacao[conciliacao.id] || []
+          const consolidado = consolidarRecursosComFallback({
+            recursos: recursosConciliacao,
+            conciliacao,
+            metadata: conciliacao.metadata || {},
           })
-        })
-        processedData = { totalSolicitado, totalDeferido, porStatus, listaRecursos, quantidade: recursos.length }
+
+          const pagamentos = reconciliarCategoriasPagamento(
+            extrairPagamentosPorDemonstrativo(conciliacao.metadata || {}),
+            consolidado.deferido
+          )
+          const deferidoPago = pagamentos
+            .filter((item) => item.categoriaPagamento === 'recurso')
+            .reduce((sum, item) => sum + (Number(item.valorBruto) || 0), 0)
+
+          totalSolicitado += Number(consolidado.solicitado) || 0
+          totalDeferido += deferidoPago
+          totalIndeferido += Number(consolidado.indeferido) || 0
+          totalEmAberto += Math.max(
+            0,
+            (Number(consolidado.solicitado) || 0)
+              - deferidoPago
+              - (Number(consolidado.indeferido) || 0)
+          )
+        }
+
+        const listaRecursos = recursos.map((r) => ({
+          dataAbertura: r.data_abertura,
+          unidade: r.unidades?.nome || 'N/A',
+          protocolo: r.numero_protocolo,
+          valorSolicitado: Number(r.valor_solicitado) || 0,
+          valorIndeferido: Number(r.valor_indeferido ?? r.metadata?.valor_indeferido) || 0,
+          status: r.status
+        }))
+
+        processedData = {
+          totalSolicitado: Number(totalSolicitado.toFixed(2)),
+          totalDeferido: Number(totalDeferido.toFixed(2)),
+          totalIndeferido: Number(totalIndeferido.toFixed(2)),
+          totalEmAberto: Number(totalEmAberto.toFixed(2)),
+          porStatus,
+          listaRecursos,
+          quantidade: recursos.length
+        }
       } else if (tipo === 'conciliacao') {
         const porStatus = { pendente: 0, processada: 0, conciliada: 0, cancelada: 0 }
         let totalCobrado = 0, totalPago = 0, totalGlosa = 0, conciliadas = 0
