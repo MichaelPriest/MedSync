@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase/client'
+import { isMissingMultiProductSchemaError, loadPlansCompat, loadProductsCompat } from './saasProductCompatibilityService'
 
 const SUBSCRIPTION_ACTIVE_STATUSES = [
   'ativa', 'trial', 'vencendo', 'active', 'trialing', 'past_due'
@@ -161,9 +162,20 @@ const loadPlanBySlug = async (slug, productKey = null) => {
 
   if (productKey) query = query.eq('produto_key', productKey)
 
-  const { data, error } = await query.limit(1).maybeSingle()
-  if (error) throw error
-  return data
+  let result = await query.limit(1).maybeSingle()
+
+  if (result.error && productKey && isMissingMultiProductSchemaError(result.error)) {
+    result = await supabase
+      .from('planos_config')
+      .select('*')
+      .eq('slug', normalizeSlug(slug))
+      .eq('ativo', true)
+      .limit(1)
+      .maybeSingle()
+  }
+
+  if (result.error) throw result.error
+  return result.data ? { ...result.data, produto_key: result.data.produto_key || 'conciliacao' } : null
 }
 
 const loadPlanById = async (planId) => {
@@ -418,31 +430,13 @@ export const planosService = {
   },
 
   async listPlans({ publicOnly = false, productKey = null } = {}) {
-    let query = supabase
-      .from('planos_config')
-      .select('*')
-      .eq('ativo', true)
-      .order('produto_key', { ascending: true })
-      .order('ordem', { ascending: true })
-
-    if (productKey) query = query.eq('produto_key', productKey)
-    if (publicOnly) query = query.eq('public_visible', true).eq('pricing_status', 'published')
-
-    const { data, error } = await query
-    if (error) throw error
-    return data || []
+    const result = await loadPlansCompat({ activeOnly: true, publicOnly })
+    return (result.plans || []).filter((plan) => !productKey || (plan.produto_key || 'conciliacao') === productKey)
   },
 
   async listProducts({ publicOnly = false } = {}) {
-    let query = supabase
-      .from('saas_produtos')
-      .select('*')
-      .eq('ativo', true)
-      .order('ordem')
-    if (publicOnly) query = query.eq('public_visible', true)
-    const { data, error } = await query
-    if (error) throw error
-    return data || []
+    const result = await loadProductsCompat({ publicOnly })
+    return result.products || []
   },
 
   async getPlanEntitlements(planId) {
