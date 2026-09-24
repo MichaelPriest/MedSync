@@ -57,7 +57,19 @@ const normalizarNumeroDashboard = (valor) => {
 // =============================================
 // COMPONENTE: MonthYearFilter
 // =============================================
-const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, setAnoSelecionado, onFilter, anosDisponiveis, loadingAnos }) => {
+const MonthYearFilter = ({
+  mesSelecionado,
+  anoSelecionado,
+  setMesSelecionado,
+  setAnoSelecionado,
+  convenioSelecionado,
+  setConvenioSelecionado,
+  conveniosDisponiveis,
+  onFilter,
+  anosDisponiveis,
+  loadingAnos,
+  loadingConvenios
+}) => {
   return (
     <div className="grid w-full grid-cols-1 gap-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm sm:flex sm:flex-wrap sm:items-center sm:gap-3 sm:p-2">
       <div className="flex items-center gap-2 px-1 sm:px-3">
@@ -90,6 +102,20 @@ const MonthYearFilter = ({ mesSelecionado, anoSelecionado, setMesSelecionado, se
             <option key={ano} value={ano}>{ano}</option>
           ))
         )}
+      </select>
+
+      <select
+        data-manual-id="dashboard-convenio"
+        value={convenioSelecionado}
+        onChange={(e) => setConvenioSelecionado(e.target.value)}
+        className="min-w-[210px] px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+        disabled={loadingConvenios}
+        title="Filtrar Dashboard por convênio"
+      >
+        <option value="">Todos os convênios</option>
+        {(conveniosDisponiveis || []).map((convenio) => (
+          <option key={convenio.id} value={convenio.id}>{convenio.nome}</option>
+        ))}
       </select>
       
       <button
@@ -1356,7 +1382,7 @@ const enriquecerGlosasComConciliacoes = async (glosas = []) => {
 // =============================================
 // FUNÇÃO: buscar dados SEM filtro de período para os modais
 // =============================================
-const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
+const buscarDadosSemPeriodo = async (tenantId, unidadeId, convenioId) => {
   try {
     // Buscar TODAS as glosas pendentes (sem filtro de data)
     let queryGlosas = supabase
@@ -1379,6 +1405,9 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
     
     if (unidadeId) {
       queryGlosas = queryGlosas.eq('unidade_id', unidadeId)
+    }
+    if (convenioId) {
+      queryGlosas = queryGlosas.eq('convenio_id', convenioId)
     }
     
     const { data: glosas, error: glosasError } = await queryGlosas
@@ -1410,6 +1439,9 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
     if (unidadeId) {
       queryConciliacoes = queryConciliacoes.eq('unidade_id', unidadeId)
     }
+    if (convenioId) {
+      queryConciliacoes = queryConciliacoes.eq('convenio_id', convenioId)
+    }
     
     const { data: conciliacoes, error: conciliacoesError } = await queryConciliacoes
     if (conciliacoesError) throw conciliacoesError
@@ -1426,7 +1458,8 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
         created_at,
         conciliacao_id,
         unidades (id, nome),
-        glosas (valor, descricao)
+        glosas (valor, descricao),
+        conciliacoes!inner (convenio_id)
       `)
       .eq('tenant_id', tenantId)
       .in('status', ['aberto', 'em_analise'])
@@ -1434,6 +1467,9 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
     
     if (unidadeId) {
       queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
+    }
+    if (convenioId) {
+      queryRecursos = queryRecursos.eq('conciliacoes.convenio_id', convenioId)
     }
     
     const { data: recursos, error: recursosError } = await queryRecursos
@@ -1458,6 +1494,9 @@ const buscarDadosSemPeriodo = async (tenantId, unidadeId) => {
     
     if (unidadeId) {
       queryNotas = queryNotas.eq('unidade_id', unidadeId)
+    }
+    if (convenioId) {
+      queryNotas = queryNotas.eq('convenio_id', convenioId)
     }
     
     const { data: concNotas, error: concNotasError } = await queryNotas
@@ -1507,6 +1546,9 @@ export default function Dashboard() {
   const [mesSelecionado, setMesSelecionado] = useState(new Date().getMonth())
   const [anoSelecionado, setAnoSelecionado] = useState(new Date().getFullYear())
   const [anoGraficoSelecionado, setAnoGraficoSelecionado] = useState(new Date().getFullYear())
+  const [convenioSelecionado, setConvenioSelecionado] = useState('')
+  const [conveniosDisponiveis, setConveniosDisponiveis] = useState([])
+  const [loadingConvenios, setLoadingConvenios] = useState(true)
   
   const [conciliacoesPendentesData, setConciliacoesPendentesData] = useState([])
   const [conciliacoesSemProtocoloData, setConciliacoesSemProtocoloData] = useState([])
@@ -1591,6 +1633,38 @@ export default function Dashboard() {
     }
   }
 
+  const buscarConveniosDisponiveis = async () => {
+    if (!tenantAtual?.id) {
+      setConveniosDisponiveis([])
+      return []
+    }
+
+    setLoadingConvenios(true)
+    try {
+      const { data, error } = await supabase
+        .from('convenios')
+        .select('id, nome')
+        .eq('tenant_id', tenantAtual.id)
+        .order('nome', { ascending: true })
+
+      if (error) throw error
+      const lista = data || []
+      setConveniosDisponiveis(lista)
+
+      if (convenioSelecionado && !lista.some((item) => item.id === convenioSelecionado)) {
+        setConvenioSelecionado('')
+      }
+
+      return lista
+    } catch (error) {
+      console.error('Erro ao buscar convênios:', error)
+      setConveniosDisponiveis([])
+      return []
+    } finally {
+      setLoadingConvenios(false)
+    }
+  }
+
   const buscarAnosDisponiveis = async () => {
     if (!tenantAtual?.id) return []
     
@@ -1604,6 +1678,9 @@ export default function Dashboard() {
       
       if (unidadeAtual?.id) {
         query = query.eq('unidade_id', unidadeAtual.id)
+      }
+      if (convenioSelecionado) {
+        query = query.eq('convenio_id', convenioSelecionado)
       }
       
       const { data, error } = await query
@@ -1640,7 +1717,7 @@ export default function Dashboard() {
     try {
       const tenantId = tenantAtual.id
       const unidadeId = unidadeAtual?.id
-      const dados = await buscarDadosSemPeriodo(tenantId, unidadeId)
+      const dados = await buscarDadosSemPeriodo(tenantId, unidadeId, convenioSelecionado)
       setDadosModais(dados)
     } catch (error) {
       console.error('Erro ao carregar dados dos modais:', error)
@@ -1681,6 +1758,9 @@ export default function Dashboard() {
     
     if (unidadeId) {
       query = query.eq('unidade_id', unidadeId)
+    }
+    if (convenioSelecionado) {
+      query = query.eq('convenio_id', convenioSelecionado)
     }
     
     const { data, error } = await query
@@ -1777,6 +1857,9 @@ export default function Dashboard() {
     if (unidadeId) {
       query = query.eq('unidade_id', unidadeId)
     }
+    if (convenioSelecionado) {
+      query = query.eq('convenio_id', convenioSelecionado)
+    }
     
     const { data, error } = await query
     if (error) throw error
@@ -1797,7 +1880,8 @@ export default function Dashboard() {
         created_at,
         conciliacao_id,
         unidades (id, nome),
-        glosas (valor, descricao)
+        glosas (valor, descricao),
+        conciliacoes!inner (convenio_id)
       `)
       .eq('tenant_id', tenantId)
       .in('status', statusList)
@@ -1806,6 +1890,9 @@ export default function Dashboard() {
     
     if (unidadeId) {
       query = query.eq('unidade_id', unidadeId)
+    }
+    if (convenioSelecionado) {
+      query = query.eq('conciliacoes.convenio_id', convenioSelecionado)
     }
     
     const { data, error } = await query
@@ -1841,6 +1928,9 @@ export default function Dashboard() {
     
     if (unidadeId) {
       query = query.eq('unidade_id', unidadeId)
+    }
+    if (convenioSelecionado) {
+      query = query.eq('convenio_id', convenioSelecionado)
     }
     
     const { data, error } = await query
@@ -1883,6 +1973,10 @@ export default function Dashboard() {
       .gte('data_competencia', inicio)
       .lte('data_competencia', fim)
     
+    if (convenioSelecionado) {
+      query = query.eq('convenio_id', convenioSelecionado)
+    }
+
     const { data, error } = await query
     
     if (error) {
@@ -1927,6 +2021,9 @@ export default function Dashboard() {
     if (unidadeId) {
       queryAnos = queryAnos.eq('unidade_id', unidadeId)
     }
+    if (convenioSelecionado) {
+      queryAnos = queryAnos.eq('convenio_id', convenioSelecionado)
+    }
     
     const { data: anosData } = await queryAnos
     
@@ -1967,6 +2064,9 @@ export default function Dashboard() {
       if (unidadeId) {
         query = query.eq('unidade_id', unidadeId)
       }
+      if (convenioSelecionado) {
+        query = query.eq('convenio_id', convenioSelecionado)
+      }
       
       const { data: conciliacoesMes } = await query
       const total = (conciliacoesMes || []).reduce((sum, c) => sum + normalizarNumeroDashboard(c.valor_cobrado), 0)
@@ -1991,6 +2091,9 @@ export default function Dashboard() {
       if (unidadeId) {
         queryGlosas = queryGlosas.eq('unidade_id', unidadeId)
       }
+      if (convenioSelecionado) {
+        queryGlosas = queryGlosas.eq('convenio_id', convenioSelecionado)
+      }
       
       const { data: glosas, error: glosasError } = await queryGlosas
       if (glosasError) throw glosasError
@@ -2007,6 +2110,9 @@ export default function Dashboard() {
       if (unidadeId) {
         queryPagamentos = queryPagamentos.eq('unidade_id', unidadeId)
       }
+      if (convenioSelecionado) {
+        queryPagamentos = queryPagamentos.eq('convenio_id', convenioSelecionado)
+      }
       
       const { data: pagamentos, error: pagamentosError } = await queryPagamentos
       if (pagamentosError) throw pagamentosError
@@ -2015,12 +2121,15 @@ export default function Dashboard() {
       
       let queryRecursos = supabase
         .from('recursos')
-        .select('id', { count: 'exact' })
+        .select('id, conciliacoes!inner(convenio_id)', { count: 'exact' })
         .eq('tenant_id', tenantId)
         .in('status', ['aberto', 'em_analise'])
       
       if (unidadeId) {
         queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
+      }
+      if (convenioSelecionado) {
+        queryRecursos = queryRecursos.eq('conciliacoes.convenio_id', convenioSelecionado)
       }
       
       const { data: recursos, error: recursosError } = await queryRecursos
@@ -2036,6 +2145,9 @@ export default function Dashboard() {
       
       if (unidadeId) {
         queryNotas = queryNotas.eq('unidade_id', unidadeId)
+      }
+      if (convenioSelecionado) {
+        queryNotas = queryNotas.eq('convenio_id', convenioSelecionado)
       }
       
       const { data: conciliacoes, error: conciliacoesError } = await queryNotas
@@ -2103,19 +2215,25 @@ export default function Dashboard() {
       if (unidadeId) {
         queryConciliacoes = queryConciliacoes.eq('unidade_id', unidadeId)
       }
+      if (convenioSelecionado) {
+        queryConciliacoes = queryConciliacoes.eq('convenio_id', convenioSelecionado)
+      }
       
       const { data: conciliacoes, error: conciliacoesError } = await queryConciliacoes
       if (conciliacoesError) throw conciliacoesError
       
       let queryRecursos = supabase
         .from('recursos')
-        .select('id, valor_solicitado, valor_deferido, status, conciliacao_id')
+        .select('id, valor_solicitado, valor_deferido, status, conciliacao_id, conciliacoes!inner(convenio_id)')
         .eq('tenant_id', tenantId)
         .gte('created_at', inicio)
         .lte('created_at', fim)
       
       if (unidadeId) {
         queryRecursos = queryRecursos.eq('unidade_id', unidadeId)
+      }
+      if (convenioSelecionado) {
+        queryRecursos = queryRecursos.eq('conciliacoes.convenio_id', convenioSelecionado)
       }
       
       const { data: recursos, error: recursosError } = await queryRecursos
@@ -2668,7 +2786,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (tenantAtual?.id) {
       const init = async () => {
-        await buscarAnosDisponiveis()
+        await Promise.all([buscarConveniosDisponiveis(), buscarAnosDisponiveis()])
         await carregarDados()
       }
       init()
@@ -2679,7 +2797,7 @@ export default function Dashboard() {
     if (tenantAtual?.id && !loadingAnos) {
       carregarDados()
     }
-  }, [mesSelecionado, anoSelecionado])
+  }, [mesSelecionado, anoSelecionado, convenioSelecionado])
 
   useEffect(() => {
     if (tenantAtual?.id && !loadingAnos) {
@@ -2746,9 +2864,13 @@ export default function Dashboard() {
           anoSelecionado={anoSelecionado}
           setMesSelecionado={setMesSelecionado}
           setAnoSelecionado={setAnoSelecionado}
+          convenioSelecionado={convenioSelecionado}
+          setConvenioSelecionado={setConvenioSelecionado}
+          conveniosDisponiveis={conveniosDisponiveis}
           onFilter={carregarDados}
           anosDisponiveis={anosDisponiveis}
           loadingAnos={loadingAnos}
+          loadingConvenios={loadingConvenios}
         />
       </div>
 
