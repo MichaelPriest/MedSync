@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useEffect } from 'react'
 import { Toaster } from 'react-hot-toast'
 import { useAuth } from './contexts/AuthContext'
@@ -148,6 +148,8 @@ const AppRoutes = () => {
     <Route path="/teste-saas" element={<ProtectedRoute platformAdminOnly><TesteSaaS /></ProtectedRoute>} /><Route path="*" element={<Navigate to="/" replace />} />
   </Routes></>
 }
+
+const Router = String(import.meta.env.VITE_CLINICA_PREVIEW || '').toLowerCase() === 'true' ? HashRouter : BrowserRouter
 
 function App() { return <Router><AuthProvider><TenantProvider><EntitlementsProvider><AppRoutes /></EntitlementsProvider></TenantProvider></AuthProvider></Router> }
 export default App
