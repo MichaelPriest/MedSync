@@ -337,9 +337,9 @@ const StatCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix
       <p className="text-2xl font-bold text-gray-900">{prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}{suffix}</p>
       {subtitle && <p className="text-xs text-gray-500 mt-1">{subtitle}</p>}
       {change !== undefined && (
-        <div className="flex items-center gap-1 mt-2">
+        <div className="mt-1.5 flex items-center gap-1">
           {change >= 0 ? <TrendingUp className="w-4 h-4 text-green-600" /> : <TrendingDown className="w-4 h-4 text-red-600" />}
-          <span className={`text-sm ${change >= 0 ? 'text-green-600' : 'text-red-600'}`}>{Math.abs(change)}% vs mês anterior</span>
+          <span className={`text-[11px] ${change >= 0 ? 'text-green-600' : 'text-red-600'}`}>{Math.abs(change)}% vs mês anterior</span>
         </div>
       )}
     </div>
@@ -347,13 +347,13 @@ const StatCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix
 }
 
 const ReportHeader = ({ title, subtitle, periodo }) => (
-  <div className="mb-6 border-b border-gray-100 pb-4 text-center">
-    <div className="inline-flex items-center justify-center p-2 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-xl shadow-md mb-3">
-      <BarChart3 className="w-6 h-6 text-white" />
+  <div className="mb-3 border-b border-gray-100 pb-2.5 text-center">
+    <div className="mb-1.5 inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-blue-500 to-indigo-500 p-1.5 shadow-sm">
+      <BarChart3 className="h-4 w-4 text-white" />
     </div>
-    <h2 className="bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-xl font-bold text-transparent sm:text-2xl">{title}</h2>
-    {subtitle && <p className="text-sm text-gray-600 mt-1">{subtitle}</p>}
-    <div className="mt-2 flex flex-col items-center justify-center gap-1 text-xs text-gray-400 sm:flex-row sm:gap-4">
+    <h2 className="bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-lg font-bold leading-tight text-transparent sm:text-xl">{title}</h2>
+    {subtitle && <p className="mt-0.5 text-xs text-gray-500">{subtitle}</p>}
+    <div className="mt-1 flex flex-col items-center justify-center gap-0.5 text-[11px] text-gray-400 sm:flex-row sm:gap-3">
       <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> Período: {periodo}</span>
       <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> Gerado em: {new Date().toLocaleString('pt-BR')}</span>
     </div>
@@ -365,16 +365,16 @@ const KpiCard = ({ title, value, change, icon: Icon, color, prefix = '', suffix 
   const gradient = gradients[color] || gradients.blue
   
   return (
-    <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-lg transition-all duration-200 relative group">
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-sm text-gray-600">{title}</p>
-        <div className={`p-2 rounded-xl bg-gradient-to-r ${gradient} shadow-sm`}><Icon className="w-4 h-4 text-white" /></div>
+    <div className="group relative min-w-0 rounded-lg border border-gray-100 bg-white p-2.5 transition-all duration-150 hover:shadow-md sm:p-3">
+      <div className="mb-1 flex items-start justify-between gap-2">
+        <p className="min-w-0 pr-1 text-[11px] font-medium leading-4 text-gray-600 sm:text-xs">{title}</p>
+        <div className={`shrink-0 rounded-lg bg-gradient-to-r ${gradient} p-1.5 shadow-sm`}><Icon className="h-3.5 w-3.5 text-white" /></div>
       </div>
-      <p className="text-2xl font-bold text-gray-900">{prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}{suffix}</p>
+      <p className="break-words text-lg font-bold leading-tight text-gray-900 xl:text-xl">{prefix}{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}{suffix}</p>
       {tooltip && (
-        <div className="absolute top-1 right-1">
+        <div className="absolute right-0.5 top-0.5">
           <span className="text-gray-400 text-xs cursor-help">ⓘ</span>
-          <div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-gray-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition pointer-events-none whitespace-nowrap z-10">
+          <div className="pointer-events-none absolute bottom-full right-0 z-20 mb-1.5 max-w-[260px] whitespace-normal rounded-lg bg-gray-900 px-2.5 py-1.5 text-[11px] text-white opacity-0 shadow-lg transition group-hover:opacity-100">
             {tooltip}
             <div className="absolute top-full right-3 border-4 border-transparent border-t-gray-900"></div>
           </div>
@@ -508,23 +508,23 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
   const colunasVisiveisLista = colunas.filter(col => colunasVisiveis?.[col.key] !== false)
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm mt-6">
-      <div className="border-b bg-gradient-to-r from-gray-50 to-white px-4 py-4 sm:px-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+    <div className="mt-4 overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+      <div className="border-b bg-gradient-to-r from-gray-50 to-white px-3 py-2.5 sm:px-4">
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
             <FileText className="w-4 h-4 text-blue-600" />
             {titulo}
-            <span className="text-xs font-normal text-gray-400 ml-2">({dadosOrdenados.length} {dadosOrdenados.length === 1 ? 'registro' : 'registros'})</span>
+            <span className="ml-1 text-[11px] font-normal text-gray-400">({dadosOrdenados.length} {dadosOrdenados.length === 1 ? 'registro' : 'registros'})</span>
           </h3>
-          <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-            <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
-              <button type="button" onClick={mostrarColunasEssenciais} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-white hover:text-blue-700 hover:shadow-sm">Essenciais</button>
-              <button type="button" onClick={mostrarTodasColunas} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-white hover:text-blue-700 hover:shadow-sm">Todas</button>
+          <div className="grid w-full grid-cols-1 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5">
+              <button type="button" onClick={mostrarColunasEssenciais} className="rounded-md px-2 py-1 text-[11px] font-medium text-gray-600 transition hover:bg-white hover:text-blue-700 hover:shadow-sm">Essenciais</button>
+              <button type="button" onClick={mostrarTodasColunas} className="rounded-md px-2 py-1 text-[11px] font-medium text-gray-600 transition hover:bg-white hover:text-blue-700 hover:shadow-sm">Todas</button>
             </div>
             <SeletorColunas colunas={colunas} colunasVisiveis={colunasVisiveis} setColunasVisiveis={setColunasVisiveis} />
-            <div className="relative w-full md:w-64">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input type="search" value={pesquisa} onChange={(e) => setPesquisa(e.target.value)} placeholder="Pesquisar..." className="w-full rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500" />
+            <div className="relative w-full md:w-52">
+              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+              <input type="search" value={pesquisa} onChange={(e) => setPesquisa(e.target.value)} placeholder="Pesquisar..." className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-2.5 text-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500" />
             </div>
             {temFiltroAtivo && (
               <button onClick={limparTodosFiltros} className="px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-xl transition">
@@ -555,7 +555,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
           <thead className="sticky top-0 z-10 bg-gray-50 shadow-[0_1px_0_rgba(229,231,235,1)]">
             <tr>
               {colunasVisiveisLista.map((col, idx) => (
-                <th key={idx} className={`text-${col.alinhamento || 'left'} py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider`}>
+                <th key={idx} className={`text-${col.alinhamento || 'left'} px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-gray-500 sm:text-[11px]`}>
                   <div className="flex items-center gap-1">
                     <button type="button" onClick={() => alternarOrdenacao(col.key)} className={`inline-flex items-center gap-1 hover:text-blue-600 transition ${col.alinhamento === 'right' ? 'justify-end w-full' : ''}`}>
                       {col.label}
@@ -589,7 +589,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
               dadosOrdenados.map((row, idx) => (
                 <tr key={idx} className="hover:bg-gray-50 transition cursor-pointer" onClick={() => onRowClick && onRowClick(row)}>
                   {colunasVisiveisLista.map((col, colIdx) => (
-                    <td key={colIdx} className={`whitespace-nowrap py-2 px-3 text-xs sm:text-sm ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
+                    <td key={colIdx} className={`whitespace-nowrap px-2.5 py-1.5 text-[11px] sm:text-xs ${col.alinhamento === 'right' ? 'text-right' : col.alinhamento === 'center' ? 'text-center' : 'text-left'} ${col.className || ''}`}>
                       {col.formatter ? col.formatter(row[col.key], row) : normalizarValorRelatorio(row[col.key])}
                     </td>
                   ))}
@@ -602,7 +602,7 @@ const TabelaDetalhada = ({ titulo, colunas, dados, totalizadores, onFiltroChange
               <tr>
                 {colunasVisiveisLista.map((col, idx) => {
                   const valorTotal = totaisDinamicos?.[col.key]
-                  return <td key={idx} className={`py-3 px-4 text-sm ${col.alinhamento === 'right' ? 'text-right' : 'text-left'}`}>{valorTotal || (totalizadores[col.key] || '')}</td>
+                  return <td key={idx} className={`px-2.5 py-2 text-xs ${col.alinhamento === 'right' ? 'text-right' : 'text-left'}`}>{valorTotal || (totalizadores[col.key] || '')}</td>
                 })}
               </tr>
             </tfoot>
@@ -1058,7 +1058,7 @@ const RelatorioPagamentosPorData = ({ data, periodo }) => {
 
       {/* Gráfico de evolução */}
       {chartData.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
+        <div className="mb-4 rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:p-3.5">
           <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-blue-600" />
             Evolução Diária dos Pagamentos
@@ -1487,12 +1487,12 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
   return (
     <div>
       <ReportHeader title="Relatório de Pagamentos" subtitle="Todos os pagamentos por unidade, convênio, lote e data de recebimento" periodo={periodo} />
-      <div className="flex flex-wrap items-center gap-3 mb-5">
-        <label className="inline-flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 rounded-xl text-sm text-blue-700 cursor-pointer">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1.5 text-xs text-blue-700">
           <input type="checkbox" checked={agruparConvenio} onChange={(e) => setAgruparConvenio(e.target.checked)} className="rounded border-blue-300" />
           Agrupar por convênio na mesma previsão de pagamento
         </label>
-        <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500">
+        <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-blue-500">
           <option value="todos">Todos os status</option>
           <option value="pagos">✅ Pagos</option>
           <option value="abertos">⏳ Em aberto</option>
@@ -1502,7 +1502,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         </select>
         <span className="text-xs text-gray-500">{linhasFiltradas.length} linha(s) exibidas</span>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mb-6">
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-12">
         <KpiCard title="Valor Faturado" value={formatarMoedaSeguro(totaisFiltrados.valor)} icon={DollarSign} color="blue" tooltip="Valor total faturado (bruto)" />
         <KpiCard title="Total recebido" value={formatarMoedaSeguro(totaisFiltrados.valorPagoBruto)} icon={CreditCard} color="blue" tooltip="Produção recebida + recursos efetivamente pagos, antes dos tributos" />
         <KpiCard title="Recebido · Produção" value={formatarMoedaSeguro(totaisFiltrados.valorPagoProducao)} icon={Wallet} color="green" tooltip="Pagamentos TISS de produção efetivamente documentados" />
@@ -1527,13 +1527,13 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
             onClick={() => setResumoPorDataAberto(prev => !prev)}
             className="flex w-full items-center justify-between gap-3 text-left"
           >
-            <h3 className="font-semibold text-gray-900 flex items-center gap-2"><Calendar className="w-5 h-5 text-sky-600" /> Resumo por Data de Pagamento Real</h3>
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold text-gray-900"><Calendar className="h-4 w-4 text-sky-600" /> Resumo por Data de Pagamento Real</h3>
             <span className="flex items-center gap-1 text-xs font-medium text-blue-600">
               {resumoPorDataAberto ? 'Ocultar' : 'Abrir'} {resumoPorDataAberto ? <ChevronDown className="h-4 w-4 rotate-180" /> : <ChevronDown className="h-4 w-4" />}
             </span>
           </button>
           {resumoPorDataAberto && (
-          <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100"><tr><th className="text-left py-2 px-3 font-semibold text-gray-600">Data</th><th className="text-right py-2 px-3 font-semibold text-gray-600">Valor Pago</th><th className="text-center py-2 px-3 font-semibold text-gray-600">Lotes</th><th className="text-center py-2 px-3 font-semibold text-gray-600">Guias</th></tr></thead>
@@ -1543,7 +1543,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
                 <tfoot className="bg-gray-50 border-t font-semibold"><tr><td className="py-2 px-3">TOTAL</td><td className="py-2 px-3 text-right text-emerald-700">{formatarMoedaSeguro(resumoPorData.reduce((acc, i) => acc + Number(i.valorPago), 0))}</td><td className="py-2 px-3 text-center">{resumoPorData.reduce((acc, i) => acc + Number(i.qtdLotes), 0)}</td><td className="py-2 px-3 text-center">{resumoPorData.reduce((acc, i) => acc + Number(i.qtdGuias), 0)}</td></tr></tfoot>
               </table>
             </div>
-            <div className="h-64">
+            <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="data" /><YAxis tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} /><RechartsTooltip formatter={(v) => `R$ ${Number(v)?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} /><Bar dataKey="valorPago" fill="#10B981" name="Valor Pago" radius={[4, 4, 0, 0]} /></BarChart>
               </ResponsiveContainer>
