@@ -44,3 +44,10 @@ test('detalhes exibe tributos por tipo e mantém fechamento com o total financei
   assert.match(page, /Não detalhado/)
   assert.match(page, /Tributo \$\{item\.label\}/)
 })
+
+
+test('detalhes não expõe valor_deferido da resposta como dinheiro recebido', () => {
+  assert.doesNotMatch(page, /recurso\.valor_deferido/)
+  assert.match(page, /Deferido \(pago\)/)
+  assert.match(page, /Recurso Deferido \(Pago\)/)
+})
