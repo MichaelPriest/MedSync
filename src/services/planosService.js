@@ -27,8 +27,14 @@ const isVercelPreviewHost = () => {
   return host.endsWith('.vercel.app')
 }
 
-const withClinicPreviewAccess = (access) => {
+const CLINICA_PREVIEW_EMAILS = new Set([
+  'michael.rodrigoraimundo@gmail.com',
+])
+
+const withClinicPreviewAccess = (access, userEmail = null) => {
   if (!isVercelPreviewHost()) return access
+  const normalizedEmail = String(userEmail || '').trim().toLowerCase()
+  if (!CLINICA_PREVIEW_EMAILS.has(normalizedEmail)) return access
 
   const clinicEntitlements = Object.fromEntries(CLINICA_PREVIEW_FEATURES.map((featureKey) => [
     featureKey,
@@ -335,7 +341,7 @@ const resolveProductAccess = async ({ tenant, product, subscriptions, legacySlug
 }
 
 export const planosService = {
-  async resolveTenantAccess(tenant) {
+  async resolveTenantAccess(tenant, { userEmail = null } = {}) {
     if (!tenant?.id) {
       return {
         plan: null,
@@ -416,7 +422,7 @@ export const planosService = {
           entitlements,
           enforcementEnabled,
           source: rows.length > 0 ? 'database' : 'legacy'
-        })
+        }, userEmail)
       }
 
       const resolvedProducts = await Promise.all(products.map((product) => resolveProductAccess({
@@ -478,7 +484,7 @@ export const planosService = {
         enforcementEnabled,
         source: 'legacy-fallback',
         error
-      })
+      }, userEmail)
     }
   },
 
