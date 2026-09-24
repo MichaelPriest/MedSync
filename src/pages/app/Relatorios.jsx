@@ -30,7 +30,7 @@ import {
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
-import { extrairPagamentosPorDemonstrativo } from '../../utils/pagamentoPorData'
+import { extrairPagamentosPorDemonstrativo, reconciliarCategoriasPagamento } from '../../utils/pagamentoPorData'
 import { normalizarRetencoesDuplicadasOperadora } from '../../utils/retencaoOperadora'
 import { calcularSaldoReceber, dataDentroPeriodo, obterDataEmissaoNotaFiscal } from '../../utils/tissPagamento'
 import { calcularGlosaOriginal, consolidarRecursosComFallback } from '../../utils/recursoConsolidacao'
@@ -1776,9 +1776,12 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         }
       }
 
-      const valorPagoBrutoTotalConciliacao = Math.max(valorPagoBruto, valorPagoInformado)
+      const possuiEvidenciaDetalhadaPagamento = pagamentosPorDemonstrativo.length > 0 || historicoComValores.length > 0
+      const valorPagoBrutoTotalConciliacao = possuiEvidenciaDetalhadaPagamento
+        ? valorPagoBruto
+        : Math.max(valorPagoBruto, valorPagoInformado)
       const filtrarPorDataRecebimento = Boolean(filtros.dataRecebimentoInicio || filtros.dataRecebimentoFim)
-      const pagamentosPorDataPeriodo = filtrarPorDataRecebimento
+      let pagamentosPorDataPeriodo = filtrarPorDataRecebimento
         ? pagamentosPorData.filter(item => dataDentroPeriodo(
             item.data,
             filtros.dataRecebimentoInicio || null,
@@ -1813,6 +1816,29 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       const valorRecursoIndeferido = recursosConsolidados.indeferido
       const valorRecursoEmAberto = recursosConsolidados.emAberto
       const qtdGuiasRecursadas = recursosConsolidados.qtdGuias
+
+      // Demonstrativos legados podem não trazer tipo_pagamento_tiss. Quando o
+      // recurso deferido persistido fecha exatamente com um subconjunto desses
+      // pagamentos, classificamos esse subconjunto como recurso sem alterar o
+      // valor total recebido. Se não fechar exatamente, mantemos produção.
+      const pagamentosReconciliados = reconciliarCategoriasPagamento(
+        pagamentosPorData,
+        valorRecursoDeferido
+      )
+      pagamentosPorDataPeriodo = filtrarPorDataRecebimento
+        ? pagamentosReconciliados.filter(item => dataDentroPeriodo(
+            item.data,
+            filtros.dataRecebimentoInicio || null,
+            filtros.dataRecebimentoFim || null
+          ))
+        : pagamentosReconciliados
+
+      valorPagoProducao = pagamentosPorDataPeriodo
+        .filter(item => item.categoriaPagamento !== 'recurso')
+        .reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
+      valorPagoRecursoPeriodo = pagamentosPorDataPeriodo
+        .filter(item => item.categoriaPagamento === 'recurso')
+        .reduce((soma, item) => soma + (Number(item.valorBruto) || 0), 0)
       const valorGlosado = calcularGlosaOriginal({
         conciliacao: c,
         valorRecursado,
