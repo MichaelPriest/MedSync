@@ -184,3 +184,19 @@ test('valor acatado da resposta só pode atuar como pista técnica de compatibil
   assert.match(source, /Esse valor NÃO entra/)
   assert.match(source, /reconciliarCategoriasPagamento\(\s*pagamentosPorData,\s*referenciaLegadaPagamentoRecurso/s)
 })
+
+
+test('relatório exibe card de glosas em aberto usando a regra oficial de glosa ainda não recursada', () => {
+  assert.match(source, /resumirGlosasDaConciliacao/)
+  assert.match(source, /const valorGlosaEmAberto = Number\(resumoGlosas\.valorDisponivel \|\| 0\)/)
+  assert.match(source, /const qtdGlosasEmAberto = resumoGlosas\.disponiveis\.length/)
+  assert.match(source, /title="Glosas em Aberto"/)
+  assert.match(source, /Glosas pendentes ainda não recursadas e sem decisão definitiva/)
+})
+
+test('glosas em aberto acompanham filtros e agrupamento do relatório', () => {
+  assert.match(source, /valorGlosaEmAberto: acc\.valorGlosaEmAberto \+ \(Number\(p\.valorGlosaEmAberto\) \|\| 0\)/)
+  assert.match(source, /qtdGlosasEmAberto: acc\.qtdGlosasEmAberto \+ \(Number\(p\.qtdGlosasEmAberto\) \|\| 0\)/)
+  assert.match(source, /item\.valorGlosaEmAberto \+= p\.valorGlosaEmAberto/)
+  assert.match(source, /item\.qtdGlosasEmAberto \+= p\.qtdGlosasEmAberto/)
+})
