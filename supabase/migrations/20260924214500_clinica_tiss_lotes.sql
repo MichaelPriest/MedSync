@@ -131,8 +131,8 @@ begin
     raise exception 'Perfil ativo sem organização vinculada.' using errcode = '42501';
   end if;
 
-  select count(distinct id) into v_total
-  from unnest(coalesce(p_guia_ids, array[]::uuid[])) id;
+  select count(distinct guia_id) into v_total
+  from unnest(coalesce(p_guia_ids, array[]::uuid[])) as u(guia_id);
 
   if v_total = 0 then
     raise exception 'Selecione ao menos uma guia para formar o lote.' using errcode = '22023';
