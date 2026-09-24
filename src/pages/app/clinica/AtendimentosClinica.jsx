@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FilePlus2, Loader2, Plus, Stethoscope } from 'lucide-react'
 import ClinicaTissNav from '../../../components/clinica/ClinicaTissNav'
 import { useTenant } from '../../../contexts/TenantContext'
@@ -15,7 +15,7 @@ export default function AtendimentosClinica() {
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState({ pacienteId: '', beneficiarioId: '', profissionalId: '', tipoAtendimento: 'ambulatorial', tipoGuiaTiss: 'SP_SADT', caraterAtendimento: 'ELETIVO', indicacaoClinica: '' })
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
@@ -28,9 +28,9 @@ export default function AtendimentosClinica() {
       setPacientes(p); setBeneficiarios(b); setProfissionais(pr); setAtendimentos(a)
     } catch (error) { notify.error(error.message || 'Falha ao carregar atendimentos.') }
     finally { setLoading(false) }
-  }
+  }, [tenantAtual?.id, unidadeAtual?.id])
 
-  useEffect(() => { void carregar() }, [tenantAtual?.id, unidadeAtual?.id])
+  useEffect(() => { void carregar() }, [carregar])
   const beneficiosPaciente = useMemo(() => beneficiarios.filter((b) => b.paciente_id === form.pacienteId), [beneficiarios, form.pacienteId])
 
   const abrir = async (event) => {
