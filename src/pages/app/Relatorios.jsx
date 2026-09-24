@@ -2977,7 +2977,7 @@ export default function Relatorios() {
         protocolo: r.numero_protocolo || 'N/A',
         convenio: r.unidades?.nome || 'N/A',
         valorSolicitado: r.valor_solicitado,
-        valorDeferido: r.valor_deferido || 0,
+        valorIndeferido: Number(r.valor_indeferido ?? r.metadata?.valor_indeferido) || 0,
         dataAbertura: r.data_abertura,
         diasAguardando: Math.floor((new Date() - new Date(r.data_abertura)) / (1000 * 60 * 60 * 24))
       }))
@@ -2985,8 +2985,33 @@ export default function Relatorios() {
       const taxaGlosaFinanceira = totalFaturado > 0 ? (totalGlosasAberto / totalFaturado) * 100 : 0
       const taxaRecebimento = totalFaturado > 0 ? (totalRecebido / totalFaturado) * 100 : 0
       const taxaAtraso = totalFaturado > 0 ? (vencidos / totalFaturado) * 100 : 0
-      const totalRecursosDeferidos = recursos.reduce((s, r) => s + (Number(r.valor_deferido) || 0), 0)
-      const totalRecursosSolicitados = recursos.reduce((s, r) => s + (Number(r.valor_solicitado) || 0), 0)
+
+      const recursosPorConciliacaoFinanceiro = recursos.reduce((acc, recurso) => {
+        if (!acc[recurso.conciliacao_id]) acc[recurso.conciliacao_id] = []
+        acc[recurso.conciliacao_id].push(recurso)
+        return acc
+      }, {})
+      let totalRecursosDeferidos = 0
+      let totalRecursosSolicitados = 0
+
+      for (const conciliacao of conciliacoes || []) {
+        const consolidado = consolidarRecursosComFallback({
+          recursos: recursosPorConciliacaoFinanceiro[conciliacao.id] || [],
+          conciliacao,
+          metadata: conciliacao.metadata || {},
+        })
+        const pagamentos = reconciliarCategoriasPagamento(
+          extrairPagamentosPorDemonstrativo(conciliacao.metadata || {}),
+          consolidado.deferido
+        )
+        const pagoRecurso = pagamentos
+          .filter((item) => item.categoriaPagamento === 'recurso')
+          .reduce((sum, item) => sum + (Number(item.valorBruto) || 0), 0)
+
+        totalRecursosSolicitados += Number(consolidado.solicitado) || 0
+        totalRecursosDeferidos += pagoRecurso
+      }
+
       const taxaRecuperacaoRecursos = totalRecursosSolicitados > 0 ? (totalRecursosDeferidos / totalRecursosSolicitados) * 100 : 0
       const conciliadas = (conciliacoes || []).filter(c => ['conciliada', 'conciliada_com_glosa'].includes(c.status)).length
       const taxaConclusao = (conciliacoes || []).length > 0 ? (conciliadas / conciliacoes.length) * 100 : 0
