@@ -1,11 +1,13 @@
 import { NavLink } from 'react-router-dom'
-import { CalendarDays, FileText, Layers3, Stethoscope, UserCog, UsersRound } from 'lucide-react'
+import { BookOpen, CalendarDays, FileText, Layers3, ShieldCheck, Stethoscope, UserCog, UsersRound } from 'lucide-react'
 
 const links = [
   { to: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound },
   { to: '/clinica/profissionais', label: 'Profissionais', icon: UserCog },
   { to: '/clinica/agenda', label: 'Agenda', icon: CalendarDays },
   { to: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope },
+  { to: '/clinica/autorizacoes', label: 'Autorizações', icon: ShieldCheck },
+  { to: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen },
   { to: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText },
   { to: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3 },
 ]
