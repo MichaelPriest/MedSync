@@ -21,7 +21,8 @@ const CLINICA_PREVIEW_FEATURES = [
   'clinica_lotes_tiss',
 ]
 
-const isVercelPreviewHost = () => {
+const isClinicPreviewEnvironment = () => {
+  if (String(import.meta.env.VITE_CLINICA_PREVIEW || '').toLowerCase() === 'true') return true
   if (typeof window === 'undefined') return false
   const host = String(window.location?.hostname || '').toLowerCase()
   return host.endsWith('.vercel.app')
@@ -32,7 +33,7 @@ const CLINICA_PREVIEW_EMAILS = new Set([
 ])
 
 const withClinicPreviewAccess = (access, userEmail = null) => {
-  if (!isVercelPreviewHost()) return access
+  if (!isClinicPreviewEnvironment()) return access
   const normalizedEmail = String(userEmail || '').trim().toLowerCase()
   if (!CLINICA_PREVIEW_EMAILS.has(normalizedEmail)) return access
 
