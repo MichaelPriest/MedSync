@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase/client'
 import billingService from './billingService'
+import { isMissingMultiProductSchemaError, loadPlansCompat, loadProductsCompat } from './saasProductCompatibilityService'
 
 const assertOk = (error) => {
   if (error) throw error
@@ -12,24 +13,46 @@ const attachTenantNames = (rows = [], tenantMap = new Map()) => rows.map((row) =
 
 export const saasAdminService = {
   async loadFeatureMatrix() {
-    const [featuresResult, plansResult, entitlementsResult, productsResult, productFeaturesResult] = await Promise.all([
+    const [featuresResult, plansResult, entitlementsResult, productsResult] = await Promise.all([
       supabase.from('saas_features').select('*').order('categoria').order('ordem'),
-      supabase.from('planos_config').select('*').order('produto_key').order('ordem'),
+      loadPlansCompat(),
       supabase.from('plano_entitlements').select('*'),
-      supabase.from('saas_produtos').select('*').eq('ativo', true).order('ordem'),
-      supabase.from('saas_produto_features').select('*').order('ordem'),
+      loadProductsCompat(),
     ])
     assertOk(featuresResult.error)
-    assertOk(plansResult.error)
     assertOk(entitlementsResult.error)
-    assertOk(productsResult.error)
-    assertOk(productFeaturesResult.error)
+
+    const features = featuresResult.data || []
+    let productFeatures = []
+    let multiProductReady = plansResult.multiProductReady && productsResult.multiProductReady
+
+    if (multiProductReady) {
+      const result = await supabase.from('saas_produto_features').select('*').order('ordem')
+      if (result.error) {
+        if (!isMissingMultiProductSchemaError(result.error)) throw result.error
+        multiProductReady = false
+      } else {
+        productFeatures = result.data || []
+      }
+    }
+
+    if (!multiProductReady) {
+      productFeatures = features.map((feature) => ({
+        product_key: 'conciliacao',
+        feature_key: feature.feature_key,
+        shared: false,
+        default_enabled: true,
+        ordem: feature.ordem || 0,
+      }))
+    }
+
     return {
-      features: featuresResult.data || [],
-      plans: plansResult.data || [],
+      features,
+      plans: plansResult.plans || [],
       entitlements: entitlementsResult.data || [],
-      products: productsResult.data || [],
-      productFeatures: productFeaturesResult.data || [],
+      products: productsResult.products || [],
+      productFeatures,
+      multiProductReady,
     }
   },
 
@@ -52,10 +75,23 @@ export const saasAdminService = {
   },
 
   async loadBillingOperation() {
-    const [provider, tenants, subscriptions, invoices, payments, events] = await Promise.all([
+    let subscriptions = await supabase
+      .from('assinaturas')
+      .select('id,tenant_id,plan_id,produto_key,plano,valor,status,provider,provider_status,ciclo,current_period_end,created_at')
+      .order('created_at', { ascending: false })
+      .limit(100)
+
+    if (subscriptions.error && isMissingMultiProductSchemaError(subscriptions.error)) {
+      subscriptions = await supabase
+        .from('assinaturas')
+        .select('id,tenant_id,plan_id,plano,valor,status,provider,provider_status,ciclo,current_period_end,created_at')
+        .order('created_at', { ascending: false })
+        .limit(100)
+    }
+
+    const [provider, tenants, invoices, payments, events] = await Promise.all([
       billingService.status().catch((error) => ({ success: false, configured: false, error: error.message })),
       supabase.from('tenants').select('id,nome'),
-      supabase.from('assinaturas').select('id,tenant_id,plan_id,produto_key,plano,valor,status,provider,provider_status,ciclo,current_period_end,created_at').order('created_at', { ascending: false }).limit(100),
       supabase.from('faturas').select('id,tenant_id,assinatura_id,valor,status,data_vencimento,data_pagamento,provider,provider_status,created_at').order('created_at', { ascending: false }).limit(100),
       supabase.from('pagamentos').select('id,tenant_id,assinatura_id,fatura_id,valor,status,data_pagamento,metodo_pagamento,provider,provider_status').order('data_pagamento', { ascending: false }).limit(100),
       supabase.rpc('platform_billing_events', { p_limit: 100, p_status: null }),
@@ -67,10 +103,14 @@ export const saasAdminService = {
     assertOk(events.error)
 
     const tenantMap = new Map((tenants.data || []).map((tenant) => [tenant.id, tenant.nome]))
+    const subscriptionRows = (subscriptions.data || []).map((item) => ({
+      ...item,
+      produto_key: item.produto_key || 'conciliacao',
+    }))
 
     return {
       provider,
-      subscriptions: attachTenantNames(subscriptions.data || [], tenantMap),
+      subscriptions: attachTenantNames(subscriptionRows, tenantMap),
       invoices: attachTenantNames(invoices.data || [], tenantMap),
       payments: attachTenantNames(payments.data || [], tenantMap),
       events: events.data || [],
