@@ -20,7 +20,8 @@ export default function Registro() {
     email: '',
     telefone: '',
     senha: '',
-    confirmarSenha: ''
+    confirmarSenha: '',
+    produtos: ['conciliacao']
   })
 
   const [errors, setErrors] = useState({})
@@ -103,6 +104,11 @@ export default function Registro() {
       return
     }
     
+    if (!formData.produtos?.length) {
+      setError('Selecione ao menos um produto MedSync.')
+      return
+    }
+
     if (!aceiteTermos) {
       setError('Você deve aceitar os termos de uso')
       return
@@ -120,7 +126,8 @@ export default function Registro() {
           data: {
             nome: formData.nome,
             empresa: formData.empresa,
-            telefone: formData.telefone
+            telefone: formData.telefone,
+            produtos_interesse: formData.produtos
           },
           emailRedirectTo: `${window.location.origin}/login`
         }
@@ -203,37 +210,55 @@ export default function Registro() {
           </Link>
           <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">Crie sua conta</h1>
           <p className="text-gray-600 mt-1">
-            Comece seu teste grátis de 14 dias
+            Uma conta MedSync, produtos contratados separadamente
           </p>
         </div>
 
         {/* Card do Formulário */}
         <div className="bg-white rounded-2xl shadow-xl p-6 lg:p-8">
-          {/* Banner Trial */}
-          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 mb-6 border border-blue-200">
+          {/* Seleção de produtos */}
+          <div className="rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-4 mb-6">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
                 <CheckCircle className="w-5 h-5 text-blue-600" />
               </div>
-              <div>
-                <h3 className="font-semibold text-blue-900">Plano Trial - 14 dias grátis</h3>
+              <div className="flex-1">
+                <h3 className="font-semibold text-blue-900">Quais produtos você quer usar?</h3>
                 <p className="text-sm text-blue-700 mt-0.5">
-                  Sem compromisso, sem cartão de crédito
+                  Você pode contratar um produto ou usar os dois integrados no mesmo ambiente.
                 </p>
-                <ul className="grid grid-cols-2 gap-2 mt-2 text-sm text-blue-800">
-                  <li className="flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3" /> 1 unidade
-                  </li>
-                  <li className="flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3" /> Conciliação TISS
-                  </li>
-                  <li className="flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3" /> Suporte por email
-                  </li>
-                  <li className="flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3" /> Cancele quando quiser
-                  </li>
-                </ul>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {[
+                    ['conciliacao', 'MedSync Conciliação', 'Recebimentos, glosas, recursos e fechamento financeiro.'],
+                    ['clinica', 'MedSync Clínica', 'Agenda, atendimento, prontuário, autorizações e faturamento TISS.'],
+                  ].map(([key, label, description]) => {
+                    const checked = formData.produtos.includes(key)
+                    return (
+                      <label key={key} className={`cursor-pointer rounded-xl border p-3 transition ${checked ? 'border-blue-400 bg-white shadow-sm' : 'border-blue-100 bg-white/50'}`}>
+                        <div className="flex items-start gap-2">
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={checked}
+                            onChange={(event) => setFormData((current) => ({
+                              ...current,
+                              produtos: event.target.checked
+                                ? [...new Set([...current.produtos, key])]
+                                : current.produtos.filter((item) => item !== key)
+                            }))}
+                          />
+                          <span>
+                            <span className="block text-sm font-semibold text-blue-950">{label}</span>
+                            <span className="mt-0.5 block text-xs leading-5 text-blue-700">{description}</span>
+                          </span>
+                        </div>
+                      </label>
+                    )
+                  })}
+                </div>
+                <p className="mt-3 text-xs text-blue-700">
+                  Condições de trial, limites e preços seguem o plano publicado para cada produto.
+                </p>
               </div>
             </div>
           </div>
