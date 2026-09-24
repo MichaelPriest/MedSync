@@ -1776,10 +1776,7 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         }
       }
 
-      const possuiEvidenciaDetalhadaPagamento = pagamentosPorDemonstrativo.length > 0 || historicoComValores.length > 0
-      const valorPagoBrutoTotalConciliacao = possuiEvidenciaDetalhadaPagamento
-        ? valorPagoBruto
-        : Math.max(valorPagoBruto, valorPagoInformado)
+      const valorPagoBrutoTotalConciliacao = Math.max(valorPagoBruto, valorPagoInformado)
       const filtrarPorDataRecebimento = Boolean(filtros.dataRecebimentoInicio || filtros.dataRecebimentoFim)
       let pagamentosPorDataPeriodo = filtrarPorDataRecebimento
         ? pagamentosPorData.filter(item => dataDentroPeriodo(
