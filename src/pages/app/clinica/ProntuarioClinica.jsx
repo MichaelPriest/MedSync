@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  BookOpen, FileText, Loader2, Plus, ScrollText, Stethoscope, UserRound
+  BookOpen, FileText, Loader2, Plus, Stethoscope, UserRound
 } from 'lucide-react'
 import ClinicaTissNav from '../../../components/clinica/ClinicaTissNav'
 import {
@@ -96,7 +96,7 @@ export default function ProntuarioClinica() {
 
       <section className="grid gap-4 sm:grid-cols-3">
         <ClinicMetricCard label="Atendimentos" value={atendimentos.length} hint="disponíveis para prontuário" icon={Stethoscope} tone="sky" />
-        <ClinicMetricCard label="Registros abertos" value={evolucoes.length} hint="no atendimento selecionado" icon={ScrollText} tone="violet" />
+        <ClinicMetricCard label="Registros abertos" value={evolucoes.length} hint="no atendimento selecionado" icon={FileText} tone="violet" />
         <ClinicMetricCard label="Paciente atual" value={atendimentoSelecionado?.clinica_pacientes?.nome || '—'} hint={atendimentoSelecionado?.codigo_atendimento || 'selecione um atendimento'} icon={UserRound} tone="emerald" />
       </section>
 
@@ -193,7 +193,7 @@ export default function ProntuarioClinica() {
                     ))}
                   </div>
                 ) : (
-                  <ClinicEmptyState title="Nenhuma evolução registrada" description="Use o formulário acima para iniciar a linha clínica deste atendimento." icon={ScrollText} />
+                  <ClinicEmptyState title="Nenhuma evolução registrada" description="Use o formulário acima para iniciar a linha clínica deste atendimento." icon={FileText} />
                 )}
               </div>
             </>
