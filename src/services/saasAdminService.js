@@ -49,7 +49,7 @@ export const saasAdminService = {
     const [provider, tenants, subscriptions, invoices, payments, events] = await Promise.all([
       billingService.status().catch((error) => ({ success: false, configured: false, error: error.message })),
       supabase.from('tenants').select('id,nome'),
-      supabase.from('assinaturas').select('id,tenant_id,plano,valor,status,provider,provider_status,ciclo,current_period_end,created_at').order('created_at', { ascending: false }).limit(100),
+      supabase.from('assinaturas').select('id,tenant_id,plan_id,produto_key,plano,valor,status,provider,provider_status,ciclo,current_period_end,created_at').order('created_at', { ascending: false }).limit(100),
       supabase.from('faturas').select('id,tenant_id,assinatura_id,valor,status,data_vencimento,data_pagamento,provider,provider_status,created_at').order('created_at', { ascending: false }).limit(100),
       supabase.from('pagamentos').select('id,tenant_id,assinatura_id,fatura_id,valor,status,data_pagamento,metodo_pagamento,provider,provider_status').order('data_pagamento', { ascending: false }).limit(100),
       supabase.rpc('platform_billing_events', { p_limit: 100, p_status: null }),
