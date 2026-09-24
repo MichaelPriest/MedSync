@@ -37,6 +37,7 @@ import { calcularGlosaOriginal, consolidarRecursosComFallback } from '../../util
 import { gerarRelatorioAtendimentosBeneficiario } from '../../services/relatorioAtendimentoService'
 import RelatorioAtendimentosBeneficiario from '../../components/relatorios/RelatorioAtendimentosBeneficiario'
 import { agruparPendenciasPorConvenio, calcularDiasAtraso, calcularPerformanceConvenio, calcularProjecaoMensal, calcularScoreFinanceiro, calcularValorEmAberto, gerarAlertasFinanceiros, obterDataVencimento } from '../../utils/financeMetrics'
+import { resumirGlosasDaConciliacao } from '../../utils/conferenciaFinanceira'
 
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1']
 
@@ -1253,7 +1254,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
       qtdLotes: acc.qtdLotes + 1,
       qtdRecursos: acc.qtdRecursos + (Number(p.qtdRecursos) || 0),
       qtdGuiasRecursadas: acc.qtdGuiasRecursadas + (Number(p.qtdGuiasRecursadas) || 0)
-    }), { valor: 0, valorPago: 0, valorPagoBruto: 0, valorPagoComDescTributosNF: 0, valorPagoProducao: 0, valorPagoRecurso: 0, valorGlosado: 0, valorGlosaAceito: 0, valorRecursado: 0, valorRecursoDeferido: 0, valorRecursoIndeferido: 0, valorRecursoEmAberto: 0, valorAberto: 0, tributos: 0, tributosNF: 0, qtdGuias: 0, qtdLotes: 0, qtdRecursos: 0, qtdGuiasRecursadas: 0 })
+    }), { valor: 0, valorPago: 0, valorPagoBruto: 0, valorPagoComDescTributosNF: 0, valorPagoProducao: 0, valorPagoRecurso: 0, valorGlosado: 0, valorGlosaEmAberto: 0, qtdGlosasEmAberto: 0, valorGlosaAceito: 0, valorRecursado: 0, valorRecursoDeferido: 0, valorRecursoIndeferido: 0, valorRecursoEmAberto: 0, valorAberto: 0, tributos: 0, tributosNF: 0, qtdGuias: 0, qtdLotes: 0, qtdRecursos: 0, qtdGuiasRecursadas: 0 })
   }, [linhasFiltradas])
 
   const resumoPorData = useMemo(() => {
@@ -1509,6 +1510,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <KpiCard title="Líquido · Operadora" value={formatarMoedaSeguro(totaisFiltrados.valorPago)} icon={CheckCircle} color="green" tooltip="Valor líquido efetivamente recebido após retenções da operadora" />
         <KpiCard title="Líquido · NF 6,15%" value={formatarMoedaSeguro(totaisFiltrados.valorPagoComDescTributosNF)} icon={FileCheck} color="green" tooltip="Comparativo: total recebido bruto menos 6,15% de tributos da nota fiscal" />
         <KpiCard title="Glosa original" value={formatarMoedaSeguro(totaisFiltrados.valorGlosado)} icon={AlertCircle} color="red" tooltip="Valor original glosado antes das decisões de recurso" />
+        <KpiCard title="Glosas em Aberto" value={formatarMoedaSeguro(totaisFiltrados.valorGlosaEmAberto)} icon={Clock} color="yellow" tooltip="Glosas pendentes ainda não recursadas e sem decisão definitiva" />
         <KpiCard title="Glosa Aceita" value={formatarMoedaSeguro(totaisFiltrados.valorGlosaAceito)} icon={CheckCircle} color="orange" tooltip="Valor da glosa aceito pelo prestador sem recurso" />
         <KpiCard title="Valor Recursado" value={formatarMoedaSeguro(totaisFiltrados.valorRecursado)} icon={Scale} color="orange" tooltip="Valor total em recursos: deferido + indeferido + em aberto" />
         <KpiCard title="Recurso Deferido" value={formatarMoedaSeguro(totaisFiltrados.valorRecursoDeferido)} icon={CheckCircle} color="green" tooltip="Valor de recurso efetivamente pago em demonstrativo TISS; deve acompanhar Recebido · Recurso no mesmo filtro" />
@@ -1611,6 +1613,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
           valorPagoProducao: 0,
           valorPagoRecurso: 0,
           valorGlosado: 0,
+          valorGlosaEmAberto: 0,
+          qtdGlosasEmAberto: 0,
           valorRecursado: 0,
           valorRecursoDeferido: 0,
           valorRecursoIndeferido: 0,
@@ -1650,15 +1654,25 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
 
     const idsConciliacoes = conciliacoesFiltradas.map(c => c.id)
     let recursosPorConciliacao = {}
+    let glosasPorConciliacao = {}
     if (idsConciliacoes.length > 0) {
-      const { data: recursos, error: errRecursos } = await supabase
-        .from('recursos')
-        .select('*')
-        .in('conciliacao_id', idsConciliacoes)
+      const [{ data: recursos, error: errRecursos }, { data: glosas, error: errGlosas }] = await Promise.all([
+        supabase.from('recursos').select('*').in('conciliacao_id', idsConciliacoes),
+        supabase.from('glosas').select('*').in('conciliacao_id', idsConciliacoes),
+      ])
+
       if (!errRecursos && recursos) {
         recursosPorConciliacao = recursos.reduce((acc, r) => {
           if (!acc[r.conciliacao_id]) acc[r.conciliacao_id] = []
           acc[r.conciliacao_id].push(r)
+          return acc
+        }, {})
+      }
+
+      if (!errGlosas && glosas) {
+        glosasPorConciliacao = glosas.reduce((acc, g) => {
+          if (!acc[g.conciliacao_id]) acc[g.conciliacao_id] = []
+          acc[g.conciliacao_id].push(g)
           return acc
         }, {})
       }
@@ -1794,6 +1808,11 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       const valorPagoComDescTributosNF = Math.max(0, valorPagoBruto - tributosNFPagamento)
 
       const recursosBanco = recursosPorConciliacao[c.id] || []
+      const glosasBanco = glosasPorConciliacao[c.id] || []
+      const resumoGlosas = resumirGlosasDaConciliacao(glosasBanco, recursosBanco)
+      const valorGlosaEmAberto = Number(resumoGlosas.valorDisponivel || 0)
+      const qtdGlosasEmAberto = resumoGlosas.disponiveis.length
+
       // A tabela recursos é a fonte primária. Metadata só entra como fallback legado,
       // nunca somada ao mesmo recurso já persistido no banco.
       const recursosConsolidados = consolidarRecursosComFallback({
@@ -1884,6 +1903,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
         valorPagoProducao,
         valorPagoRecurso: valorPagoRecursoPeriodo,
         valorGlosado,
+        valorGlosaEmAberto,
+        qtdGlosasEmAberto,
         valorGlosaAceito,
         valorRecursado,
         valorRecursoDeferido,
@@ -1909,6 +1930,8 @@ const gerarRelatorioPagamentos = async (conciliacoes, filtros = {}) => {
       valorPagoProducao: a.valorPagoProducao + p.valorPagoProducao,
       valorPagoRecurso: a.valorPagoRecurso + p.valorPagoRecurso,
       valorGlosado: a.valorGlosado + p.valorGlosado,
+      valorGlosaEmAberto: a.valorGlosaEmAberto + p.valorGlosaEmAberto,
+      qtdGlosasEmAberto: a.qtdGlosasEmAberto + p.qtdGlosasEmAberto,
       valorGlosaAceito: a.valorGlosaAceito + p.valorGlosaAceito,
       valorRecursado: a.valorRecursado + p.valorRecursado,
       valorRecursoDeferido: a.valorRecursoDeferido + p.valorRecursoDeferido,
