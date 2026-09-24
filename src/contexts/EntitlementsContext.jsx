@@ -15,6 +15,8 @@ export function EntitlementsProvider({ children }) {
     subscription: null,
     planSlug: null,
     entitlements: {},
+    products: {},
+    activeProducts: [],
     enforcementEnabled: false,
     source: 'initial'
   })
@@ -29,6 +31,8 @@ export function EntitlementsProvider({ children }) {
         subscription: null,
         planSlug: null,
         entitlements: {},
+        products: {},
+        activeProducts: [],
         enforcementEnabled: false,
         source: 'initial'
       })
@@ -70,16 +74,21 @@ export function EntitlementsProvider({ children }) {
     entitlementLimit(access.entitlements, featureKey)
   ), [access.entitlements])
 
+  const hasProduct = useCallback((productKey) => (
+    Boolean(productKey && access.products?.[productKey] && access.activeProducts?.includes(productKey))
+  ), [access.products, access.activeProducts])
+
   const value = useMemo(() => ({
     ...access,
     loading: loading || tenantLoading || staleTenant,
     error,
     can,
     hasFeature: can,
+    hasProduct,
     limit,
     getLimit: limit,
     refreshEntitlements
-  }), [access, loading, tenantLoading, staleTenant, error, can, limit, refreshEntitlements])
+  }), [access, loading, tenantLoading, staleTenant, error, can, hasProduct, limit, refreshEntitlements])
 
   return (
     <EntitlementsContext.Provider value={value}>
