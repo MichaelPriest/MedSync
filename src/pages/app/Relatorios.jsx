@@ -1521,7 +1521,7 @@ const RelatorioPagamentosDetalhado = ({ data, periodo }) => {
         <KpiCard title="Saldo a Receber" value={formatarMoedaSeguro(totaisFiltrados.valorAberto)} icon={Clock} color="yellow" tooltip="Tudo que ainda pode entrar no caixa; exclui glosa aceita, recurso indeferido e valores já pagos" />
       </div>
       {resumoPorData.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 shadow-sm">
+        <div className="mb-4 rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:p-3.5">
           <button
             type="button"
             onClick={() => setResumoPorDataAberto(prev => !prev)}
@@ -3536,22 +3536,22 @@ export default function Relatorios() {
             </div>
           )}
           {showPreview && previewData && (
-            <div data-manual-id="relatorios-preview" className="mt-6 animate-fadeIn">
-              <div className="sticky top-0 z-10 mb-4 flex flex-col gap-3 rounded-xl border border-gray-100 bg-white p-3 shadow-md sm:flex-row sm:items-center sm:justify-between sm:p-4">
-                <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+            <div data-manual-id="relatorios-preview" className="mt-4 animate-fadeIn">
+              <div className="sticky top-0 z-10 mb-3 flex flex-col gap-2 rounded-lg border border-gray-100 bg-white p-2.5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-3">
+                <h2 className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
                   <Eye className="w-4 h-4 text-blue-600" />
                   {relatorios.find(r => r.id === previewData.tipo)?.title || 'Dashboard Financeiro'}
                 </h2>
-                <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 scrollbar-none sm:w-auto sm:overflow-visible sm:pb-0">
-                  <CustomTooltip content="Exportar CSV"><button data-manual-id="relatorios-exportar" onClick={exportarCSV} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-green-600" /> CSV</button></CustomTooltip>
-                  <CustomTooltip content="Exportar Excel"><button onClick={exportarExcel} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><FileSpreadsheet className="w-4 h-4 text-emerald-600" /> Excel</button></CustomTooltip>
-                  <CustomTooltip content="Exportar JSON"><button onClick={exportarJSON} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><Download className="w-4 h-4 text-blue-600" /> JSON</button></CustomTooltip>
-                  <CustomTooltip content="Imprimir"><button onClick={imprimirRelatorio} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm transition"><Printer className="w-4 h-4 text-gray-600" /> Imprimir</button></CustomTooltip>
-                  <CustomTooltip content="Exportar PDF"><button onClick={exportarPDF} className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl hover:from-red-600 hover:to-red-700 text-sm transition shadow-sm"><FileText className="w-4 h-4" /> PDF</button></CustomTooltip>
+                <div className="flex w-full items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none sm:w-auto sm:overflow-visible sm:pb-0">
+                  <CustomTooltip content="Exportar CSV"><button data-manual-id="relatorios-exportar" onClick={exportarCSV} className="flex items-center gap-1 px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 transition"><FileSpreadsheet className="w-4 h-4 text-green-600" /> CSV</button></CustomTooltip>
+                  <CustomTooltip content="Exportar Excel"><button onClick={exportarExcel} className="flex items-center gap-1 px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 transition"><FileSpreadsheet className="w-4 h-4 text-emerald-600" /> Excel</button></CustomTooltip>
+                  <CustomTooltip content="Exportar JSON"><button onClick={exportarJSON} className="flex items-center gap-1 px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 transition"><Download className="w-4 h-4 text-blue-600" /> JSON</button></CustomTooltip>
+                  <CustomTooltip content="Imprimir"><button onClick={imprimirRelatorio} className="flex items-center gap-1 px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 transition"><Printer className="w-4 h-4 text-gray-600" /> Imprimir</button></CustomTooltip>
+                  <CustomTooltip content="Exportar PDF"><button onClick={exportarPDF} className="flex items-center gap-1 px-2.5 py-1.5 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-lg hover:from-red-600 hover:to-red-700 text-xs transition shadow-sm"><FileText className="w-4 h-4" /> PDF</button></CustomTooltip>
                   <CustomTooltip content="Fechar pré-visualização"><button onClick={() => setShowPreview(false)} className="p-1.5 hover:bg-gray-100 rounded-lg transition"><X className="w-4 h-4 text-gray-500" /></button></CustomTooltip>
                 </div>
               </div>
-              <div data-manual-id="relatorios-conteudo" ref={previewRef} className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:p-6">
+              <div data-manual-id="relatorios-conteudo" ref={previewRef} className="rounded-xl border border-gray-100 bg-white p-2.5 shadow-sm sm:p-4">
                 {renderPreview()}
               </div>
             </div>
