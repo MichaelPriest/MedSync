@@ -123,7 +123,7 @@ export async function criarPacienteClinica({ tenantId, unidadeId = null, pacient
         tenant_id: tenantId,
         paciente_id: criado.id,
         convenio_id: beneficiario.convenioId,
-        unidade_id: unidadeId || null,
+        unidade_id: Object.prototype.hasOwnProperty.call(beneficiario, 'unidadeId') ? (beneficiario.unidadeId || null) : (unidadeId || null),
         numero_carteira: clean(beneficiario.numeroCarteira),
         plano: clean(beneficiario.plano),
         validade_carteira: beneficiario.validadeCarteira || null,
@@ -202,7 +202,7 @@ export async function atualizarPacienteClinica({
       .from('clinica_beneficiarios')
       .update({
         convenio_id: beneficiario.convenioId,
-        unidade_id: unidadeId || null,
+        unidade_id: Object.prototype.hasOwnProperty.call(beneficiario, 'unidadeId') ? (beneficiario.unidadeId || null) : (unidadeId || null),
         numero_carteira: clean(beneficiario.numeroCarteira),
         plano: clean(beneficiario.plano),
         validade_carteira: beneficiario.validadeCarteira || null,
@@ -260,7 +260,7 @@ export async function listarProfissionaisClinica({ tenantId, unidadeId = null })
   if (!tenantId) return []
   let query = supabase
     .from('clinica_profissionais')
-    .select('*,clinica_profissional_contratos(id,convenio_id,numero_contrato,tipo_vinculo,forma_remuneracao,vigencia_inicio,vigencia_fim,valor_salario,percentual_repasse,valor_hora,valor_fixo_procedimento,carga_horaria_mensal,dia_pagamento,status,observacoes),clinica_profissional_documentos(id,tipo,numero,orgao_emissor,emitido_em,validade_ate,status,observacoes)')
+    .select('*,clinica_profissional_contratos(id,unidade_id,convenio_id,numero_contrato,tipo_vinculo,forma_remuneracao,vigencia_inicio,vigencia_fim,valor_salario,percentual_repasse,valor_hora,valor_fixo_procedimento,carga_horaria_mensal,dia_pagamento,status,observacoes),clinica_profissional_documentos(id,tipo,numero,orgao_emissor,emitido_em,validade_ate,status,observacoes)')
     .eq('tenant_id', tenantId)
     .order('nome')
   if (unidadeId) query = query.or(`unidade_id.eq.${unidadeId},unidade_id.is.null`)
@@ -281,7 +281,7 @@ export async function criarProfissionalClinica({
     .from('clinica_profissionais')
     .insert({
       tenant_id: tenantId,
-      unidade_id: unidadeId || null,
+      unidade_id: Object.prototype.hasOwnProperty.call(profissional, 'unidadeId') ? (profissional.unidadeId || null) : (unidadeId || null),
       nome: clean(profissional.nome),
       cpf: clean(profissional.cpf),
       rg: clean(profissional.rg),
@@ -419,7 +419,7 @@ export async function atualizarProfissionalClinica({
 
   if (contrato?.vigenciaInicio) {
     const contractPayload = {
-      unidade_id: unidadeId || null,
+      unidade_id: Object.prototype.hasOwnProperty.call(contrato, 'unidadeId') ? (contrato.unidadeId || null) : (unidadeId || null),
       convenio_id: contrato.convenioId || null,
       numero_contrato: clean(contrato.numeroContrato),
       tipo_vinculo: contrato.tipoVinculo || 'prestacao_servico',
