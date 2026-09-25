@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Activity,
   AlertTriangle,
@@ -134,6 +135,8 @@ const formatDate = (value, withTime = true) => {
 
 export default function ProntuarioClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
+  const [searchParams] = useSearchParams()
+  const pacienteQuery = searchParams.get('paciente')
   const [atendimentos, setAtendimentos] = useState([])
   const [atendimentoId, setAtendimentoId] = useState('')
   const [workspace, setWorkspace] = useState(emptyWorkspace)
@@ -200,11 +203,15 @@ export default function ProntuarioClinica() {
         unidadeId: unidadeAtual?.id || null,
       })
       setAtendimentos(rows)
-      setAtendimentoId((current) => (
-        rows.some((item) => item.id === current)
+      setAtendimentoId((current) => {
+        if (pacienteQuery) {
+          const match = rows.find((item) => item.paciente_id === pacienteQuery)
+          if (match) return match.id
+        }
+        return rows.some((item) => item.id === current)
           ? current
           : rows[0]?.id || ''
-      ))
+      })
 
       if (!rows.length) {
         setWorkspace(emptyWorkspace)
@@ -215,7 +222,7 @@ export default function ProntuarioClinica() {
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id, unidadeAtual?.id])
+  }, [tenantAtual?.id, unidadeAtual?.id, pacienteQuery])
 
   useEffect(() => {
     void carregarAtendimentos()
