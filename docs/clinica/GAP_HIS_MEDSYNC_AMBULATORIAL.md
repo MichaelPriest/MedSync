@@ -141,7 +141,7 @@ A funcionalidade de “alta médica ambulatorial” do HIS foi usada apenas como
 5. Adicionar templates por especialidade e autosave/versionamento de rascunho.
 
 ### P1 — TISS/TUSS e autorização
-1. **Pendente:** busca/autocomplete TUSS por procedimento.
+1. **Concluído neste passe:** busca/autocomplete da TUSS 22 usa a API oficial ANS/OCL por Edge Function autenticada (`tuss-catalogo`), com debounce, busca por código/nome e preenchimento automático de código + descrição; o lançamento pela UI exige selecionar um resultado oficial.
 2. **Pendente:** persistir snapshot regulatório também na abertura/geração da guia.
 3. **Pendente:** elegibilidade real por beneficiário com histórico.
 4. **Parcialmente concluído:** `clinica_autorizacao_itens` já controla item, quantidade solicitada/autorizada/utilizada, validade e saldo; a Central de Autorizações permite regularização por procedimento. Falta popular automaticamente esses itens quando o adapter da operadora devolver resposta estruturada por procedimento.
