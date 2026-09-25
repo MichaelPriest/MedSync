@@ -6,6 +6,12 @@ drop function if exists public.clinica_lancar_item_guia_com_autorizacao(
   uuid,uuid,text,text,text,timestamp with time zone,numeric,numeric,uuid,text
 );
 
+-- RPC legado substituído por clinica_lancar_outra_despesa_guia_tuss.
+-- Removê-lo evita uma segunda porta de lançamento com regras antigas.
+drop function if exists public.clinica_lancar_outra_despesa_guia(
+  uuid,uuid,text,text,timestamp with time zone,numeric,text
+);
+
 create or replace function public.clinica_lancar_item_guia_com_autorizacao(
   p_tenant_id uuid,
   p_guia_id uuid,
