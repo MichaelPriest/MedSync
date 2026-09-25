@@ -778,6 +778,8 @@ export default function ProntuarioClinica() {
                         </div>
                       ) : <ClinicEmptyState title="Sem anexos" description="Laudos, imagens, termos e documentos aparecerão aqui quando vinculados ao atendimento." icon={Paperclip} />}
                     </ClinicPanel>
+                  )}
+
                   {['alertas', 'triagem', 'anamnese', 'avaliacoes', 'laudos', 'documentos', 'historico', 'encerramento'].includes(tab) && (
                     <ProntuarioComplementarClinica
                       tab={tab}
@@ -792,8 +794,6 @@ export default function ProntuarioClinica() {
                       onChanged={recarregarWorkspace}
                       onEncerrar={() => setModal('encerrar')}
                     />
-                  )}
-
                   )}
                 </>
               )}
