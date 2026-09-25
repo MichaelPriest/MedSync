@@ -253,6 +253,15 @@ export default function FaturamentoClinicaTiss() {
   const adicionarItem = async (event) => {
     event.preventDefault()
     if (!selecionada) return
+
+    if (!tussSelecionado || tussSelecionado.codigo !== item.codigoProcedimento) {
+      await clinicWarning(
+        'Selecione um procedimento TUSS oficial',
+        'Use a busca da Tabela 22 e selecione um resultado oficial da ANS antes de adicionar o item à guia.'
+      )
+      return
+    }
+
     try {
       const prof = profissionais.find((p) => p.id === item.profissionalId)
       const lancado = await adicionarItemGuiaClinica({
@@ -604,22 +613,16 @@ export default function FaturamentoClinicaTiss() {
 
           <input
             required
-            className={clinicFieldClass}
-            placeholder="Código TUSS *"
+            readOnly
+            className={`${clinicFieldClass} bg-slate-50 text-slate-700`}
+            placeholder="Código TUSS selecionado"
             value={item.codigoProcedimento}
-            onChange={(e) => {
-              setTussSelecionado(null)
-              setItem({ ...item, codigoProcedimento: e.target.value })
-            }}
           />
           <input
-            className={clinicFieldClass}
-            placeholder="Descrição"
+            readOnly
+            className={`${clinicFieldClass} bg-slate-50 text-slate-700`}
+            placeholder="Descrição oficial do procedimento"
             value={item.descricao}
-            onChange={(e) => {
-              setTussSelecionado(null)
-              setItem({ ...item, descricao: e.target.value })
-            }}
           />
           <input type="number" min="0.0001" step="0.0001" className={clinicFieldClass} placeholder="Quantidade" value={item.quantidade} onChange={(e) => setItem({ ...item, quantidade: e.target.value })} />
           <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Valor unitário" value={item.valorUnitario} onChange={(e) => setItem({ ...item, valorUnitario: e.target.value })} />
