@@ -85,7 +85,7 @@ export default function ConveniosClinica() {
 
     <section className="grid gap-3 sm:grid-cols-3">
       <ClinicMetricCard label="Convênios" value={rows.length} hint="cadastrados no tenant" icon={ShieldCheck} tone="sky"/>
-      <ClinicMetricCard label="Com registro ANS" value={rows.filter((r)=>r.registro_ans||r.codigo_ans).length} hint="identificação preenchida" icon={Building2} tone="emerald"/>
+      <ClinicMetricCard label="Prontos para TISS" value={rows.filter((r)=>/^\d{6}$/.test(r.registro_ans||'')).length} hint="registro ANS válido com 6 dígitos" icon={Building2} tone="emerald"/>
       <ClinicMetricCard label="Vínculos por unidade" value={rows.reduce((n,r)=>n+(r.unidades_vinculadas?.length||0),0)} hint="configurações prestador/unidade" icon={Building2} tone="violet"/>
     </section>
 
@@ -93,13 +93,13 @@ export default function ConveniosClinica() {
       <div className="border-b border-slate-100 p-4"><label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3"><Search className="h-4 w-4 text-slate-400"/><input value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar operadora, ANS ou CNPJ..." className="min-w-0 flex-1 bg-transparent text-xs outline-none"/></label></div>
       {loading?<ClinicLoading label="Carregando convênios..."/>:filtrados.length?(
         <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left">
-          <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-3">Operadora</th><th className="px-3 py-3">Registro ANS</th><th className="px-3 py-3">CNPJ</th><th className="px-3 py-3">Unidades</th><th className="px-3 py-3">Contato</th><th className="px-3 py-3">Status</th></tr></thead>
+          <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-3">Operadora</th><th className="px-3 py-3">Registro ANS</th><th className="px-3 py-3">CNPJ</th><th className="px-3 py-3">Unidades</th><th className="px-3 py-3">Prontidão TISS</th><th className="px-3 py-3">Status</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{filtrados.map((c)=><tr key={c.id} onClick={()=>void abrirDetalhe(c)} className="cursor-pointer hover:bg-blue-50/40">
             <td className="px-4 py-3"><p className="text-xs font-bold text-slate-900">{c.nome}</p><p className="text-[10px] text-slate-400">{c.tipo||'operadora'}</p></td>
             <td className="px-3 py-3 text-xs text-slate-600">{c.registro_ans||c.codigo_ans||'—'}</td>
             <td className="px-3 py-3 text-xs text-slate-600">{c.cnpj||'—'}</td>
             <td className="px-3 py-3 text-xs text-slate-600">{c.unidades_vinculadas?.length||0}</td>
-            <td className="px-3 py-3 text-xs text-slate-600">{c.telefone||c.email||'—'}</td>
+            <td className="px-3 py-3"><ClinicStatusBadge tone={/^\d{6}$/.test(c.registro_ans||'')?'emerald':'amber'}>{/^\d{6}$/.test(c.registro_ans||'')?'ANS OK':'ANS pendente'}</ClinicStatusBadge></td>
             <td className="px-3 py-3"><ClinicStatusBadge tone={c.status==='inativo'?'slate':'emerald'}>{c.status||'ativo'}</ClinicStatusBadge></td>
           </tr>)}</tbody>
         </table></div>
@@ -136,7 +136,7 @@ export default function ConveniosClinica() {
       footer={<div className="flex justify-end gap-2"><button type="button" onClick={()=>setModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-convenio-form" disabled={salvando} className={clinicPrimaryButtonClass}>{salvando?<Loader2 className="h-4 w-4 animate-spin"/>:<Plus className="h-4 w-4"/>}Salvar convênio</button></div>}>
       <form id="clinic-convenio-form" onSubmit={salvar} className="grid gap-3 md:grid-cols-2">
         <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Nome da operadora *" value={form.nome} onChange={(e)=>setForm({...form,nome:e.target.value})}/>
-        <input className={clinicFieldClass} placeholder="Registro ANS" value={form.registroAns} onChange={(e)=>setForm({...form,registroAns:e.target.value})}/>
+        <input inputMode="numeric" maxLength={6} className={clinicFieldClass} placeholder="Registro ANS (6 dígitos)" value={form.registroAns} onChange={(e)=>setForm({...form,registroAns:e.target.value.replace(/\D/g,'').slice(0,6)})}/>
         <input className={clinicFieldClass} placeholder="Código ANS" value={form.codigoAns} onChange={(e)=>setForm({...form,codigoAns:e.target.value})}/>
         <input className={clinicFieldClass} placeholder="CNPJ" value={form.cnpj} onChange={(e)=>setForm({...form,cnpj:e.target.value})}/>
         <input className={clinicFieldClass} placeholder="Telefone" value={form.telefone} onChange={(e)=>setForm({...form,telefone:e.target.value})}/>
