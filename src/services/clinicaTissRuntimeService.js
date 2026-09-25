@@ -123,7 +123,7 @@ export async function criarPacienteClinica({ tenantId, unidadeId = null, pacient
         tenant_id: tenantId,
         paciente_id: criado.id,
         convenio_id: beneficiario.convenioId,
-        unidade_id: Object.prototype.hasOwnProperty.call(beneficiario, 'unidadeId') ? (beneficiario.unidadeId || null) : (unidadeId || null),
+        unidade_id: unidadeId || null,
         numero_carteira: clean(beneficiario.numeroCarteira),
         plano: clean(beneficiario.plano),
         validade_carteira: beneficiario.validadeCarteira || null,
@@ -281,7 +281,7 @@ export async function criarProfissionalClinica({
     .from('clinica_profissionais')
     .insert({
       tenant_id: tenantId,
-      unidade_id: Object.prototype.hasOwnProperty.call(profissional, 'unidadeId') ? (profissional.unidadeId || null) : (unidadeId || null),
+      unidade_id: unidadeId || null,
       nome: clean(profissional.nome),
       cpf: clean(profissional.cpf),
       rg: clean(profissional.rg),
@@ -379,7 +379,7 @@ export async function atualizarProfissionalClinica({
   const { data, error } = await supabase
     .from('clinica_profissionais')
     .update({
-      unidade_id: unidadeId || null,
+      unidade_id: Object.prototype.hasOwnProperty.call(profissional, 'unidadeId') ? (profissional.unidadeId || null) : (unidadeId || null),
       nome: clean(profissional.nome),
       cpf: clean(profissional.cpf),
       rg: clean(profissional.rg),
