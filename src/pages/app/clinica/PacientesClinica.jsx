@@ -826,7 +826,12 @@ export default function PacientesClinica() {
             </div>
 
             <div className="rounded-xl border border-slate-200 p-4">
-              <p className="text-sm font-bold text-slate-900">Convênio e elegibilidade</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold text-slate-900">Convênios e elegibilidade</p>
+                <button type="button" onClick={() => abrirBeneficiario()} className="inline-flex min-h-10 touch-manipulation items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-[#0757f2]">
+                  <Plus className="h-3.5 w-3.5" />Adicionar
+                </button>
+              </div>
               <div className="mt-3 space-y-3">
                 {drawerBeneficios.map((b) => {
                   const historico = historicoElegibilidade
@@ -853,15 +858,20 @@ export default function PacientesClinica() {
                             </p>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          disabled={checando === b.id}
-                          onClick={() => verificarElegibilidade(drawerPaciente, b)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1.5 text-[10px] font-semibold text-emerald-700 disabled:opacity-60"
-                        >
-                          {checando === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-                          {checando === b.id ? 'Consultando' : 'Verificar'}
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button type="button" onClick={() => abrirBeneficiario(b)} className="inline-flex min-h-10 min-w-10 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500" title="Editar convênio">
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={checando === b.id || b.ativo === false}
+                            onClick={() => verificarElegibilidade(drawerPaciente, b)}
+                            className="inline-flex min-h-10 touch-manipulation items-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-[10px] font-semibold text-emerald-700 disabled:opacity-60"
+                          >
+                            {checando === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+                            {b.ativo === false ? 'Inativo' : (checando === b.id ? 'Consultando' : 'Verificar')}
+                          </button>
+                        </div>
                       </div>
 
                       {b.elegibilidade_verificada_em && (
@@ -912,6 +922,34 @@ export default function PacientesClinica() {
                   )
                 })}
                 {!drawerBeneficios.length && <p className="text-xs text-slate-500">Nenhum convênio vinculado.</p>}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Documentos cadastrais</p>
+                  <p className="mt-0.5 text-[10px] text-slate-400">RG, CNS, termos, autorizações e outros documentos versionados.</p>
+                </div>
+                <button type="button" onClick={() => abrirDocumentoPaciente()} className="inline-flex min-h-10 touch-manipulation items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-[#0757f2]">
+                  <Plus className="h-3.5 w-3.5" />Adicionar
+                </button>
+              </div>
+              <div className="mt-3 space-y-2">
+                {loadingDocumentosPaciente ? (
+                  <div className="flex items-center gap-2 py-3 text-xs text-slate-400"><Loader2 className="h-4 w-4 animate-spin" />Carregando documentos...</div>
+                ) : documentosPaciente.length ? documentosPaciente.map((doc) => (
+                  <button key={doc.id} type="button" onClick={() => abrirDocumentoPaciente(doc)} className="flex w-full min-h-12 touch-manipulation items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 text-left">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <FileText className="h-4 w-4 shrink-0 text-slate-400" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-semibold text-slate-800">{doc.tipo}</span>
+                        <span className="block truncate text-[10px] text-slate-400">{doc.numero || 'Sem número'}{doc.validade_ate ? ' · validade ' + new Date(doc.validade_ate + 'T00:00:00').toLocaleDateString('pt-BR') : ''}</span>
+                      </span>
+                    </span>
+                    <ClinicStatusBadge tone={doc.status === 'valido' ? 'emerald' : doc.status === 'vencido' ? 'rose' : 'amber'}>{doc.status}</ClinicStatusBadge>
+                  </button>
+                )) : <p className="py-2 text-xs text-slate-500">Nenhum documento cadastrado.</p>}
               </div>
             </div>
 
