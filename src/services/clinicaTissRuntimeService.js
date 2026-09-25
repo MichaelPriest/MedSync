@@ -1163,6 +1163,16 @@ export async function registrarEnvioPortalLoteClinica({
   return data
 }
 
+export async function cancelarLoteClinica({ loteId, motivo = null }) {
+  if (!loteId) throw new Error('Lote TISS inválido.')
+  const { data, error } = await supabase.rpc('cancelar_lote_clinica_tiss', {
+    p_lote_id: loteId,
+    p_motivo: clean(motivo),
+  })
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
 export async function gerarXmlLoteClinica({ lote }) {
   if (!lote?.id || !lote?.convenio_id) throw new Error('Lote TISS inválido.')
   return integracaoTissService.gerarXmlLoteClinica(lote.id, lote.convenio_id)
