@@ -124,6 +124,9 @@ const consultationXml = ({
   config, operatorAns, guide, attendance, beneficiary, professional, unit, items,
 }: any, values: unknown[]) => {
   if (!items.length) throw new HttpError(409, `Pendência TISS: guia ${guide.numero_guia_prestador} sem procedimento.`)
+  if (items.some((item: any) => item?.tipo_lancamento === 'outra_despesa')) {
+    throw new HttpError(409, `Pendência TISS: outras despesas não são permitidas na guia de consulta ${guide.numero_guia_prestador}.`)
+  }
   if (items.length > 1) throw new HttpError(409, `Guia de consulta ${guide.numero_guia_prestador} possui mais de um procedimento. Separe os procedimentos conforme o tipo de guia TISS.`)
   const item = items[0]
   const provider = providerBody(config)
@@ -217,10 +220,61 @@ const sadtProcedureXml = (item: any, values: unknown[]) => {
     `</tiss:procedimentoExecutado>`
 }
 
+const EXPENSE_CODE_BY_TYPE: Record<string, string> = {
+  gases: '01',
+  medicamento: '02',
+  material: '03',
+  diaria: '05',
+  taxa: '07',
+  taxa_aluguel: '07',
+  opme: '08',
+}
+
+const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
+  const seq = required(item?.sequencia, 'sequencial da outra despesa')
+  const expenseCode = required(
+    item?.codigo_despesa || EXPENSE_CODE_BY_TYPE[trim(item?.tipo_despesa)],
+    'código TISS 25 da outra despesa'
+  )
+  const date = required(isoDate(item?.data_execucao), 'data de execução da outra despesa')
+  const start = isoTime(item?.data_execucao)
+  const table = required(item?.codigo_tabela, 'tabela TUSS da outra despesa')
+  const code = required(item?.codigo_procedimento, 'código TUSS da outra despesa')
+  const qty = required(quantity(item?.quantidade), 'quantidade da outra despesa')
+  const measure = required(item?.unidade_medida, 'unidade de medida TISS 60 da outra despesa')
+  const reduction = Number(item?.reducao_acrescimo ?? 1).toFixed(2)
+  const unitValue = money(item?.valor_unitario)
+  const totalValue = money(item?.valor_total)
+  const description = required(item?.descricao, 'descrição da outra despesa')
+
+  values.push(seq, expenseCode, date)
+  if (start) values.push(start)
+  values.push(table, code, qty, measure, reduction, unitValue, totalValue, description)
+
+  return `<tiss:despesa>` +
+    `<tiss:sequencialItem>${escapeXml(seq)}</tiss:sequencialItem>` +
+    `<tiss:codigoDespesa>${escapeXml(expenseCode)}</tiss:codigoDespesa>` +
+    `<tiss:servicosExecutados>` +
+      `<tiss:dataExecucao>${date}</tiss:dataExecucao>` +
+      `${start ? `<tiss:horaInicial>${start}</tiss:horaInicial>` : ''}` +
+      `<tiss:codigoTabela>${escapeXml(table)}</tiss:codigoTabela>` +
+      `<tiss:codigoProcedimento>${escapeXml(code)}</tiss:codigoProcedimento>` +
+      `<tiss:quantidadeExecutada>${escapeXml(qty)}</tiss:quantidadeExecutada>` +
+      `<tiss:unidadeMedida>${escapeXml(measure)}</tiss:unidadeMedida>` +
+      `<tiss:reducaoAcrescimo>${reduction}</tiss:reducaoAcrescimo>` +
+      `<tiss:valorUnitario>${unitValue}</tiss:valorUnitario>` +
+      `<tiss:valorTotal>${totalValue}</tiss:valorTotal>` +
+      `<tiss:descricaoProcedimento>${escapeXml(description)}</tiss:descricaoProcedimento>` +
+    `</tiss:servicosExecutados>` +
+  `</tiss:despesa>`
+}
+
 const sadtXml = ({
   config, operatorAns, guide, attendance, beneficiary, professional, authorization, unit, items,
 }: any, values: unknown[]) => {
-  if (!items.length) throw new HttpError(409, `Pendência TISS: guia ${guide.numero_guia_prestador} sem procedimentos executados.`)
+  if (!items.length) throw new HttpError(409, `Pendência TISS: guia ${guide.numero_guia_prestador} sem lançamentos executados.`)
+  const procedureItems = items.filter((item: any) => item?.tipo_lancamento !== 'outra_despesa')
+  const expenseItems = items.filter((item: any) => item?.tipo_lancamento === 'outra_despesa')
   const provider = providerBody(config)
   const providerName = required(config?.nome_prestador || unit?.nome, 'nome do contratado')
   const cnes = required(unit?.cnes || professional?.cnes, 'CNES do contratado executante')
@@ -265,10 +319,38 @@ const sadtXml = ({
   if (occupational) { values.push(occupational); attendanceParts.push(`<tiss:saudeOcupacional>${escapeXml(occupational)}</tiss:saudeOcupacional>`) }
   parts.push(`<tiss:dadosAtendimento>${attendanceParts.join('')}</tiss:dadosAtendimento>`)
 
-  parts.push(`<tiss:procedimentosExecutados>${items.map((item: any) => sadtProcedureXml(item, values)).join('')}</tiss:procedimentosExecutados>`)
-  const total = money(guide.valor_total || items.reduce((sum: number, item: any) => sum + Number(item.valor_total || 0), 0))
-  values.push(total, total)
-  parts.push(`<tiss:valorTotal><tiss:valorProcedimentos>${total}</tiss:valorProcedimentos><tiss:valorTotalGeral>${total}</tiss:valorTotalGeral></tiss:valorTotal>`)
+  if (procedureItems.length) {
+    parts.push(`<tiss:procedimentosExecutados>${procedureItems.map((item: any) => sadtProcedureXml(item, values)).join('')}</tiss:procedimentosExecutados>`)
+  }
+  if (expenseItems.length) {
+    parts.push(`<tiss:outrasDespesas>${expenseItems.map((item: any) => sadtOtherExpenseXml(item, values)).join('')}</tiss:outrasDespesas>`)
+  }
+
+  const sumByExpenseCode = (code: string) => expenseItems
+    .filter((item: any) => trim(item?.codigo_despesa || EXPENSE_CODE_BY_TYPE[trim(item?.tipo_despesa)]) === code)
+    .reduce((sum: number, item: any) => sum + Number(item?.valor_total || 0), 0)
+
+  const procedureTotal = procedureItems.reduce((sum: number, item: any) => sum + Number(item?.valor_total || 0), 0)
+  const dailyTotal = sumByExpenseCode('05')
+  const feeRentalTotal = sumByExpenseCode('07')
+  const materialTotal = sumByExpenseCode('03')
+  const medicineTotal = sumByExpenseCode('02')
+  const opmeTotal = sumByExpenseCode('08')
+  const gasTotal = sumByExpenseCode('01')
+  const grandTotal = procedureTotal + dailyTotal + feeRentalTotal + materialTotal + medicineTotal + opmeTotal + gasTotal
+
+  const totalParts: string[] = []
+  if (procedureTotal > 0) { const value = money(procedureTotal); values.push(value); totalParts.push(`<tiss:valorProcedimentos>${value}</tiss:valorProcedimentos>`) }
+  if (dailyTotal > 0) { const value = money(dailyTotal); values.push(value); totalParts.push(`<tiss:valorDiarias>${value}</tiss:valorDiarias>`) }
+  if (feeRentalTotal > 0) { const value = money(feeRentalTotal); values.push(value); totalParts.push(`<tiss:valorTaxasAlugueis>${value}</tiss:valorTaxasAlugueis>`) }
+  if (materialTotal > 0) { const value = money(materialTotal); values.push(value); totalParts.push(`<tiss:valorMateriais>${value}</tiss:valorMateriais>`) }
+  if (medicineTotal > 0) { const value = money(medicineTotal); values.push(value); totalParts.push(`<tiss:valorMedicamentos>${value}</tiss:valorMedicamentos>`) }
+  if (opmeTotal > 0) { const value = money(opmeTotal); values.push(value); totalParts.push(`<tiss:valorOPME>${value}</tiss:valorOPME>`) }
+  if (gasTotal > 0) { const value = money(gasTotal); values.push(value); totalParts.push(`<tiss:valorGasesMedicinais>${value}</tiss:valorGasesMedicinais>`) }
+  const total = money(grandTotal)
+  values.push(total)
+  totalParts.push(`<tiss:valorTotalGeral>${total}</tiss:valorTotalGeral>`)
+  parts.push(`<tiss:valorTotal>${totalParts.join('')}</tiss:valorTotal>`)
   return `<tiss:guiaSP-SADT>${parts.join('')}</tiss:guiaSP-SADT>`
 }
 
@@ -276,6 +358,9 @@ const honorariumXml = ({
   config, version, operatorAns, guide, attendance, beneficiary, professional, authorization, unit, items,
 }: any, values: unknown[]) => {
   if (!items.length) throw new HttpError(409, `Pendência TISS: guia ${guide.numero_guia_prestador} sem honorários executados.`)
+  if (items.some((item: any) => item?.tipo_lancamento === 'outra_despesa')) {
+    throw new HttpError(409, `Pendência TISS: outras despesas não são permitidas na guia de honorários ${guide.numero_guia_prestador}.`)
+  }
   const provider = providerBody(config)
   const providerName = required(config?.nome_prestador || unit?.nome, 'nome do contratado')
   const cnes = required(unit?.cnes || professional?.cnes, 'CNES do local executante')

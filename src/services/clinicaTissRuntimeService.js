@@ -1130,22 +1130,53 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
     throw new Error('Informe uma quantidade maior que zero.')
   }
 
-  const { data, error } = await supabase.rpc('clinica_lancar_item_guia_com_autorizacao', {
-    p_tenant_id: tenantId,
-    p_guia_id: guiaId,
-    p_codigo_tabela: clean(item.codigoTabela) || '22',
-    p_codigo_procedimento: clean(item.codigoProcedimento),
-    p_descricao: clean(item.descricao),
-    p_data_execucao: item.dataExecucao || null,
-    p_quantidade: quantidade,
-    // Mantido apenas por compatibilidade da assinatura SQL; o backend ignora
-    // qualquer valor enviado e recalcula pela tabela/contrato vigente.
-    p_valor_unitario: 0,
-    p_profissional_id: item.profissionalId || null,
-    p_cbo: clean(item.cbo),
-  })
+  const codigoTabela = clean(item.codigoTabela) || '22'
+  let data
+  let error
 
-  if (error) throw clinicRuntimeError(error)
+  if (codigoTabela === '18') {
+    const unidadeMedida = clean(item.unidadeMedida)
+    if (!unidadeMedida) throw new Error('Selecione a unidade de medida TISS da despesa.')
+
+    ;({ data, error } = await supabase.rpc('clinica_lancar_outra_despesa_guia', {
+      p_tenant_id: tenantId,
+      p_guia_id: guiaId,
+      p_codigo_tuss: clean(item.codigoProcedimento),
+      p_descricao: clean(item.descricao),
+      p_data_execucao: item.dataExecucao || null,
+      p_quantidade: quantidade,
+      p_unidade_medida: unidadeMedida,
+    }))
+  } else {
+    ;({ data, error } = await supabase.rpc('clinica_lancar_item_guia_com_autorizacao', {
+      p_tenant_id: tenantId,
+      p_guia_id: guiaId,
+      p_codigo_tabela: codigoTabela,
+      p_codigo_procedimento: clean(item.codigoProcedimento),
+      p_descricao: clean(item.descricao),
+      p_data_execucao: item.dataExecucao || null,
+      p_quantidade: quantidade,
+      // A assinatura legada ainda recebe o parâmetro, mas o backend ignora
+      // qualquer valor do cliente e recalcula pelo contrato/tabela vigente.
+      p_valor_unitario: 0,
+      p_profissional_id: item.profissionalId || null,
+      p_cbo: clean(item.cbo),
+    }))
+  }
+
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('OUTRA_DESPESA_EXIGE_GUIA_SP_SADT')) {
+      throw new Error('Outras despesas só podem ser lançadas em guia SP/SADT.')
+    }
+    if (message.includes('SEM_PRECO_CONTRATADO_VIGENTE')) {
+      throw new Error('Sem preço contratado vigente para este item. Configure a tabela comercial do convênio antes do lançamento.')
+    }
+    if (message.includes('UNIDADE_MEDIDA_TISS60_INVALIDA')) {
+      throw new Error('Unidade de medida TISS inválida.')
+    }
+    throw clinicRuntimeError(error)
+  }
 
   return {
     ...(data?.item || {}),
