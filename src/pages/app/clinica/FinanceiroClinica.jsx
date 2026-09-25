@@ -24,6 +24,7 @@ import {
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -269,100 +270,75 @@ export default function FinanceiroClinica() {
 
       {(tab === 'receber' || tab === 'pagar') && (() => {
         const rows = titulos.filter((item) => item.tipo === tab)
-        return rows.length ? (
-          <section className="grid gap-3 lg:grid-cols-2">
-            {rows.map((item) => (
-              <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-950">{item.descricao}</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {item.numero_documento || item.natureza.replaceAll('_', ' ')}
-                    </p>
-                  </div>
-                  <ClinicStatusBadge tone={statusTone[item.status] || 'slate'}>{item.status}</ClinicStatusBadge>
-                </div>
-
-                <div className="mt-4 grid grid-cols-3 gap-2">
-                  <div className="rounded-xl bg-slate-50 p-3">
-                    <p className="text-[10px] uppercase text-slate-400">Líquido</p>
-                    <p className="mt-1 text-sm font-bold text-slate-800">{dinheiro(item.valor_liquido)}</p>
-                  </div>
-                  <div className="rounded-xl bg-emerald-50 p-3">
-                    <p className="text-[10px] uppercase text-emerald-500">Baixado</p>
-                    <p className="mt-1 text-sm font-bold text-emerald-700">{dinheiro(item.valor_baixado)}</p>
-                  </div>
-                  <div className="rounded-xl bg-amber-50 p-3">
-                    <p className="text-[10px] uppercase text-amber-500">Saldo</p>
-                    <p className="mt-1 text-sm font-bold text-amber-700">{dinheiro(item.saldo)}</p>
-                  </div>
-                </div>
-
-                <div className="mt-3 text-xs text-slate-500">
-                  <p>Vencimento: <strong>{item.vencimento_em || 'não informado'}</strong></p>
-                  <p className="mt-1">Tributos: <strong>{dinheiro(item.valor_tributos)}</strong></p>
-                  {item.convenios?.nome && <p className="mt-1">Convênio: <strong>{item.convenios.nome}</strong></p>}
-                  {item.clinica_profissionais?.nome && <p className="mt-1">Profissional: <strong>{item.clinica_profissionais.nome}</strong></p>}
-                </div>
-
-                {!['pago', 'cancelado'].includes(item.status) && Number(item.saldo || 0) > 0 && (
-                  <button type="button" onClick={() => abrirBaixa(item)} className={`${clinicPrimaryButtonClass} mt-4 w-full`}>
-                    <Banknote className="h-4 w-4" />Registrar baixa
-                  </button>
-                )}
-              </article>
-            ))}
+        return (
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <ClinicDataTable
+              data={rows}
+              emptyTitle={tab === 'receber' ? 'Sem contas a receber' : 'Sem contas a pagar'}
+              emptyDescription="Novos lançamentos e integrações aparecerão aqui."
+              emptyIcon={WalletCards}
+              minWidth="980px"
+              pageSize={15}
+              initialSort={{ key:'vencimento_em', direction:'asc' }}
+              columns={[
+                { key:'descricao', header:'Descrição', cell:(item)=><div><p className="text-xs font-bold text-slate-900">{item.descricao}</p><p className="mt-0.5 text-[10px] text-slate-400">{item.numero_documento || item.natureza?.replaceAll('_',' ')}</p></div> },
+                { key:'vencimento_em', header:'Vencimento', className:'text-xs text-slate-600', cell:(item)=>item.vencimento_em || '—' },
+                { key:'valor_liquido', header:'Líquido', className:'text-xs font-semibold text-slate-800', cell:(item)=>dinheiro(item.valor_liquido) },
+                { key:'valor_baixado', header:'Baixado', className:'text-xs font-semibold text-emerald-700', cell:(item)=>dinheiro(item.valor_baixado) },
+                { key:'saldo', header:'Saldo', className:'text-xs font-semibold text-amber-700', cell:(item)=>dinheiro(item.saldo) },
+                { key:'valor_tributos', header:'Tributos', className:'text-xs text-slate-600', cell:(item)=>dinheiro(item.valor_tributos) },
+                { key:'status', header:'Status', cell:(item)=><ClinicStatusBadge tone={statusTone[item.status] || 'slate'}>{item.status}</ClinicStatusBadge> },
+                { key:'acao', header:'Ação', sortable:false, cell:(item)=>!['pago','cancelado'].includes(item.status) && Number(item.saldo || 0)>0 ? <button type="button" onClick={()=>abrirBaixa(item)} className="inline-flex items-center gap-1 rounded-lg bg-[#0757f2] px-2.5 py-1.5 text-[10px] font-semibold text-white"><Banknote className="h-3.5 w-3.5"/>Registrar baixa</button> : <span className="text-[10px] text-slate-400">—</span> },
+              ]}
+            />
           </section>
-        ) : <ClinicEmptyState title={tab === 'receber' ? 'Sem contas a receber' : 'Sem contas a pagar'} description="Novos lançamentos e integrações aparecerão aqui." icon={WalletCards} />
+        )
       })()}
 
       {tab === 'repasses' && (
-        repasses.length ? (
-          <section className="grid gap-3 lg:grid-cols-2">
-            {repasses.map((item) => (
-              <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-bold text-slate-950">{item.clinica_profissionais?.nome || 'Profissional'}</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Competência {item.competencia} · {item.clinica_atendimentos?.codigo_atendimento || 'sem atendimento'}
-                    </p>
-                  </div>
-                  <ClinicStatusBadge tone={item.status === 'pago' ? 'emerald' : item.status === 'liberado' ? 'sky' : 'amber'}>{item.status}</ClinicStatusBadge>
-                </div>
-                <p className="mt-4 text-2xl font-extrabold text-slate-950">{dinheiro(item.valor_repasse)}</p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Base {dinheiro(item.base_calculo)} {item.percentual != null ? `· ${Number(item.percentual).toFixed(2)}%` : ''}
-                </p>
-              </article>
-            ))}
-          </section>
-        ) : <ClinicEmptyState title="Nenhum repasse calculado" description="Os repasses aparecerão quando as regras dos contratos profissionais forem aplicadas aos atendimentos faturados." icon={BadgeDollarSign} />
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <ClinicDataTable
+            data={repasses}
+            emptyTitle="Nenhum repasse calculado"
+            emptyDescription="Os repasses aparecerão quando as regras dos contratos profissionais forem aplicadas aos atendimentos faturados."
+            emptyIcon={BadgeDollarSign}
+            minWidth="860px"
+            pageSize={15}
+            initialSort={{ key:'competencia', direction:'desc' }}
+            columns={[
+              { key:'profissional', header:'Profissional', sortValue:(item)=>item.clinica_profissionais?.nome || '', className:'text-xs font-semibold text-slate-900', cell:(item)=>item.clinica_profissionais?.nome || 'Profissional' },
+              { key:'competencia', header:'Competência', className:'text-xs text-slate-600' },
+              { key:'atendimento', header:'Atendimento', sortValue:(item)=>item.clinica_atendimentos?.codigo_atendimento || '', className:'text-xs text-slate-600', cell:(item)=>item.clinica_atendimentos?.codigo_atendimento || '—' },
+              { key:'base_calculo', header:'Base', className:'text-xs text-slate-600', cell:(item)=>dinheiro(item.base_calculo) },
+              { key:'percentual', header:'Percentual', className:'text-xs text-slate-600', cell:(item)=>item.percentual != null ? `${Number(item.percentual).toFixed(2)}%` : '—' },
+              { key:'valor_repasse', header:'Repasse', className:'text-xs font-bold text-slate-900', cell:(item)=>dinheiro(item.valor_repasse) },
+              { key:'status', header:'Status', cell:(item)=><ClinicStatusBadge tone={item.status==='pago'?'emerald':item.status==='liberado'?'sky':'amber'}>{item.status}</ClinicStatusBadge> },
+            ]}
+          />
+        </section>
       )}
 
       {tab === 'convenios' && (
-        conciliacoes.length ? (
-          <section className="grid gap-3 lg:grid-cols-2">
-            {conciliacoes.map((item) => (
-              <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-bold text-slate-950">{item.convenios?.nome || 'Convênio'}</p>
-                    <p className="mt-1 text-xs text-slate-500">Lote {item.numero_lote || '—'} · Protocolo {item.protocolo || '—'}</p>
-                  </div>
-                  <ClinicStatusBadge tone={item.data_pagamento_realizada ? 'emerald' : 'amber'}>
-                    {item.data_pagamento_realizada ? 'Recebimento evidenciado' : 'Aguardando evidência'}
-                  </ClinicStatusBadge>
-                </div>
-                <div className="mt-4 grid grid-cols-3 gap-2">
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] text-slate-400">Cobrado</p><p className="mt-1 text-sm font-bold">{dinheiro(item.valor_cobrado)}</p></div>
-                  <div className="rounded-xl bg-emerald-50 p-3"><p className="text-[10px] text-emerald-500">Pago</p><p className="mt-1 text-sm font-bold text-emerald-700">{dinheiro(item.data_pagamento_realizada ? item.valor_pago : 0)}</p></div>
-                  <div className="rounded-xl bg-rose-50 p-3"><p className="text-[10px] text-rose-500">Glosa</p><p className="mt-1 text-sm font-bold text-rose-700">{dinheiro(item.valor_glosa)}</p></div>
-                </div>
-              </article>
-            ))}
-          </section>
-        ) : <ClinicEmptyState title="Sem conciliações vinculadas" description="Quando os lotes TISS da Clínica tiverem retorno financeiro, os dados aparecerão aqui." icon={CircleDollarSign} />
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <ClinicDataTable
+            data={conciliacoes}
+            emptyTitle="Sem conciliações vinculadas"
+            emptyDescription="Quando os lotes TISS da Clínica tiverem retorno financeiro, os dados aparecerão aqui."
+            emptyIcon={CircleDollarSign}
+            minWidth="900px"
+            pageSize={15}
+            initialSort={{ key:'created_at', direction:'desc' }}
+            columns={[
+              { key:'convenio', header:'Convênio', sortValue:(item)=>item.convenios?.nome || '', className:'text-xs font-semibold text-slate-900', cell:(item)=>item.convenios?.nome || 'Convênio' },
+              { key:'numero_lote', header:'Lote', className:'text-xs text-slate-600', cell:(item)=>item.numero_lote || '—' },
+              { key:'protocolo', header:'Protocolo', className:'text-xs text-slate-600', cell:(item)=>item.protocolo || '—' },
+              { key:'valor_cobrado', header:'Cobrado', className:'text-xs font-semibold text-slate-800', cell:(item)=>dinheiro(item.valor_cobrado) },
+              { key:'valor_pago', header:'Pago evidenciado', sortValue:(item)=>item.data_pagamento_realizada ? Number(item.valor_pago || 0) : 0, className:'text-xs font-semibold text-emerald-700', cell:(item)=>dinheiro(item.data_pagamento_realizada ? item.valor_pago : 0) },
+              { key:'valor_glosa', header:'Glosa', className:'text-xs font-semibold text-rose-700', cell:(item)=>dinheiro(item.valor_glosa) },
+              { key:'evidencia', header:'Evidência', sortValue:(item)=>item.data_pagamento_realizada ? 1 : 0, cell:(item)=><ClinicStatusBadge tone={item.data_pagamento_realizada?'emerald':'amber'}>{item.data_pagamento_realizada?'Recebimento evidenciado':'Aguardando evidência'}</ClinicStatusBadge> },
+            ]}
+          />
+        </section>
       )}
 
       <ClinicModal
