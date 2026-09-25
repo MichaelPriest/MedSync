@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarDays, CreditCard, FileText, Filter, Loader2, Mail, MoreHorizontal, Pencil, Phone,
   Plus, ShieldCheck, Upload, UserRound, UsersRound
@@ -17,6 +17,7 @@ import {
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicModal } from '../../../components/clinica/ClinicOverlay'
+import { Link } from 'react-router-dom'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
@@ -83,6 +84,44 @@ const sameDay = (a, b) => {
   return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate()
 }
 
+const localDateKey = (value) => {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+}
+
+const parseCsvLine = (line, delimiter) => {
+  const cells = []
+  let current = ''
+  let quoted = false
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]
+    if (char === '"') {
+      if (quoted && line[index + 1] === '"') {
+        current += '"'
+        index += 1
+      } else quoted = !quoted
+    } else if (char === delimiter && !quoted) {
+      cells.push(current.trim())
+      current = ''
+    } else current += char
+  }
+  cells.push(current.trim())
+  return cells
+}
+
+const normalizeCsvHeader = (value) => String(value || '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+
+const normalizeCsvDate = (value) => {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
+  const match = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  return match ? `${match[3]}-${String(match[2]).padStart(2, '0')}-${String(match[1]).padStart(2, '0')}` : ''
+}
+
 const elegibilidadeTone = {
   ativa: 'emerald',
   inativa: 'rose',
@@ -126,6 +165,9 @@ export default function PacientesClinica() {
   const [documentoOpen, setDocumentoOpen] = useState(false)
   const [documentoForm, setDocumentoForm] = useState(documentoPacienteVazio)
   const [salvandoDocumento, setSalvandoDocumento] = useState(false)
+  const [importando, setImportando] = useState(false)
+  const [agendaDia, setAgendaDia] = useState(() => localDateKey(new Date()))
+  const importInputRef = useRef(null)
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -196,9 +238,9 @@ export default function PacientesClinica() {
     }
   }, [drawerPaciente?.id, carregarHistoricoElegibilidade, carregarDocumentosPaciente])
 
-  const agendaHoje = useMemo(
-    () => agenda.filter((item) => sameDay(item.inicio, new Date())).sort((a, b) => new Date(a.inicio) - new Date(b.inicio)),
-    [agenda]
+  const agendaSelecionada = useMemo(
+    () => agenda.filter((item) => localDateKey(item.inicio) === agendaDia).sort((a, b) => new Date(a.inicio) - new Date(b.inicio)),
+    [agenda, agendaDia]
   )
 
   const agendaByPaciente = useMemo(() => {
@@ -474,6 +516,108 @@ export default function PacientesClinica() {
     }
   }
 
+  const importarPacientesCsv = async (event) => {
+    const file = event.target.files?.[0]
+    if (!file || !tenantAtual?.id) return
+    setImportando(true)
+    try {
+      const text = await file.text()
+      const rawLines = text.split(/\r?\n/).filter((line) => line.trim())
+      if (rawLines.length < 2) throw new Error('O CSV precisa ter cabeçalho e ao menos um paciente.')
+
+      const delimiter = (rawLines[0].match(/;/g) || []).length >= (rawLines[0].match(/,/g) || []).length ? ';' : ','
+      const headers = parseCsvLine(rawLines[0], delimiter).map(normalizeCsvHeader)
+      const rows = rawLines.slice(1).map((line) => {
+        const values = parseCsvLine(line, delimiter)
+        return Object.fromEntries(headers.map((header, index) => [header, values[index] || '']))
+      })
+
+      let importados = 0
+      const erros = []
+      for (let index = 0; index < rows.length; index += 1) {
+        const row = rows[index]
+        const nome = row.nome || row.nome_completo || row.paciente
+        if (!nome) {
+          erros.push(`Linha ${index + 2}: nome obrigatório.`)
+          continue
+        }
+
+        const convenioTermo = String(row.convenio || row.operadora || row.registro_ans || row.ans || '').trim().toLowerCase()
+        const convenio = convenioTermo
+          ? convenios.find((item) => [
+              item.id,
+              item.nome,
+              item.registro_ans,
+              item.codigo_ans,
+            ].filter(Boolean).some((value) => String(value).trim().toLowerCase() === convenioTermo))
+          : null
+
+        if (convenioTermo && !convenio) {
+          erros.push(`Linha ${index + 2}: convênio "${row.convenio || row.operadora || row.registro_ans || row.ans}" não localizado.`)
+          continue
+        }
+
+        const numeroCarteira = row.numero_carteira || row.carteirinha || row.carteira || ''
+        const paciente = {
+          ...vazio,
+          nome,
+          nomeSocial: row.nome_social || '',
+          cpf: row.cpf || '',
+          rg: row.rg || '',
+          cns: row.cns || '',
+          dataNascimento: normalizeCsvDate(row.data_nascimento || row.nascimento),
+          sexo: row.sexo || '',
+          nomeMae: row.nome_mae || '',
+          nomePai: row.nome_pai || '',
+          telefone: row.telefone || row.celular || '',
+          telefoneSecundario: row.telefone_secundario || '',
+          email: row.email || '',
+          cep: row.cep || '',
+          logradouro: row.logradouro || row.endereco || '',
+          numero: row.numero || '',
+          complemento: row.complemento || '',
+          bairro: row.bairro || '',
+          cidade: row.cidade || '',
+          uf: String(row.uf || '').toUpperCase().slice(0, 2),
+          status: String(row.status || 'ativo').toLowerCase() === 'inativo' ? 'inativo' : 'ativo',
+        }
+        const beneficiario = convenio && numeroCarteira ? {
+          convenioId: convenio.id,
+          numeroCarteira,
+          plano: row.plano || row.produto || '',
+          validadeCarteira: normalizeCsvDate(row.validade_carteira || row.validade),
+          registroAns: convenio.registro_ans || convenio.codigo_ans || null,
+        } : null
+
+        try {
+          await criarPacienteClinica({
+            tenantId: tenantAtual.id,
+            unidadeId: unidadeAtual?.id || null,
+            paciente,
+            beneficiario,
+          })
+          importados += 1
+        } catch (error) {
+          erros.push(`Linha ${index + 2}: ${error.message || 'falha ao cadastrar'}`)
+        }
+      }
+
+      await carregar()
+      if (importados) {
+        await clinicSuccess('Importação concluída!', `${importados} paciente(s) importado(s)${erros.length ? ` · ${erros.length} linha(s) com erro` : ''}.`)
+      }
+      if (erros.length) {
+        await clinicWarning('Algumas linhas não foram importadas', erros.slice(0, 8).join(' · '))
+      }
+      if (!importados && erros.length) throw new Error('Nenhum paciente foi importado.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao importar pacientes.')
+    } finally {
+      setImportando(false)
+      if (event.target) event.target.value = ''
+    }
+  }
+
   const drawerBeneficios = drawerPaciente?.clinica_beneficiarios || []
   const drawerAgenda = drawerPaciente ? agenda.filter((item) => item.paciente_id === drawerPaciente.id).slice(0, 4) : []
 
@@ -486,8 +630,9 @@ export default function PacientesClinica() {
         eyebrow="Pacientes › Lista"
         actions={
           <>
-            <button type="button" onClick={() => notify.info('Importação de pacientes será conectada ao importador da Clínica.')} className={clinicSecondaryButtonClass}>
-              <Upload className="h-4 w-4" />Importar pacientes
+            <input ref={importInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={importarPacientesCsv} />
+            <button type="button" disabled={importando} onClick={() => importInputRef.current?.click()} className={clinicSecondaryButtonClass}>
+              {importando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}{importando ? 'Importando...' : 'Importar pacientes'}
             </button>
             <button type="button" onClick={abrirNovo} className={clinicPrimaryButtonClass}>
               <Plus className="h-4 w-4" />Novo paciente
@@ -560,23 +705,25 @@ export default function PacientesClinica() {
           />
         </ClinicPanel>
 
-        <ClinicPanel title="Agenda do dia" icon={CalendarDays} action={<button type="button" className="text-xs font-semibold text-[#0757f2]">Hoje</button>}>
+        <ClinicPanel title="Agenda do dia" icon={CalendarDays} action={<button type="button" onClick={() => setAgendaDia(localDateKey(new Date()))} className="text-xs font-semibold text-[#0757f2]">Hoje</button>}>
           <div className="mb-4 grid grid-cols-7 gap-1">
             {Array.from({ length: 7 }, (_, i) => {
               const d = new Date()
               d.setDate(d.getDate() + i)
+              const key = localDateKey(d)
+              const active = key === agendaDia
               return (
-                <div key={i} className={`rounded-lg border px-1 py-2 text-center ${i === 0 ? 'border-[#0757f2] bg-[#0757f2] text-white' : 'border-slate-200 bg-white text-slate-600'}`}>
+                <button type="button" onClick={() => setAgendaDia(key)} key={key} className={`rounded-lg border px-1 py-2 text-center transition ${active ? 'border-[#0757f2] bg-[#0757f2] text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-blue-200'}`}>
                   <p className="text-[9px] font-semibold uppercase">{d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</p>
                   <p className="mt-0.5 text-xs font-bold">{String(d.getDate()).padStart(2, '0')}</p>
-                </div>
+                </button>
               )
             })}
           </div>
 
-          {agendaHoje.length ? (
+          {agendaSelecionada.length ? (
             <div className="space-y-2">
-              {agendaHoje.slice(0, 8).map((item) => (
+              {agendaSelecionada.slice(0, 8).map((item) => (
                 <div key={item.id} className="grid grid-cols-[44px_minmax(0,1fr)] gap-2">
                   <p className="pt-2 text-xs font-bold text-slate-500">{new Date(item.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
                   <div className="rounded-lg border-l-4 border-blue-500 bg-blue-50/60 p-2.5">
@@ -779,10 +926,11 @@ export default function PacientesClinica() {
               </div>
             </div>
 
-            <div className="flex gap-1 border-b border-slate-100">
-              {['Visão geral', 'Prontuário', 'Atendimentos', 'Guias'].map((label, index) => (
-                <button key={label} type="button" className={`border-b-2 px-2 py-2 text-[10px] font-semibold ${index === 0 ? 'border-[#0757f2] text-[#0757f2]' : 'border-transparent text-slate-500'}`}>{label}</button>
-              ))}
+            <div className="flex gap-1 overflow-x-auto border-b border-slate-100">
+              <span className="shrink-0 border-b-2 border-[#0757f2] px-2 py-2 text-[10px] font-semibold text-[#0757f2]">Visão geral</span>
+              <Link to={`/clinica/prontuario?paciente=${drawerPaciente.id}`} className="shrink-0 border-b-2 border-transparent px-2 py-2 text-[10px] font-semibold text-slate-500 hover:text-[#0757f2]">Prontuário</Link>
+              <Link to={`/clinica/atendimentos?paciente=${drawerPaciente.id}`} className="shrink-0 border-b-2 border-transparent px-2 py-2 text-[10px] font-semibold text-slate-500 hover:text-[#0757f2]">Atendimentos</Link>
+              <Link to={`/clinica/faturamento?paciente=${drawerPaciente.id}`} className="shrink-0 border-b-2 border-transparent px-2 py-2 text-[10px] font-semibold text-slate-500 hover:text-[#0757f2]">Guias</Link>
             </div>
 
             <div className="rounded-xl border border-slate-200 p-4">
