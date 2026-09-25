@@ -58,6 +58,76 @@ export async function buscarProcedimentosTuss({ busca, pagina = 1 }) {
   }
 }
 
+export async function buscarOutrasDespesasTuss({ busca, limite = 30 }) {
+  const termo = String(busca || '').trim()
+  if (termo.length < 2) return { itens: [], total: 0, fonte: 'TUSS 18' }
+
+  const { data, error } = await supabase.rpc('clinica_buscar_tuss18_catalogo', {
+    p_busca: termo,
+    p_limit: Math.max(1, Math.min(Number(limite || 30), 50)),
+  })
+  if (error) throw clinicRuntimeError(error)
+
+  const itens = (data || []).map((row) => ({
+    codigo: row.codigo,
+    descricao: row.descricao,
+    tabela: Number(row.tabela_tuss || 18),
+    tipoDespesa: row.tipo_despesa || 'outra',
+  }))
+
+  return {
+    itens,
+    total: itens.length,
+    fonte: 'TUSS 18 — Diárias, taxas e itens relacionados',
+    origemLocal: true,
+    aviso: '',
+  }
+}
+
+export async function precificarLancamentoClinica({
+  tenantId,
+  convenioId,
+  unidadeId = null,
+  tabelaTuss,
+  codigoTuss,
+  quantidade = 1,
+  dataHora = null,
+}) {
+  const qtd = Number(quantidade || 1)
+  if (!tenantId || !convenioId || !codigoTuss) {
+    throw new Error('Dados insuficientes para calcular o valor contratado.')
+  }
+  if (!Number.isFinite(qtd) || qtd <= 0) throw new Error('Informe uma quantidade maior que zero.')
+
+  const { data, error } = await supabase.rpc('clinica_calcular_valor_procedimento', {
+    p_tenant_id: tenantId,
+    p_convenio_id: convenioId,
+    p_unidade_id: unidadeId || null,
+    p_data_hora: dataHora || new Date().toISOString(),
+    p_tabela_tuss: Number(tabelaTuss),
+    p_codigo_tuss: String(codigoTuss).trim(),
+    p_quantidade: qtd,
+    p_contexto: { origem: 'preview_lancamento_guia' },
+  })
+
+  if (error) {
+    const message = String(error.message || '')
+    if (
+      message.includes('CONTRATO_PRECIFICACAO_NAO_LOCALIZADO')
+      || message.includes('DEPARA_TUSS_PRECIFICACAO_NAO_LOCALIZADO')
+      || message.includes('VALOR_BASE_NAO_CONFIGURADO')
+      || message.includes('VALOR_REFERENCIAL_NAO_CONFIGURADO')
+      || message.includes('REFERENCIA_')
+      || message.includes('VALOR_PORTE_')
+    ) {
+      throw new Error('Sem preço contratado vigente para este código. Configure a tabela comercial do convênio antes do lançamento.')
+    }
+    throw clinicRuntimeError(error)
+  }
+
+  return data || null
+}
+
 export async function listarPacientesClinica({ tenantId, busca = '' }) {
   if (!tenantId) return []
   let query = supabase
@@ -1066,9 +1136,11 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
     p_codigo_tabela: clean(item.codigoTabela) || '22',
     p_codigo_procedimento: clean(item.codigoProcedimento),
     p_descricao: clean(item.descricao),
-    p_data_execucao: item.dataExecucao || new Date().toISOString(),
+    p_data_execucao: item.dataExecucao || null,
     p_quantidade: quantidade,
-    p_valor_unitario: Number(item.valorUnitario || 0),
+    // Mantido apenas por compatibilidade da assinatura SQL; o backend ignora
+    // qualquer valor enviado e recalcula pela tabela/contrato vigente.
+    p_valor_unitario: 0,
     p_profissional_id: item.profissionalId || null,
     p_cbo: clean(item.cbo),
   })
@@ -1077,6 +1149,7 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
 
   return {
     ...(data?.item || {}),
+    precificacao_lancamento: data?.precificacao || null,
     autorizacao_lancamento: data?.autorizacao || null,
   }
 }

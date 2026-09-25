@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, FileText, FilterX,
-  History, Layers3, Loader2, MoreVertical, Paperclip, Plus, Save, Search, Send,
+  History, Layers3, Loader2, MoreVertical, Paperclip, Plus, ReceiptText, Save, Search, Send,
   Settings2, SlidersHorizontal, XCircle
 } from 'lucide-react'
 import {
@@ -25,6 +25,7 @@ import {
   adicionarItemGuiaClinica,
   atualizarDadosTissAtendimentoClinica,
   atualizarGuiaClinica,
+  buscarOutrasDespesasTuss,
   buscarProcedimentosTuss,
   avaliarPendenciasGuia,
   listarAnexosClinica,
@@ -32,7 +33,8 @@ import {
   listarHistoricoGuiaClinica,
   listarItensGuiaClinica,
   listarLotesClinica,
-  listarProfissionaisClinica
+  listarProfissionaisClinica,
+  precificarLancamentoClinica
 } from '../../../services/clinicaTissRuntimeService'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -86,6 +88,10 @@ export default function FaturamentoClinicaTiss() {
   const [tussErro, setTussErro] = useState('')
   const [tussFonte, setTussFonte] = useState({ fonte: 'ANS/OCL', origemLocal: false, aviso: '' })
   const [tussSelecionado, setTussSelecionado] = useState(null)
+  const [lancamentoTipo, setLancamentoTipo] = useState('procedimento')
+  const [precificacao, setPrecificacao] = useState(null)
+  const [precificacaoLoading, setPrecificacaoLoading] = useState(false)
+  const [precificacaoErro, setPrecificacaoErro] = useState('')
   const [busca, setBusca] = useState('')
   const [operadora, setOperadora] = useState('')
   const [status, setStatus] = useState('')
@@ -103,7 +109,7 @@ export default function FaturamentoClinicaTiss() {
     tissSaudeOcupacional: '',
     atendimentoRn: 'N',
   })
-  const [item, setItem] = useState({ codigoTabela: '22', codigoProcedimento: '', descricao: '', quantidade: '1', valorUnitario: '', profissionalId: '', cbo: '' })
+  const [item, setItem] = useState({ codigoTabela: '22', codigoProcedimento: '', descricao: '', quantidade: '1', profissionalId: '', cbo: '' })
 
   useEffect(() => {
     if (!itemModal) return undefined
@@ -126,19 +132,21 @@ export default function FaturamentoClinicaTiss() {
       setTussLoading(true)
       setTussErro('')
       try {
-        const resultado = await buscarProcedimentosTuss({ busca: termo, pagina: 1 })
+        const resultado = lancamentoTipo === 'outra_despesa'
+          ? await buscarOutrasDespesasTuss({ busca: termo, limite: 30 })
+          : await buscarProcedimentosTuss({ busca: termo, pagina: 1 })
         if (!active) return
         setTussResultados((resultado.itens || []).slice(0, 20))
         setTussFonte({
-          fonte: resultado.fonte || 'ANS/OCL',
+          fonte: resultado.fonte || (lancamentoTipo === 'outra_despesa' ? 'TUSS 18' : 'ANS/OCL'),
           origemLocal: resultado.origemLocal === true,
           aviso: resultado.aviso || '',
         })
       } catch (error) {
         if (!active) return
         setTussResultados([])
-        setTussFonte({ fonte: 'ANS/OCL', origemLocal: false, aviso: '' })
-        setTussErro(error.message || 'Falha ao consultar a TUSS oficial.')
+        setTussFonte({ fonte: lancamentoTipo === 'outra_despesa' ? 'TUSS 18' : 'ANS/OCL', origemLocal: lancamentoTipo === 'outra_despesa', aviso: '' })
+        setTussErro(error.message || 'Falha ao consultar o catálogo TUSS.')
       } finally {
         if (active) setTussLoading(false)
       }
@@ -148,16 +156,18 @@ export default function FaturamentoClinicaTiss() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [itemModal, tussBusca, tussSelecionado])
+  }, [itemModal, tussBusca, tussSelecionado, lancamentoTipo])
 
   const selecionarProcedimentoTuss = (procedimento) => {
     setTussSelecionado(procedimento)
     setTussBusca(`${procedimento.codigo} · ${procedimento.descricao}`)
     setTussResultados([])
     setTussErro('')
+    setPrecificacao(null)
+    setPrecificacaoErro('')
     setItem((current) => ({
       ...current,
-      codigoTabela: '22',
+      codigoTabela: lancamentoTipo === 'outra_despesa' ? '18' : '22',
       codigoProcedimento: procedimento.codigo,
       descricao: procedimento.descricao,
     }))
@@ -168,13 +178,69 @@ export default function FaturamentoClinicaTiss() {
     setTussBusca('')
     setTussResultados([])
     setTussErro('')
+    setPrecificacao(null)
+    setPrecificacaoErro('')
     setItem((current) => ({
       ...current,
-      codigoTabela: '22',
+      codigoTabela: lancamentoTipo === 'outra_despesa' ? '18' : '22',
       codigoProcedimento: '',
       descricao: '',
     }))
   }
+
+  useEffect(() => {
+    if (!itemModal || !tussSelecionado || !selecionada?.convenio_id) {
+      setPrecificacao(null)
+      setPrecificacaoErro('')
+      setPrecificacaoLoading(false)
+      return undefined
+    }
+
+    const quantidade = Number(item.quantidade || 0)
+    if (!Number.isFinite(quantidade) || quantidade <= 0) {
+      setPrecificacao(null)
+      setPrecificacaoErro('Informe uma quantidade maior que zero.')
+      return undefined
+    }
+
+    let active = true
+    const timer = window.setTimeout(async () => {
+      setPrecificacaoLoading(true)
+      setPrecificacaoErro('')
+      try {
+        const calculo = await precificarLancamentoClinica({
+          tenantId: tenantAtual?.id,
+          convenioId: selecionada.convenio_id,
+          unidadeId: selecionada.unidade_id || null,
+          tabelaTuss: Number(item.codigoTabela),
+          codigoTuss: item.codigoProcedimento,
+          quantidade,
+        })
+        if (!active) return
+        setPrecificacao(calculo)
+      } catch (error) {
+        if (!active) return
+        setPrecificacao(null)
+        setPrecificacaoErro(error.message || 'Não foi possível localizar o preço contratado.')
+      } finally {
+        if (active) setPrecificacaoLoading(false)
+      }
+    }, 250)
+
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [
+    itemModal,
+    tussSelecionado,
+    item.codigoTabela,
+    item.codigoProcedimento,
+    item.quantidade,
+    selecionada?.convenio_id,
+    selecionada?.unidade_id,
+    tenantAtual?.id,
+  ])
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -345,8 +411,18 @@ export default function FaturamentoClinicaTiss() {
 
     if (!tussSelecionado || tussSelecionado.codigo !== item.codigoProcedimento) {
       await clinicWarning(
-        'Selecione um procedimento TUSS oficial',
-        'Use a busca da Tabela 22 e selecione um resultado oficial da ANS antes de adicionar o item à guia.'
+        lancamentoTipo === 'outra_despesa' ? 'Selecione uma despesa TUSS' : 'Selecione um procedimento TUSS',
+        lancamentoTipo === 'outra_despesa'
+          ? 'Use a busca da TUSS 18 e selecione a diária/taxa que será lançada.'
+          : 'Use a busca da TUSS 22 e selecione o procedimento antes de adicionar o item à guia.'
+      )
+      return
+    }
+
+    if (!precificacao || precificacaoErro) {
+      await clinicWarning(
+        'Preço contratado não disponível',
+        precificacaoErro || 'Aguarde o cálculo automático pela tabela comercial vigente.'
       )
       return
     }
@@ -358,7 +434,7 @@ export default function FaturamentoClinicaTiss() {
         guiaId: selecionada.id,
         item: { ...item, cbo: item.cbo || prof?.cbo || '' }
       })
-      setItem({ codigoTabela: '22', codigoProcedimento: '', descricao: '', quantidade: '1', valorUnitario: '', profissionalId: '', cbo: '' })
+      setItem({ codigoTabela: lancamentoTipo === 'outra_despesa' ? '18' : '22', codigoProcedimento: '', descricao: '', quantidade: '1', profissionalId: '', cbo: '' })
       setTussBusca('')
       setTussResultados([])
       setTussErro('')
@@ -375,10 +451,12 @@ export default function FaturamentoClinicaTiss() {
       } else {
         const saldo = lancado?.autorizacao_lancamento?.saldo_depois
         await clinicSuccess(
-          'Procedimento incluído!',
-          saldo === null || saldo === undefined
-            ? 'O item TUSS foi adicionado à guia.'
-            : `O item TUSS foi adicionado e o saldo autorizado restante é ${saldo}.`
+          lancamentoTipo === 'outra_despesa' ? 'Outra despesa incluída!' : 'Procedimento incluído!',
+          lancamentoTipo === 'outra_despesa'
+            ? `Valor calculado pela tabela vigente: ${money(lancado.valor_total)}.`
+            : saldo === null || saldo === undefined
+              ? `O item TUSS foi adicionado pelo valor contratado de ${money(lancado.valor_total)}.`
+              : `O item TUSS foi adicionado e o saldo autorizado restante é ${saldo}.`
         )
       }
     } catch (error) {
@@ -556,7 +634,7 @@ export default function FaturamentoClinicaTiss() {
                   <div className="px-3 pt-3">
                     <ClinicTabs value={editorTab} onChange={setEditorTab} items={[
                       { value:'cabecalho', label:'Cabeçalho', icon: FileText },
-                      { value:'procedimentos', label:`Procedimentos (${itens.length})`, icon: FileCheck2 },
+                      { value:'procedimentos', label:`Lançamentos (${itens.length})`, icon: FileCheck2 },
                       { value:'anexos', label:`Anexos (${anexos.length})`, icon: Paperclip },
                       { value:'historico', label:'Histórico', icon: History },
                     ]} />
@@ -638,17 +716,23 @@ export default function FaturamentoClinicaTiss() {
 
                     {editorTab === 'procedimentos' && (
                       <div>
-                        <div className="mb-3 flex items-center justify-between">
-                          <p className="text-sm font-bold text-slate-900">Procedimentos / Itens TUSS</p>
-                          <button type="button" onClick={() => setItemModal(true)} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Adicionar item</button>
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-slate-900">Lançamentos da conta</p>
+                            <p className="mt-0.5 text-[10px] text-slate-400">Valores sempre calculados pela tabela/contrato vigente do convênio.</p>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => { setLancamentoTipo('procedimento'); setItem({ codigoTabela:'22', codigoProcedimento:'', descricao:'', quantidade:'1', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Procedimento</button>
+                            <button type="button" onClick={() => { setLancamentoTipo('outra_despesa'); setItem({ codigoTabela:'18', codigoProcedimento:'', descricao:'', quantidade:'1', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 px-2 py-1.5 text-[10px] font-semibold text-violet-700"><ReceiptText className="h-3 w-3" />Outras despesas</button>
+                          </div>
                         </div>
                         {itens.length ? (
                           <div className="overflow-hidden rounded-lg border border-slate-200">
-                            <div className="grid grid-cols-[90px_minmax(120px,1fr)_50px_90px] gap-2 bg-slate-50 px-3 py-2 text-[9px] font-bold uppercase text-slate-400"><span>Código TUSS</span><span>Descrição</span><span>Qtde.</span><span className="text-right">Valor</span></div>
-                            {itens.map((i) => <div key={i.id} className="grid grid-cols-[90px_minmax(120px,1fr)_50px_90px] gap-2 border-t border-slate-100 px-3 py-2 text-[10px]"><strong>{i.codigo_procedimento}</strong><span className="truncate text-slate-600">{i.descricao || 'Sem descrição'}</span><span>{Number(i.quantidade)}</span><strong className="text-right">{money(i.valor_total)}</strong></div>)}
+                            <div className="grid grid-cols-[90px_86px_minmax(120px,1fr)_50px_90px] gap-2 bg-slate-50 px-3 py-2 text-[9px] font-bold uppercase text-slate-400"><span>Código</span><span>Tipo</span><span>Descrição</span><span>Qtde.</span><span className="text-right">Valor</span></div>
+                            {itens.map((i) => <div key={i.id} className="grid grid-cols-[90px_86px_minmax(120px,1fr)_50px_90px] gap-2 border-t border-slate-100 px-3 py-2 text-[10px]"><strong>{i.codigo_procedimento}</strong><span className={`font-semibold ${i.tipo_lancamento === 'outra_despesa' ? 'text-violet-700' : 'text-blue-700'}`}>{i.tipo_lancamento === 'outra_despesa' ? (i.tipo_despesa || 'Despesa') : 'Procedimento'}</span><span className="truncate text-slate-600">{i.descricao || 'Sem descrição'}</span><span>{Number(i.quantidade)}</span><strong className="text-right">{money(i.valor_total)}</strong></div>)}
                             <div className="flex justify-end border-t border-slate-100 px-3 py-2 text-xs"><span className="mr-3 text-slate-500">Total da guia</span><strong className="text-sm">{money(selecionada.valor_total)}</strong></div>
                           </div>
-                        ) : <ClinicEmptyState title="Nenhum procedimento" description="Adicione um item TUSS à guia." icon={Plus} />}
+                        ) : <ClinicEmptyState title="Nenhum lançamento" description="Adicione procedimentos ou outras despesas com preço da tabela vigente." icon={Plus} />}
                       </div>
                     )}
 
@@ -725,7 +809,7 @@ export default function FaturamentoClinicaTiss() {
         title="Adicionar procedimento TUSS"
         description={selecionada ? `${selecionada.paciente_nome} · ${selecionada.tipo_guia}` : 'Guia TISS'}
         size="lg"
-        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setItemModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-add-tuss-item" className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Adicionar item</button></div>}
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setItemModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-add-tuss-item" disabled={precificacaoLoading || !precificacao || Boolean(precificacaoErro)} className={clinicPrimaryButtonClass}>{precificacaoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{lancamentoTipo === 'outra_despesa' ? 'Adicionar despesa' : 'Adicionar procedimento'}</button></div>}
       >
         <form id="clinic-add-tuss-item" onSubmit={adicionarItem} className="grid gap-3 md:grid-cols-2">
           <div className="relative md:col-span-2">
@@ -809,10 +893,26 @@ export default function FaturamentoClinicaTiss() {
             value={item.descricao}
           />
           <input type="number" min="0.0001" step="0.0001" className={clinicFieldClass} placeholder="Quantidade" value={item.quantidade} onChange={(e) => setItem({ ...item, quantidade: e.target.value })} />
-          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Valor unitário" value={item.valorUnitario} onChange={(e) => setItem({ ...item, valorUnitario: e.target.value })} />
-          <select className={`${clinicFieldClass} md:col-span-2`} value={item.profissionalId} onChange={(e) => setItem({ ...item, profissionalId: e.target.value })}>
-            <option value="">Executante da guia</option>{profissionais.map((p) => <option key={p.id} value={p.id}>{p.nome} · CBO {p.cbo || 'pendente'}</option>)}
-          </select>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Valor pela tabela vigente</p>
+            {precificacaoLoading ? (
+              <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-blue-600"><Loader2 className="h-3.5 w-3.5 animate-spin" />Calculando...</p>
+            ) : precificacaoErro ? (
+              <p className="mt-1 text-[10px] font-semibold leading-4 text-rose-600">{precificacaoErro}</p>
+            ) : precificacao ? (
+              <div className="mt-1 flex items-end justify-between gap-2">
+                <div><p className="text-sm font-extrabold text-slate-900">{money(precificacao.valor_unitario)} <span className="text-[10px] font-medium text-slate-400">unitário</span></p><p className="text-[9px] text-slate-400">{precificacao.tabela?.nome || 'Tabela contratada'}</p></div>
+                <strong className="text-sm text-emerald-700">{money(precificacao.valor_total)}</strong>
+              </div>
+            ) : (
+              <p className="mt-1 text-[10px] text-slate-400">Selecione um código para calcular.</p>
+            )}
+          </div>
+          {lancamentoTipo === 'procedimento' && (
+            <select className={`${clinicFieldClass} md:col-span-2`} value={item.profissionalId} onChange={(e) => setItem({ ...item, profissionalId: e.target.value })}>
+              <option value="">Executante da guia</option>{profissionais.map((p) => <option key={p.id} value={p.id}>{p.nome} · CBO {p.cbo || 'pendente'}</option>)}
+            </select>
+          )}
         </form>
       </ClinicModal>
     </ClinicPage>
