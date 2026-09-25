@@ -33,6 +33,7 @@ import {
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ProntuarioComplementarClinica from '../../../components/clinica/ProntuarioComplementarClinica'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -734,29 +735,25 @@ export default function ProntuarioClinica() {
 
                   {tab === 'vitais' && (
                     <ClinicPanel title="Sinais vitais" description="Aferições seriadas do atendimento ambulatorial." icon={HeartPulse} action={!fechado && <button type="button" onClick={() => setModal('vital')} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Nova aferição</button>}>
-                      {workspace.sinaisVitais.length ? (
-                        <div className="overflow-x-auto">
-                          <table className="w-full min-w-[820px] text-left text-xs">
-                            <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                              <tr><th className="px-3 py-3">Data</th><th className="px-3 py-3">PA</th><th className="px-3 py-3">FC</th><th className="px-3 py-3">FR</th><th className="px-3 py-3">SpO₂</th><th className="px-3 py-3">Temp.</th><th className="px-3 py-3">Dor</th><th className="px-3 py-3">Profissional</th></tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {workspace.sinaisVitais.map((item) => (
-                                <tr key={item.id}>
-                                  <td className="px-3 py-3">{formatDate(item.aferido_em)}</td>
-                                  <td className="px-3 py-3 font-semibold">{item.pressao_sistolica && item.pressao_diastolica ? `${item.pressao_sistolica}/${item.pressao_diastolica}` : '—'}</td>
-                                  <td className="px-3 py-3">{item.frequencia_cardiaca || '—'}</td>
-                                  <td className="px-3 py-3">{item.frequencia_respiratoria || '—'}</td>
-                                  <td className="px-3 py-3">{item.spo2 ? `${item.spo2}%` : '—'}</td>
-                                  <td className="px-3 py-3">{item.temperatura ? `${item.temperatura} °C` : '—'}</td>
-                                  <td className="px-3 py-3">{item.escala_dor ?? '—'}</td>
-                                  <td className="px-3 py-3">{item.clinica_profissionais?.nome || 'Equipe clínica'}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : <ClinicEmptyState title="Sem sinais vitais" description="Registre a primeira aferição do episódio." icon={HeartPulse} />}
+                      <ClinicDataTable
+                        data={workspace.sinaisVitais}
+                        emptyTitle="Sem sinais vitais"
+                        emptyDescription="Registre a primeira aferição do episódio."
+                        emptyIcon={HeartPulse}
+                        minWidth="820px"
+                        pageSize={10}
+                        initialSort={{ key:'aferido_em', direction:'desc' }}
+                        columns={[
+                          { key:'aferido_em', header:'Data', className:'text-xs text-slate-600', cell:(item)=>formatDate(item.aferido_em) },
+                          { key:'pa', header:'PA', sortValue:(item)=>item.pressao_sistolica || 0, className:'text-xs font-semibold text-slate-800', cell:(item)=>item.pressao_sistolica&&item.pressao_diastolica?`${item.pressao_sistolica}/${item.pressao_diastolica}`:'—' },
+                          { key:'frequencia_cardiaca', header:'FC', className:'text-xs text-slate-600', cell:(item)=>item.frequencia_cardiaca||'—' },
+                          { key:'frequencia_respiratoria', header:'FR', className:'text-xs text-slate-600', cell:(item)=>item.frequencia_respiratoria||'—' },
+                          { key:'spo2', header:'SpO₂', className:'text-xs text-slate-600', cell:(item)=>item.spo2?`${item.spo2}%`:'—' },
+                          { key:'temperatura', header:'Temp.', className:'text-xs text-slate-600', cell:(item)=>item.temperatura?`${item.temperatura} °C`:'—' },
+                          { key:'escala_dor', header:'Dor', className:'text-xs text-slate-600', cell:(item)=>item.escala_dor ?? '—' },
+                          { key:'profissional', header:'Profissional', sortValue:(item)=>item.clinica_profissionais?.nome || '', className:'text-xs text-slate-600', cell:(item)=>item.clinica_profissionais?.nome || 'Equipe clínica' },
+                        ]}
+                      />
                     </ClinicPanel>
                   )}
 
