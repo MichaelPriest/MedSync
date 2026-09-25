@@ -604,7 +604,7 @@ export async function listarGuiasAutorizacaoClinica({ tenantId, unidadeId = null
   if (!tenantId) return []
   let query = supabase
     .from('clinica_guias_tiss')
-    .select('id,tenant_id,unidade_id,atendimento_id,convenio_id,numero_guia_prestador,numero_guia_operadora,tipo_guia,status,autorizacao_id,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn),convenios(nome)')
+    .select('id,tenant_id,unidade_id,atendimento_id,convenio_id,numero_guia_prestador,numero_guia_operadora,protocolo,tipo_guia,status,autorizacao_id,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,atendimento_rn),convenios(nome)')
     .eq('tenant_id', tenantId)
     .neq('status', 'cancelada')
     .order('created_at', { ascending: false })
@@ -673,6 +673,36 @@ export async function salvarItemAutorizacaoClinica({
     p_quantidade_autorizada: autorizada,
     p_status: status,
     p_validade_ate: validadeAte || null,
+  })
+
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
+export async function registrarAutorizacaoManualClinica({
+  tenantId,
+  guia,
+  status = 'autorizada',
+  numeroGuiaOperadora = null,
+  senhaAutorizacao = null,
+  validadeSenha = null,
+  protocolo = null,
+  observacao = null,
+}) {
+  if (!tenantId || !guia?.id) throw new Error('Selecione uma guia para registrar a autorização manual.')
+
+  const statuses = ['solicitada', 'autorizada', 'parcial', 'negada', 'cancelada']
+  if (!statuses.includes(status)) throw new Error('Status de autorização inválido.')
+
+  const { data, error } = await supabase.rpc('clinica_registrar_autorizacao_manual', {
+    p_tenant_id: tenantId,
+    p_guia_id: guia.id,
+    p_status: status,
+    p_numero_guia_operadora: clean(numeroGuiaOperadora),
+    p_senha_autorizacao: clean(senhaAutorizacao),
+    p_validade_senha: validadeSenha || null,
+    p_protocolo: clean(protocolo),
+    p_observacao: clean(observacao),
   })
 
   if (error) throw clinicRuntimeError(error)
