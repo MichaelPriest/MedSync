@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity, ChevronDown, FilePlus2, FileText, HeartPulse, Loader2,
-  MoreHorizontal, Paperclip, Plus, Search, Stethoscope, UserRound
+  Activity, ChevronDown, ExternalLink, FilePlus2, FileText, HeartPulse, Loader2,
+  MoreHorizontal, Paperclip, Plus, Search, Stethoscope, Upload, UserRound
 } from 'lucide-react'
 import {
   ClinicCombobox,
@@ -32,7 +32,9 @@ import {
   listarPrescricoesClinica,
   listarProfissionaisClinica,
   listarSinaisVitaisClinica,
-  registrarSinaisVitaisClinica
+  registrarSinaisVitaisClinica,
+  uploadAnexoClinica,
+  criarUrlAssinadaAnexoClinica
 } from '../../../services/clinicaTissRuntimeService'
 import { encerrarAtendimentoAmbulatorialClinica } from '../../../services/clinicaProntuarioService'
 import {
@@ -98,6 +100,8 @@ export default function AtendimentosClinica() {
   const [prescricoes, setPrescricoes] = useState([])
   const [exames, setExames] = useState([])
   const [anexos, setAnexos] = useState([])
+  const [anexoLoading, setAnexoLoading] = useState(false)
+  const anexoInputRef = useRef(null)
   const [loading, setLoading] = useState(true)
   const [gerando, setGerando] = useState(null)
   const [form, setForm] = useState(emptyForm)
@@ -370,6 +374,39 @@ export default function AtendimentosClinica() {
     }
   }
 
+  const anexarArquivo = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !selecionado || !tenantAtual?.id) return
+
+    setAnexoLoading(true)
+    try {
+      await uploadAnexoClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId: selecionado.id,
+        pacienteId: selecionado.paciente_id,
+        file,
+        categoria: 'atendimento',
+      })
+      await carregarAssistencial()
+      notify.success('Anexo enviado para o armazenamento privado.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao enviar anexo.')
+    } finally {
+      setAnexoLoading(false)
+    }
+  }
+
+  const abrirAnexo = async (anexo) => {
+    if (!anexo?.storage_path) return
+    try {
+      const url = await criarUrlAssinadaAnexoClinica({ storagePath: anexo.storage_path })
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao abrir anexo.')
+    }
+  }
+
   const ultimoSinal = sinais[0] || null
   const temRegistroAssinado = evolucoes.some((item) => Boolean(item.assinado_em))
 
@@ -624,10 +661,22 @@ export default function AtendimentosClinica() {
                     </div>
 
                     <div className="rounded-xl border border-slate-200 p-3">
-                      <div className="mb-2 flex items-center justify-between"><div><p className="text-sm font-bold text-slate-900">Anexos</p><p className="text-[10px] text-slate-400">{anexos.length} arquivo(s)</p></div><button type="button" onClick={() => notify.info('O upload físico para o Storage privado será conectado na próxima etapa; a tabela de anexos já está pronta.')} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Anexar</button></div>
+                      <input ref={anexoInputRef} type="file" className="hidden" onChange={anexarArquivo} />
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div><p className="text-sm font-bold text-slate-900">Anexos</p><p className="text-[10px] text-slate-400">{anexos.length} arquivo(s) · armazenamento privado</p></div>
+                        <button type="button" disabled={anexoLoading || !selecionado} onClick={() => anexoInputRef.current?.click()} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2] transition hover:bg-blue-50 disabled:opacity-50">
+                          {anexoLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}{anexoLoading ? 'Enviando...' : 'Anexar'}
+                        </button>
+                      </div>
                       {anexos.length ? (
                         <div className="space-y-2">
-                          {anexos.slice(0,3).map((anexo) => <div key={anexo.id} className="flex items-center gap-2 rounded-lg bg-slate-50 p-2"><Paperclip className="h-3.5 w-3.5 text-slate-400" /><div className="min-w-0"><p className="truncate text-[10px] font-semibold text-slate-700">{anexo.nome_arquivo}</p><p className="text-[9px] text-slate-400">{anexo.categoria}</p></div></div>)}
+                          {anexos.slice(0,5).map((anexo) => (
+                            <button key={anexo.id} type="button" onClick={() => abrirAnexo(anexo)} className="group flex w-full items-center gap-2 rounded-lg bg-slate-50 p-2 text-left transition hover:bg-blue-50">
+                              <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:text-blue-600" />
+                              <div className="min-w-0 flex-1"><p className="truncate text-[10px] font-semibold text-slate-700">{anexo.nome_arquivo}</p><p className="text-[9px] text-slate-400">{anexo.categoria || 'documento'}{anexo.tamanho_bytes ? ` · ${(Number(anexo.tamanho_bytes) / 1024).toFixed(1)} KB` : ''}</p></div>
+                              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-300 transition group-hover:text-blue-600" />
+                            </button>
+                          ))}
                         </div>
                       ) : <p className="py-3 text-center text-[10px] text-slate-400">Nenhum anexo neste atendimento.</p>}
                     </div>

@@ -1570,6 +1570,72 @@ export async function listarAnexosClinica({ tenantId, atendimentoId = null, paci
   return data || []
 }
 
+export async function uploadAnexoClinica({
+  tenantId,
+  atendimentoId = null,
+  pacienteId,
+  file,
+  categoria = 'documento',
+  descricao = null,
+}) {
+  if (!tenantId || !pacienteId || !file) throw new Error('Selecione um arquivo para anexar.')
+  if (!file.name || !file.size) throw new Error('O arquivo selecionado está vazio ou inválido.')
+
+  const originalName = String(file.name).trim()
+  const safeName = originalName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(-120) || 'anexo'
+
+  const unique = typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  const context = atendimentoId || 'paciente'
+  const storagePath = `${tenantId}/clinica/${pacienteId}/${context}/${unique}-${safeName}`
+
+  const { error: uploadError } = await supabase.storage
+    .from('anexos')
+    .upload(storagePath, file, {
+      cacheControl: '3600',
+      contentType: file.type || 'application/octet-stream',
+      upsert: false,
+    })
+
+  if (uploadError) throw uploadError
+
+  try {
+    return await registrarAnexoClinicaMetadata({
+      tenantId,
+      atendimentoId,
+      pacienteId,
+      categoria,
+      nomeArquivo: originalName,
+      mimeType: file.type || null,
+      storagePath,
+      tamanhoBytes: file.size,
+      descricao,
+    })
+  } catch (error) {
+    await supabase.storage.from('anexos').remove([storagePath])
+    throw error
+  }
+}
+
+export async function criarUrlAssinadaAnexoClinica({ storagePath, expiresIn = 120 }) {
+  const path = clean(storagePath)
+  if (!path) throw new Error('Arquivo do anexo não localizado.')
+
+  const { data, error } = await supabase.storage
+    .from('anexos')
+    .createSignedUrl(path, Math.max(30, Math.min(Number(expiresIn) || 120, 900)))
+
+  if (error) throw error
+  if (!data?.signedUrl) throw new Error('Não foi possível gerar o acesso temporário ao anexo.')
+  return data.signedUrl
+}
+
 export async function registrarAnexoClinicaMetadata({
   tenantId,
   atendimentoId = null,
