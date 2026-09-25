@@ -994,7 +994,11 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
   return data
 }
 
-export async function listarGuiasClinica({ tenantId, unidadeId = null }) {
+export async function listarGuiasClinica({
+  tenantId,
+  unidadeId = null,
+  somenteDisponiveisParaLote = false,
+}) {
   if (!tenantId) return []
   let query = supabase
     .from('clinica_tiss_fila_faturamento')
@@ -1004,7 +1008,31 @@ export async function listarGuiasClinica({ tenantId, unidadeId = null }) {
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
   const { data, error } = await query
   if (error) throw clinicRuntimeError(error)
-  return data || []
+
+  const guias = data || []
+  if (!somenteDisponiveisParaLote || !guias.length) return guias
+
+  const { data: lotesAtivos, error: lotesError } = await supabase
+    .from('clinica_lotes_tiss')
+    .select('id')
+    .eq('tenant_id', tenantId)
+    .in('status', ['rascunho', 'pronto_envio', 'enviado', 'protocolado', 'processado'])
+
+  if (lotesError) throw clinicRuntimeError(lotesError)
+
+  const loteIds = (lotesAtivos || []).map((lote) => lote.id).filter(Boolean)
+  if (!loteIds.length) return guias
+
+  const { data: vinculos, error: vinculosError } = await supabase
+    .from('clinica_lote_guias')
+    .select('guia_id')
+    .eq('tenant_id', tenantId)
+    .in('lote_id', loteIds)
+
+  if (vinculosError) throw clinicRuntimeError(vinculosError)
+
+  const guiasEmLoteAtivo = new Set((vinculos || []).map((vinculo) => vinculo.guia_id).filter(Boolean))
+  return guias.filter((guia) => !guiasEmLoteAtivo.has(guia.id))
 }
 
 export async function listarItensGuiaClinica({ tenantId, guiaId }) {
