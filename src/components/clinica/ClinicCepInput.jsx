@@ -16,26 +16,28 @@ export default function ClinicCepInput({
   const [resolved, setResolved] = useState(false)
   const [error, setError] = useState('')
   const lastLookupRef = useRef('')
+  const inFlightRef = useRef(false)
 
-  const lookup = useCallback(async (rawValue) => {
+  const lookup = useCallback(async (rawValue, { force = false } = {}) => {
     const digits = String(rawValue || '').replace(/\D/g, '')
-    if (digits.length !== 8 || loading || lastLookupRef.current === digits) return
+    if (digits.length !== 8 || inFlightRef.current || (!force && lastLookupRef.current === digits)) return
 
+    inFlightRef.current = true
+    lastLookupRef.current = digits
     setLoading(true)
     setError('')
     setResolved(false)
     try {
       const address = await buscarEnderecoPorCep(digits)
-      lastLookupRef.current = digits
       setResolved(true)
       onAddress?.(address)
     } catch (lookupError) {
-      lastLookupRef.current = ''
       setError(lookupError.message || 'CEP não encontrado.')
     } finally {
+      inFlightRef.current = false
       setLoading(false)
     }
-  }, [loading, onAddress])
+  }, [onAddress])
 
   useEffect(() => {
     if (!autoSearch) return undefined
@@ -57,6 +59,7 @@ export default function ClinicCepInput({
         onChange={(event) => {
           const next = clinicMask.cep(event.target.value)
           if (String(next).replace(/\D/g, '') !== lastLookupRef.current) {
+            lastLookupRef.current = ''
             setResolved(false)
             setError('')
           }
@@ -69,7 +72,7 @@ export default function ClinicCepInput({
         title="Buscar endereço pelo CEP"
         aria-label="Buscar endereço pelo CEP"
         disabled={loading || String(value || '').replace(/\D/g, '').length !== 8}
-        onClick={() => void lookup(value)}
+        onClick={() => void lookup(value, { force: true })}
         className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : resolved ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Search className="h-4 w-4" />}
