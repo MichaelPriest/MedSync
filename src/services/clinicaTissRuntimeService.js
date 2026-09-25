@@ -12,9 +12,9 @@ const clinicRuntimeError = (error) => {
   const code = String(error.code || '')
   const message = String(error.message || '').toLowerCase()
   if (
-    ['42P01', 'PGRST204', 'PGRST205'].includes(code)
-    || message.includes('clinica_')
+    ['42P01', '42703', 'PGRST204', 'PGRST205'].includes(code)
     || message.includes('schema cache')
+    || (message.includes('does not exist') && message.includes('clinica_'))
   ) {
     return new Error('A estrutura clínica ainda não está disponível nesta conexão ou o cache do banco ainda não foi atualizado. Atualize a página e tente novamente.')
   }
@@ -73,7 +73,10 @@ export async function criarPacienteClinica({ tenantId, unidadeId = null, pacient
         validade_carteira: beneficiario.validadeCarteira || null,
         registro_ans: clean(beneficiario.registroAns),
       })
-    if (benError) throw benError
+    if (benError) {
+      await supabase.from('clinica_pacientes').delete().eq('tenant_id', tenantId).eq('id', criado.id)
+      throw clinicRuntimeError(benError)
+    }
   }
 
   return criado
@@ -194,9 +197,10 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
 
   const { data: beneficio, error: beneficioError } = await supabase
     .from('clinica_beneficiarios')
-    .select('id,convenio_id')
+    .select('id,convenio_id,paciente_id')
     .eq('id', payload.beneficiarioId)
     .eq('tenant_id', tenantId)
+    .eq('paciente_id', payload.pacienteId)
     .single()
   if (beneficioError) throw beneficioError
 
@@ -259,31 +263,73 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
     .single()
   if (atdError) throw atdError
 
+  const { data: existente, error: existenteError } = await supabase
+    .from('clinica_guias_tiss')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('atendimento_id', atendimento.id)
+    .eq('tipo_guia', atendimento.tipo_guia_tiss)
+    .maybeSingle()
+  if (existenteError) throw clinicRuntimeError(existenteError)
+
+  if (existente && !['rascunho', 'pendencia'].includes(existente.status)) {
+    return existente
+  }
+
   const versaoTiss = await resolverVersaoTiss({
     convenioId: atendimento.convenio_id,
     unidadeId: atendimento.unidade_id,
   })
 
-  const { data, error } = await supabase
-    .from('clinica_guias_tiss')
-    .upsert({
-      tenant_id: tenantId,
-      unidade_id: atendimento.unidade_id,
-      atendimento_id: atendimento.id,
-      paciente_id: atendimento.paciente_id,
-      beneficiario_id: atendimento.beneficiario_id,
-      convenio_id: atendimento.convenio_id,
-      profissional_id: atendimento.profissional_id,
-      tipo_guia: atendimento.tipo_guia_tiss,
-      versao_tiss: versaoTiss,
-      status: 'rascunho',
-      campos_tiss: {
-        caraterAtendimento: atendimento.carater_atendimento,
-        indicacaoClinica: atendimento.indicacao_clinica || null,
-      },
-    }, { onConflict: 'atendimento_id,tipo_guia' })
-    .select('*')
-    .single()
+  let data
+  let error
+  if (existente) {
+    const result = await supabase
+      .from('clinica_guias_tiss')
+      .update({
+        unidade_id: atendimento.unidade_id,
+        paciente_id: atendimento.paciente_id,
+        beneficiario_id: atendimento.beneficiario_id,
+        convenio_id: atendimento.convenio_id,
+        profissional_id: atendimento.profissional_id,
+        versao_tiss: versaoTiss,
+        campos_tiss: {
+          ...(existente.campos_tiss || {}),
+          caraterAtendimento: atendimento.carater_atendimento,
+          indicacaoClinica: atendimento.indicacao_clinica || null,
+        },
+        updated_at: new Date().toISOString(),
+      })
+      .eq('tenant_id', tenantId)
+      .eq('id', existente.id)
+      .select('*')
+      .single()
+    data = result.data
+    error = result.error
+  } else {
+    const result = await supabase
+      .from('clinica_guias_tiss')
+      .insert({
+        tenant_id: tenantId,
+        unidade_id: atendimento.unidade_id,
+        atendimento_id: atendimento.id,
+        paciente_id: atendimento.paciente_id,
+        beneficiario_id: atendimento.beneficiario_id,
+        convenio_id: atendimento.convenio_id,
+        profissional_id: atendimento.profissional_id,
+        tipo_guia: atendimento.tipo_guia_tiss,
+        versao_tiss: versaoTiss,
+        status: 'rascunho',
+        campos_tiss: {
+          caraterAtendimento: atendimento.carater_atendimento,
+          indicacaoClinica: atendimento.indicacao_clinica || null,
+        },
+      })
+      .select('*')
+      .single()
+    data = result.data
+    error = result.error
+  }
   if (error) throw clinicRuntimeError(error)
 
   await supabase
@@ -353,13 +399,11 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
 }
 
 export async function atualizarGuiaClinica({ tenantId, guiaId, patch }) {
-  const update = {
-    numero_guia_prestador: clean(patch.numeroGuiaPrestador),
-    numero_guia_operadora: clean(patch.numeroGuiaOperadora),
-    numero_lote: clean(patch.numeroLote),
-    protocolo: clean(patch.protocolo),
-    updated_at: new Date().toISOString(),
-  }
+  const update = { updated_at: new Date().toISOString() }
+  if (Object.prototype.hasOwnProperty.call(patch, 'numeroGuiaPrestador')) update.numero_guia_prestador = clean(patch.numeroGuiaPrestador)
+  if (Object.prototype.hasOwnProperty.call(patch, 'numeroGuiaOperadora')) update.numero_guia_operadora = clean(patch.numeroGuiaOperadora)
+  if (Object.prototype.hasOwnProperty.call(patch, 'numeroLote')) update.numero_lote = clean(patch.numeroLote)
+  if (Object.prototype.hasOwnProperty.call(patch, 'protocolo')) update.protocolo = clean(patch.protocolo)
   if (patch.status) update.status = patch.status
 
   const { data, error } = await supabase
