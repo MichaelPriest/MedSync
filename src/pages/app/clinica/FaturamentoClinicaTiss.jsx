@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle, CalendarDays, CheckCircle2, FileText, Filter, Layers3, Loader2,
-  MoreVertical, Plus, Save, Search, Send, SlidersHorizontal
+  AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, FileText, FilterX,
+  History, Layers3, Loader2, MoreVertical, Paperclip, Plus, Save, Search, Send,
+  Settings2, SlidersHorizontal, XCircle
 } from 'lucide-react'
 import {
   ClinicEmptyState,
@@ -26,7 +27,9 @@ import {
   atualizarGuiaClinica,
   buscarProcedimentosTuss,
   avaliarPendenciasGuia,
+  listarAnexosClinica,
   listarGuiasClinica,
+  listarHistoricoGuiaClinica,
   listarItensGuiaClinica,
   listarLotesClinica,
   listarProfissionaisClinica
@@ -69,6 +72,9 @@ export default function FaturamentoClinicaTiss() {
   const [selecionada, setSelecionada] = useState(null)
   const [loteSelecionadoId, setLoteSelecionadoId] = useState(null)
   const [itens, setItens] = useState([])
+  const [anexos, setAnexos] = useState([])
+  const [historicoGuia, setHistoricoGuia] = useState([])
+  const [detalheLoading, setDetalheLoading] = useState(false)
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('guias')
   const [editorTab, setEditorTab] = useState('cabecalho')
@@ -192,6 +198,8 @@ export default function FaturamentoClinicaTiss() {
   useEffect(() => {
     if (!selecionada) {
       setItens([])
+      setAnexos([])
+      setHistoricoGuia([])
       return
     }
     setCab({
@@ -208,10 +216,25 @@ export default function FaturamentoClinicaTiss() {
       tissSaudeOcupacional: selecionada.tiss_saude_ocupacional || '',
       atendimentoRn: selecionada.atendimento_rn ? 'S' : 'N',
     })
-    void listarItensGuiaClinica({ tenantId: tenantAtual?.id, guiaId: selecionada.id })
-      .then(setItens)
-      .catch((error) => notify.error(error.message || 'Falha ao carregar itens da guia.'))
-  }, [selecionada?.id, tenantAtual?.id])
+
+    let active = true
+    setDetalheLoading(true)
+    void Promise.all([
+      listarItensGuiaClinica({ tenantId: tenantAtual?.id, guiaId: selecionada.id }),
+      listarAnexosClinica({ tenantId: tenantAtual?.id, atendimentoId: selecionada.atendimento_id }),
+      listarHistoricoGuiaClinica({ tenantId: tenantAtual?.id, guiaId: selecionada.id }),
+    ])
+      .then(([guiaItens, guiaAnexos, guiaHistorico]) => {
+        if (!active) return
+        setItens(guiaItens)
+        setAnexos(guiaAnexos)
+        setHistoricoGuia(guiaHistorico)
+      })
+      .catch((error) => active && notify.error(error.message || 'Falha ao carregar detalhes da guia.'))
+      .finally(() => active && setDetalheLoading(false))
+
+    return () => { active = false }
+  }, [selecionada?.id, selecionada?.atendimento_id, tenantAtual?.id])
 
   const stats = useMemo(() => {
     const prontas = guias.filter((g) => g.status === 'pronta_envio')
@@ -261,6 +284,23 @@ export default function FaturamentoClinicaTiss() {
       ? ['Autorização de procedimento pendente']
       : []),
   ] : []
+
+  const formatBytes = (value) => {
+    const bytes = Number(value || 0)
+    if (!bytes) return 'Tamanho não informado'
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  }
+
+  const lotesHistorico = useMemo(
+    () => lotes.filter((lote) => ['enviado', 'protocolado', 'processado'].includes(lote.status)),
+    [lotes]
+  )
+  const lotesRejeitados = useMemo(
+    () => lotes.filter((lote) => lote.status === 'rejeitado'),
+    [lotes]
+  )
 
   const loteSelecionado = useMemo(
     () => lotes.find((l) => l.id === loteSelecionadoId) || null,
@@ -390,25 +430,47 @@ export default function FaturamentoClinicaTiss() {
       <div className="flex items-center justify-between border-b border-slate-200 bg-transparent">
         <div className="flex overflow-x-auto">
           {[
-            ['guias','Guias para faturamento'],
-            ['lotes','Lotes TISS'],
-            ['historico','Histórico de envios'],
-            ['rejeicoes','Rejeições e glosas'],
-            ['config','Configurações'],
-          ].map(([value,label]) => (
-            <button key={value} type="button" onClick={() => setTab(value)} className={`shrink-0 border-b-2 px-4 py-3 text-xs font-semibold ${tab === value ? 'border-[#0757f2] text-[#0757f2]' : 'border-transparent text-slate-500'}`}>{label}</button>
+            ['guias','Guias para faturamento',FileText],
+            ['lotes','Lotes TISS',Layers3],
+            ['historico','Histórico de envios',History],
+            ['rejeicoes','Rejeições e glosas',XCircle],
+            ['config','Configurações',Settings2],
+          ].map(([value,label,Icon]) => (
+            <button key={value} type="button" onClick={() => setTab(value)} className={`group inline-flex shrink-0 items-center gap-1.5 border-b-2 px-4 py-3 text-xs font-semibold transition ${tab === value ? 'border-[#0757f2] text-[#0757f2]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}><Icon className="h-3.5 w-3.5 transition-transform group-hover:scale-110" />{label}</button>
           ))}
         </div>
         <Link to="/clinica/lotes-tiss" className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Novo lote TISS</Link>
       </div>
 
       {tab !== 'guias' ? (
-        <section className="rounded-xl border border-slate-200 bg-white">
-          <ClinicEmptyState
-            title={tab === 'lotes' ? 'Use a área de Lotes TISS' : tab === 'historico' ? 'Histórico de envios' : tab === 'rejeicoes' ? 'Rejeições e glosas' : 'Configurações TISS'}
-            description={tab === 'lotes' ? 'Abra Lotes TISS para criar e acompanhar lotes.' : 'Esta visão seguirá o mesmo padrão visual quando o fluxo de dados correspondente estiver conectado.'}
-            icon={tab === 'lotes' ? Layers3 : FileText}
-          />
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+          {tab === 'lotes' && (
+            <div>
+              <div className="flex items-center justify-between border-b border-slate-100 p-4">
+                <div><h2 className="text-sm font-bold text-slate-900">Lotes TISS</h2><p className="mt-1 text-xs text-slate-500">Acompanhe elaboração, envio, protocolo e processamento.</p></div>
+                <Link to="/clinica/lotes-tiss" className={clinicPrimaryButtonClass}><Layers3 className="h-4 w-4" />Abrir gestão de lotes</Link>
+              </div>
+              {lotes.length ? <div className="divide-y divide-slate-100">{lotes.slice(0,12).map((lote) => <div key={lote.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition hover:bg-slate-50"><div><p className="text-xs font-bold text-slate-900">Lote #{lote.numero_lote}</p><p className="mt-1 text-[10px] text-slate-500">{lote.convenios?.nome || 'Operadora'} · competência {lote.competencia || '—'} · TISS {lote.versao_tiss}</p></div><div className="flex items-center gap-3"><strong className="text-xs text-slate-800">{money(lote.valor_total)}</strong><ClinicStatusBadge tone={lotTone[lote.status] || 'slate'}>{lote.status}</ClinicStatusBadge></div></div>)}</div> : <ClinicEmptyState title="Nenhum lote TISS" description="As guias liberadas podem ser agrupadas em um novo lote." icon={Layers3} />}
+            </div>
+          )}
+          {tab === 'historico' && (
+            <div>
+              <div className="border-b border-slate-100 p-4"><h2 className="text-sm font-bold text-slate-900">Histórico de envios</h2><p className="mt-1 text-xs text-slate-500">Lotes efetivamente enviados, protocolados ou processados.</p></div>
+              {lotesHistorico.length ? <div className="divide-y divide-slate-100">{lotesHistorico.map((lote) => <div key={lote.id} className="grid gap-2 px-4 py-3 md:grid-cols-[1fr_160px_140px_auto] md:items-center"><div><p className="text-xs font-bold text-slate-900">Lote #{lote.numero_lote}</p><p className="mt-1 text-[10px] text-slate-500">{lote.convenios?.nome || 'Operadora'} · protocolo {lote.protocolo || 'aguardando retorno'}</p></div><span className="text-xs text-slate-600">{lote.data_envio ? new Date(lote.data_envio).toLocaleString('pt-BR') : 'Envio sem data registrada'}</span><strong className="text-xs text-slate-800">{money(lote.valor_total)}</strong><ClinicStatusBadge tone={lotTone[lote.status] || 'slate'}>{lote.status}</ClinicStatusBadge></div>)}</div> : <ClinicEmptyState title="Nenhum envio realizado" description="Quando um lote for transmitido ou registrado no portal, ele aparecerá aqui." icon={History} />}
+            </div>
+          )}
+          {tab === 'rejeicoes' && (
+            <div>
+              <div className="flex items-center justify-between border-b border-slate-100 p-4"><div><h2 className="text-sm font-bold text-slate-900">Rejeições e glosas</h2><p className="mt-1 text-xs text-slate-500">Lotes rejeitados e acesso à central de glosas e recursos.</p></div><Link to="/clinica/glosas-recursos" className={clinicSecondaryButtonClass}><XCircle className="h-4 w-4" />Abrir central</Link></div>
+              {lotesRejeitados.length ? <div className="divide-y divide-slate-100">{lotesRejeitados.map((lote) => <div key={lote.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><div><p className="text-xs font-bold text-slate-900">Lote #{lote.numero_lote}</p><p className="mt-1 text-[10px] text-slate-500">{lote.convenios?.nome || 'Operadora'} · protocolo {lote.protocolo || '—'}</p></div><ClinicStatusBadge tone="rose">Rejeitado</ClinicStatusBadge></div>)}</div> : <ClinicEmptyState title="Nenhum lote rejeitado" description="Não existem lotes rejeitados carregados nesta unidade." icon={FileCheck2} />}
+            </div>
+          )}
+          {tab === 'config' && (
+            <div className="grid gap-3 p-4 md:grid-cols-2">
+              <Link to="/clinica/convenios" className="group rounded-xl border border-slate-200 p-4 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Settings2 className="h-5 w-5 transition-transform group-hover:rotate-12" /></div><div><p className="text-sm font-bold text-slate-900">Configuração por convênio</p><p className="mt-1 text-xs text-slate-500">Versão TISS, modo de envio, prazos e regras da operadora.</p></div></div></Link>
+              <Link to="/clinica/configuracoes" className="group rounded-xl border border-slate-200 p-4 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><SlidersHorizontal className="h-5 w-5 transition-transform group-hover:rotate-12" /></div><div><p className="text-sm font-bold text-slate-900">Configurações da Clínica</p><p className="mt-1 text-xs text-slate-500">Numeração, validação, comportamento e preferências operacionais.</p></div></div></Link>
+            </div>
+          )}
         </section>
       ) : (
         <>
@@ -430,7 +492,7 @@ export default function FaturamentoClinicaTiss() {
             <div className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs text-slate-600">
               <CalendarDays className="h-4 w-4 text-slate-400" />Competência atual
             </div>
-            <button type="button" className={clinicSecondaryButtonClass}><Filter className="h-4 w-4" />Filtros</button>
+            <button type="button" onClick={() => { setBusca(''); setOperadora(''); setStatus('') }} disabled={!busca && !operadora && !status} className={clinicSecondaryButtonClass}><FilterX className="h-4 w-4" />Limpar filtros</button>
           </section>
 
           <div className="grid gap-3 2xl:grid-cols-[minmax(470px,1.1fr)_minmax(470px,1fr)_330px]">
@@ -485,10 +547,10 @@ export default function FaturamentoClinicaTiss() {
                   </div>
                   <div className="px-3 pt-3">
                     <ClinicTabs value={editorTab} onChange={setEditorTab} items={[
-                      { value:'cabecalho', label:'Cabeçalho' },
-                      { value:'procedimentos', label:`Procedimentos (${itens.length})` },
-                      { value:'anexos', label:'Anexos' },
-                      { value:'historico', label:'Histórico' },
+                      { value:'cabecalho', label:'Cabeçalho', icon: FileText },
+                      { value:'procedimentos', label:`Procedimentos (${itens.length})`, icon: FileCheck2 },
+                      { value:'anexos', label:`Anexos (${anexos.length})`, icon: Paperclip },
+                      { value:'historico', label:'Histórico', icon: History },
                     ]} />
                   </div>
 
@@ -582,8 +644,20 @@ export default function FaturamentoClinicaTiss() {
                       </div>
                     )}
 
-                    {editorTab === 'anexos' && <ClinicEmptyState title="Nenhum anexo" description="Anexos da guia aparecerão nesta aba quando conectados." icon={FileText} />}
-                    {editorTab === 'historico' && <ClinicEmptyState title="Histórico da guia" description="As alterações e envios serão exibidos aqui quando houver registros." icon={FileText} />}
+                    {editorTab === 'anexos' && (
+                      detalheLoading ? <ClinicLoading label="Carregando anexos..." /> : anexos.length ? (
+                        <div className="space-y-2">
+                          {anexos.map((anexo) => <div key={anexo.id} className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-blue-200 hover:bg-blue-50/30"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Paperclip className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-slate-900">{anexo.nome_arquivo}</p><p className="mt-1 text-[10px] text-slate-500">{anexo.categoria || 'Documento'} · {formatBytes(anexo.tamanho_bytes)} · {anexo.created_at ? new Date(anexo.created_at).toLocaleString('pt-BR') : 'sem data'}</p>{anexo.descricao && <p className="mt-1 text-[10px] text-slate-600">{anexo.descricao}</p>}</div></div>)}
+                        </div>
+                      ) : <ClinicEmptyState title="Nenhum anexo neste atendimento" description="Documentos anexados ao atendimento aparecerão automaticamente aqui." icon={Paperclip} />
+                    )}
+                    {editorTab === 'historico' && (
+                      detalheLoading ? <ClinicLoading label="Carregando histórico..." /> : historicoGuia.length ? (
+                        <div className="space-y-2">
+                          {historicoGuia.map((evento) => <div key={evento.id} className="flex gap-3 rounded-xl border border-slate-200 p-3"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600"><Clock3 className="h-3.5 w-3.5" /></div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-bold text-slate-900">{evento.descricao || 'Atualização da guia'}</p><span className="text-[9px] text-slate-400">{evento.created_at ? new Date(evento.created_at).toLocaleString('pt-BR') : ''}</span></div>{evento.status_novo && <p className="mt-1 text-[10px] text-slate-500">Status: {evento.status_anterior || '—'} → {evento.status_novo}</p>}</div></div>)}
+                        </div>
+                      ) : <ClinicEmptyState title="Sem eventos registrados" description="As próximas alterações relevantes da guia serão registradas nesta linha do tempo." icon={History} />
+                    )}
 
                     <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
                       <button type="button" onClick={marcarPronta} disabled={selecionada.status === 'pronta_envio'} className={clinicSuccessButtonClass}>

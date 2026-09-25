@@ -123,19 +123,23 @@ export function ClinicActionBar({ children, className = '' }) {
 export function ClinicTabs({ items = [], value, onChange }) {
   return (
     <div className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-slate-50 p-1">
-      {items.map((item) => (
+      {items.map((item) => {
+        const Icon = item.icon
+        return (
         <button
           key={item.value}
           type="button"
           onClick={() => onChange?.(item.value)}
-          className={`min-h-11 shrink-0 touch-manipulation rounded-xl px-4 py-2 text-sm font-semibold transition md:min-h-12 ${value === item.value
+          className={`inline-flex min-h-11 shrink-0 touch-manipulation items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-200 md:min-h-12 ${value === item.value
             ? 'bg-white text-sky-700 shadow-sm ring-1 ring-slate-200'
             : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'}`}
         >
+          {Icon && <Icon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${value === item.value ? 'scale-110' : ''}`} />}
           {item.label}
           {item.count !== undefined && <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px]">{item.count}</span>}
         </button>
-      ))}
+        )
+      })}
     </div>
   )
 }

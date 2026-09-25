@@ -1544,6 +1544,18 @@ export async function criarExameClinica({
   return data
 }
 
+export async function listarHistoricoGuiaClinica({ tenantId, guiaId }) {
+  if (!tenantId || !guiaId) return []
+  const { data, error } = await supabase
+    .from('clinica_guia_eventos')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('guia_id', guiaId)
+    .order('created_at', { ascending: false })
+  if (error) throw clinicRuntimeError(error)
+  return data || []
+}
+
 export async function listarAnexosClinica({ tenantId, atendimentoId = null, pacienteId = null }) {
   if (!tenantId) return []
   let query = supabase
