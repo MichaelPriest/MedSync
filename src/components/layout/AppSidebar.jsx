@@ -11,6 +11,7 @@ import {
   ChevronRight,
   CreditCard,
   CircleDollarSign,
+  Crown,
   Landmark,
   Layers3,
   FileSpreadsheet,
@@ -241,6 +242,21 @@ export default function AppSidebar() {
     ]
   }, [isClinicRoute, menuGroups])
 
+  const clinicMenuItems = useMemo(() => [
+    { href: '/clinica', label: 'Dashboard', icon: LayoutDashboard, feature: 'clinica_dashboard' },
+    { href: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound, feature: 'clinica_pacientes' },
+    { href: '/clinica/profissionais', label: 'Profissionais', icon: Stethoscope, feature: 'clinica_profissionais' },
+    { href: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, feature: 'clinica_agenda' },
+    { href: '/clinica/atendimentos', label: 'Atendimentos', icon: FileText, feature: 'clinica_atendimentos' },
+    { href: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, feature: 'clinica_prontuario' },
+    { href: '/clinica/autorizacoes', label: 'Autorizações', icon: Shield, feature: 'clinica_autorizacoes' },
+    { href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, feature: 'clinica_faturamento_tiss' },
+    { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
+    { href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, feature: 'dashboard' },
+    { href: '/relatorios', label: 'Relatórios', icon: BarChart3, feature: 'relatorios' },
+    { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema' },
+  ], [])
+
   const userMenuItems = useMemo(() => [
     { href: '/configuracoes/conta', label: 'Meu Perfil', icon: User },
     { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema', roles: ['admin_grupo'] },
@@ -255,7 +271,7 @@ export default function AppSidebar() {
 
   const sidebarClasses = useMemo(() => {
     const base = isClinicRoute
-      ? 'bg-gradient-to-b from-slate-950 via-slate-900 to-[#0b1730] border-r border-slate-800 flex flex-col transition-all duration-300 shadow-xl shadow-slate-950/10 text-white'
+      ? 'bg-white border-r border-slate-200/80 flex flex-col transition-all duration-300 shadow-[10px_0_35px_rgba(15,23,42,0.035)] text-slate-900'
       : 'bg-white border-r border-gray-100 flex flex-col transition-all duration-300 shadow-sm'
     const width = isMobile ? 'w-[min(86vw,20rem)]' : collapsed ? 'w-20' : 'w-64'
     const mobile = isMobile ? 'fixed inset-y-0 left-0 z-50 transform transition-transform duration-300' : ''
@@ -263,7 +279,76 @@ export default function AppSidebar() {
     return `${base} ${width} ${mobile} ${transform}`
   }, [collapsed, isMobile, mobileOpen, isClinicRoute])
 
-  const renderContent = () => (
+  const renderContent = () => isClinicRoute ? (
+    <>
+      <div className={`flex h-[72px] shrink-0 items-center border-b border-slate-100 px-4 ${collapsed ? 'justify-center' : 'justify-between'}`}>
+        <div className={`flex min-w-0 items-center ${collapsed ? '' : 'gap-3'}`}>
+          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center">
+            <span className="absolute h-8 w-3 rounded-full bg-gradient-to-b from-cyan-400 to-blue-600" />
+            <span className="absolute h-3 w-8 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600" />
+          </div>
+          {!collapsed && (
+            <div className="min-w-0">
+              <div className="text-[21px] font-extrabold tracking-[-0.03em] text-slate-950">MedSync</div>
+              <p className="-mt-0.5 text-[10px] font-medium text-slate-400">Gestão que cuida</p>
+            </div>
+          )}
+        </div>
+        {!collapsed && !isMobile && (
+          <button type="button" onClick={toggleSidebar} className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50">
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      <nav className="scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent flex-1 overflow-y-auto px-3 py-4">
+        <div className="space-y-1">
+          {clinicMenuItems.filter((item) => !item.feature || hasFeature(item.feature)).map((item) => {
+            const Icon = item.icon
+            const active = isActive(item.href)
+            return (
+              <NavLink
+                key={item.href}
+                to={item.href}
+                title={collapsed ? item.label : ''}
+                onClick={() => isMobile && setMobileOpen(false)}
+                className={`group flex min-h-11 items-center rounded-xl px-3 transition-all duration-150 ${collapsed ? 'justify-center' : 'gap-3'} ${active
+                  ? 'bg-[#eaf2ff] text-[#0b56e8] shadow-[inset_0_0_0_1px_rgba(59,130,246,0.04)]'
+                  : 'text-slate-700 hover:bg-slate-50 hover:text-[#0b56e8]'}`}
+              >
+                <Icon className={`h-[19px] w-[19px] shrink-0 ${active ? 'text-[#0b56e8]' : 'text-slate-600 group-hover:text-[#0b56e8]'}`} strokeWidth={1.85} />
+                {!collapsed && <span className="text-[13px] font-semibold">{item.label}</span>}
+              </NavLink>
+            )
+          })}
+        </div>
+      </nav>
+
+      <div className="shrink-0 px-3 pb-4">
+        {!collapsed && (
+          <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-[#edf4ff] via-[#eef5ff] to-[#e4edff] p-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#0b56e8] shadow-sm">
+                <Crown className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[12px] font-bold text-[#0b56e8]">Plano Profissional</p>
+                <p className="mt-0.5 text-[10px] leading-4 text-slate-600">Recursos completos para sua clínica.</p>
+              </div>
+            </div>
+            <NavLink to="/configuracoes/sistema" className="mt-3 flex h-8 items-center justify-center rounded-lg bg-white text-[11px] font-bold text-[#0b56e8] shadow-sm ring-1 ring-blue-100">
+              Ver plano
+            </NavLink>
+          </div>
+        )}
+        {collapsed && !isMobile && (
+          <button type="button" onClick={toggleSidebar} className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm">
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </>
+  ) : (
     <>
       <div className={`shrink-0 border-b p-4 ${collapsed ? 'px-2' : 'px-5'} ${isClinicRoute ? 'border-white/10' : 'border-gray-100'}`}>
         <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
