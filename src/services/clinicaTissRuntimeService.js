@@ -120,11 +120,13 @@ export async function criarProfissionalClinica({ tenantId, unidadeId = null, pro
       nome: clean(profissional.nome),
       cpf: clean(profissional.cpf),
       conselho: clean(profissional.conselho),
+      codigo_conselho_ans: clean(profissional.codigoConselhoAns),
       numero_conselho: clean(profissional.numeroConselho),
       uf_conselho: clean(profissional.ufConselho)?.toUpperCase(),
       cbo: clean(profissional.cbo),
       especialidade: clean(profissional.especialidade),
       codigo_prestador: clean(profissional.codigoPrestador),
+      habilitado_tiss: profissional.habilitadoTiss === true,
     })
     .select('*')
     .single()
