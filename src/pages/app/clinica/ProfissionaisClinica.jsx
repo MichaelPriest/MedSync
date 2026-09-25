@@ -354,7 +354,7 @@ export default function ProfissionaisClinica() {
                   <th className="px-3 py-3">Contrato / remuneração</th>
                   <th className="px-3 py-3">Código prestador</th>
                   <th className="px-3 py-3">Status TISS</th>
-                  <th className="w-12 px-3 py-3"></th>
+                  <th className="w-28 px-3 py-3 text-center">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -393,7 +393,16 @@ export default function ProfissionaisClinica() {
                         {p.habilitado_tiss ? 'Pronto TISS' : 'Não habilitado'}
                       </ClinicStatusBadge>
                     </td>
-                    <td className="px-3 py-3"><button type="button" onClick={() => abrirEdicao(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0757f2]" title="Editar profissional"><Pencil className="h-4 w-4" /></button></td>
+                    <td className="px-3 py-3">
+                      <div className="flex items-center justify-center gap-1">
+                        <button type="button" onClick={() => abrirEdicao(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0757f2]" title="Editar profissional">
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button type="button" onClick={() => abrirGestaoProfissional(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 transition hover:bg-violet-100" title="Contratos e documentos">
+                          <BriefcaseBusiness className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
