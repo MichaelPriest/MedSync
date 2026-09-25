@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import {
   BookOpen, CalendarDays, FileText, Gauge, Layers3, ShieldCheck,
-  Sparkles, Stethoscope, UserCog, UsersRound
+  Sparkles, Stethoscope, Tablet, UserCog, UsersRound
 } from 'lucide-react'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
 
@@ -10,6 +10,7 @@ const links = [
   { to: '/clinica/pacientes', label: 'Pacientes', icon: UsersRound, feature: 'clinica_pacientes' },
   { to: '/clinica/profissionais', label: 'Profissionais', icon: UserCog, feature: 'clinica_profissionais' },
   { to: '/clinica/agenda', label: 'Agenda', icon: CalendarDays, feature: 'clinica_agenda' },
+  { to: '/clinica/recepcao-tablet', label: 'Recepção tablet', icon: Tablet, feature: 'clinica_agenda' },
   { to: '/clinica/atendimentos', label: 'Atendimentos', icon: Stethoscope, feature: 'clinica_atendimentos' },
   { to: '/clinica/autorizacoes', label: 'Autorizações', icon: ShieldCheck, feature: 'clinica_autorizacoes' },
   { to: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, feature: 'clinica_prontuario' },
@@ -58,7 +59,7 @@ export default function ClinicaTissNav() {
             to={to}
             end={end}
             className={({ isActive }) =>
-              `group inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200 ${isActive
+              `group inline-flex min-h-11 shrink-0 touch-manipulation items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-200 md:min-h-12 ${isActive
                 ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-md shadow-sky-200/70'
                 : 'text-slate-600 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-950'}`
             }
