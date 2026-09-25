@@ -35,6 +35,7 @@ import {
 } from '../_shared/tissCredentials.ts'
 import { buildResourceGlosaRequest } from '../_shared/tissResourceRequest.ts'
 import { loadResourceGlosaInput } from '../_shared/tissResourceData.ts'
+import { publicTissSchemaCatalog, schemaDefinitionForVersion } from '../_shared/tissSchemaRegistry.ts'
 
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
@@ -43,6 +44,30 @@ const ALLOWED_DEMO_TYPES = ['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGIC
 const nowIso = () => new Date().toISOString()
 const trim = (value: unknown) => String(value ?? '').trim()
 const digits = (value: unknown) => String(value || '').replace(/\D/g, '')
+
+
+const assertXmlTissCompatibility = (xml: string, config: any) => {
+  const detected = detectTissVersion(xml)
+  if (!detected) {
+    throw new HttpError(400, 'Não foi possível identificar a versão TISS no XML. O cabeçalho deve informar o elemento Padrao.')
+  }
+
+  const version = assertTissVersion(detected)
+  const accepted = Array.isArray(config?.versoes_aceitas)
+    ? config.versoes_aceitas.map((item: unknown) => assertTissVersion(item))
+    : []
+
+  if (accepted.length && !accepted.includes(version)) {
+    throw new HttpError(400, `A operadora/unidade não está configurada para aceitar TISS ${version}.`)
+  }
+
+  const schema = schemaDefinitionForVersion(version)
+  if (!schema) {
+    throw new HttpError(400, `Não existe mapeamento de schema para o pacote TISS ${version}.`)
+  }
+
+  return { version, schema }
+}
 
 async function loadConvenio(admin: any, tenantId: string, convenioId: string) {
   if (!convenioId) throw new HttpError(400, 'Convênio não informado.')
@@ -469,7 +494,7 @@ Deno.serve(async (req: Request) => {
     }
     if (action === 'reprocessar_mensagem_tiss') return jsonResponse({ success: true, data: await reprocessMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
     if (action === 'ignorar_mensagem_tiss') return jsonResponse({ success: true, data: await ignoreMessage(admin, profile, user.id, convenioId, trim(body?.mensagem_id)) }, 200, req)
-    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true, credenciais_por_unidade: true } }, 200, req)
+    if (action === 'capacidades') return jsonResponse({ success: true, data: { versoes: TISS_SUPPORTED_VERSIONS, schemas: publicTissSchemaCatalog(), validacao_xsd_empacotada: false, compatibilidade_schema: true, oauth2: true, mtls: true, status_autorizacao: true, elegibilidade: true, recurso_glosa: true, pagamento_odontologico: true, sincronizacao_automatica: true, multiplos_codigos_prestador: true, credenciais_por_unidade: true } }, 200, req)
     if (action === 'obter_parametros_tiss') {
       const publicConfig = await loadConfig(admin, profile.tenant_id, convenioId, unidadeId)
       return jsonResponse({ success: true, data: { versao_padrao: publicConfig.versao_padrao || TISS_DEFAULT_VERSION, versoes_aceitas: publicConfig.versoes_aceitas || TISS_SUPPORTED_VERSIONS, ativo: publicConfig.ativo !== false, prestador_codigos: configuredProviderCodes(publicConfig), ...unitMetadata(publicConfig) } }, 200, req)
@@ -500,15 +525,14 @@ Deno.serve(async (req: Request) => {
       const config = await configForConciliacao(admin, profile.tenant_id, convenioId, conciliacao, body)
       const xml = trim(body?.xml_content)
       if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'XML TISS do lote não informado.')
-      const xmlVersion = detectTissVersion(xml)
-      if (xmlVersion) assertTissVersion(xmlVersion)
+      const compatibility = assertXmlTissCompatibility(xml, config)
       const endpoint = endpointFor(config, 'lote_guias')
       const response = await fetchTiss(endpoint, config, xml)
       const text = await response.text(); requireSoapSuccessOrFault(response, text)
       const protocolo = extractXmlTag(text, 'numeroProtocolo') || extractXmlTag(text, 'numeroProtocoloRecebimento')
       await admin.from('conciliacoes').update({ protocolo: protocolo || conciliacao.protocolo || null, status: protocolo ? 'aguardando_processamento' : conciliacao.status, updated_at: nowIso() }).eq('id', conciliacaoId).eq('tenant_id', profile.tenant_id)
       await logIntegration(admin, profile.tenant_id, convenioId, 'ENVIO_LOTE_GUIAS', endpoint, response.status, response.ok, xml.length, '', configUnitId(config))
-      return jsonResponse({ success: true, data: { protocolo, http_status: response.status, enviado: response.ok, ...unitMetadata(config) } }, 200, req)
+      return jsonResponse({ success: true, data: { protocolo, http_status: response.status, enviado: response.ok, versao_tiss: compatibility.version, schema: compatibility.schema, validacao_xsd: 'compatibilidade_de_schema', ...unitMetadata(config) } }, 200, req)
     }
 
     if (action === 'consultar_status_protocolo') {
