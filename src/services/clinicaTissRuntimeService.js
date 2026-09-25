@@ -557,72 +557,14 @@ export async function salvarItemAutorizacaoClinica({
     throw new Error('Informe uma quantidade autorizada válida.')
   }
 
-  const { data: existente, error: lookupError } = await supabase
-    .from('clinica_autorizacao_itens')
-    .select('*')
-    .eq('tenant_id', tenantId)
-    .eq('autorizacao_id', autorizacaoId)
-    .eq('guia_item_id', guiaItem.id)
-    .maybeSingle()
-
-  if (lookupError) throw clinicRuntimeError(lookupError)
-
-  if (existente) {
-    if (autorizada < Number(existente.quantidade_utilizada || 0)) {
-      throw new Error('A quantidade autorizada não pode ser menor que a quantidade já utilizada.')
-    }
-
-    const { data, error } = await supabase
-      .from('clinica_autorizacao_itens')
-      .update({
-        quantidade_solicitada: Number(guiaItem.quantidade || 1),
-        quantidade_autorizada: autorizada,
-        status,
-        validade_ate: validadeAte || null,
-        descricao: clean(guiaItem.descricao),
-        updated_at: new Date().toISOString(),
-      })
-      .eq('tenant_id', tenantId)
-      .eq('id', existente.id)
-      .select('*')
-      .single()
-
-    if (error) throw clinicRuntimeError(error)
-    return data
-  }
-
-  const { data: ultimaSequencia, error: seqError } = await supabase
-    .from('clinica_autorizacao_itens')
-    .select('sequencia')
-    .eq('tenant_id', tenantId)
-    .eq('autorizacao_id', autorizacaoId)
-    .order('sequencia', { ascending: false })
-    .limit(1)
-
-  if (seqError) throw clinicRuntimeError(seqError)
-
-  const { data, error } = await supabase
-    .from('clinica_autorizacao_itens')
-    .insert({
-      tenant_id: tenantId,
-      autorizacao_id: autorizacaoId,
-      atendimento_id: atendimentoId,
-      guia_item_id: guiaItem.id,
-      sequencia: Number(ultimaSequencia?.[0]?.sequencia || 0) + 1,
-      codigo_tabela: clean(guiaItem.codigo_tabela) || '22',
-      codigo_procedimento: clean(guiaItem.codigo_procedimento),
-      descricao: clean(guiaItem.descricao),
-      quantidade_solicitada: Number(guiaItem.quantidade || 1),
-      quantidade_autorizada: autorizada,
-      quantidade_utilizada: 0,
-      valor_unitario: guiaItem.valor_unitario === null || guiaItem.valor_unitario === undefined
-        ? null
-        : Number(guiaItem.valor_unitario),
-      status,
-      validade_ate: validadeAte || null,
-    })
-    .select('*')
-    .single()
+  const { data, error } = await supabase.rpc('clinica_regularizar_item_guia_autorizacao', {
+    p_tenant_id: tenantId,
+    p_autorizacao_id: autorizacaoId,
+    p_guia_item_id: guiaItem.id,
+    p_quantidade_autorizada: autorizada,
+    p_status: status,
+    p_validade_ate: validadeAte || null,
+  })
 
   if (error) throw clinicRuntimeError(error)
   return data
