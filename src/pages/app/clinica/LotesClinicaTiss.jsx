@@ -96,6 +96,7 @@ export default function LotesClinicaTiss() {
       convenioNome: primeira.convenio_nome,
       unidade: primeira.unidade_id || '',
       versao: primeira.versao_tiss,
+      tipo: primeira.tipo_guia,
     } : null
   }, [guias, selecionadas])
 
@@ -104,9 +105,14 @@ export default function LotesClinicaTiss() {
     return guia.convenio_id === referencia.convenio
       && (guia.unidade_id || '') === referencia.unidade
       && guia.versao_tiss === referencia.versao
+      && guia.tipo_guia === referencia.tipo
   }
 
-  const alternar = (guia) => {
+  const alternar = async (guia) => {
+    if (!selecionadas.includes(guia.id) && selecionadas.length >= 100) {
+      await clinicWarning('Limite do lote atingido', 'O padrão TISS permite no máximo 100 guias no mesmo lote.')
+      return
+    }
     setSelecionadas((atual) => atual.includes(guia.id)
       ? atual.filter((id) => id !== guia.id)
       : [...atual, guia.id])
@@ -510,7 +516,7 @@ export default function LotesClinicaTiss() {
                     const enabled = podeSelecionar(g) || selecionadas.includes(g.id)
                     return (
                       <label key={g.id} className={`grid cursor-pointer grid-cols-[32px_minmax(0,1fr)_140px_100px] items-center gap-3 border-b border-slate-100 px-4 py-3 last:border-0 ${enabled ? 'bg-white hover:bg-blue-50/30' : 'cursor-not-allowed bg-slate-50 opacity-40'}`}>
-                        <input type="checkbox" disabled={!enabled} checked={selecionadas.includes(g.id)} onChange={() => alternar(g)} className="h-4 w-4 rounded border-slate-300 text-[#0757f2]" />
+                        <input type="checkbox" disabled={!enabled} checked={selecionadas.includes(g.id)} onChange={() => void alternar(g)} className="h-4 w-4 rounded border-slate-300 text-[#0757f2]" />
                         <div><p className="text-xs font-semibold text-slate-900">{g.paciente_nome}</p><p className="mt-0.5 text-[10px] text-slate-400">Guia {g.numero_guia_prestador || 'pendente'}</p></div>
                         <p className="text-xs text-slate-600">{g.convenio_nome}</p>
                         <p className="text-right text-xs font-semibold text-slate-800">{money(g.valor_total)}</p>
