@@ -7,7 +7,7 @@ alter table public.clinica_atendimentos
 
 alter table public.clinica_atendimentos
   add constraint clinica_atendimentos_tipo_guia_tiss_check
-  check (tipo_guia_tiss in ('CONSULTA','SP_SADT','HONORARIO_INDIVIDUAL','ODONTOLOGIA'))
+  check (tipo_guia_tiss in ('CONSULTA','SP_SADT','HONORARIO_INDIVIDUAL'))
   not valid;
 
 create table if not exists public.clinica_triagens (
@@ -424,7 +424,7 @@ begin
     raise exception 'ATENDIMENTO_NAO_LOCALIZADO';
   end if;
 
-  if v_atendimento.tipo_guia_tiss not in ('CONSULTA','SP_SADT','HONORARIO_INDIVIDUAL','ODONTOLOGIA') then
+  if v_atendimento.tipo_guia_tiss not in ('CONSULTA','SP_SADT','HONORARIO_INDIVIDUAL') then
     v_pendencias := v_pendencias || jsonb_build_array(jsonb_build_object(
       'codigo','ESCOPO_GUIA_INVALIDO',
       'grupo','Escopo ambulatorial',
