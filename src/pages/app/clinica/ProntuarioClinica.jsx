@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  ExternalLink,
   FileText,
   FlaskConical,
   HeartPulse,
@@ -15,6 +16,7 @@ import {
   Plus,
   ShieldAlert,
   Stethoscope,
+  Upload,
   UserRound,
 } from 'lucide-react'
 import {
@@ -37,8 +39,10 @@ import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   criarExameClinica,
   criarPrescricaoClinica,
+  criarUrlAssinadaAnexoClinica,
   listarAtendimentosClinica,
   registrarSinaisVitaisClinica,
+  uploadAnexoClinica,
 } from '../../../services/clinicaTissRuntimeService'
 import {
   assinarEvolucaoClinica,
@@ -135,6 +139,8 @@ export default function ProntuarioClinica() {
   const [loading, setLoading] = useState(true)
   const [loadingWorkspace, setLoadingWorkspace] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [anexoLoading, setAnexoLoading] = useState(false)
+  const anexoInputRef = useRef(null)
   const [tab, setTab] = useState('resumo')
   const [modal, setModal] = useState(null)
 
@@ -291,6 +297,46 @@ export default function ProntuarioClinica() {
       notify.error(error.message || 'Não foi possível concluir a ação.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const anexarArquivo = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !atendimentoSelecionado || !tenantAtual?.id || fechado) return
+
+    setAnexoLoading(true)
+    try {
+      await uploadAnexoClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId,
+        pacienteId,
+        file,
+        categoria: 'prontuario',
+      })
+      await recarregarWorkspace()
+      notify.success('Anexo incluído no prontuário.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao enviar anexo.')
+    } finally {
+      setAnexoLoading(false)
+    }
+  }
+
+  const abrirAnexo = async (item) => {
+    if (!item?.storage_path) {
+      notify.error('O arquivo físico deste anexo não foi localizado.')
+      return
+    }
+
+    try {
+      const url = await criarUrlAssinadaAnexoClinica({
+        storagePath: item.storage_path,
+        expiresIn: 180,
+      })
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao abrir anexo.')
     }
   }
 
@@ -782,23 +828,47 @@ export default function ProntuarioClinica() {
                   )}
 
                   {tab === 'anexos' && (
-                    <ClinicPanel title="Documentos e anexos" description="Arquivos privados associados ao paciente e ao atendimento." icon={Paperclip}>
+                    <ClinicPanel
+                      title="Documentos e anexos"
+                      description="Arquivos privados associados ao paciente e ao atendimento."
+                      icon={Paperclip}
+                      action={!fechado && (
+                        <>
+                          <input ref={anexoInputRef} type="file" className="hidden" onChange={anexarArquivo} />
+                          <button
+                            type="button"
+                            disabled={anexoLoading}
+                            onClick={() => anexoInputRef.current?.click()}
+                            className={clinicPrimaryButtonClass}
+                          >
+                            {anexoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                            {anexoLoading ? 'Enviando...' : 'Anexar arquivo'}
+                          </button>
+                        </>
+                      )}
+                    >
                       {workspace.anexos.length ? (
                         <div className="grid gap-3 md:grid-cols-2">
                           {workspace.anexos.map((item) => (
-                            <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4">
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => void abrirAnexo(item)}
+                              className="group rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50/30 hover:shadow-md"
+                            >
                               <div className="flex items-start gap-3">
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500"><Paperclip className="h-4 w-4" /></div>
-                                <div className="min-w-0">
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 transition group-hover:bg-blue-100 group-hover:text-blue-600"><Paperclip className="h-4 w-4" /></div>
+                                <div className="min-w-0 flex-1">
                                   <p className="truncate font-semibold text-slate-900">{item.nome_arquivo}</p>
-                                  <p className="mt-1 text-xs text-slate-500">{item.categoria} · {formatDate(item.created_at)}</p>
+                                  <p className="mt-1 text-xs text-slate-500">{item.categoria || 'documento'} · {formatDate(item.created_at)}</p>
                                   {item.descricao && <p className="mt-2 text-sm text-slate-600">{item.descricao}</p>}
                                 </div>
+                                <ExternalLink className="mt-1 h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-blue-600" />
                               </div>
-                            </article>
+                            </button>
                           ))}
                         </div>
-                      ) : <ClinicEmptyState title="Sem anexos" description="Laudos, imagens, termos e documentos aparecerão aqui quando vinculados ao atendimento." icon={Paperclip} />}
+                      ) : <ClinicEmptyState title="Sem anexos" description={fechado ? 'Este atendimento foi encerrado sem anexos.' : 'Envie laudos, imagens, termos e documentos para compor o prontuário.'} icon={Paperclip} />}
                     </ClinicPanel>
                   )}
 
