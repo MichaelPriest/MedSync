@@ -53,21 +53,45 @@ export async function salvarUnidadeClinica({ tenantId, unidade }) {
 
 export async function listarConveniosClinica({ tenantId }) {
   if (!tenantId) return []
-  const [{ data: convenios, error }, { data: vinculos, error: vinculosError }] = await Promise.all([
+  const [
+    { data: convenios, error },
+    { data: vinculos, error: vinculosError },
+    { data: configs, error: configsError },
+    { data: contatos, error: contatosError },
+    { data: planos, error: planosError },
+  ] = await Promise.all([
     supabase.from('convenios').select('*').eq('tenant_id', tenantId).order('nome'),
     supabase.from('convenios_unidades').select('id,convenio_id,unidade_id,codigo_prestador').eq('tenant_id', tenantId),
+    supabase.from('clinica_convenio_configuracoes').select('*').eq('tenant_id', tenantId),
+    supabase.from('clinica_convenio_contatos').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('setor').order('nome'),
+    supabase.from('clinica_convenio_planos').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('nome'),
   ])
   if (error) throw error
   if (vinculosError) throw vinculosError
+  if (configsError) throw configsError
+  if (contatosError) throw contatosError
+  if (planosError) throw planosError
 
-  const byConvenio = new Map()
-  for (const vinculo of vinculos || []) {
-    if (!byConvenio.has(vinculo.convenio_id)) byConvenio.set(vinculo.convenio_id, [])
-    byConvenio.get(vinculo.convenio_id).push(vinculo)
+  const group = (rows = []) => {
+    const map = new Map()
+    for (const row of rows) {
+      if (!map.has(row.convenio_id)) map.set(row.convenio_id, [])
+      map.get(row.convenio_id).push(row)
+    }
+    return map
   }
+
+  const byConvenio = group(vinculos)
+  const contatosByConvenio = group(contatos)
+  const planosByConvenio = group(planos)
+  const configByConvenio = new Map((configs || []).map((row) => [row.convenio_id, row]))
+
   return (convenios || []).map((convenio) => ({
     ...convenio,
     unidades_vinculadas: byConvenio.get(convenio.id) || [],
+    clinica_configuracao: configByConvenio.get(convenio.id) || null,
+    clinica_contatos: contatosByConvenio.get(convenio.id) || [],
+    clinica_planos: planosByConvenio.get(convenio.id) || [],
   }))
 }
 
@@ -94,6 +118,146 @@ export async function salvarConvenioClinica({ tenantId, convenio }) {
     query = supabase.from('convenios').update(payload).eq('tenant_id', tenantId).eq('id', convenio.id)
   } else {
     query = supabase.from('convenios').insert(payload)
+  }
+
+  const { data, error } = await query.select('*').single()
+  if (error) throw error
+  return data
+}
+
+export async function salvarConfiguracaoOperacionalConvenioClinica({
+  tenantId,
+  convenioId,
+  configuracao = {},
+}) {
+  if (!tenantId || !convenioId) throw new Error('Convênio inválido.')
+
+  const payload = {
+    tenant_id: tenantId,
+    convenio_id: convenioId,
+    razao_social: clean(configuracao.razaoSocial),
+    nome_fantasia: clean(configuracao.nomeFantasia),
+    inscricao_estadual: clean(configuracao.inscricaoEstadual),
+    inscricao_municipal: clean(configuracao.inscricaoMunicipal),
+    cep: clean(configuracao.cep),
+    logradouro: clean(configuracao.logradouro),
+    numero: clean(configuracao.numero),
+    complemento: clean(configuracao.complemento),
+    bairro: clean(configuracao.bairro),
+    cidade: clean(configuracao.cidade),
+    uf: clean(configuracao.uf)?.toUpperCase(),
+    telefone_geral: clean(configuracao.telefoneGeral),
+    email_geral: clean(configuracao.emailGeral),
+    portal_corporativo_url: clean(configuracao.portalCorporativoUrl),
+    portal_tiss_url: clean(configuracao.portalTissUrl),
+    portal_autorizacao_url: clean(configuracao.portalAutorizacaoUrl),
+    portal_recurso_glosa_url: clean(configuracao.portalRecursoGlosaUrl),
+    portal_faturamento_url: clean(configuracao.portalFaturamentoUrl),
+    coordenador_tiss_nome: clean(configuracao.coordenadorTissNome),
+    coordenador_tiss_email: clean(configuracao.coordenadorTissEmail),
+    coordenador_tiss_telefone: clean(configuracao.coordenadorTissTelefone),
+    suplente_tiss_nome: clean(configuracao.suplenteTissNome),
+    suplente_tiss_email: clean(configuracao.suplenteTissEmail),
+    suplente_tiss_telefone: clean(configuracao.suplenteTissTelefone),
+    exige_elegibilidade_previa: configuracao.exigeElegibilidadePrevia !== false,
+    exige_autorizacao_consulta: configuracao.exigeAutorizacaoConsulta === true,
+    exige_autorizacao_sadt: configuracao.exigeAutorizacaoSadt !== false,
+    exige_autorizacao_terapias: configuracao.exigeAutorizacaoTerapias !== false,
+    exige_autorizacao_materiais_opme: configuracao.exigeAutorizacaoMateriaisOpme !== false,
+    permite_autorizacao_manual: configuracao.permiteAutorizacaoManual !== false,
+    exige_senha_autorizacao: configuracao.exigeSenhaAutorizacao === true,
+    prazo_validade_autorizacao_dias: configuracao.prazoValidadeAutorizacaoDias === '' ? null : Number(configuracao.prazoValidadeAutorizacaoDias),
+    prazo_faturamento_dias: configuracao.prazoFaturamentoDias === '' ? null : Number(configuracao.prazoFaturamentoDias),
+    prazo_recurso_glosa_dias: configuracao.prazoRecursoGlosaDias === '' ? null : Number(configuracao.prazoRecursoGlosaDias),
+    prazo_pagamento_dias: configuracao.prazoPagamentoDias === '' ? null : Number(configuracao.prazoPagamentoDias),
+    dia_fechamento: configuracao.diaFechamento === '' ? null : Number(configuracao.diaFechamento),
+    exige_guia_assinada: configuracao.exigeGuiaAssinada === true,
+    aceita_assinatura_digital: configuracao.aceitaAssinaturaDigital !== false,
+    exige_anexos: configuracao.exigeAnexos === true,
+    exige_laudo_sadt: configuracao.exigeLaudoSadt === true,
+    lote_max_guias: configuracao.loteMaxGuias === '' ? null : Number(configuracao.loteMaxGuias),
+    lote_max_itens: configuracao.loteMaxItens === '' ? null : Number(configuracao.loteMaxItens),
+    observacoes_operacionais: clean(configuracao.observacoesOperacionais),
+    updated_at: new Date().toISOString(),
+  }
+
+  const { data, error } = await supabase
+    .from('clinica_convenio_configuracoes')
+    .upsert(payload, { onConflict: 'tenant_id,convenio_id' })
+    .select('*')
+    .single()
+
+  if (error) throw error
+  return data
+}
+
+export async function salvarContatoConvenioClinica({ tenantId, convenioId, contato }) {
+  if (!tenantId || !convenioId) throw new Error('Convênio inválido.')
+  if (!contato?.setor) throw new Error('Selecione o setor do contato.')
+
+  const payload = {
+    tenant_id: tenantId,
+    convenio_id: convenioId,
+    setor: contato.setor,
+    nome: clean(contato.nome),
+    cargo: clean(contato.cargo),
+    telefone: clean(contato.telefone),
+    whatsapp: clean(contato.whatsapp),
+    email: clean(contato.email),
+    horario_atendimento: clean(contato.horarioAtendimento),
+    observacoes: clean(contato.observacoes),
+    principal: contato.principal === true,
+    ativo: contato.ativo !== false,
+    updated_at: new Date().toISOString(),
+  }
+
+  let query
+  if (contato.id) {
+    query = supabase
+      .from('clinica_convenio_contatos')
+      .update(payload)
+      .eq('tenant_id', tenantId)
+      .eq('id', contato.id)
+  } else {
+    query = supabase.from('clinica_convenio_contatos').insert(payload)
+  }
+
+  const { data, error } = await query.select('*').single()
+  if (error) throw error
+  return data
+}
+
+export async function salvarPlanoConvenioClinica({ tenantId, convenioId, plano }) {
+  if (!tenantId || !convenioId) throw new Error('Convênio inválido.')
+  if (!clean(plano?.nome)) throw new Error('Informe o nome do plano.')
+
+  const payload = {
+    tenant_id: tenantId,
+    convenio_id: convenioId,
+    codigo: clean(plano.codigo),
+    nome: clean(plano.nome),
+    registro_ans_produto: clean(plano.registroAnsProduto),
+    rede: clean(plano.rede),
+    abrangencia: clean(plano.abrangencia),
+    segmentacao_assistencial: clean(plano.segmentacaoAssistencial),
+    coparticipacao: plano.coparticipacao === true,
+    coparticipacao_percentual: plano.coparticipacaoPercentual === '' ? null : Number(plano.coparticipacaoPercentual),
+    vigencia_inicio: plano.vigenciaInicio || null,
+    vigencia_fim: plano.vigenciaFim || null,
+    observacoes: clean(plano.observacoes),
+    ativo: plano.ativo !== false,
+    updated_at: new Date().toISOString(),
+  }
+
+  let query
+  if (plano.id) {
+    query = supabase
+      .from('clinica_convenio_planos')
+      .update(payload)
+      .eq('tenant_id', tenantId)
+      .eq('id', plano.id)
+  } else {
+    query = supabase.from('clinica_convenio_planos').insert(payload)
   }
 
   const { data, error } = await query.select('*').single()
