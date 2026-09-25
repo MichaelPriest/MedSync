@@ -83,6 +83,7 @@ export default function FaturamentoClinicaTiss() {
   const [editorTab, setEditorTab] = useState('cabecalho')
   const [lotTab, setLotTab] = useState('elaboracao')
   const [itemModal, setItemModal] = useState(false)
+  const [lancamentosTab, setLancamentosTab] = useState('procedimento')
   const [tussBusca, setTussBusca] = useState('')
   const [tussResultados, setTussResultados] = useState([])
   const [tussLoading, setTussLoading] = useState(false)
@@ -343,6 +344,13 @@ export default function FaturamentoClinicaTiss() {
       return acc
     }, { procedimentos: 0, outrasDespesas: 0, total: 0 })
   }, [itens])
+
+  const itensLancamentoFiltrados = useMemo(
+    () => itens.filter((itemAtual) => lancamentosTab === 'outra_despesa'
+      ? itemAtual.tipo_lancamento === 'outra_despesa'
+      : itemAtual.tipo_lancamento !== 'outra_despesa'),
+    [itens, lancamentosTab]
+  )
 
   const operadoras = useMemo(
     () => [...new Set(guias.map((g) => g.convenio_nome).filter(Boolean))].sort(),
@@ -758,21 +766,37 @@ export default function FaturamentoClinicaTiss() {
                             <p className="mt-0.5 text-[10px] text-slate-400">Valores sempre calculados pela tabela/contrato vigente do convênio.</p>
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            <button type="button" onClick={() => { setLancamentoTipo('procedimento'); setItem({ codigoTabela:'22', codigoProcedimento:'', codigoDespesa:'', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Procedimento</button>
-                            <button type="button" disabled={selecionada.tipo_guia !== 'SP_SADT'} title={selecionada.tipo_guia !== 'SP_SADT' ? 'Outras despesas são vinculadas à guia SP/SADT.' : 'Adicionar gases, medicamentos, materiais, diárias, taxas/aluguéis ou OPME'} onClick={() => { setLancamentoTipo('outra_despesa'); setDespesaCategoria('taxa_aluguel'); setItem({ codigoTabela:'18', codigoProcedimento:'', codigoDespesa:'07', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 px-2 py-1.5 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><ReceiptText className="h-3 w-3" />Outras despesas</button>
+                            <button type="button" onClick={() => { setLancamentosTab('procedimento'); setLancamentoTipo('procedimento'); setItem({ codigoTabela:'22', codigoProcedimento:'', codigoDespesa:'', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Procedimento</button>
+                            <button type="button" disabled={selecionada.tipo_guia !== 'SP_SADT'} title={selecionada.tipo_guia !== 'SP_SADT' ? 'Outras despesas são vinculadas à guia SP/SADT.' : 'Adicionar gases, medicamentos, materiais, diárias, taxas/aluguéis ou OPME'} onClick={() => { setLancamentosTab('outra_despesa'); setLancamentoTipo('outra_despesa'); setDespesaCategoria('taxa_aluguel'); setItem({ codigoTabela:'18', codigoProcedimento:'', codigoDespesa:'07', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 px-2 py-1.5 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><ReceiptText className="h-3 w-3" />Outras despesas</button>
                           </div>
                         </div>
-                        {itens.length ? (
+                        <div className="mb-3">
+                          <ClinicTabs
+                            value={lancamentosTab}
+                            onChange={setLancamentosTab}
+                            items={[
+                              { value:'procedimento', label:`Procedimentos (${itens.filter((i) => i.tipo_lancamento !== 'outra_despesa').length})`, icon: FileCheck2 },
+                              { value:'outra_despesa', label:`Outras despesas (${itens.filter((i) => i.tipo_lancamento === 'outra_despesa').length})`, icon: ReceiptText },
+                            ]}
+                          />
+                        </div>
+                        {itensLancamentoFiltrados.length ? (
                           <div className="overflow-hidden rounded-lg border border-slate-200">
                             <div className="grid grid-cols-[90px_86px_minmax(120px,1fr)_50px_90px] gap-2 bg-slate-50 px-3 py-2 text-[9px] font-bold uppercase text-slate-400"><span>Código</span><span>Tipo</span><span>Descrição</span><span>Qtde.</span><span className="text-right">Valor</span></div>
-                            {itens.map((i) => <div key={i.id} className="grid grid-cols-[90px_86px_minmax(120px,1fr)_50px_90px] gap-2 border-t border-slate-100 px-3 py-2 text-[10px]"><strong>{i.codigo_procedimento}</strong><span className={`font-semibold ${i.tipo_lancamento === 'outra_despesa' ? 'text-violet-700' : 'text-blue-700'}`}>{i.tipo_lancamento === 'outra_despesa' ? (i.tipo_despesa || 'Despesa') : 'Procedimento'}</span><span className="truncate text-slate-600">{i.descricao || 'Sem descrição'}</span><span>{Number(i.quantidade)}</span><strong className="text-right">{money(i.valor_total)}</strong></div>)}
+                            {itensLancamentoFiltrados.map((i) => <div key={i.id} className="grid grid-cols-[90px_86px_minmax(120px,1fr)_50px_90px] gap-2 border-t border-slate-100 px-3 py-2 text-[10px]"><strong>{i.codigo_procedimento}</strong><span className={`font-semibold ${i.tipo_lancamento === 'outra_despesa' ? 'text-violet-700' : 'text-blue-700'}`}>{i.tipo_lancamento === 'outra_despesa' ? (i.tipo_despesa || 'Despesa') : 'Procedimento'}</span><span className="truncate text-slate-600">{i.descricao || 'Sem descrição'}</span><span>{Number(i.quantidade)}</span><strong className="text-right">{money(i.valor_total)}</strong></div>)}
                             <div className="grid gap-2 border-t border-slate-100 bg-slate-50/60 px-3 py-3 text-xs sm:grid-cols-3">
                               <div><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Procedimentos</p><p className="mt-1 font-bold text-blue-700">{money(totaisLancamentos.procedimentos)}</p></div>
                               <div><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Outras despesas</p><p className="mt-1 font-bold text-violet-700">{money(totaisLancamentos.outrasDespesas)}</p></div>
                               <div className="sm:text-right"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Total da guia</p><p className="mt-1 text-sm font-extrabold text-slate-950">{money(selecionada.valor_total)}</p></div>
                             </div>
                           </div>
-                        ) : <ClinicEmptyState title="Nenhum lançamento" description="Adicione procedimentos ou outras despesas com preço da tabela vigente." icon={Plus} />}
+                        ) : <ClinicEmptyState
+                          title={lancamentosTab === 'outra_despesa' ? 'Nenhuma outra despesa' : 'Nenhum procedimento'}
+                          description={lancamentosTab === 'outra_despesa'
+                            ? 'Adicione despesas TISS 18/19/20 somente quando houver preço no contrato vigente.'
+                            : 'Adicione procedimentos TUSS 22 somente quando houver preço no contrato vigente.'}
+                          icon={lancamentosTab === 'outra_despesa' ? ReceiptText : FileCheck2}
+                        />}
                       </div>
                     )}
 
