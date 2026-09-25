@@ -1137,10 +1137,20 @@ export async function listarLotesClinica({ tenantId, unidadeId = null }) {
   return data || []
 }
 
-export async function criarLoteClinica({ guiaIds }) {
+export async function criarLoteClinica({ guiaIds, competencia, descricao = null }) {
   const ids = [...new Set((guiaIds || []).filter(Boolean))]
+  const competenciaNormalizada = String(competencia || '').trim()
+
   if (!ids.length) throw new Error('Selecione ao menos uma guia.')
-  const { data, error } = await supabase.rpc('criar_lote_clinica_tiss', { p_guia_ids: ids })
+  if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(competenciaNormalizada)) {
+    throw new Error('Informe a competência do lote no formato AAAA-MM.')
+  }
+
+  const { data, error } = await supabase.rpc('criar_lote_clinica_tiss', {
+    p_guia_ids: ids,
+    p_competencia: competenciaNormalizada,
+    p_descricao: String(descricao || '').trim() || null,
+  })
   if (error) throw clinicRuntimeError(error)
   return data
 }

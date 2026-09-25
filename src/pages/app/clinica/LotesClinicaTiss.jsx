@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  CheckCircle2, CircleDollarSign, Download, ExternalLink, FileCheck2, Layers3, Loader2,
+  CalendarDays, CheckCircle2, CircleDollarSign, Download, ExternalLink, FileCheck2, Layers3, Loader2,
   PackagePlus, Plus, Send, Upload
 } from 'lucide-react'
 import {
@@ -31,6 +31,18 @@ import {
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
+const competenciaAtual = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+const competenciaLabel = (value) => {
+  const match = /^([0-9]{4})-(0[1-9]|1[0-2])$/.exec(String(value || ''))
+  if (!match) return value || '—'
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, 1, 12, 0, 0)
+  return date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+}
+
 const statusTone = {
   rascunho: 'sky',
   pronto_envio: 'emerald',
@@ -59,6 +71,7 @@ export default function LotesClinicaTiss() {
   const [step, setStep] = useState(0)
   const [tab, setTab] = useState('elaboracao')
   const [descricao, setDescricao] = useState('')
+  const [competencia, setCompetencia] = useState(() => competenciaAtual())
   const [loteSelecionado, setLoteSelecionado] = useState(null)
   const [transmitindo, setTransmitindo] = useState(false)
   const [portalModal, setPortalModal] = useState(false)
@@ -145,11 +158,17 @@ export default function LotesClinicaTiss() {
   const abrirModal = () => {
     setSelecionadas([])
     setDescricao('')
+    setCompetencia(competenciaAtual())
     setStep(0)
     setModalOpen(true)
   }
 
   const avancar = async () => {
+    if (step === 0 && !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(competencia)) {
+      await clinicWarning('Informe a competência', 'Selecione o mês e o ano de competência deste lote.')
+      return
+    }
+
     if (step === 1 && !selecionadas.length) {
       await clinicWarning('Selecione ao menos uma guia', 'O lote precisa conter pelo menos uma guia liberada.')
       return
@@ -161,7 +180,11 @@ export default function LotesClinicaTiss() {
 
     setCriando(true)
     try {
-      const lote = await criarLoteClinica({ guiaIds: selecionadas })
+      const lote = await criarLoteClinica({
+        guiaIds: selecionadas,
+        competencia,
+        descricao,
+      })
       let xmlGerado = false
       let erroXml = ''
       try {
@@ -568,7 +591,17 @@ export default function LotesClinicaTiss() {
               </label>
               <label className="space-y-1.5">
                 <span className="text-xs font-semibold text-slate-600">Competência *</span>
-                <div className={`${clinicFieldClass} flex items-center capitalize`}>{new Date().toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}</div>
+                <div className="relative">
+                  <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    required
+                    type="month"
+                    value={competencia}
+                    onChange={(e) => setCompetencia(e.target.value)}
+                    className={`${clinicFieldClass} pl-9`}
+                  />
+                </div>
+                <span className="block text-[10px] capitalize text-slate-400">{competenciaLabel(competencia)}</span>
               </label>
               <label className="space-y-1.5 md:col-span-2">
                 <span className="text-xs font-semibold text-slate-600">Descrição</span>
@@ -613,6 +646,7 @@ export default function LotesClinicaTiss() {
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
               <h3 className="mt-3 text-lg font-extrabold text-slate-950">Confirmar criação do lote?</h3>
               <p className="mt-2 text-sm text-slate-600">{selecionadas.length} guia(s) · {referencia?.convenioNome || 'Operadora'} · valor total {money(valorSelecionado)}</p>
+              <p className="mt-2 text-xs capitalize text-slate-500">Competência: {competenciaLabel(competencia)}</p>
               {descricao && <p className="mt-2 text-xs text-slate-500">{descricao}</p>}
             </div>
           )}
