@@ -221,7 +221,7 @@ export default function ProntuarioClinica() {
       return
     }
     void carregarWorkspace(atendimentoSelecionado)
-  }, [atendimentoSelecionado?.id, carregarWorkspace])
+  }, [atendimentoSelecionado, carregarWorkspace])
 
   const abrirProntuario = (id) => {
     setAtendimentoId(id)
