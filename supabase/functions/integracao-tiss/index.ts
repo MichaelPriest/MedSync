@@ -113,6 +113,43 @@ const assertConfigActive = (config: any) => {
   return config
 }
 
+async function applyClinicalTissVersion(admin: any, tenantId: string, convenioId: string, config: any, input: any) {
+  const isClinical = trim(input?.contexto).toLowerCase() === 'clinica'
+    || Boolean(trim(input?.clinica_guia_id))
+    || Boolean(trim(input?.clinica_beneficiario_id))
+    || Boolean(trim(input?.clinica_lote_id))
+
+  if (!isClinical) return config
+
+  const referenceDate = trim(input?.data_referencia_tiss) || new Date().toISOString().slice(0, 10)
+  const { data, error } = await admin.rpc('clinica_resolver_versao_tiss', {
+    p_tenant_id: tenantId,
+    p_convenio_id: convenioId,
+    p_data: referenceDate,
+  })
+  if (error) throw error
+
+  const version = assertTissVersion(data?.versao_tiss)
+  const accepted = Array.isArray(config?.versoes_aceitas)
+    ? config.versoes_aceitas.map((item: unknown) => assertTissVersion(item))
+    : []
+
+  if (accepted.length && !accepted.includes(version)) {
+    throw new HttpError(
+      409,
+      `O convênio está com TISS ${version} vigente, mas a configuração técnica do WebService não declara essa versão como aceita.`,
+    )
+  }
+
+  return {
+    ...config,
+    versao_padrao: version,
+    _clinica_tiss_vigencia_id: data?.id || null,
+    _clinica_tiss_vigencia_inicio: data?.vigencia_inicio || null,
+    _clinica_tiss_vigencia_fim: data?.vigencia_fim || null,
+  }
+}
+
 const sanitizeConfig = (config: any) => ({
   id: config.id,
   convenio_id: config.convenio_id,
@@ -329,7 +366,41 @@ async function requireConciliacao(admin: any, tenantId: string, conciliacaoId: s
   return data
 }
 
-async function resolveGuide(admin: any, tenantId: string, convenioId: string, number: string, unidadeId = '') {
+async function resolveGuide(admin: any, tenantId: string, convenioId: string, number: string, unidadeId = '', clinicalGuideId = '') {
+  if (trim(clinicalGuideId)) {
+    const { data: clinicalGuide, error: clinicalGuideError } = await admin
+      .from('clinica_guias_tiss')
+      .select('id,unidade_id,numero_guia_prestador,numero_guia_operadora,beneficiario_id,paciente_id,created_at')
+      .eq('id', trim(clinicalGuideId))
+      .eq('tenant_id', tenantId)
+      .eq('convenio_id', convenioId)
+      .maybeSingle()
+    if (clinicalGuideError) throw clinicalGuideError
+    if (!clinicalGuide) throw new HttpError(404, 'Guia clínica não encontrada para este convênio/tenant.')
+    if (number && trim(clinicalGuide.numero_guia_prestador) !== trim(number)) {
+      throw new HttpError(409, 'O número informado não corresponde à guia clínica selecionada.')
+    }
+
+    const [{ data: beneficiary, error: beneficiaryError }, { data: patient, error: patientError }] = await Promise.all([
+      clinicalGuide.beneficiario_id
+        ? admin.from('clinica_beneficiarios').select('numero_carteira,atendimento_rn').eq('id', clinicalGuide.beneficiario_id).eq('tenant_id', tenantId).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      clinicalGuide.paciente_id
+        ? admin.from('clinica_pacientes').select('nome').eq('id', clinicalGuide.paciente_id).eq('tenant_id', tenantId).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ])
+    if (beneficiaryError) throw beneficiaryError
+    if (patientError) throw patientError
+
+    return {
+      ...clinicalGuide,
+      numero_carteira: beneficiary?.numero_carteira || '',
+      atendimento_rn: beneficiary?.atendimento_rn ? 'S' : 'N',
+      nome_beneficiario: patient?.nome || '',
+      _origem_guia: 'clinica',
+    }
+  }
+
   let query = admin.from('guias_tiss')
     .select('id, conciliacao_id, unidade_id, numero_guia_prestador, numero_guia_operadora, numero_carteira, atendimento_rn, nome_beneficiario, data_inicio_fat, created_at, codigo_prestador_operadora')
     .eq('tenant_id', tenantId).eq('convenio_id', convenioId).eq('numero_guia_prestador', number)
@@ -551,9 +622,10 @@ Deno.serve(async (req: Request) => {
     if (action === 'consultar_status_autorizacao') {
       const guideNumber = trim(body?.numero_guia_prestador)
       if (!guideNumber) throw new HttpError(400, 'Número da guia do prestador não informado.')
-      const guide = await resolveGuide(admin, profile.tenant_id, convenioId, guideNumber, unidadeId)
+      const guide = await resolveGuide(admin, profile.tenant_id, convenioId, guideNumber, unidadeId, trim(body?.clinica_guia_id))
       const guideUnitId = trim(guide?.unidade_id) || unidadeId
-      const baseConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, guideUnitId, 'Consulta de autorização'))
+      const loadedConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, guideUnitId, 'Consulta de autorização'))
+      const baseConfig = await applyClinicalTissVersion(admin, profile.tenant_id, convenioId, loadedConfig, body)
       const scopedConfig = trim(body?.codigo_prestador_operadora) || trim(body?.escopo_prestador)
         ? configForInput(baseConfig, body)
         : (trim(guide?.codigo_prestador_operadora) ? withProviderCode(baseConfig, guide.codigo_prestador_operadora) : baseConfig)
@@ -573,13 +645,15 @@ Deno.serve(async (req: Request) => {
         senha: extractXmlTag(text, 'senha'), validade_senha: extractXmlTag(text, 'dataValidadeSenha'),
         codigo_glosa: extractXmlTag(text, 'codigoGlosa'), descricao_glosa: extractXmlTag(text, 'descricaoGlosa'), http_status: response.status,
         ...unitMetadata(scopedConfig),
+        versao_tiss: scopedConfig.versao_padrao || null,
       }
       await logIntegration(admin, profile.tenant_id, convenioId, 'STATUS_AUTORIZACAO', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
       return jsonResponse({ success: true, data }, 200, req)
     }
 
     if (action === 'verificar_elegibilidade') {
-      const baseConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, unidadeId, 'Verificação de elegibilidade'))
+      const loadedConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, unidadeId, 'Verificação de elegibilidade'))
+      const baseConfig = await applyClinicalTissVersion(admin, profile.tenant_id, convenioId, loadedConfig, body)
       const scopedConfig = configForInput(baseConfig, body)
       const requestXml = requestEligibility(scopedConfig, operatorAns, body)
       const endpoint = endpointFor(scopedConfig, 'elegibilidade')
