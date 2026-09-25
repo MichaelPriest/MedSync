@@ -183,6 +183,94 @@ export default function ProfissionaisClinica() {
     setModalOpen(true)
   }
 
+  const abrirGestaoProfissional = (profissional) => {
+    setGestaoProfissional(profissional)
+  }
+
+  const abrirContratoProfissional = (contrato = null) => {
+    setContratoForm(contrato ? {
+      id: contrato.id || '',
+      unidadeId: contrato.unidade_id ?? null,
+      convenioId: contrato.convenio_id || '',
+      numeroContrato: contrato.numero_contrato || '',
+      tipoVinculo: contrato.tipo_vinculo || 'prestacao_servico',
+      formaRemuneracao: contrato.forma_remuneracao || 'salario',
+      vigenciaInicio: contrato.vigencia_inicio || '',
+      vigenciaFim: contrato.vigencia_fim || '',
+      valorSalario: contrato.valor_salario ?? '',
+      percentualRepasse: contrato.percentual_repasse ?? '',
+      valorHora: contrato.valor_hora ?? '',
+      valorFixoProcedimento: contrato.valor_fixo_procedimento ?? '',
+      cargaHorariaMensal: contrato.carga_horaria_mensal ?? '',
+      diaPagamento: contrato.dia_pagamento ?? '',
+      status: contrato.status || 'ativo',
+      observacoes: contrato.observacoes || '',
+    } : { ...contratoVazio, unidadeId: gestaoProfissional?.unidade_id ?? unidadeAtual?.id ?? null })
+    setContratoModalOpen(true)
+  }
+
+  const salvarContratoDetalhe = async (event) => {
+    event.preventDefault()
+    if (!gestaoProfissional?.id) return
+    setSalvandoDetalhe(true)
+    try {
+      await salvarContratoProfissionalClinica({
+        tenantId: tenantAtual.id,
+        profissionalId: gestaoProfissional.id,
+        unidadeId: unidadeAtual?.id || null,
+        contrato: contratoForm,
+      })
+      const profissionalId = gestaoProfissional.id
+      setContratoModalOpen(false)
+      setContratoForm(contratoVazio)
+      const profissionais = await carregar()
+      const atualizado = profissionais?.find((item) => item.id === profissionalId)
+      if (atualizado) setGestaoProfissional(atualizado)
+      await clinicSuccess('Contrato salvo!', 'A vigência e a remuneração foram registradas sem substituir os demais contratos.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar contrato do profissional.')
+    } finally {
+      setSalvandoDetalhe(false)
+    }
+  }
+
+  const abrirDocumentoProfissional = (documento = null) => {
+    setDocumentoForm(documento ? {
+      id: documento.id || '',
+      tipo: documento.tipo || '',
+      numero: documento.numero || '',
+      orgaoEmissor: documento.orgao_emissor || '',
+      emitidoEm: documento.emitido_em || '',
+      validadeAte: documento.validade_ate || '',
+      status: documento.status || 'valido',
+      observacoes: documento.observacoes || '',
+    } : documentoVazio)
+    setDocumentoModalOpen(true)
+  }
+
+  const salvarDocumentoDetalhe = async (event) => {
+    event.preventDefault()
+    if (!gestaoProfissional?.id) return
+    setSalvandoDetalhe(true)
+    try {
+      await salvarDocumentoProfissionalClinica({
+        tenantId: tenantAtual.id,
+        profissionalId: gestaoProfissional.id,
+        documento: documentoForm,
+      })
+      const profissionalId = gestaoProfissional.id
+      setDocumentoModalOpen(false)
+      setDocumentoForm(documentoVazio)
+      const profissionais = await carregar()
+      const atualizado = profissionais?.find((item) => item.id === profissionalId)
+      if (atualizado) setGestaoProfissional(atualizado)
+      await clinicSuccess('Documento salvo!', 'O histórico documental do profissional foi atualizado.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar documento do profissional.')
+    } finally {
+      setSalvandoDetalhe(false)
+    }
+  }
   const salvar = async (event) => {
     event.preventDefault()
     setSalvando(true)
