@@ -33,7 +33,7 @@ O HIS-MEDSYNC trouxe boas referências para:
 | --- | --- | --- | --- | --- |
 | Paciente/beneficiário | Cadastro, carteirinha, convênio, CNS/CPF e prontidão TISS | Responsáveis, consentimentos, alertas, elegibilidade e regras anti-glosa | Alertas e campos de elegibilidade adicionados | Responsáveis/consentimentos e fluxo real de elegibilidade |
 | Profissionais/CBO | Cadastro próprio, conselho, CBO, especialidade, prontidão TISS | Domínios regulatórios, busca operacional, prontidão | Mantido | Busca CBO/TISS assistida e regras por convênio |
-| Agenda | Agendamento básico e confirmação | Agenda operacional e check-in | Lifecycle corrigido: agendado → confirmado → presente → atendido; falta/cancelamento e timestamps | Conflito de agenda, disponibilidade, recorrência e geração de atendimento no check-in |
+| Agenda | Agendamento básico e confirmação | Agenda operacional e check-in | Lifecycle corrigido e check-in transacional/idempotente abrindo o atendimento ambulatorial | Conflito de agenda, disponibilidade e recorrência |
 | Atendimento | Episódio ambulatorial com status e tipo de guia | Admissão transacional e snapshots TISS | Handoff de encerramento para `pronto_faturar` | Snapshot TISS completo na abertura e regras de retorno |
 | Prontuário | Evolução textual simples | SOAP, múltiplas avaliações, assinatura, histórico | Workspace completo com SOAP, texto livre, assinatura imutável e timeline integrada | Templates por especialidade, autosave e versionamento de rascunho |
 | Sinais vitais | Tabela e formulário no atendimento | Triagem estruturada | Integrado ao prontuário | Curvas/histórico e alertas de valores fora de faixa configuráveis |
@@ -111,7 +111,7 @@ A funcionalidade de “alta médica ambulatorial” do HIS foi usada apenas como
 ### P0 — completar fluxo assistencial
 1. Aplicar/validar a migration do prontuário no ambiente de preview.
 2. Validar build/lint da nova UI.
-3. Ligar check-in da agenda à abertura/localização do atendimento.
+3. Implementar conflito de agenda, disponibilidade e recorrência.
 4. Completar upload privado de anexos e laudos.
 5. Completar resultado/laudo de exames.
 6. Melhorar prescrição para múltiplos itens e assinatura.
