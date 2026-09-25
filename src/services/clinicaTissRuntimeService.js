@@ -406,7 +406,6 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
       beneficiario_id: payload.beneficiarioId,
       convenio_id: beneficio.convenio_id,
       profissional_id: payload.profissionalId,
-      codigo_atendimento: gerarCodigoAtendimento(),
       tipo_atendimento: tipoAtendimento,
       tipo_guia_tiss: tipoGuiaTiss,
       carater_atendimento: payload.caraterAtendimento || 'ELETIVO',
