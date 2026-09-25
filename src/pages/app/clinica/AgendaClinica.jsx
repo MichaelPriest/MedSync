@@ -46,7 +46,7 @@ const steps = [
   { id: 'confirmar', label: 'Confirmação', description: 'Revisar agendamento' },
 ]
 
-const emptyForm = { pacienteId: '', beneficiarioId: '', profissionalId: '', inicio: '', fim: '', tipo: 'consulta', observacao: '' }
+const emptyForm = { pacienteId: '', beneficiarioId: '', profissionalId: '', inicio: '', fim: '', tipo: 'consulta', observacao: '', recorrencia: 'nenhuma', repeticoes: '1' }
 
 export default function AgendaClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
@@ -104,7 +104,7 @@ export default function AgendaClinica() {
     }
     try {
       const beneficio = beneficiarios.find((b) => b.id === form.beneficiarioId)
-      await criarAgendamentoClinica({
+      const resultado = await criarAgendamentoClinica({
         tenantId: tenantAtual.id,
         unidadeId: unidadeAtual?.id || null,
         payload: { ...form, convenioId: beneficio?.convenio_id || null },
@@ -113,7 +113,13 @@ export default function AgendaClinica() {
       setForm(emptyForm)
       setStep(0)
       await carregar()
-      await clinicSuccess('Agendamento realizado!', 'O compromisso foi incluído na agenda clínica com sucesso.')
+      const quantidade = Number(resultado?.quantidade || 1)
+      await clinicSuccess(
+        quantidade > 1 ? 'Recorrência criada!' : 'Agendamento realizado!',
+        quantidade > 1
+          ? `${quantidade} agendamentos foram incluídos sem conflito de horário.`
+          : 'O compromisso foi incluído na agenda clínica com sucesso.'
+      )
     } catch (error) {
       notify.error(error.message || 'Falha ao agendar.')
     }
@@ -260,7 +266,24 @@ export default function AgendaClinica() {
                 <select className={clinicFieldClass} value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
                   <option value="consulta">Consulta</option><option value="retorno">Retorno</option><option value="terapia">Terapia</option><option value="exame">Exame</option><option value="procedimento">Procedimento</option>
                 </select>
-                <input className={`${clinicFieldClass} md:col-span-2`} placeholder="Observação" value={form.observacao} onChange={(e) => setForm({ ...form, observacao: e.target.value })} />
+                <select className={clinicFieldClass} value={form.recorrencia} onChange={(e) => setForm({ ...form, recorrencia: e.target.value, repeticoes: e.target.value === 'nenhuma' ? '1' : (form.repeticoes === '1' ? '4' : form.repeticoes) })}>
+                  <option value="nenhuma">Sem recorrência</option>
+                  <option value="semanal">Semanal</option>
+                  <option value="quinzenal">Quinzenal</option>
+                </select>
+                <label className="space-y-1">
+                  <span className="text-[10px] font-semibold text-slate-500">Ocorrências</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="52"
+                    disabled={form.recorrencia === 'nenhuma'}
+                    className={clinicFieldClass}
+                    value={form.repeticoes}
+                    onChange={(e) => setForm({ ...form, repeticoes: e.target.value })}
+                  />
+                </label>
+                <input className={`${clinicFieldClass} md:col-span-2 xl:col-span-3`} placeholder="Observação" value={form.observacao} onChange={(e) => setForm({ ...form, observacao: e.target.value })} />
               </div>
             )}
 
@@ -275,6 +298,11 @@ export default function AgendaClinica() {
                   <p className="text-xs font-bold uppercase tracking-wider text-sky-600">Agendamento</p>
                   <p className="mt-2 text-lg font-bold text-slate-950">{form.inicio ? new Date(form.inicio).toLocaleString('pt-BR') : 'Data não informada'}</p>
                   <p className="mt-1 text-sm text-slate-500">{profissionais.find((p) => p.id === form.profissionalId)?.nome || 'Profissional não selecionado'} · {form.tipo}</p>
+                  {form.recorrencia !== 'nenhuma' && (
+                    <p className="mt-2 text-xs font-semibold text-[#0757f2]">
+                      {form.repeticoes} ocorrências · {form.recorrencia === 'quinzenal' ? 'a cada 14 dias' : 'a cada 7 dias'}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
