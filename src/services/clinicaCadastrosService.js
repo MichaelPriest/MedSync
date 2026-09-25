@@ -110,6 +110,7 @@ export async function salvarConvenioClinica({ tenantId, convenio }) {
     telefone: clean(convenio.telefone),
     email: clean(convenio.email),
     site: clean(convenio.site),
+    logo_url: clean(convenio.logoUrl),
     updated_at: new Date().toISOString(),
   }
 
