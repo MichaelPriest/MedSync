@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, FileText, FilterX,
-  History, Layers3, Loader2, MoreVertical, Paperclip, Plus, ReceiptText, Save, Search, Send,
+  History, Layers3, Loader2, MoreVertical, Paperclip, Plus, Save, Search, Send,
   Settings2, SlidersHorizontal, XCircle
 } from 'lucide-react'
 import {
@@ -759,7 +759,7 @@ export default function FaturamentoClinicaTiss() {
                           </div>
                           <div className="flex flex-wrap gap-2">
                             <button type="button" onClick={() => { setLancamentosTab('procedimento'); setLancamentoTipo('procedimento'); setItem({ codigoTabela:'22', codigoProcedimento:'', codigoDespesa:'', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Procedimento</button>
-                            <button type="button" disabled={selecionada.tipo_guia !== 'SP_SADT'} title={selecionada.tipo_guia !== 'SP_SADT' ? 'Outras despesas são vinculadas à guia SP/SADT.' : 'Adicionar gases, medicamentos, materiais, diárias, taxas/aluguéis ou OPME'} onClick={() => { setLancamentosTab('outra_despesa'); setLancamentoTipo('outra_despesa'); setDespesaCategoria('taxa_aluguel'); setItem({ codigoTabela:'18', codigoProcedimento:'', codigoDespesa:'07', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 px-2 py-1.5 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><ReceiptText className="h-3 w-3" />Outras despesas</button>
+                            <button type="button" disabled={selecionada.tipo_guia !== 'SP_SADT'} title={selecionada.tipo_guia !== 'SP_SADT' ? 'Outras despesas são vinculadas à guia SP/SADT.' : 'Adicionar gases, medicamentos, materiais, diárias, taxas/aluguéis ou OPME'} onClick={() => { setLancamentosTab('outra_despesa'); setLancamentoTipo('outra_despesa'); setDespesaCategoria('taxa_aluguel'); setItem({ codigoTabela:'18', codigoProcedimento:'', codigoDespesa:'07', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 px-2 py-1.5 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><FileText className="h-3 w-3" />Outras despesas</button>
                           </div>
                         </div>
                         <div className="mb-3">
@@ -768,7 +768,7 @@ export default function FaturamentoClinicaTiss() {
                             onChange={setLancamentosTab}
                             items={[
                               { value:'procedimento', label:`Procedimentos (${itens.filter((i) => i.tipo_lancamento !== 'outra_despesa').length})`, icon: FileCheck2 },
-                              { value:'outra_despesa', label:`Outras despesas (${itens.filter((i) => i.tipo_lancamento === 'outra_despesa').length})`, icon: ReceiptText },
+                              { value:'outra_despesa', label:`Outras despesas (${itens.filter((i) => i.tipo_lancamento === 'outra_despesa').length})`, icon: FileText },
                             ]}
                           />
                         </div>
@@ -787,7 +787,7 @@ export default function FaturamentoClinicaTiss() {
                           description={lancamentosTab === 'outra_despesa'
                             ? 'Adicione despesas TISS 18/19/20 somente quando houver preço no contrato vigente.'
                             : 'Adicione procedimentos TUSS 22 somente quando houver preço no contrato vigente.'}
-                          icon={lancamentosTab === 'outra_despesa' ? ReceiptText : FileCheck2}
+                          icon={lancamentosTab === 'outra_despesa' ? FileText : FileCheck2}
                         />}
                       </div>
                     )}
