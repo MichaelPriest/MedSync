@@ -970,6 +970,53 @@ export default function PacientesClinica() {
           </div>
         )}
       </ClinicDrawer>
+
+      <ClinicModal
+        open={beneficiarioOpen}
+        onOpenChange={(open) => { setBeneficiarioOpen(open); if (!open) setBeneficiarioForm(beneficiarioVazio) }}
+        title={beneficiarioForm.id ? "Editar convênio" : "Adicionar convênio"}
+        description="Cada carteirinha é mantida separadamente para elegibilidade, autorização e faturamento TISS."
+        size="md"
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setBeneficiarioOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-beneficiary-form" disabled={salvandoBeneficiario} className={clinicPrimaryButtonClass}>{salvandoBeneficiario ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}Salvar convênio</button></div>}
+      >
+        <form id="clinic-beneficiary-form" onSubmit={salvarBeneficiario} className="grid gap-3 md:grid-cols-2">
+          <select required className={clinicFieldClass} value={beneficiarioForm.convenioId} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, convenioId: e.target.value })}>
+            <option value="">Selecione o convênio *</option>
+            {convenios.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+          <input required className={clinicFieldClass} placeholder="Número da carteirinha *" value={beneficiarioForm.numeroCarteira} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, numeroCarteira: e.target.value })} />
+          <input className={clinicFieldClass} placeholder="Plano / produto" value={beneficiarioForm.plano} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, plano: e.target.value })} />
+          <input type="date" className={clinicFieldClass} value={beneficiarioForm.validadeCarteira} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, validadeCarteira: e.target.value })} />
+          <select className="md:col-span-2 min-h-11 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none md:min-h-12" value={beneficiarioForm.ativo ? 'ativo' : 'inativo'} onChange={(e) => setBeneficiarioForm({ ...beneficiarioForm, ativo: e.target.value === 'ativo' })}>
+            <option value="ativo">Vínculo ativo</option>
+            <option value="inativo">Vínculo inativo</option>
+          </select>
+        </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={documentoOpen}
+        onOpenChange={(open) => { setDocumentoOpen(open); if (!open) setDocumentoForm(documentoPacienteVazio) }}
+        title={documentoForm.id ? "Editar documento" : "Adicionar documento"}
+        description="Cadastro documental versionado do paciente."
+        size="md"
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setDocumentoOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-patient-document-form" disabled={salvandoDocumento} className={clinicPrimaryButtonClass}>{salvandoDocumento ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}Salvar documento</button></div>}
+      >
+        <form id="clinic-patient-document-form" onSubmit={salvarDocumentoPaciente} className="grid gap-3 md:grid-cols-2">
+          <input required className={clinicFieldClass} placeholder="Tipo do documento *" value={documentoForm.tipo} onChange={(e) => setDocumentoForm({ ...documentoForm, tipo: e.target.value })} />
+          <input className={clinicFieldClass} placeholder="Número" value={documentoForm.numero} onChange={(e) => setDocumentoForm({ ...documentoForm, numero: e.target.value })} />
+          <input className={clinicFieldClass} placeholder="Órgão emissor" value={documentoForm.orgaoEmissor} onChange={(e) => setDocumentoForm({ ...documentoForm, orgaoEmissor: e.target.value })} />
+          <select className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}>
+            <option value="valido">Válido</option>
+            <option value="pendente">Pendente</option>
+            <option value="vencido">Vencido</option>
+            <option value="substituido">Substituído</option>
+          </select>
+          <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Emissão</span><input type="date" className={clinicFieldClass} value={documentoForm.emitidoEm} onChange={(e) => setDocumentoForm({ ...documentoForm, emitidoEm: e.target.value })} /></label>
+          <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Validade</span><input type="date" className={clinicFieldClass} value={documentoForm.validadeAte} onChange={(e) => setDocumentoForm({ ...documentoForm, validadeAte: e.target.value })} /></label>
+          <textarea rows={3} className="md:col-span-2 min-h-24 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" placeholder="Observações" value={documentoForm.observacoes} onChange={(e) => setDocumentoForm({ ...documentoForm, observacoes: e.target.value })} />
+        </form>
+      </ClinicModal>
     </ClinicPage>
   )
 }
