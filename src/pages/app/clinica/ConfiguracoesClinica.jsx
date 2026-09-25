@@ -12,8 +12,10 @@ import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
+  configurarProximoNumeroClinica,
   listarProntidaoTissClinica,
   obterConfiguracaoClinica,
+  obterNumeracaoClinica,
   salvarConfiguracaoClinica,
 } from '../../../services/clinicaCadastrosService'
 import {
@@ -38,19 +40,34 @@ export default function ConfiguracoesClinica() {
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
   const [prontidao, setProntidao] = useState([])
+  const [numeracao, setNumeracao] = useState({
+    prontuario: { proximoNumero: 1 },
+    atendimentoGuia: { proximoNumero: 1 },
+  })
+  const [numeracaoForm, setNumeracaoForm] = useState({
+    prontuario: 1,
+    atendimentoGuia: 1,
+  })
+  const [salvandoNumeracao, setSalvandoNumeracao] = useState(false)
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
-      const [data, readiness] = await Promise.all([
+      const [data, readiness, numberConfig] = await Promise.all([
         obterConfiguracaoClinica({
           tenantId: tenantAtual.id,
           unidadeId: unidadeAtual?.id || null,
         }),
         listarProntidaoTissClinica({ tenantId: tenantAtual.id }),
+        obterNumeracaoClinica({ tenantId: tenantAtual.id }),
       ])
       setProntidao(readiness)
+      setNumeracao(numberConfig)
+      setNumeracaoForm({
+        prontuario: numberConfig.prontuario.proximoNumero,
+        atendimentoGuia: numberConfig.atendimentoGuia.proximoNumero,
+      })
       if (data) {
         setForm({
           versaoTissPadrao: data.versao_tiss_padrao || TISS_VERSAO_PREFERENCIAL_ATUAL,
@@ -89,6 +106,43 @@ export default function ConfiguracoesClinica() {
     }
   }
 
+  const salvarNumeracao = async () => {
+    setSalvandoNumeracao(true)
+    try {
+      const atualProntuario = Number(numeracao.prontuario.proximoNumero || 1)
+      const atualAtendimento = Number(numeracao.atendimentoGuia.proximoNumero || 1)
+      const novoProntuario = Number(numeracaoForm.prontuario)
+      const novoAtendimento = Number(numeracaoForm.atendimentoGuia)
+
+      if (novoProntuario !== atualProntuario) {
+        await configurarProximoNumeroClinica({
+          tenantId: tenantAtual.id,
+          tipo: 'prontuario',
+          proximoNumero: novoProntuario,
+        })
+      }
+      if (novoAtendimento !== atualAtendimento) {
+        await configurarProximoNumeroClinica({
+          tenantId: tenantAtual.id,
+          tipo: 'atendimento_guia',
+          proximoNumero: novoAtendimento,
+        })
+      }
+
+      const atualizado = await obterNumeracaoClinica({ tenantId: tenantAtual.id })
+      setNumeracao(atualizado)
+      setNumeracaoForm({
+        prontuario: atualizado.prontuario.proximoNumero,
+        atendimentoGuia: atualizado.atendimentoGuia.proximoNumero,
+      })
+      await clinicSuccess('Numeração atualizada!', 'Os próximos cadastros usarão os novos números sem repetir os já utilizados.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao atualizar a numeração.')
+    } finally {
+      setSalvandoNumeracao(false)
+    }
+  }
+
   const definition = obterDefinicaoVersaoTiss(form.versaoTissPadrao)
   const pendencias = prontidao.filter((item) => !item.pronto_tiss)
   const prontas = prontidao.filter((item) => item.pronto_tiss)
@@ -122,6 +176,57 @@ export default function ConfiguracoesClinica() {
                 <span className="text-xs font-semibold text-slate-700">Fuso horário</span>
                 <input className={clinicFieldClass} value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} />
               </label>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-950">Numeração sequencial</h3>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  Use estes campos somente para migração ou continuidade de um sistema anterior. O prontuário é fixo por paciente; o número do atendimento é o mesmo número da guia do prestador.
+                </p>
+              </div>
+
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700">Próximo nº de prontuário</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    className={clinicFieldClass}
+                    value={numeracaoForm.prontuario}
+                    onChange={(e) => setNumeracaoForm({ ...numeracaoForm, prontuario: e.target.value })}
+                  />
+                  <span className="block text-[10px] text-slate-400">
+                    Atual: {numeracao.prontuario.proximoNumero}. O sistema impede reutilizar números já usados.
+                  </span>
+                </label>
+
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700">Próximo nº de atendimento / guia</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    className={clinicFieldClass}
+                    value={numeracaoForm.atendimentoGuia}
+                    onChange={(e) => setNumeracaoForm({ ...numeracaoForm, atendimentoGuia: e.target.value })}
+                  />
+                  <span className="block text-[10px] text-slate-400">
+                    Esse número será gravado no atendimento e em numeroGuiaPrestador da TISS.
+                  </span>
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={salvarNumeracao}
+                disabled={salvandoNumeracao}
+                className={clinicPrimaryButtonClass + ' mt-4'}
+              >
+                {salvandoNumeracao ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                Salvar numeração
+              </button>
             </div>
 
             <div className="mt-5 space-y-3">
