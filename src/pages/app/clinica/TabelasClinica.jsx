@@ -6,7 +6,7 @@ import {
 } from '../../../components/clinica/ClinicUI'
 import { ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import { notify } from '../../../lib/notify'
-import { listarGlosasAnsClinica } from '../../../services/clinicaCadastrosService'
+import { listarDiariasTaxasTussClinica, listarGlosasAnsClinica } from '../../../services/clinicaCadastrosService'
 import {
   TISS_VERSION_DEFINITIONS,
   TISS_VERSAO_PREFERENCIAL_ATUAL,
@@ -16,16 +16,24 @@ export default function TabelasClinica() {
   const [tab,setTab]=useState('versoes')
   const [busca,setBusca]=useState('')
   const [glosas,setGlosas]=useState([])
+  const [diariasTaxas,setDiariasTaxas]=useState([])
   const [loading,setLoading]=useState(false)
 
   useEffect(()=>{
-    if(tab!=='glosas')return
+    if(!['glosas','diarias_taxas'].includes(tab))return
     let active=true
     setLoading(true)
     const timer=setTimeout(()=>{
-      listarGlosasAnsClinica({busca,limit:250})
-        .then((rows)=>active&&setGlosas(rows))
-        .catch((error)=>notify.error(error.message||'Falha ao carregar tabela de glosas ANS.'))
+      const request=tab==='glosas'
+        ? listarGlosasAnsClinica({busca,limit:250})
+        : listarDiariasTaxasTussClinica({busca,limit:1000})
+      request
+        .then((rows)=>{
+          if(!active)return
+          if(tab==='glosas')setGlosas(rows)
+          else setDiariasTaxas(rows)
+        })
+        .catch((error)=>notify.error(error.message||'Falha ao carregar catálogo TISS.'))
         .finally(()=>active&&setLoading(false))
     },200)
     return()=>{active=false;clearTimeout(timer)}
@@ -46,6 +54,7 @@ export default function TabelasClinica() {
       <div className="border-b border-slate-100 p-4">
         <ClinicTabs value={tab} onChange={setTab} items={[
           {value:'versoes',label:'Versões e XSD'},
+          {value:'diarias_taxas',label:'Diárias e taxas TUSS'},
           {value:'glosas',label:'Glosas ANS'},
         ]}/>
       </div>
@@ -71,6 +80,21 @@ export default function TabelasClinica() {
               </article>
             ))}
           </div>
+        </div>
+      ):tab==='diarias_taxas'?(
+        <div>
+          <div className="border-b border-slate-100 p-4">
+            <div className="mb-3 rounded-xl border border-amber-100 bg-amber-50/60 p-3 text-[11px] leading-5 text-slate-600">
+              Catálogo TUSS de referência para diárias e taxas. A presença de códigos hospitalares na terminologia não habilita internação, leitos, UTI ou centro cirúrgico no MedSync Clínica.
+            </div>
+            <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3"><Search className="h-4 w-4 text-slate-400"/><input value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar código ou descrição TUSS..." className="min-w-0 flex-1 bg-transparent text-xs outline-none"/></label>
+          </div>
+          {loading?<ClinicLoading label="Carregando diárias e taxas TUSS..."/>:diariasTaxas.length?(
+            <div className="max-h-[620px] overflow-auto"><table className="w-full min-w-[760px] text-left">
+              <thead className="sticky top-0 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-3">Tabela</th><th className="px-3 py-3">Código</th><th className="px-3 py-3">Descrição</th><th className="px-3 py-3">Fonte</th></tr></thead>
+              <tbody className="divide-y divide-slate-100">{diariasTaxas.map((item)=><tr key={item.id} className="hover:bg-blue-50/30"><td className="px-4 py-3"><ClinicStatusBadge tone="sky">{item.tabela_tuss}</ClinicStatusBadge></td><td className="px-3 py-3 text-xs font-bold text-slate-900">{item.codigo}</td><td className="px-3 py-3 text-xs text-slate-600">{item.descricao}</td><td className="px-3 py-3 text-[10px] text-slate-500">{item.fonte_documento||'Catálogo TUSS'}</td></tr>)}</tbody>
+            </table></div>
+          ):<ClinicEmptyState title="Nenhum código encontrado" description="Ajuste a busca no catálogo de diárias e taxas TUSS." icon={Table2}/>}
         </div>
       ):(
         <div>
