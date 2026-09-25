@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  CreditCard, Filter, Loader2, Mail, MoreHorizontal, Phone, Plus,
-  ShieldCheck, UserRound, UsersRound
+  CalendarDays, CreditCard, Filter, Loader2, Mail, MoreHorizontal, Phone,
+  Plus, ShieldCheck, Upload, UserRound, UsersRound
 } from 'lucide-react'
 import {
   ClinicEmptyState,
@@ -16,18 +16,17 @@ import {
   clinicPrimaryButtonClass,
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
-import {
-  ClinicDrawer,
-  ClinicModal,
-  ClinicStepper,
-  ClinicTabs,
-} from '../../../components/clinica/ClinicOverlay'
+import { ClinicDrawer, ClinicModal } from '../../../components/clinica/ClinicOverlay'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import { supabase } from '../../../lib/supabase/client'
 import { integracaoTissService } from '../../../services/integracaoTissService'
-import { criarPacienteClinica, listarPacientesClinica } from '../../../services/clinicaTissRuntimeService'
+import {
+  criarPacienteClinica,
+  listarAgendaClinica,
+  listarPacientesClinica
+} from '../../../services/clinicaTissRuntimeService'
 
 const vazio = {
   nome: '', cpf: '', cns: '', dataNascimento: '', sexo: '', telefone: '', email: '',
@@ -35,9 +34,10 @@ const vazio = {
 }
 
 const steps = [
-  { id: 'pessoal', label: 'Dados pessoais', description: 'Identificação e contato' },
-  { id: 'convenio', label: 'Convênio', description: 'Beneficiário e carteirinha' },
-  { id: 'confirmacao', label: 'Confirmação', description: 'Revisar e cadastrar' },
+  { label: 'Dados pessoais', hint: 'Informações básicas' },
+  { label: 'Contato e endereço', hint: 'Telefone e e-mail' },
+  { label: 'Convênio e plano', hint: 'Beneficiário TISS' },
+  { label: 'Informações adicionais', hint: 'Revisão do cadastro' },
 ]
 
 const ageFromDate = (value) => {
@@ -51,9 +51,16 @@ const ageFromDate = (value) => {
   return age
 }
 
+const sameDay = (a, b) => {
+  const da = new Date(a)
+  const db = new Date(b)
+  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate()
+}
+
 export default function PacientesClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
   const [pacientes, setPacientes] = useState([])
+  const [agenda, setAgenda] = useState([])
   const [convenios, setConvenios] = useState([])
   const [busca, setBusca] = useState('')
   const [form, setForm] = useState(vazio)
@@ -64,16 +71,20 @@ export default function PacientesClinica() {
   const [step, setStep] = useState(0)
   const [drawerPaciente, setDrawerPaciente] = useState(null)
   const [tab, setTab] = useState('todos')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [convenioFiltro, setConvenioFiltro] = useState('')
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
-      const [lista, conv] = await Promise.all([
+      const [lista, agendaRows, conv] = await Promise.all([
         listarPacientesClinica({ tenantId: tenantAtual.id }),
+        listarAgendaClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
         supabase.from('convenios').select('id,nome,registro_ans,codigo_ans').eq('tenant_id', tenantAtual.id).eq('status', 'ativo').order('nome'),
       ])
       setPacientes(lista)
+      setAgenda(agendaRows)
       if (conv.error) throw conv.error
       setConvenios(conv.data || [])
     } catch (error) {
@@ -81,26 +92,54 @@ export default function PacientesClinica() {
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id])
+  }, [tenantAtual?.id, unidadeAtual?.id])
 
   useEffect(() => { void carregar() }, [carregar])
+
+  const agendaHoje = useMemo(
+    () => agenda.filter((item) => sameDay(item.inicio, new Date())).sort((a, b) => new Date(a.inicio) - new Date(b.inicio)),
+    [agenda]
+  )
+
+  const agendaByPaciente = useMemo(() => {
+    const map = new Map()
+    for (const item of [...agenda].sort((a, b) => new Date(b.inicio) - new Date(a.inicio))) {
+      if (!map.has(item.paciente_id)) map.set(item.paciente_id, item)
+    }
+    return map
+  }, [agenda])
 
   const totalBeneficiarios = useMemo(
     () => pacientes.reduce((total, paciente) => total + (paciente.clinica_beneficiarios?.length || 0), 0),
     [pacientes]
   )
 
+  const now = new Date()
+  const novosMes = useMemo(
+    () => pacientes.filter((p) => {
+      const d = new Date(p.created_at || 0)
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()
+    }).length,
+    [pacientes, now.getFullYear(), now.getMonth()]
+  )
+
+  const ativos = useMemo(() => pacientes.filter((p) => p.status !== 'inativo').length, [pacientes])
+  const comAgenda = useMemo(() => new Set(agenda.filter((a) => new Date(a.inicio) >= now && a.status !== 'cancelado').map((a) => a.paciente_id)).size, [agenda])
+
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
     return pacientes.filter((p) => {
-      const matchesSearch = !termo || [p.nome, p.nome_social, p.cpf, p.cns]
+      const principal = p.clinica_beneficiarios?.[0]
+      const matchesSearch = !termo || [p.nome, p.nome_social, p.cpf, p.cns, p.telefone, p.email, principal?.numero_carteira]
         .filter(Boolean).join(' ').toLowerCase().includes(termo)
       if (!matchesSearch) return false
-      if (tab === 'beneficiarios') return Boolean(p.clinica_beneficiarios?.length)
-      if (tab === 'sem-convenio') return !p.clinica_beneficiarios?.length
+      if (convenioFiltro && principal?.convenio_id !== convenioFiltro) return false
+      if (tab === 'ativos') return p.status !== 'inativo'
+      if (tab === 'inativos') return p.status === 'inativo'
+      if (tab === 'sem-atendimento') return !agendaByPaciente.has(p.id)
       return true
     })
-  }, [pacientes, busca, tab])
+  }, [pacientes, busca, tab, convenioFiltro, agendaByPaciente])
 
   const abrirNovo = () => {
     setForm(vazio)
@@ -110,8 +149,8 @@ export default function PacientesClinica() {
 
   const salvar = async (event) => {
     event?.preventDefault()
-    if (step < 2) {
-      setStep((current) => Math.min(2, current + 1))
+    if (step < 3) {
+      setStep((current) => Math.min(3, current + 1))
       return
     }
 
@@ -134,7 +173,7 @@ export default function PacientesClinica() {
       setForm(vazio)
       setStep(0)
       await carregar()
-      await clinicSuccess('Paciente cadastrado com sucesso!', 'O cadastro foi incluído na base clínica e já pode ser usado na agenda e nos atendimentos.')
+      notify.success('Paciente cadastrado com sucesso.')
     } catch (error) {
       notify.error(error.message || 'Falha ao cadastrar paciente.')
     } finally {
@@ -166,18 +205,19 @@ export default function PacientesClinica() {
   }
 
   const drawerBeneficios = drawerPaciente?.clinica_beneficiarios || []
+  const drawerAgenda = drawerPaciente ? agenda.filter((item) => item.paciente_id === drawerPaciente.id).slice(0, 4) : []
 
   return (
     <ClinicPage>
       <ClinicPageHeader
-        title="Pacientes e beneficiários"
-        description="Gerencie pacientes, confira elegibilidade, carteirinhas e vínculos com convênios sem sair da mesma tela."
+        title="Pacientes"
+        description="Gerencie o cadastro dos seus pacientes, acompanhe atendimentos e acesse informações completas em um só lugar."
         icon={UsersRound}
-        meta={<ClinicStatusBadge tone="sky">Cadastro assistencial</ClinicStatusBadge>}
+        eyebrow="Pacientes › Lista"
         actions={
           <>
-            <button type="button" className={clinicSecondaryButtonClass}>
-              <Filter className="h-4 w-4" />Filtros avançados
+            <button type="button" onClick={() => notify.info('Importação de pacientes será conectada ao importador da Clínica.')} className={clinicSecondaryButtonClass}>
+              <Upload className="h-4 w-4" />Importar pacientes
             </button>
             <button type="button" onClick={abrirNovo} className={clinicPrimaryButtonClass}>
               <Plus className="h-4 w-4" />Novo paciente
@@ -186,122 +226,207 @@ export default function PacientesClinica() {
         }
       />
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <ClinicMetricCard label="Pacientes cadastrados" value={pacientes.length} hint="base clínica atual" icon={UserRound} tone="sky" />
-        <ClinicMetricCard label="Beneficiários ativos" value={totalBeneficiarios} hint="vínculos com operadoras" icon={CreditCard} tone="violet" />
-        <ClinicMetricCard label="Elegibilidade pendente" value={Math.max(totalBeneficiarios - pacientes.filter((p) => p.clinica_beneficiarios?.length).length, 0)} hint="revisar antes do atendimento" icon={ShieldCheck} tone="amber" />
-        <ClinicMetricCard label="Convênios ativos" value={convenios.length} hint="disponíveis para vínculo" icon={ShieldCheck} tone="emerald" />
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ClinicMetricCard label="Pacientes cadastrados" value={pacientes.length} hint="base clínica total" icon={UsersRound} tone="sky" />
+        <ClinicMetricCard label="Novos pacientes (mês)" value={novosMes} hint="cadastros no mês atual" icon={CalendarDays} tone="sky" />
+        <ClinicMetricCard label="Pacientes ativos" value={ativos} hint={pacientes.length ? `${Math.round((ativos / pacientes.length) * 100)}% do total` : 'sem cadastros'} icon={ShieldCheck} tone="emerald" />
+        <ClinicMetricCard label="Com atendimentos agendados" value={comAgenda} hint="próximos compromissos" icon={CalendarDays} tone="amber" />
       </section>
 
-      <ClinicPanel
-        title="Base de pacientes"
-        description="Busca e filtros em tempo real. Clique em uma linha para abrir a visão 360º do paciente."
-        icon={UsersRound}
-      >
-        <div className="space-y-4">
-          <ClinicSearch value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar por nome, CPF, CNS ou carteirinha..." />
+      <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_340px]">
+        <ClinicPanel contentClassName="p-0">
+          <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 px-4 pt-3">
+            {[
+              ['todos', `Todos (${pacientes.length})`],
+              ['ativos', `Ativos (${ativos})`],
+              ['inativos', `Inativos (${pacientes.length - ativos})`],
+              ['sem-atendimento', `Sem atendimento (${pacientes.filter((p) => !agendaByPaciente.has(p.id)).length})`],
+            ].map(([value, label]) => (
+              <button key={value} type="button" onClick={() => setTab(value)} className={`border-b-2 px-4 py-3 text-xs font-semibold transition ${tab === value ? 'border-[#0757f2] text-[#0757f2]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
 
-          <ClinicTabs
-            value={tab}
-            onChange={setTab}
-            items={[
-              { value: 'todos', label: 'Todos', count: pacientes.length },
-              { value: 'beneficiarios', label: 'Beneficiários', count: pacientes.filter((p) => p.clinica_beneficiarios?.length).length },
-              { value: 'sem-convenio', label: 'Sem convênio', count: pacientes.filter((p) => !p.clinica_beneficiarios?.length).length },
-            ]}
-          />
+          <div className="flex flex-col gap-2 border-b border-slate-100 p-4 lg:flex-row lg:items-center">
+            <ClinicSearch value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar por nome, CPF, telefone, e-mail..." />
+            <button type="button" onClick={() => setFilterOpen((v) => !v)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0757f2]">
+              <Filter className="h-4 w-4" />
+            </button>
+            <select className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none" value={convenioFiltro} onChange={(e) => setConvenioFiltro(e.target.value)}>
+              <option value="">Convênio: Todos</option>
+              {convenios.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+            <button type="button" onClick={() => { setBusca(''); setConvenioFiltro(''); setTab('todos') }} className="shrink-0 px-2 text-xs font-semibold text-[#0757f2]">Limpar filtros</button>
+          </div>
+
+          {filterOpen && (
+            <div className="border-b border-slate-100 bg-blue-50/40 px-4 py-3 text-xs text-slate-600">
+              Filtros avançados ativos. Use as abas, o convênio e a busca para refinar a lista.
+            </div>
+          )}
 
           {loading ? <ClinicLoading label="Carregando pacientes..." /> : filtrados.length ? (
-            <div className="overflow-hidden rounded-2xl border border-slate-200">
-              <div className="hidden grid-cols-[minmax(220px,1.5fr)_150px_170px_minmax(180px,1fr)_120px_44px] gap-3 bg-slate-50 px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 lg:grid">
-                <span>Paciente</span><span>CPF</span><span>CNS</span><span>Convênio</span><span>Status</span><span />
-              </div>
-              <div className="divide-y divide-slate-100">
-                {filtrados.map((p) => {
-                  const principal = p.clinica_beneficiarios?.[0]
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setDrawerPaciente(p)}
-                      className="group grid w-full gap-3 bg-white px-4 py-3 text-left transition hover:bg-sky-50/60 lg:grid-cols-[minmax(220px,1.5fr)_150px_170px_minmax(180px,1fr)_120px_44px] lg:items-center"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 font-bold text-white shadow-sm">
-                          {(p.nome || '?').slice(0, 1).toUpperCase()}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-slate-950">{p.nome}</p>
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            {ageFromDate(p.data_nascimento) !== null ? `${ageFromDate(p.data_nascimento)} anos` : 'Idade não informada'}
-                            {p.sexo ? ` · ${p.sexo}` : ''}
-                          </p>
-                        </div>
-                      </div>
-                      <p className="text-sm font-medium text-slate-700">{p.cpf || '—'}</p>
-                      <p className="text-sm text-slate-600">{p.cns || '—'}</p>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-800">{principal?.convenios?.nome || 'Sem convênio'}</p>
-                        <p className="mt-0.5 truncate text-xs text-slate-500">{principal?.plano || principal?.numero_carteira || 'Nenhum vínculo'}</p>
-                      </div>
-                      <ClinicStatusBadge tone={p.status === 'inativo' ? 'slate' : 'emerald'}>{p.status || 'ativo'}</ClinicStatusBadge>
-                      <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-400 transition group-hover:border-sky-200 group-hover:text-sky-600">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[980px] border-collapse text-left">
+                <thead className="bg-slate-50/80 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="px-4 py-3">Paciente</th>
+                    <th className="px-3 py-3">Idade</th>
+                    <th className="px-3 py-3">Contato</th>
+                    <th className="px-3 py-3">Convênio</th>
+                    <th className="px-3 py-3">Último atendimento</th>
+                    <th className="px-3 py-3">Status</th>
+                    <th className="px-3 py-3 text-center">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filtrados.map((p) => {
+                    const principal = p.clinica_beneficiarios?.[0]
+                    const ultima = agendaByPaciente.get(p.id)
+                    return (
+                      <tr key={p.id} onClick={() => setDrawerPaciente(p)} className="cursor-pointer bg-white transition hover:bg-blue-50/45">
+                        <td className="px-4 py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-[#0757f2]">{(p.nome || '?').slice(0, 2).toUpperCase()}</div>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-slate-900">{p.nome}</p>
+                              <p className="truncate text-[11px] text-slate-400">CPF {p.cpf || 'não informado'}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-xs text-slate-600">{ageFromDate(p.data_nascimento) !== null ? `${ageFromDate(p.data_nascimento)} anos` : '—'}</td>
+                        <td className="px-3 py-3">
+                          <p className="text-xs text-slate-700">{p.telefone || '—'}</p>
+                          <p className="mt-0.5 max-w-[160px] truncate text-[11px] text-slate-400">{p.email || ''}</p>
+                        </td>
+                        <td className="px-3 py-3">
+                          <p className="text-xs font-medium text-slate-700">{principal?.convenios?.nome || 'Sem convênio'}</p>
+                          <p className="mt-0.5 text-[11px] text-slate-400">{principal?.plano || ''}</p>
+                        </td>
+                        <td className="px-3 py-3">
+                          <p className="text-xs text-slate-700">{ultima ? new Date(ultima.inicio).toLocaleDateString('pt-BR') : '—'}</p>
+                          <p className="mt-0.5 max-w-[160px] truncate text-[11px] text-slate-400">{ultima?.clinica_profissionais?.nome || ''}</p>
+                        </td>
+                        <td className="px-3 py-3"><ClinicStatusBadge tone={p.status === 'inativo' ? 'slate' : 'emerald'}>{p.status === 'inativo' ? 'Inativo' : 'Ativo'}</ClinicStatusBadge></td>
+                        <td className="px-3 py-3 text-center">
+                          <button type="button" onClick={(e) => { e.stopPropagation(); setDrawerPaciente(p) }} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-[#0757f2]">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
           ) : (
-            <ClinicEmptyState title="Nenhum paciente encontrado" description="Cadastre um novo paciente ou ajuste os filtros da busca." icon={UsersRound} />
+            <ClinicEmptyState title="Nenhum paciente encontrado" description="Cadastre um novo paciente ou ajuste os filtros." icon={UsersRound} />
           )}
-        </div>
-      </ClinicPanel>
+        </ClinicPanel>
+
+        <ClinicPanel title="Agenda do dia" icon={CalendarDays} action={<button type="button" className="text-xs font-semibold text-[#0757f2]">Hoje</button>}>
+          <div className="mb-4 grid grid-cols-7 gap-1">
+            {Array.from({ length: 7 }, (_, i) => {
+              const d = new Date()
+              d.setDate(d.getDate() + i)
+              return (
+                <div key={i} className={`rounded-lg border px-1 py-2 text-center ${i === 0 ? 'border-[#0757f2] bg-[#0757f2] text-white' : 'border-slate-200 bg-white text-slate-600'}`}>
+                  <p className="text-[9px] font-semibold uppercase">{d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</p>
+                  <p className="mt-0.5 text-xs font-bold">{String(d.getDate()).padStart(2, '0')}</p>
+                </div>
+              )
+            })}
+          </div>
+
+          {agendaHoje.length ? (
+            <div className="space-y-2">
+              {agendaHoje.slice(0, 8).map((item) => (
+                <div key={item.id} className="grid grid-cols-[44px_minmax(0,1fr)] gap-2">
+                  <p className="pt-2 text-xs font-bold text-slate-500">{new Date(item.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
+                  <div className="rounded-lg border-l-4 border-blue-500 bg-blue-50/60 p-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-900">{item.clinica_pacientes?.nome || 'Paciente'}</p>
+                        <p className="mt-0.5 truncate text-[10px] text-slate-500">{item.tipo || 'Consulta'} · {item.clinica_profissionais?.nome || 'Profissional'}</p>
+                      </div>
+                      <ClinicStatusBadge tone={item.status === 'confirmado' ? 'emerald' : item.status === 'aguardando' ? 'amber' : 'sky'}>{item.status}</ClinicStatusBadge>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="py-8 text-center text-xs text-slate-500">Nenhum agendamento para hoje.</div>
+          )}
+
+          <a href="/clinica/agenda" className="mt-4 flex h-9 items-center justify-center rounded-lg border border-blue-200 text-xs font-semibold text-[#0757f2]">Ver agenda completa →</a>
+        </ClinicPanel>
+      </div>
 
       <ClinicModal
         open={novoOpen}
         onOpenChange={setNovoOpen}
-        title="Novo paciente"
-        description="Cadastro em etapas para manter a operação rápida e organizada."
+        title="Cadastrar novo paciente"
+        description="Cadastro assistencial em etapas."
         size="xl"
         footer={
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-end gap-2">
             <button type="button" onClick={() => step > 0 ? setStep(step - 1) : setNovoOpen(false)} className={clinicSecondaryButtonClass}>
               {step > 0 ? 'Voltar' : 'Cancelar'}
             </button>
             <button type="submit" form="clinic-new-patient" disabled={salvando} className={clinicPrimaryButtonClass}>
               {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
-              {step < 2 ? 'Continuar' : 'Cadastrar paciente'}
+              {step < 3 ? 'Continuar →' : 'Cadastrar paciente'}
             </button>
           </div>
         }
       >
-        <div className="space-y-6">
-          <ClinicStepper steps={steps} current={step} onChange={(index) => index < step && setStep(index)} />
+        <div className="grid gap-6 lg:grid-cols-[180px_minmax(0,1fr)]">
+          <aside className="space-y-1 border-r border-slate-100 pr-4">
+            {steps.map((item, index) => (
+              <button key={item.label} type="button" onClick={() => index <= step && setStep(index)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left ${index === step ? 'bg-blue-50 text-[#0757f2]' : 'text-slate-500'}`}>
+                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${index === step ? 'bg-[#0757f2] text-white' : 'bg-slate-100 text-slate-500'}`}>{index + 1}</span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold">{item.label}</span>
+                  <span className="block truncate text-[9px] opacity-70">{item.hint}</span>
+                </span>
+              </button>
+            ))}
+          </aside>
+
           <form id="clinic-new-patient" onSubmit={salvar}>
             {step === 0 && (
               <div>
                 <h3 className="text-base font-bold text-slate-950">Dados pessoais</h3>
-                <p className="mt-1 text-sm text-slate-500">Informações básicas e contato do paciente.</p>
-                <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  <input required className={clinicFieldClass} placeholder="Nome completo *" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
+                <p className="mt-1 text-xs text-slate-500">Preencha as informações básicas do paciente.</p>
+                <div className="mt-4 grid gap-3 md:grid-cols-2">
+                  <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Nome completo *" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
                   <input className={clinicFieldClass} placeholder="CPF" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: e.target.value })} />
-                  <input className={clinicFieldClass} placeholder="CNS" value={form.cns} onChange={(e) => setForm({ ...form, cns: e.target.value })} />
                   <input type="date" className={clinicFieldClass} value={form.dataNascimento} onChange={(e) => setForm({ ...form, dataNascimento: e.target.value })} />
                   <select className={clinicFieldClass} value={form.sexo} onChange={(e) => setForm({ ...form, sexo: e.target.value })}>
                     <option value="">Sexo</option><option value="F">Feminino</option><option value="M">Masculino</option><option value="I">Ignorado/outro</option>
                   </select>
-                  <input className={clinicFieldClass} placeholder="Telefone" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
-                  <input type="email" className={clinicFieldClass} placeholder="E-mail" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                  <input className={clinicFieldClass} placeholder="CNS" value={form.cns} onChange={(e) => setForm({ ...form, cns: e.target.value })} />
                 </div>
               </div>
             )}
 
             {step === 1 && (
               <div>
-                <h3 className="text-base font-bold text-slate-950">Convênio e beneficiário</h3>
-                <p className="mt-1 text-sm text-slate-500">Vincule a carteirinha usada na elegibilidade e nas guias TISS.</p>
+                <h3 className="text-base font-bold text-slate-950">Contato e endereço</h3>
+                <p className="mt-1 text-xs text-slate-500">Canais de contato do paciente.</p>
+                <div className="mt-4 grid gap-3 md:grid-cols-2">
+                  <input className={clinicFieldClass} placeholder="Telefone" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
+                  <input type="email" className={clinicFieldClass} placeholder="E-mail" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                </div>
+              </div>
+            )}
+
+            {step === 2 && (
+              <div>
+                <h3 className="text-base font-bold text-slate-950">Convênio e plano</h3>
+                <p className="mt-1 text-xs text-slate-500">Dados usados na elegibilidade e nas guias TISS.</p>
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
                   <select className={clinicFieldClass} value={form.convenioId} onChange={(e) => setForm({ ...form, convenioId: e.target.value })}>
                     <option value="">Convênio</option>{convenios.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
@@ -313,21 +438,21 @@ export default function PacientesClinica() {
               </div>
             )}
 
-            {step === 2 && (
-              <div className="grid gap-4 lg:grid-cols-2">
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Paciente</p>
-                  <p className="mt-2 text-lg font-bold text-slate-950">{form.nome || 'Nome não informado'}</p>
-                  <p className="mt-1 text-sm text-slate-600">{form.cpf || 'CPF não informado'} · {form.cns || 'CNS não informado'}</p>
-                  <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-500">
-                    {form.telefone && <span className="rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-200">{form.telefone}</span>}
-                    {form.email && <span className="rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-200">{form.email}</span>}
+            {step === 3 && (
+              <div>
+                <h3 className="text-base font-bold text-slate-950">Informações adicionais</h3>
+                <p className="mt-1 text-xs text-slate-500">Revise os dados antes de concluir.</p>
+                <div className="mt-4 grid gap-3 md:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Paciente</p>
+                    <p className="mt-2 text-sm font-bold text-slate-900">{form.nome || 'Nome não informado'}</p>
+                    <p className="mt-1 text-xs text-slate-500">{form.cpf || 'CPF não informado'} · {form.cns || 'CNS não informado'}</p>
                   </div>
-                </div>
-                <div className="rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-indigo-50 p-4">
-                  <p className="text-xs font-bold uppercase tracking-wider text-sky-600">Beneficiário</p>
-                  <p className="mt-2 text-lg font-bold text-slate-950">{convenios.find((c) => c.id === form.convenioId)?.nome || 'Sem convênio'}</p>
-                  <p className="mt-1 text-sm text-slate-600">{form.numeroCarteira || 'Carteirinha não informada'}{form.plano ? ` · ${form.plano}` : ''}</p>
+                  <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#0757f2]">Convênio</p>
+                    <p className="mt-2 text-sm font-bold text-slate-900">{convenios.find((c) => c.id === form.convenioId)?.nome || 'Sem convênio'}</p>
+                    <p className="mt-1 text-xs text-slate-500">{form.numeroCarteira || 'Carteirinha não informada'}{form.plano ? ` · ${form.plano}` : ''}</p>
+                  </div>
                 </div>
               </div>
             )}
@@ -339,76 +464,74 @@ export default function PacientesClinica() {
         open={Boolean(drawerPaciente)}
         onOpenChange={(open) => !open && setDrawerPaciente(null)}
         title="Detalhes do paciente"
-        description="Visão 360º do cadastro, beneficiários e elegibilidade."
-        width="max-w-2xl"
+        description="Visão geral do cadastro e do vínculo assistencial."
+        width="max-w-[370px]"
         footer={
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setDrawerPaciente(null)} className={clinicSecondaryButtonClass}>Fechar</button>
-          </div>
+          <button type="button" className={`${clinicPrimaryButtonClass} w-full`} onClick={() => { setDrawerPaciente(null); window.location.href = '/clinica/agenda' }}>
+            <CalendarDays className="h-4 w-4" />Novo agendamento
+          </button>
         }
       >
         {drawerPaciente && (
-          <div className="space-y-5">
-            <div className="flex items-start gap-4 rounded-3xl border border-sky-100 bg-gradient-to-r from-sky-50 to-indigo-50 p-5">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 text-2xl font-bold text-white shadow-lg">
-                {(drawerPaciente.nome || '?').slice(0, 1).toUpperCase()}
-              </div>
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xl font-bold text-[#0757f2]">{drawerPaciente.nome?.slice(0, 2).toUpperCase()}</div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-xl font-bold text-slate-950">{drawerPaciente.nome}</h3>
+                  <h3 className="text-lg font-bold text-slate-950">{drawerPaciente.nome}</h3>
                   <ClinicStatusBadge tone="emerald">Paciente ativo</ClinicStatusBadge>
                 </div>
-                <p className="mt-1 text-sm text-slate-600">{drawerPaciente.cpf || 'CPF não informado'} · {drawerPaciente.cns ? `CNS ${drawerPaciente.cns}` : 'CNS não informado'}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {drawerPaciente.telefone && <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs text-slate-600 ring-1 ring-slate-200"><Phone className="h-3.5 w-3.5" />{drawerPaciente.telefone}</span>}
-                  {drawerPaciente.email && <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs text-slate-600 ring-1 ring-slate-200"><Mail className="h-3.5 w-3.5" />{drawerPaciente.email}</span>}
-                </div>
+                <p className="mt-1 text-xs text-slate-500">{ageFromDate(drawerPaciente.data_nascimento) !== null ? `${ageFromDate(drawerPaciente.data_nascimento)} anos` : 'Idade não informada'} · {drawerPaciente.data_nascimento || 'Data não informada'} · {drawerPaciente.sexo || '—'}</p>
+                <p className="mt-1 text-xs text-slate-500">CPF {drawerPaciente.cpf || 'não informado'}</p>
               </div>
             </div>
 
-            <ClinicTabs
-              value="visao"
-              items={[
-                { value: 'visao', label: 'Visão geral' },
-                { value: 'beneficiarios', label: 'Beneficiários', count: drawerBeneficios.length },
-                { value: 'atendimentos', label: 'Atendimentos' },
-                { value: 'guias', label: 'Guias TISS' },
-              ]}
-            />
+            <div className="flex gap-1 border-b border-slate-100">
+              {['Visão geral', 'Prontuário', 'Atendimentos', 'Guias'].map((label, index) => (
+                <button key={label} type="button" className={`border-b-2 px-2 py-2 text-[10px] font-semibold ${index === 0 ? 'border-[#0757f2] text-[#0757f2]' : 'border-transparent text-slate-500'}`}>{label}</button>
+              ))}
+            </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-2xl border border-slate-200 p-4">
-                <p className="text-sm font-bold text-slate-900">Dados pessoais</p>
-                <dl className="mt-3 space-y-3 text-sm">
-                  <div><dt className="text-xs text-slate-400">Nome</dt><dd className="font-medium text-slate-800">{drawerPaciente.nome}</dd></div>
-                  <div><dt className="text-xs text-slate-400">Data de nascimento</dt><dd className="font-medium text-slate-800">{drawerPaciente.data_nascimento || 'Não informada'}</dd></div>
-                  <div><dt className="text-xs text-slate-400">Sexo</dt><dd className="font-medium text-slate-800">{drawerPaciente.sexo || 'Não informado'}</dd></div>
-                </dl>
+            <div className="rounded-xl border border-slate-200 p-4">
+              <div className="flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Contato</p><button className="text-[10px] font-semibold text-[#0757f2]">Editar</button></div>
+              <div className="mt-3 space-y-2 text-xs text-slate-600">
+                <p className="flex items-center gap-2"><Phone className="h-4 w-4 text-slate-400" />{drawerPaciente.telefone || 'Não informado'}</p>
+                <p className="flex items-center gap-2"><Mail className="h-4 w-4 text-slate-400" />{drawerPaciente.email || 'Não informado'}</p>
               </div>
-              <div className="rounded-2xl border border-slate-200 p-4">
-                <p className="text-sm font-bold text-slate-900">Convênio e elegibilidade</p>
-                <div className="mt-3 space-y-3">
-                  {drawerBeneficios.map((b) => (
-                    <div key={b.id} className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="font-semibold text-slate-900">{b.convenios?.nome || 'Convênio'}</p>
-                          <p className="mt-1 text-xs text-slate-500">Carteira {b.numero_carteira}{b.plano ? ` · ${b.plano}` : ''}</p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={checando === b.id}
-                          onClick={() => verificarElegibilidade(drawerPaciente, b)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-100 hover:bg-emerald-100 disabled:opacity-50"
-                        >
-                          {checando === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-                          Verificar
-                        </button>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 p-4">
+              <p className="text-sm font-bold text-slate-900">Convênio e elegibilidade</p>
+              <div className="mt-3 space-y-3">
+                {drawerBeneficios.map((b) => (
+                  <div key={b.id}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-slate-900">{b.convenios?.nome || 'Convênio'}</p>
+                        <p className="mt-0.5 text-[10px] text-slate-500">Carteira {b.numero_carteira}{b.plano ? ` · ${b.plano}` : ''}</p>
                       </div>
+                      <button type="button" disabled={checando === b.id} onClick={() => verificarElegibilidade(drawerPaciente, b)} className="rounded-lg bg-emerald-50 px-2 py-1.5 text-[10px] font-semibold text-emerald-700">
+                        {checando === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Verificar'}
+                      </button>
                     </div>
-                  ))}
-                  {!drawerBeneficios.length && <p className="text-sm text-slate-500">Nenhum beneficiário vinculado.</p>}
-                </div>
+                  </div>
+                ))}
+                {!drawerBeneficios.length && <p className="text-xs text-slate-500">Nenhum convênio vinculado.</p>}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 p-4">
+              <div className="flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Últimos atendimentos</p><a href="/clinica/atendimentos" className="text-[10px] font-semibold text-[#0757f2]">Ver todos ›</a></div>
+              <div className="mt-3 space-y-3">
+                {drawerAgenda.length ? drawerAgenda.map((item) => (
+                  <div key={item.id} className="flex items-start gap-2">
+                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-slate-800">{item.tipo || 'Atendimento'}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-500">{new Date(item.inicio).toLocaleDateString('pt-BR')} · {item.clinica_profissionais?.nome || 'Equipe clínica'}</p>
+                    </div>
+                  </div>
+                )) : <p className="text-xs text-slate-500">Sem atendimentos registrados.</p>}
               </div>
             </div>
           </div>
