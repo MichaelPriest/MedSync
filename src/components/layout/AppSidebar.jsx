@@ -258,7 +258,6 @@ export default function AppSidebar() {
     { href: '/clinica/configuracoes', label: 'Configurações', icon: Settings, feature: 'clinica_configuracoes' },
     { href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, feature: 'dashboard' },
     { href: '/relatorios', label: 'Relatórios', icon: BarChart3, feature: 'relatorios' },
-    { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema' },
   ], [])
 
   const userMenuItems = useMemo(() => [
