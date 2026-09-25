@@ -19,6 +19,10 @@ const CLINICA_PREVIEW_FEATURES = [
   'clinica_prontuario',
   'clinica_faturamento_tiss',
   'clinica_lotes_tiss',
+  'clinica_unidades',
+  'clinica_convenios',
+  'clinica_tabelas',
+  'clinica_configuracoes',
 ]
 
 const isClinicPreviewEnvironment = () => {
