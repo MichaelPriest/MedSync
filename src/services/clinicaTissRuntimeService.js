@@ -678,7 +678,7 @@ export async function listarLotesClinica({ tenantId, unidadeId = null }) {
   if (!tenantId) return []
   let query = supabase
     .from('clinica_lotes_tiss')
-    .select('*,convenios(nome),clinica_lote_guias(id,guia_id,valor_guia,tipo_guia)')
+    .select('*,convenios(nome,clinica_convenio_configuracoes(tiss_modo_envio,portal_tiss_url,tiss_importar_retorno_xml,tiss_exigir_validacao_xml)),clinica_lote_guias(id,guia_id,valor_guia,tipo_guia)')
     .eq('tenant_id', tenantId)
     .order('created_at', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
@@ -713,6 +713,17 @@ export async function registrarEnvioPortalLoteClinica({
 
   if (error) throw clinicRuntimeError(error)
   return data
+}
+
+export async function registrarXmlLoteClinica({ lote, xmlContent }) {
+  if (!lote?.id || !lote?.convenio_id) throw new Error('Lote TISS inválido.')
+  if (!clean(xmlContent)?.startsWith('<')) throw new Error('Informe um XML TISS válido para o lote.')
+  return integracaoTissService.registrarXmlLoteClinica(lote.id, lote.convenio_id, xmlContent)
+}
+
+export async function enviarLoteWebserviceClinica({ lote, xmlContent = null }) {
+  if (!lote?.id || !lote?.convenio_id) throw new Error('Lote TISS inválido.')
+  return integracaoTissService.enviarLoteClinica(lote.id, lote.convenio_id, xmlContent || null)
 }
 
 
