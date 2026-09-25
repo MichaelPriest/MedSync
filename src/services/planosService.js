@@ -25,7 +25,7 @@ const isClinicPreviewEnvironment = () => {
   if (String(import.meta.env.VITE_CLINICA_PREVIEW || '').toLowerCase() === 'true') return true
   if (typeof window === 'undefined') return false
   const host = String(window.location?.hostname || '').toLowerCase()
-  return host.endsWith('.vercel.app')
+  return host.endsWith('.vercel.app') || host === 'medsync-clinica-dev.onrender.com'
 }
 
 const CLINICA_PREVIEW_EMAILS = new Set([
