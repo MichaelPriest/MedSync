@@ -17,8 +17,9 @@ import {
 import { ClinicModal, ClinicStepper, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
-import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
+import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
+  cancelarLoteClinica,
   criarLoteClinica,
   enviarLoteWebserviceClinica,
   gerarXmlLoteClinica,
@@ -37,6 +38,7 @@ const statusTone = {
   protocolado: 'violet',
   processado: 'emerald',
   rejeitado: 'rose',
+  cancelado: 'slate',
 }
 
 const steps = [
@@ -136,6 +138,7 @@ export default function LotesClinicaTiss() {
   const lotesVisiveis = useMemo(() => lotes.filter((l) => {
     if (tab === 'enviados') return ['enviado', 'protocolado', 'processado'].includes(l.status)
     if (tab === 'rejeitados') return l.status === 'rejeitado'
+    if (tab === 'cancelados') return l.status === 'cancelado'
     return ['rascunho', 'pronto_envio'].includes(l.status)
   }), [lotes, tab])
 
@@ -282,6 +285,37 @@ export default function LotesClinicaTiss() {
     }
   }
 
+  const cancelarLote = async () => {
+    if (!loteSelecionado || !['rascunho', 'pronto_envio'].includes(loteSelecionado.status)) return
+    const confirmado = await clinicConfirm({
+      title: 'Cancelar este lote TISS?',
+      text: 'O lote será preservado no histórico como cancelado e as guias voltarão a ficar disponíveis para um novo lote.',
+      confirmText: 'Cancelar lote',
+      cancelText: 'Manter lote',
+      danger: true,
+      icon: 'warning',
+    })
+    if (!confirmado) return
+
+    setTransmitindo(true)
+    try {
+      await cancelarLoteClinica({
+        loteId: loteSelecionado.id,
+        motivo: 'Cancelado manualmente no módulo Lotes TISS.',
+      })
+      setTab('cancelados')
+      await carregar()
+      await clinicSuccess(
+        'Lote cancelado',
+        'As guias foram devolvidas para a fila de faturamento/lote e o lote foi preservado no histórico.',
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao cancelar o lote TISS.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
   const abrirRegistroPortal = () => {
     setPortalForm({
       protocolo: loteSelecionado?.protocolo || '',
@@ -346,6 +380,7 @@ export default function LotesClinicaTiss() {
                 { value:'elaboracao', label:'Em elaboração', count:lotes.filter((l)=>['rascunho','pronto_envio'].includes(l.status)).length },
                 { value:'enviados', label:'Enviados', count:lotes.filter((l)=>['enviado','protocolado','processado'].includes(l.status)).length },
                 { value:'rejeitados', label:'Rejeitados', count:lotes.filter((l)=>l.status==='rejeitado').length },
+                { value:'cancelados', label:'Cancelados', count:lotes.filter((l)=>l.status==='cancelado').length },
               ]}
             />
           </div>
@@ -417,6 +452,17 @@ export default function LotesClinicaTiss() {
                     {loteSelecionado.xml_enviado && (
                       <button type="button" onClick={baixarXml} className={`${clinicSecondaryButtonClass} w-full`}>
                         <Download className="h-4 w-4" />Baixar XML TISS
+                      </button>
+                    )}
+
+                    {['rascunho', 'pronto_envio'].includes(loteSelecionado.status) && (
+                      <button
+                        type="button"
+                        disabled={transmitindo}
+                        onClick={cancelarLote}
+                        className="inline-flex w-full items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Cancelar lote
                       </button>
                     )}
 
