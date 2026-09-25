@@ -65,6 +65,10 @@ const ENCERRAMENTO_AMBULATORIAL_OPTIONS = [
   { value: 'encaminhamento_externo', label: 'Encaminhamento externo' },
 ]
 
+const tissLabel = (options, value) => (
+  options.find((option) => String(option.value) === String(value))?.label || '—'
+)
+
 const emptyForm = {
   pacienteId: '',
   beneficiarioId: '',
@@ -481,6 +485,26 @@ export default function AtendimentosClinica() {
                       <div><p className="text-slate-400">Convênio</p><p className="mt-1 truncate font-semibold text-slate-800">{selecionado.convenios?.nome || '—'}</p></div>
                       <div><p className="text-slate-400">Início</p><p className="mt-1 font-semibold text-slate-800">{new Date(selecionado.data_entrada).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</p></div>
                     </div>
+                  </div>
+                </div>
+
+                <div className="border-b border-slate-100 bg-slate-50/40 px-4 py-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-slate-600">Dados do Atendimento</p>
+                      <p className="mt-0.5 text-[10px] text-slate-400">Contexto regulatório TISS do episódio.</p>
+                    </div>
+                    <ClinicStatusBadge tone="violet">TISS</ClinicStatusBadge>
+                  </div>
+                  <div className="grid gap-x-4 gap-y-2 text-[10px] sm:grid-cols-2 lg:grid-cols-4">
+                    <div><p className="text-slate-400">Tipo de atendimento</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_TIPO_ATENDIMENTO, selecionado.tiss_tipo_atendimento)}</p></div>
+                    <div><p className="text-slate-400">Indicação de acidente</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_INDICADOR_ACIDENTE, selecionado.tiss_indicador_acidente)}</p></div>
+                    <div><p className="text-slate-400">Tipo de consulta</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_TIPO_CONSULTA, selecionado.tiss_tipo_consulta)}</p></div>
+                    <div><p className="text-slate-400">Regime</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_REGIME_ATENDIMENTO, selecionado.tiss_regime_atendimento)}</p></div>
+                    <div><p className="text-slate-400">Cobertura especial</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_COBERTURA_ESPECIAL, selecionado.tiss_cobertura_especial)}</p></div>
+                    <div><p className="text-slate-400">Saúde ocupacional</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_SAUDE_OCUPACIONAL, selecionado.tiss_saude_ocupacional)}</p></div>
+                    <div><p className="text-slate-400">Atendimento a RN</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_ATENDIMENTO_RN, selecionado.atendimento_rn ? 'S' : 'N')}</p></div>
+                    <div><p className="text-slate-400">Motivo de encerramento</p><p className="mt-0.5 font-semibold text-slate-700">{tissLabel(TISS_MOTIVO_ENCERRAMENTO, selecionado.tiss_motivo_encerramento)}</p></div>
                   </div>
                 </div>
 
