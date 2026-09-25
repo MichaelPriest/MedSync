@@ -21,11 +21,11 @@ import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
   criarLoteClinica,
   enviarLoteWebserviceClinica,
+  gerarXmlLoteClinica,
   importarRetornoPortalClinica,
   listarGuiasClinica,
   listarLotesClinica,
-  registrarEnvioPortalLoteClinica,
-  registrarXmlLoteClinica
+  registrarEnvioPortalLoteClinica
 } from '../../../services/clinicaTissRuntimeService'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -159,11 +159,29 @@ export default function LotesClinicaTiss() {
     setCriando(true)
     try {
       const lote = await criarLoteClinica({ guiaIds: selecionadas })
+      let xmlGerado = false
+      let erroXml = ''
+      try {
+        await gerarXmlLoteClinica({ lote })
+        xmlGerado = true
+      } catch (xmlError) {
+        erroXml = xmlError?.message || 'Existem dados TISS pendentes para gerar o XML.'
+      }
       setModalOpen(false)
       setSelecionadas([])
       setStep(0)
       await carregar()
-      await clinicSuccess('Lote TISS criado com sucesso!', `O lote ${lote.numero_lote} foi criado com ${lote.quantidade_guias} guia(s).`)
+      if (xmlGerado) {
+        await clinicSuccess(
+          'Lote TISS criado e XML gerado!',
+          `O lote ${lote.numero_lote} foi criado com ${lote.quantidade_guias} guia(s) e o XML já está pronto.`,
+        )
+      } else {
+        await clinicWarning(
+          'Lote criado; XML pendente',
+          `O lote ${lote.numero_lote} foi criado, mas o XML não pôde ser gerado: ${erroXml}`,
+        )
+      }
     } catch (error) {
       notify.error(error.message || 'Falha ao criar lote TISS.')
     } finally {
@@ -182,18 +200,20 @@ export default function LotesClinicaTiss() {
     }
   }
 
-  const carregarXml = async (event) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file || !loteSelecionado) return
+  const gerarXml = async () => {
+    if (!loteSelecionado) return
     setTransmitindo(true)
     try {
-      const xml = await file.text()
-      await registrarXmlLoteClinica({ lote: loteSelecionado, xmlContent: xml })
+      const resposta = await gerarXmlLoteClinica({ lote: loteSelecionado })
       await carregar()
-      await clinicSuccess('XML TISS registrado!', 'O arquivo foi conferido contra a versão do lote e está pronto para o canal configurado no convênio.')
+      await clinicSuccess(
+        'XML TISS gerado!',
+        resposta?.validacao_xsd === 'validado'
+          ? 'O XML foi gerado a partir das guias do lote e validado contra o XSD disponível para esta versão.'
+          : 'O XML foi gerado a partir das guias do lote e conferido com a versão TISS vigente do convênio.',
+      )
     } catch (error) {
-      notify.error(error.message || 'Falha ao validar/registrar XML TISS.')
+      notify.error(error.message || 'Falha ao gerar o XML TISS do lote.')
     } finally {
       setTransmitindo(false)
     }
@@ -242,7 +262,7 @@ export default function LotesClinicaTiss() {
   const enviarWebservice = async () => {
     if (!loteSelecionado) return
     if (!loteSelecionado.xml_enviado) {
-      await clinicWarning('XML obrigatório', 'Prepare/valide o XML do lote antes de transmitir pelo WebService.')
+      await clinicWarning('XML obrigatório', 'Gere o XML TISS do lote antes de transmitir pelo WebService.')
       return
     }
     setTransmitindo(true)
@@ -384,11 +404,15 @@ export default function LotesClinicaTiss() {
                       </p>
                     </div>
 
-                    <label className={`${clinicSecondaryButtonClass} w-full cursor-pointer`}>
-                      {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                      {loteSelecionado.xml_enviado ? 'Substituir / revalidar XML' : 'Carregar XML do lote'}
-                      <input disabled={transmitindo} type="file" accept=".xml,text/xml,application/xml" onChange={carregarXml} className="hidden" />
-                    </label>
+                    <button
+                      type="button"
+                      disabled={transmitindo || ['enviado','protocolado','processado'].includes(loteSelecionado.status)}
+                      onClick={gerarXml}
+                      className={`${clinicSecondaryButtonClass} w-full`}
+                    >
+                      {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
+                      {loteSelecionado.xml_enviado ? 'Regenerar XML TISS' : 'Gerar XML TISS'}
+                    </button>
 
                     {loteSelecionado.xml_enviado && (
                       <button type="button" onClick={baixarXml} className={`${clinicSecondaryButtonClass} w-full`}>
