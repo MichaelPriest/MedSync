@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  CalendarDays, CheckCircle2, Clock3, Loader2, Plus, UserRound, XCircle
+  CalendarDays, CheckCircle2, Clock3, Plus, UserRound, XCircle
 } from 'lucide-react'
 import {
   ClinicEmptyState,
@@ -24,12 +24,21 @@ import {
 } from '../../../services/clinicaTissRuntimeService'
 
 const statusTone = {
-  confirmado: 'emerald',
-  cancelado: 'rose',
   agendado: 'sky',
-  aguardando: 'amber',
-  em_atendimento: 'sky',
-  realizado: 'emerald',
+  confirmado: 'emerald',
+  presente: 'violet',
+  atendido: 'emerald',
+  cancelado: 'rose',
+  faltou: 'amber',
+}
+
+const statusLabel = {
+  agendado: 'Agendado',
+  confirmado: 'Confirmado',
+  presente: 'Check-in',
+  atendido: 'Atendido',
+  cancelado: 'Cancelado',
+  faltou: 'Faltou',
 }
 
 const steps = [
@@ -76,9 +85,10 @@ export default function AgendaClinica() {
 
   const stats = useMemo(() => ({
     total: agenda.length,
-    confirmados: agenda.filter((a) => ['confirmado', 'realizado'].includes(a.status)).length,
-    emFluxo: agenda.filter((a) => ['agendado', 'aguardando', 'em_atendimento'].includes(a.status)).length,
-    cancelados: agenda.filter((a) => a.status === 'cancelado').length,
+    confirmados: agenda.filter((a) => ['confirmado', 'presente', 'atendido'].includes(a.status)).length,
+    emFluxo: agenda.filter((a) => ['agendado', 'confirmado', 'presente'].includes(a.status)).length,
+    concluidos: agenda.filter((a) => a.status === 'atendido').length,
+    cancelados: agenda.filter((a) => ['cancelado', 'faltou'].includes(a.status)).length,
   }), [agenda])
 
   const abrirNovo = () => {
@@ -137,15 +147,15 @@ export default function AgendaClinica() {
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <ClinicMetricCard label="Agendamentos" value={stats.total} hint="itens carregados" icon={CalendarDays} tone="sky" />
-        <ClinicMetricCard label="Confirmados" value={stats.confirmados} hint="confirmados ou realizados" icon={CheckCircle2} tone="emerald" />
-        <ClinicMetricCard label="Em fluxo" value={stats.emFluxo} hint="agendados ou aguardando" icon={Clock3} tone="amber" />
-        <ClinicMetricCard label="Cancelados" value={stats.cancelados} hint="compromissos cancelados" icon={XCircle} tone="rose" />
+        <ClinicMetricCard label="Confirmados" value={stats.confirmados} hint="confirmados, presentes ou atendidos" icon={CheckCircle2} tone="emerald" />
+        <ClinicMetricCard label="Em fluxo" value={stats.emFluxo} hint="agendados, confirmados ou presentes" icon={Clock3} tone="amber" />
+        <ClinicMetricCard label="Cancelados / faltas" value={stats.cancelados} hint="cancelados ou não compareceram" icon={XCircle} tone="rose" />
       </section>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_360px]">
         <ClinicPanel
           title="Agenda operacional"
-          description="Compromissos ordenados por horário com ações rápidas de confirmação."
+          description="Compromissos ordenados por horário, com confirmação, check-in, atendimento, falta e cancelamento."
           icon={Clock3}
         >
           {loading ? <ClinicLoading label="Carregando agenda..." /> : grouped.length ? (
@@ -167,10 +177,32 @@ export default function AgendaClinica() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 md:justify-end">
-                    <ClinicStatusBadge tone={statusTone[a.status] || 'slate'}>{a.status}</ClinicStatusBadge>
-                    <button onClick={() => mudarStatus(a.id, 'confirmado')} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100">
-                      <CheckCircle2 className="h-3.5 w-3.5" />Confirmar
-                    </button>
+                    <ClinicStatusBadge tone={statusTone[a.status] || 'slate'}>{statusLabel[a.status] || a.status}</ClinicStatusBadge>
+                    {a.status === 'agendado' && (
+                      <button onClick={() => mudarStatus(a.id, 'confirmado')} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100">
+                        <CheckCircle2 className="h-3.5 w-3.5" />Confirmar
+                      </button>
+                    )}
+                    {a.status === 'confirmado' && (
+                      <button onClick={() => mudarStatus(a.id, 'presente')} className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-100">
+                        <UserRound className="h-3.5 w-3.5" />Check-in
+                      </button>
+                    )}
+                    {a.status === 'presente' && (
+                      <button onClick={() => mudarStatus(a.id, 'atendido')} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100">
+                        <CheckCircle2 className="h-3.5 w-3.5" />Concluir
+                      </button>
+                    )}
+                    {['agendado', 'confirmado'].includes(a.status) && (
+                      <>
+                        <button onClick={() => mudarStatus(a.id, 'faltou')} className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-100">
+                          Faltou
+                        </button>
+                        <button onClick={() => mudarStatus(a.id, 'cancelado')} className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100">
+                          Cancelar
+                        </button>
+                      </>
+                    )}
                   </div>
                 </article>
               ))}
@@ -185,7 +217,8 @@ export default function AgendaClinica() {
             {[
               ['Confirmados', stats.confirmados, 'emerald'],
               ['Em fluxo', stats.emFluxo, 'amber'],
-              ['Cancelados', stats.cancelados, 'rose'],
+              ['Atendidos', stats.concluidos, 'emerald'],
+              ['Cancelados / faltas', stats.cancelados, 'rose'],
             ].map(([label, value, tone]) => (
               <div key={label} className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
                 <span className="text-sm font-semibold text-slate-700">{label}</span>
