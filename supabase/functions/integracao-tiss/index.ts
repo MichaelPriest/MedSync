@@ -579,16 +579,146 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === 'verificar_elegibilidade') {
-      const baseConfig = assertConfigActive(await loadOperationalConfig(admin, profile.tenant_id, convenioId, unidadeId, 'Verificação de elegibilidade'))
-      const scopedConfig = configForInput(baseConfig, body)
-      const requestXml = requestEligibility(scopedConfig, operatorAns, body)
+      const beneficiarioId = trim(body?.beneficiario_id)
+      let beneficiario: any = null
+      let paciente: any = null
+      let effectiveUnitId = unidadeId
+      let eligibilityInput: any = { ...body }
+
+      if (beneficiarioId) {
+        const { data: beneficiaryRow, error: beneficiaryError } = await admin
+          .from('clinica_beneficiarios')
+          .select('id,tenant_id,paciente_id,convenio_id,unidade_id,numero_carteira,validade_carteira,atendimento_rn')
+          .eq('tenant_id', profile.tenant_id)
+          .eq('id', beneficiarioId)
+          .maybeSingle()
+
+        if (beneficiaryError) throw beneficiaryError
+        if (!beneficiaryRow) throw new HttpError(404, 'Beneficiário não encontrado nesta organização.')
+        if (String(beneficiaryRow.convenio_id) !== convenioId) {
+          throw new HttpError(409, 'O beneficiário não pertence ao convênio informado.')
+        }
+
+        if (unidadeId && beneficiaryRow.unidade_id && String(beneficiaryRow.unidade_id) !== unidadeId) {
+          throw new HttpError(409, 'A unidade informada não corresponde à unidade do beneficiário.')
+        }
+
+        const { data: patientRow, error: patientError } = await admin
+          .from('clinica_pacientes')
+          .select('id,nome')
+          .eq('tenant_id', profile.tenant_id)
+          .eq('id', beneficiaryRow.paciente_id)
+          .maybeSingle()
+
+        if (patientError) throw patientError
+        if (!patientRow) throw new HttpError(404, 'Paciente do beneficiário não encontrado nesta organização.')
+
+        beneficiario = beneficiaryRow
+        paciente = patientRow
+        effectiveUnitId = unidadeId || trim(beneficiaryRow.unidade_id)
+
+        eligibilityInput = {
+          ...body,
+          beneficiario_id: beneficiarioId,
+          unidade_id: effectiveUnitId || undefined,
+          numero_carteira: beneficiaryRow.numero_carteira,
+          validade_carteira: beneficiaryRow.validade_carteira || undefined,
+          atendimento_rn: beneficiaryRow.atendimento_rn ? 'S' : 'N',
+          nome_beneficiario: patientRow.nome,
+        }
+      }
+
+      const baseConfig = assertConfigActive(await loadOperationalConfig(
+        admin,
+        profile.tenant_id,
+        convenioId,
+        effectiveUnitId,
+        'Verificação de elegibilidade',
+      ))
+      const scopedConfig = configForInput(baseConfig, eligibilityInput)
+      const requestXml = requestEligibility(scopedConfig, operatorAns, eligibilityInput)
       const endpoint = endpointFor(scopedConfig, 'elegibilidade')
       const response = await fetchTiss(endpoint, scopedConfig, requestXml)
-      const text = await response.text(); requireSoapSuccessOrFault(response, text)
-      const resposta = extractXmlTag(text, 'respostaSolicitacao') || extractXmlTag(text, 'situacaoElegibilidade') || extractXmlTag(text, 'elegibilidade')
-      const negativa = extractXmlTag(text, 'motivoNegativa') || extractXmlTag(text, 'descricaoGlosa')
-      await logIntegration(admin, profile.tenant_id, convenioId, 'VERIFICA_ELEGIBILIDADE', endpoint, response.status, response.ok, requestXml.length, '', configUnitId(scopedConfig))
-      return jsonResponse({ success: true, data: { numero_carteira: trim(body?.numero_carteira), resposta, elegivel: /^(1|S|SIM|ELEGIVEL|ELEGÍVEL|AUTORIZADO)$/i.test(resposta), motivo_negativa: negativa, codigo_glosa: extractXmlTag(text, 'codigoGlosa'), validade_carteira: extractXmlTag(text, 'validadeCarteira'), http_status: response.status, ...unitMetadata(scopedConfig) } }, 200, req)
+      const text = await response.text()
+      requireSoapSuccessOrFault(response, text)
+
+      const resposta = extractXmlTag(text, 'respostaSolicitacao')
+        || extractXmlTag(text, 'situacaoElegibilidade')
+        || extractXmlTag(text, 'elegibilidade')
+      const negativa = extractXmlTag(text, 'motivoNegativa')
+        || extractXmlTag(text, 'descricaoGlosa')
+      const codigoGlosa = extractXmlTag(text, 'codigoGlosa')
+      const validadeCarteira = extractXmlTag(text, 'validadeCarteira')
+      const protocolo = extractXmlTag(text, 'numeroProtocolo')
+        || extractXmlTag(text, 'numeroProtocoloElegibilidade')
+        || extractXmlTag(text, 'protocolo')
+      const elegivel = /^(1|S|SIM|ELEGIVEL|ELEGÍVEL|AUTORIZADO)$/i.test(resposta)
+      const metaUnidade = unitMetadata(scopedConfig)
+
+      await logIntegration(
+        admin,
+        profile.tenant_id,
+        convenioId,
+        'VERIFICA_ELEGIBILIDADE',
+        endpoint,
+        response.status,
+        response.ok,
+        requestXml.length,
+        '',
+        configUnitId(scopedConfig),
+      )
+
+      let persistencia: any = null
+      if (beneficiario) {
+        const validadeNormalizada = /^\d{4}-\d{2}-\d{2}$/.test(validadeCarteira)
+          ? validadeCarteira
+          : null
+
+        const { data: persisted, error: persistError } = await admin.rpc(
+          'clinica_registrar_resultado_elegibilidade',
+          {
+            p_tenant_id: profile.tenant_id,
+            p_beneficiario_id: beneficiario.id,
+            p_unidade_id: metaUnidade.unidade_id || beneficiario.unidade_id || null,
+            p_elegivel: elegivel,
+            p_resposta: resposta || null,
+            p_motivo_negativa: negativa || null,
+            p_codigo_glosa: codigoGlosa || null,
+            p_validade_carteira: validadeNormalizada,
+            p_http_status: response.status,
+            p_protocolo: protocolo || null,
+            p_dados_operacionais: {
+              ...metaUnidade,
+              integration_provider: String(scopedConfig?.integration_provider || 'DIRECT').toUpperCase(),
+              versao_tiss: scopedConfig?.versao_padrao || null,
+              codigo_prestador_operadora: trim(scopedConfig?.codigo_prestador_operadora) || null,
+            },
+            p_consultado_por: user.id,
+          },
+        )
+
+        if (persistError) throw persistError
+        persistencia = persisted
+      }
+
+      return jsonResponse({
+        success: true,
+        data: {
+          beneficiario_id: beneficiario?.id || null,
+          paciente_id: paciente?.id || null,
+          numero_carteira: trim(eligibilityInput?.numero_carteira),
+          resposta,
+          elegivel,
+          motivo_negativa: negativa,
+          codigo_glosa: codigoGlosa,
+          validade_carteira: validadeCarteira,
+          protocolo: protocolo || null,
+          http_status: response.status,
+          historico_id: persistencia?.historico_id || null,
+          persistido: Boolean(persistencia?.historico_id),
+          ...metaUnidade,
+        },
+      }, 200, req)
     }
 
     if (action === 'enviar_recurso_glosa') {
