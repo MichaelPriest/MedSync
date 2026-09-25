@@ -80,6 +80,21 @@ const professionalXml = (professional: any, values: unknown[]) => {
     `<tiss:CBOS>${escapeXml(cbo)}</tiss:CBOS>`
 }
 
+const honorariumProfessionalXml = (professional: any, values: unknown[]) => {
+  if (!professional) throw new HttpError(409, 'Pendência TISS: profissional do honorário não informado.')
+  const nome = required(professional.nome, 'nome do profissional do honorário')
+  const conselho = required(professional.codigo_conselho_ans, 'código ANS do conselho profissional')
+  const numero = required(professional.numero_conselho, 'número do conselho profissional')
+  const uf = required(normalizeUf(professional.uf_conselho), 'UF do conselho profissional')
+  const cbo = required(professional.cbo, 'CBO do profissional')
+  values.push(nome, conselho, numero, uf, cbo)
+  return `<tiss:nomeProfissional>${escapeXml(nome)}</tiss:nomeProfissional>` +
+    `<tiss:conselhoProfissional>${escapeXml(conselho)}</tiss:conselhoProfissional>` +
+    `<tiss:numeroConselhoProfissional>${escapeXml(numero)}</tiss:numeroConselhoProfissional>` +
+    `<tiss:UF>${escapeXml(uf)}</tiss:UF>` +
+    `<tiss:CBO>${escapeXml(cbo)}</tiss:CBO>`
+}
+
 const guideHeaderXml = (operatorAns: string, guide: any, values: unknown[]) => {
   const number = required(guide.numero_guia_prestador, 'número da guia do prestador')
   values.push(operatorAns, number)
@@ -323,13 +338,13 @@ const honorariumXml = ({
     if (!code && !cpf) throw new HttpError(409, 'Pendência TISS: CPF ou código do profissional executante para honorário individual.')
     if (code) values.push(code); else values.push(cpf)
     const teamValues: unknown[] = []
-    const teamProfessional = professionalXml(professional, teamValues)
+    const teamProfessional = honorariumProfessionalXml(professional, teamValues)
     values.push(...teamValues)
     return `<tiss:procedimentoRealizado><tiss:sequencialItem>${escapeXml(seq)}</tiss:sequencialItem><tiss:dataExecucao>${date}</tiss:dataExecucao>` +
       `<tiss:procedimento>${procedure}</tiss:procedimento><tiss:quantidadeExecutada>${escapeXml(qty)}</tiss:quantidadeExecutada>` +
       `${via ? `<tiss:viaAcesso>${escapeXml(via)}</tiss:viaAcesso>` : ''}${technique ? `<tiss:tecnicaUtilizada>${escapeXml(technique)}</tiss:tecnicaUtilizada>` : ''}` +
       `<tiss:reducaoAcrescimo>${reduction}</tiss:reducaoAcrescimo><tiss:valorUnitario>${unitValue}</tiss:valorUnitario><tiss:valorTotal>${totalValue}</tiss:valorTotal>` +
-      `<tiss:profissionais><tiss:grauParticipacao>00</tiss:grauParticipacao><tiss:codProfissional>${code ? `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>` : `<tiss:cpfContratado>${cpf}</tiss:cpfContratado>`}</tiss:codProfissional>${teamProfessional.replace('<tiss:nomeProfissional>', '<tiss:nomeProfissional>').replace('</tiss:nomeProfissional>', '</tiss:nomeProfissional>')}</tiss:profissionais></tiss:procedimentoRealizado>`
+      `<tiss:profissionais><tiss:grauParticipacao>00</tiss:grauParticipacao><tiss:codProfissional>${code ? `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>` : `<tiss:cpfContratado>${cpf}</tiss:cpfContratado>`}</tiss:codProfissional>${teamProfessional}</tiss:profissionais></tiss:procedimentoRealizado>`
   }).join('')
   parts.push(`<tiss:procedimentosRealizados>${procedures}</tiss:procedimentosRealizados>`)
   const total = money(guide.valor_total || items.reduce((sum: number, item: any) => sum + Number(item.valor_total || 0), 0))
