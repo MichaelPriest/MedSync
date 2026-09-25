@@ -235,6 +235,8 @@ export async function salvarRegraPrecificacaoClinica({ tenantId, tabelaId = null
   if (regra.urgencia === 'nao') condicoes.urgencia = false
   if (regra.bilateral === 'sim') condicoes.bilateral = true
   if (regra.bilateral === 'nao') condicoes.bilateral = false
+  if (regra.feriado === 'sim') condicoes.feriado = true
+  if (regra.feriado === 'nao') condicoes.feriado = false
   if (clean(regra.viaAcesso)) condicoes.via_acesso = clean(regra.viaAcesso)
   if (regra.idadeMin !== '' && regra.idadeMin !== null && regra.idadeMin !== undefined) condicoes.idade_min = Number(regra.idadeMin)
   if (regra.idadeMax !== '' && regra.idadeMax !== null && regra.idadeMax !== undefined) condicoes.idade_max = Number(regra.idadeMax)
