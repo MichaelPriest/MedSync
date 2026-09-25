@@ -1105,6 +1105,19 @@ export function avaliarPendenciasGuia(guia) {
   if (!guia?.cbo) pendencias.push('CBO do profissional')
   if (!guia?.tem_itens) pendencias.push('Procedimento/TUSS')
   if (!guia?.numero_guia_prestador) pendencias.push('Número da guia do prestador')
+
+  if (guia?.tipo_guia === 'CONSULTA') {
+    if (!guia?.tiss_indicador_acidente) pendencias.push('Indicador de acidente TISS')
+    if (!guia?.tiss_regime_atendimento) pendencias.push('Regime de atendimento TISS')
+    if (!guia?.tiss_tipo_consulta) pendencias.push('Tipo de consulta TISS')
+  }
+
+  if (guia?.tipo_guia === 'SP_SADT') {
+    if (!guia?.tiss_tipo_atendimento) pendencias.push('Tipo de atendimento TISS')
+    if (!guia?.tiss_indicador_acidente) pendencias.push('Indicador de acidente TISS')
+    if (!guia?.tiss_regime_atendimento) pendencias.push('Regime de atendimento TISS')
+  }
+
   return pendencias
 }
 
