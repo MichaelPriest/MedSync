@@ -439,7 +439,7 @@ export default function FaturamentoClinicaTiss() {
       await clinicWarning(
         lancamentoTipo === 'outra_despesa' ? 'Selecione uma despesa TUSS' : 'Selecione um procedimento TUSS',
         lancamentoTipo === 'outra_despesa'
-          ? 'Use a busca da TUSS 18 e selecione a diária/taxa que será lançada.'
+          ? `Use a busca da TUSS ${item.codigoTabela} e selecione um item da categoria escolhida.`
           : 'Use a busca da TUSS 22 e selecione o procedimento antes de adicionar o item à guia.'
       )
       return
@@ -749,7 +749,7 @@ export default function FaturamentoClinicaTiss() {
                           </div>
                           <div className="flex flex-wrap gap-2">
                             <button type="button" onClick={() => { setLancamentoTipo('procedimento'); setItem({ codigoTabela:'22', codigoProcedimento:'', codigoDespesa:'', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Procedimento</button>
-                            <button type="button" disabled={selecionada.tipo_guia !== 'SP_SADT'} title={selecionada.tipo_guia !== 'SP_SADT' ? 'Outras despesas são vinculadas à guia SP/SADT.' : 'Adicionar diária, taxa, aluguel ou gás medicinal'} onClick={() => { setLancamentoTipo('outra_despesa'); setDespesaCategoria('taxa_aluguel'); setItem({ codigoTabela:'18', codigoProcedimento:'', codigoDespesa:'07', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 px-2 py-1.5 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><ReceiptText className="h-3 w-3" />Outras despesas</button>
+                            <button type="button" disabled={selecionada.tipo_guia !== 'SP_SADT'} title={selecionada.tipo_guia !== 'SP_SADT' ? 'Outras despesas são vinculadas à guia SP/SADT.' : 'Adicionar gases, medicamentos, materiais, diárias, taxas/aluguéis ou OPME'} onClick={() => { setLancamentoTipo('outra_despesa'); setDespesaCategoria('taxa_aluguel'); setItem({ codigoTabela:'18', codigoProcedimento:'', codigoDespesa:'07', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 px-2 py-1.5 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><ReceiptText className="h-3 w-3" />Outras despesas</button>
                           </div>
                         </div>
                         {itens.length ? (

@@ -1172,8 +1172,9 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
   let data
   let error
 
-  if (codigoTabela === '18') {
+  if ([18, 19, 20].includes(Number(codigoTabela))) {
     const unidadeMedida = clean(item.unidadeMedida)
+    if (!clean(item.codigoDespesa)) throw new Error('Selecione a categoria TISS da outra despesa.')
     if (!unidadeMedida) throw new Error('Selecione a unidade de medida TISS da despesa.')
 
     ;({ data, error } = await supabase.rpc('clinica_lancar_outra_despesa_guia_tuss', {
