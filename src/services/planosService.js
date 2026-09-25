@@ -32,6 +32,8 @@ const CLINICA_PREVIEW_EMAILS = new Set([
   'michael.rodrigoraimundo@gmail.com',
 ])
 
+const shouldSkipMultiProductSchema = () => isClinicPreviewEnvironment()
+
 const withClinicPreviewAccess = (access, userEmail = null) => {
   if (!isClinicPreviewEnvironment()) return access
   const normalizedEmail = String(userEmail || '').trim().toLowerCase()
@@ -372,10 +374,12 @@ export const planosService = {
 
     try {
       let products = []
-      try {
-        products = await loadTenantProducts(tenant.id)
-      } catch (productError) {
-        console.warn('Catálogo multi-produto ainda não disponível; mantendo acesso legado.', productError)
+      if (!shouldSkipMultiProductSchema()) {
+        try {
+          products = await loadTenantProducts(tenant.id)
+        } catch (productError) {
+          console.warn('Catálogo multi-produto ainda não disponível; mantendo acesso legado.', productError)
+        }
       }
 
       const subscriptions = enforcementEnabled
@@ -394,8 +398,9 @@ export const planosService = {
               : null
         }
         if (!plan) {
-          plan = await loadPlanBySlug(legacySlug, 'conciliacao')
-            || await loadPlanBySlug(legacySlug)
+          plan = shouldSkipMultiProductSchema()
+            ? await loadPlanBySlug(legacySlug)
+            : (await loadPlanBySlug(legacySlug, 'conciliacao') || await loadPlanBySlug(legacySlug))
         }
 
         const rows = plan?.id ? await loadEntitlements(plan.id) : []
