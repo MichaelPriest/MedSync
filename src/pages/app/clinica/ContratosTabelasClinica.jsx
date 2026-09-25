@@ -9,6 +9,7 @@ import {
   clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -420,30 +421,24 @@ export default function ContratosTabelasClinica() {
               </ClinicPanel>
 
               <ClinicPanel title="Itens e de-para TUSS" description="Inclui procedimentos, cirurgias, SADT, terapias, taxas, materiais, medicamentos e demais itens faturáveis." icon={Link2}>
-                {itens.length ? (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[980px] text-left">
-                      <thead className="text-[10px] uppercase tracking-wider text-slate-400"><tr>
-                        <th className="pb-2">Origem</th><th className="pb-2">Descrição</th><th className="pb-2">Categoria</th>
-                        <th className="pb-2">TUSS</th><th className="pb-2">CH/SADT/Filme</th><th className="pb-2">Porte/UCO</th><th className="pb-2">Valor</th>
-                      </tr></thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {itens.map((item) => {
-                          const depara = item.deparas_tuss?.[0]
-                          return <tr key={item.id}>
-                            <td className="py-3 text-xs font-bold text-slate-900">{item.codigo_origem}</td>
-                            <td className="py-3 pr-4 text-xs text-slate-600">{item.descricao}</td>
-                            <td className="py-3"><ClinicStatusBadge tone="sky">{item.categoria}</ClinicStatusBadge></td>
-                            <td className="py-3 text-xs text-slate-600">{depara ? `${depara.tabela_tuss} · ${depara.codigo_tuss}` : '—'}</td>
-                            <td className="py-3 text-xs text-slate-600">{Number(item.quantidade_hm || item.quantidade_ch || 0)} HM / {Number(item.quantidade_sadt || 0)} SADT / {Number(item.quantidade_filme_m2 || item.quantidade_filme || 0)} m²</td>
-                            <td className="py-3 text-xs text-slate-600">{item.porte || '—'} / {Number(item.quantidade_uco || 0)}</td>
-                            <td className="py-3 text-xs font-semibold text-slate-800">{item.valor_base == null ? '—' : money(item.valor_base)}</td>
-                          </tr>
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : <ClinicEmptyState title="Sem itens" description="Cadastre os itens desta edição e seus códigos TUSS correspondentes." icon={Link2} />}
+                <ClinicDataTable
+                  data={itens}
+                  emptyTitle="Sem itens"
+                  emptyDescription="Cadastre os itens desta edição e seus códigos TUSS correspondentes."
+                  emptyIcon={Link2}
+                  minWidth="980px"
+                  pageSize={15}
+                  initialSort={{ key:'codigo_origem', direction:'asc' }}
+                  columns={[
+                    { key:'codigo_origem', header:'Origem', className:'text-xs font-bold text-slate-900' },
+                    { key:'descricao', header:'Descrição', className:'text-xs text-slate-600' },
+                    { key:'categoria', header:'Categoria', cell:(item)=><ClinicStatusBadge tone="sky">{item.categoria}</ClinicStatusBadge> },
+                    { key:'tuss', header:'TUSS', sortValue:(item)=>item.deparas_tuss?.[0]?.codigo_tuss || '', className:'text-xs text-slate-600', cell:(item)=>{const depara=item.deparas_tuss?.[0];return depara?`${depara.tabela_tuss} · ${depara.codigo_tuss}`:'—'} },
+                    { key:'componentes_amb', header:'CH/SADT/Filme', sortValue:(item)=>Number(item.quantidade_hm||item.quantidade_ch||0)+Number(item.quantidade_sadt||0)+Number(item.quantidade_filme_m2||item.quantidade_filme||0), className:'text-xs text-slate-600', cell:(item)=>`${Number(item.quantidade_hm || item.quantidade_ch || 0)} HM / ${Number(item.quantidade_sadt || 0)} SADT / ${Number(item.quantidade_filme_m2 || item.quantidade_filme || 0)} m²` },
+                    { key:'porte_uco', header:'Porte/UCO', sortValue:(item)=>item.porte || Number(item.quantidade_uco || 0), className:'text-xs text-slate-600', cell:(item)=>`${item.porte || '—'} / ${Number(item.quantidade_uco || 0)}` },
+                    { key:'valor_base', header:'Valor', className:'text-xs font-semibold text-slate-800', cell:(item)=>item.valor_base==null?'—':money(item.valor_base) },
+                  ]}
+                />
               </ClinicPanel>
 
               <ClinicPanel title="Regras da própria tabela" description="Regras extraídas do documento da edição e regras manuais complementares. São aplicadas antes das exceções do contrato." icon={Settings2}>
