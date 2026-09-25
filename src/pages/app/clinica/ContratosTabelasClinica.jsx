@@ -38,7 +38,7 @@ const tabelaVazia = {
 
 const itemVazio = {
   codigoOrigem: '', descricao: '', categoria: 'consulta', unidadeCobranca: '',
-  quantidadeCh: '', quantidadeSadt: '', quantidadeFilme: '', porte: '',
+  quantidadeHm: '', quantidadeCh: '', quantidadeSadt: '', quantidadeFilmeM2: '', quantidadeFilme: '', porte: '',
   porteAnestesico: '', quantidadeUco: '', valorBase: '', multiplicadorPadrao: '1',
   tussTabela: '22', tussCodigo: '', vigenciaInicio: hoje(), vigenciaFim: '',
   origemDepara: 'manual',
@@ -64,7 +64,7 @@ const vinculoVazio = {
 }
 
 const referenciaVazia = {
-  componente: 'CH', codigo: '', valor: '', vigenciaInicio: hoje(), vigenciaFim: '',
+  componente: 'HM', codigo: '', valor: '', vigenciaInicio: hoje(), vigenciaFim: '',
 }
 
 const simuladorVazio = {
@@ -435,7 +435,7 @@ export default function ContratosTabelasClinica() {
                             <td className="py-3 pr-4 text-xs text-slate-600">{item.descricao}</td>
                             <td className="py-3"><ClinicStatusBadge tone="sky">{item.categoria}</ClinicStatusBadge></td>
                             <td className="py-3 text-xs text-slate-600">{depara ? `${depara.tabela_tuss} · ${depara.codigo_tuss}` : '—'}</td>
-                            <td className="py-3 text-xs text-slate-600">{Number(item.quantidade_ch || 0)} / {Number(item.quantidade_sadt || 0)} / {Number(item.quantidade_filme || 0)}</td>
+                            <td className="py-3 text-xs text-slate-600">{Number(item.quantidade_hm || item.quantidade_ch || 0)} HM / {Number(item.quantidade_sadt || 0)} SADT / {Number(item.quantidade_filme_m2 || item.quantidade_filme || 0)} m²</td>
                             <td className="py-3 text-xs text-slate-600">{item.porte || '—'} / {Number(item.quantidade_uco || 0)}</td>
                             <td className="py-3 text-xs font-semibold text-slate-800">{item.valor_base == null ? '—' : money(item.valor_base)}</td>
                           </tr>
@@ -663,9 +663,9 @@ export default function ContratosTabelasClinica() {
           <select className={clinicFieldClass} value={itemForm.categoria} onChange={(e) => setItemForm({ ...itemForm, categoria: e.target.value })}>{CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           <input className={clinicFieldClass} value={itemForm.unidadeCobranca} onChange={(e) => setItemForm({ ...itemForm, unidadeCobranca: e.target.value })} placeholder="Unidade de cobrança" />
           <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.valorBase} onChange={(e) => setItemForm({ ...itemForm, valorBase: e.target.value })} placeholder="Valor base em R$" />
-          <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.quantidadeCh} onChange={(e) => setItemForm({ ...itemForm, quantidadeCh: e.target.value })} placeholder="Quantidade CH" />
+          <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.quantidadeHm} onChange={(e) => setItemForm({ ...itemForm, quantidadeHm: e.target.value })} placeholder="Quantidade HM" />
           <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.quantidadeSadt} onChange={(e) => setItemForm({ ...itemForm, quantidadeSadt: e.target.value })} placeholder="Quantidade SADT" />
-          <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.quantidadeFilme} onChange={(e) => setItemForm({ ...itemForm, quantidadeFilme: e.target.value })} placeholder="Quantidade filme" />
+          <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.quantidadeFilmeM2} onChange={(e) => setItemForm({ ...itemForm, quantidadeFilmeM2: e.target.value })} placeholder="Filme (m²)" />
           <input className={clinicFieldClass} value={itemForm.porte} onChange={(e) => setItemForm({ ...itemForm, porte: e.target.value })} placeholder="Porte CBHPM" />
           <input className={clinicFieldClass} value={itemForm.porteAnestesico} onChange={(e) => setItemForm({ ...itemForm, porteAnestesico: e.target.value })} placeholder="Porte anestésico" />
           <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.quantidadeUco} onChange={(e) => setItemForm({ ...itemForm, quantidadeUco: e.target.value })} placeholder="Quantidade UCO" />
@@ -759,7 +759,17 @@ export default function ContratosTabelasClinica() {
 
       <ClinicModal open={modalReferencia} onOpenChange={setModalReferencia} title="Valor de referência" description="Valores negociados usados pelos cálculos AMB e CBHPM." size="lg">
         <form onSubmit={salvarReferencia} className="grid gap-3 md:grid-cols-2">
-          <select className={clinicFieldClass} value={referenciaForm.componente} onChange={(e) => setReferenciaForm({ ...referenciaForm, componente: e.target.value })}>{['CH','SADT','FILME','UCO','PORTE','PORTE_ANESTESICO','OUTRO'].map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          <select className={clinicFieldClass} value={referenciaForm.componente} onChange={(e) => setReferenciaForm({ ...referenciaForm, componente: e.target.value })}>{[
+            ['HM','HM — honorário médico'],
+            ['SADT','SADT — coeficiente de exames/terapias'],
+            ['FILME_M2','Filme radiológico — R$/m²'],
+            ['UCO','UCO'],
+            ['PORTE','Porte CBHPM'],
+            ['PORTE_ANESTESICO','Porte anestésico'],
+            ['CH','CH legado'],
+            ['FILME','Filme legado'],
+            ['OUTRO','Outro'],
+          ].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
           <input className={clinicFieldClass} value={referenciaForm.codigo} onChange={(e) => setReferenciaForm({ ...referenciaForm, codigo: e.target.value })} placeholder="Código do porte (quando aplicável)" />
           <input required type="number" min="0" step="0.0001" className={clinicFieldClass} value={referenciaForm.valor} onChange={(e) => setReferenciaForm({ ...referenciaForm, valor: e.target.value })} placeholder="Valor em R$ *" />
           <input type="date" required className={clinicFieldClass} value={referenciaForm.vigenciaInicio} onChange={(e) => setReferenciaForm({ ...referenciaForm, vigenciaInicio: e.target.value })} />
