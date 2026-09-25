@@ -489,12 +489,24 @@ export default function AtendimentosClinica() {
 
                   <aside className="space-y-3">
                     <div className="rounded-xl border border-slate-200 p-3">
-                      <div className="mb-3 flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Sinais vitais</p><span className="text-[10px] text-slate-400">—</span></div>
+                      <div className="mb-3 flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">Sinais vitais</p>
+                          <p className="text-[10px] text-slate-400">{ultimoSinal ? new Date(ultimoSinal.aferido_em).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : 'Sem aferição'}</p>
+                        </div>
+                        <button type="button" onClick={() => setVitalOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Registrar</button>
+                      </div>
                       <div className="grid grid-cols-3 gap-2">
-                        {['PA','FC','FR','Temp.','SpO₂'].map((label) => (
+                        {[
+                          ['PA', ultimoSinal?.pressao_sistolica && ultimoSinal?.pressao_diastolica ? `${ultimoSinal.pressao_sistolica}/${ultimoSinal.pressao_diastolica}` : '—'],
+                          ['FC', ultimoSinal?.frequencia_cardiaca ?? '—'],
+                          ['FR', ultimoSinal?.frequencia_respiratoria ?? '—'],
+                          ['Temp.', ultimoSinal?.temperatura ? `${ultimoSinal.temperatura}°` : '—'],
+                          ['SpO₂', ultimoSinal?.spo2 ? `${ultimoSinal.spo2}%` : '—'],
+                        ].map(([label,value]) => (
                           <div key={label} className="rounded-lg bg-slate-50 p-2 text-center">
                             <p className="text-[9px] text-slate-400">{label}</p>
-                            <p className="mt-1 text-xs font-bold text-slate-800">—</p>
+                            <p className="mt-1 text-xs font-bold text-slate-800">{value}</p>
                           </div>
                         ))}
                       </div>
@@ -506,8 +518,12 @@ export default function AtendimentosClinica() {
                     </div>
 
                     <div className="rounded-xl border border-slate-200 p-3">
-                      <div className="mb-2 flex items-center justify-between"><div><p className="text-sm font-bold text-slate-900">Anexos</p><p className="text-[10px] text-slate-400">0 arquivos</p></div><button className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Anexar</button></div>
-                      <p className="py-3 text-center text-[10px] text-slate-400">Nenhum anexo neste atendimento.</p>
+                      <div className="mb-2 flex items-center justify-between"><div><p className="text-sm font-bold text-slate-900">Anexos</p><p className="text-[10px] text-slate-400">{anexos.length} arquivo(s)</p></div><button type="button" onClick={() => notify.info('O upload físico para o Storage privado será conectado na próxima etapa; a tabela de anexos já está pronta.')} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Anexar</button></div>
+                      {anexos.length ? (
+                        <div className="space-y-2">
+                          {anexos.slice(0,3).map((anexo) => <div key={anexo.id} className="flex items-center gap-2 rounded-lg bg-slate-50 p-2"><Paperclip className="h-3.5 w-3.5 text-slate-400" /><div className="min-w-0"><p className="truncate text-[10px] font-semibold text-slate-700">{anexo.nome_arquivo}</p><p className="text-[9px] text-slate-400">{anexo.categoria}</p></div></div>)}
+                        </div>
+                      ) : <p className="py-3 text-center text-[10px] text-slate-400">Nenhum anexo neste atendimento.</p>}
                     </div>
                   </aside>
                 </div>
@@ -518,17 +534,73 @@ export default function AtendimentosClinica() {
 
         <aside className="rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
           <div className="border-b border-slate-100 p-4">
-            <h2 className="text-lg font-extrabold text-slate-950">Prescrições e exames</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-extrabold text-slate-950">Prescrições e exames</h2>
+              <button
+                type="button"
+                disabled={!selecionado}
+                onClick={() => sideTab === 'prescricoes' ? setPrescricaoOpen(true) : setExameOpen(true)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0757f2] px-2.5 text-[10px] font-semibold text-white disabled:opacity-50"
+              >
+                <Plus className="h-3 w-3" />Novo
+              </button>
+            </div>
             <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-50 p-1">
               <button type="button" onClick={() => setSideTab('prescricoes')} className={`rounded-md px-3 py-2 text-xs font-semibold ${sideTab==='prescricoes' ? 'bg-white text-[#0757f2] shadow-sm' : 'text-slate-500'}`}>Prescrições</button>
               <button type="button" onClick={() => setSideTab('exames')} className={`rounded-md px-3 py-2 text-xs font-semibold ${sideTab==='exames' ? 'bg-white text-[#0757f2] shadow-sm' : 'text-slate-500'}`}>Exames</button>
             </div>
           </div>
-          <div className="flex min-h-[520px] flex-col items-center justify-center px-6 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><FileText className="h-5 w-5" /></div>
-            <p className="mt-3 text-sm font-semibold text-slate-700">Nenhum registro</p>
-            <p className="mt-1 text-xs leading-5 text-slate-500">{sideTab === 'prescricoes' ? 'Prescrições clínicas aparecerão aqui quando o módulo de prescrição estiver conectado.' : 'Solicitações e resultados de exames aparecerão aqui.'}</p>
-          </div>
+
+          {sideTab === 'prescricoes' ? (
+            prescricoes.length ? (
+              <div className="max-h-[620px] space-y-2 overflow-y-auto p-3">
+                {prescricoes.map((prescricao) => (
+                  <div key={prescricao.id} className="rounded-lg border border-slate-200 p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-slate-900">{prescricao.titulo || prescricao.tipo}</p>
+                        <p className="mt-0.5 text-[10px] text-slate-400">{new Date(prescricao.prescrita_em).toLocaleString('pt-BR')}</p>
+                      </div>
+                      <ClinicStatusBadge tone={prescricao.status === 'ativa' ? 'emerald' : 'slate'}>{prescricao.status}</ClinicStatusBadge>
+                    </div>
+                    <div className="mt-2 space-y-1">
+                      {(prescricao.clinica_prescricao_itens || []).map((item) => (
+                        <p key={item.id} className="text-[11px] leading-5 text-slate-600"><strong>{item.descricao}</strong>{item.dose ? ` · ${item.dose}${item.unidade ? ' '+item.unidade : ''}` : ''}{item.frequencia ? ` · ${item.frequencia}` : ''}</p>
+                      ))}
+                      {prescricao.observacoes && <p className="text-[10px] text-slate-500">{prescricao.observacoes}</p>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="flex min-h-[520px] flex-col items-center justify-center px-6 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><FileText className="h-5 w-5" /></div>
+                <p className="mt-3 text-sm font-semibold text-slate-700">Nenhuma prescrição</p>
+                <button type="button" onClick={() => selecionado && setPrescricaoOpen(true)} className="mt-3 text-xs font-semibold text-[#0757f2]">Criar prescrição</button>
+              </div>
+            )
+          ) : exames.length ? (
+            <div className="max-h-[620px] space-y-2 overflow-y-auto p-3">
+              {exames.map((exame) => (
+                <div key={exame.id} className="rounded-lg border border-slate-200 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900">{exame.descricao}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-400">{exame.codigo_tuss ? `TUSS ${exame.codigo_tuss} · ` : ''}{new Date(exame.solicitado_em).toLocaleDateString('pt-BR')}</p>
+                    </div>
+                    <ClinicStatusBadge tone={exame.status === 'laudado' || exame.status === 'realizado' ? 'emerald' : 'sky'}>{exame.status}</ClinicStatusBadge>
+                  </div>
+                  {exame.justificativa && <p className="mt-2 text-[10px] leading-4 text-slate-500">{exame.justificativa}</p>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex min-h-[520px] flex-col items-center justify-center px-6 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><FileText className="h-5 w-5" /></div>
+              <p className="mt-3 text-sm font-semibold text-slate-700">Nenhum exame solicitado</p>
+              <button type="button" onClick={() => selecionado && setExameOpen(true)} className="mt-3 text-xs font-semibold text-[#0757f2]">Solicitar exame</button>
+            </div>
+          )}
         </aside>
       </div>
 
@@ -565,6 +637,66 @@ export default function AtendimentosClinica() {
             <option value="ambulatorial">Ambulatorial</option><option value="internacao">Internação</option><option value="hospital_dia">Hospital-dia</option>
           </select>
           <input className={`${clinicFieldClass} md:col-span-2 xl:col-span-3`} placeholder="Indicação clínica" value={form.indicacaoClinica} onChange={(e) => setForm({ ...form, indicacaoClinica: e.target.value })} />
+        </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={vitalOpen}
+        onOpenChange={setVitalOpen}
+        title="Registrar sinais vitais"
+        description={selecionado?.clinica_pacientes?.nome || 'Atendimento clínico'}
+        size="lg"
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setVitalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-vitals" disabled={salvandoAssistencial} className={clinicPrimaryButtonClass}>{salvandoAssistencial && <Loader2 className="h-4 w-4 animate-spin" />}Salvar aferição</button></div>}
+      >
+        <form id="clinic-vitals" onSubmit={salvarSinais} className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+          <input type="number" className={clinicFieldClass} placeholder="PA sistólica" value={vitalForm.pressaoSistolica} onChange={(e)=>setVitalForm({...vitalForm,pressaoSistolica:e.target.value})} />
+          <input type="number" className={clinicFieldClass} placeholder="PA diastólica" value={vitalForm.pressaoDiastolica} onChange={(e)=>setVitalForm({...vitalForm,pressaoDiastolica:e.target.value})} />
+          <input type="number" className={clinicFieldClass} placeholder="FC (bpm)" value={vitalForm.frequenciaCardiaca} onChange={(e)=>setVitalForm({...vitalForm,frequenciaCardiaca:e.target.value})} />
+          <input type="number" className={clinicFieldClass} placeholder="FR (irpm)" value={vitalForm.frequenciaRespiratoria} onChange={(e)=>setVitalForm({...vitalForm,frequenciaRespiratoria:e.target.value})} />
+          <input type="number" step="0.1" className={clinicFieldClass} placeholder="Temperatura °C" value={vitalForm.temperatura} onChange={(e)=>setVitalForm({...vitalForm,temperatura:e.target.value})} />
+          <input type="number" step="0.1" className={clinicFieldClass} placeholder="SpO₂ %" value={vitalForm.spo2} onChange={(e)=>setVitalForm({...vitalForm,spo2:e.target.value})} />
+          <input type="number" step="0.01" className={clinicFieldClass} placeholder="Peso kg" value={vitalForm.pesoKg} onChange={(e)=>setVitalForm({...vitalForm,pesoKg:e.target.value})} />
+          <input type="number" step="0.1" className={clinicFieldClass} placeholder="Altura cm" value={vitalForm.alturaCm} onChange={(e)=>setVitalForm({...vitalForm,alturaCm:e.target.value})} />
+          <input type="number" className={clinicFieldClass} placeholder="Glicemia mg/dL" value={vitalForm.glicemiaMgDl} onChange={(e)=>setVitalForm({...vitalForm,glicemiaMgDl:e.target.value})} />
+          <input type="number" min="0" max="10" className={clinicFieldClass} placeholder="Dor 0–10" value={vitalForm.escalaDor} onChange={(e)=>setVitalForm({...vitalForm,escalaDor:e.target.value})} />
+          <textarea className={`${clinicFieldClass} sm:col-span-2 md:col-span-3`} rows={3} placeholder="Observação" value={vitalForm.observacao} onChange={(e)=>setVitalForm({...vitalForm,observacao:e.target.value})} />
+        </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={prescricaoOpen}
+        onOpenChange={setPrescricaoOpen}
+        title="Nova prescrição"
+        description={selecionado?.clinica_pacientes?.nome || 'Atendimento clínico'}
+        size="lg"
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setPrescricaoOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-prescription" disabled={salvandoAssistencial} className={clinicPrimaryButtonClass}>{salvandoAssistencial && <Loader2 className="h-4 w-4 animate-spin" />}Salvar prescrição</button></div>}
+      >
+        <form id="clinic-prescription" onSubmit={salvarPrescricao} className="grid gap-3 md:grid-cols-2">
+          <select className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e)=>setPrescricaoForm({...prescricaoForm,tipo:e.target.value})}><option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option></select>
+          <input className={clinicFieldClass} placeholder="Título" value={prescricaoForm.titulo} onChange={(e)=>setPrescricaoForm({...prescricaoForm,titulo:e.target.value})} />
+          <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Medicamento / item prescrito *" value={prescricaoForm.descricao} onChange={(e)=>setPrescricaoForm({...prescricaoForm,descricao:e.target.value})} />
+          <input className={clinicFieldClass} placeholder="Dose" value={prescricaoForm.dose} onChange={(e)=>setPrescricaoForm({...prescricaoForm,dose:e.target.value})} />
+          <input className={clinicFieldClass} placeholder="Unidade" value={prescricaoForm.unidade} onChange={(e)=>setPrescricaoForm({...prescricaoForm,unidade:e.target.value})} />
+          <input className={clinicFieldClass} placeholder="Via" value={prescricaoForm.via} onChange={(e)=>setPrescricaoForm({...prescricaoForm,via:e.target.value})} />
+          <input className={clinicFieldClass} placeholder="Frequência" value={prescricaoForm.frequencia} onChange={(e)=>setPrescricaoForm({...prescricaoForm,frequencia:e.target.value})} />
+          <input className={clinicFieldClass} placeholder="Duração" value={prescricaoForm.duracao} onChange={(e)=>setPrescricaoForm({...prescricaoForm,duracao:e.target.value})} />
+          <textarea className={clinicFieldClass} rows={3} placeholder="Instruções" value={prescricaoForm.instrucoes} onChange={(e)=>setPrescricaoForm({...prescricaoForm,instrucoes:e.target.value})} />
+          <textarea className={`${clinicFieldClass} md:col-span-2`} rows={3} placeholder="Observações gerais" value={prescricaoForm.observacoes} onChange={(e)=>setPrescricaoForm({...prescricaoForm,observacoes:e.target.value})} />
+        </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={exameOpen}
+        onOpenChange={setExameOpen}
+        title="Solicitar exame"
+        description={selecionado?.clinica_pacientes?.nome || 'Atendimento clínico'}
+        size="lg"
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setExameOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-exam" disabled={salvandoAssistencial} className={clinicPrimaryButtonClass}>{salvandoAssistencial && <Loader2 className="h-4 w-4 animate-spin" />}Solicitar exame</button></div>}
+      >
+        <form id="clinic-exam" onSubmit={salvarExame} className="space-y-3">
+          <input className={clinicFieldClass} placeholder="Código TUSS (opcional)" value={exameForm.codigoTuss} onChange={(e)=>setExameForm({...exameForm,codigoTuss:e.target.value})} />
+          <input required className={clinicFieldClass} placeholder="Exame solicitado *" value={exameForm.descricao} onChange={(e)=>setExameForm({...exameForm,descricao:e.target.value})} />
+          <textarea className={clinicFieldClass} rows={4} placeholder="Justificativa clínica" value={exameForm.justificativa} onChange={(e)=>setExameForm({...exameForm,justificativa:e.target.value})} />
         </form>
       </ClinicModal>
     </ClinicPage>
