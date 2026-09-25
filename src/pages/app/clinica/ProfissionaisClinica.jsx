@@ -20,8 +20,24 @@ import { listarDominioTussClinica } from '../../../services/clinicaCadastrosServ
 import { criarProfissionalClinica, listarProfissionaisClinica } from '../../../services/clinicaTissRuntimeService'
 
 const vazio = {
-  nome: '', cpf: '', conselho: '', codigoConselhoAns: '', numeroConselho: '',
-  ufConselho: '', cbo: '', especialidade: '', codigoPrestador: '', habilitadoTiss: false,
+  nome: '', cpf: '', rg: '', orgaoEmissorRg: '', dataNascimento: '',
+  telefone: '', celular: '', email: '', cep: '', logradouro: '', numero: '',
+  complemento: '', bairro: '', cidade: '', uf: '', chavePix: '', banco: '',
+  agencia: '', conta: '', tipoConta: '', conselho: '', codigoConselhoAns: '',
+  numeroConselho: '', ufConselho: '', cbo: '', especialidade: '',
+  codigoPrestador: '', habilitadoTiss: false,
+}
+
+const contratoVazio = {
+  numeroContrato: '', tipoVinculo: 'prestacao_servico', formaRemuneracao: 'salario',
+  vigenciaInicio: '', vigenciaFim: '', valorSalario: '', percentualRepasse: '',
+  valorHora: '', valorFixoProcedimento: '', cargaHorariaMensal: '',
+  diaPagamento: '', status: 'ativo', observacoes: '',
+}
+
+const documentoVazio = {
+  tipo: '', numero: '', orgaoEmissor: '', emitidoEm: '', validadeAte: '',
+  status: 'valido', observacoes: '',
 }
 
 const CONSELHO_SIGLA = {
@@ -38,6 +54,8 @@ export default function ProfissionaisClinica() {
   const [cbos, setCbos] = useState([])
   const [conselhos, setConselhos] = useState([])
   const [form, setForm] = useState(vazio)
+  const [contratoForm, setContratoForm] = useState(contratoVazio)
+  const [documentoForm, setDocumentoForm] = useState(documentoVazio)
   const [busca, setBusca] = useState('')
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
@@ -89,9 +107,13 @@ export default function ProfissionaisClinica() {
         tenantId: tenantAtual.id,
         unidadeId: unidadeAtual?.id || null,
         profissional: form,
+        contrato: contratoForm.vigenciaInicio ? contratoForm : null,
+        documento: documentoForm.tipo || documentoForm.numero ? documentoForm : null,
       })
       setModalOpen(false)
       setForm(vazio)
+      setContratoForm(contratoVazio)
+      setDocumentoForm(documentoVazio)
       await carregar()
       await clinicSuccess(
         'Profissional cadastrado!',
@@ -125,7 +147,7 @@ export default function ProfissionaisClinica() {
         icon={Stethoscope}
         eyebrow="Profissionais › Lista"
         actions={
-          <button type="button" onClick={() => { setForm(vazio); setModalOpen(true) }} className={clinicPrimaryButtonClass}>
+          <button type="button" onClick={() => { setForm(vazio); setContratoForm(contratoVazio); setDocumentoForm(documentoVazio); setModalOpen(true) }} className={clinicPrimaryButtonClass}>
             <Plus className="h-4 w-4" />Novo profissional
           </button>
         }
@@ -151,6 +173,7 @@ export default function ProfissionaisClinica() {
                   <th className="px-3 py-3">Especialidade / ocupação</th>
                   <th className="px-3 py-3">CBO TUSS 24</th>
                   <th className="px-3 py-3">Conselho TUSS 26</th>
+                  <th className="px-3 py-3">Contrato / remuneração</th>
                   <th className="px-3 py-3">Código prestador</th>
                   <th className="px-3 py-3">Status TISS</th>
                   <th className="w-12 px-3 py-3"></th>
@@ -173,6 +196,18 @@ export default function ProfissionaisClinica() {
                     <td className="px-3 py-3 text-xs text-slate-600">
                       {p.codigo_conselho_ans ? `${p.codigo_conselho_ans} · ${p.conselho || 'Conselho'}` : (p.conselho || '—')}
                       {p.numero_conselho ? <span className="block text-[10px] text-slate-400">{p.numero_conselho}{p.uf_conselho ? `/${p.uf_conselho}` : ''}</span> : null}
+                    </td>
+                    <td className="px-3 py-3 text-xs text-slate-600">
+                      {(() => {
+                        const contrato = (p.clinica_profissional_contratos || []).find((item) => item.status === 'ativo') || p.clinica_profissional_contratos?.[0]
+                        if (!contrato) return '—'
+                        const valor = contrato.forma_remuneracao === 'salario' && contrato.valor_salario != null
+                          ? Number(contrato.valor_salario).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+                          : contrato.forma_remuneracao === 'repasse_percentual' && contrato.percentual_repasse != null
+                            ? `${Number(contrato.percentual_repasse)}%`
+                            : contrato.forma_remuneracao
+                        return <><span className="font-semibold text-slate-800">{valor}</span><span className="block text-[10px] text-slate-400">{contrato.vigencia_inicio} a {contrato.vigencia_fim || 'vigente'}</span></>
+                      })()}
                     </td>
                     <td className="px-3 py-3 text-xs text-slate-600">{p.codigo_prestador || '—'}</td>
                     <td className="px-3 py-3">
@@ -209,6 +244,78 @@ export default function ProfissionaisClinica() {
             <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Nome completo *" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
             <input className={clinicFieldClass} placeholder="CPF" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: e.target.value })} />
             <input className={clinicFieldClass} placeholder="Código do prestador na operadora" value={form.codigoPrestador} onChange={(e) => setForm({ ...form, codigoPrestador: e.target.value })} />
+          </div>
+
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-bold text-slate-900">Identificação e contato</p>
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              <input className={clinicFieldClass} placeholder="RG" value={form.rg} onChange={(e) => setForm({ ...form, rg: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Órgão emissor" value={form.orgaoEmissorRg} onChange={(e) => setForm({ ...form, orgaoEmissorRg: e.target.value })} />
+              <input type="date" className={clinicFieldClass} value={form.dataNascimento} onChange={(e) => setForm({ ...form, dataNascimento: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Telefone" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Celular / WhatsApp" value={form.celular} onChange={(e) => setForm({ ...form, celular: e.target.value })} />
+              <input type="email" className={clinicFieldClass} placeholder="E-mail" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-bold text-slate-900">Endereço</p>
+            <div className="mt-3 grid gap-3 md:grid-cols-4">
+              <input className={clinicFieldClass} placeholder="CEP" value={form.cep} onChange={(e) => setForm({ ...form, cep: e.target.value })} />
+              <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Logradouro" value={form.logradouro} onChange={(e) => setForm({ ...form, logradouro: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Número" value={form.numero} onChange={(e) => setForm({ ...form, numero: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Complemento" value={form.complemento} onChange={(e) => setForm({ ...form, complemento: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Bairro" value={form.bairro} onChange={(e) => setForm({ ...form, bairro: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Cidade" value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} />
+              <select className={clinicFieldClass} value={form.uf} onChange={(e) => setForm({ ...form, uf: e.target.value })}><option value="">UF</option>{UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}</select>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-violet-200 bg-violet-50/30 p-4">
+            <p className="text-sm font-bold text-slate-900">Contrato e remuneração</p>
+            <p className="mt-1 text-xs text-slate-500">Registre a vigência e o valor realmente acordado com o profissional.</p>
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              <input className={clinicFieldClass} placeholder="Número do contrato" value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} />
+              <select className={clinicFieldClass} value={contratoForm.tipoVinculo} onChange={(e) => setContratoForm({ ...contratoForm, tipoVinculo: e.target.value })}>
+                <option value="clt">CLT</option><option value="pj">PJ</option><option value="autonomo">Autônomo</option><option value="prestacao_servico">Prestação de serviço</option><option value="cooperado">Cooperado</option><option value="outro">Outro</option>
+              </select>
+              <select className={clinicFieldClass} value={contratoForm.formaRemuneracao} onChange={(e) => setContratoForm({ ...contratoForm, formaRemuneracao: e.target.value })}>
+                <option value="salario">Salário</option><option value="repasse_percentual">Repasse percentual</option><option value="valor_procedimento">Valor por procedimento</option><option value="hora">Valor/hora</option><option value="misto">Misto</option>
+              </select>
+              <input type="date" className={clinicFieldClass} value={contratoForm.vigenciaInicio} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaInicio: e.target.value })} />
+              <input type="date" className={clinicFieldClass} value={contratoForm.vigenciaFim} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaFim: e.target.value })} />
+              <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Salário acordado R$" value={contratoForm.valorSalario} onChange={(e) => setContratoForm({ ...contratoForm, valorSalario: e.target.value })} />
+              <input type="number" min="0" max="100" step="0.01" className={clinicFieldClass} placeholder="Repasse %" value={contratoForm.percentualRepasse} onChange={(e) => setContratoForm({ ...contratoForm, percentualRepasse: e.target.value })} />
+              <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Valor/hora R$" value={contratoForm.valorHora} onChange={(e) => setContratoForm({ ...contratoForm, valorHora: e.target.value })} />
+              <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Valor fixo/procedimento R$" value={contratoForm.valorFixoProcedimento} onChange={(e) => setContratoForm({ ...contratoForm, valorFixoProcedimento: e.target.value })} />
+              <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Carga horária mensal" value={contratoForm.cargaHorariaMensal} onChange={(e) => setContratoForm({ ...contratoForm, cargaHorariaMensal: e.target.value })} />
+              <input type="number" min="1" max="31" className={clinicFieldClass} placeholder="Dia de pagamento" value={contratoForm.diaPagamento} onChange={(e) => setContratoForm({ ...contratoForm, diaPagamento: e.target.value })} />
+              <textarea rows={2} className={clinicFieldClass + ' md:col-span-3'} placeholder="Observações do contrato" value={contratoForm.observacoes} onChange={(e) => setContratoForm({ ...contratoForm, observacoes: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-amber-200 bg-amber-50/30 p-4">
+            <p className="text-sm font-bold text-slate-900">Documentação</p>
+            <p className="mt-1 text-xs text-slate-500">Cadastre o documento principal agora; outros documentos poderão ser adicionados ao prontuário cadastral do profissional.</p>
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              <input className={clinicFieldClass} placeholder="Tipo (CRM, diploma, certidão...)" value={documentoForm.tipo} onChange={(e) => setDocumentoForm({ ...documentoForm, tipo: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Número" value={documentoForm.numero} onChange={(e) => setDocumentoForm({ ...documentoForm, numero: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Órgão emissor" value={documentoForm.orgaoEmissor} onChange={(e) => setDocumentoForm({ ...documentoForm, orgaoEmissor: e.target.value })} />
+              <input type="date" className={clinicFieldClass} value={documentoForm.emitidoEm} onChange={(e) => setDocumentoForm({ ...documentoForm, emitidoEm: e.target.value })} />
+              <input type="date" className={clinicFieldClass} value={documentoForm.validadeAte} onChange={(e) => setDocumentoForm({ ...documentoForm, validadeAte: e.target.value })} />
+              <select className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}><option value="valido">Válido</option><option value="pendente">Pendente</option><option value="vencido">Vencido</option></select>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-bold text-slate-900">Dados bancários</p>
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              <input className={clinicFieldClass} placeholder="Chave PIX" value={form.chavePix} onChange={(e) => setForm({ ...form, chavePix: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Banco" value={form.banco} onChange={(e) => setForm({ ...form, banco: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Agência" value={form.agencia} onChange={(e) => setForm({ ...form, agencia: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Conta" value={form.conta} onChange={(e) => setForm({ ...form, conta: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Tipo da conta" value={form.tipoConta} onChange={(e) => setForm({ ...form, tipoConta: e.target.value })} />
+            </div>
           </div>
 
           <label className={`flex cursor-pointer items-start justify-between gap-4 rounded-xl border p-4 ${form.habilitadoTiss ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50/50'}`}>
