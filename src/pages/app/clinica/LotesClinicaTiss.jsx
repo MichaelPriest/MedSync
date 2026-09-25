@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  CheckCircle2, CircleDollarSign, FileCheck2, Layers3, Loader2,
-  PackagePlus, Plus, Send
+  CheckCircle2, CircleDollarSign, Download, ExternalLink, FileCheck2, Layers3, Loader2,
+  PackagePlus, Plus, Send, Upload
 } from 'lucide-react'
 import {
   ClinicEmptyState,
@@ -20,8 +20,11 @@ import { notify } from '../../../lib/notify'
 import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
   criarLoteClinica,
+  enviarLoteWebserviceClinica,
   listarGuiasClinica,
-  listarLotesClinica
+  listarLotesClinica,
+  registrarEnvioPortalLoteClinica,
+  registrarXmlLoteClinica
 } from '../../../services/clinicaTissRuntimeService'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -54,6 +57,12 @@ export default function LotesClinicaTiss() {
   const [tab, setTab] = useState('elaboracao')
   const [descricao, setDescricao] = useState('')
   const [loteSelecionado, setLoteSelecionado] = useState(null)
+  const [transmitindo, setTransmitindo] = useState(false)
+  const [portalModal, setPortalModal] = useState(false)
+  const [portalForm, setPortalForm] = useState({
+    protocolo: '',
+    dataEnvio: new Date().toISOString().slice(0, 16),
+  })
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -151,6 +160,102 @@ export default function LotesClinicaTiss() {
     }
   }
 
+  const configTransmissao = (lote) => {
+    const raw = lote?.convenios?.clinica_convenio_configuracoes
+    const config = Array.isArray(raw) ? raw[0] : raw
+    return {
+      modo: config?.tiss_modo_envio || lote?.modo_envio || 'webservice',
+      portalUrl: config?.portal_tiss_url || '',
+      importarRetornoXml: config?.tiss_importar_retorno_xml !== false,
+      exigirValidacaoXml: config?.tiss_exigir_validacao_xml !== false,
+    }
+  }
+
+  const carregarXml = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !loteSelecionado) return
+    setTransmitindo(true)
+    try {
+      const xml = await file.text()
+      await registrarXmlLoteClinica({ lote: loteSelecionado, xmlContent: xml })
+      await carregar()
+      await clinicSuccess('XML TISS registrado!', 'O arquivo foi conferido contra a versão do lote e está pronto para o canal configurado no convênio.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao validar/registrar XML TISS.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
+  const baixarXml = () => {
+    if (!loteSelecionado?.xml_enviado) {
+      notify.error('O lote ainda não possui XML preparado.')
+      return
+    }
+    const blob = new Blob([loteSelecionado.xml_enviado], { type: 'application/xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `TISS_${loteSelecionado.numero_lote}_v${loteSelecionado.versao_tiss}.xml`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  const enviarWebservice = async () => {
+    if (!loteSelecionado) return
+    if (!loteSelecionado.xml_enviado) {
+      await clinicWarning('XML obrigatório', 'Prepare/valide o XML do lote antes de transmitir pelo WebService.')
+      return
+    }
+    setTransmitindo(true)
+    try {
+      const resposta = await enviarLoteWebserviceClinica({ lote: loteSelecionado })
+      await carregar()
+      await clinicSuccess(
+        'Lote transmitido!',
+        resposta?.protocolo
+          ? `Protocolo ${resposta.protocolo} recebido da operadora.`
+          : 'O lote foi enviado e está aguardando protocolo.',
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao transmitir o lote pelo WebService.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
+  const abrirRegistroPortal = () => {
+    setPortalForm({
+      protocolo: loteSelecionado?.protocolo || '',
+      dataEnvio: new Date().toISOString().slice(0, 16),
+    })
+    setPortalModal(true)
+  }
+
+  const registrarPortal = async (event) => {
+    event.preventDefault()
+    if (!loteSelecionado) return
+    setTransmitindo(true)
+    try {
+      await registrarEnvioPortalLoteClinica({
+        tenantId: tenantAtual.id,
+        loteId: loteSelecionado.id,
+        protocolo: portalForm.protocolo,
+        dataEnvio: portalForm.dataEnvio ? new Date(portalForm.dataEnvio).toISOString() : null,
+      })
+      setPortalModal(false)
+      await carregar()
+      await clinicSuccess('Protocolo registrado!', 'O lote e suas guias foram marcados como protocolados no portal da operadora.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao registrar o protocolo do portal.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
   return (
     <ClinicPage className="md:p-4">
       <ClinicPageHeader
@@ -226,13 +331,97 @@ export default function LotesClinicaTiss() {
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Guias</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.quantidade_guias || loteSelecionado.clinica_lote_guias?.length || 0}</p></div>
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Valor total</p><p className="mt-1 text-xs font-bold text-slate-800">{money(loteSelecionado.valor_total)}</p></div>
               </div>
-              <button type="button" onClick={() => clinicWarning('Envio clínico ainda não conectado', 'O lote está criado, mas o envio TISS clínico será habilitado quando o backend de transmissão estiver conectado ao banco de desenvolvimento.')} className={`${clinicPrimaryButtonClass} w-full`}>
-                <Send className="h-4 w-4" />Preparar envio
-              </button>
+              {(() => {
+                const canal = configTransmissao(loteSelecionado)
+                const portal = canal.modo === 'portal_xml'
+                return (
+                  <div className="space-y-3">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Canal de envio do convênio</p>
+                          <p className="mt-1 text-xs font-bold text-slate-800">{portal ? 'Portal da operadora via XML' : 'WebService TISS'}</p>
+                        </div>
+                        <ClinicStatusBadge tone={portal ? 'amber' : 'sky'}>{portal ? 'Portal / XML' : 'WebService'}</ClinicStatusBadge>
+                      </div>
+                      <p className="mt-2 text-[11px] leading-5 text-slate-500">
+                        Versão usada: TISS {loteSelecionado.versao_tiss}. O lote não pode ser transmitido com uma versão diferente da vigência do convênio.
+                      </p>
+                    </div>
+
+                    <label className={`${clinicSecondaryButtonClass} w-full cursor-pointer`}>
+                      {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                      {loteSelecionado.xml_enviado ? 'Substituir / revalidar XML' : 'Carregar XML do lote'}
+                      <input disabled={transmitindo} type="file" accept=".xml,text/xml,application/xml" onChange={carregarXml} className="hidden" />
+                    </label>
+
+                    {loteSelecionado.xml_enviado && (
+                      <button type="button" onClick={baixarXml} className={`${clinicSecondaryButtonClass} w-full`}>
+                        <Download className="h-4 w-4" />Baixar XML TISS
+                      </button>
+                    )}
+
+                    {portal ? (
+                      <>
+                        {canal.portalUrl && (
+                          <a href={canal.portalUrl} target="_blank" rel="noreferrer" className={`${clinicSecondaryButtonClass} w-full`}>
+                            <ExternalLink className="h-4 w-4" />Abrir portal TISS da operadora
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          disabled={transmitindo || !loteSelecionado.xml_enviado}
+                          onClick={abrirRegistroPortal}
+                          className={`${clinicPrimaryButtonClass} w-full`}
+                        >
+                          <CheckCircle2 className="h-4 w-4" />Registrar protocolo do portal
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={transmitindo || !loteSelecionado.xml_enviado}
+                        onClick={enviarWebservice}
+                        className={`${clinicPrimaryButtonClass} w-full`}
+                      >
+                        {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                        Transmitir pelo WebService
+                      </button>
+                    )}
+                  </div>
+                )
+              })()}
             </div>
           ) : <ClinicEmptyState title="Selecione um lote" description="Os dados do lote aparecerão neste painel." icon={Layers3} />}
         </section>
       </div>
+
+      <ClinicModal
+        open={portalModal}
+        onOpenChange={setPortalModal}
+        title="Registrar envio pelo portal"
+        description="Depois de enviar o XML no portal da operadora, registre o protocolo para manter lote, guias e acompanhamento sincronizados."
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setPortalModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button>
+            <button type="submit" form="portal-tiss-form" disabled={transmitindo} className={clinicPrimaryButtonClass}>
+              {transmitindo && <Loader2 className="h-4 w-4 animate-spin" />}Registrar protocolo
+            </button>
+          </div>
+        }
+      >
+        <form id="portal-tiss-form" onSubmit={registrarPortal} className="space-y-3">
+          <label className="space-y-1.5">
+            <span className="text-xs font-semibold text-slate-600">Protocolo da operadora *</span>
+            <input required className={clinicFieldClass} value={portalForm.protocolo} onChange={(e) => setPortalForm({ ...portalForm, protocolo: e.target.value })} placeholder="Número/protocolo retornado pelo portal" />
+          </label>
+          <label className="space-y-1.5">
+            <span className="text-xs font-semibold text-slate-600">Data/hora do envio</span>
+            <input type="datetime-local" className={clinicFieldClass} value={portalForm.dataEnvio} onChange={(e) => setPortalForm({ ...portalForm, dataEnvio: e.target.value })} />
+          </label>
+        </form>
+      </ClinicModal>
 
       <ClinicModal
         open={modalOpen}
