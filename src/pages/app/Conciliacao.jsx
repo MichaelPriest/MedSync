@@ -169,6 +169,7 @@ const StatusBadge = ({ status }) => {
     conciliada: ['Conciliada', 'bg-emerald-100 text-emerald-700 border-emerald-200'],
     conciliada_com_glosa: ['Conciliada c/ glosa', 'bg-emerald-100 text-emerald-700 border-emerald-200'],
     pendente: ['Pendente', 'bg-amber-100 text-amber-700 border-amber-200'],
+    aguardando_processamento: ['Aguardando processamento', 'bg-sky-100 text-sky-700 border-sky-200'],
     processada: ['Processada', 'bg-sky-100 text-sky-700 border-sky-200'],
     cancelada: ['Cancelada', 'bg-rose-100 text-rose-700 border-rose-200'],
     com_glosa: ['Com glosa', 'bg-rose-100 text-rose-700 border-rose-200'],
@@ -561,7 +562,7 @@ export default function Conciliacao() {
     const now = new Date()
     let rows = conciliacoes.filter((row) => {
       if (term && ![row.numero_lote, row.protocolo, row.unidades?.nome, row.convenios?.nome].some((value) => String(value || '').toLocaleLowerCase('pt-BR').includes(term))) return false
-      if (statusFilter === 'pendentes' && row.status !== 'pendente') return false
+      if (statusFilter === 'pendentes' && !['pendente', 'aguardando_processamento'].includes(row.status)) return false
       if (statusFilter === 'processadas' && row.status !== 'processada') return false
       if (statusFilter === 'conciliadas' && !FINAL_STATUSES.has(row.status)) return false
       if (statusFilter === 'canceladas' && row.status !== 'cancelada') return false
@@ -595,7 +596,7 @@ export default function Conciliacao() {
 
   const stats = useMemo(() => ({
     total: conciliacoes.length,
-    pendentes: conciliacoes.filter((row) => row.status === 'pendente').length,
+    pendentes: conciliacoes.filter((row) => ['pendente', 'aguardando_processamento'].includes(row.status)).length,
     processadas: conciliacoes.filter((row) => row.status === 'processada').length,
     conciliadas: conciliacoes.filter((row) => FINAL_STATUSES.has(row.status)).length,
     canceladas: conciliacoes.filter((row) => row.status === 'cancelada').length,
