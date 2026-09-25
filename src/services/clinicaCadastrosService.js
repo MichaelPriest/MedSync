@@ -24,6 +24,7 @@ export async function salvarUnidadeClinica({ tenantId, unidade }) {
     tenant_id: tenantId,
     nome: clean(unidade.nome),
     cnpj: clean(unidade.cnpj),
+    cnes: clean(unidade.cnes),
     tipo: clean(unidade.tipo) || 'clinica',
     cep: clean(unidade.cep),
     logradouro: clean(unidade.logradouro),
@@ -194,6 +195,30 @@ export async function listarGlosasAnsClinica({ busca = '', limit = 200 } = {}) {
   if (termo) query = query.or(`codigo.ilike.%${termo}%,descricao.ilike.%${termo}%`)
 
   const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
+
+export async function listarDominioTussClinica(tabela) {
+  const { data, error } = await supabase
+    .from('ans_fhir_dominios_ativos')
+    .select('tabela,canonical,versao,titulo,conceito_id,codigo,display,ordem')
+    .eq('tabela', Number(tabela))
+    .order('ordem', { ascending: true })
+    .order('codigo', { ascending: true })
+  if (error) throw error
+  return data || []
+}
+
+export async function listarProntidaoTissClinica({ tenantId }) {
+  if (!tenantId) return []
+  const { data, error } = await supabase
+    .from('clinica_tiss_prontidao_cadastros')
+    .select('tipo,tenant_id,entidade_id,entidade_nome,pronto_tiss,pendencias')
+    .eq('tenant_id', tenantId)
+    .order('tipo')
+    .order('entidade_nome')
   if (error) throw error
   return data || []
 }
