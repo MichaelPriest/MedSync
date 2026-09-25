@@ -531,6 +531,46 @@ async function ignoreMessage(admin: any, profile: any, userId: string, convenioI
   return data
 }
 
+async function loadClinicTransmissionConfig(admin: any, tenantId: string, convenioId: string) {
+  const { data, error } = await admin
+    .from('clinica_convenio_configuracoes')
+    .select('tiss_modo_envio,tiss_importar_retorno_xml,tiss_exigir_validacao_xml,portal_tiss_url')
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .maybeSingle()
+  if (error) throw error
+  return {
+    tiss_modo_envio: data?.tiss_modo_envio || 'webservice',
+    tiss_importar_retorno_xml: data?.tiss_importar_retorno_xml !== false,
+    tiss_exigir_validacao_xml: data?.tiss_exigir_validacao_xml !== false,
+    portal_tiss_url: data?.portal_tiss_url || '',
+  }
+}
+
+async function requireClinicalLot(admin: any, tenantId: string, convenioId: string, loteId: string) {
+  if (!loteId) throw new HttpError(400, 'Lote clínico não informado.')
+  const { data, error } = await admin
+    .from('clinica_lotes_tiss')
+    .select('id,tenant_id,unidade_id,convenio_id,numero_lote,versao_tiss,status,protocolo,xml_enviado,xml_gerado_em,competencia')
+    .eq('id', loteId)
+    .eq('tenant_id', tenantId)
+    .eq('convenio_id', convenioId)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new HttpError(404, 'Lote TISS da Clínica não encontrado.')
+  return data
+}
+
+async function resolveClinicalCurrentVersion(admin: any, tenantId: string, convenioId: string) {
+  const { data, error } = await admin.rpc('clinica_resolver_versao_tiss', {
+    p_tenant_id: tenantId,
+    p_convenio_id: convenioId,
+    p_data: new Date().toISOString().slice(0, 10),
+  })
+  if (error) throw error
+  return assertTissVersion(data?.versao_tiss)
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     try { assertAllowedOrigin(req); return new Response('ok', { headers: corsHeadersForRequest(req) }) }
@@ -588,6 +628,143 @@ Deno.serve(async (req: Request) => {
         resultados.push({ ok: soap, http_status: response.status, codigo_prestador_operadora: trim(scopedConfig?._codigo_prestador_resolvido) || trim(scopedConfig?.codigo_prestador_operadora) })
       }
       return jsonResponse({ success: true, data: { ok: resultados.every((item) => item.ok), versao_tiss: requestedVersion, auth_type: config.auth_type, resultados, ...unitMetadata(config) } }, 200, req)
+    }
+
+    if (action === 'registrar_xml_lote_clinica') {
+      const loteId = trim(body?.clinica_lote_id)
+      const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+      const xml = trim(body?.xml_content)
+      if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'XML TISS do lote clínico não informado.')
+
+      const xmlVersion = assertTissVersion(detectTissVersion(xml))
+      const currentVersion = await resolveClinicalCurrentVersion(admin, profile.tenant_id, convenioId)
+      if (xmlVersion !== assertTissVersion(lote.versao_tiss)) {
+        throw new HttpError(409, `O XML está na versão ${xmlVersion}, mas o lote foi criado na versão ${lote.versao_tiss}.`)
+      }
+      if (xmlVersion !== currentVersion) {
+        throw new HttpError(409, `O convênio está com TISS ${currentVersion} vigente; regenere o XML do lote antes do envio.`)
+      }
+
+      const schema = schemaDefinitionForVersion(xmlVersion)
+      if (!schema) throw new HttpError(400, `Não existe mapeamento de schema para TISS ${xmlVersion}.`)
+      const channel = await loadClinicTransmissionConfig(admin, profile.tenant_id, convenioId)
+
+      const { data: updated, error: updateError } = await admin
+        .from('clinica_lotes_tiss')
+        .update({
+          xml_enviado: xml,
+          xml_gerado_em: nowIso(),
+          modo_envio: channel.tiss_modo_envio,
+          updated_at: nowIso(),
+        })
+        .eq('id', lote.id)
+        .eq('tenant_id', profile.tenant_id)
+        .select('id,numero_lote,versao_tiss,status,modo_envio,xml_gerado_em')
+        .single()
+      if (updateError) throw updateError
+
+      return jsonResponse({
+        success: true,
+        data: {
+          ...updated,
+          schema,
+          portal_tiss_url: channel.portal_tiss_url || null,
+          validacao_xsd: channel.tiss_exigir_validacao_xml ? 'compatibilidade_de_schema' : 'nao_exigida',
+        },
+      }, 200, req)
+    }
+
+    if (action === 'enviar_lote_clinica') {
+      const loteId = trim(body?.clinica_lote_id)
+      const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+      const channel = await loadClinicTransmissionConfig(admin, profile.tenant_id, convenioId)
+      if (channel.tiss_modo_envio !== 'webservice') {
+        throw new HttpError(409, 'Este convênio está configurado para envio pelo Portal/XML. Gere o XML, envie no portal e registre o protocolo retornado.')
+      }
+
+      const loadedConfig = assertConfigActive(await loadOperationalConfig(
+        admin,
+        profile.tenant_id,
+        convenioId,
+        trim(lote.unidade_id),
+        'Envio do lote clínico',
+      ))
+      const config = await applyClinicalTissVersion(admin, profile.tenant_id, convenioId, loadedConfig, {
+        ...body,
+        contexto: 'clinica',
+        clinica_lote_id: lote.id,
+      })
+      const xml = trim(body?.xml_content) || trim(lote.xml_enviado)
+      if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'Gere o XML TISS do lote clínico antes de transmitir.')
+
+      const compatibility = assertXmlTissCompatibility(xml, config)
+      if (compatibility.version !== assertTissVersion(lote.versao_tiss)) {
+        throw new HttpError(409, `O XML está na versão ${compatibility.version}, mas o lote está na versão ${lote.versao_tiss}.`)
+      }
+
+      const endpoint = endpointFor(config, 'lote_guias')
+      const response = await fetchTiss(endpoint, config, xml)
+      const text = await response.text()
+      requireSoapSuccessOrFault(response, text)
+      const protocolo = extractXmlTag(text, 'numeroProtocolo') || extractXmlTag(text, 'numeroProtocoloRecebimento')
+      const loteStatus = protocolo ? 'protocolado' : 'enviado'
+
+      const { error: loteError } = await admin
+        .from('clinica_lotes_tiss')
+        .update({
+          status: loteStatus,
+          protocolo: protocolo || lote.protocolo || null,
+          data_envio: nowIso(),
+          modo_envio: 'webservice',
+          xml_enviado: xml,
+          xml_gerado_em: lote.xml_enviado ? (lote.xml_gerado_em || nowIso()) : nowIso(),
+          resposta_tiss: {
+            http_status: response.status,
+            protocolo: protocolo || null,
+            recebido_em: nowIso(),
+          },
+          updated_at: nowIso(),
+        })
+        .eq('id', lote.id)
+        .eq('tenant_id', profile.tenant_id)
+      if (loteError) throw loteError
+
+      const { data: links, error: linksError } = await admin
+        .from('clinica_lote_guias')
+        .select('guia_id')
+        .eq('tenant_id', profile.tenant_id)
+        .eq('lote_id', lote.id)
+      if (linksError) throw linksError
+      const guideIds = (links || []).map((item: any) => item.guia_id).filter(Boolean)
+      if (guideIds.length) {
+        const { error: guideError } = await admin
+          .from('clinica_guias_tiss')
+          .update({
+            status: protocolo ? 'protocolada' : 'enviada',
+            protocolo: protocolo || null,
+            xml_enviado: xml,
+            updated_at: nowIso(),
+          })
+          .eq('tenant_id', profile.tenant_id)
+          .in('id', guideIds)
+        if (guideError) throw guideError
+      }
+
+      await logIntegration(admin, profile.tenant_id, convenioId, 'ENVIO_LOTE_GUIAS_CLINICA', endpoint, response.status, response.ok, xml.length, '', configUnitId(config))
+      return jsonResponse({
+        success: true,
+        data: {
+          lote_id: lote.id,
+          numero_lote: lote.numero_lote,
+          protocolo,
+          status: loteStatus,
+          http_status: response.status,
+          enviado: response.ok,
+          versao_tiss: compatibility.version,
+          schema: compatibility.schema,
+          ...unitMetadata(config),
+        },
+      }, 200, req)
     }
 
     if (action === 'enviar_lote') {
