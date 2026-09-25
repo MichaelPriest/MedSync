@@ -15,10 +15,10 @@ import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   listarConveniosClinica, listarUnidadesClinica, salvarConfiguracaoOperacionalConvenioClinica,
   salvarContatoConvenioClinica, salvarConvenioClinica, salvarPlanoConvenioClinica,
-  vincularConvenioUnidadeClinica
+  salvarVigenciaTissConvenioClinica, vincularConvenioUnidadeClinica
 } from '../../../services/clinicaCadastrosService'
 import { integracaoTissService } from '../../../services/integracaoTissService'
-import { obterDefinicaoVersaoTiss } from '../../../utils/tissVersionRegistry'
+import { TISS_VERSOES_SUPORTADAS, obterDefinicaoVersaoTiss } from '../../../utils/tissVersionRegistry'
 
 const emptyForm = {
   id: '', nome: '', codigoAns: '', registroAns: '', cnpj: '', tipo: 'operadora',
@@ -40,6 +40,7 @@ const emptyConfig = {
   diaFechamento: '', exigeGuiaAssinada: false, aceitaAssinaturaDigital: true,
   exigeAnexos: false, exigeLaudoSadt: false, loteMaxGuias: '', loteMaxItens: '',
   observacoesOperacionais: '',
+  tissModoEnvio: 'webservice', tissImportarRetornoXml: true, tissExigirValidacaoXml: true,
 }
 
 const emptyContact = {
@@ -106,6 +107,9 @@ const fromConfig = (row) => ({
   loteMaxGuias: row?.lote_max_guias ?? '',
   loteMaxItens: row?.lote_max_itens ?? '',
   observacoesOperacionais: row?.observacoes_operacionais || '',
+  tissModoEnvio: row?.tiss_modo_envio || 'webservice',
+  tissImportarRetornoXml: row?.tiss_importar_retorno_xml ?? true,
+  tissExigirValidacaoXml: row?.tiss_exigir_validacao_xml ?? true,
 })
 
 export default function ConveniosClinica() {
@@ -125,6 +129,12 @@ export default function ConveniosClinica() {
   const [parametros, setParametros] = useState(null)
   const [paramLoading, setParamLoading] = useState(false)
   const [vinculo, setVinculo] = useState({ unidadeId: '', codigoPrestador: '' })
+  const [tissForm, setTissForm] = useState({
+    versaoTiss: '4.03.00',
+    vigenciaInicio: new Date().toISOString().slice(0, 10),
+    vigenciaFim: '',
+    observacoes: '',
+  })
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return []
@@ -160,6 +170,17 @@ export default function ConveniosClinica() {
     setConfigForm(fromConfig(convenio.clinica_configuracao))
     setContatoForm(emptyContact)
     setPlanoForm(emptyPlan)
+    const hoje = new Date().toISOString().slice(0, 10)
+    const vigencias = convenio.clinica_tiss_vigencias || []
+    const vigente = vigencias.find((item) =>
+      item.vigencia_inicio <= hoje && (!item.vigencia_fim || item.vigencia_fim >= hoje)
+    ) || vigencias[0]
+    setTissForm({
+      versaoTiss: vigente?.versao_tiss || '4.03.00',
+      vigenciaInicio: vigente?.vigencia_inicio || hoje,
+      vigenciaFim: vigente?.vigencia_fim || '',
+      observacoes: vigente?.observacoes || '',
+    })
     setDrawerTab('cadastro')
     setParametros(null)
     setParamLoading(true)
@@ -273,6 +294,36 @@ export default function ConveniosClinica() {
       notify.success('Plano/produto salvo.')
     } catch (error) {
       notify.error(error.message || 'Falha ao salvar plano.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const salvarTiss = async (event) => {
+    event.preventDefault()
+    if (!selecionado) return
+    setSalvando(true)
+    try {
+      await salvarVigenciaTissConvenioClinica({
+        tenantId: tenantAtual.id,
+        convenioId: selecionado.id,
+        versaoTiss: tissForm.versaoTiss,
+        vigenciaInicio: tissForm.vigenciaInicio,
+        vigenciaFim: tissForm.vigenciaFim || null,
+        observacoes: tissForm.observacoes,
+      })
+      await salvarConfiguracaoOperacionalConvenioClinica({
+        tenantId: tenantAtual.id,
+        convenioId: selecionado.id,
+        configuracao: configForm,
+      })
+      await refreshSelected()
+      await clinicSuccess(
+        'Configuração TISS salva!',
+        'A versão passa a valer pela vigência do convênio e o canal de transmissão foi atualizado.',
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar configuração TISS do convênio.')
     } finally {
       setSalvando(false)
     }
@@ -635,12 +686,91 @@ export default function ConveniosClinica() {
 
             {drawerTab === 'integracao' && (
               <div className="space-y-4">
+                <form onSubmit={salvarTiss} className="rounded-xl border border-violet-200 bg-violet-50/40 p-4">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">Versão TISS e canal de transmissão</p>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">
+                        A versão pertence ao convênio e é resolvida por vigência. Atendimento, guia, autorização, elegibilidade, lote e faturamento usam essa configuração automaticamente.
+                      </p>
+                    </div>
+                    <ClinicStatusBadge tone={configForm.tissModoEnvio === 'portal_xml' ? 'amber' : 'sky'}>
+                      {configForm.tissModoEnvio === 'portal_xml' ? 'Portal / XML' : 'WebService'}
+                    </ClinicStatusBadge>
+                  </div>
+
+                  <div className="mt-4 grid gap-3 md:grid-cols-2">
+                    <label className="space-y-1.5">
+                      <span className="text-xs font-semibold text-slate-600">Versão TISS vigente</span>
+                      <select className={clinicFieldClass} value={tissForm.versaoTiss} onChange={(e) => setTissForm({ ...tissForm, versaoTiss: e.target.value })}>
+                        {TISS_VERSOES_SUPORTADAS.map((versao) => <option key={versao} value={versao}>{versao}</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="text-xs font-semibold text-slate-600">Modo de envio</span>
+                      <select className={clinicFieldClass} value={configForm.tissModoEnvio} onChange={(e) => setConfigForm({ ...configForm, tissModoEnvio: e.target.value })}>
+                        <option value="webservice">WebService TISS</option>
+                        <option value="portal_xml">Portal da operadora via XML</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="text-xs font-semibold text-slate-600">Início da vigência</span>
+                      <input required type="date" className={clinicFieldClass} value={tissForm.vigenciaInicio} onChange={(e) => setTissForm({ ...tissForm, vigenciaInicio: e.target.value })} />
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="text-xs font-semibold text-slate-600">Fim da vigência</span>
+                      <input type="date" className={clinicFieldClass} value={tissForm.vigenciaFim} onChange={(e) => setTissForm({ ...tissForm, vigenciaFim: e.target.value })} />
+                    </label>
+                    <label className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
+                      <input type="checkbox" checked={configForm.tissExigirValidacaoXml} onChange={(e) => setConfigForm({ ...configForm, tissExigirValidacaoXml: e.target.checked })} />
+                      Validar XML antes do envio/arquivo
+                    </label>
+                    <label className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
+                      <input type="checkbox" checked={configForm.tissImportarRetornoXml} onChange={(e) => setConfigForm({ ...configForm, tissImportarRetornoXml: e.target.checked })} />
+                      Permitir importar XML de retorno do portal
+                    </label>
+                    <textarea
+                      rows={3}
+                      className={clinicFieldClass + ' md:col-span-2'}
+                      placeholder="Observações desta vigência TISS..."
+                      value={tissForm.observacoes}
+                      onChange={(e) => setTissForm({ ...tissForm, observacoes: e.target.value })}
+                    />
+                  </div>
+
+                  {configForm.tissModoEnvio === 'portal_xml' && !configForm.portalTissUrl && (
+                    <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                      Cadastre o Portal TISS da operadora na aba Cadastro para facilitar o fluxo manual de envio do XML.
+                    </p>
+                  )}
+
+                  <div className="mt-4">
+                    <button disabled={salvando} className={clinicPrimaryButtonClass} type="submit">
+                      {salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar TISS do convênio
+                    </button>
+                  </div>
+
+                  <div className="mt-4 space-y-2">
+                    {(selecionado.clinica_tiss_vigencias || []).map((item) => (
+                      <div key={item.id} className="flex flex-col gap-2 rounded-lg border border-violet-100 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">TISS {item.versao_tiss}</p>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {item.vigencia_inicio} → {item.vigencia_fim || 'sem data final'} · {item.origem || 'manual'}
+                          </p>
+                        </div>
+                        <ClinicStatusBadge tone="violet">Vigência</ClinicStatusBadge>
+                      </div>
+                    ))}
+                  </div>
+                </form>
+
                 <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4">
                   <div className="flex items-start gap-3">
                     <Settings className="mt-0.5 h-5 w-5 text-blue-600" />
                     <div>
-                      <p className="text-sm font-bold text-slate-900">Integração TISS segura</p>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">Credenciais, certificados e segredos continuam protegidos na configuração técnica; esta tela não os expõe.</p>
+                      <p className="text-sm font-bold text-slate-900">Motor WebService compartilhado</p>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">Quando o canal do convênio for WebService, a Clínica reutiliza o mesmo motor seguro da Conciliação. Credenciais, certificados e segredos não são expostos nesta tela.</p>
                     </div>
                   </div>
                   {paramLoading ? (
@@ -649,7 +779,7 @@ export default function ConveniosClinica() {
                     const d = obterDefinicaoVersaoTiss(parametros.versao_padrao)
                     return (
                       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                        <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-slate-400">Versão de comunicação</p><p className="mt-1 text-xs font-bold text-slate-800">{parametros.versao_padrao || '—'}</p></div>
+                        <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-slate-400">Versão técnica cadastrada no WebService</p><p className="mt-1 text-xs font-bold text-slate-800">{parametros.versao_padrao || '—'}</p></div>
                         <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-slate-400">Schema efetivo</p><p className="mt-1 text-xs font-bold text-slate-800">{d?.schemaVersion || '—'}</p></div>
                         <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-slate-400">Ambiente</p><p className="mt-1 text-xs font-bold text-slate-800">{parametros.integration_environment || parametros.ambiente || '—'}</p></div>
                         <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-slate-400">Provider</p><p className="mt-1 text-xs font-bold text-slate-800">{parametros.integration_provider || parametros.provider || '—'}</p></div>
