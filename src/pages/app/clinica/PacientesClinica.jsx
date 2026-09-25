@@ -40,7 +40,7 @@ const vazio = {
   complemento: '', bairro: '', cidade: '', uf: '', contatoEmergenciaNome: '',
   contatoEmergenciaParentesco: '', contatoEmergenciaTelefone: '', responsavelNome: '',
   responsavelCpf: '', responsavelParentesco: '', responsavelTelefone: '',
-  observacoesCadastrais: '', status: 'ativo', beneficiarioId: '', convenioId: '', numeroCarteira: '', plano: '', validadeCarteira: '',
+  observacoesCadastrais: '', status: 'ativo', beneficiarioId: '', beneficiarioUnidadeId: null, convenioId: '', numeroCarteira: '', plano: '', validadeCarteira: '',
 }
 
 const steps = [
@@ -248,6 +248,7 @@ export default function PacientesClinica() {
       observacoesCadastrais: paciente.observacoes_cadastrais || '',
       status: paciente.status || 'ativo',
       beneficiarioId: principal?.id || '',
+      beneficiarioUnidadeId: principal?.unidade_id ?? null,
       convenioId: principal?.convenio_id || '',
       numeroCarteira: principal?.numero_carteira || '',
       plano: principal?.plano || '',
@@ -270,6 +271,7 @@ export default function PacientesClinica() {
       const convenio = convenios.find((item) => item.id === form.convenioId)
       const beneficiario = (form.beneficiarioId || (form.convenioId && form.numeroCarteira)) ? {
         id: form.beneficiarioId || null,
+        unidadeId: form.beneficiarioUnidadeId,
         convenioId: form.convenioId || null,
         numeroCarteira: form.numeroCarteira,
         plano: form.plano,
