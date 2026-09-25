@@ -718,7 +718,7 @@ export async function listarExamesClinica({ tenantId, atendimentoId }) {
   if (!tenantId || !atendimentoId) return []
   const { data, error } = await supabase
     .from('clinica_exames')
-    .select('*,clinica_profissionais(nome,cbo)')
+    .select('*')
     .eq('tenant_id', tenantId)
     .eq('atendimento_id', atendimentoId)
     .order('solicitado_em', { ascending: false })
