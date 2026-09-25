@@ -226,11 +226,13 @@ export default function PacientesClinica() {
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
     return pacientes.filter((p) => {
-      const principal = p.clinica_beneficiarios?.[0]
-      const matchesSearch = !termo || [p.numero_prontuario, p.nome, p.nome_social, p.cpf, p.rg, p.cns, p.telefone, p.email, principal?.numero_carteira]
+      const beneficios = p.clinica_beneficiarios || []
+      const principal = beneficios.find((item) => item.ativo !== false) || beneficios[0]
+      const dadosConvenios = beneficios.flatMap((item) => [item.numero_carteira, item.plano, item.convenios?.nome])
+      const matchesSearch = !termo || [p.numero_prontuario, p.nome, p.nome_social, p.cpf, p.rg, p.cns, p.telefone, p.email, principal?.numero_carteira, ...dadosConvenios]
         .filter(Boolean).join(' ').toLowerCase().includes(termo)
       if (!matchesSearch) return false
-      if (convenioFiltro && principal?.convenio_id !== convenioFiltro) return false
+      if (convenioFiltro && !beneficios.some((item) => item.convenio_id === convenioFiltro && item.ativo !== false)) return false
       if (tab === 'ativos') return p.status !== 'inativo'
       if (tab === 'inativos') return p.status === 'inativo'
       if (tab === 'sem-atendimento') return !agendaByPaciente.has(p.id)
@@ -548,7 +550,8 @@ export default function PacientesClinica() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filtrados.map((p) => {
-                    const principal = p.clinica_beneficiarios?.[0]
+                    const beneficios = p.clinica_beneficiarios || []
+                    const principal = beneficios.find((item) => item.ativo !== false) || beneficios[0]
                     const ultima = agendaByPaciente.get(p.id)
                     return (
                       <tr key={p.id} onClick={() => setDrawerPaciente(p)} className="cursor-pointer bg-white transition hover:bg-blue-50/45">
