@@ -1,6 +1,9 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
+  Check,
+  ChevronDown,
   Inbox,
   Loader2,
   Search,
@@ -149,6 +152,151 @@ export function ClinicSearch({ value, onChange, placeholder = 'Buscar...', right
         />
       </label>
       {right}
+    </div>
+  )
+}
+
+export function ClinicCombobox({
+  value,
+  onChange,
+  options = [],
+  placeholder = 'Selecione...',
+  searchPlaceholder = 'Digite para buscar...',
+  required = false,
+  disabled = false,
+  className = '',
+  emptyText = 'Nenhuma opção encontrada.',
+}) {
+  const rootRef = useRef(null)
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const selected = useMemo(
+    () => options.find((option) => String(option.value) === String(value)) || null,
+    [options, value],
+  )
+
+  const filtered = useMemo(() => {
+    const term = query.trim().toLocaleLowerCase('pt-BR')
+    if (!term) return options
+    return options.filter((option) => {
+      const haystack = [
+        option.label,
+        option.value,
+        option.description,
+        option.group,
+      ].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR')
+      return haystack.includes(term)
+    })
+  }, [options, query])
+
+  useEffect(() => {
+    if (!open) setQuery('')
+  }, [open])
+
+  useEffect(() => {
+    const close = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [])
+
+  const choose = (option) => {
+    if (option.disabled) return
+    onChange?.(option.value, option)
+    setOpen(false)
+    setQuery('')
+  }
+
+  return (
+    <div ref={rootRef} className={`relative ${className}`}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((current) => !current)}
+        className={`${clinicFieldClass} flex items-center justify-between gap-3 text-left ${!selected ? 'text-slate-400' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        <span className="min-w-0 flex-1 truncate">
+          {selected ? selected.label : placeholder}
+        </span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {required && (
+        <input
+          tabIndex={-1}
+          aria-hidden="true"
+          className="pointer-events-none absolute h-px w-px opacity-0"
+          value={value || ''}
+          onChange={() => {}}
+          required
+        />
+      )}
+
+      {open && !disabled && (
+        <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+          <div className="border-b border-slate-100 p-2">
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 focus-within:border-blue-300 focus-within:bg-white">
+              <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setOpen(false)
+                  if (event.key === 'Enter') {
+                    const firstEnabled = filtered.find((option) => !option.disabled)
+                    if (firstEnabled) {
+                      event.preventDefault()
+                      choose(firstEnabled)
+                    }
+                  }
+                }}
+                placeholder={searchPlaceholder}
+                className="min-w-0 flex-1 bg-transparent py-2 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+              />
+            </label>
+          </div>
+
+          <div role="listbox" className="max-h-64 overflow-y-auto p-1">
+            {filtered.length ? filtered.map((option) => {
+              const active = String(option.value) === String(value)
+              return (
+                <button
+                  key={String(option.value)}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  aria-disabled={option.disabled || undefined}
+                  disabled={option.disabled}
+                  onClick={() => choose(option)}
+                  className={`flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left transition ${
+                    option.disabled
+                      ? 'cursor-not-allowed bg-slate-50 text-slate-300'
+                      : active
+                        ? 'bg-blue-50 text-blue-800'
+                        : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{option.label}</span>
+                    {(option.description || option.disabledReason) && (
+                      <span className={`mt-0.5 block text-[10px] leading-4 ${option.disabled ? 'text-slate-400' : 'text-slate-400'}`}>
+                        {option.disabledReason || option.description}
+                      </span>
+                    )}
+                  </span>
+                  {active && <Check className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />}
+                </button>
+              )
+            }) : (
+              <p className="px-3 py-6 text-center text-xs text-slate-400">{emptyText}</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
