@@ -262,7 +262,6 @@ export async function listarProfissionaisClinica({ tenantId, unidadeId = null })
     .from('clinica_profissionais')
     .select('*,clinica_profissional_contratos(id,convenio_id,numero_contrato,tipo_vinculo,forma_remuneracao,vigencia_inicio,vigencia_fim,valor_salario,percentual_repasse,valor_hora,valor_fixo_procedimento,carga_horaria_mensal,dia_pagamento,status,observacoes),clinica_profissional_documentos(id,tipo,numero,orgao_emissor,emitido_em,validade_ate,status,observacoes)')
     .eq('tenant_id', tenantId)
-    .eq('ativo', true)
     .order('nome')
   if (unidadeId) query = query.or(`unidade_id.eq.${unidadeId},unidade_id.is.null`)
   const { data, error } = await query
