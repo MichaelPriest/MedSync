@@ -19,7 +19,7 @@ import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
-  atualizarStatusAgendaClinica, criarAgendamentoClinica, listarAgendaClinica,
+  atualizarStatusAgendaClinica, checkinAgendaClinica, criarAgendamentoClinica, listarAgendaClinica,
   listarBeneficiariosClinica, listarPacientesClinica, listarProfissionaisClinica
 } from '../../../services/clinicaTissRuntimeService'
 
@@ -127,6 +127,21 @@ export default function AgendaClinica() {
     } catch (error) { notify.error(error.message || 'Falha ao atualizar agenda.') }
   }
 
+  const fazerCheckin = async (id) => {
+    try {
+      const resultado = await checkinAgendaClinica({ tenantId: tenantAtual.id, agendaId: id })
+      await carregar()
+      await clinicSuccess(
+        resultado?.ja_existente ? 'Atendimento já aberto' : 'Check-in realizado!',
+        resultado?.codigo_atendimento
+          ? `Atendimento ${resultado.codigo_atendimento} disponível no workspace clínico.`
+          : 'O paciente foi marcado como presente e o atendimento está disponível.'
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao realizar check-in.')
+    }
+  }
+
   const grouped = useMemo(() => {
     return [...agenda].sort((a, b) => new Date(a.inicio) - new Date(b.inicio))
   }, [agenda])
@@ -184,7 +199,7 @@ export default function AgendaClinica() {
                       </button>
                     )}
                     {a.status === 'confirmado' && (
-                      <button onClick={() => mudarStatus(a.id, 'presente')} className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-100">
+                      <button onClick={() => fazerCheckin(a.id)} className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-100">
                         <UserRound className="h-3.5 w-3.5" />Check-in
                       </button>
                     )}
