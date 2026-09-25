@@ -102,7 +102,12 @@ export function requireRole(profile: any, allowedRoles: string[]) {
 }
 
 export const errorResponse = (error: unknown, req?: Request) => {
-  const status = error instanceof HttpError ? error.status : 500
+  const declaredStatus = Number((error as any)?.status)
+  const status = error instanceof HttpError
+    ? error.status
+    : Number.isInteger(declaredStatus) && declaredStatus >= 400 && declaredStatus <= 599
+      ? declaredStatus
+      : 500
   const message = error instanceof Error ? error.message : 'Erro interno.'
   if (status >= 500) console.error(error)
   return jsonResponse({ success: false, error: message }, status, req)
