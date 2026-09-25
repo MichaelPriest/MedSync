@@ -18,7 +18,7 @@ import {
   clinicSuccessButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
-import { TISS_UNIDADES_MEDIDA } from '../../../data/clinicaTissCatalogs'
+import { TISS_OUTRAS_DESPESAS_CATEGORIAS, TISS_UNIDADES_MEDIDA } from '../../../data/clinicaTissCatalogs'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
@@ -90,6 +90,7 @@ export default function FaturamentoClinicaTiss() {
   const [tussFonte, setTussFonte] = useState({ fonte: 'ANS/OCL', origemLocal: false, aviso: '' })
   const [tussSelecionado, setTussSelecionado] = useState(null)
   const [lancamentoTipo, setLancamentoTipo] = useState('procedimento')
+  const [despesaCategoria, setDespesaCategoria] = useState('taxa_aluguel')
   const [precificacao, setPrecificacao] = useState(null)
   const [precificacaoLoading, setPrecificacaoLoading] = useState(false)
   const [precificacaoErro, setPrecificacaoErro] = useState('')
@@ -110,7 +111,7 @@ export default function FaturamentoClinicaTiss() {
     tissSaudeOcupacional: '',
     atendimentoRn: 'N',
   })
-  const [item, setItem] = useState({ codigoTabela: '22', codigoProcedimento: '', descricao: '', quantidade: '1', unidadeMedida: '', profissionalId: '', cbo: '' })
+  const [item, setItem] = useState({ codigoTabela: '22', codigoProcedimento: '', codigoDespesa: '', descricao: '', quantidade: '1', unidadeMedida: '', profissionalId: '', cbo: '' })
 
   useEffect(() => {
     if (!itemModal) return undefined
@@ -133,8 +134,17 @@ export default function FaturamentoClinicaTiss() {
       setTussLoading(true)
       setTussErro('')
       try {
+        const categoria = TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)
         const resultado = lancamentoTipo === 'outra_despesa'
-          ? await buscarOutrasDespesasTuss({ busca: termo, limite: 30 })
+          ? await buscarOutrasDespesasTuss({
+              tenantId: tenantAtual?.id,
+              convenioId: selecionada?.convenio_id,
+              unidadeId: selecionada?.unidade_id || null,
+              busca: termo,
+              tabelaTuss: categoria?.tabelaTuss || 18,
+              tipoDespesa: categoria?.value || '',
+              limite: 30,
+            })
           : await buscarProcedimentosTuss({ busca: termo, pagina: 1 })
         if (!active) return
         setTussResultados((resultado.itens || []).slice(0, 20))
@@ -157,7 +167,7 @@ export default function FaturamentoClinicaTiss() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [itemModal, tussBusca, tussSelecionado, lancamentoTipo])
+  }, [itemModal, tussBusca, tussSelecionado, lancamentoTipo, despesaCategoria, tenantAtual?.id, selecionada?.convenio_id, selecionada?.unidade_id])
 
   const selecionarProcedimentoTuss = (procedimento) => {
     setTussSelecionado(procedimento)
@@ -168,7 +178,8 @@ export default function FaturamentoClinicaTiss() {
     setPrecificacaoErro('')
     setItem((current) => ({
       ...current,
-      codigoTabela: lancamentoTipo === 'outra_despesa' ? '18' : '22',
+      codigoTabela: lancamentoTipo === 'outra_despesa' ? String(TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.tabelaTuss || 18) : '22',
+      codigoDespesa: lancamentoTipo === 'outra_despesa' ? (TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.codigoDespesa || '') : '',
       codigoProcedimento: procedimento.codigo,
       descricao: procedimento.descricao,
     }))
@@ -183,7 +194,8 @@ export default function FaturamentoClinicaTiss() {
     setPrecificacaoErro('')
     setItem((current) => ({
       ...current,
-      codigoTabela: lancamentoTipo === 'outra_despesa' ? '18' : '22',
+      codigoTabela: lancamentoTipo === 'outra_despesa' ? String(TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.tabelaTuss || 18) : '22',
+      codigoDespesa: lancamentoTipo === 'outra_despesa' ? (TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.codigoDespesa || '') : '',
       codigoProcedimento: '',
       descricao: '',
     }))
@@ -448,7 +460,7 @@ export default function FaturamentoClinicaTiss() {
         guiaId: selecionada.id,
         item: { ...item, cbo: item.cbo || prof?.cbo || '' }
       })
-      setItem({ codigoTabela: lancamentoTipo === 'outra_despesa' ? '18' : '22', codigoProcedimento: '', descricao: '', quantidade: '1', unidadeMedida: '', profissionalId: '', cbo: '' })
+      setItem({ codigoTabela: lancamentoTipo === 'outra_despesa' ? String(TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.tabelaTuss || 18) : '22', codigoProcedimento: '', codigoDespesa: lancamentoTipo === 'outra_despesa' ? (TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.codigoDespesa || '') : '', descricao: '', quantidade: '1', unidadeMedida: '', profissionalId: '', cbo: '' })
       setTussBusca('')
       setTussResultados([])
       setTussErro('')
@@ -736,8 +748,8 @@ export default function FaturamentoClinicaTiss() {
                             <p className="mt-0.5 text-[10px] text-slate-400">Valores sempre calculados pela tabela/contrato vigente do convênio.</p>
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            <button type="button" onClick={() => { setLancamentoTipo('procedimento'); setItem({ codigoTabela:'22', codigoProcedimento:'', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Procedimento</button>
-                            <button type="button" disabled={selecionada.tipo_guia !== 'SP_SADT'} title={selecionada.tipo_guia !== 'SP_SADT' ? 'Outras despesas são vinculadas à guia SP/SADT.' : 'Adicionar diária, taxa, aluguel ou gás medicinal'} onClick={() => { setLancamentoTipo('outra_despesa'); setItem({ codigoTabela:'18', codigoProcedimento:'', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 px-2 py-1.5 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><ReceiptText className="h-3 w-3" />Outras despesas</button>
+                            <button type="button" onClick={() => { setLancamentoTipo('procedimento'); setItem({ codigoTabela:'22', codigoProcedimento:'', codigoDespesa:'', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] font-semibold text-[#0757f2]"><Plus className="h-3 w-3" />Procedimento</button>
+                            <button type="button" disabled={selecionada.tipo_guia !== 'SP_SADT'} title={selecionada.tipo_guia !== 'SP_SADT' ? 'Outras despesas são vinculadas à guia SP/SADT.' : 'Adicionar diária, taxa, aluguel ou gás medicinal'} onClick={() => { setLancamentoTipo('outra_despesa'); setDespesaCategoria('taxa_aluguel'); setItem({ codigoTabela:'18', codigoProcedimento:'', codigoDespesa:'07', descricao:'', quantidade:'1', unidadeMedida:'', profissionalId:'', cbo:'' }); setTussSelecionado(null); setTussBusca(''); setPrecificacao(null); setPrecificacaoErro(''); setItemModal(true) }} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 px-2 py-1.5 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><ReceiptText className="h-3 w-3" />Outras despesas</button>
                           </div>
                         </div>
                         {itens.length ? (
@@ -826,9 +838,43 @@ export default function FaturamentoClinicaTiss() {
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setItemModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-add-tuss-item" disabled={precificacaoLoading || !precificacao || Boolean(precificacaoErro) || (lancamentoTipo === 'outra_despesa' && !item.unidadeMedida)} className={clinicPrimaryButtonClass}>{precificacaoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{lancamentoTipo === 'outra_despesa' ? 'Adicionar despesa' : 'Adicionar procedimento'}</button></div>}
       >
         <form id="clinic-add-tuss-item" onSubmit={adicionarItem} className="grid gap-3 md:grid-cols-2">
+          {lancamentoTipo === 'outra_despesa' && (
+            <label className="space-y-1.5 md:col-span-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Categoria da outra despesa</span>
+              <select
+                className={clinicFieldClass}
+                value={despesaCategoria}
+                onChange={(event) => {
+                  const value = event.target.value
+                  const categoria = TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === value)
+                  setDespesaCategoria(value)
+                  setTussSelecionado(null)
+                  setTussBusca('')
+                  setTussResultados([])
+                  setPrecificacao(null)
+                  setPrecificacaoErro('')
+                  setItem((current) => ({
+                    ...current,
+                    codigoTabela: String(categoria?.tabelaTuss || 18),
+                    codigoDespesa: categoria?.codigoDespesa || '',
+                    codigoProcedimento: '',
+                    descricao: '',
+                  }))
+                }}
+              >
+                {TISS_OUTRAS_DESPESAS_CATEGORIAS.map((categoria) => (
+                  <option key={categoria.value} value={categoria.value}>
+                    {categoria.label} · TUSS {categoria.tabelaTuss}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="relative md:col-span-2">
             <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              {lancamentoTipo === 'outra_despesa' ? 'Buscar diária, taxa, aluguel ou gás na TUSS 18' : 'Buscar procedimento na TUSS 22'}
+              {lancamentoTipo === 'outra_despesa'
+                ? `Buscar ${TISS_OUTRAS_DESPESAS_CATEGORIAS.find((entry) => entry.value === despesaCategoria)?.label || 'outra despesa'} na TUSS ${item.codigoTabela}`
+                : 'Buscar procedimento na TUSS 22'}
             </label>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -871,7 +917,7 @@ export default function FaturamentoClinicaTiss() {
               <div className="mt-1.5 space-y-1">
                 <p className="text-[10px] text-slate-400">
                   {lancamentoTipo === 'outra_despesa'
-                    ? `Catálogo TUSS 18 · ${tussFonte.fonte || 'Diárias, taxas e gases medicinais'}`
+                    ? `${tussFonte.fonte || `TUSS ${item.codigoTabela}`}`
                     : tussFonte.origemLocal
                       ? `Resultado da tabela contratada/de-para TUSS 22 · ${tussFonte.fonte}`
                       : 'Fonte oficial ANS/OCL · Tabela 22 — Procedimentos em saúde'}

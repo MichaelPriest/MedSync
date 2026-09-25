@@ -58,29 +58,67 @@ export async function buscarProcedimentosTuss({ busca, pagina = 1 }) {
   }
 }
 
-export async function buscarOutrasDespesasTuss({ busca, limite = 30 }) {
+export async function buscarOutrasDespesasTuss({
+  tenantId,
+  convenioId,
+  unidadeId = null,
+  busca,
+  tabelaTuss = 18,
+  tipoDespesa = '',
+  limite = 30,
+}) {
   const termo = String(busca || '').trim()
-  if (termo.length < 2) return { itens: [], total: 0, fonte: 'TUSS 18' }
+  const tabela = Number(tabelaTuss)
+  if (termo.length < 2) return { itens: [], total: 0, fonte: `TUSS ${tabela}` }
 
-  const { data, error } = await supabase.rpc('clinica_buscar_tuss18_catalogo', {
-    p_busca: termo,
-    p_limit: Math.max(1, Math.min(Number(limite || 30), 50)),
-  })
+  let data
+  let error
+
+  if (tabela === 18) {
+    ;({ data, error } = await supabase.rpc('clinica_buscar_tuss18_catalogo', {
+      p_busca: termo,
+      p_limit: Math.max(1, Math.min(Number(limite || 30), 50)),
+    }))
+  } else {
+    if (!tenantId || !convenioId) throw new Error('Convênio obrigatório para consultar itens comerciais.')
+    ;({ data, error } = await supabase.rpc('clinica_buscar_itens_tuss_contrato', {
+      p_tenant_id: tenantId,
+      p_convenio_id: convenioId,
+      p_unidade_id: unidadeId || null,
+      p_tabela_tuss: tabela,
+      p_busca: termo,
+      p_limit: Math.max(1, Math.min(Number(limite || 30), 50)),
+    }))
+  }
+
   if (error) throw clinicRuntimeError(error)
 
-  const itens = (data || []).map((row) => ({
+  let itens = (data || []).map((row) => ({
     codigo: row.codigo,
     descricao: row.descricao,
-    tabela: Number(row.tabela_tuss || 18),
-    tipoDespesa: row.tipo_despesa || 'outra',
+    tabela: Number(row.tabela_tuss || tabela),
+    tipoDespesa: row.tipo_despesa || tipoDespesa || 'outra',
+    tabelaNome: row.tabela_nome || null,
+    categoria: row.categoria || null,
   }))
+
+  if (tabela === 18 && tipoDespesa) {
+    itens = itens.filter((row) => {
+      if (tipoDespesa === 'taxa_aluguel') return ['taxa_aluguel','outra'].includes(row.tipoDespesa)
+      return row.tipoDespesa === tipoDespesa
+    })
+  }
 
   return {
     itens,
     total: itens.length,
-    fonte: 'TUSS 18 — Diárias, taxas e itens relacionados',
+    fonte: tabela === 18
+      ? 'TUSS 18 — Diárias, taxas e gases medicinais'
+      : `Tabela comercial vigente · TUSS ${tabela}`,
     origemLocal: true,
-    aviso: '',
+    aviso: tabela !== 18 && !itens.length
+      ? 'Nenhum item desta categoria está precificado no contrato vigente.'
+      : '',
   }
 }
 
@@ -1138,10 +1176,12 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
     const unidadeMedida = clean(item.unidadeMedida)
     if (!unidadeMedida) throw new Error('Selecione a unidade de medida TISS da despesa.')
 
-    ;({ data, error } = await supabase.rpc('clinica_lancar_outra_despesa_guia', {
+    ;({ data, error } = await supabase.rpc('clinica_lancar_outra_despesa_guia_tuss', {
       p_tenant_id: tenantId,
       p_guia_id: guiaId,
+      p_tabela_tuss: Number(codigoTabela),
       p_codigo_tuss: clean(item.codigoProcedimento),
+      p_codigo_despesa: clean(item.codigoDespesa),
       p_descricao: clean(item.descricao),
       p_data_execucao: item.dataExecucao || null,
       p_quantidade: quantidade,

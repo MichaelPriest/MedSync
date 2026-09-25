@@ -27,3 +27,13 @@ export const TISS_CODIGOS_DESPESA = {
   taxa_aluguel: { codigo: '07', label: 'Taxas e aluguéis' },
   opme: { codigo: '08', label: 'OPME' },
 }
+
+
+export const TISS_OUTRAS_DESPESAS_CATEGORIAS = [
+  { value: 'taxa_aluguel', label: 'Taxas e aluguéis', tabelaTuss: 18, codigoDespesa: '07' },
+  { value: 'diaria', label: 'Diárias', tabelaTuss: 18, codigoDespesa: '05' },
+  { value: 'gases', label: 'Gases medicinais', tabelaTuss: 18, codigoDespesa: '01' },
+  { value: 'material', label: 'Materiais', tabelaTuss: 19, codigoDespesa: '03' },
+  { value: 'opme', label: 'OPME', tabelaTuss: 19, codigoDespesa: '08' },
+  { value: 'medicamento', label: 'Medicamentos', tabelaTuss: 20, codigoDespesa: '02' },
+]
