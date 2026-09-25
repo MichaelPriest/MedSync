@@ -1146,6 +1146,11 @@ export async function registrarEnvioPortalLoteClinica({
   return data
 }
 
+export async function gerarXmlLoteClinica({ lote }) {
+  if (!lote?.id || !lote?.convenio_id) throw new Error('Lote TISS inválido.')
+  return integracaoTissService.gerarXmlLoteClinica(lote.id, lote.convenio_id)
+}
+
 export async function registrarXmlLoteClinica({ lote, xmlContent }) {
   if (!lote?.id || !lote?.convenio_id) throw new Error('Lote TISS inválido.')
   if (!clean(xmlContent)?.startsWith('<')) throw new Error('Informe um XML TISS válido para o lote.')
