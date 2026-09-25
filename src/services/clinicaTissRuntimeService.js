@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase/client'
 import { integracaoTissService } from './integracaoTissService'
-import { TISS_VERSAO_PREFERENCIAL_ATUAL, normalizarVersaoTiss } from '../utils/tissVersionRegistry'
+import { normalizarVersaoTiss } from '../utils/tissVersionRegistry'
 
 const clean = (value) => {
   const text = String(value ?? '').trim()
@@ -426,15 +426,23 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
   return data
 }
 
-async function resolverVersaoTiss({ convenioId, unidadeId }) {
-  if (!convenioId) return TISS_VERSAO_PREFERENCIAL_ATUAL
-  try {
-    const parametros = await integracaoTissService.obterParametros(convenioId, unidadeId || null)
-    return normalizarVersaoTiss(parametros?.versao_padrao) || TISS_VERSAO_PREFERENCIAL_ATUAL
-  } catch (error) {
-    console.warn('Não foi possível resolver a versão TISS configurada; usando a preferencial.', error)
-    return TISS_VERSAO_PREFERENCIAL_ATUAL
+async function resolverVersaoTiss({ tenantId, convenioId, dataReferencia = null }) {
+  if (!tenantId || !convenioId) {
+    throw new Error('Convênio e organização são obrigatórios para resolver a versão TISS.')
   }
+
+  const { data, error } = await supabase.rpc('clinica_resolver_versao_tiss', {
+    p_tenant_id: tenantId,
+    p_convenio_id: convenioId,
+    p_data: dataReferencia || new Date().toISOString().slice(0, 10),
+  })
+
+  if (error) throw clinicRuntimeError(error)
+  const versao = normalizarVersaoTiss(data?.versao_tiss)
+  if (!versao) {
+    throw new Error('Este convênio não possui uma versão TISS vigente configurada para a data do atendimento.')
+  }
+  return versao
 }
 
 export async function atualizarDadosTissAtendimentoClinica({
@@ -508,8 +516,9 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
   }
 
   const versaoTiss = await resolverVersaoTiss({
+    tenantId,
     convenioId: atendimento.convenio_id,
-    unidadeId: atendimento.unidade_id,
+    dataReferencia: String(atendimento.data_entrada || '').slice(0, 10) || null,
   })
 
   let data
@@ -686,6 +695,26 @@ export async function criarLoteClinica({ guiaIds }) {
   return data
 }
 
+export async function registrarEnvioPortalLoteClinica({
+  tenantId,
+  loteId,
+  protocolo,
+  dataEnvio = null,
+}) {
+  if (!tenantId || !loteId) throw new Error('Lote TISS inválido.')
+  if (!clean(protocolo)) throw new Error('Informe o protocolo retornado pelo portal da operadora.')
+
+  const { data, error } = await supabase.rpc('clinica_registrar_envio_portal_tiss', {
+    p_tenant_id: tenantId,
+    p_lote_id: loteId,
+    p_protocolo: clean(protocolo),
+    p_data_envio: dataEnvio || new Date().toISOString(),
+  })
+
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
 
 const mapearStatusAutorizacao = (situacao) => {
   const texto = String(situacao || '').trim().toUpperCase()
@@ -815,6 +844,8 @@ export async function consultarAutorizacaoClinica({ tenantId, guia }) {
     guia.numero_guia_prestador,
     {
       unidade_id: guia.unidade_id || undefined,
+      contexto: 'clinica',
+      clinica_guia_id: guia.id,
       numero_carteira: guia.clinica_beneficiarios.numero_carteira,
       atendimento_rn: guia.clinica_beneficiarios.atendimento_rn ? 'S' : 'N',
       nome_beneficiario: guia.clinica_pacientes?.nome || undefined,
