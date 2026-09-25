@@ -53,6 +53,8 @@ export async function buscarProcedimentosTuss({ busca, pagina = 1 }) {
     fonte: data?.data?.fonte || 'ANS/OCL',
     fonteUrl: data?.data?.fonte_url || null,
     atualizadoEm: data?.data?.atualizado_em || null,
+    origemLocal: data?.data?.origem_local === true,
+    aviso: data?.data?.aviso || '',
   }
 }
 
