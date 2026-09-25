@@ -726,17 +726,29 @@ async function resolveClinicalLotConciliation(admin: any, tenantId: string, lote
   const guideIds = [...new Set((lotGuides || []).map((item: any) => trim(item?.guia_id)).filter(Boolean))]
   if (!guideIds.length) return null
 
-  const { data: bridges, error: bridgeError } = await admin
-    .schema('medsync_core')
-    .from('clinica_conciliacao_bridge')
-    .select('clinica_guia_id,conciliacao_id,status')
+  const { data: clinicalGuides, error: clinicalGuidesError } = await admin
+    .from('clinica_guias_tiss')
+    .select('id,guia_conciliacao_id')
     .eq('tenant_id', tenantId)
-    .in('clinica_guia_id', guideIds)
-  if (bridgeError) throw bridgeError
+    .in('id', guideIds)
+  if (clinicalGuidesError) throw clinicalGuidesError
+
+  const reconciliationGuideIds = [...new Set(
+    (clinicalGuides || [])
+      .map((item: any) => trim(item?.guia_conciliacao_id))
+      .filter(Boolean),
+  )]
+  if (!reconciliationGuideIds.length) return null
+
+  const { data: reconciliationGuides, error: reconciliationGuidesError } = await admin
+    .from('guias_tiss')
+    .select('id,conciliacao_id')
+    .eq('tenant_id', tenantId)
+    .in('id', reconciliationGuideIds)
+  if (reconciliationGuidesError) throw reconciliationGuidesError
 
   const conciliationIds = [...new Set(
-    (bridges || [])
-      .filter((item: any) => item?.status !== 'desvinculado')
+    (reconciliationGuides || [])
       .map((item: any) => trim(item?.conciliacao_id))
       .filter(Boolean),
   )]
