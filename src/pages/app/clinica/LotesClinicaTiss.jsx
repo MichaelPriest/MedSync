@@ -70,7 +70,11 @@ export default function LotesClinicaTiss() {
     setLoading(true)
     try {
       const [g, l] = await Promise.all([
-        listarGuiasClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
+        listarGuiasClinica({
+          tenantId: tenantAtual.id,
+          unidadeId: unidadeAtual?.id || null,
+          somenteDisponiveisParaLote: true,
+        }),
         listarLotesClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
       ])
       setGuias(g.filter((item) => item.status === 'pronta_envio'))
