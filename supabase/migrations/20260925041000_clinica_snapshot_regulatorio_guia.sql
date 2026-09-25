@@ -230,7 +230,7 @@ returns trigger
 language plpgsql
 security invoker
 set search_path = public, pg_catalog
-as $
+as $protect$
 begin
   if new.snapshot_regulatorio is distinct from old.snapshot_regulatorio
      or new.snapshot_regulatorio_em is distinct from old.snapshot_regulatorio_em
@@ -241,7 +241,7 @@ begin
   end if;
   return new;
 end
-$;
+$protect$;
 
 drop trigger if exists clinica_guias_snapshot_regulatorio_proteger on public.clinica_guias_tiss;
 create trigger clinica_guias_snapshot_regulatorio_proteger
