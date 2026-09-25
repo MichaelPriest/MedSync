@@ -233,6 +233,23 @@ async function resolverVersaoTiss({ convenioId, unidadeId }) {
   }
 }
 
+export async function encerrarAtendimentoClinica({ tenantId, atendimentoId }) {
+  if (!tenantId || !atendimentoId) throw new Error('Atendimento inválido.')
+  const { data, error } = await supabase
+    .from('clinica_atendimentos')
+    .update({
+      status: 'encerrado',
+      data_saida: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('tenant_id', tenantId)
+    .eq('id', atendimentoId)
+    .select('*')
+    .single()
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
 export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
   const { data: atendimento, error: atdError } = await supabase
     .from('clinica_atendimentos')
