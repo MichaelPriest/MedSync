@@ -18,6 +18,7 @@ import {
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicModal } from '../../../components/clinica/ClinicOverlay'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
@@ -535,66 +536,28 @@ export default function PacientesClinica() {
             </div>
           )}
 
-          {loading ? <ClinicLoading label="Carregando pacientes..." /> : filtrados.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] border-collapse text-left">
-                <thead className="bg-slate-50/80 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  <tr>
-                    <th className="px-3 py-3">Prontuário</th>
-                    <th className="px-4 py-3">Paciente</th>
-                    <th className="px-3 py-3">Idade</th>
-                    <th className="px-3 py-3">Contato</th>
-                    <th className="px-3 py-3">Convênio</th>
-                    <th className="px-3 py-3">Último atendimento</th>
-                    <th className="px-3 py-3">Status</th>
-                    <th className="px-3 py-3 text-center">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filtrados.map((p) => {
-                    const beneficios = p.clinica_beneficiarios || []
-                    const principal = beneficios.find((item) => item.ativo !== false) || beneficios[0]
-                    const ultima = agendaByPaciente.get(p.id)
-                    return (
-                      <tr key={p.id} onClick={() => setDrawerPaciente(p)} className="cursor-pointer bg-white transition hover:bg-blue-50/45">
-                        <td className="px-3 py-3 font-mono text-xs font-bold text-[#0757f2]">#{p.numero_prontuario}</td>
-                        <td className="px-4 py-3">
-                          <div className="flex min-w-0 items-center gap-3">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-[#0757f2]">{(p.nome || '?').slice(0, 2).toUpperCase()}</div>
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-slate-900">{p.nome}</p>
-                              <p className="truncate text-[11px] text-slate-400">Prontuário #{p.numero_prontuario} · CPF {p.cpf || 'não informado'}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-3 py-3 text-xs text-slate-600">{ageFromDate(p.data_nascimento) !== null ? `${ageFromDate(p.data_nascimento)} anos` : '—'}</td>
-                        <td className="px-3 py-3">
-                          <p className="text-xs text-slate-700">{p.telefone || '—'}</p>
-                          <p className="mt-0.5 max-w-[160px] truncate text-[11px] text-slate-400">{p.email || ''}</p>
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="text-xs font-medium text-slate-700">{principal?.convenios?.nome || 'Sem convênio'}</p>
-                          <p className="mt-0.5 text-[11px] text-slate-400">{principal?.plano || ''}</p>
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="text-xs text-slate-700">{ultima ? new Date(ultima.inicio).toLocaleDateString('pt-BR') : '—'}</p>
-                          <p className="mt-0.5 max-w-[160px] truncate text-[11px] text-slate-400">{ultima?.clinica_profissionais?.nome || ''}</p>
-                        </td>
-                        <td className="px-3 py-3"><ClinicStatusBadge tone={p.status === 'inativo' ? 'slate' : 'emerald'}>{p.status === 'inativo' ? 'Inativo' : 'Ativo'}</ClinicStatusBadge></td>
-                        <td className="px-3 py-3 text-center">
-                          <button type="button" onClick={(e) => { e.stopPropagation(); setDrawerPaciente(p) }} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-[#0757f2]">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <ClinicEmptyState title="Nenhum paciente encontrado" description="Cadastre um novo paciente ou ajuste os filtros." icon={UsersRound} />
-          )}
+          <ClinicDataTable
+            data={filtrados}
+            loading={loading}
+            loadingLabel="Carregando pacientes..."
+            emptyTitle="Nenhum paciente encontrado"
+            emptyDescription="Cadastre um novo paciente ou ajuste os filtros."
+            emptyIcon={UsersRound}
+            minWidth="980px"
+            pageSize={15}
+            initialSort={{ key:'nome', direction:'asc' }}
+            onRowClick={setDrawerPaciente}
+            columns={[
+              { key:'numero_prontuario', header:'Prontuário', className:'font-mono text-xs font-bold text-[#0757f2]', cell:(p)=>`#${p.numero_prontuario || '—'}` },
+              { key:'nome', header:'Paciente', cell:(p)=><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-[#0757f2]">{(p.nome||'?').slice(0,2).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{p.nome}</p><p className="truncate text-[11px] text-slate-400">Prontuário #{p.numero_prontuario || '—'} · CPF {p.cpf || 'não informado'}</p></div></div> },
+              { key:'idade', header:'Idade', sortValue:(p)=>ageFromDate(p.data_nascimento) ?? -1, className:'text-xs text-slate-600', cell:(p)=>ageFromDate(p.data_nascimento)!==null?`${ageFromDate(p.data_nascimento)} anos`:'—' },
+              { key:'contato', header:'Contato', sortValue:(p)=>p.telefone || p.email || '', cell:(p)=><div><p className="text-xs text-slate-700">{p.telefone || '—'}</p><p className="mt-0.5 max-w-[160px] truncate text-[11px] text-slate-400">{p.email || ''}</p></div> },
+              { key:'convenio', header:'Convênio', sortValue:(p)=>{const b=p.clinica_beneficiarios||[];const principal=b.find((item)=>item.ativo!==false)||b[0];return principal?.convenios?.nome||''}, cell:(p)=>{const b=p.clinica_beneficiarios||[];const principal=b.find((item)=>item.ativo!==false)||b[0];return <div><p className="text-xs font-medium text-slate-700">{principal?.convenios?.nome || 'Sem convênio'}</p><p className="mt-0.5 text-[11px] text-slate-400">{principal?.plano || ''}</p></div>} },
+              { key:'ultimo_atendimento', header:'Último atendimento', sortValue:(p)=>agendaByPaciente.get(p.id)?.inicio || '', cell:(p)=>{const ultima=agendaByPaciente.get(p.id);return <div><p className="text-xs text-slate-700">{ultima?new Date(ultima.inicio).toLocaleDateString('pt-BR'):'—'}</p><p className="mt-0.5 max-w-[160px] truncate text-[11px] text-slate-400">{ultima?.clinica_profissionais?.nome || ''}</p></div>} },
+              { key:'status', header:'Status', cell:(p)=><ClinicStatusBadge tone={p.status==='inativo'?'slate':'emerald'}>{p.status==='inativo'?'Inativo':'Ativo'}</ClinicStatusBadge> },
+              { key:'acoes', header:'Ações', sortable:false, headerClassName:'text-center', className:'text-center', cell:(p)=><button type="button" onClick={(e)=>{e.stopPropagation();setDrawerPaciente(p)}} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-[#0757f2]"><MoreHorizontal className="h-4 w-4"/></button> },
+            ]}
+          />          )}
         </ClinicPanel>
 
         <ClinicPanel title="Agenda do dia" icon={CalendarDays} action={<button type="button" className="text-xs font-semibold text-[#0757f2]">Hoje</button>}>
