@@ -1,0 +1,141 @@
+import * as Dialog from '@radix-ui/react-dialog'
+import { Check, ChevronRight, X } from 'lucide-react'
+
+export function ClinicModal({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  footer,
+  size = 'lg',
+  fullscreen = false,
+}) {
+  const sizeClass = fullscreen
+    ? 'h-[94vh] w-[96vw] max-w-none'
+    : size === 'sm'
+      ? 'max-w-lg'
+      : size === 'xl'
+        ? 'max-w-6xl'
+        : 'max-w-3xl'
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[80] bg-slate-950/45 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in data-[state=closed]:fade-out" />
+        <Dialog.Content
+          className={`fixed left-1/2 top-1/2 z-[81] flex max-h-[94vh] w-[calc(100vw-1.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/20 outline-none data-[state=open]:animate-in data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:zoom-out-95 ${sizeClass}`}
+        >
+          <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-gradient-to-r from-white via-sky-50/40 to-indigo-50/50 px-5 py-4 sm:px-6">
+            <div className="min-w-0">
+              <Dialog.Title className="text-lg font-bold text-slate-950">{title}</Dialog.Title>
+              {description && <Dialog.Description className="mt-1 text-sm leading-5 text-slate-500">{description}</Dialog.Description>}
+            </div>
+            <Dialog.Close className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+              <X className="h-5 w-5" />
+            </Dialog.Close>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
+          {footer && <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">{footer}</div>}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+export function ClinicDrawer({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  width = 'max-w-xl',
+  footer,
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[80] bg-slate-950/35 backdrop-blur-[1px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in data-[state=closed]:fade-out" />
+        <Dialog.Content
+          className={`fixed inset-y-0 right-0 z-[81] flex w-[min(96vw,44rem)] ${width} flex-col border-l border-slate-200 bg-white shadow-2xl outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right`}
+        >
+          <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-gradient-to-r from-white to-sky-50/60 px-5 py-4 sm:px-6">
+            <div className="min-w-0">
+              <Dialog.Title className="text-lg font-bold text-slate-950">{title}</Dialog.Title>
+              {description && <Dialog.Description className="mt-1 text-sm text-slate-500">{description}</Dialog.Description>}
+            </div>
+            <Dialog.Close className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+              <X className="h-5 w-5" />
+            </Dialog.Close>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
+          {footer && <div className="border-t border-slate-100 bg-slate-50 px-5 py-4 sm:px-6">{footer}</div>}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+export function ClinicStepper({ steps = [], current = 0, onChange }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      {steps.map((step, index) => {
+        const active = index === current
+        const done = index < current
+        return (
+          <button
+            key={step.id || step.label}
+            type="button"
+            onClick={() => onChange?.(index)}
+            className={`group flex items-center gap-3 rounded-2xl border p-3 text-left transition ${active
+              ? 'border-sky-200 bg-gradient-to-r from-sky-50 to-indigo-50 shadow-sm ring-2 ring-sky-100'
+              : done
+                ? 'border-emerald-100 bg-emerald-50/60'
+                : 'border-slate-200 bg-white hover:border-sky-200 hover:bg-slate-50'}`}
+          >
+            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${active
+              ? 'bg-gradient-to-br from-sky-500 to-indigo-600 text-white'
+              : done
+                ? 'bg-emerald-500 text-white'
+                : 'bg-slate-100 text-slate-500'}`}>
+              {done ? <Check className="h-4 w-4" /> : index + 1}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={`block truncate text-sm font-semibold ${active ? 'text-sky-900' : 'text-slate-800'}`}>{step.label}</span>
+              {step.description && <span className="mt-0.5 block truncate text-[11px] text-slate-500">{step.description}</span>}
+            </span>
+            {index < steps.length - 1 && <ChevronRight className="hidden h-4 w-4 text-slate-300 xl:block" />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export function ClinicActionBar({ children, className = '' }) {
+  return (
+    <div className={`sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-12px_30px_rgba(15,23,42,0.05)] backdrop-blur-xl ${className}`}>
+      {children}
+    </div>
+  )
+}
+
+export function ClinicTabs({ items = [], value, onChange }) {
+  return (
+    <div className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-slate-50 p-1">
+      {items.map((item) => (
+        <button
+          key={item.value}
+          type="button"
+          onClick={() => onChange?.(item.value)}
+          className={`shrink-0 rounded-xl px-3 py-2 text-sm font-semibold transition ${value === item.value
+            ? 'bg-white text-sky-700 shadow-sm ring-1 ring-slate-200'
+            : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'}`}
+        >
+          {item.label}
+          {item.count !== undefined && <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px]">{item.count}</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
