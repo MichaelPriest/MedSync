@@ -100,7 +100,7 @@ export default function ProfissionaisClinica() {
                     <td className="px-3 py-3 text-xs text-slate-600">{p.especialidade || '—'}</td>
                     <td className="px-3 py-3 text-xs font-semibold text-slate-800">{p.cbo || 'Pendente'}</td>
                     <td className="px-3 py-3 text-xs text-slate-600">{p.conselho || '—'} {p.numero_conselho || ''}{p.uf_conselho ? `/${p.uf_conselho}` : ''}</td>
-                    <td className="px-3 py-3 text-xs text-slate-600">{p.codigo_prestador_operadora || '—'}</td>
+                    <td className="px-3 py-3 text-xs text-slate-600">{p.codigo_prestador || '—'}</td>
                     <td className="px-3 py-3"><ClinicStatusBadge tone={p.cbo ? 'emerald' : 'amber'}>{p.cbo ? 'CBO OK' : 'CBO pendente'}</ClinicStatusBadge></td>
                     <td className="px-3 py-3"><button type="button" className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400"><MoreHorizontal className="h-4 w-4" /></button></td>
                   </tr>
