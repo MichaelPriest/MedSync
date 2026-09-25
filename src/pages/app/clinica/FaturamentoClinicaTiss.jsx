@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, FileText, FilterX,
   History, Layers3, Loader2, MoreVertical, Paperclip, Plus, ReceiptText, Save, Search, Send,
@@ -70,6 +70,8 @@ const statusLabel = (status) => ({
 
 export default function FaturamentoClinicaTiss() {
   const { tenantAtual, unidadeAtual } = useTenant()
+  const [searchParams] = useSearchParams()
+  const pacienteQuery = searchParams.get('paciente')
   const [guias, setGuias] = useState([])
   const [lotes, setLotes] = useState([])
   const [profissionais, setProfissionais] = useState([])
@@ -273,14 +275,20 @@ export default function FaturamentoClinicaTiss() {
       setGuias(g)
       setProfissionais(p)
       setLotes(l)
-      setSelecionada((prev) => g.find((row) => row.id === prev?.id) || g[0] || null)
+      setSelecionada((prev) => {
+        if (pacienteQuery) {
+          const match = g.find((row) => row.paciente_id === pacienteQuery)
+          if (match) return match
+        }
+        return g.find((row) => row.id === prev?.id) || g[0] || null
+      })
       setLoteSelecionadoId((prev) => l.some((row) => row.id === prev) ? prev : l[0]?.id || null)
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar faturamento TISS.')
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id, unidadeAtual?.id])
+  }, [tenantAtual?.id, unidadeAtual?.id, pacienteQuery])
 
   useEffect(() => { void carregar() }, [carregar])
 
