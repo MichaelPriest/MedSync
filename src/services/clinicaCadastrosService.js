@@ -349,6 +349,60 @@ export async function salvarConfiguracaoClinica({ tenantId, unidadeId = null, co
   return result.data
 }
 
+export async function obterNumeracaoClinica({ tenantId }) {
+  if (!tenantId) return {
+    prontuario: { proximoNumero: 1, valorInicial: 1 },
+    atendimentoGuia: { proximoNumero: 1, valorInicial: 1 },
+  }
+
+  const { data, error } = await supabase
+    .from('clinica_numeradores')
+    .select('tipo,valor_inicial,proximo_numero,updated_at')
+    .eq('tenant_id', tenantId)
+
+  if (error) throw error
+
+  const prontuario = (data || []).find((item) => item.tipo === 'prontuario')
+  const atendimento = (data || []).find((item) => item.tipo === 'atendimento_guia')
+
+  return {
+    prontuario: {
+      proximoNumero: Number(prontuario?.proximo_numero || 1),
+      valorInicial: Number(prontuario?.valor_inicial || 1),
+      updatedAt: prontuario?.updated_at || null,
+    },
+    atendimentoGuia: {
+      proximoNumero: Number(atendimento?.proximo_numero || 1),
+      valorInicial: Number(atendimento?.valor_inicial || 1),
+      updatedAt: atendimento?.updated_at || null,
+    },
+  }
+}
+
+export async function configurarProximoNumeroClinica({ tenantId, tipo, proximoNumero }) {
+  if (!tenantId) throw new Error('Organização não selecionada.')
+  const numero = Number(proximoNumero)
+  if (!Number.isInteger(numero) || numero < 1) {
+    throw new Error('Informe um próximo número inteiro maior que zero.')
+  }
+
+  const { data, error } = await supabase.rpc('clinica_configurar_proximo_numero', {
+    p_tenant_id: tenantId,
+    p_tipo: tipo,
+    p_proximo_numero: numero,
+  })
+
+  if (error) {
+    const match = String(error.message || '').match(/PROXIMO_NUMERO_DEVE_SER_MAIOR_QUE_(\d+)/)
+    if (match) {
+      throw new Error(`O próximo número deve ser maior que ${match[1]} para não repetir uma numeração já utilizada.`)
+    }
+    throw error
+  }
+
+  return data
+}
+
 export async function listarGlosasAnsClinica({ busca = '', limit = 200 } = {}) {
   let query = supabase
     .from('glosas_ans')
