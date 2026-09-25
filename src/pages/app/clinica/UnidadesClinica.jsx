@@ -11,7 +11,7 @@ import { clinicSuccess } from '../../../lib/clinicFeedback'
 import { listarUnidadesClinica, salvarUnidadeClinica } from '../../../services/clinicaCadastrosService'
 
 const emptyForm = {
-  nome:'', cnpj:'', tipo:'clinica', cep:'', logradouro:'', numero:'',
+  nome:'', cnpj:'', cnes:'', tipo:'clinica', cep:'', logradouro:'', numero:'',
   complemento:'', bairro:'', cidade:'', uf:'', telefone:'', email:'', status:'ativo'
 }
 
@@ -58,7 +58,7 @@ export default function UnidadesClinica() {
       <section className="grid gap-3 sm:grid-cols-3">
         <ClinicMetricCard label="Unidades" value={rows.length} hint="cadastradas no tenant" icon={Building2} tone="sky"/>
         <ClinicMetricCard label="Ativas" value={rows.filter((r)=>r.status!=='inativo').length} hint="disponíveis na Clínica" icon={MapPin} tone="emerald"/>
-        <ClinicMetricCard label="Com CNPJ" value={rows.filter((r)=>r.cnpj).length} hint="identificação fiscal preenchida" icon={Building2} tone="violet"/>
+        <ClinicMetricCard label="Prontas para TISS" value={rows.filter((r)=>/^\d{7}$/.test(r.cnes||'')).length} hint="CNES válido com 7 dígitos" icon={Building2} tone="violet"/>
       </section>
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
@@ -67,13 +67,13 @@ export default function UnidadesClinica() {
         </div>
         {loading ? <ClinicLoading label="Carregando unidades..."/> : filtradas.length ? (
           <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-left">
-            <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-3">Unidade</th><th className="px-3 py-3">CNPJ</th><th className="px-3 py-3">Tipo</th><th className="px-3 py-3">Localização</th><th className="px-3 py-3">Contato</th><th className="px-3 py-3">Status</th></tr></thead>
+            <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-3">Unidade</th><th className="px-3 py-3">CNES</th><th className="px-3 py-3">CNPJ</th><th className="px-3 py-3">Localização</th><th className="px-3 py-3">TISS</th><th className="px-3 py-3">Status</th></tr></thead>
             <tbody className="divide-y divide-slate-100">{filtradas.map((u)=><tr key={u.id} className="hover:bg-blue-50/40">
               <td className="px-4 py-3"><p className="text-xs font-bold text-slate-900">{u.nome}</p><p className="text-[10px] text-slate-400">{u.logradouro || 'Endereço não informado'}</p></td>
+              <td className="px-3 py-3 text-xs font-semibold text-slate-700">{u.cnes || '—'}</td>
               <td className="px-3 py-3 text-xs text-slate-600">{u.cnpj || '—'}</td>
-              <td className="px-3 py-3 text-xs text-slate-600">{u.tipo || '—'}</td>
               <td className="px-3 py-3 text-xs text-slate-600">{[u.cidade,u.uf].filter(Boolean).join(' / ') || '—'}</td>
-              <td className="px-3 py-3 text-xs text-slate-600">{u.telefone || u.email || '—'}</td>
+              <td className="px-3 py-3"><ClinicStatusBadge tone={/^\d{7}$/.test(u.cnes||'')?'emerald':'amber'}>{/^\d{7}$/.test(u.cnes||'')?'CNES OK':'CNES pendente'}</ClinicStatusBadge></td>
               <td className="px-3 py-3"><ClinicStatusBadge tone={u.status==='inativo'?'slate':'emerald'}>{u.status || 'ativo'}</ClinicStatusBadge></td>
             </tr>)}</tbody>
           </table></div>
@@ -85,6 +85,7 @@ export default function UnidadesClinica() {
         <form id="clinic-unit-form" onSubmit={salvar} className="grid gap-3 md:grid-cols-2">
           <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Nome da unidade *" value={form.nome} onChange={(e)=>setForm({...form,nome:e.target.value})}/>
           <input className={clinicFieldClass} placeholder="CNPJ" value={form.cnpj} onChange={(e)=>setForm({...form,cnpj:e.target.value})}/>
+          <input inputMode="numeric" maxLength={7} className={clinicFieldClass} placeholder="CNES (7 dígitos)" value={form.cnes} onChange={(e)=>setForm({...form,cnes:e.target.value.replace(/\D/g,'').slice(0,7)})}/>
           <select className={clinicFieldClass} value={form.tipo} onChange={(e)=>setForm({...form,tipo:e.target.value})}><option value="clinica">Clínica</option><option value="hospital">Hospital</option><option value="laboratorio">Laboratório</option><option value="consultorio">Consultório</option><option value="outro">Outro</option></select>
           <input className={clinicFieldClass} placeholder="CEP" value={form.cep} onChange={(e)=>setForm({...form,cep:e.target.value})}/>
           <input className={clinicFieldClass} placeholder="Logradouro" value={form.logradouro} onChange={(e)=>setForm({...form,logradouro:e.target.value})}/>
