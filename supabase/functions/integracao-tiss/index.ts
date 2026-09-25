@@ -561,6 +561,38 @@ async function requireClinicalLot(admin: any, tenantId: string, convenioId: stri
   return data
 }
 
+async function resolveClinicalLotConciliation(admin: any, tenantId: string, loteId: string) {
+  const { data: lotGuides, error: lotGuidesError } = await admin
+    .from('clinica_lote_guias')
+    .select('guia_id')
+    .eq('tenant_id', tenantId)
+    .eq('lote_id', loteId)
+  if (lotGuidesError) throw lotGuidesError
+
+  const guideIds = [...new Set((lotGuides || []).map((item: any) => trim(item?.guia_id)).filter(Boolean))]
+  if (!guideIds.length) return null
+
+  const { data: bridges, error: bridgeError } = await admin
+    .schema('medsync_core')
+    .from('clinica_conciliacao_bridge')
+    .select('clinica_guia_id,conciliacao_id,status')
+    .eq('tenant_id', tenantId)
+    .in('clinica_guia_id', guideIds)
+  if (bridgeError) throw bridgeError
+
+  const conciliationIds = [...new Set(
+    (bridges || [])
+      .filter((item: any) => item?.status !== 'desvinculado')
+      .map((item: any) => trim(item?.conciliacao_id))
+      .filter(Boolean),
+  )]
+
+  if (conciliationIds.length > 1) {
+    throw new HttpError(409, 'As guias deste lote estão vinculadas a mais de uma conciliação. Importe o retorno pela conciliação correspondente para evitar vínculo ambíguo.')
+  }
+  return conciliationIds[0] || null
+}
+
 async function resolveClinicalCurrentVersion(admin: any, tenantId: string, convenioId: string) {
   const { data, error } = await admin.rpc('clinica_resolver_versao_tiss', {
     p_tenant_id: tenantId,
@@ -763,6 +795,62 @@ Deno.serve(async (req: Request) => {
           versao_tiss: compatibility.version,
           schema: compatibility.schema,
           ...unitMetadata(config),
+        },
+      }, 200, req)
+    }
+
+    if (action === 'importar_retorno_portal_clinica') {
+      const loteId = trim(body?.clinica_lote_id)
+      const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+      const channel = await loadClinicTransmissionConfig(admin, profile.tenant_id, convenioId)
+      if (channel.tiss_modo_envio !== 'portal_xml') {
+        throw new HttpError(409, 'Este convênio não está configurado para retorno manual via Portal/XML.')
+      }
+      if (channel.tiss_importar_retorno_xml === false) {
+        throw new HttpError(409, 'A importação de XML de retorno está desativada para este convênio.')
+      }
+
+      const xml = trim(body?.xml_content)
+      if (!xml || !xml.startsWith('<')) throw new HttpError(400, 'XML de retorno TISS não informado.')
+
+      const detectedVersion = detectTissVersion(xml)
+      const returnVersion = assertTissVersion(detectedVersion || lote.versao_tiss)
+      if (returnVersion !== assertTissVersion(lote.versao_tiss)) {
+        throw new HttpError(409, `O retorno está na versão ${returnVersion}, mas o lote foi enviado na versão ${lote.versao_tiss}.`)
+      }
+
+      const conciliacaoId = await resolveClinicalLotConciliation(admin, profile.tenant_id, lote.id)
+      const queued = await persistIncomingXml({
+        admin,
+        userId: user.id,
+        tenantId: profile.tenant_id,
+        convenioId,
+        conciliacaoId,
+        requestProtocol: trim(lote.protocolo),
+        expectedType: '',
+        endpoint: channel.portal_tiss_url || 'portal://manual-upload',
+        httpStatus: 200,
+        requestedVersion: lote.versao_tiss,
+        xml,
+        origem: 'portal_xml',
+        metadataExtra: {
+          contexto: 'clinica',
+          clinica_lote_id: lote.id,
+          clinica_numero_lote: lote.numero_lote,
+          unidade_id: lote.unidade_id || null,
+          canal_retorno: 'portal_xml',
+        },
+      })
+
+      return jsonResponse({
+        success: true,
+        data: {
+          mensagem: queued,
+          conciliacao_id: conciliacaoId,
+          clinica_lote_id: lote.id,
+          numero_lote: lote.numero_lote,
+          versao_tiss: returnVersion,
+          processamento: queued?.status_processamento || null,
         },
       }, 200, req)
     }
