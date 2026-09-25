@@ -10,6 +10,7 @@ import {
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -386,51 +387,28 @@ export default function ConveniosClinica() {
           </label>
         </div>
 
-        {loading ? <ClinicLoading label="Carregando convênios..." /> : filtrados.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] text-left">
-              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <tr>
-                  <th className="px-4 py-3">Operadora</th>
-                  <th className="px-3 py-3">Registro ANS</th>
-                  <th className="px-3 py-3">CNPJ</th>
-                  <th className="px-3 py-3">Planos</th>
-                  <th className="px-3 py-3">Contatos</th>
-                  <th className="px-3 py-3">Unidades</th>
-                  <th className="px-3 py-3">Prontidão</th>
-                  <th className="px-3 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filtrados.map((c) => {
-                  const ansOk = /^\d{6}$/.test(c.registro_ans || '')
-                  const configOk = Boolean(c.clinica_configuracao)
-                  return (
-                    <tr key={c.id} onClick={() => void abrirDetalhe(c)} className="cursor-pointer hover:bg-blue-50/40">
-                      <td className="px-4 py-3">
-                        <p className="text-xs font-bold text-slate-900">{c.nome}</p>
-                        <p className="text-[10px] text-slate-400">{c.clinica_configuracao?.razao_social || c.tipo || 'operadora'}</p>
-                      </td>
-                      <td className="px-3 py-3 text-xs text-slate-600">{c.registro_ans || c.codigo_ans || '—'}</td>
-                      <td className="px-3 py-3 text-xs text-slate-600">{c.cnpj || '—'}</td>
-                      <td className="px-3 py-3 text-xs font-semibold text-slate-700">{c.clinica_planos?.length || 0}</td>
-                      <td className="px-3 py-3 text-xs font-semibold text-slate-700">{c.clinica_contatos?.length || 0}</td>
-                      <td className="px-3 py-3 text-xs font-semibold text-slate-700">{c.unidades_vinculadas?.length || 0}</td>
-                      <td className="px-3 py-3">
-                        <ClinicStatusBadge tone={ansOk && configOk ? 'emerald' : 'amber'}>
-                          {ansOk && configOk ? 'Cadastro completo' : !ansOk ? 'ANS pendente' : 'Operação pendente'}
-                        </ClinicStatusBadge>
-                      </td>
-                      <td className="px-3 py-3">
-                        <ClinicStatusBadge tone={c.status === 'inativo' ? 'slate' : 'emerald'}>{c.status || 'ativo'}</ClinicStatusBadge>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : <ClinicEmptyState title="Nenhum convênio" description="Cadastre a primeira operadora para o fluxo TISS." icon={ShieldCheck} />}
+        <ClinicDataTable
+          data={filtrados}
+          loading={loading}
+          loadingLabel="Carregando convênios..."
+          emptyTitle="Nenhum convênio"
+          emptyDescription="Cadastre a primeira operadora para o fluxo TISS."
+          emptyIcon={ShieldCheck}
+          minWidth="1080px"
+          pageSize={10}
+          initialSort={{ key:'nome', direction:'asc' }}
+          onRowClick={(c)=>void abrirDetalhe(c)}
+          columns={[
+            { key:'nome', header:'Operadora', cell:(c)=><div><p className="text-xs font-bold text-slate-900">{c.nome}</p><p className="text-[10px] text-slate-400">{c.clinica_configuracao?.razao_social || c.tipo || 'operadora'}</p></div> },
+            { key:'registro_ans', header:'Registro ANS', className:'text-xs text-slate-600', cell:(c)=>c.registro_ans || c.codigo_ans || '—' },
+            { key:'cnpj', header:'CNPJ', className:'text-xs text-slate-600', cell:(c)=>c.cnpj || '—' },
+            { key:'planos', header:'Planos', sortValue:(c)=>c.clinica_planos?.length || 0, className:'text-xs font-semibold text-slate-700', cell:(c)=>c.clinica_planos?.length || 0 },
+            { key:'contatos', header:'Contatos', sortValue:(c)=>c.clinica_contatos?.length || 0, className:'text-xs font-semibold text-slate-700', cell:(c)=>c.clinica_contatos?.length || 0 },
+            { key:'unidades', header:'Unidades', sortValue:(c)=>c.unidades_vinculadas?.length || 0, className:'text-xs font-semibold text-slate-700', cell:(c)=>c.unidades_vinculadas?.length || 0 },
+            { key:'prontidao', header:'Prontidão', sortValue:(c)=>(/^\d{6}$/.test(c.registro_ans || '') && Boolean(c.clinica_configuracao))?2:/^\d{6}$/.test(c.registro_ans || '')?1:0, cell:(c)=>{ const ansOk=/^\d{6}$/.test(c.registro_ans || ''); const configOk=Boolean(c.clinica_configuracao); return <ClinicStatusBadge tone={ansOk&&configOk?'emerald':'amber'}>{ansOk&&configOk?'Cadastro completo':!ansOk?'ANS pendente':'Operação pendente'}</ClinicStatusBadge> } },
+            { key:'status', header:'Status', cell:(c)=><ClinicStatusBadge tone={c.status==='inativo'?'slate':'emerald'}>{c.status || 'ativo'}</ClinicStatusBadge> },
+          ]}
+        />
       </section>
 
       <ClinicDrawer
