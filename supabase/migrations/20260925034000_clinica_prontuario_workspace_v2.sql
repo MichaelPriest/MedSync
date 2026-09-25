@@ -109,13 +109,13 @@ alter table public.clinica_atendimento_encerramentos
   add column if not exists pendencias_faturamento jsonb not null default '[]'::jsonb;
 
 -- "Alta" aqui era apenas um rótulo legado de encerramento ambulatorial.
--- Troca para "conclusao" para não confundir com alta hospitalar.
+-- Remove primeiro a constraint antiga, converte o dado e só então aplica o novo domínio.
+alter table public.clinica_atendimento_encerramentos
+  drop constraint if exists clinica_atendimento_encerramentos_desfecho_check;
+
 update public.clinica_atendimento_encerramentos
    set desfecho = 'conclusao'
  where desfecho = 'alta';
-
-alter table public.clinica_atendimento_encerramentos
-  drop constraint if exists clinica_atendimento_encerramentos_desfecho_check;
 
 alter table public.clinica_atendimento_encerramentos
   add constraint clinica_atendimento_encerramentos_desfecho_check
