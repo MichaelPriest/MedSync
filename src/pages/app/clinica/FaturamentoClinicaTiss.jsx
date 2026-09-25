@@ -430,16 +430,18 @@ export default function FaturamentoClinicaTiss() {
   const salvarCabecalho = async () => {
     if (!selecionada) return
     try {
-      await Promise.all([
-        atualizarGuiaClinica({ tenantId: tenantAtual.id, guiaId: selecionada.id, patch: cab }),
-        atualizarDadosTissAtendimentoClinica({
-          tenantId: tenantAtual.id,
-          atendimentoId: selecionada.atendimento_id,
-          dados: cab,
-        }),
-      ])
+      await atualizarDadosTissAtendimentoClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId: selecionada.atendimento_id,
+        dados: cab,
+      })
+      await atualizarGuiaClinica({
+        tenantId: tenantAtual.id,
+        guiaId: selecionada.id,
+        patch: cab,
+      })
       await carregar()
-      notify.success('Dados da conta e da guia TISS atualizados.')
+      notify.success('Dados do Atendimento e da guia TISS atualizados.')
     } catch (error) {
       notify.error(error.message || 'Falha ao atualizar guia.')
     }
@@ -531,6 +533,13 @@ export default function FaturamentoClinicaTiss() {
     })
     if (!ok) return
     try {
+      // O trigger de pronta_envio valida os dados persistidos do atendimento.
+      // Salva primeiro o atendimento TISS e só depois muda o status da guia.
+      await atualizarDadosTissAtendimentoClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId: selecionada.atendimento_id,
+        dados: cab,
+      })
       await atualizarGuiaClinica({
         tenantId: tenantAtual.id,
         guiaId: selecionada.id,
@@ -539,7 +548,11 @@ export default function FaturamentoClinicaTiss() {
       await carregar()
       await clinicSuccess('Guia liberada para lote!', 'A guia está disponível para o fechamento TISS.')
     } catch (error) {
-      notify.error(error.message || 'Falha ao liberar guia.')
+      setEditorTab('cabecalho')
+      await clinicWarning(
+        'Não foi possível liberar a guia',
+        error.message || 'Revise os Dados do Atendimento TISS e tente novamente.'
+      )
     }
   }
 
