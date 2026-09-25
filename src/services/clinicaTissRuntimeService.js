@@ -793,7 +793,16 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     throw new Error('Paciente e data/hora são obrigatórios.')
   }
 
-  const { data, error } = await supabase.rpc('clinica_criar_agendamento', {
+  const repeticoes = Math.max(1, Math.min(52, Number(payload.repeticoes || 1)))
+  const intervaloDias = payload.recorrencia === 'quinzenal'
+    ? 14
+    : payload.recorrencia === 'semanal'
+      ? 7
+      : 0
+
+  const recurring = repeticoes > 1 && intervaloDias > 0
+  const rpc = recurring ? 'clinica_criar_agendamentos_recorrentes' : 'clinica_criar_agendamento'
+  const args = {
     p_tenant_id: tenantId,
     p_unidade_id: unidadeId || null,
     p_paciente_id: payload.pacienteId,
@@ -804,15 +813,24 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     p_fim: payload.fim || null,
     p_tipo: payload.tipo || 'consulta',
     p_observacao: clean(payload.observacao),
-  })
+    ...(recurring ? {
+      p_repeticoes: repeticoes,
+      p_intervalo_dias: intervaloDias,
+    } : {}),
+  }
+
+  const { data, error } = await supabase.rpc(rpc, args)
 
   if (error) {
     const message = String(error.message || '')
     if (message.includes('CONFLITO_AGENDA_PROFISSIONAL')) {
-      throw new Error('Conflito de agenda: o profissional já possui outro agendamento nesse horário.')
+      throw new Error('Conflito de agenda: o profissional já possui outro agendamento em uma das datas solicitadas.')
     }
     if (message.includes('CONFLITO_AGENDA_PACIENTE')) {
-      throw new Error('Conflito de agenda: o paciente já possui outro agendamento nesse horário.')
+      throw new Error('Conflito de agenda: o paciente já possui outro agendamento em uma das datas solicitadas.')
+    }
+    if (message.includes('REPETICOES_AGENDA_INVALIDAS') || message.includes('INTERVALO_RECORRENCIA_INVALIDO')) {
+      throw new Error('Configuração de recorrência inválida.')
     }
     throw clinicRuntimeError(error)
   }
