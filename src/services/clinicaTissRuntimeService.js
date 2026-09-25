@@ -227,6 +227,15 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
   if (!payload?.beneficiarioId) throw new Error('Selecione o convênio/carteirinha do beneficiário.')
   if (!payload?.profissionalId) throw new Error('Selecione o profissional executante.')
 
+  const tipoAtendimento = clean(payload?.tipoAtendimento) || 'ambulatorial'
+  const tipoGuiaTiss = clean(payload?.tipoGuiaTiss) || 'SP_SADT'
+  if (tipoAtendimento !== 'ambulatorial') {
+    throw new Error('O MedSync Clínica aceita somente atendimentos ambulatoriais.')
+  }
+  if (!['CONSULTA', 'SP_SADT', 'HONORARIO_INDIVIDUAL'].includes(tipoGuiaTiss)) {
+    throw new Error('Tipo de guia não permitido no produto Clínica.')
+  }
+
   const { data: beneficio, error: beneficioError } = await supabase
     .from('clinica_beneficiarios')
     .select('id,convenio_id,paciente_id')
@@ -246,8 +255,8 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
       convenio_id: beneficio.convenio_id,
       profissional_id: payload.profissionalId,
       codigo_atendimento: gerarCodigoAtendimento(),
-      tipo_atendimento: payload.tipoAtendimento || 'ambulatorial',
-      tipo_guia_tiss: payload.tipoGuiaTiss || 'SP_SADT',
+      tipo_atendimento: tipoAtendimento,
+      tipo_guia_tiss: tipoGuiaTiss,
       carater_atendimento: payload.caraterAtendimento || 'ELETIVO',
       indicacao_clinica: clean(payload.indicacaoClinica),
       status: 'aberto',
@@ -363,12 +372,6 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
     error = result.error
   }
   if (error) throw clinicRuntimeError(error)
-
-  await supabase
-    .from('clinica_atendimentos')
-    .update({ status: 'pronto_faturar', updated_at: new Date().toISOString() })
-    .eq('id', atendimento.id)
-    .eq('tenant_id', tenantId)
 
   return data
 }
