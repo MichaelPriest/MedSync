@@ -255,6 +255,7 @@ export default function AppSidebar() {
     { href: '/clinica/unidades', label: 'Unidades', icon: Building2, feature: 'clinica_unidades' },
     { href: '/clinica/convenios', label: 'Convênios', icon: Shield, feature: 'clinica_convenios' },
     { href: '/clinica/tabelas', label: 'Tabelas TISS', icon: FileSpreadsheet, feature: 'clinica_tabelas' },
+    { href: '/clinica/contratos', label: 'Contratos e Tabelas', icon: ReceiptText, feature: 'clinica_tabelas' },
     { href: '/clinica/configuracoes', label: 'Configurações', icon: Settings, feature: 'clinica_configuracoes' },
     { href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, feature: 'dashboard' },
     { href: '/relatorios', label: 'Relatórios', icon: BarChart3, feature: 'relatorios' },
