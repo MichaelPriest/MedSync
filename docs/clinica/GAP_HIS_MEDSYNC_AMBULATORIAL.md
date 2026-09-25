@@ -142,8 +142,8 @@ A funcionalidade de “alta médica ambulatorial” do HIS foi usada apenas como
 
 ### P1 — TISS/TUSS e autorização
 1. **Concluído neste passe:** busca/autocomplete da TUSS 22 usa a API oficial ANS/OCL por Edge Function autenticada (`tuss-catalogo`), com debounce, busca por código/nome e preenchimento automático de código + descrição; o lançamento pela UI exige selecionar um resultado oficial.
-2. **Pendente:** persistir snapshot regulatório também na abertura/geração da guia.
-3. **Pendente:** elegibilidade real por beneficiário com histórico.
+2. **Concluído neste passe:** `clinica_guias_tiss` captura snapshot regulatório na criação/edição enquanto a guia está em elaboração e congela dados cadastrais/TISS após a liberação; reabertura regulatória, alteração de número de guia e edição direta do snapshot são bloqueadas no banco.
+3. **Concluído neste passe:** elegibilidade real por beneficiário usa a integração TISS existente por uma Edge Function exclusiva da Clínica (`clinica-elegibilidade`), grava histórico imutável por carteirinha, atualiza status/protocolo/validade do beneficiário de forma atômica e exibe o histórico no drawer do paciente.
 4. **Parcialmente concluído:** `clinica_autorizacao_itens` já controla item, quantidade solicitada/autorizada/utilizada, validade e saldo; a Central de Autorizações permite regularização por procedimento. Falta popular automaticamente esses itens quando o adapter da operadora devolver resposta estruturada por procedimento.
 5. **Concluído neste passe:** saldo autorizado é aplicado de forma transacional ao lançamento/execução. Lançamento sem autorização fica marcado como pendente; excesso de saldo é bloqueado; regularização posterior evita dupla contabilização; guia com item pendente/negado/cancelado não pode ser liberada para lote.
 6. **Pendente:** incorporar XSD oficiais e validar XML real para cada versão suportada.
