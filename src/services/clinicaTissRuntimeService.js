@@ -197,6 +197,18 @@ export async function atualizarStatusAgendaClinica({ tenantId, id, status, motiv
   if (error) throw clinicRuntimeError(error)
 }
 
+export async function checkinAgendaClinica({ tenantId, agendaId }) {
+  if (!tenantId || !agendaId) throw new Error('Agendamento inválido.')
+
+  const { data, error } = await supabase.rpc('clinica_checkin_agenda', {
+    p_tenant_id: tenantId,
+    p_agenda_id: agendaId,
+  })
+
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
 export async function listarAtendimentosClinica({ tenantId, unidadeId = null }) {
   if (!tenantId) return []
   let query = supabase
