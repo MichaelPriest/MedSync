@@ -379,7 +379,7 @@ export default function PacientesClinica() {
                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-[#0757f2]">{(p.nome || '?').slice(0, 2).toUpperCase()}</div>
                             <div className="min-w-0">
                               <p className="truncate text-sm font-semibold text-slate-900">{p.nome}</p>
-                              <p className="truncate text-[11px] text-slate-400">Prontuário #{p.numero_prontuario{'}'} · CPF {p.cpf || 'não informado'{'}'}</p>
+                              <p className="truncate text-[11px] text-slate-400">Prontuário #{p.numero_prontuario} · CPF {p.cpf || 'não informado'}</p>
                             </div>
                           </div>
                         </td>
