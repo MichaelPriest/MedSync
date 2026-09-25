@@ -32,6 +32,14 @@ import {
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
+const encodeIso88591Xml = (xml) => {
+  const safeXml = String(xml || '').replace(/[^\x00-\xFF]/gu, (char) => {
+    const codePoint = char.codePointAt(0)
+    return `&#x${codePoint.toString(16).toUpperCase()};`
+  })
+  return Uint8Array.from(safeXml, (char) => char.charCodeAt(0))
+}
+
 const competenciaAtual = () => {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
@@ -275,7 +283,7 @@ export default function LotesClinicaTiss() {
       notify.error('O lote ainda não possui XML preparado.')
       return
     }
-    const blob = new Blob([loteSelecionado.xml_enviado], { type: 'application/xml;charset=utf-8' })
+    const blob = new Blob([encodeIso88591Xml(loteSelecionado.xml_enviado)], { type: 'application/xml;charset=iso-8859-1' })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
