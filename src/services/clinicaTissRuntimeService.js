@@ -60,7 +60,7 @@ export async function listarPacientesClinica({ tenantId, busca = '' }) {
   if (!tenantId) return []
   let query = supabase
     .from('clinica_pacientes')
-    .select('id,nome,nome_social,cpf,cns,data_nascimento,sexo,telefone,email,status,created_at,clinica_beneficiarios(id,convenio_id,numero_carteira,plano,validade_carteira,ativo,convenios(nome,registro_ans,codigo_ans))')
+    .select('id,nome,nome_social,cpf,cns,data_nascimento,sexo,telefone,email,status,created_at,clinica_beneficiarios(id,convenio_id,unidade_id,numero_carteira,plano,validade_carteira,ativo,elegibilidade_status,elegibilidade_verificada_em,elegibilidade_protocolo,elegibilidade_mensagem,convenios(nome,registro_ans,codigo_ans))')
     .eq('tenant_id', tenantId)
     .order('nome')
   if (busca.trim()) query = query.ilike('nome', `%${busca.trim()}%`)
