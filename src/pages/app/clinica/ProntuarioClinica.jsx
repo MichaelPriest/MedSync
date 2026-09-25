@@ -30,6 +30,7 @@ import {
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import ProntuarioComplementarClinica from '../../../components/clinica/ProntuarioComplementarClinica'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -101,7 +102,7 @@ const emptyPrescricao = {
 const emptyExame = { codigoTuss: '', descricao: '', justificativa: '' }
 const emptyDiagnostico = { sistemaCodigo: 'CID10', codigo: '', descricao: '', tipo: 'principal', status: 'suspeito' }
 const emptyAlerta = { tipo: 'alergia', severidade: 'alta', descricao: '' }
-const emptyEncerramento = { desfecho: 'alta', orientacoes: '', retornoEm: '', destinoEncaminhamento: '' }
+const emptyEncerramento = { desfecho: 'conclusao', orientacoes: '', retornoEm: '', destinoEncaminhamento: '' }
 
 const alertTone = {
   baixa: 'sky',
@@ -530,12 +531,20 @@ export default function ProntuarioClinica() {
                 onChange={setTab}
                 items={[
                   { value: 'resumo', label: 'Resumo' },
+                  { value: 'alertas', label: 'Alertas', count: workspace.alertas.length },
+                  { value: 'triagem', label: 'Triagem' },
+                  { value: 'anamnese', label: 'Anamnese' },
                   { value: 'evolucoes', label: 'Evoluções', count: workspace.evolucoes.length },
                   { value: 'vitais', label: 'Sinais vitais', count: workspace.sinaisVitais.length },
+                  { value: 'avaliacoes', label: 'Avaliações' },
                   { value: 'prescricoes', label: 'Prescrições', count: workspace.prescricoes.length },
                   { value: 'exames', label: 'Exames', count: workspace.exames.length },
+                  { value: 'laudos', label: 'Laudos' },
                   { value: 'diagnosticos', label: 'Diagnósticos', count: workspace.diagnosticos.length },
+                  { value: 'documentos', label: 'Documentos' },
                   { value: 'anexos', label: 'Anexos', count: workspace.anexos.length },
+                  { value: 'historico', label: 'Histórico' },
+                  { value: 'encerramento', label: 'Encerramento' },
                 ]}
               />
 
@@ -769,6 +778,22 @@ export default function ProntuarioClinica() {
                         </div>
                       ) : <ClinicEmptyState title="Sem anexos" description="Laudos, imagens, termos e documentos aparecerão aqui quando vinculados ao atendimento." icon={Paperclip} />}
                     </ClinicPanel>
+                  {['alertas', 'triagem', 'anamnese', 'avaliacoes', 'laudos', 'documentos', 'historico', 'encerramento'].includes(tab) && (
+                    <ProntuarioComplementarClinica
+                      tab={tab}
+                      tenantId={tenantAtual.id}
+                      atendimento={atendimentoSelecionado}
+                      fechado={fechado}
+                      sinaisVitais={workspace.sinaisVitais}
+                      exames={workspace.exames}
+                      prescricoes={workspace.prescricoes}
+                      alertas={workspace.alertas}
+                      encerramento={workspace.encerramento}
+                      onChanged={recarregarWorkspace}
+                      onEncerrar={() => setModal('encerrar')}
+                    />
+                  )}
+
                   )}
                 </>
               )}
@@ -788,7 +813,6 @@ export default function ProntuarioClinica() {
         <form id="clinic-evolution-form" onSubmit={salvarEvolucao} className="space-y-4">
           <div className="grid gap-3 md:grid-cols-3">
             <select className={clinicFieldClass} value={evolucaoForm.tipo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, tipo: e.target.value })}>
-              <option value="anamnese">Anamnese</option>
               <option value="evolucao">Evolução</option>
               <option value="conduta">Conduta</option>
               <option value="observacao">Observação</option>
@@ -880,7 +904,7 @@ export default function ProntuarioClinica() {
       <ClinicModal open={modal === 'encerrar'} onOpenChange={(open) => !open && setModal(null)} title="Encerrar atendimento ambulatorial" description="Exige ao menos um registro clínico assinado e encaminha o episódio para faturamento." size="lg" footer={modalFooter('clinic-close-form', 'Encerrar e enviar ao faturamento')}>
         <form id="clinic-close-form" onSubmit={encerrar} className="space-y-3">
           <select className={clinicFieldClass} value={encerramentoForm.desfecho} onChange={(e) => setEncerramentoForm({ ...encerramentoForm, desfecho: e.target.value })}>
-            <option value="alta">Alta ambulatorial</option>
+            <option value="conclusao">Conclusão do atendimento</option>
             <option value="retorno_programado">Retorno programado</option>
             <option value="encaminhamento_externo">Encaminhamento externo</option>
           </select>
