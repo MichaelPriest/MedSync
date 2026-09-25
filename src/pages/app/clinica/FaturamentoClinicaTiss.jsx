@@ -153,7 +153,11 @@ export default function FaturamentoClinicaTiss() {
     setLoading(true)
     try {
       const [g, p, l] = await Promise.all([
-        listarGuiasClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
+        listarGuiasClinica({
+          tenantId: tenantAtual.id,
+          unidadeId: unidadeAtual?.id || null,
+          somenteFaturamentoAberto: true,
+        }),
         listarProfissionaisClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
         listarLotesClinica({ tenantId: tenantAtual.id, unidadeId: unidadeAtual?.id || null }),
       ])
