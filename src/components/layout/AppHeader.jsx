@@ -156,11 +156,11 @@ export default function AppHeader() {
   const isTenantAdmin = profile?.role === 'admin_grupo'
 
   return (
-    <header className={`sticky top-0 z-40 border-b px-4 py-3 backdrop-blur-xl lg:px-6 ${isClinicRoute ? "border-slate-200/80 bg-white/95 shadow-sm" : "border-gray-100 bg-white/80 shadow-sm"}`}>
-      <div className="flex items-center justify-between">
+    <header className={`sticky top-0 z-40 border-b backdrop-blur-xl ${isClinicRoute ? "h-[72px] border-slate-200/80 bg-white px-5 py-0 shadow-[0_4px_24px_rgba(15,23,42,0.03)] lg:px-6" : "border-gray-100 bg-white/80 px-4 py-3 shadow-sm lg:px-6"}`}>
+      <div className={`flex items-center justify-between ${isClinicRoute ? 'h-full' : ''}`}>
         {isClinicRoute ? (
-          <div className="relative w-full max-w-2xl">
-            <div className={`flex items-center gap-3 rounded-2xl border bg-slate-50/90 px-3.5 shadow-inner shadow-slate-100 transition ${clinicSearchOpen ? 'border-sky-300 bg-white ring-4 ring-sky-50' : 'border-slate-200 hover:border-slate-300'}`}>
+          <div className="relative w-full max-w-[720px]">
+            <div className={`flex h-10 items-center gap-3 rounded-xl border bg-[#f7faff] px-3 shadow-inner shadow-slate-100/60 transition ${clinicSearchOpen ? 'border-blue-300 bg-white ring-4 ring-blue-50' : 'border-slate-200 hover:border-blue-200'}`}>
               <Search className="h-4.5 w-4.5 shrink-0 text-slate-400" />
               <input
                 id="medsync-clinic-global-search"
@@ -168,7 +168,7 @@ export default function AppHeader() {
                 onChange={(event) => { setClinicSearch(event.target.value); setClinicSearchOpen(true) }}
                 onFocus={() => setClinicSearchOpen(true)}
                 placeholder="Buscar pacientes, atendimentos, guias, autorizações..."
-                className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+                className="min-w-0 flex-1 bg-transparent py-2 text-[13px] text-slate-800 outline-none placeholder:text-slate-400"
               />
               <span className="hidden rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-400 sm:inline">⌘ K</span>
             </div>
@@ -231,7 +231,7 @@ export default function AppHeader() {
         
         <div className="flex items-center gap-2 lg:gap-3">
           {/* Seletor de Unidade - disponível sempre que houver contexto de unidades */}
-          {unidades.length > 0 && (
+          {!isClinicRoute && unidades.length > 0 && (
             <div className="relative" ref={unidadeMenuRef}>
               <button
                 onClick={() => setShowUnidadeMenu(!showUnidadeMenu)}
@@ -309,9 +309,9 @@ export default function AppHeader() {
           <div className="relative" ref={userMenuRef}>
             <button 
               onClick={() => setShowUserMenu(!showUserMenu)}
-              className="flex items-center gap-2 lg:gap-3 p-1.5 lg:p-2 hover:bg-gray-100 rounded-xl transition group"
+              className={`flex items-center gap-2 rounded-xl transition group ${isClinicRoute ? 'px-2 py-1.5 hover:bg-slate-50' : 'p-1.5 lg:gap-3 lg:p-2 hover:bg-gray-100'}`}
             >
-              <div className="w-9 h-9 bg-gradient-to-br from-sky-500 to-indigo-500 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0 shadow-md group-hover:shadow-lg transition">
+              <div className={`flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden transition ${isClinicRoute ? 'rounded-full bg-slate-100 ring-1 ring-slate-200' : 'rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 shadow-md group-hover:shadow-lg'}`}>
                 {showAvatar ? (
                   <img 
                     src={profile.avatar_url} 
@@ -327,10 +327,10 @@ export default function AppHeader() {
               </div>
               
               <div className="hidden lg:block text-left">
-                <p className="text-sm font-semibold text-gray-900 truncate max-w-[120px]">
+                <p className={`truncate text-sm font-semibold text-gray-900 ${isClinicRoute ? 'max-w-[150px]' : 'max-w-[120px]'}`}>
                   {getUserFirstName()}
                 </p>
-                <p className="text-xs text-gray-500 truncate max-w-[120px] flex items-center gap-1">
+                <p className={`flex items-center gap-1 truncate text-xs text-gray-500 ${isClinicRoute ? 'max-w-[150px]' : 'max-w-[120px]'}`}>
                   {isSystemAdmin ? (
                     <>
                       <Crown className="w-3 h-3 text-amber-500" />
