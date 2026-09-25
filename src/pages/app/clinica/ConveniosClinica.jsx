@@ -1,148 +1,718 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Building2, Loader2, Plus, Search, ShieldCheck } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import {
+  Building2, CreditCard, FileText, Loader2, Plus, Search, Settings,
+  ShieldCheck, UsersRound
+} from 'lucide-react'
 import {
   ClinicEmptyState, ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader,
   ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
-import { ClinicDrawer, ClinicModal } from '../../../components/clinica/ClinicOverlay'
+import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
-  listarConveniosClinica, listarUnidadesClinica, salvarConvenioClinica,
+  listarConveniosClinica, listarUnidadesClinica, salvarConfiguracaoOperacionalConvenioClinica,
+  salvarContatoConvenioClinica, salvarConvenioClinica, salvarPlanoConvenioClinica,
   vincularConvenioUnidadeClinica
 } from '../../../services/clinicaCadastrosService'
 import { integracaoTissService } from '../../../services/integracaoTissService'
 import { obterDefinicaoVersaoTiss } from '../../../utils/tissVersionRegistry'
 
-const emptyForm={nome:'',codigoAns:'',registroAns:'',cnpj:'',tipo:'operadora',status:'ativo',telefone:'',email:'',site:''}
+const emptyForm = {
+  id: '', nome: '', codigoAns: '', registroAns: '', cnpj: '', tipo: 'operadora',
+  status: 'ativo', telefone: '', email: '', site: '', logoUrl: '',
+}
+
+const emptyConfig = {
+  razaoSocial: '', nomeFantasia: '', inscricaoEstadual: '', inscricaoMunicipal: '',
+  cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '',
+  telefoneGeral: '', emailGeral: '', portalCorporativoUrl: '', portalTissUrl: '',
+  portalAutorizacaoUrl: '', portalRecursoGlosaUrl: '', portalFaturamentoUrl: '',
+  coordenadorTissNome: '', coordenadorTissEmail: '', coordenadorTissTelefone: '',
+  suplenteTissNome: '', suplenteTissEmail: '', suplenteTissTelefone: '',
+  exigeElegibilidadePrevia: true, exigeAutorizacaoConsulta: false,
+  exigeAutorizacaoSadt: true, exigeAutorizacaoTerapias: true,
+  exigeAutorizacaoMateriaisOpme: true, permiteAutorizacaoManual: true,
+  exigeSenhaAutorizacao: false, prazoValidadeAutorizacaoDias: '',
+  prazoFaturamentoDias: '', prazoRecursoGlosaDias: '', prazoPagamentoDias: '',
+  diaFechamento: '', exigeGuiaAssinada: false, aceitaAssinaturaDigital: true,
+  exigeAnexos: false, exigeLaudoSadt: false, loteMaxGuias: '', loteMaxItens: '',
+  observacoesOperacionais: '',
+}
+
+const emptyContact = {
+  setor: 'autorizacao', nome: '', cargo: '', telefone: '', whatsapp: '', email: '',
+  horarioAtendimento: '', observacoes: '', principal: false, ativo: true,
+}
+
+const emptyPlan = {
+  codigo: '', nome: '', registroAnsProduto: '', rede: '', abrangencia: '',
+  segmentacaoAssistencial: '', coparticipacao: false, coparticipacaoPercentual: '',
+  vigenciaInicio: '', vigenciaFim: '', observacoes: '', ativo: true,
+}
+
+const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO']
+const SETORES = [
+  ['geral','Geral'],['autorizacao','Autorizações'],['elegibilidade','Elegibilidade'],
+  ['faturamento','Faturamento'],['financeiro','Financeiro'],['recurso_glosa','Recurso de glosa'],
+  ['credenciamento','Credenciamento / rede'],['tiss','TISS'],['suporte_tecnico','Suporte técnico'],
+  ['relacionamento','Relacionamento'],['outro','Outro'],
+]
+
+const fromConfig = (row) => ({
+  ...emptyConfig,
+  razaoSocial: row?.razao_social || '',
+  nomeFantasia: row?.nome_fantasia || '',
+  inscricaoEstadual: row?.inscricao_estadual || '',
+  inscricaoMunicipal: row?.inscricao_municipal || '',
+  cep: row?.cep || '',
+  logradouro: row?.logradouro || '',
+  numero: row?.numero || '',
+  complemento: row?.complemento || '',
+  bairro: row?.bairro || '',
+  cidade: row?.cidade || '',
+  uf: row?.uf || '',
+  telefoneGeral: row?.telefone_geral || '',
+  emailGeral: row?.email_geral || '',
+  portalCorporativoUrl: row?.portal_corporativo_url || '',
+  portalTissUrl: row?.portal_tiss_url || '',
+  portalAutorizacaoUrl: row?.portal_autorizacao_url || '',
+  portalRecursoGlosaUrl: row?.portal_recurso_glosa_url || '',
+  portalFaturamentoUrl: row?.portal_faturamento_url || '',
+  coordenadorTissNome: row?.coordenador_tiss_nome || '',
+  coordenadorTissEmail: row?.coordenador_tiss_email || '',
+  coordenadorTissTelefone: row?.coordenador_tiss_telefone || '',
+  suplenteTissNome: row?.suplente_tiss_nome || '',
+  suplenteTissEmail: row?.suplente_tiss_email || '',
+  suplenteTissTelefone: row?.suplente_tiss_telefone || '',
+  exigeElegibilidadePrevia: row?.exige_elegibilidade_previa ?? true,
+  exigeAutorizacaoConsulta: row?.exige_autorizacao_consulta ?? false,
+  exigeAutorizacaoSadt: row?.exige_autorizacao_sadt ?? true,
+  exigeAutorizacaoTerapias: row?.exige_autorizacao_terapias ?? true,
+  exigeAutorizacaoMateriaisOpme: row?.exige_autorizacao_materiais_opme ?? true,
+  permiteAutorizacaoManual: row?.permite_autorizacao_manual ?? true,
+  exigeSenhaAutorizacao: row?.exige_senha_autorizacao ?? false,
+  prazoValidadeAutorizacaoDias: row?.prazo_validade_autorizacao_dias ?? '',
+  prazoFaturamentoDias: row?.prazo_faturamento_dias ?? '',
+  prazoRecursoGlosaDias: row?.prazo_recurso_glosa_dias ?? '',
+  prazoPagamentoDias: row?.prazo_pagamento_dias ?? '',
+  diaFechamento: row?.dia_fechamento ?? '',
+  exigeGuiaAssinada: row?.exige_guia_assinada ?? false,
+  aceitaAssinaturaDigital: row?.aceita_assinatura_digital ?? true,
+  exigeAnexos: row?.exige_anexos ?? false,
+  exigeLaudoSadt: row?.exige_laudo_sadt ?? false,
+  loteMaxGuias: row?.lote_max_guias ?? '',
+  loteMaxItens: row?.lote_max_itens ?? '',
+  observacoesOperacionais: row?.observacoes_operacionais || '',
+})
 
 export default function ConveniosClinica() {
-  const { tenantAtual, unidadeAtual }=useTenant()
-  const [rows,setRows]=useState([])
-  const [unidades,setUnidades]=useState([])
-  const [loading,setLoading]=useState(true)
-  const [busca,setBusca]=useState('')
-  const [modal,setModal]=useState(false)
-  const [salvando,setSalvando]=useState(false)
-  const [form,setForm]=useState(emptyForm)
-  const [selecionado,setSelecionado]=useState(null)
-  const [parametros,setParametros]=useState(null)
-  const [paramLoading,setParamLoading]=useState(false)
-  const [vinculo,setVinculo]=useState({unidadeId:'',codigoPrestador:''})
+  const { tenantAtual, unidadeAtual } = useTenant()
+  const [rows, setRows] = useState([])
+  const [unidades, setUnidades] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [busca, setBusca] = useState('')
+  const [modal, setModal] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const [form, setForm] = useState(emptyForm)
+  const [selecionado, setSelecionado] = useState(null)
+  const [drawerTab, setDrawerTab] = useState('cadastro')
+  const [configForm, setConfigForm] = useState(emptyConfig)
+  const [contatoForm, setContatoForm] = useState(emptyContact)
+  const [planoForm, setPlanoForm] = useState(emptyPlan)
+  const [parametros, setParametros] = useState(null)
+  const [paramLoading, setParamLoading] = useState(false)
+  const [vinculo, setVinculo] = useState({ unidadeId: '', codigoPrestador: '' })
 
-  const carregar=useCallback(async()=>{
-    if(!tenantAtual?.id)return
+  const carregar = useCallback(async () => {
+    if (!tenantAtual?.id) return []
     setLoading(true)
-    try{
-      const [c,u]=await Promise.all([
-        listarConveniosClinica({tenantId:tenantAtual.id}),
-        listarUnidadesClinica({tenantId:tenantAtual.id})
+    try {
+      const [c, u] = await Promise.all([
+        listarConveniosClinica({ tenantId: tenantAtual.id }),
+        listarUnidadesClinica({ tenantId: tenantAtual.id }),
       ])
-      setRows(c);setUnidades(u)
-    }catch(error){notify.error(error.message||'Falha ao carregar convênios.')}
-    finally{setLoading(false)}
-  },[tenantAtual?.id])
+      setRows(c)
+      setUnidades(u)
+      return c
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar convênios.')
+      return []
+    } finally {
+      setLoading(false)
+    }
+  }, [tenantAtual?.id])
 
-  useEffect(()=>{void carregar()},[carregar])
+  useEffect(() => { void carregar() }, [carregar])
 
-  const filtrados=useMemo(()=>{
-    const t=busca.trim().toLowerCase()
-    return rows.filter((r)=>!t||[r.nome,r.codigo_ans,r.registro_ans,r.cnpj].filter(Boolean).join(' ').toLowerCase().includes(t))
-  },[rows,busca])
+  const filtrados = useMemo(() => {
+    const t = busca.trim().toLowerCase()
+    return rows.filter((r) => !t || [
+      r.nome, r.codigo_ans, r.registro_ans, r.cnpj,
+      r.clinica_configuracao?.razao_social, r.clinica_configuracao?.nome_fantasia,
+    ].filter(Boolean).join(' ').toLowerCase().includes(t))
+  }, [rows, busca])
 
-  const abrirDetalhe=async(convenio)=>{
-    setSelecionado(convenio);setParametros(null);setParamLoading(true)
-    try{
-      const data=await integracaoTissService.obterParametros(convenio.id,unidadeAtual?.id||null)
-      setParametros(data||null)
-    }catch{setParametros(null)}
-    finally{setParamLoading(false)}
+  const abrirDetalhe = async (convenio) => {
+    setSelecionado(convenio)
+    setConfigForm(fromConfig(convenio.clinica_configuracao))
+    setContatoForm(emptyContact)
+    setPlanoForm(emptyPlan)
+    setDrawerTab('cadastro')
+    setParametros(null)
+    setParamLoading(true)
+    try {
+      const data = await integracaoTissService.obterParametros(convenio.id, unidadeAtual?.id || null)
+      setParametros(data || null)
+    } catch {
+      setParametros(null)
+    } finally {
+      setParamLoading(false)
+    }
   }
 
-  const salvar=async(event)=>{
-    event.preventDefault();setSalvando(true)
-    try{
-      await salvarConvenioClinica({tenantId:tenantAtual.id,convenio:form})
-      setModal(false);setForm(emptyForm);await carregar()
-      await clinicSuccess('Convênio salvo!','O cadastro é compartilhado e já pode ser usado no fluxo clínico.')
-    }catch(error){notify.error(error.message||'Falha ao salvar convênio.')}
-    finally{setSalvando(false)}
+  const refreshSelected = async () => {
+    const list = await carregar()
+    if (!selecionado?.id) return
+    const row = list.find((item) => item.id === selecionado.id)
+    if (row) {
+      setSelecionado(row)
+      setConfigForm(fromConfig(row.clinica_configuracao))
+    }
   }
 
-  const salvarVinculo=async()=>{
-    if(!selecionado||!vinculo.unidadeId)return
-    try{
-      await vincularConvenioUnidadeClinica({tenantId:tenantAtual.id,convenioId:selecionado.id,unidadeId:vinculo.unidadeId,codigoPrestador:vinculo.codigoPrestador})
-      setVinculo({unidadeId:'',codigoPrestador:''});await carregar()
+  const salvar = async (event) => {
+    event.preventDefault()
+    setSalvando(true)
+    try {
+      const row = await salvarConvenioClinica({ tenantId: tenantAtual.id, convenio: form })
+      setModal(false)
+      setForm(emptyForm)
+      const list = await carregar()
+      const atualizado = list.find((item) => item.id === row.id)
+      if (atualizado) await abrirDetalhe(atualizado)
+      await clinicSuccess('Convênio salvo!', 'O cadastro pode ser complementado com regras operacionais, contatos, planos e integração TISS.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar convênio.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const editarCadastroBase = () => {
+    if (!selecionado) return
+    setForm({
+      id: selecionado.id,
+      nome: selecionado.nome || '',
+      codigoAns: selecionado.codigo_ans || '',
+      registroAns: selecionado.registro_ans || '',
+      cnpj: selecionado.cnpj || '',
+      tipo: selecionado.tipo || 'operadora',
+      status: selecionado.status || 'ativo',
+      telefone: selecionado.telefone || '',
+      email: selecionado.email || '',
+      site: selecionado.site || '',
+      logoUrl: selecionado.logo_url || '',
+    })
+    setModal(true)
+  }
+
+  const salvarConfig = async (event) => {
+    event.preventDefault()
+    if (!selecionado) return
+    setSalvando(true)
+    try {
+      await salvarConfiguracaoOperacionalConvenioClinica({
+        tenantId: tenantAtual.id,
+        convenioId: selecionado.id,
+        configuracao: configForm,
+      })
+      await refreshSelected()
+      await clinicSuccess('Configuração salva!', 'As regras operacionais do convênio já estão disponíveis para os fluxos da Clínica.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar configuração do convênio.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const salvarContato = async (event) => {
+    event.preventDefault()
+    if (!selecionado) return
+    setSalvando(true)
+    try {
+      await salvarContatoConvenioClinica({
+        tenantId: tenantAtual.id,
+        convenioId: selecionado.id,
+        contato: contatoForm,
+      })
+      setContatoForm(emptyContact)
+      await refreshSelected()
+      notify.success('Contato salvo.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar contato.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const salvarPlano = async (event) => {
+    event.preventDefault()
+    if (!selecionado) return
+    setSalvando(true)
+    try {
+      await salvarPlanoConvenioClinica({
+        tenantId: tenantAtual.id,
+        convenioId: selecionado.id,
+        plano: planoForm,
+      })
+      setPlanoForm(emptyPlan)
+      await refreshSelected()
+      notify.success('Plano/produto salvo.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar plano.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const salvarVinculo = async () => {
+    if (!selecionado || !vinculo.unidadeId) return
+    try {
+      await vincularConvenioUnidadeClinica({
+        tenantId: tenantAtual.id,
+        convenioId: selecionado.id,
+        unidadeId: vinculo.unidadeId,
+        codigoPrestador: vinculo.codigoPrestador,
+      })
+      setVinculo({ unidadeId: '', codigoPrestador: '' })
+      await refreshSelected()
       notify.success('Convênio vinculado à unidade.')
-    }catch(error){notify.error(error.message||'Falha ao vincular unidade.')}
+    } catch (error) {
+      notify.error(error.message || 'Falha ao vincular unidade.')
+    }
   }
 
-  return <ClinicPage>
-    <ClinicPageHeader title="Convênios da Clínica" description="Cadastros ANS, vínculos por unidade e parâmetros TISS usados no atendimento clínico." icon={ShieldCheck} eyebrow="Clínica › Convênios"
-      actions={<button type="button" onClick={()=>{setForm(emptyForm);setModal(true)}} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4"/>Novo convênio</button>}/>
+  const prontos = rows.filter((r) => /^\d{6}$/.test(r.registro_ans || '') && r.clinica_configuracao).length
+  const totalPlanos = rows.reduce((n, r) => n + (r.clinica_planos?.length || 0), 0)
+  const totalContatos = rows.reduce((n, r) => n + (r.clinica_contatos?.length || 0), 0)
 
-    <section className="grid gap-3 sm:grid-cols-3">
-      <ClinicMetricCard label="Convênios" value={rows.length} hint="cadastrados no tenant" icon={ShieldCheck} tone="sky"/>
-      <ClinicMetricCard label="Prontos para TISS" value={rows.filter((r)=>/^\d{6}$/.test(r.registro_ans||'')).length} hint="registro ANS válido com 6 dígitos" icon={Building2} tone="emerald"/>
-      <ClinicMetricCard label="Vínculos por unidade" value={rows.reduce((n,r)=>n+(r.unidades_vinculadas?.length||0),0)} hint="configurações prestador/unidade" icon={Building2} tone="violet"/>
-    </section>
+  return (
+    <ClinicPage>
+      <ClinicPageHeader
+        title="Convênios da Clínica"
+        description="Cadastro regulatório e operacional completo da operadora: ANS, portais, TISS, autorizações, elegibilidade, faturamento, contatos, planos, unidades e contratos."
+        icon={ShieldCheck}
+        eyebrow="Clínica › Convênios"
+        actions={
+          <button type="button" onClick={() => { setForm(emptyForm); setModal(true) }} className={clinicPrimaryButtonClass}>
+            <Plus className="h-4 w-4" />Novo convênio
+          </button>
+        }
+      />
 
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
-      <div className="border-b border-slate-100 p-4"><label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3"><Search className="h-4 w-4 text-slate-400"/><input value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar operadora, ANS ou CNPJ..." className="min-w-0 flex-1 bg-transparent text-xs outline-none"/></label></div>
-      {loading?<ClinicLoading label="Carregando convênios..."/>:filtrados.length?(
-        <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left">
-          <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-3">Operadora</th><th className="px-3 py-3">Registro ANS</th><th className="px-3 py-3">CNPJ</th><th className="px-3 py-3">Unidades</th><th className="px-3 py-3">Prontidão TISS</th><th className="px-3 py-3">Status</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">{filtrados.map((c)=><tr key={c.id} onClick={()=>void abrirDetalhe(c)} className="cursor-pointer hover:bg-blue-50/40">
-            <td className="px-4 py-3"><p className="text-xs font-bold text-slate-900">{c.nome}</p><p className="text-[10px] text-slate-400">{c.tipo||'operadora'}</p></td>
-            <td className="px-3 py-3 text-xs text-slate-600">{c.registro_ans||c.codigo_ans||'—'}</td>
-            <td className="px-3 py-3 text-xs text-slate-600">{c.cnpj||'—'}</td>
-            <td className="px-3 py-3 text-xs text-slate-600">{c.unidades_vinculadas?.length||0}</td>
-            <td className="px-3 py-3"><ClinicStatusBadge tone={/^\d{6}$/.test(c.registro_ans||'')?'emerald':'amber'}>{/^\d{6}$/.test(c.registro_ans||'')?'ANS OK':'ANS pendente'}</ClinicStatusBadge></td>
-            <td className="px-3 py-3"><ClinicStatusBadge tone={c.status==='inativo'?'slate':'emerald'}>{c.status||'ativo'}</ClinicStatusBadge></td>
-          </tr>)}</tbody>
-        </table></div>
-      ):<ClinicEmptyState title="Nenhum convênio" description="Cadastre a primeira operadora para o fluxo TISS." icon={ShieldCheck}/>}
-    </section>
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ClinicMetricCard label="Convênios" value={rows.length} hint="operadoras cadastradas" icon={ShieldCheck} tone="sky" />
+        <ClinicMetricCard label="Cadastro completo" value={prontos} hint="ANS + configuração operacional" icon={Building2} tone="emerald" />
+        <ClinicMetricCard label="Planos/produtos" value={totalPlanos} hint="vinculados às operadoras" icon={CreditCard} tone="violet" />
+        <ClinicMetricCard label="Contatos operacionais" value={totalContatos} hint="autorização, faturamento e outros" icon={UsersRound} tone="amber" />
+      </section>
 
-    <ClinicDrawer open={Boolean(selecionado)} onOpenChange={(open)=>!open&&setSelecionado(null)} title="Convênio e TISS" description={selecionado?.nome||''} width="max-w-xl">
-      {selecionado&&<div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Registro ANS</p><p className="mt-1 text-xs font-bold text-slate-800">{selecionado.registro_ans||selecionado.codigo_ans||'—'}</p></div>
-          <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">CNPJ</p><p className="mt-1 text-xs font-bold text-slate-800">{selecionado.cnpj||'—'}</p></div>
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+        <div className="border-b border-slate-100 p-4">
+          <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3">
+            <Search className="h-4 w-4 text-slate-400" />
+            <input
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar operadora, razão social, ANS ou CNPJ..."
+              className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+            />
+          </label>
         </div>
 
-        <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4">
-          <p className="text-sm font-bold text-slate-900">Integração TISS</p>
-          {paramLoading?<div className="mt-3 flex items-center gap-2 text-xs text-slate-500"><Loader2 className="h-4 w-4 animate-spin"/>Consultando configuração segura...</div>:parametros?(()=>{
-            const d=obterDefinicaoVersaoTiss(parametros.versao_padrao)
-            return <div className="mt-3 grid gap-2 text-xs text-slate-600"><p><strong>Versão:</strong> {parametros.versao_padrao||'—'}</p><p><strong>Schema efetivo:</strong> {d?.schemaVersion||'—'}</p><p><strong>Ambiente:</strong> {parametros.integration_environment||parametros.ambiente||'—'}</p><p><strong>Provider:</strong> {parametros.integration_provider||parametros.provider||'—'}</p></div>
-          })():<p className="mt-3 text-xs leading-5 text-slate-500">Ainda não há parâmetros TISS seguros disponíveis para esta combinação de operadora/unidade.</p>}
-        </div>
-
-        <div className="rounded-xl border border-slate-200 p-4">
-          <p className="text-sm font-bold text-slate-900">Vincular unidade</p>
-          <div className="mt-3 space-y-2">
-            <select className={clinicFieldClass} value={vinculo.unidadeId} onChange={(e)=>setVinculo({...vinculo,unidadeId:e.target.value})}><option value="">Selecione a unidade</option>{unidades.map((u)=><option key={u.id} value={u.id}>{u.nome}</option>)}</select>
-            <input className={clinicFieldClass} placeholder="Código do prestador na operadora" value={vinculo.codigoPrestador} onChange={(e)=>setVinculo({...vinculo,codigoPrestador:e.target.value})}/>
-            <button type="button" onClick={salvarVinculo} className={clinicPrimaryButtonClass}>Salvar vínculo</button>
+        {loading ? <ClinicLoading label="Carregando convênios..." /> : filtrados.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1080px] text-left">
+              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th className="px-4 py-3">Operadora</th>
+                  <th className="px-3 py-3">Registro ANS</th>
+                  <th className="px-3 py-3">CNPJ</th>
+                  <th className="px-3 py-3">Planos</th>
+                  <th className="px-3 py-3">Contatos</th>
+                  <th className="px-3 py-3">Unidades</th>
+                  <th className="px-3 py-3">Prontidão</th>
+                  <th className="px-3 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtrados.map((c) => {
+                  const ansOk = /^\d{6}$/.test(c.registro_ans || '')
+                  const configOk = Boolean(c.clinica_configuracao)
+                  return (
+                    <tr key={c.id} onClick={() => void abrirDetalhe(c)} className="cursor-pointer hover:bg-blue-50/40">
+                      <td className="px-4 py-3">
+                        <p className="text-xs font-bold text-slate-900">{c.nome}</p>
+                        <p className="text-[10px] text-slate-400">{c.clinica_configuracao?.razao_social || c.tipo || 'operadora'}</p>
+                      </td>
+                      <td className="px-3 py-3 text-xs text-slate-600">{c.registro_ans || c.codigo_ans || '—'}</td>
+                      <td className="px-3 py-3 text-xs text-slate-600">{c.cnpj || '—'}</td>
+                      <td className="px-3 py-3 text-xs font-semibold text-slate-700">{c.clinica_planos?.length || 0}</td>
+                      <td className="px-3 py-3 text-xs font-semibold text-slate-700">{c.clinica_contatos?.length || 0}</td>
+                      <td className="px-3 py-3 text-xs font-semibold text-slate-700">{c.unidades_vinculadas?.length || 0}</td>
+                      <td className="px-3 py-3">
+                        <ClinicStatusBadge tone={ansOk && configOk ? 'emerald' : 'amber'}>
+                          {ansOk && configOk ? 'Cadastro completo' : !ansOk ? 'ANS pendente' : 'Operação pendente'}
+                        </ClinicStatusBadge>
+                      </td>
+                      <td className="px-3 py-3">
+                        <ClinicStatusBadge tone={c.status === 'inativo' ? 'slate' : 'emerald'}>{c.status || 'ativo'}</ClinicStatusBadge>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
-        </div>
-      </div>}
-    </ClinicDrawer>
+        ) : <ClinicEmptyState title="Nenhum convênio" description="Cadastre a primeira operadora para o fluxo TISS." icon={ShieldCheck} />}
+      </section>
 
-    <ClinicModal open={modal} onOpenChange={setModal} title="Novo convênio" description="Cadastro corporativo compartilhado; uso e navegação próprios da Clínica." size="xl"
-      footer={<div className="flex justify-end gap-2"><button type="button" onClick={()=>setModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-convenio-form" disabled={salvando} className={clinicPrimaryButtonClass}>{salvando?<Loader2 className="h-4 w-4 animate-spin"/>:<Plus className="h-4 w-4"/>}Salvar convênio</button></div>}>
-      <form id="clinic-convenio-form" onSubmit={salvar} className="grid gap-3 md:grid-cols-2">
-        <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Nome da operadora *" value={form.nome} onChange={(e)=>setForm({...form,nome:e.target.value})}/>
-        <input inputMode="numeric" maxLength={6} className={clinicFieldClass} placeholder="Registro ANS (6 dígitos)" value={form.registroAns} onChange={(e)=>setForm({...form,registroAns:e.target.value.replace(/\D/g,'').slice(0,6)})}/>
-        <input className={clinicFieldClass} placeholder="Código ANS" value={form.codigoAns} onChange={(e)=>setForm({...form,codigoAns:e.target.value})}/>
-        <input className={clinicFieldClass} placeholder="CNPJ" value={form.cnpj} onChange={(e)=>setForm({...form,cnpj:e.target.value})}/>
-        <input className={clinicFieldClass} placeholder="Telefone" value={form.telefone} onChange={(e)=>setForm({...form,telefone:e.target.value})}/>
-        <input type="email" className={clinicFieldClass} placeholder="E-mail" value={form.email} onChange={(e)=>setForm({...form,email:e.target.value})}/>
-        <input className={clinicFieldClass} placeholder="Site" value={form.site} onChange={(e)=>setForm({...form,site:e.target.value})}/>
-      </form>
-    </ClinicModal>
-  </ClinicPage>
+      <ClinicDrawer
+        open={Boolean(selecionado)}
+        onOpenChange={(open) => !open && setSelecionado(null)}
+        title="Convênio completo"
+        description={selecionado?.nome || ''}
+        width="max-w-4xl"
+      >
+        {selecionado && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={editarCadastroBase} className={clinicSecondaryButtonClass}>
+                <FileText className="h-4 w-4" />Editar cadastro
+              </button>
+              <Link to="/clinica/contratos" className={clinicSecondaryButtonClass}>
+                <CreditCard className="h-4 w-4" />Contratos e tabelas
+              </Link>
+            </div>
+
+            <ClinicTabs
+              value={drawerTab}
+              onChange={setDrawerTab}
+              items={[
+                { value: 'cadastro', label: 'Cadastro' },
+                { value: 'operacao', label: 'Operação' },
+                { value: 'contatos', label: 'Contatos' },
+                { value: 'planos', label: 'Planos' },
+                { value: 'unidades', label: 'Unidades' },
+                { value: 'integracao', label: 'TISS / Integração' },
+              ]}
+            />
+
+            {drawerTab === 'cadastro' && (
+              <form onSubmit={salvarConfig} className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-lg border border-slate-200 p-3">
+                    <p className="text-[10px] text-slate-400">Registro ANS</p>
+                    <p className="mt-1 text-xs font-bold text-slate-800">{selecionado.registro_ans || selecionado.codigo_ans || '—'}</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 p-3">
+                    <p className="text-[10px] text-slate-400">CNPJ</p>
+                    <p className="mt-1 text-xs font-bold text-slate-800">{selecionado.cnpj || '—'}</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 p-3">
+                    <p className="text-[10px] text-slate-400">Status</p>
+                    <p className="mt-1 text-xs font-bold text-slate-800">{selecionado.status || 'ativo'}</p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <p className="text-sm font-bold text-slate-900">Identificação jurídica</p>
+                  <div className="mt-3 grid gap-3 md:grid-cols-2">
+                    <input className={clinicFieldClass} placeholder="Razão social" value={configForm.razaoSocial} onChange={(e) => setConfigForm({ ...configForm, razaoSocial: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Nome fantasia" value={configForm.nomeFantasia} onChange={(e) => setConfigForm({ ...configForm, nomeFantasia: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Inscrição estadual" value={configForm.inscricaoEstadual} onChange={(e) => setConfigForm({ ...configForm, inscricaoEstadual: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Inscrição municipal" value={configForm.inscricaoMunicipal} onChange={(e) => setConfigForm({ ...configForm, inscricaoMunicipal: e.target.value })} />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <p className="text-sm font-bold text-slate-900">Endereço e contato geral</p>
+                  <div className="mt-3 grid gap-3 md:grid-cols-4">
+                    <input className={clinicFieldClass} placeholder="CEP" value={configForm.cep} onChange={(e) => setConfigForm({ ...configForm, cep: e.target.value })} />
+                    <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Logradouro" value={configForm.logradouro} onChange={(e) => setConfigForm({ ...configForm, logradouro: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Número" value={configForm.numero} onChange={(e) => setConfigForm({ ...configForm, numero: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Complemento" value={configForm.complemento} onChange={(e) => setConfigForm({ ...configForm, complemento: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Bairro" value={configForm.bairro} onChange={(e) => setConfigForm({ ...configForm, bairro: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Cidade" value={configForm.cidade} onChange={(e) => setConfigForm({ ...configForm, cidade: e.target.value })} />
+                    <select className={clinicFieldClass} value={configForm.uf} onChange={(e) => setConfigForm({ ...configForm, uf: e.target.value })}>
+                      <option value="">UF</option>{UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
+                    </select>
+                    <input className={clinicFieldClass} placeholder="Telefone geral" value={configForm.telefoneGeral} onChange={(e) => setConfigForm({ ...configForm, telefoneGeral: e.target.value })} />
+                    <input type="email" className={clinicFieldClass} placeholder="E-mail geral" value={configForm.emailGeral} onChange={(e) => setConfigForm({ ...configForm, emailGeral: e.target.value })} />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-blue-100 bg-blue-50/30 p-4">
+                  <p className="text-sm font-bold text-slate-900">Portais da operadora</p>
+                  <div className="mt-3 grid gap-3 md:grid-cols-2">
+                    <input className={clinicFieldClass} placeholder="Portal corporativo" value={configForm.portalCorporativoUrl} onChange={(e) => setConfigForm({ ...configForm, portalCorporativoUrl: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Portal TISS" value={configForm.portalTissUrl} onChange={(e) => setConfigForm({ ...configForm, portalTissUrl: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Portal de autorizações" value={configForm.portalAutorizacaoUrl} onChange={(e) => setConfigForm({ ...configForm, portalAutorizacaoUrl: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Portal de faturamento" value={configForm.portalFaturamentoUrl} onChange={(e) => setConfigForm({ ...configForm, portalFaturamentoUrl: e.target.value })} />
+                    <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Portal de recurso de glosa" value={configForm.portalRecursoGlosaUrl} onChange={(e) => setConfigForm({ ...configForm, portalRecursoGlosaUrl: e.target.value })} />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-violet-100 bg-violet-50/30 p-4">
+                  <p className="text-sm font-bold text-slate-900">Coordenação TISS</p>
+                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                    <input className={clinicFieldClass} placeholder="Coordenador TISS" value={configForm.coordenadorTissNome} onChange={(e) => setConfigForm({ ...configForm, coordenadorTissNome: e.target.value })} />
+                    <input type="email" className={clinicFieldClass} placeholder="E-mail do coordenador" value={configForm.coordenadorTissEmail} onChange={(e) => setConfigForm({ ...configForm, coordenadorTissEmail: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Telefone do coordenador" value={configForm.coordenadorTissTelefone} onChange={(e) => setConfigForm({ ...configForm, coordenadorTissTelefone: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Suplente TISS" value={configForm.suplenteTissNome} onChange={(e) => setConfigForm({ ...configForm, suplenteTissNome: e.target.value })} />
+                    <input type="email" className={clinicFieldClass} placeholder="E-mail do suplente" value={configForm.suplenteTissEmail} onChange={(e) => setConfigForm({ ...configForm, suplenteTissEmail: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Telefone do suplente" value={configForm.suplenteTissTelefone} onChange={(e) => setConfigForm({ ...configForm, suplenteTissTelefone: e.target.value })} />
+                  </div>
+                </div>
+
+                <button disabled={salvando} className={clinicPrimaryButtonClass} type="submit">
+                  {salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar cadastro completo
+                </button>
+              </form>
+            )}
+
+            {drawerTab === 'operacao' && (
+              <form onSubmit={salvarConfig} className="space-y-4">
+                <div className="grid gap-3 md:grid-cols-2">
+                  {[
+                    ['exigeElegibilidadePrevia','Exigir elegibilidade antes do atendimento'],
+                    ['exigeAutorizacaoConsulta','Consulta exige autorização'],
+                    ['exigeAutorizacaoSadt','SADT / exames exigem autorização'],
+                    ['exigeAutorizacaoTerapias','Terapias exigem autorização'],
+                    ['exigeAutorizacaoMateriaisOpme','Materiais / OPME exigem autorização'],
+                    ['permiteAutorizacaoManual','Permitir lançamento manual de autorização'],
+                    ['exigeSenhaAutorizacao','Exigir senha da autorização'],
+                    ['exigeGuiaAssinada','Exigir guia assinada'],
+                    ['aceitaAssinaturaDigital','Aceitar assinatura digital'],
+                    ['exigeAnexos','Exigir anexos no faturamento'],
+                    ['exigeLaudoSadt','Exigir laudo para SADT'],
+                  ].map(([key,label]) => (
+                    <label key={key} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-xs font-semibold text-slate-700">
+                      {label}
+                      <input type="checkbox" checked={Boolean(configForm[key])} onChange={(e) => setConfigForm({ ...configForm, [key]: e.target.checked })} />
+                    </label>
+                  ))}
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-3">
+                  <input type="number" min="0" className={clinicFieldClass} placeholder="Validade padrão autorização (dias)" value={configForm.prazoValidadeAutorizacaoDias} onChange={(e) => setConfigForm({ ...configForm, prazoValidadeAutorizacaoDias: e.target.value })} />
+                  <input type="number" min="0" className={clinicFieldClass} placeholder="Prazo faturamento (dias)" value={configForm.prazoFaturamentoDias} onChange={(e) => setConfigForm({ ...configForm, prazoFaturamentoDias: e.target.value })} />
+                  <input type="number" min="0" className={clinicFieldClass} placeholder="Prazo recurso glosa (dias)" value={configForm.prazoRecursoGlosaDias} onChange={(e) => setConfigForm({ ...configForm, prazoRecursoGlosaDias: e.target.value })} />
+                  <input type="number" min="0" className={clinicFieldClass} placeholder="Prazo pagamento (dias)" value={configForm.prazoPagamentoDias} onChange={(e) => setConfigForm({ ...configForm, prazoPagamentoDias: e.target.value })} />
+                  <input type="number" min="1" max="31" className={clinicFieldClass} placeholder="Dia de fechamento" value={configForm.diaFechamento} onChange={(e) => setConfigForm({ ...configForm, diaFechamento: e.target.value })} />
+                  <input type="number" min="1" className={clinicFieldClass} placeholder="Máximo de guias por lote" value={configForm.loteMaxGuias} onChange={(e) => setConfigForm({ ...configForm, loteMaxGuias: e.target.value })} />
+                  <input type="number" min="1" className={clinicFieldClass} placeholder="Máximo de itens por lote" value={configForm.loteMaxItens} onChange={(e) => setConfigForm({ ...configForm, loteMaxItens: e.target.value })} />
+                </div>
+
+                <textarea rows={4} className={clinicFieldClass} placeholder="Observações operacionais, regras especiais, canais de contingência..." value={configForm.observacoesOperacionais} onChange={(e) => setConfigForm({ ...configForm, observacoesOperacionais: e.target.value })} />
+
+                <button disabled={salvando} className={clinicPrimaryButtonClass} type="submit">
+                  {salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar regras operacionais
+                </button>
+              </form>
+            )}
+
+            {drawerTab === 'contatos' && (
+              <div className="space-y-4">
+                <form onSubmit={salvarContato} className="rounded-xl border border-slate-200 p-4">
+                  <p className="text-sm font-bold text-slate-900">Adicionar contato</p>
+                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                    <select className={clinicFieldClass} value={contatoForm.setor} onChange={(e) => setContatoForm({ ...contatoForm, setor: e.target.value })}>
+                      {SETORES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                    <input className={clinicFieldClass} placeholder="Nome" value={contatoForm.nome} onChange={(e) => setContatoForm({ ...contatoForm, nome: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Cargo" value={contatoForm.cargo} onChange={(e) => setContatoForm({ ...contatoForm, cargo: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Telefone" value={contatoForm.telefone} onChange={(e) => setContatoForm({ ...contatoForm, telefone: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="WhatsApp" value={contatoForm.whatsapp} onChange={(e) => setContatoForm({ ...contatoForm, whatsapp: e.target.value })} />
+                    <input type="email" className={clinicFieldClass} placeholder="E-mail" value={contatoForm.email} onChange={(e) => setContatoForm({ ...contatoForm, email: e.target.value })} />
+                    <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Horário de atendimento" value={contatoForm.horarioAtendimento} onChange={(e) => setContatoForm({ ...contatoForm, horarioAtendimento: e.target.value })} />
+                    <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600">
+                      <input type="checkbox" checked={contatoForm.principal} onChange={(e) => setContatoForm({ ...contatoForm, principal: e.target.checked })} />Contato principal do setor
+                    </label>
+                    <textarea rows={2} className={clinicFieldClass + ' md:col-span-3'} placeholder="Observações" value={contatoForm.observacoes} onChange={(e) => setContatoForm({ ...contatoForm, observacoes: e.target.value })} />
+                  </div>
+                  <button disabled={salvando} className={clinicPrimaryButtonClass + ' mt-3'} type="submit"><Plus className="h-4 w-4" />Salvar contato</button>
+                </form>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  {(selecionado.clinica_contatos || []).map((contato) => (
+                    <div key={contato.id} className="rounded-xl border border-slate-200 p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">{contato.nome || contato.setor}</p>
+                          <p className="mt-1 text-[10px] uppercase text-slate-400">{contato.setor.replaceAll('_',' ')}</p>
+                        </div>
+                        {contato.principal && <ClinicStatusBadge tone="emerald">Principal</ClinicStatusBadge>}
+                      </div>
+                      <p className="mt-3 text-xs text-slate-600">{contato.cargo || '—'}</p>
+                      <p className="mt-1 text-xs text-slate-500">{contato.telefone || contato.whatsapp || 'Sem telefone'}</p>
+                      <p className="mt-1 text-xs text-slate-500">{contato.email || 'Sem e-mail'}</p>
+                      {contato.horario_atendimento && <p className="mt-1 text-[10px] text-slate-400">{contato.horario_atendimento}</p>}
+                    </div>
+                  ))}
+                </div>
+                {!selecionado.clinica_contatos?.length && <ClinicEmptyState title="Sem contatos" description="Cadastre contatos separados para autorização, faturamento, glosa e demais setores." icon={UsersRound} />}
+              </div>
+            )}
+
+            {drawerTab === 'planos' && (
+              <div className="space-y-4">
+                <form onSubmit={salvarPlano} className="rounded-xl border border-slate-200 p-4">
+                  <p className="text-sm font-bold text-slate-900">Adicionar plano/produto</p>
+                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                    <input className={clinicFieldClass} placeholder="Código do plano" value={planoForm.codigo} onChange={(e) => setPlanoForm({ ...planoForm, codigo: e.target.value })} />
+                    <input required className={clinicFieldClass + ' md:col-span-2'} placeholder="Nome do plano *" value={planoForm.nome} onChange={(e) => setPlanoForm({ ...planoForm, nome: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Registro ANS do produto" value={planoForm.registroAnsProduto} onChange={(e) => setPlanoForm({ ...planoForm, registroAnsProduto: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Rede" value={planoForm.rede} onChange={(e) => setPlanoForm({ ...planoForm, rede: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Abrangência" value={planoForm.abrangencia} onChange={(e) => setPlanoForm({ ...planoForm, abrangencia: e.target.value })} />
+                    <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Segmentação assistencial" value={planoForm.segmentacaoAssistencial} onChange={(e) => setPlanoForm({ ...planoForm, segmentacaoAssistencial: e.target.value })} />
+                    <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600">
+                      <input type="checkbox" checked={planoForm.coparticipacao} onChange={(e) => setPlanoForm({ ...planoForm, coparticipacao: e.target.checked })} />Tem coparticipação
+                    </label>
+                    <input type="number" min="0" max="100" step="0.01" className={clinicFieldClass} placeholder="Coparticipação %" value={planoForm.coparticipacaoPercentual} onChange={(e) => setPlanoForm({ ...planoForm, coparticipacaoPercentual: e.target.value })} />
+                    <input type="date" className={clinicFieldClass} value={planoForm.vigenciaInicio} onChange={(e) => setPlanoForm({ ...planoForm, vigenciaInicio: e.target.value })} />
+                    <input type="date" className={clinicFieldClass} value={planoForm.vigenciaFim} onChange={(e) => setPlanoForm({ ...planoForm, vigenciaFim: e.target.value })} />
+                    <textarea rows={2} className={clinicFieldClass + ' md:col-span-3'} placeholder="Observações do plano" value={planoForm.observacoes} onChange={(e) => setPlanoForm({ ...planoForm, observacoes: e.target.value })} />
+                  </div>
+                  <button disabled={salvando} className={clinicPrimaryButtonClass + ' mt-3'} type="submit"><Plus className="h-4 w-4" />Salvar plano</button>
+                </form>
+
+                <div className="space-y-2">
+                  {(selecionado.clinica_planos || []).map((plano) => (
+                    <div key={plano.id} className="rounded-xl border border-slate-200 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">{plano.nome}</p>
+                          <p className="mt-1 text-[10px] text-slate-400">{plano.codigo || 'Sem código'} · {plano.registro_ans_produto || 'Registro do produto não informado'}</p>
+                        </div>
+                        <ClinicStatusBadge tone={plano.coparticipacao ? 'amber' : 'sky'}>{plano.coparticipacao ? 'Coparticipação' : 'Sem coparticipação'}</ClinicStatusBadge>
+                      </div>
+                      <p className="mt-2 text-xs text-slate-500">{[plano.rede, plano.abrangencia, plano.segmentacao_assistencial].filter(Boolean).join(' · ') || 'Sem detalhes adicionais'}</p>
+                    </div>
+                  ))}
+                </div>
+                {!selecionado.clinica_planos?.length && <ClinicEmptyState title="Sem planos" description="Cadastre os produtos para padronizar carteirinha, elegibilidade e atendimento." icon={CreditCard} />}
+              </div>
+            )}
+
+            {drawerTab === 'unidades' && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <p className="text-sm font-bold text-slate-900">Vincular unidade / código do prestador</p>
+                  <p className="mt-1 text-xs text-slate-500">O código do prestador pode variar por unidade e operadora.</p>
+                  <div className="mt-3 space-y-2">
+                    <select className={clinicFieldClass} value={vinculo.unidadeId} onChange={(e) => setVinculo({ ...vinculo, unidadeId: e.target.value })}>
+                      <option value="">Selecione a unidade</option>
+                      {unidades.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+                    </select>
+                    <input className={clinicFieldClass} placeholder="Código do prestador na operadora" value={vinculo.codigoPrestador} onChange={(e) => setVinculo({ ...vinculo, codigoPrestador: e.target.value })} />
+                    <button type="button" onClick={salvarVinculo} className={clinicPrimaryButtonClass}>Salvar vínculo</button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {(selecionado.unidades_vinculadas || []).map((item) => (
+                    <div key={item.id} className="rounded-xl border border-slate-200 p-3">
+                      <p className="text-xs font-semibold text-slate-800">{unidades.find((u) => u.id === item.unidade_id)?.nome || item.unidade_id}</p>
+                      <p className="mt-1 text-[10px] text-slate-500">Código prestador: {item.codigo_prestador || 'não informado'}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {drawerTab === 'integracao' && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+                  <div className="flex items-start gap-3">
+                    <Settings className="mt-0.5 h-5 w-5 text-blue-600" />
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">Integração TISS segura</p>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">Credenciais, certificados e segredos continuam protegidos na configuração técnica; esta tela não os expõe.</p>
+                    </div>
+                  </div>
+                  {paramLoading ? (
+                    <div className="mt-3 flex items-center gap-2 text-xs text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />Consultando configuração segura...</div>
+                  ) : parametros ? (() => {
+                    const d = obterDefinicaoVersaoTiss(parametros.versao_padrao)
+                    return (
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-slate-400">Versão de comunicação</p><p className="mt-1 text-xs font-bold text-slate-800">{parametros.versao_padrao || '—'}</p></div>
+                        <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-slate-400">Schema efetivo</p><p className="mt-1 text-xs font-bold text-slate-800">{d?.schemaVersion || '—'}</p></div>
+                        <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-slate-400">Ambiente</p><p className="mt-1 text-xs font-bold text-slate-800">{parametros.integration_environment || parametros.ambiente || '—'}</p></div>
+                        <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-slate-400">Provider</p><p className="mt-1 text-xs font-bold text-slate-800">{parametros.integration_provider || parametros.provider || '—'}</p></div>
+                      </div>
+                    )
+                  })() : (
+                    <p className="mt-3 text-xs leading-5 text-slate-500">Ainda não há parâmetros TISS seguros disponíveis para esta combinação de operadora/unidade. O fluxo manual de autorização continua disponível.</p>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <p className="text-sm font-bold text-slate-900">Portais cadastrados</p>
+                  <div className="mt-3 grid gap-2 text-xs text-slate-600">
+                    <p><strong>Corporativo:</strong> {configForm.portalCorporativoUrl || '—'}</p>
+                    <p><strong>TISS:</strong> {configForm.portalTissUrl || '—'}</p>
+                    <p><strong>Autorizações:</strong> {configForm.portalAutorizacaoUrl || '—'}</p>
+                    <p><strong>Faturamento:</strong> {configForm.portalFaturamentoUrl || '—'}</p>
+                    <p><strong>Recurso de glosa:</strong> {configForm.portalRecursoGlosaUrl || '—'}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </ClinicDrawer>
+
+      <ClinicModal
+        open={modal}
+        onOpenChange={setModal}
+        title={form.id ? 'Editar convênio' : 'Novo convênio'}
+        description="Cadastro corporativo compartilhado. As regras operacionais da Clínica ficam disponíveis no drawer após salvar."
+        size="xl"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button>
+            <button type="submit" form="clinic-convenio-form" disabled={salvando} className={clinicPrimaryButtonClass}>
+              {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}Salvar convênio
+            </button>
+          </div>
+        }
+      >
+        <form id="clinic-convenio-form" onSubmit={salvar} className="grid gap-3 md:grid-cols-2">
+          <input required className={clinicFieldClass + ' md:col-span-2'} placeholder="Nome da operadora *" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
+          <input inputMode="numeric" maxLength={6} className={clinicFieldClass} placeholder="Registro ANS (6 dígitos)" value={form.registroAns} onChange={(e) => setForm({ ...form, registroAns: e.target.value.replace(/\D/g, '').slice(0, 6) })} />
+          <input className={clinicFieldClass} placeholder="Código interno/ANS legado" value={form.codigoAns} onChange={(e) => setForm({ ...form, codigoAns: e.target.value })} />
+          <input className={clinicFieldClass} placeholder="CNPJ" value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: e.target.value })} />
+          <select className={clinicFieldClass} value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
+            <option value="operadora">Operadora</option>
+            <option value="seguradora">Seguradora</option>
+            <option value="autogestao">Autogestão</option>
+            <option value="cooperativa">Cooperativa</option>
+            <option value="administradora">Administradora</option>
+            <option value="outro">Outro</option>
+          </select>
+          <select className={clinicFieldClass} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+            <option value="ativo">Ativo</option><option value="inativo">Inativo</option>
+          </select>
+          <input className={clinicFieldClass} placeholder="Telefone principal" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
+          <input type="email" className={clinicFieldClass} placeholder="E-mail principal" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <input className={clinicFieldClass} placeholder="Site" value={form.site} onChange={(e) => setForm({ ...form, site: e.target.value })} />
+          <input className={clinicFieldClass} placeholder="URL do logotipo" value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
+        </form>
+      </ClinicModal>
+    </ClinicPage>
+  )
 }
