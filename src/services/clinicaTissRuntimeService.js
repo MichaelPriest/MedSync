@@ -26,6 +26,36 @@ const gerarCodigoAtendimento = () => {
   return `ATD-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
 }
 
+export async function buscarProcedimentosTuss({ busca, pagina = 1 }) {
+  const termo = String(busca || '').trim()
+  if (termo.length < 2) return { itens: [], total: 0, pagina: 1, fonte: 'ANS/OCL' }
+
+  const { data, error } = await supabase.functions.invoke('tuss-catalogo', {
+    body: {
+      tabela: '22',
+      busca: termo,
+      pagina: Math.max(1, Number(pagina || 1)),
+    },
+  })
+
+  if (error) {
+    throw new Error(error.message || 'Falha ao consultar o catálogo TUSS oficial da ANS.')
+  }
+
+  if (!data?.success) {
+    throw new Error(data?.error || 'A consulta ao catálogo TUSS oficial não retornou sucesso.')
+  }
+
+  return {
+    itens: Array.isArray(data?.data?.itens) ? data.data.itens : [],
+    total: Number(data?.data?.total || 0),
+    pagina: Number(data?.data?.pagina || 1),
+    fonte: data?.data?.fonte || 'ANS/OCL',
+    fonteUrl: data?.data?.fonte_url || null,
+    atualizadoEm: data?.data?.atualizado_em || null,
+  }
+}
+
 export async function listarPacientesClinica({ tenantId, busca = '' }) {
   if (!tenantId) return []
   let query = supabase
