@@ -515,11 +515,19 @@ begin
     ));
   end if;
 
-  select count(*) into v_assinados
-    from public.clinica_prontuario_evolucoes e
-   where e.tenant_id = p_tenant_id
-     and e.atendimento_id = p_atendimento_id
-     and e.assinado_em is not null;
+  select
+    (select count(*)
+       from public.clinica_prontuario_evolucoes e
+      where e.tenant_id = p_tenant_id
+        and e.atendimento_id = p_atendimento_id
+        and e.assinado_em is not null)
+    +
+    (select count(*)
+       from public.clinica_anamneses a
+      where a.tenant_id = p_tenant_id
+        and a.atendimento_id = p_atendimento_id
+        and a.assinado_em is not null)
+    into v_assinados;
 
   if v_assinados = 0 then
     v_pendencias := v_pendencias || jsonb_build_array(jsonb_build_object(
