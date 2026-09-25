@@ -15,10 +15,9 @@ import {
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
-import { clinicConfirm, clinicSuccess } from '../../../lib/clinicFeedback'
+import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   abrirAtendimentoClinica,
-  encerrarAtendimentoClinica,
   gerarGuiaRascunhoClinica,
   listarAtendimentosClinica,
   criarExameClinica,
@@ -33,6 +32,7 @@ import {
   listarSinaisVitaisClinica,
   registrarSinaisVitaisClinica
 } from '../../../services/clinicaTissRuntimeService'
+import { encerrarAtendimentoAmbulatorialClinica } from '../../../services/clinicaProntuarioService'
 
 const PATIENT_AVATAR = "data:image/webp;base64,UklGRooFAABXRUJQVlA4IH4FAADQGwCdASpfAF0APl0ojkUjoqEYfQ4cOAXEsYBjHx3vX0ypr3lxy4U23eu8P0AIxo1C/Tca+Ij8g/GMYY+32Aa5C2qan5iLLfZFB6xcJbh/u8tc29We3R3xq+DP8FCLUc81+hEDOXTTD7NlZRKXcz/L4Kkf0ERgFnqjD6KjIwBKbX8xSbentHdF5wgrt8O76wEyKM42OAdhMgqh78ANOa8qiUpIVqm0om1GceS3bEv18AtTw53qz4iJa4Dd2qnr+FEq5R/vshKNSrjII4hpOZStf1XVN7rQIFUy4WJPnVCKes078/RxIAAA/v8yXMwvp5eTKjojyUFPYfzqorH9DFrdNx52XjG4BjWugEoMmwtCFg1nPIEDw66YJJYB/UGAKV694pcSeRjaClGLJychX40YCUBT4mDpHV8znA/mx+xcCMywypMFb9CxMCD3pqU9Ah+RRA13s9tpu16yq+YVD+kXIvo4NO83iTUlyxU6e+g1OSVph1TKhcjOBJQqcTn0WGXm/doPilDjjrXCIiEdufNalWpVwdpUc1EDx+4A8zuNqPqZsRgBPBahNBM5siBCHpVYMsv9taqrdehLyfsPEyoNQ8D2GGTgylzsIbHfza5uKncsYvhVODe/ljUny+vde3Q4eLtGJ7zlbLbWI576QkD7VY0O0/cqfF0J5YkXFhXqalJAiCCByaYbXpMvvgMn3bPz9R/gq3cTvjRxlI/ni0M1W00udoGJvHg7SiUpzcCug9ZQyckaip8QzNUfOvkEpvXF4XoKYach9ZubfC+a/whHdKAc4itz9ctE7WJycHpBfTsnNBtmROgTct4MChdvgY+PCgYZVjRnHLQMZcfmQGdMiRXV05439HZVWVm/Z4LBLyn99OWLSMCGdcFvF6oi5L2QJIsNxCvDDzRroUtZjdBWRS9WzWzERTXGaKcNj7qQv7r1pBx/bGsdCk8qgMhcHLOXCYcPmHjoYEKTxta39N0G5EZiRzAfjotHRl2KbFLWg50RaZE9sH8Qt+eNsYeWVBcze66m+KQziGE5v6AWTZUb1gO0RUllgcc9RK0gd8sBY4uJO3BklFQEyqACmCjOoBk7+zp2NItymKGA2mtB6CsgtvNPqAZWNYzwd387Q++08e1atPS0rjm8DBbKHSSvxrmIvEvmO2zTNrV+tby8Z/Ko1c378X7kzwa3xhfr8y34AjgSltKgPqnLrtr9V+qK0oT9lNkyINwfZ6v9mOjtB9mJpCrtd/ZQue2hsbXFLqki7Y2dDffDLsvmBuNmNu0Fq2rs2AVpGSNTwOTrZ4OwW328++1kDsPH+1DVc6s7huP2c0VRC/i2Gkep4eVdwhaPEgAOQKIiiXSHu+ETzcL8DQqeWPL1FsRzrlFIswehDAZi7MzvVF2OQR5fnFfkm8ZbK5VUGS/knYucpwWSIYrMkkfhFVUfa+2lCZQX0Mqnwo033XKM6zlQRMp1Skn5g4V8AIxLN35KiQ1Pigi5nbJTD00sD0uutLqEo503PkpoDjiTHOZYZ7M41bdCRBwoPqbYQPkMwQ/orNW4kKvld8vgCYq5Y8kQ7S0xcmZmRJzrFqRyKEp7GIGC5wUJ0s7T/7Kj9RasixLLF2I8meJ80Rzb0ZsitKrtlYHSY4/mPXTLGTml9i1Rknx2yH8qTag9GLmZP3YNiPvjMlgqF892PfSaNrIyzHbynPJkc4Ks7LDe0ZJIPt/4HZlr98HcjhoL6+X/1SErWUFROW2jC+Ru4g/hefnvKNjJKbYPUI5M0DChjfpiLNnfs/+28+STND+F2Al+dGZUFVf83AsKc68T/IB1+ad67+jZpXvlBBc7ELpaYJ3BXizCkVE0Wy2ZJ9ccr7WlV/ci/pWQPvDpdkr8hcAAAA=="
 
@@ -74,6 +74,14 @@ export default function AtendimentosClinica() {
   const [vitalOpen, setVitalOpen] = useState(false)
   const [prescricaoOpen, setPrescricaoOpen] = useState(false)
   const [exameOpen, setExameOpen] = useState(false)
+  const [encerrarOpen, setEncerrarOpen] = useState(false)
+  const [encerrando, setEncerrando] = useState(false)
+  const [encerramentoForm, setEncerramentoForm] = useState({
+    desfecho: 'alta',
+    orientacoes: '',
+    retornoEm: '',
+    destinoEncaminhamento: '',
+  })
   const [salvandoAssistencial, setSalvandoAssistencial] = useState(false)
   const [vitalForm, setVitalForm] = useState({
     pressaoSistolica: '', pressaoDiastolica: '', frequenciaCardiaca: '',
@@ -192,22 +200,34 @@ export default function AtendimentosClinica() {
     }
   }
 
-  const encerrar = async () => {
+  const encerrar = async (event) => {
+    event.preventDefault()
     if (!selecionado) return
-    const ok = await clinicConfirm({
-      title: 'Deseja encerrar este atendimento?',
-      text: 'O atendimento será finalizado e a data de saída será registrada.',
-      confirmText: 'Sim, encerrar atendimento',
-      icon: 'question',
-    })
-    if (!ok) return
 
+    setEncerrando(true)
     try {
-      await encerrarAtendimentoClinica({ tenantId: tenantAtual.id, atendimentoId: selecionado.id })
+      await encerrarAtendimentoAmbulatorialClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId: selecionado.id,
+        desfecho: encerramentoForm.desfecho,
+        orientacoes: encerramentoForm.orientacoes,
+        retornoEm: encerramentoForm.retornoEm || null,
+        destinoEncaminhamento: encerramentoForm.destinoEncaminhamento || null,
+      })
+      setEncerrarOpen(false)
+      setEncerramentoForm({
+        desfecho: 'alta',
+        orientacoes: '',
+        retornoEm: '',
+        destinoEncaminhamento: '',
+      })
       await carregar()
-      await clinicSuccess('Atendimento encerrado!', 'As informações permanecem disponíveis no prontuário do paciente.')
+      await carregarAssistencial()
+      await clinicSuccess('Atendimento encerrado!', 'O episódio ambulatorial foi enviado para a fila de faturamento.')
     } catch (error) {
       notify.error(error.message || 'Falha ao encerrar atendimento.')
+    } finally {
+      setEncerrando(false)
     }
   }
 
@@ -298,6 +318,7 @@ export default function AtendimentosClinica() {
   }
 
   const ultimoSinal = sinais[0] || null
+  const temRegistroAssinado = evolucoes.some((item) => Boolean(item.assinado_em))
 
   const latestByType = useMemo(() => {
     const map = new Map()
@@ -364,7 +385,7 @@ export default function AtendimentosClinica() {
             <div className="text-xs text-slate-500">Atendimentos <span className="px-2 text-slate-300">›</span> <strong className="text-slate-700">{selecionado?.codigo_atendimento || 'Selecione um atendimento'}</strong></div>
             <div className="flex items-center gap-2">
               <button className={clinicSecondaryButtonClass}>Mais ações <ChevronDown className="h-4 w-4" /></button>
-              <button type="button" onClick={encerrar} disabled={!selecionado || selecionado.status === 'encerrado'} className={clinicPrimaryButtonClass}>
+              <button type="button" onClick={() => setEncerrarOpen(true)} disabled={!selecionado || ['pronto_faturar', 'encerrado', 'cancelado'].includes(selecionado.status)} className={clinicPrimaryButtonClass}>
                 Encerrar atendimento <ChevronDown className="h-4 w-4" />
               </button>
               <button className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500"><MoreHorizontal className="h-4 w-4" /></button>
@@ -628,15 +649,85 @@ export default function AtendimentosClinica() {
             <option value="">Profissional *</option>{profissionais.map((p) => <option key={p.id} value={p.id}>{p.nome} · CBO {p.cbo || 'pendente'}</option>)}
           </select>
           <select className={clinicFieldClass} value={form.tipoGuiaTiss} onChange={(e) => setForm({ ...form, tipoGuiaTiss: e.target.value })}>
-            <option value="CONSULTA">Consulta</option><option value="SP_SADT">SP/SADT</option><option value="SOLICITACAO_INTERNACAO">Solicitação de internação</option><option value="RESUMO_INTERNACAO">Resumo de internação</option><option value="HONORARIO_INDIVIDUAL">Honorário individual</option><option value="ODONTOLOGIA">Odontologia</option>
+            <option value="CONSULTA">Consulta</option><option value="SP_SADT">SP/SADT</option><option value="HONORARIO_INDIVIDUAL">Honorário individual ambulatorial</option>
           </select>
           <select className={clinicFieldClass} value={form.caraterAtendimento} onChange={(e) => setForm({ ...form, caraterAtendimento: e.target.value })}>
             <option value="ELETIVO">Eletivo</option><option value="URGENCIA_EMERGENCIA">Urgência/Emergência</option>
           </select>
-          <select className={clinicFieldClass} value={form.tipoAtendimento} onChange={(e) => setForm({ ...form, tipoAtendimento: e.target.value })}>
-            <option value="ambulatorial">Ambulatorial</option><option value="internacao">Internação</option><option value="hospital_dia">Hospital-dia</option>
-          </select>
+          <div className={`${clinicFieldClass} flex items-center bg-slate-50 text-slate-600`}>
+            Atendimento ambulatorial
+          </div>
           <input className={`${clinicFieldClass} md:col-span-2 xl:col-span-3`} placeholder="Indicação clínica" value={form.indicacaoClinica} onChange={(e) => setForm({ ...form, indicacaoClinica: e.target.value })} />
+        </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={encerrarOpen}
+        onOpenChange={setEncerrarOpen}
+        title="Encerrar atendimento ambulatorial"
+        description={selecionado ? `${selecionado.clinica_pacientes?.nome || 'Paciente'} · ${selecionado.codigo_atendimento}` : 'Atendimento'}
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setEncerrarOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button>
+            <button
+              type="submit"
+              form="clinic-close-attendance"
+              disabled={encerrando || !temRegistroAssinado}
+              className={clinicPrimaryButtonClass}
+            >
+              {encerrando && <Loader2 className="h-4 w-4 animate-spin" />}
+              Encerrar e enviar ao faturamento
+            </button>
+          </div>
+        }
+      >
+        <form id="clinic-close-attendance" onSubmit={encerrar} className="space-y-3">
+          <select
+            className={clinicFieldClass}
+            value={encerramentoForm.desfecho}
+            onChange={(e) => setEncerramentoForm({ ...encerramentoForm, desfecho: e.target.value })}
+          >
+            <option value="alta">Alta ambulatorial</option>
+            <option value="retorno_programado">Retorno programado</option>
+            <option value="encaminhamento_externo">Encaminhamento externo</option>
+          </select>
+
+          {encerramentoForm.desfecho === 'retorno_programado' && (
+            <input
+              required
+              type="date"
+              className={clinicFieldClass}
+              value={encerramentoForm.retornoEm}
+              onChange={(e) => setEncerramentoForm({ ...encerramentoForm, retornoEm: e.target.value })}
+            />
+          )}
+
+          {encerramentoForm.desfecho === 'encaminhamento_externo' && (
+            <input
+              required
+              className={clinicFieldClass}
+              placeholder="Destino do encaminhamento"
+              value={encerramentoForm.destinoEncaminhamento}
+              onChange={(e) => setEncerramentoForm({ ...encerramentoForm, destinoEncaminhamento: e.target.value })}
+            />
+          )}
+
+          <textarea
+            required
+            rows={6}
+            className={clinicFieldClass}
+            placeholder="Orientações ao paciente *"
+            value={encerramentoForm.orientacoes}
+            onChange={(e) => setEncerramentoForm({ ...encerramentoForm, orientacoes: e.target.value })}
+          />
+
+          {!temRegistroAssinado && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+              É necessário assinar ao menos um registro clínico antes do encerramento.
+              <a href="/clinica/prontuario" className="ml-1 font-bold underline">Abrir prontuário</a>
+            </div>
+          )}
         </form>
       </ClinicModal>
 
