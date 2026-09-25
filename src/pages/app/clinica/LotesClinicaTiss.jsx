@@ -15,6 +15,7 @@ import {
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicStepper, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
@@ -408,26 +409,28 @@ export default function LotesClinicaTiss() {
             />
           </div>
 
-          {loading ? <ClinicLoading label="Carregando lotes TISS..." /> : lotesVisiveis.length ? (
-            <div className="overflow-x-auto p-3">
-              <table className="w-full min-w-[680px] border-collapse">
-                <thead className="bg-slate-50 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  <tr><th className="px-3 py-3">Lote</th><th className="px-3 py-3">Operadora</th><th className="px-3 py-3">Guias</th><th className="px-3 py-3">Valor</th><th className="px-3 py-3">Status</th></tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {lotesVisiveis.map((lote) => (
-                    <tr key={lote.id} onClick={() => setLoteSelecionado(lote)} className={`cursor-pointer transition ${loteSelecionado?.id === lote.id ? 'bg-blue-50/60' : 'hover:bg-slate-50'}`}>
-                      <td className="px-3 py-3 text-xs font-bold text-slate-900">#{lote.numero_lote}</td>
-                      <td className="px-3 py-3 text-xs text-slate-600">{lote.convenios?.nome || 'Operadora'}</td>
-                      <td className="px-3 py-3 text-xs text-slate-600">{lote.quantidade_guias || lote.clinica_lote_guias?.length || 0}</td>
-                      <td className="px-3 py-3 text-xs font-semibold text-slate-800">{money(lote.valor_total)}</td>
-                      <td className="px-3 py-3"><ClinicStatusBadge tone={statusTone[lote.status] || 'slate'}>{lote.status}</ClinicStatusBadge></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <ClinicEmptyState title="Nenhum lote encontrado" description="Crie um lote ou altere a aba de status." icon={Layers3} />}
+          <div className="p-3">
+            <ClinicDataTable
+              data={lotesVisiveis}
+              loading={loading}
+              loadingLabel="Carregando lotes TISS..."
+              emptyTitle="Nenhum lote encontrado"
+              emptyDescription="Crie um lote ou altere a aba de status."
+              emptyIcon={Layers3}
+              minWidth="680px"
+              pageSize={10}
+              initialSort={{ key:'created_at', direction:'desc' }}
+              onRowClick={setLoteSelecionado}
+              rowClassName={(lote)=>loteSelecionado?.id===lote.id?'bg-blue-50/60':''}
+              columns={[
+                { key:'numero_lote', header:'Lote', className:'text-xs font-bold text-slate-900', cell:(lote)=>`#${lote.numero_lote}` },
+                { key:'operadora', header:'Operadora', sortValue:(lote)=>lote.convenios?.nome||'', className:'text-xs text-slate-600', cell:(lote)=>lote.convenios?.nome||'Operadora' },
+                { key:'guias', header:'Guias', sortValue:(lote)=>lote.quantidade_guias||lote.clinica_lote_guias?.length||0, className:'text-xs text-slate-600', cell:(lote)=>lote.quantidade_guias||lote.clinica_lote_guias?.length||0 },
+                { key:'valor_total', header:'Valor', className:'text-xs font-semibold text-slate-800', cell:(lote)=>money(lote.valor_total) },
+                { key:'status', header:'Status', cell:(lote)=><ClinicStatusBadge tone={statusTone[lote.status]||'slate'}>{lote.status}</ClinicStatusBadge> },
+              ]}
+            />
+          </div>
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
