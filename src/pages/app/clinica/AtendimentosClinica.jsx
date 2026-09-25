@@ -197,7 +197,7 @@ export default function AtendimentosClinica() {
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
     return atendimentos.filter((a) => {
-      if (termo && ![a.clinica_pacientes?.nome, a.codigo_atendimento, a.clinica_profissionais?.nome]
+      if (termo && ![a.numero_atendimento, a.clinica_pacientes?.nome, a.codigo_atendimento, a.clinica_profissionais?.nome]
         .filter(Boolean).join(' ').toLowerCase().includes(termo)) return false
       if (filtro === 'andamento') return ['aberto', 'em_atendimento', 'aguardando_autorizacao'].includes(a.status)
       if (filtro === 'finalizados') return ['encerrado', 'pronto_faturar'].includes(a.status)
@@ -421,6 +421,7 @@ export default function AtendimentosClinica() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="truncate text-xs font-bold text-slate-900">{a.clinica_pacientes?.nome || 'Paciente'}</p>
+                        <p className="mt-0.5 text-[10px] font-semibold text-[#0757f2]">Atendimento / Guia #{a.numero_atendimento || a.codigo_atendimento}</p>
                         <ClinicStatusBadge tone={statusTone[a.status] || 'slate'}>{a.status === 'em_atendimento' ? 'Em atendimento' : a.status}</ClinicStatusBadge>
                       </div>
                       <p className="mt-1 truncate text-[11px] text-slate-600">{new Date(a.data_entrada).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · {a.tipo_atendimento}</p>
@@ -476,7 +477,7 @@ export default function AtendimentosClinica() {
 
                   <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
                     <div className="mb-3 flex items-center justify-between">
-                      <p className="text-sm font-bold text-slate-900">Atendimento #{selecionado.codigo_atendimento}</p>
+                      <p className="text-sm font-bold text-slate-900">Atendimento / Guia #{selecionado.numero_atendimento || selecionado.codigo_atendimento{'}'}</p>
                       <ClinicStatusBadge tone={statusTone[selecionado.status] || 'slate'}>{selecionado.status}</ClinicStatusBadge>
                     </div>
                     <div className="grid grid-cols-4 gap-3 text-[10px]">
