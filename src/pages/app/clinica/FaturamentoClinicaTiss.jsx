@@ -84,6 +84,7 @@ export default function FaturamentoClinicaTiss() {
   const [tussResultados, setTussResultados] = useState([])
   const [tussLoading, setTussLoading] = useState(false)
   const [tussErro, setTussErro] = useState('')
+  const [tussFonte, setTussFonte] = useState({ fonte: 'ANS/OCL', origemLocal: false, aviso: '' })
   const [tussSelecionado, setTussSelecionado] = useState(null)
   const [busca, setBusca] = useState('')
   const [operadora, setOperadora] = useState('')
@@ -115,6 +116,7 @@ export default function FaturamentoClinicaTiss() {
     if (termo.length < 2 || (selecionadoLabel && termo === selecionadoLabel)) {
       setTussResultados([])
       setTussErro('')
+      setTussFonte({ fonte: 'ANS/OCL', origemLocal: false, aviso: '' })
       setTussLoading(false)
       return undefined
     }
@@ -127,9 +129,15 @@ export default function FaturamentoClinicaTiss() {
         const resultado = await buscarProcedimentosTuss({ busca: termo, pagina: 1 })
         if (!active) return
         setTussResultados((resultado.itens || []).slice(0, 20))
+        setTussFonte({
+          fonte: resultado.fonte || 'ANS/OCL',
+          origemLocal: resultado.origemLocal === true,
+          aviso: resultado.aviso || '',
+        })
       } catch (error) {
         if (!active) return
         setTussResultados([])
+        setTussFonte({ fonte: 'ANS/OCL', origemLocal: false, aviso: '' })
         setTussErro(error.message || 'Falha ao consultar a TUSS oficial.')
       } finally {
         if (active) setTussLoading(false)
@@ -762,15 +770,20 @@ export default function FaturamentoClinicaTiss() {
             {tussErro ? (
               <p className="mt-1.5 text-[10px] font-medium text-rose-600">{tussErro}</p>
             ) : (
-              <p className="mt-1.5 text-[10px] text-slate-400">
-                Fonte oficial ANS/OCL · Tabela 22 — Procedimentos em saúde
-              </p>
+              <div className="mt-1.5 space-y-1">
+                <p className="text-[10px] text-slate-400">
+                  {tussFonte.origemLocal
+                    ? `Resultado da tabela contratada/de-para TUSS 22 · ${tussFonte.fonte}`
+                    : 'Fonte oficial ANS/OCL · Tabela 22 — Procedimentos em saúde'}
+                </p>
+                {tussFonte.aviso && <p className="text-[10px] font-medium text-amber-600">{tussFonte.aviso}</p>}
+              </div>
             )}
 
             {tussSelecionado && (
               <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
                 <div className="min-w-0">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-700">Procedimento oficial selecionado</p>
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-700">Procedimento TUSS selecionado</p>
                   <p className="mt-0.5 truncate text-xs font-semibold text-emerald-900">
                     {tussSelecionado.codigo} · {tussSelecionado.descricao}
                   </p>
