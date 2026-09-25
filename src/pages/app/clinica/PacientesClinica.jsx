@@ -924,7 +924,7 @@ export default function PacientesClinica() {
               <span className="shrink-0 border-b-2 border-[#0757f2] px-2 py-2 text-[10px] font-semibold text-[#0757f2]">Visão geral</span>
               <Link to={`/clinica/prontuario?paciente=${drawerPaciente.id}`} className="shrink-0 border-b-2 border-transparent px-2 py-2 text-[10px] font-semibold text-slate-500 hover:text-[#0757f2]">Prontuário</Link>
               <Link to={`/clinica/atendimentos?paciente=${drawerPaciente.id}`} className="shrink-0 border-b-2 border-transparent px-2 py-2 text-[10px] font-semibold text-slate-500 hover:text-[#0757f2]">Atendimentos</Link>
-              <Link to={`/clinica/faturamento?paciente=${drawerPaciente.id}`} className="shrink-0 border-b-2 border-transparent px-2 py-2 text-[10px] font-semibold text-slate-500 hover:text-[#0757f2]">Guias</Link>
+              <Link to={`/clinica/faturamento-tiss?paciente=${drawerPaciente.id}`} className="shrink-0 border-b-2 border-transparent px-2 py-2 text-[10px] font-semibold text-slate-500 hover:text-[#0757f2]">Guias</Link>
             </div>
 
             <div className="rounded-xl border border-slate-200 p-4">
