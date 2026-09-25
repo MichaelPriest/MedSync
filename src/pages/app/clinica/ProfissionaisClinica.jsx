@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BadgeCheck, Loader2, MoreHorizontal, Plus, ShieldCheck, Stethoscope, UserCog } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, Loader2, Pencil, Plus, ShieldCheck, Stethoscope, UserCog } from 'lucide-react'
 import {
   ClinicEmptyState,
   ClinicLoading,
@@ -17,7 +17,7 @@ import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import { listarDominioTussClinica } from '../../../services/clinicaCadastrosService'
-import { criarProfissionalClinica, listarProfissionaisClinica } from '../../../services/clinicaTissRuntimeService'
+import { atualizarProfissionalClinica, criarProfissionalClinica, listarProfissionaisClinica } from '../../../services/clinicaTissRuntimeService'
 
 const vazio = {
   nome: '', cpf: '', rg: '', orgaoEmissorRg: '', dataNascimento: '',
@@ -25,18 +25,18 @@ const vazio = {
   complemento: '', bairro: '', cidade: '', uf: '', chavePix: '', banco: '',
   agencia: '', conta: '', tipoConta: '', conselho: '', codigoConselhoAns: '',
   numeroConselho: '', ufConselho: '', cbo: '', especialidade: '',
-  codigoPrestador: '', habilitadoTiss: false,
+  codigoPrestador: '', habilitadoTiss: false, ativo: true,
 }
 
 const contratoVazio = {
-  numeroContrato: '', tipoVinculo: 'prestacao_servico', formaRemuneracao: 'salario',
+  id: '', numeroContrato: '', tipoVinculo: 'prestacao_servico', formaRemuneracao: 'salario',
   vigenciaInicio: '', vigenciaFim: '', valorSalario: '', percentualRepasse: '',
   valorHora: '', valorFixoProcedimento: '', cargaHorariaMensal: '',
   diaPagamento: '', status: 'ativo', observacoes: '',
 }
 
 const documentoVazio = {
-  tipo: '', numero: '', orgaoEmissor: '', emitidoEm: '', validadeAte: '',
+  id: '', tipo: '', numero: '', orgaoEmissor: '', emitidoEm: '', validadeAte: '',
   status: 'valido', observacoes: '',
 }
 
@@ -60,6 +60,7 @@ export default function ProfissionaisClinica() {
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
+  const [editandoId, setEditandoId] = useState(null)
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -99,30 +100,111 @@ export default function ProfissionaisClinica() {
     }))
   }
 
+  const abrirNovo = () => {
+    setEditandoId(null)
+    setForm(vazio)
+    setContratoForm(contratoVazio)
+    setDocumentoForm(documentoVazio)
+    setModalOpen(true)
+  }
+
+  const abrirEdicao = (profissional) => {
+    const contrato = (profissional.clinica_profissional_contratos || []).find((item) => item.status === 'ativo')
+      || profissional.clinica_profissional_contratos?.[0]
+      || null
+    const documento = profissional.clinica_profissional_documentos?.[0] || null
+
+    setEditandoId(profissional.id)
+    setForm({
+      nome: profissional.nome || '',
+      cpf: profissional.cpf || '',
+      rg: profissional.rg || '',
+      orgaoEmissorRg: profissional.orgao_emissor_rg || '',
+      dataNascimento: profissional.data_nascimento || '',
+      telefone: profissional.telefone || '',
+      celular: profissional.celular || '',
+      email: profissional.email || '',
+      cep: profissional.cep || '',
+      logradouro: profissional.logradouro || '',
+      numero: profissional.numero || '',
+      complemento: profissional.complemento || '',
+      bairro: profissional.bairro || '',
+      cidade: profissional.cidade || '',
+      uf: profissional.uf || '',
+      chavePix: profissional.chave_pix || '',
+      banco: profissional.banco || '',
+      agencia: profissional.agencia || '',
+      conta: profissional.conta || '',
+      tipoConta: profissional.tipo_conta || '',
+      conselho: profissional.conselho || '',
+      codigoConselhoAns: profissional.codigo_conselho_ans || '',
+      numeroConselho: profissional.numero_conselho || '',
+      ufConselho: profissional.uf_conselho || '',
+      cbo: profissional.cbo || '',
+      especialidade: profissional.especialidade || '',
+      codigoPrestador: profissional.codigo_prestador || '',
+      habilitadoTiss: profissional.habilitado_tiss === true,
+      ativo: profissional.ativo !== false,
+    })
+    setContratoForm(contrato ? {
+      id: contrato.id,
+      numeroContrato: contrato.numero_contrato || '',
+      tipoVinculo: contrato.tipo_vinculo || 'prestacao_servico',
+      formaRemuneracao: contrato.forma_remuneracao || 'salario',
+      vigenciaInicio: contrato.vigencia_inicio || '',
+      vigenciaFim: contrato.vigencia_fim || '',
+      valorSalario: contrato.valor_salario ?? '',
+      percentualRepasse: contrato.percentual_repasse ?? '',
+      valorHora: contrato.valor_hora ?? '',
+      valorFixoProcedimento: contrato.valor_fixo_procedimento ?? '',
+      cargaHorariaMensal: contrato.carga_horaria_mensal ?? '',
+      diaPagamento: contrato.dia_pagamento ?? '',
+      status: contrato.status || 'ativo',
+      observacoes: contrato.observacoes || '',
+    } : contratoVazio)
+    setDocumentoForm(documento ? {
+      id: documento.id,
+      tipo: documento.tipo || '',
+      numero: documento.numero || '',
+      orgaoEmissor: documento.orgao_emissor || '',
+      emitidoEm: documento.emitido_em || '',
+      validadeAte: documento.validade_ate || '',
+      status: documento.status || 'valido',
+      observacoes: documento.observacoes || '',
+    } : documentoVazio)
+    setModalOpen(true)
+  }
+
   const salvar = async (event) => {
     event.preventDefault()
     setSalvando(true)
     try {
-      await criarProfissionalClinica({
+      const payload = {
         tenantId: tenantAtual.id,
         unidadeId: unidadeAtual?.id || null,
         profissional: form,
         contrato: contratoForm.vigenciaInicio ? contratoForm : null,
         documento: documentoForm.tipo || documentoForm.numero ? documentoForm : null,
-      })
+      }
+      if (editandoId) {
+        await atualizarProfissionalClinica({ ...payload, profissionalId: editandoId })
+      } else {
+        await criarProfissionalClinica(payload)
+      }
       setModalOpen(false)
+      setEditandoId(null)
       setForm(vazio)
       setContratoForm(contratoVazio)
       setDocumentoForm(documentoVazio)
       await carregar()
       await clinicSuccess(
-        'Profissional cadastrado!',
+        editandoId ? 'Profissional atualizado!' : 'Profissional cadastrado!',
         form.habilitadoTiss
           ? 'O cadastro passou pela validação regulatória TISS de CBO, conselho e UF.'
           : 'O profissional foi cadastrado sem habilitação TISS; ela pode ser configurada quando houver dados regulatórios completos.',
       )
     } catch (error) {
-      notify.error(error.message || 'Falha ao cadastrar profissional.')
+      notify.error(error.message || (editandoId ? 'Falha ao atualizar profissional.' : 'Falha ao cadastrar profissional.'))
     } finally {
       setSalvando(false)
     }
@@ -147,7 +229,7 @@ export default function ProfissionaisClinica() {
         icon={Stethoscope}
         eyebrow="Profissionais › Lista"
         actions={
-          <button type="button" onClick={() => { setForm(vazio); setContratoForm(contratoVazio); setDocumentoForm(documentoVazio); setModalOpen(true) }} className={clinicPrimaryButtonClass}>
+          <button type="button" onClick={abrirNovo} className={clinicPrimaryButtonClass}>
             <Plus className="h-4 w-4" />Novo profissional
           </button>
         }
@@ -187,7 +269,7 @@ export default function ProfissionaisClinica() {
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><Stethoscope className="h-4 w-4" /></div>
                         <div>
                           <p className="text-sm font-semibold text-slate-900">{p.nome}</p>
-                          <p className="text-[10px] text-slate-400">{p.cpf || 'CPF não informado'}</p>
+                          <p className="text-[10px] text-slate-400">{p.cpf || 'CPF não informado'} · {p.ativo === false ? 'Inativo' : 'Ativo'}</p>
                         </div>
                       </div>
                     </td>
@@ -215,7 +297,7 @@ export default function ProfissionaisClinica() {
                         {p.habilitado_tiss ? 'Pronto TISS' : 'Não habilitado'}
                       </ClinicStatusBadge>
                     </td>
-                    <td className="px-3 py-3"><button type="button" className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400"><MoreHorizontal className="h-4 w-4" /></button></td>
+                    <td className="px-3 py-3"><button type="button" onClick={() => abrirEdicao(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0757f2]" title="Editar profissional"><Pencil className="h-4 w-4" /></button></td>
                   </tr>
                 ))}
               </tbody>
@@ -226,15 +308,15 @@ export default function ProfissionaisClinica() {
 
       <ClinicModal
         open={modalOpen}
-        onOpenChange={setModalOpen}
-        title="Cadastrar profissional"
+        onOpenChange={(open) => { setModalOpen(open); if (!open) { setEditandoId(null); setForm(vazio); setContratoForm(contratoVazio); setDocumentoForm(documentoVazio) } }}
+        title={editandoId ? "Editar profissional" : "Cadastrar profissional"}
         description="Dados administrativos e habilitação TISS ficam separados para não inventar informação regulatória."
         size="xl"
         footer={
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button>
             <button type="submit" form="clinic-new-professional" disabled={salvando} className={clinicPrimaryButtonClass}>
-              {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}Cadastrar profissional
+              {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{editandoId ? 'Salvar alterações' : 'Cadastrar profissional'}
             </button>
           </div>
         }
@@ -315,6 +397,16 @@ export default function ProfissionaisClinica() {
               <input className={clinicFieldClass} placeholder="Agência" value={form.agencia} onChange={(e) => setForm({ ...form, agencia: e.target.value })} />
               <input className={clinicFieldClass} placeholder="Conta" value={form.conta} onChange={(e) => setForm({ ...form, conta: e.target.value })} />
               <input className={clinicFieldClass} placeholder="Tipo da conta" value={form.tipoConta} onChange={(e) => setForm({ ...form, tipoConta: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-bold text-slate-900">Status cadastral do profissional</p>
+            <div className="mt-3">
+              <select className={clinicFieldClass} value={form.ativo ? 'ativo' : 'inativo'} onChange={(e) => setForm({ ...form, ativo: e.target.value === 'ativo' })}>
+                <option value="ativo">Ativo</option>
+                <option value="inativo">Inativo</option>
+              </select>
             </div>
           </div>
 
