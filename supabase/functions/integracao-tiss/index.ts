@@ -36,6 +36,8 @@ import {
 import { buildResourceGlosaRequest } from '../_shared/tissResourceRequest.ts'
 import { loadResourceGlosaInput } from '../_shared/tissResourceData.ts'
 import { publicTissSchemaCatalog, schemaDefinitionForVersion } from '../_shared/tissSchemaRegistry.ts'
+import { assertTissPayloadBeforeTransport } from '../_shared/tissSchemaValidation.ts'
+import { buildClinicalLotTissXml } from '../_shared/tissClinicalLotRequest.ts'
 
 const ADMIN_ROLES = ['admin_grupo']
 const ALLOWED_AUTH_TYPES = ['BASIC', 'API_KEY', 'NONE', 'CERTIFICATE', 'OAUTH2']
@@ -551,7 +553,7 @@ async function requireClinicalLot(admin: any, tenantId: string, convenioId: stri
   if (!loteId) throw new HttpError(400, 'Lote clínico não informado.')
   const { data, error } = await admin
     .from('clinica_lotes_tiss')
-    .select('id,tenant_id,unidade_id,convenio_id,numero_lote,versao_tiss,status,protocolo,xml_enviado,xml_gerado_em,competencia')
+    .select('id,tenant_id,unidade_id,convenio_id,numero_lote,versao_tiss,status,protocolo,xml_enviado,xml_gerado_em,competencia,metadata')
     .eq('id', loteId)
     .eq('tenant_id', tenantId)
     .eq('convenio_id', convenioId)
@@ -559,6 +561,115 @@ async function requireClinicalLot(admin: any, tenantId: string, convenioId: stri
   if (error) throw error
   if (!data) throw new HttpError(404, 'Lote TISS da Clínica não encontrado.')
   return data
+}
+
+async function loadClinicalLotGenerationData(admin: any, tenantId: string, lote: any) {
+  const { data: links, error: linksError } = await admin
+    .from('clinica_lote_guias')
+    .select('guia_id')
+    .eq('tenant_id', tenantId)
+    .eq('lote_id', lote.id)
+    .order('created_at')
+  if (linksError) throw linksError
+
+  const guideIds = [...new Set((links || []).map((item: any) => trim(item?.guia_id)).filter(Boolean))]
+  if (!guideIds.length) throw new HttpError(409, 'O lote TISS não possui guias vinculadas.')
+  if (guideIds.length > 100) throw new HttpError(409, 'O lote TISS possui mais de 100 guias e precisa ser dividido.')
+
+  const { data: guides, error: guidesError } = await admin
+    .from('clinica_guias_tiss')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .in('id', guideIds)
+  if (guidesError) throw guidesError
+  if ((guides || []).length !== guideIds.length) throw new HttpError(409, 'Uma ou mais guias do lote não foram encontradas.')
+
+  const guideById = new Map((guides || []).map((item: any) => [String(item.id), item]))
+  const orderedGuides = guideIds.map((id) => guideById.get(String(id))).filter(Boolean)
+  const types = [...new Set(orderedGuides.map((guide: any) => trim(guide.tipo_guia)))]
+  if (types.length !== 1) throw new HttpError(409, 'O lote TISS mistura tipos de guia. Crie um lote separado para cada tipo.')
+
+  const uniqueIds = (items: any[], key: string) => [...new Set(items.map((item: any) => trim(item?.[key])).filter(Boolean))]
+  const attendanceIds = uniqueIds(orderedGuides, 'atendimento_id')
+  const beneficiaryIds = uniqueIds(orderedGuides, 'beneficiario_id')
+  const professionalIds = uniqueIds(orderedGuides, 'profissional_id')
+  const authorizationIds = uniqueIds(orderedGuides, 'autorizacao_id')
+
+  const [attResult, benResult, profResult, authResult, itemResult, unitResult] = await Promise.all([
+    attendanceIds.length
+      ? admin.from('clinica_atendimentos').select('*').eq('tenant_id', tenantId).in('id', attendanceIds)
+      : Promise.resolve({ data: [], error: null }),
+    beneficiaryIds.length
+      ? admin.from('clinica_beneficiarios').select('*').eq('tenant_id', tenantId).in('id', beneficiaryIds)
+      : Promise.resolve({ data: [], error: null }),
+    professionalIds.length
+      ? admin.from('clinica_profissionais').select('*').eq('tenant_id', tenantId).in('id', professionalIds)
+      : Promise.resolve({ data: [], error: null }),
+    authorizationIds.length
+      ? admin.from('clinica_autorizacoes_tiss').select('*').eq('tenant_id', tenantId).in('id', authorizationIds)
+      : Promise.resolve({ data: [], error: null }),
+    admin.from('clinica_guia_itens').select('*').eq('tenant_id', tenantId).in('guia_id', guideIds).order('sequencia'),
+    trim(lote.unidade_id)
+      ? admin.from('unidades').select('id,tenant_id,nome,cnpj,cnes').eq('tenant_id', tenantId).eq('id', lote.unidade_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ])
+
+  for (const result of [attResult, benResult, profResult, authResult, itemResult, unitResult]) {
+    if (result?.error) throw result.error
+  }
+
+  const attendanceById = new Map((attResult.data || []).map((item: any) => [String(item.id), item]))
+  const beneficiaryById = new Map((benResult.data || []).map((item: any) => [String(item.id), item]))
+  const professionalById = new Map((profResult.data || []).map((item: any) => [String(item.id), item]))
+  const authorizationById = new Map((authResult.data || []).map((item: any) => [String(item.id), item]))
+  const itemsByGuide = new Map<string, any[]>()
+  for (const item of itemResult.data || []) {
+    const key = String(item.guia_id)
+    const rows = itemsByGuide.get(key) || []
+    rows.push(item)
+    itemsByGuide.set(key, rows)
+  }
+
+  return {
+    unit: unitResult.data || null,
+    guides: orderedGuides.map((guide: any) => ({
+      guide,
+      attendance: attendanceById.get(String(guide.atendimento_id || '')) || null,
+      beneficiary: beneficiaryById.get(String(guide.beneficiario_id || '')) || null,
+      professional: professionalById.get(String(guide.profissional_id || '')) || null,
+      authorization: authorizationById.get(String(guide.autorizacao_id || '')) || null,
+      unit: unitResult.data || null,
+      items: itemsByGuide.get(String(guide.id)) || [],
+    })),
+  }
+}
+
+async function resolveClinicalGenerationConfig(admin: any, tenantId: string, convenioId: string, lote: any, unit: any, channel: any) {
+  const version = assertTissVersion(lote.versao_tiss)
+  if (channel.tiss_modo_envio === 'webservice') {
+    const loaded = assertConfigActive(await loadOperationalConfig(
+      admin,
+      tenantId,
+      convenioId,
+      trim(lote.unidade_id),
+      'Geração do lote clínico',
+    ))
+    return applyClinicalTissVersion(admin, tenantId, convenioId, loaded, {
+      contexto: 'clinica',
+      clinica_lote_id: lote.id,
+    })
+  }
+
+  const stored = await loadDefaultIntegrationConfig(admin, convenioId)
+  const inherited = stored ? await resolveSharedIntegrationCredentials(admin, stored) : {}
+  return {
+    ...inherited,
+    auth_type: 'NONE',
+    versao_padrao: version,
+    versoes_aceitas: [version],
+    cnpj_prestador: trim(inherited?.cnpj_prestador) || digits(unit?.cnpj),
+    nome_prestador: trim(inherited?.nome_prestador) || trim(unit?.nome),
+  }
 }
 
 async function resolveClinicalLotConciliation(admin: any, tenantId: string, loteId: string) {
@@ -660,6 +771,92 @@ Deno.serve(async (req: Request) => {
         resultados.push({ ok: soap, http_status: response.status, codigo_prestador_operadora: trim(scopedConfig?._codigo_prestador_resolvido) || trim(scopedConfig?.codigo_prestador_operadora) })
       }
       return jsonResponse({ success: true, data: { ok: resultados.every((item) => item.ok), versao_tiss: requestedVersion, auth_type: config.auth_type, resultados, ...unitMetadata(config) } }, 200, req)
+    }
+
+    if (action === 'gerar_xml_lote_clinica') {
+      const loteId = trim(body?.clinica_lote_id)
+      const lote = await requireClinicalLot(admin, profile.tenant_id, convenioId, loteId)
+      if (['enviado', 'protocolado', 'processado'].includes(trim(lote.status))) {
+        throw new HttpError(409, 'O XML de um lote já enviado/protocolado não pode ser regenerado.')
+      }
+
+      const currentVersion = await resolveClinicalCurrentVersion(admin, profile.tenant_id, convenioId)
+      if (currentVersion !== assertTissVersion(lote.versao_tiss)) {
+        throw new HttpError(409, `O lote foi criado em TISS ${lote.versao_tiss}, mas o convênio está com TISS ${currentVersion} vigente. Crie um novo lote na versão vigente.`)
+      }
+
+      const channel = await loadClinicTransmissionConfig(admin, profile.tenant_id, convenioId)
+      const generationData = await loadClinicalLotGenerationData(admin, profile.tenant_id, lote)
+      const config = await resolveClinicalGenerationConfig(
+        admin,
+        profile.tenant_id,
+        convenioId,
+        lote,
+        generationData.unit,
+        channel,
+      )
+
+      const generated = buildClinicalLotTissXml({
+        config,
+        operatorAns,
+        lot: lote,
+        channel: channel.tiss_modo_envio,
+        guides: generationData.guides,
+      })
+      const compatibility = assertXmlTissCompatibility(generated.xml, config)
+      const xsdValidation = channel.tiss_exigir_validacao_xml
+        ? assertTissPayloadBeforeTransport(config, generated.xml)
+        : {
+            validated: false,
+            version: compatibility.version,
+            schema: null,
+            source_manifest_sha256: null,
+            root: null,
+          }
+
+      const schema = schemaDefinitionForVersion(compatibility.version)
+      const generatedAt = nowIso()
+      const metadata = {
+        ...(lote.metadata || {}),
+        xml_tiss: {
+          gerado_em: generatedAt,
+          formato: generated.format,
+          tipo_guia: generated.type,
+          quantidade_guias: generated.count,
+          versao_tiss: generated.version,
+          validacao_xsd: xsdValidation.validated === true,
+          schema_validado: xsdValidation.schema || null,
+          schema_manifest_sha256: xsdValidation.source_manifest_sha256 || null,
+        },
+      }
+
+      const { data: updated, error: updateError } = await admin
+        .from('clinica_lotes_tiss')
+        .update({
+          xml_enviado: generated.xml,
+          xml_gerado_em: generatedAt,
+          modo_envio: channel.tiss_modo_envio,
+          metadata,
+          updated_at: generatedAt,
+        })
+        .eq('id', lote.id)
+        .eq('tenant_id', profile.tenant_id)
+        .select('id,numero_lote,versao_tiss,status,modo_envio,xml_gerado_em,xml_enviado,metadata')
+        .single()
+      if (updateError) throw updateError
+
+      return jsonResponse({
+        success: true,
+        data: {
+          ...updated,
+          schema,
+          tipo_guia: generated.type,
+          quantidade_guias: generated.count,
+          formato_xml: generated.format,
+          validacao_xsd: xsdValidation.validated === true ? 'validado' : 'compatibilidade_de_schema',
+          portal_tiss_url: channel.portal_tiss_url || null,
+        },
+      }, 200, req)
     }
 
     if (action === 'registrar_xml_lote_clinica') {
