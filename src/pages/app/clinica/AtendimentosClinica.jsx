@@ -21,10 +21,17 @@ import {
   encerrarAtendimentoClinica,
   gerarGuiaRascunhoClinica,
   listarAtendimentosClinica,
+  criarExameClinica,
+  criarPrescricaoClinica,
+  listarAnexosClinica,
   listarBeneficiariosClinica,
   listarEvolucoesClinica,
+  listarExamesClinica,
   listarPacientesClinica,
-  listarProfissionaisClinica
+  listarPrescricoesClinica,
+  listarProfissionaisClinica,
+  listarSinaisVitaisClinica,
+  registrarSinaisVitaisClinica
 } from '../../../services/clinicaTissRuntimeService'
 
 const PATIENT_AVATAR = "data:image/webp;base64,UklGRooFAABXRUJQVlA4IH4FAADQGwCdASpfAF0APl0ojkUjoqEYfQ4cOAXEsYBjHx3vX0ypr3lxy4U23eu8P0AIxo1C/Tca+Ij8g/GMYY+32Aa5C2qan5iLLfZFB6xcJbh/u8tc29We3R3xq+DP8FCLUc81+hEDOXTTD7NlZRKXcz/L4Kkf0ERgFnqjD6KjIwBKbX8xSbentHdF5wgrt8O76wEyKM42OAdhMgqh78ANOa8qiUpIVqm0om1GceS3bEv18AtTw53qz4iJa4Dd2qnr+FEq5R/vshKNSrjII4hpOZStf1XVN7rQIFUy4WJPnVCKes078/RxIAAA/v8yXMwvp5eTKjojyUFPYfzqorH9DFrdNx52XjG4BjWugEoMmwtCFg1nPIEDw66YJJYB/UGAKV694pcSeRjaClGLJychX40YCUBT4mDpHV8znA/mx+xcCMywypMFb9CxMCD3pqU9Ah+RRA13s9tpu16yq+YVD+kXIvo4NO83iTUlyxU6e+g1OSVph1TKhcjOBJQqcTn0WGXm/doPilDjjrXCIiEdufNalWpVwdpUc1EDx+4A8zuNqPqZsRgBPBahNBM5siBCHpVYMsv9taqrdehLyfsPEyoNQ8D2GGTgylzsIbHfza5uKncsYvhVODe/ljUny+vde3Q4eLtGJ7zlbLbWI576QkD7VY0O0/cqfF0J5YkXFhXqalJAiCCByaYbXpMvvgMn3bPz9R/gq3cTvjRxlI/ni0M1W00udoGJvHg7SiUpzcCug9ZQyckaip8QzNUfOvkEpvXF4XoKYach9ZubfC+a/whHdKAc4itz9ctE7WJycHpBfTsnNBtmROgTct4MChdvgY+PCgYZVjRnHLQMZcfmQGdMiRXV05439HZVWVm/Z4LBLyn99OWLSMCGdcFvF6oi5L2QJIsNxCvDDzRroUtZjdBWRS9WzWzERTXGaKcNj7qQv7r1pBx/bGsdCk8qgMhcHLOXCYcPmHjoYEKTxta39N0G5EZiRzAfjotHRl2KbFLWg50RaZE9sH8Qt+eNsYeWVBcze66m+KQziGE5v6AWTZUb1gO0RUllgcc9RK0gd8sBY4uJO3BklFQEyqACmCjOoBk7+zp2NItymKGA2mtB6CsgtvNPqAZWNYzwd387Q++08e1atPS0rjm8DBbKHSSvxrmIvEvmO2zTNrV+tby8Z/Ko1c378X7kzwa3xhfr8y34AjgSltKgPqnLrtr9V+qK0oT9lNkyINwfZ6v9mOjtB9mJpCrtd/ZQue2hsbXFLqki7Y2dDffDLsvmBuNmNu0Fq2rs2AVpGSNTwOTrZ4OwW328++1kDsPH+1DVc6s7huP2c0VRC/i2Gkep4eVdwhaPEgAOQKIiiXSHu+ETzcL8DQqeWPL1FsRzrlFIswehDAZi7MzvVF2OQR5fnFfkm8ZbK5VUGS/knYucpwWSIYrMkkfhFVUfa+2lCZQX0Mqnwo033XKM6zlQRMp1Skn5g4V8AIxLN35KiQ1Pigi5nbJTD00sD0uutLqEo503PkpoDjiTHOZYZ7M41bdCRBwoPqbYQPkMwQ/orNW4kKvld8vgCYq5Y8kQ7S0xcmZmRJzrFqRyKEp7GIGC5wUJ0s7T/7Kj9RasixLLF2I8meJ80Rzb0ZsitKrtlYHSY4/mPXTLGTml9i1Rknx2yH8qTag9GLmZP3YNiPvjMlgqF892PfSaNrIyzHbynPJkc4Ks7LDe0ZJIPt/4HZlr98HcjhoL6+X/1SErWUFROW2jC+Ru4g/hefnvKNjJKbYPUI5M0DChjfpiLNnfs/+28+STND+F2Al+dGZUFVf83AsKc68T/IB1+ad67+jZpXvlBBc7ELpaYJ3BXizCkVE0Wy2ZJ9ccr7WlV/ci/pWQPvDpdkr8hcAAAA=="
@@ -51,6 +58,10 @@ export default function AtendimentosClinica() {
   const [profissionais, setProfissionais] = useState([])
   const [atendimentos, setAtendimentos] = useState([])
   const [evolucoes, setEvolucoes] = useState([])
+  const [sinais, setSinais] = useState([])
+  const [prescricoes, setPrescricoes] = useState([])
+  const [exames, setExames] = useState([])
+  const [anexos, setAnexos] = useState([])
   const [loading, setLoading] = useState(true)
   const [gerando, setGerando] = useState(null)
   const [form, setForm] = useState(emptyForm)
@@ -60,6 +71,20 @@ export default function AtendimentosClinica() {
   const [filtro, setFiltro] = useState('todos')
   const [busca, setBusca] = useState('')
   const [sideTab, setSideTab] = useState('prescricoes')
+  const [vitalOpen, setVitalOpen] = useState(false)
+  const [prescricaoOpen, setPrescricaoOpen] = useState(false)
+  const [exameOpen, setExameOpen] = useState(false)
+  const [salvandoAssistencial, setSalvandoAssistencial] = useState(false)
+  const [vitalForm, setVitalForm] = useState({
+    pressaoSistolica: '', pressaoDiastolica: '', frequenciaCardiaca: '',
+    frequenciaRespiratoria: '', temperatura: '', spo2: '', pesoKg: '',
+    alturaCm: '', glicemiaMgDl: '', escalaDor: '', observacao: ''
+  })
+  const [prescricaoForm, setPrescricaoForm] = useState({
+    tipo: 'medicamento', titulo: '', observacoes: '', descricao: '',
+    dose: '', unidade: '', via: '', frequencia: '', duracao: '', instrucoes: ''
+  })
+  const [exameForm, setExameForm] = useState({ codigoTuss: '', descricao: '', justificativa: '' })
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -90,15 +115,34 @@ export default function AtendimentosClinica() {
     [atendimentos, selecionadoId]
   )
 
-  useEffect(() => {
+  const carregarAssistencial = useCallback(async () => {
     if (!selecionadoId || !tenantAtual?.id) {
       setEvolucoes([])
+      setSinais([])
+      setPrescricoes([])
+      setExames([])
+      setAnexos([])
       return
     }
-    void listarEvolucoesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId })
-      .then(setEvolucoes)
-      .catch(() => setEvolucoes([]))
+    try {
+      const [ev, sv, pr, ex, an] = await Promise.all([
+        listarEvolucoesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
+        listarSinaisVitaisClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
+        listarPrescricoesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
+        listarExamesClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
+        listarAnexosClinica({ tenantId: tenantAtual.id, atendimentoId: selecionadoId }),
+      ])
+      setEvolucoes(ev)
+      setSinais(sv)
+      setPrescricoes(pr)
+      setExames(ex)
+      setAnexos(an)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar dados assistenciais.')
+    }
   }, [selecionadoId, tenantAtual?.id])
+
+  useEffect(() => { void carregarAssistencial() }, [carregarAssistencial])
 
   const beneficiosPaciente = useMemo(
     () => beneficiarios.filter((b) => b.paciente_id === form.pacienteId),
@@ -166,6 +210,94 @@ export default function AtendimentosClinica() {
       notify.error(error.message || 'Falha ao encerrar atendimento.')
     }
   }
+
+  const salvarSinais = async (event) => {
+    event.preventDefault()
+    if (!selecionado) return
+    setSalvandoAssistencial(true)
+    try {
+      await registrarSinaisVitaisClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId: selecionado.id,
+        profissionalId: selecionado.profissional_id || null,
+        sinais: vitalForm,
+      })
+      setVitalOpen(false)
+      setVitalForm({
+        pressaoSistolica: '', pressaoDiastolica: '', frequenciaCardiaca: '',
+        frequenciaRespiratoria: '', temperatura: '', spo2: '', pesoKg: '',
+        alturaCm: '', glicemiaMgDl: '', escalaDor: '', observacao: ''
+      })
+      await carregarAssistencial()
+      notify.success('Sinais vitais registrados.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao registrar sinais vitais.')
+    } finally {
+      setSalvandoAssistencial(false)
+    }
+  }
+
+  const salvarPrescricao = async (event) => {
+    event.preventDefault()
+    if (!selecionado) return
+    setSalvandoAssistencial(true)
+    try {
+      await criarPrescricaoClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId: selecionado.id,
+        profissionalId: selecionado.profissional_id || null,
+        tipo: prescricaoForm.tipo,
+        titulo: prescricaoForm.titulo,
+        observacoes: prescricaoForm.observacoes,
+        itens: prescricaoForm.descricao ? [{
+          descricao: prescricaoForm.descricao,
+          dose: prescricaoForm.dose,
+          unidade: prescricaoForm.unidade,
+          via: prescricaoForm.via,
+          frequencia: prescricaoForm.frequencia,
+          duracao: prescricaoForm.duracao,
+          instrucoes: prescricaoForm.instrucoes,
+        }] : [],
+      })
+      setPrescricaoOpen(false)
+      setPrescricaoForm({
+        tipo: 'medicamento', titulo: '', observacoes: '', descricao: '',
+        dose: '', unidade: '', via: '', frequencia: '', duracao: '', instrucoes: ''
+      })
+      await carregarAssistencial()
+      notify.success('Prescrição registrada.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao registrar prescrição.')
+    } finally {
+      setSalvandoAssistencial(false)
+    }
+  }
+
+  const salvarExame = async (event) => {
+    event.preventDefault()
+    if (!selecionado) return
+    setSalvandoAssistencial(true)
+    try {
+      await criarExameClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId: selecionado.id,
+        profissionalId: selecionado.profissional_id || null,
+        codigoTuss: exameForm.codigoTuss,
+        descricao: exameForm.descricao,
+        justificativa: exameForm.justificativa,
+      })
+      setExameOpen(false)
+      setExameForm({ codigoTuss: '', descricao: '', justificativa: '' })
+      await carregarAssistencial()
+      notify.success('Exame solicitado.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao solicitar exame.')
+    } finally {
+      setSalvandoAssistencial(false)
+    }
+  }
+
+  const ultimoSinal = sinais[0] || null
 
   const latestByType = useMemo(() => {
     const map = new Map()
