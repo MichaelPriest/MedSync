@@ -8,6 +8,12 @@ import {
   Loader2,
   Search,
   Sparkles,
+  Pencil,
+  Trash2,
+  Save,
+  Plus,
+  RefreshCw,
+  Eye,
 } from 'lucide-react'
 
 const toneMap = {
@@ -47,11 +53,67 @@ export const clinicFieldClass = 'min-h-11 w-full touch-manipulation rounded-lg b
 export const clinicCompactFieldClass = 'min-h-11 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:ring-3 focus:ring-blue-50 md:min-h-12'
 export const clinicPrimaryButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-[#0757f2] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0649cd] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-12'
 export const clinicSecondaryButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-12'
-export const clinicSuccessButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-12'
+export const clinicSuccessButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-50 md:min-h-12'
+
+export const clinicActionIcon = {
+  novo: Plus,
+  editar: Pencil,
+  excluir: Trash2,
+  salvar: Save,
+  atualizar: RefreshCw,
+  visualizar: Eye,
+}
+
+export function ClinicActionButton({
+  icon: Icon,
+  action,
+  children,
+  tone = 'primary',
+  className = '',
+  ...props
+}) {
+  const ResolvedIcon = Icon || clinicActionIcon[action]
+  const toneClass = tone === 'secondary'
+    ? clinicSecondaryButtonClass
+    : tone === 'success'
+      ? clinicSuccessButtonClass
+      : clinicPrimaryButtonClass
+  return (
+    <button {...props} className={`${toneClass} group ${className}`}>
+      {ResolvedIcon && <ResolvedIcon className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110" />}
+      {children}
+    </button>
+  )
+}
+
+export function ClinicIconButton({
+  icon: Icon,
+  label,
+  tone = 'slate',
+  className = '',
+  ...props
+}) {
+  const toneClass = tone === 'danger'
+    ? 'border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700'
+    : tone === 'primary'
+      ? 'border-blue-200 text-blue-600 hover:bg-blue-50 hover:text-blue-700'
+      : 'border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+      className={`group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${toneClass} ${className}`}
+    >
+      {Icon && <Icon className="h-4 w-4 transition-transform duration-200 group-hover:scale-110" />}
+    </button>
+  )
+}
 
 export function ClinicPage({ children, className = '' }) {
   return (
-    <div className={`min-h-full bg-[#f5f8fd] p-3 sm:p-4 md:p-5 ${className}`}>
+    <div className={`min-h-full bg-[#f5f8fd] p-3 sm:p-4 md:p-5 animate-in fade-in duration-300 ${className}`}>
       <div className="mx-auto max-w-[1620px] space-y-4">
         {children}
       </div>
@@ -87,7 +149,7 @@ export function ClinicPageHeader({
 
 export function ClinicPanel({ title, description, icon: Icon, action, children, className = '', contentClassName = '' }) {
   return (
-    <section className={`overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)] ${className}`}>
+    <section className={`overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)] transition duration-300 hover:shadow-[0_10px_30px_rgba(15,23,42,0.06)] ${className}`}>
       {(title || description || action) && (
         <div className="flex flex-col gap-3 border-b border-slate-100 bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div className="flex items-start gap-3">
@@ -112,7 +174,7 @@ export function ClinicPanel({ title, description, icon: Icon, action, children, 
 export function ClinicMetricCard({ label, value, hint, icon: Icon, tone = 'sky', to, badge }) {
   const toneStyle = toneMap[tone] || toneMap.sky
   const content = (
-    <div className="group h-full rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.035)] transition hover:border-blue-200 hover:shadow-md">
+    <div className="group h-full rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.035)] transition duration-300 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
       <div className="flex items-start gap-3">
         {Icon && (
           <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ${toneStyle.icon}`}>
