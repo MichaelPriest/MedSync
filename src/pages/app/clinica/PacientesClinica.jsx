@@ -557,7 +557,7 @@ export default function PacientesClinica() {
               { key:'status', header:'Status', cell:(p)=><ClinicStatusBadge tone={p.status==='inativo'?'slate':'emerald'}>{p.status==='inativo'?'Inativo':'Ativo'}</ClinicStatusBadge> },
               { key:'acoes', header:'Ações', sortable:false, headerClassName:'text-center', className:'text-center', cell:(p)=><button type="button" onClick={(e)=>{e.stopPropagation();setDrawerPaciente(p)}} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-[#0757f2]"><MoreHorizontal className="h-4 w-4"/></button> },
             ]}
-          />          )}
+          />
         </ClinicPanel>
 
         <ClinicPanel title="Agenda do dia" icon={CalendarDays} action={<button type="button" className="text-xs font-semibold text-[#0757f2]">Hoje</button>}>
