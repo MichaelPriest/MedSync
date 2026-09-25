@@ -341,6 +341,81 @@ export default function PacientesClinica() {
     }
   }
 
+  const abrirBeneficiario = (beneficio = null) => {
+    setBeneficiarioForm(beneficio ? {
+      id: beneficio.id || '',
+      unidadeId: beneficio.unidade_id ?? null,
+      convenioId: beneficio.convenio_id || '',
+      numeroCarteira: beneficio.numero_carteira || '',
+      plano: beneficio.plano || '',
+      validadeCarteira: beneficio.validade_carteira || '',
+      ativo: beneficio.ativo !== false,
+    } : { ...beneficiarioVazio, unidadeId: unidadeAtual?.id || null })
+    setBeneficiarioOpen(true)
+  }
+
+  const salvarBeneficiario = async (event) => {
+    event.preventDefault()
+    if (!drawerPaciente?.id) return
+    setSalvandoBeneficiario(true)
+    try {
+      const convenio = convenios.find((item) => item.id === beneficiarioForm.convenioId)
+      await salvarBeneficiarioClinica({
+        tenantId: tenantAtual.id,
+        pacienteId: drawerPaciente.id,
+        unidadeId: unidadeAtual?.id || null,
+        beneficiario: {
+          ...beneficiarioForm,
+          registroAns: convenio?.registro_ans || convenio?.codigo_ans || null,
+        },
+      })
+      setBeneficiarioOpen(false)
+      setBeneficiarioForm(beneficiarioVazio)
+      const lista = await carregar()
+      const atualizado = lista?.find((item) => item.id === drawerPaciente.id)
+      if (atualizado) setDrawerPaciente(atualizado)
+      await clinicSuccess('Convênio salvo!', 'O vínculo foi atualizado sem apagar os demais convênios do paciente.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar convênio do paciente.')
+    } finally {
+      setSalvandoBeneficiario(false)
+    }
+  }
+
+  const abrirDocumentoPaciente = (documento = null) => {
+    setDocumentoForm(documento ? {
+      id: documento.id || '',
+      tipo: documento.tipo || '',
+      numero: documento.numero || '',
+      orgaoEmissor: documento.orgao_emissor || '',
+      emitidoEm: documento.emitido_em || '',
+      validadeAte: documento.validade_ate || '',
+      status: documento.status || 'valido',
+      observacoes: documento.observacoes || '',
+    } : documentoPacienteVazio)
+    setDocumentoOpen(true)
+  }
+
+  const salvarDocumentoPaciente = async (event) => {
+    event.preventDefault()
+    if (!drawerPaciente?.id) return
+    setSalvandoDocumento(true)
+    try {
+      await salvarDocumentoPacienteClinica({
+        tenantId: tenantAtual.id,
+        pacienteId: drawerPaciente.id,
+        documento: documentoForm,
+      })
+      setDocumentoOpen(false)
+      setDocumentoForm(documentoPacienteVazio)
+      await carregarDocumentosPaciente(drawerPaciente.id)
+      await clinicSuccess('Documento salvo!', 'O documento foi mantido no histórico cadastral do paciente.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar documento do paciente.')
+    } finally {
+      setSalvandoDocumento(false)
+    }
+  }
   const verificarElegibilidade = async (paciente, beneficio) => {
     setChecando(beneficio.id)
     try {
