@@ -4,6 +4,7 @@ import {
   MoreHorizontal, Paperclip, Plus, Search, Stethoscope, UserRound
 } from 'lucide-react'
 import {
+  ClinicCombobox,
   ClinicEmptyState,
   ClinicLoading,
   ClinicPage,
@@ -18,6 +19,7 @@ import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   abrirAtendimentoClinica,
+  atualizarDadosTissAtendimentoClinica,
   gerarGuiaRascunhoClinica,
   listarAtendimentosClinica,
   criarExameClinica,
@@ -33,6 +35,18 @@ import {
   registrarSinaisVitaisClinica
 } from '../../../services/clinicaTissRuntimeService'
 import { encerrarAtendimentoAmbulatorialClinica } from '../../../services/clinicaProntuarioService'
+import {
+  TISS_ATENDIMENTO_RN,
+  TISS_CARATER_ATENDIMENTO,
+  TISS_COBERTURA_ESPECIAL,
+  TISS_INDICADOR_ACIDENTE,
+  TISS_MOTIVO_ENCERRAMENTO,
+  TISS_REGIME_ATENDIMENTO,
+  TISS_SAUDE_OCUPACIONAL,
+  TISS_TIPO_ATENDIMENTO,
+  TISS_TIPO_CONSULTA,
+  TISS_TIPO_GUIA_CLINICA,
+} from '../../../constants/clinicaTissAtendimento'
 
 const PATIENT_AVATAR = "data:image/webp;base64,UklGRooFAABXRUJQVlA4IH4FAADQGwCdASpfAF0APl0ojkUjoqEYfQ4cOAXEsYBjHx3vX0ypr3lxy4U23eu8P0AIxo1C/Tca+Ij8g/GMYY+32Aa5C2qan5iLLfZFB6xcJbh/u8tc29We3R3xq+DP8FCLUc81+hEDOXTTD7NlZRKXcz/L4Kkf0ERgFnqjD6KjIwBKbX8xSbentHdF5wgrt8O76wEyKM42OAdhMgqh78ANOa8qiUpIVqm0om1GceS3bEv18AtTw53qz4iJa4Dd2qnr+FEq5R/vshKNSrjII4hpOZStf1XVN7rQIFUy4WJPnVCKes078/RxIAAA/v8yXMwvp5eTKjojyUFPYfzqorH9DFrdNx52XjG4BjWugEoMmwtCFg1nPIEDw66YJJYB/UGAKV694pcSeRjaClGLJychX40YCUBT4mDpHV8znA/mx+xcCMywypMFb9CxMCD3pqU9Ah+RRA13s9tpu16yq+YVD+kXIvo4NO83iTUlyxU6e+g1OSVph1TKhcjOBJQqcTn0WGXm/doPilDjjrXCIiEdufNalWpVwdpUc1EDx+4A8zuNqPqZsRgBPBahNBM5siBCHpVYMsv9taqrdehLyfsPEyoNQ8D2GGTgylzsIbHfza5uKncsYvhVODe/ljUny+vde3Q4eLtGJ7zlbLbWI576QkD7VY0O0/cqfF0J5YkXFhXqalJAiCCByaYbXpMvvgMn3bPz9R/gq3cTvjRxlI/ni0M1W00udoGJvHg7SiUpzcCug9ZQyckaip8QzNUfOvkEpvXF4XoKYach9ZubfC+a/whHdKAc4itz9ctE7WJycHpBfTsnNBtmROgTct4MChdvgY+PCgYZVjRnHLQMZcfmQGdMiRXV05439HZVWVm/Z4LBLyn99OWLSMCGdcFvF6oi5L2QJIsNxCvDDzRroUtZjdBWRS9WzWzERTXGaKcNj7qQv7r1pBx/bGsdCk8qgMhcHLOXCYcPmHjoYEKTxta39N0G5EZiRzAfjotHRl2KbFLWg50RaZE9sH8Qt+eNsYeWVBcze66m+KQziGE5v6AWTZUb1gO0RUllgcc9RK0gd8sBY4uJO3BklFQEyqACmCjOoBk7+zp2NItymKGA2mtB6CsgtvNPqAZWNYzwd387Q++08e1atPS0rjm8DBbKHSSvxrmIvEvmO2zTNrV+tby8Z/Ko1c378X7kzwa3xhfr8y34AjgSltKgPqnLrtr9V+qK0oT9lNkyINwfZ6v9mOjtB9mJpCrtd/ZQue2hsbXFLqki7Y2dDffDLsvmBuNmNu0Fq2rs2AVpGSNTwOTrZ4OwW328++1kDsPH+1DVc6s7huP2c0VRC/i2Gkep4eVdwhaPEgAOQKIiiXSHu+ETzcL8DQqeWPL1FsRzrlFIswehDAZi7MzvVF2OQR5fnFfkm8ZbK5VUGS/knYucpwWSIYrMkkfhFVUfa+2lCZQX0Mqnwo033XKM6zlQRMp1Skn5g4V8AIxLN35KiQ1Pigi5nbJTD00sD0uutLqEo503PkpoDjiTHOZYZ7M41bdCRBwoPqbYQPkMwQ/orNW4kKvld8vgCYq5Y8kQ7S0xcmZmRJzrFqRyKEp7GIGC5wUJ0s7T/7Kj9RasixLLF2I8meJ80Rzb0ZsitKrtlYHSY4/mPXTLGTml9i1Rknx2yH8qTag9GLmZP3YNiPvjMlgqF892PfSaNrIyzHbynPJkc4Ks7LDe0ZJIPt/4HZlr98HcjhoL6+X/1SErWUFROW2jC+Ru4g/hefnvKNjJKbYPUI5M0DChjfpiLNnfs/+28+STND+F2Al+dGZUFVf83AsKc68T/IB1+ad67+jZpXvlBBc7ELpaYJ3BXizCkVE0Wy2ZJ9ccr7WlV/ci/pWQPvDpdkr8hcAAAA=="
 
@@ -45,10 +59,28 @@ const statusTone = {
   cancelado: 'rose',
 }
 
+const ENCERRAMENTO_AMBULATORIAL_OPTIONS = [
+  { value: 'conclusao', label: 'Conclusão do atendimento' },
+  { value: 'retorno_programado', label: 'Retorno programado' },
+  { value: 'encaminhamento_externo', label: 'Encaminhamento externo' },
+]
+
 const emptyForm = {
-  pacienteId: '', beneficiarioId: '', profissionalId: '',
-  tipoAtendimento: 'ambulatorial', tipoGuiaTiss: 'SP_SADT',
-  caraterAtendimento: 'ELETIVO', indicacaoClinica: ''
+  pacienteId: '',
+  beneficiarioId: '',
+  profissionalId: '',
+  tipoAtendimento: 'ambulatorial',
+  tipoGuiaTiss: 'SP_SADT',
+  caraterAtendimento: 'ELETIVO',
+  indicacaoClinica: '',
+  tissTipoAtendimento: '',
+  tissIndicadorAcidente: '',
+  tissTipoConsulta: '',
+  tissMotivoEncerramento: '',
+  tissCoberturaEspecial: '',
+  tissRegimeAtendimento: '',
+  tissSaudeOcupacional: '',
+  atendimentoRn: '',
 }
 
 export default function AtendimentosClinica() {
@@ -77,7 +109,8 @@ export default function AtendimentosClinica() {
   const [encerrarOpen, setEncerrarOpen] = useState(false)
   const [encerrando, setEncerrando] = useState(false)
   const [encerramentoForm, setEncerramentoForm] = useState({
-    desfecho: 'alta',
+    desfecho: 'conclusao',
+    tissMotivoEncerramento: '',
     orientacoes: '',
     retornoEm: '',
     destinoEncaminhamento: '',
@@ -206,6 +239,21 @@ export default function AtendimentosClinica() {
 
     setEncerrando(true)
     try {
+      await atualizarDadosTissAtendimentoClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId: selecionado.id,
+        dados: {
+          tissTipoAtendimento: selecionado.tiss_tipo_atendimento,
+          tissIndicadorAcidente: selecionado.tiss_indicador_acidente,
+          tissTipoConsulta: selecionado.tiss_tipo_consulta,
+          tissMotivoEncerramento: encerramentoForm.tissMotivoEncerramento || selecionado.tiss_motivo_encerramento || null,
+          tissCoberturaEspecial: selecionado.tiss_cobertura_especial,
+          tissRegimeAtendimento: selecionado.tiss_regime_atendimento,
+          tissSaudeOcupacional: selecionado.tiss_saude_ocupacional,
+          atendimentoRn: selecionado.atendimento_rn ? 'S' : 'N',
+        },
+      })
+
       await encerrarAtendimentoAmbulatorialClinica({
         tenantId: tenantAtual.id,
         atendimentoId: selecionado.id,
@@ -216,7 +264,8 @@ export default function AtendimentosClinica() {
       })
       setEncerrarOpen(false)
       setEncerramentoForm({
-        desfecho: 'alta',
+        desfecho: 'conclusao',
+        tissMotivoEncerramento: '',
         orientacoes: '',
         retornoEm: '',
         destinoEncaminhamento: '',
@@ -385,7 +434,18 @@ export default function AtendimentosClinica() {
             <div className="text-xs text-slate-500">Atendimentos <span className="px-2 text-slate-300">›</span> <strong className="text-slate-700">{selecionado?.codigo_atendimento || 'Selecione um atendimento'}</strong></div>
             <div className="flex items-center gap-2">
               <button className={clinicSecondaryButtonClass}>Mais ações <ChevronDown className="h-4 w-4" /></button>
-              <button type="button" onClick={() => setEncerrarOpen(true)} disabled={!selecionado || ['pronto_faturar', 'encerrado', 'cancelado'].includes(selecionado.status)} className={clinicPrimaryButtonClass}>
+              <button
+                type="button"
+                onClick={() => {
+                  setEncerramentoForm((current) => ({
+                    ...current,
+                    tissMotivoEncerramento: selecionado?.tiss_motivo_encerramento || current.tissMotivoEncerramento || '',
+                  }))
+                  setEncerrarOpen(true)
+                }}
+                disabled={!selecionado || ['pronto_faturar', 'encerrado', 'cancelado'].includes(selecionado.status)}
+                className={clinicPrimaryButtonClass}
+              >
                 Encerrar atendimento <ChevronDown className="h-4 w-4" />
               </button>
               <button className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500"><MoreHorizontal className="h-4 w-4" /></button>
@@ -639,25 +699,193 @@ export default function AtendimentosClinica() {
         }
       >
         <form id="clinic-open-attendance" onSubmit={abrir} className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <select required className={clinicFieldClass} value={form.pacienteId} onChange={(e) => setForm({ ...form, pacienteId: e.target.value, beneficiarioId: '' })}>
-            <option value="">Paciente *</option>{pacientes.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-          </select>
-          <select required className={clinicFieldClass} value={form.beneficiarioId} onChange={(e) => setForm({ ...form, beneficiarioId: e.target.value })}>
-            <option value="">Convênio/carteira *</option>{beneficiosPaciente.map((b) => <option key={b.id} value={b.id}>{b.convenios?.nome} · {b.numero_carteira}</option>)}
-          </select>
-          <select required className={clinicFieldClass} value={form.profissionalId} onChange={(e) => setForm({ ...form, profissionalId: e.target.value })}>
-            <option value="">Profissional *</option>{profissionais.map((p) => <option key={p.id} value={p.id}>{p.nome} · CBO {p.cbo || 'pendente'}</option>)}
-          </select>
-          <select className={clinicFieldClass} value={form.tipoGuiaTiss} onChange={(e) => setForm({ ...form, tipoGuiaTiss: e.target.value })}>
-            <option value="CONSULTA">Consulta</option><option value="SP_SADT">SP/SADT</option><option value="HONORARIO_INDIVIDUAL">Honorário individual ambulatorial</option>
-          </select>
-          <select className={clinicFieldClass} value={form.caraterAtendimento} onChange={(e) => setForm({ ...form, caraterAtendimento: e.target.value })}>
-            <option value="ELETIVO">Eletivo</option><option value="URGENCIA_EMERGENCIA">Urgência/Emergência</option>
-          </select>
-          <div className={`${clinicFieldClass} flex items-center bg-slate-50 text-slate-600`}>
-            Atendimento ambulatorial
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Paciente *</label>
+            <ClinicCombobox
+              required
+              value={form.pacienteId}
+              onChange={(value) => setForm({ ...form, pacienteId: value, beneficiarioId: '' })}
+              options={pacientes.map((p) => ({ value: p.id, label: p.nome }))}
+              placeholder="Selecione o paciente"
+              searchPlaceholder="Digite nome do paciente..."
+            />
           </div>
-          <input className={`${clinicFieldClass} md:col-span-2 xl:col-span-3`} placeholder="Indicação clínica" value={form.indicacaoClinica} onChange={(e) => setForm({ ...form, indicacaoClinica: e.target.value })} />
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Convênio / carteira *</label>
+            <ClinicCombobox
+              required
+              value={form.beneficiarioId}
+              onChange={(value) => setForm({ ...form, beneficiarioId: value })}
+              options={beneficiosPaciente.map((b) => ({
+                value: b.id,
+                label: `${b.convenios?.nome || 'Convênio'} · ${b.numero_carteira}`,
+                description: b.plano || undefined,
+              }))}
+              placeholder="Selecione a carteirinha"
+              searchPlaceholder="Digite convênio ou carteirinha..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Profissional *</label>
+            <ClinicCombobox
+              required
+              value={form.profissionalId}
+              onChange={(value) => setForm({ ...form, profissionalId: value })}
+              options={profissionais.map((p) => ({
+                value: p.id,
+                label: p.nome,
+                description: `CBO ${p.cbo || 'pendente'}`,
+              }))}
+              placeholder="Selecione o profissional"
+              searchPlaceholder="Digite nome, especialidade ou CBO..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo de guia TISS *</label>
+            <ClinicCombobox
+              required
+              value={form.tipoGuiaTiss}
+              onChange={(value) => setForm({ ...form, tipoGuiaTiss: value })}
+              options={TISS_TIPO_GUIA_CLINICA}
+              placeholder="Selecione a guia"
+              searchPlaceholder="Digite para buscar..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Caráter do atendimento *</label>
+            <ClinicCombobox
+              required
+              value={form.caraterAtendimento}
+              onChange={(value) => setForm({ ...form, caraterAtendimento: value })}
+              options={TISS_CARATER_ATENDIMENTO}
+              placeholder="Selecione o caráter"
+              searchPlaceholder="Digite para buscar..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Produto</label>
+            <div className={`${clinicFieldClass} flex items-center bg-slate-50 text-slate-600`}>
+              Clínica ambulatorial
+            </div>
+          </div>
+
+          <div className="md:col-span-2 xl:col-span-3 mt-2 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-extrabold text-slate-950">Dados do Atendimento</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">Campos regulatórios TISS usados na guia e no snapshot antiglosa.</p>
+              </div>
+              <ClinicStatusBadge tone="violet">TISS</ClinicStatusBadge>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo de Atendimento *</label>
+            <ClinicCombobox
+              required
+              value={form.tissTipoAtendimento}
+              onChange={(value) => setForm({ ...form, tissTipoAtendimento: value })}
+              options={TISS_TIPO_ATENDIMENTO}
+              placeholder="Selecione"
+              searchPlaceholder="Digite tipo ou código..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Indicação de Acidente *</label>
+            <ClinicCombobox
+              required
+              value={form.tissIndicadorAcidente}
+              onChange={(value) => setForm({ ...form, tissIndicadorAcidente: value })}
+              options={TISS_INDICADOR_ACIDENTE}
+              placeholder="Selecione"
+              searchPlaceholder="Digite para buscar..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo de Consulta *</label>
+            <ClinicCombobox
+              required
+              value={form.tissTipoConsulta}
+              onChange={(value) => setForm({ ...form, tissTipoConsulta: value })}
+              options={TISS_TIPO_CONSULTA}
+              placeholder="Selecione"
+              searchPlaceholder="Digite para buscar..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Motivo de Encerramento</label>
+            <ClinicCombobox
+              value={form.tissMotivoEncerramento}
+              onChange={(value) => setForm({ ...form, tissMotivoEncerramento: value })}
+              options={TISS_MOTIVO_ENCERRAMENTO}
+              placeholder="Selecione"
+              searchPlaceholder="Digite motivo ou código..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Cobertura Especial</label>
+            <ClinicCombobox
+              value={form.tissCoberturaEspecial}
+              onChange={(value) => setForm({ ...form, tissCoberturaEspecial: value })}
+              options={TISS_COBERTURA_ESPECIAL}
+              placeholder="Selecione"
+              searchPlaceholder="Digite para buscar..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Regime de Atendimento *</label>
+            <ClinicCombobox
+              required
+              value={form.tissRegimeAtendimento}
+              onChange={(value) => setForm({ ...form, tissRegimeAtendimento: value })}
+              options={TISS_REGIME_ATENDIMENTO}
+              placeholder="Selecione"
+              searchPlaceholder="Digite regime ou código..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Saúde Ocupacional</label>
+            <ClinicCombobox
+              value={form.tissSaudeOcupacional}
+              onChange={(value) => setForm({ ...form, tissSaudeOcupacional: value })}
+              options={TISS_SAUDE_OCUPACIONAL}
+              placeholder="Selecione"
+              searchPlaceholder="Digite para buscar..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Atendimento a RN *</label>
+            <ClinicCombobox
+              required
+              value={form.atendimentoRn}
+              onChange={(value) => setForm({ ...form, atendimentoRn: value })}
+              options={TISS_ATENDIMENTO_RN}
+              placeholder="Selecione"
+              searchPlaceholder="Digite Sim ou Não..."
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Indicação clínica</label>
+            <input
+              className={clinicFieldClass}
+              placeholder="Indicação clínica"
+              value={form.indicacaoClinica}
+              onChange={(e) => setForm({ ...form, indicacaoClinica: e.target.value })}
+            />
+          </div>
         </form>
       </ClinicModal>
 
@@ -683,15 +911,28 @@ export default function AtendimentosClinica() {
         }
       >
         <form id="clinic-close-attendance" onSubmit={encerrar} className="space-y-3">
-          <select
-            className={clinicFieldClass}
-            value={encerramentoForm.desfecho}
-            onChange={(e) => setEncerramentoForm({ ...encerramentoForm, desfecho: e.target.value })}
-          >
-            <option value="alta">Alta ambulatorial</option>
-            <option value="retorno_programado">Retorno programado</option>
-            <option value="encaminhamento_externo">Encaminhamento externo</option>
-          </select>
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Encerramento ambulatorial *</label>
+            <ClinicCombobox
+              required
+              value={encerramentoForm.desfecho}
+              onChange={(value) => setEncerramentoForm({ ...encerramentoForm, desfecho: value })}
+              options={ENCERRAMENTO_AMBULATORIAL_OPTIONS}
+              placeholder="Selecione"
+              searchPlaceholder="Digite para buscar..."
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Motivo de Encerramento TISS</label>
+            <ClinicCombobox
+              value={encerramentoForm.tissMotivoEncerramento}
+              onChange={(value) => setEncerramentoForm({ ...encerramentoForm, tissMotivoEncerramento: value })}
+              options={TISS_MOTIVO_ENCERRAMENTO}
+              placeholder="Selecione"
+              searchPlaceholder="Digite motivo ou código..."
+            />
+          </div>
 
           {encerramentoForm.desfecho === 'retorno_programado' && (
             <input
