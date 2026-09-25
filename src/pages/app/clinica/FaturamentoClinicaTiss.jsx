@@ -18,6 +18,7 @@ import {
   clinicSuccessButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { TISS_OUTRAS_DESPESAS_CATEGORIAS, TISS_UNIDADES_MEDIDA } from '../../../data/clinicaTissCatalogs'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
@@ -627,45 +628,28 @@ export default function FaturamentoClinicaTiss() {
 
           <div className="grid gap-3 2xl:grid-cols-[minmax(470px,1.1fr)_minmax(470px,1fr)_330px]">
             <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
-              {loading ? <ClinicLoading label="Carregando guias..." /> : filtradas.length ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[720px] border-collapse text-left">
-                    <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      <tr>
-                        <th className="w-9 px-3 py-3"></th>
-                        <th className="px-2 py-3">Paciente</th>
-                        <th className="px-2 py-3">Nº da guia</th>
-                        <th className="px-2 py-3">Operadora</th>
-                        <th className="px-2 py-3">Valor (R$)</th>
-                        <th className="px-2 py-3">Status</th>
-                        <th className="w-9 px-2 py-3"></th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filtradas.map((g) => {
-                        const active = selecionada?.id === g.id
-                        const pend = avaliarPendenciasGuia(g)
-                        return (
-                          <tr key={g.id} onClick={() => { setSelecionada(g); setEditorTab('cabecalho') }} className={`cursor-pointer transition ${active ? 'bg-blue-50/70' : 'hover:bg-slate-50'}`}>
-                            <td className="px-3 py-3"><input type="checkbox" checked={active} readOnly className="h-4 w-4 rounded border-slate-300 text-[#0757f2]" /></td>
-                            <td className="px-2 py-3">
-                              <div className="flex items-center gap-2">
-                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[9px] font-bold text-[#0757f2]">{(g.paciente_nome || '?').slice(0,2).toUpperCase()}</div>
-                                <div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-900">{g.paciente_nome}</p><p className="text-[9px] text-slate-400">{g.codigo_atendimento}</p></div>
-                              </div>
-                            </td>
-                            <td className="px-2 py-3 text-xs text-slate-600">{g.numero_guia_prestador || 'Pendente'}</td>
-                            <td className="px-2 py-3 text-xs text-slate-600">{g.convenio_nome}</td>
-                            <td className="px-2 py-3 text-xs font-semibold text-slate-800">{money(g.valor_total)}</td>
-                            <td className="px-2 py-3"><ClinicStatusBadge tone={pend.length ? 'amber' : statusTone[g.status] || 'slate'}>{pend.length ? 'Com alerta' : statusLabel(g.status)}</ClinicStatusBadge></td>
-                            <td className="px-2 py-3"><MoreVertical className="h-4 w-4 text-slate-400" /></td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : <ClinicEmptyState title="Nenhuma guia encontrada" description="Não há guias com os filtros selecionados." icon={FileText} />}
+              <ClinicDataTable
+                data={filtradas}
+                loading={loading}
+                loadingLabel="Carregando guias..."
+                emptyTitle="Nenhuma guia encontrada"
+                emptyDescription="Não há guias com os filtros selecionados."
+                emptyIcon={FileText}
+                minWidth="720px"
+                pageSize={10}
+                initialSort={{ key:'created_at', direction:'desc' }}
+                onRowClick={(g)=>{ setSelecionada(g); setEditorTab('cabecalho') }}
+                rowClassName={(g)=>selecionada?.id===g.id?'bg-blue-50/70':''}
+                columns={[
+                  { key:'selecionada', header:'', sortable:false, className:'w-9', cell:(g)=><input type="checkbox" checked={selecionada?.id===g.id} readOnly className="h-4 w-4 rounded border-slate-300 text-[#0757f2]"/> },
+                  { key:'paciente_nome', header:'Paciente', cell:(g)=><div className="flex items-center gap-2"><div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[9px] font-bold text-[#0757f2]">{(g.paciente_nome||'?').slice(0,2).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-900">{g.paciente_nome}</p><p className="text-[9px] text-slate-400">{g.codigo_atendimento}</p></div></div> },
+                  { key:'numero_guia_prestador', header:'Nº da guia', className:'text-xs text-slate-600', cell:(g)=>g.numero_guia_prestador||'Pendente' },
+                  { key:'convenio_nome', header:'Operadora', className:'text-xs text-slate-600' },
+                  { key:'valor_total', header:'Valor (R$)', className:'text-xs font-semibold text-slate-800', cell:(g)=>money(g.valor_total) },
+                  { key:'status', header:'Status', sortValue:(g)=>avaliarPendenciasGuia(g).length?`alerta-${g.status}`:g.status, cell:(g)=>{const pend=avaliarPendenciasGuia(g);return <ClinicStatusBadge tone={pend.length?'amber':statusTone[g.status]||'slate'}>{pend.length?'Com alerta':statusLabel(g.status)}</ClinicStatusBadge>} },
+                  { key:'menu', header:'', sortable:false, className:'w-9', cell:()=> <MoreVertical className="h-4 w-4 text-slate-400"/> },
+                ]}
+              />
             </section>
 
             <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
