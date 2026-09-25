@@ -9,7 +9,9 @@ import {
   ClinicPage,
   ClinicPageHeader,
   ClinicStatusBadge,
+  clinicFieldClass,
   clinicPrimaryButtonClass,
+  clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import { useTenant } from '../../../contexts/TenantContext'
@@ -17,7 +19,10 @@ import { notify } from '../../../lib/notify'
 import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
   consultarAutorizacaoClinica,
-  listarGuiasAutorizacaoClinica
+  listarGuiasAutorizacaoClinica,
+  listarItensAutorizacaoClinica,
+  listarItensGuiaClinica,
+  salvarItemAutorizacaoClinica,
 } from '../../../services/clinicaTissRuntimeService'
 
 const statusTone = {
@@ -46,6 +51,11 @@ export default function AutorizacoesClinica() {
   const [busca, setBusca] = useState('')
   const [tab, setTab] = useState('todas')
   const [selecionada, setSelecionada] = useState(null)
+  const [itensGuia, setItensGuia] = useState([])
+  const [itensAutorizacao, setItensAutorizacao] = useState([])
+  const [itemForms, setItemForms] = useState({})
+  const [loadingItens, setLoadingItens] = useState(false)
+  const [salvandoItem, setSalvandoItem] = useState(null)
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -60,6 +70,104 @@ export default function AutorizacoesClinica() {
   }, [tenantAtual?.id, unidadeAtual?.id])
 
   useEffect(() => { void carregar() }, [carregar])
+
+  const carregarItensSelecionada = useCallback(async (guia) => {
+    if (!tenantAtual?.id || !guia?.id) {
+      setItensGuia([])
+      setItensAutorizacao([])
+      setItemForms({})
+      return
+    }
+
+    setLoadingItens(true)
+    try {
+      const autorizacaoId = guia.ultima_autorizacao?.id || null
+      const [guiaItens, autorizados] = await Promise.all([
+        listarItensGuiaClinica({ tenantId: tenantAtual.id, guiaId: guia.id }),
+        autorizacaoId
+          ? listarItensAutorizacaoClinica({
+              tenantId: tenantAtual.id,
+              atendimentoId: guia.atendimento_id,
+              autorizacaoId,
+            })
+          : Promise.resolve([]),
+      ])
+
+      setItensGuia(guiaItens)
+      setItensAutorizacao(autorizados)
+
+      const forms = {}
+      for (const guiaItem of guiaItens) {
+        const authItem = autorizados.find((item) => item.guia_item_id === guiaItem.id)
+          || autorizados.find((item) =>
+            item.codigo_tabela === guiaItem.codigo_tabela
+            && item.codigo_procedimento === guiaItem.codigo_procedimento
+          )
+
+        forms[guiaItem.id] = {
+          quantidadeAutorizada: String(authItem?.quantidade_autorizada ?? guiaItem.quantidade ?? 1),
+          status: authItem?.status || 'autorizado',
+          validadeAte: authItem?.validade_ate || guia.ultima_autorizacao?.validade_senha || '',
+        }
+      }
+      setItemForms(forms)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar os itens da autorização.')
+    } finally {
+      setLoadingItens(false)
+    }
+  }, [tenantAtual?.id])
+
+  useEffect(() => {
+    void carregarItensSelecionada(selecionada)
+  }, [carregarItensSelecionada, selecionada?.id, selecionada?.ultima_autorizacao?.id])
+
+  const atualizarItemForm = (guiaItemId, patch) => {
+    setItemForms((current) => ({
+      ...current,
+      [guiaItemId]: { ...(current[guiaItemId] || {}), ...patch },
+    }))
+  }
+
+  const salvarAutorizacaoItem = async (guiaItem) => {
+    const autorizacao = selecionada?.ultima_autorizacao
+    if (!autorizacao?.id) {
+      await clinicWarning('Autorização ainda não consultada', 'Consulte a operadora antes de registrar a autorização por procedimento.')
+      return
+    }
+
+    const form = itemForms[guiaItem.id] || {}
+    setSalvandoItem(guiaItem.id)
+    try {
+      const resultado = await salvarItemAutorizacaoClinica({
+        tenantId: tenantAtual.id,
+        autorizacaoId: autorizacao.id,
+        atendimentoId: selecionada.atendimento_id,
+        guiaItem,
+        quantidadeAutorizada: form.quantidadeAutorizada,
+        status: form.status || 'autorizado',
+        validadeAte: form.validadeAte || null,
+      })
+
+      await carregarItensSelecionada(selecionada)
+
+      if (resultado?.status === 'autorizado') {
+        await clinicSuccess(
+          'Procedimento regularizado!',
+          'O saldo autorizado foi sincronizado com o item executado sem dupla contabilização.'
+        )
+      } else {
+        await clinicWarning(
+          'Procedimento permanece pendente',
+          resultado?.mensagem || 'Revise a quantidade autorizada, a validade ou o status antes do faturamento.'
+        )
+      }
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar autorização do procedimento.')
+    } finally {
+      setSalvandoItem(null)
+    }
+  }
 
   const stats = useMemo(() => {
     const statuses = guias.map((g) => g.ultima_autorizacao?.status || 'nao_solicitada')
@@ -243,12 +351,144 @@ export default function AutorizacoesClinica() {
                 ))}
               </div>
 
-              {a?.senha_autorizacao && (
+                            {a?.senha_autorizacao && (
                 <div className="flex items-center gap-3 rounded-xl border border-violet-100 bg-violet-50 p-4 text-violet-800">
                   <KeyRound className="h-5 w-5 shrink-0" />
                   <div><p className="text-xs font-bold">Senha da autorização</p><p className="mt-1 text-sm font-extrabold">{a.senha_autorizacao}</p></div>
                 </div>
               )}
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-extrabold text-slate-950">Procedimentos da autorização</p>
+                    <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                      Quantidade solicitada, autorizada, utilizada e saldo são controlados por item para prevenção de glosa.
+                    </p>
+                  </div>
+                  <ClinicStatusBadge tone={a?.id ? 'sky' : 'amber'}>
+                    {a?.id ? String(itensGuia.length) + ' item(ns)' : 'Consulte a operadora'}
+                  </ClinicStatusBadge>
+                </div>
+
+                {loadingItens ? (
+                  <div className="mt-4"><ClinicLoading label="Carregando procedimentos..." /></div>
+                ) : !itensGuia.length ? (
+                  <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-white p-4 text-xs text-slate-500">
+                    A guia ainda não possui procedimentos TUSS lançados.
+                  </div>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    {itensGuia.map((guiaItem) => {
+                      const authItem = itensAutorizacao.find((item) => item.guia_item_id === guiaItem.id)
+                        || itensAutorizacao.find((item) =>
+                          item.codigo_tabela === guiaItem.codigo_tabela
+                          && item.codigo_procedimento === guiaItem.codigo_procedimento
+                        )
+                      const form = itemForms[guiaItem.id] || {}
+                      const saldo = authItem
+                        ? Number(authItem.quantidade_autorizada || 0) - Number(authItem.quantidade_utilizada || 0)
+                        : null
+                      const metadataStatus = guiaItem?.metadata?.autorizacao_status
+
+                      return (
+                        <div key={guiaItem.id} className="rounded-xl border border-slate-200 bg-white p-3">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                TUSS {guiaItem.codigo_procedimento}
+                              </p>
+                              <p className="mt-1 text-xs font-semibold text-slate-900">
+                                {guiaItem.descricao || 'Procedimento'}
+                              </p>
+                            </div>
+                            <ClinicStatusBadge tone={
+                              metadataStatus === 'autorizado'
+                                ? 'emerald'
+                                : ['negado', 'cancelado'].includes(metadataStatus)
+                                  ? 'rose'
+                                  : authItem?.status === 'parcial'
+                                    ? 'amber'
+                                    : 'slate'
+                            }>
+                              {metadataStatus === 'autorizado'
+                                ? 'Regularizado'
+                                : metadataStatus || authItem?.status || 'Sem item autorizado'}
+                            </ClinicStatusBadge>
+                          </div>
+
+                          <div className="mt-3 grid grid-cols-3 gap-2">
+                            <div className="rounded-lg bg-slate-50 p-2">
+                              <p className="text-[9px] uppercase text-slate-400">Solicitada</p>
+                              <p className="mt-1 text-xs font-bold text-slate-800">{Number(guiaItem.quantidade || 0)}</p>
+                            </div>
+                            <div className="rounded-lg bg-slate-50 p-2">
+                              <p className="text-[9px] uppercase text-slate-400">Utilizada</p>
+                              <p className="mt-1 text-xs font-bold text-slate-800">{Number(authItem?.quantidade_utilizada || 0)}</p>
+                            </div>
+                            <div className="rounded-lg bg-slate-50 p-2">
+                              <p className="text-[9px] uppercase text-slate-400">Saldo</p>
+                              <p className="mt-1 text-xs font-bold text-slate-800">{saldo === null ? '—' : saldo}</p>
+                            </div>
+                          </div>
+
+                          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                            <label className="text-[10px] font-semibold text-slate-500">
+                              Quantidade autorizada
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.0001"
+                                disabled={!a?.id}
+                                className={clinicFieldClass + ' mt-1'}
+                                value={form.quantidadeAutorizada ?? ''}
+                                onChange={(event) => atualizarItemForm(guiaItem.id, { quantidadeAutorizada: event.target.value })}
+                              />
+                            </label>
+                            <label className="text-[10px] font-semibold text-slate-500">
+                              Status
+                              <select
+                                disabled={!a?.id}
+                                className={clinicFieldClass + ' mt-1'}
+                                value={form.status || 'autorizado'}
+                                onChange={(event) => atualizarItemForm(guiaItem.id, { status: event.target.value })}
+                              >
+                                <option value="autorizado">Autorizado</option>
+                                <option value="parcial">Parcial</option>
+                                <option value="pendente">Pendente</option>
+                                <option value="negado">Negado</option>
+                                <option value="cancelado">Cancelado</option>
+                              </select>
+                            </label>
+                            <label className="text-[10px] font-semibold text-slate-500 sm:col-span-2">
+                              Validade da autorização
+                              <input
+                                type="date"
+                                disabled={!a?.id}
+                                className={clinicFieldClass + ' mt-1'}
+                                value={form.validadeAte || ''}
+                                onChange={(event) => atualizarItemForm(guiaItem.id, { validadeAte: event.target.value })}
+                              />
+                            </label>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={!a?.id || salvandoItem === guiaItem.id}
+                            onClick={() => void salvarAutorizacaoItem(guiaItem)}
+                            className={clinicSecondaryButtonClass + ' mt-3 w-full'}
+                          >
+                            {salvandoItem === guiaItem.id
+                              ? <Loader2 className="h-4 w-4 animate-spin" />
+                              : <ShieldCheck className="h-4 w-4" />}
+                            Salvar autorização do procedimento
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )
         })()}
