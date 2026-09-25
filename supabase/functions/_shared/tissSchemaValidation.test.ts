@@ -164,13 +164,16 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
     }],
   })
 
-  assert(generated.xml.includes('<tiss:procedimentosExecutados>'), 'Procedimento deveria estar no bloco de procedimentos executados.')
-  assert(generated.xml.includes('<tiss:outrasDespesas>'), 'Despesa deveria estar no bloco de outras despesas.')
-  assert(generated.xml.includes('<tiss:codigoDespesa>07</tiss:codigoDespesa>'), 'Código TISS 25 da taxa/aluguel deveria ser 07.')
-  assert(generated.xml.includes('<tiss:unidadeMedida>036</tiss:unidadeMedida>'), 'Unidade TISS 60 deveria ser preservada.')
-  assert(generated.xml.includes('<tiss:valorProcedimentos>100.00</tiss:valorProcedimentos>'), 'Total de procedimentos incorreto.')
-  assert(generated.xml.includes('<tiss:valorTaxasAlugueis>50.00</tiss:valorTaxasAlugueis>'), 'Total de taxas/alugueis incorreto.')
-  assert(generated.xml.includes('<tiss:valorTotalGeral>150.00</tiss:valorTotalGeral>'), 'Total geral da guia incorreto.')
+  assert(generated.xml.includes('<ans:procedimentosExecutados>'), 'Procedimento deveria estar no bloco de procedimentos executados.')
+  assert(generated.xml.includes('<ans:outrasDespesas>'), 'Despesa deveria estar no bloco de outras despesas.')
+  assert(generated.xml.includes('<ans:codigoDespesa>07</ans:codigoDespesa>'), 'Código TISS 25 da taxa/aluguel deveria ser 07.')
+  assert(generated.xml.includes('<ans:unidadeMedida>036</ans:unidadeMedida>'), 'Unidade TISS 60 deveria ser preservada.')
+  assert(generated.xml.includes('<ans:valorProcedimentos>100.00</ans:valorProcedimentos>'), 'Total de procedimentos incorreto.')
+  assert(generated.xml.includes('<ans:valorTaxasAlugueis>50.00</ans:valorTaxasAlugueis>'), 'Total de taxas/alugueis incorreto.')
+  assert(generated.xml.includes('<ans:valorTotalGeral>150.00</ans:valorTotalGeral>'), 'Total geral da guia incorreto.')
+  assert(generated.xml.includes('xmlns:ans="http://www.ans.gov.br/padroes/tiss/schemas"'), 'Arquivo TISS deve declarar o namespace ANS.')
+  assert(!generated.xml.includes('xmlns:tiss='), 'Arquivo TISS de portal não deve manter o prefixo tiss.')
+  assert(generated.xml.includes('\r\n  <ans:cabecalho>'), 'Arquivo TISS deve ser serializado de forma legível e indentada.')
 
   const validation = validateTiss401Payload(generated.xml)
   assert(validation.validated, 'SP/SADT com outras despesas deveria validar no XSD TISS 4.01.00.')
