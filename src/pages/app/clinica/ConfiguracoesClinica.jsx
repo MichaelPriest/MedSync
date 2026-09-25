@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, BellOff, BellRing, CheckCircle2, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
 import {
   ClinicLoading,
   ClinicPage,
@@ -7,10 +7,12 @@ import {
   ClinicStatusBadge,
   clinicFieldClass,
   clinicPrimaryButtonClass,
+  clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
+import { disableBrowserNotifications, enableBrowserNotifications, getBrowserNotificationState } from '../../../services/browserNotificationService'
 import {
   configurarProximoNumeroClinica,
   listarProntidaoTissClinica,
@@ -49,6 +51,7 @@ export default function ConfiguracoesClinica() {
     atendimentoGuia: 1,
   })
   const [salvandoNumeracao, setSalvandoNumeracao] = useState(false)
+  const [browserNotifications, setBrowserNotifications] = useState(() => getBrowserNotificationState())
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -89,6 +92,30 @@ export default function ConfiguracoesClinica() {
   }, [tenantAtual?.id, unidadeAtual?.id])
 
   useEffect(() => { void carregar() }, [carregar])
+
+  const alternarNotificacoesNavegador = async () => {
+    try {
+      if (!browserNotifications.supported) {
+        notify.error('Este navegador não oferece notificações nativas.')
+        return
+      }
+
+      if (browserNotifications.enabled) {
+        setBrowserNotifications(disableBrowserNotifications())
+        notify.success('Notificações do navegador desativadas.')
+        return
+      }
+
+      const next = await enableBrowserNotifications()
+      setBrowserNotifications(next)
+
+      if (next.enabled) notify.success('Notificações do navegador ativadas.')
+      else if (next.permission === 'denied') notify.error('A permissão de notificações foi bloqueada no navegador.')
+      else notify.info('Permissão de notificações não concedida.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao configurar notificações do navegador.')
+    }
+  }
 
   const salvar = async () => {
     setSalvando(true)
@@ -227,6 +254,30 @@ export default function ConfiguracoesClinica() {
                 {salvandoNumeracao ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 Salvar numeração
               </button>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-sky-200 bg-sky-50/50 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-sky-600 ring-1 ring-sky-100">
+                    {browserNotifications.enabled ? <BellRing className="h-5 w-5" /> : <BellOff className="h-5 w-5" />}
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">Notificações do navegador</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">Mostra alertas do MedSync quando outra aba estiver em uso. A central interna em tempo real continua ativa.</p>
+                    <p className="mt-1 text-[10px] font-semibold text-slate-400">Permissão: {browserNotifications.permission} · {browserNotifications.enabled ? 'ativadas' : 'desativadas'}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={alternarNotificacoesNavegador}
+                  disabled={!browserNotifications.supported}
+                  className={browserNotifications.enabled ? clinicSecondaryButtonClass : clinicPrimaryButtonClass}
+                >
+                  {browserNotifications.enabled ? <BellOff className="h-4 w-4" /> : <BellRing className="h-4 w-4" />}
+                  {browserNotifications.enabled ? 'Desativar' : 'Ativar avisos'}
+                </button>
+              </div>
             </div>
 
             <div className="mt-5 space-y-3">
