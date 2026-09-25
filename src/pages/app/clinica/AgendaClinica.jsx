@@ -196,7 +196,7 @@ export default function AgendaClinica() {
                 {['agendado','confirmado'].includes(a.status) && <button type="button" onClick={()=>mudarStatus(a.id,'cancelado')} className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-semibold text-rose-700">Cancelar</button>}
               </div> },
             ]}
-          />          )}
+          />
         </ClinicPanel>
 
         <ClinicPanel title="Resumo do dia" description="Leitura rápida da agenda atual." icon={CalendarDays}>
