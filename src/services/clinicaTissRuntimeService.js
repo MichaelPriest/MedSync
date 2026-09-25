@@ -10,7 +10,27 @@ const clean = (value) => {
 const clinicRuntimeError = (error) => {
   if (!error) return error
   const code = String(error.code || '')
-  const message = String(error.message || '').toLowerCase()
+  const rawMessage = String(error.message || '')
+  const message = rawMessage.toLowerCase()
+
+  if (rawMessage.includes('GUIA_COM_DADOS_TISS_ATENDIMENTO_INCOMPLETOS')) {
+    let mensagens = []
+    try {
+      const detalhes = JSON.parse(String(error.details || '[]'))
+      mensagens = Array.isArray(detalhes)
+        ? detalhes.map((item) => String(item?.mensagem || '').trim()).filter(Boolean)
+        : []
+    } catch {
+      mensagens = []
+    }
+
+    return new Error(
+      mensagens.length
+        ? `Complete os Dados do Atendimento TISS antes de liberar a guia: ${mensagens.join(' · ')}`
+        : 'Complete os Dados do Atendimento TISS antes de liberar a guia.'
+    )
+  }
+
   if (
     ['42P01', '42703', 'PGRST204', 'PGRST205'].includes(code)
     || message.includes('schema cache')
@@ -911,16 +931,31 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
   if (!['CONSULTA', 'SP_SADT', 'HONORARIO_INDIVIDUAL'].includes(tipoGuiaTiss)) {
     throw new Error('Tipo de guia não permitido no produto Clínica.')
   }
-  if (!['01','02','03','04','08','09','10','13','23'].includes(tissTipoAtendimento)) {
+  if (tissTipoAtendimento && !['01','02','03','04','08','09','10','13','23'].includes(tissTipoAtendimento)) {
+    throw new Error('Tipo de Atendimento TISS inválido.')
+  }
+  if (tipoGuiaTiss === 'SP_SADT' && !tissTipoAtendimento) {
     throw new Error('Selecione o Tipo de Atendimento TISS.')
   }
-  if (!['0','1','2','9'].includes(tissIndicadorAcidente)) {
+
+  if (tissIndicadorAcidente && !['0','1','2','9'].includes(tissIndicadorAcidente)) {
+    throw new Error('Indicação de Acidente TISS inválida.')
+  }
+  if (['CONSULTA', 'SP_SADT'].includes(tipoGuiaTiss) && !tissIndicadorAcidente) {
     throw new Error('Selecione a Indicação de Acidente TISS.')
   }
-  if (!['1','2','3','4'].includes(tissTipoConsulta)) {
+
+  if (tissTipoConsulta && !['1','2','3','4'].includes(tissTipoConsulta)) {
+    throw new Error('Tipo de Consulta TISS inválido.')
+  }
+  if (tipoGuiaTiss === 'CONSULTA' && !tissTipoConsulta) {
     throw new Error('Selecione o Tipo de Consulta TISS.')
   }
-  if (!['01','02','04','05'].includes(tissRegimeAtendimento)) {
+
+  if (tissRegimeAtendimento && !['01','02','04','05'].includes(tissRegimeAtendimento)) {
+    throw new Error('Regime de Atendimento TISS inválido para a Clínica ambulatorial.')
+  }
+  if (['CONSULTA', 'SP_SADT'].includes(tipoGuiaTiss) && !tissRegimeAtendimento) {
     throw new Error('Selecione um Regime de Atendimento compatível com a Clínica ambulatorial.')
   }
   if (!['S','N'].includes(atendimentoRn)) {
