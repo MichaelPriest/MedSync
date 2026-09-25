@@ -16,6 +16,7 @@ import { ClinicDrawer, ClinicModal } from '../../../components/clinica/ClinicOve
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
+import { clinicMask } from '../../../utils/clinicMasks'
 import { listarDominioTussClinica } from '../../../services/clinicaCadastrosService'
 import { atualizarProfissionalClinica, criarProfissionalClinica, listarProfissionaisClinica, salvarContratoProfissionalClinica, salvarDocumentoProfissionalClinica } from '../../../services/clinicaTissRuntimeService'
 
@@ -429,7 +430,7 @@ export default function ProfissionaisClinica() {
         <form id="clinic-new-professional" onSubmit={salvar} className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2">
             <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Nome completo *" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
-            <input className={clinicFieldClass} placeholder="CPF" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: e.target.value })} />
+            <input className={clinicFieldClass} placeholder="CPF" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: clinicMask.cpf(e.target.value) })} />
             <input className={clinicFieldClass} placeholder="Código do prestador na operadora" value={form.codigoPrestador} onChange={(e) => setForm({ ...form, codigoPrestador: e.target.value })} />
           </div>
 
@@ -439,8 +440,8 @@ export default function ProfissionaisClinica() {
               <input className={clinicFieldClass} placeholder="RG" value={form.rg} onChange={(e) => setForm({ ...form, rg: e.target.value })} />
               <input className={clinicFieldClass} placeholder="Órgão emissor" value={form.orgaoEmissorRg} onChange={(e) => setForm({ ...form, orgaoEmissorRg: e.target.value })} />
               <input type="date" className={clinicFieldClass} value={form.dataNascimento} onChange={(e) => setForm({ ...form, dataNascimento: e.target.value })} />
-              <input className={clinicFieldClass} placeholder="Telefone" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
-              <input className={clinicFieldClass} placeholder="Celular / WhatsApp" value={form.celular} onChange={(e) => setForm({ ...form, celular: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="Telefone" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: clinicMask.phone(e.target.value) })} />
+              <input className={clinicFieldClass} placeholder="Celular / WhatsApp" value={form.celular} onChange={(e) => setForm({ ...form, celular: clinicMask.phone(e.target.value) })} />
               <input type="email" className={clinicFieldClass} placeholder="E-mail" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </div>
           </div>
@@ -448,13 +449,13 @@ export default function ProfissionaisClinica() {
           <div className="rounded-xl border border-slate-200 p-4">
             <p className="text-sm font-bold text-slate-900">Endereço</p>
             <div className="mt-3 grid gap-3 md:grid-cols-4">
-              <input className={clinicFieldClass} placeholder="CEP" value={form.cep} onChange={(e) => setForm({ ...form, cep: e.target.value })} />
+              <input className={clinicFieldClass} placeholder="CEP" value={form.cep} onChange={(e) => setForm({ ...form, cep: clinicMask.cep(e.target.value) })} />
               <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Logradouro" value={form.logradouro} onChange={(e) => setForm({ ...form, logradouro: e.target.value })} />
               <input className={clinicFieldClass} placeholder="Número" value={form.numero} onChange={(e) => setForm({ ...form, numero: e.target.value })} />
               <input className={clinicFieldClass} placeholder="Complemento" value={form.complemento} onChange={(e) => setForm({ ...form, complemento: e.target.value })} />
               <input className={clinicFieldClass} placeholder="Bairro" value={form.bairro} onChange={(e) => setForm({ ...form, bairro: e.target.value })} />
               <input className={clinicFieldClass} placeholder="Cidade" value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} />
-              <select className={clinicFieldClass} value={form.uf} onChange={(e) => setForm({ ...form, uf: e.target.value })}><option value="">UF</option>{UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}</select>
+              <select className={clinicFieldClass} value={form.uf} onChange={(e) => setForm({ ...form, uf: clinicMask.uf(e.target.value) })}><option value="">UF</option>{UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}</select>
             </div>
           </div>
 
@@ -548,9 +549,9 @@ export default function ProfissionaisClinica() {
               </select>
             </label>
 
-            <input required={form.habilitadoTiss} className={clinicFieldClass} placeholder="Número do conselho" value={form.numeroConselho} onChange={(e) => setForm({ ...form, numeroConselho: e.target.value })} />
+            <input required={form.habilitadoTiss} className={clinicFieldClass} placeholder="Número do conselho" value={form.numeroConselho} onChange={(e) => setForm({ ...form, numeroConselho: clinicMask.crm(e.target.value) })} />
 
-            <select required={form.habilitadoTiss} className={clinicFieldClass} value={form.ufConselho} onChange={(e) => setForm({ ...form, ufConselho: e.target.value })}>
+            <select required={form.habilitadoTiss} className={clinicFieldClass} value={form.ufConselho} onChange={(e) => setForm({ ...form, ufConselho: clinicMask.uf(e.target.value) })}>
               <option value="">UF do conselho</option>
               {UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
             </select>
