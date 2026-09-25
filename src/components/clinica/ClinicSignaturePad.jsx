@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Eraser, RotateCcw } from 'lucide-react'
-import {
-  clinicPrimaryButtonClass,
-  clinicSecondaryButtonClass,
-} from './ClinicUI'
+import { clinicSecondaryButtonClass } from './ClinicUI'
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 
