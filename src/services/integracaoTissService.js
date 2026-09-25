@@ -41,7 +41,7 @@ class IntegracaoTissService {
       clinica_lote_id: loteId,
       convenio_id: convenioId,
     })
-  },
+  }
 
   async registrarXmlLoteClinica(loteId, convenioId, xmlContent) {
     return invoke({
