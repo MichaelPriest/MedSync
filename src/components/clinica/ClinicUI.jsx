@@ -43,11 +43,11 @@ const toneMap = {
   },
 }
 
-export const clinicFieldClass = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:ring-3 focus:ring-blue-50 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400'
-export const clinicCompactFieldClass = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:ring-3 focus:ring-blue-50'
-export const clinicPrimaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-[#0757f2] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0649cd] disabled:cursor-not-allowed disabled:opacity-50'
-export const clinicSecondaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50'
-export const clinicSuccessButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50'
+export const clinicFieldClass = 'min-h-11 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:ring-3 focus:ring-blue-50 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400 md:min-h-12'
+export const clinicCompactFieldClass = 'min-h-11 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:ring-3 focus:ring-blue-50 md:min-h-12'
+export const clinicPrimaryButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-[#0757f2] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0649cd] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-12'
+export const clinicSecondaryButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-12'
+export const clinicSuccessButtonClass = 'inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-12'
 
 export function ClinicPage({ children, className = '' }) {
   return (
@@ -145,7 +145,7 @@ export function ClinicSearch({ value, onChange, placeholder = 'Buscar...', right
       <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 shadow-inner shadow-slate-100 transition focus-within:border-sky-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-sky-50">
         <Search className="h-4 w-4 shrink-0 text-slate-400" />
         <input
-          className="w-full bg-transparent py-2.5 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+          className="min-h-11 w-full bg-transparent py-2.5 text-base text-slate-800 outline-none placeholder:text-slate-400 sm:text-sm"
           placeholder={placeholder}
           value={value}
           onChange={onChange}
@@ -272,7 +272,7 @@ export function ClinicCombobox({
                   aria-disabled={option.disabled || undefined}
                   disabled={option.disabled}
                   onClick={() => choose(option)}
-                  className={`flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left transition ${
+                  className={`flex min-h-11 w-full touch-manipulation items-start gap-2 rounded-lg px-3 py-2.5 text-left transition md:min-h-12 ${
                     option.disabled
                       ? 'cursor-not-allowed bg-slate-50 text-slate-300'
                       : active
