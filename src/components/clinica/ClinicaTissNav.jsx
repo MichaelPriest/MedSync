@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import {
-  BookOpen, CalendarDays, FileText, Gauge, Layers3, ShieldCheck,
-  Sparkles, Stethoscope, Tablet, UserCog, UsersRound
+  BookOpen, CalendarDays, FileText, FileWarning, Gauge, Layers3, ShieldCheck,
+  Sparkles, Stethoscope, Tablet, UserCog, UsersRound, WalletCards
 } from 'lucide-react'
 import { useEntitlements } from '../../contexts/EntitlementsContext'
 
@@ -16,6 +16,8 @@ const links = [
   { to: '/clinica/prontuario', label: 'Prontuário', icon: BookOpen, feature: 'clinica_prontuario' },
   { to: '/clinica/faturamento-tiss', label: 'Faturamento', icon: FileText, feature: 'clinica_faturamento_tiss' },
   { to: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
+  { to: '/clinica/glosas-recursos', label: 'Glosas e recursos', icon: FileWarning, feature: 'clinica_faturamento_tiss' },
+  { to: '/clinica/financeiro', label: 'Financeiro', icon: WalletCards, feature: 'clinica_faturamento_tiss' },
 ]
 
 export default function ClinicaTissNav() {
