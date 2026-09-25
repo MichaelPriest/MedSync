@@ -186,7 +186,7 @@ export default function PacientesClinica() {
     const termo = busca.trim().toLowerCase()
     return pacientes.filter((p) => {
       const principal = p.clinica_beneficiarios?.[0]
-      const matchesSearch = !termo || [p.nome, p.nome_social, p.cpf, p.rg, p.cns, p.telefone, p.email, principal?.numero_carteira]
+      const matchesSearch = !termo || [p.numero_prontuario, p.nome, p.nome_social, p.cpf, p.rg, p.cns, p.telefone, p.email, principal?.numero_carteira]
         .filter(Boolean).join(' ').toLowerCase().includes(termo)
       if (!matchesSearch) return false
       if (convenioFiltro && principal?.convenio_id !== convenioFiltro) return false
@@ -335,7 +335,7 @@ export default function PacientesClinica() {
           </div>
 
           <div className="flex flex-col gap-2 border-b border-slate-100 p-4 lg:flex-row lg:items-center">
-            <ClinicSearch value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar por nome, CPF, telefone, e-mail..." />
+            <ClinicSearch value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar por prontuário, nome, CPF, telefone, e-mail..." />
             <button type="button" onClick={() => setFilterOpen((v) => !v)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0757f2]">
               <Filter className="h-4 w-4" />
             </button>
@@ -357,6 +357,7 @@ export default function PacientesClinica() {
               <table className="w-full min-w-[980px] border-collapse text-left">
                 <thead className="bg-slate-50/80 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   <tr>
+                    <th className="px-3 py-3">Prontuário</th>
                     <th className="px-4 py-3">Paciente</th>
                     <th className="px-3 py-3">Idade</th>
                     <th className="px-3 py-3">Contato</th>
@@ -372,12 +373,13 @@ export default function PacientesClinica() {
                     const ultima = agendaByPaciente.get(p.id)
                     return (
                       <tr key={p.id} onClick={() => setDrawerPaciente(p)} className="cursor-pointer bg-white transition hover:bg-blue-50/45">
+                        <td className="px-3 py-3 font-mono text-xs font-bold text-[#0757f2]">#{p.numero_prontuario}</td>
                         <td className="px-4 py-3">
                           <div className="flex min-w-0 items-center gap-3">
                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-[#0757f2]">{(p.nome || '?').slice(0, 2).toUpperCase()}</div>
                             <div className="min-w-0">
                               <p className="truncate text-sm font-semibold text-slate-900">{p.nome}</p>
-                              <p className="truncate text-[11px] text-slate-400">CPF {p.cpf || 'não informado'}</p>
+                              <p className="truncate text-[11px] text-slate-400">Prontuário #{p.numero_prontuario{'}'} · CPF {p.cpf || 'não informado'{'}'}</p>
                             </div>
                           </div>
                         </td>
