@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  CalendarDays, CreditCard, Filter, Loader2, Mail, Pencil, Phone,
+  CalendarDays, CreditCard, FileText, Filter, Loader2, Mail, Pencil, Phone,
   Plus, ShieldCheck, Upload, UserRound, UsersRound
 } from 'lucide-react'
 import {
@@ -29,7 +29,10 @@ import {
   atualizarPacienteClinica,
   criarPacienteClinica,
   listarAgendaClinica,
-  listarPacientesClinica
+  listarDocumentosPacienteClinica,
+  listarPacientesClinica,
+  salvarBeneficiarioClinica,
+  salvarDocumentoPacienteClinica
 } from '../../../services/clinicaTissRuntimeService'
 
 const vazio = {
@@ -41,6 +44,16 @@ const vazio = {
   contatoEmergenciaParentesco: '', contatoEmergenciaTelefone: '', responsavelNome: '',
   responsavelCpf: '', responsavelParentesco: '', responsavelTelefone: '',
   observacoesCadastrais: '', status: 'ativo', beneficiarioId: '', beneficiarioUnidadeId: null, convenioId: '', numeroCarteira: '', plano: '', validadeCarteira: '',
+}
+
+const beneficiarioVazio = {
+  id: '', unidadeId: null, convenioId: '', numeroCarteira: '', plano: '',
+  validadeCarteira: '', ativo: true,
+}
+
+const documentoPacienteVazio = {
+  id: '', tipo: '', numero: '', orgaoEmissor: '', emitidoEm: '', validadeAte: '',
+  status: 'valido', observacoes: '',
 }
 
 const steps = [
@@ -102,6 +115,14 @@ export default function PacientesClinica() {
   const [tab, setTab] = useState('todos')
   const [filterOpen, setFilterOpen] = useState(false)
   const [convenioFiltro, setConvenioFiltro] = useState('')
+  const [documentosPaciente, setDocumentosPaciente] = useState([])
+  const [loadingDocumentosPaciente, setLoadingDocumentosPaciente] = useState(false)
+  const [beneficiarioOpen, setBeneficiarioOpen] = useState(false)
+  const [beneficiarioForm, setBeneficiarioForm] = useState(beneficiarioVazio)
+  const [salvandoBeneficiario, setSalvandoBeneficiario] = useState(false)
+  const [documentoOpen, setDocumentoOpen] = useState(false)
+  const [documentoForm, setDocumentoForm] = useState(documentoPacienteVazio)
+  const [salvandoDocumento, setSalvandoDocumento] = useState(false)
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -116,6 +137,7 @@ export default function PacientesClinica() {
       setAgenda(agendaRows)
       if (conv.error) throw conv.error
       setConvenios(conv.data || [])
+      return lista
     } catch (error) {
       notify.error(error.message || 'Não foi possível carregar os pacientes.')
     } finally {
@@ -124,6 +146,21 @@ export default function PacientesClinica() {
   }, [tenantAtual?.id, unidadeAtual?.id])
 
   useEffect(() => { void carregar() }, [carregar])
+
+  const carregarDocumentosPaciente = useCallback(async (pacienteId) => {
+    if (!tenantAtual?.id || !pacienteId) {
+      setDocumentosPaciente([])
+      return
+    }
+    setLoadingDocumentosPaciente(true)
+    try {
+      setDocumentosPaciente(await listarDocumentosPacienteClinica({ tenantId: tenantAtual.id, pacienteId }))
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar documentos do paciente.')
+    } finally {
+      setLoadingDocumentosPaciente(false)
+    }
+  }, [tenantAtual?.id])
 
   const carregarHistoricoElegibilidade = useCallback(async (pacienteId) => {
     if (!tenantAtual?.id || !pacienteId) {
@@ -149,10 +186,12 @@ export default function PacientesClinica() {
   useEffect(() => {
     if (drawerPaciente?.id) {
       void carregarHistoricoElegibilidade(drawerPaciente.id)
+      void carregarDocumentosPaciente(drawerPaciente.id)
     } else {
       setHistoricoElegibilidade([])
+      setDocumentosPaciente([])
     }
-  }, [drawerPaciente?.id, carregarHistoricoElegibilidade])
+  }, [drawerPaciente?.id, carregarHistoricoElegibilidade, carregarDocumentosPaciente])
 
   const agendaHoje = useMemo(
     () => agenda.filter((item) => sameDay(item.inicio, new Date())).sort((a, b) => new Date(a.inicio) - new Date(b.inicio)),
