@@ -81,6 +81,8 @@ import AutorizacoesClinica from './pages/app/clinica/AutorizacoesClinica'
 import ProntuarioClinica from './pages/app/clinica/ProntuarioClinica'
 import FaturamentoClinicaTiss from './pages/app/clinica/FaturamentoClinicaTiss'
 import LotesClinicaTiss from './pages/app/clinica/LotesClinicaTiss'
+import GlosasRecursosClinica from './pages/app/clinica/GlosasRecursosClinica'
+import FinanceiroClinica from './pages/app/clinica/FinanceiroClinica'
 import UnidadesClinica from './pages/app/clinica/UnidadesClinica'
 import ConveniosClinica from './pages/app/clinica/ConveniosClinica'
 import TabelasClinica from './pages/app/clinica/TabelasClinica'
@@ -150,6 +152,10 @@ const AppRoutes = () => {
       <Route path="/clinica/prontuario" element={<ProtectedRoute feature="clinica_prontuario"><ProntuarioClinica /></ProtectedRoute>} />
       <Route path="/clinica/faturamento-tiss" element={<ProtectedRoute feature="clinica_faturamento_tiss"><FaturamentoClinicaTiss /></ProtectedRoute>} />
       <Route path="/clinica/lotes-tiss" element={<ProtectedRoute feature="clinica_lotes_tiss"><LotesClinicaTiss /></ProtectedRoute>} />
+      <Route path="/clinica/glosas-recursos" element={<ProtectedRoute feature="clinica_faturamento_tiss"><GlosasRecursosClinica /></ProtectedRoute>} />
+      <Route path="/clinica/financeiro" element={<ProtectedRoute feature="clinica_faturamento_tiss"><FinanceiroClinica /></ProtectedRoute>} />
+      <Route path="/clinica/conciliacao/:id/glosas" element={<ProtectedRoute feature="clinica_faturamento_tiss"><Glosas /></ProtectedRoute>} />
+      <Route path="/clinica/conciliacao/:id/recursos" element={<ProtectedRoute feature="clinica_faturamento_tiss"><Recursos /></ProtectedRoute>} />
       <Route path="/clinica/unidades" element={<ProtectedRoute feature="clinica_unidades"><UnidadesClinica /></ProtectedRoute>} />
       <Route path="/clinica/convenios" element={<ProtectedRoute feature="clinica_convenios"><ConveniosClinica /></ProtectedRoute>} />
       <Route path="/clinica/tabelas" element={<ProtectedRoute feature="clinica_tabelas"><TabelasClinica /></ProtectedRoute>} />
