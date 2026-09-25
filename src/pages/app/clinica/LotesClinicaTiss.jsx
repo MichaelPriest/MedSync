@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle2, CircleDollarSign, FileCheck2, Layers3, Loader2,
-  PackagePlus, Send
+  PackagePlus, Plus, Send
 } from 'lucide-react'
 import {
   ClinicEmptyState,
