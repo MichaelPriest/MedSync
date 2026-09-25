@@ -75,6 +75,7 @@ import DashboardClinica from './pages/app/clinica/DashboardClinica'
 import PacientesClinica from './pages/app/clinica/PacientesClinica'
 import ProfissionaisClinica from './pages/app/clinica/ProfissionaisClinica'
 import AgendaClinica from './pages/app/clinica/AgendaClinica'
+import RecepcaoTabletClinica from './pages/app/clinica/RecepcaoTabletClinica'
 import AtendimentosClinica from './pages/app/clinica/AtendimentosClinica'
 import AutorizacoesClinica from './pages/app/clinica/AutorizacoesClinica'
 import ProntuarioClinica from './pages/app/clinica/ProntuarioClinica'
@@ -143,6 +144,7 @@ const AppRoutes = () => {
       <Route path="/clinica/pacientes" element={<ProtectedRoute feature="clinica_pacientes"><PacientesClinica /></ProtectedRoute>} />
       <Route path="/clinica/profissionais" element={<ProtectedRoute feature="clinica_profissionais"><ProfissionaisClinica /></ProtectedRoute>} />
       <Route path="/clinica/agenda" element={<ProtectedRoute feature="clinica_agenda"><AgendaClinica /></ProtectedRoute>} />
+      <Route path="/clinica/recepcao-tablet" element={<ProtectedRoute feature="clinica_agenda"><RecepcaoTabletClinica /></ProtectedRoute>} />
       <Route path="/clinica/atendimentos" element={<ProtectedRoute feature="clinica_atendimentos"><AtendimentosClinica /></ProtectedRoute>} />
       <Route path="/clinica/autorizacoes" element={<ProtectedRoute feature="clinica_autorizacoes"><AutorizacoesClinica /></ProtectedRoute>} />
       <Route path="/clinica/prontuario" element={<ProtectedRoute feature="clinica_prontuario"><ProntuarioClinica /></ProtectedRoute>} />
