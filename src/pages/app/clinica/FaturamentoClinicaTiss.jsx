@@ -147,11 +147,16 @@ export default function FaturamentoClinicaTiss() {
     })
   }, [guias, busca, operadora, status])
 
-  const pendenciasSelecionada = selecionada ? avaliarPendenciasGuia({
-    ...selecionada,
-    numero_guia_prestador: cab.numeroGuiaPrestador || selecionada.numero_guia_prestador,
-    tem_itens: itens.length > 0,
-  }) : []
+  const pendenciasSelecionada = selecionada ? [
+    ...avaliarPendenciasGuia({
+      ...selecionada,
+      numero_guia_prestador: cab.numeroGuiaPrestador || selecionada.numero_guia_prestador,
+      tem_itens: itens.length > 0,
+    }),
+    ...(itens.some((guiaItem) => ['pendente', 'negado', 'cancelado'].includes(guiaItem?.metadata?.autorizacao_status))
+      ? ['Autorização de procedimento pendente']
+      : []),
+  ] : []
 
   const loteSelecionado = useMemo(
     () => lotes.find((l) => l.id === loteSelecionadoId) || null,
@@ -180,7 +185,7 @@ export default function FaturamentoClinicaTiss() {
     if (!selecionada) return
     try {
       const prof = profissionais.find((p) => p.id === item.profissionalId)
-      await adicionarItemGuiaClinica({
+      const lancado = await adicionarItemGuiaClinica({
         tenantId: tenantAtual.id,
         guiaId: selecionada.id,
         item: { ...item, cbo: item.cbo || prof?.cbo || '' }
@@ -189,7 +194,21 @@ export default function FaturamentoClinicaTiss() {
       setItens(await listarItensGuiaClinica({ tenantId: tenantAtual.id, guiaId: selecionada.id }))
       setItemModal(false)
       await carregar()
-      await clinicSuccess('Procedimento incluído!', 'O item TUSS foi adicionado à guia.')
+
+      if (lancado?.autorizacao_lancamento?.status === 'pendente') {
+        await clinicWarning(
+          'Procedimento incluído com pendência',
+          lancado.autorizacao_lancamento.mensagem || 'A autorização do procedimento deve ser regularizada antes do faturamento.'
+        )
+      } else {
+        const saldo = lancado?.autorizacao_lancamento?.saldo_depois
+        await clinicSuccess(
+          'Procedimento incluído!',
+          saldo === null || saldo === undefined
+            ? 'O item TUSS foi adicionado à guia.'
+            : `O item TUSS foi adicionado e o saldo autorizado restante é ${saldo}.`
+        )
+      }
     } catch (error) {
       notify.error(error.message || 'Falha ao incluir procedimento.')
     }
