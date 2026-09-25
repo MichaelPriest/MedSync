@@ -10,8 +10,6 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import {
-  ClinicEmptyState,
-  ClinicLoading,
   ClinicMetricCard,
   ClinicPage,
   ClinicPageHeader,
@@ -20,6 +18,7 @@ import {
   clinicPrimaryButtonClass,
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { montarCentralGlosas, totaisCentralGlosas } from '../../../lib/operacao/centralGlosas'
@@ -152,68 +151,30 @@ export default function GlosasRecursosClinica() {
         </div>
       </section>
 
-      {loading ? <ClinicLoading label="Carregando glosas e recursos..." /> : filtrados.length ? (
-        <section className="grid gap-3 lg:grid-cols-2">
-          {filtrados.map((item) => {
-            const c = item.conciliacao || {}
-            const guias = guiasPorConciliacao.get(c.id) || []
-            const guia = guias[0]?.clinica
-            return (
-              <article key={item.glosa?.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-950">{c.convenios?.nome || 'Convênio'}</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Guia {guia?.numero_guia_prestador || '—'} · Lote {c.numero_lote || guia?.numero_lote || '—'}
-                    </p>
-                  </div>
-                  <ClinicStatusBadge tone={toneFor(item.etapa)}>{ROTULOS[item.etapa] || item.etapa}</ClinicStatusBadge>
-                </div>
-
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                  <div className="rounded-xl bg-rose-50 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-rose-500">Valor glosado</p>
-                    <p className="mt-1 text-base font-extrabold text-rose-700">{dinheiro(item.valor_glosa)}</p>
-                  </div>
-                  <div className="rounded-xl bg-blue-50 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-blue-500">Recursado</p>
-                    <p className="mt-1 text-base font-extrabold text-blue-700">{dinheiro(item.valor_solicitado)}</p>
-                  </div>
-                  <div className="rounded-xl bg-emerald-50 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-500">Deferido</p>
-                    <p className="mt-1 text-base font-extrabold text-emerald-700">{dinheiro(item.valor_deferido)}</p>
-                  </div>
-                  <div className="rounded-xl bg-amber-50 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-amber-500">Saldo administrativo</p>
-                    <p className="mt-1 text-base font-extrabold text-amber-700">{dinheiro(item.saldo_glosa_administrativo)}</p>
-                  </div>
-                </div>
-
-                <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs text-slate-600">
-                  <p><strong>Glosa:</strong> {item.glosa?.codigo_glosa || '—'} · {item.glosa?.descricao || 'Sem descrição'}</p>
-                  <p className="mt-1"><strong>Protocolo:</strong> {c.protocolo || '—'}</p>
-                  {guias.length > 1 && <p className="mt-1 text-slate-400">{guias.length} guias clínicas vinculadas à mesma conciliação.</p>}
-                </div>
-
-                <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                  <Link to={`/clinica/conciliacao/${c.id}/glosas`} className={clinicSecondaryButtonClass}>
-                    <FileWarning className="h-4 w-4" />Detalhar glosa
-                  </Link>
-                  <Link to={`/clinica/conciliacao/${c.id}/recursos`} className={clinicPrimaryButtonClass}>
-                    <ShieldCheck className="h-4 w-4" />Gerenciar recurso <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </div>
-              </article>
-            )
-          })}
-        </section>
-      ) : (
-        <ClinicEmptyState
-          title="Nenhuma glosa vinculada à Clínica"
-          description="Quando demonstrativos TISS gerarem glosas para guias originadas na Clínica, elas aparecerão aqui automaticamente."
-          icon={CheckCircle2}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <ClinicDataTable
+          data={filtrados}
+          loading={loading}
+          loadingLabel="Carregando glosas e recursos..."
+          emptyTitle="Nenhuma glosa vinculada à Clínica"
+          emptyDescription="Quando demonstrativos TISS gerarem glosas para guias originadas na Clínica, elas aparecerão aqui automaticamente."
+          emptyIcon={CheckCircle2}
+          minWidth="1180px"
+          pageSize={15}
+          initialSort={{ key:'valor_glosa', direction:'desc' }}
+          columns={[
+            { key:'convenio', header:'Convênio', sortValue:(item)=>item.conciliacao?.convenios?.nome || '', className:'text-xs font-semibold text-slate-900', cell:(item)=>item.conciliacao?.convenios?.nome || 'Convênio' },
+            { key:'guia', header:'Guia', sortValue:(item)=>(guiasPorConciliacao.get(item.conciliacao?.id)||[])[0]?.clinica?.numero_guia_prestador || '', className:'text-xs text-slate-600', cell:(item)=>(guiasPorConciliacao.get(item.conciliacao?.id)||[])[0]?.clinica?.numero_guia_prestador || '—' },
+            { key:'codigo_glosa', header:'Glosa', sortValue:(item)=>item.glosa?.codigo_glosa || '', cell:(item)=><div><p className="text-xs font-semibold text-slate-800">{item.glosa?.codigo_glosa || '—'}</p><p className="mt-0.5 max-w-[260px] truncate text-[10px] text-slate-400">{item.glosa?.descricao || 'Sem descrição'}</p></div> },
+            { key:'valor_glosa', header:'Glosado', className:'text-xs font-bold text-rose-700', cell:(item)=>dinheiro(item.valor_glosa) },
+            { key:'valor_solicitado', header:'Recursado', className:'text-xs font-semibold text-blue-700', cell:(item)=>dinheiro(item.valor_solicitado) },
+            { key:'valor_deferido', header:'Deferido', className:'text-xs font-semibold text-emerald-700', cell:(item)=>dinheiro(item.valor_deferido) },
+            { key:'saldo_glosa_administrativo', header:'Saldo', className:'text-xs font-semibold text-amber-700', cell:(item)=>dinheiro(item.saldo_glosa_administrativo) },
+            { key:'etapa', header:'Situação', cell:(item)=><ClinicStatusBadge tone={toneFor(item.etapa)}>{ROTULOS[item.etapa] || item.etapa}</ClinicStatusBadge> },
+            { key:'acoes', header:'Ações', sortable:false, cell:(item)=>{const id=item.conciliacao?.id; return id ? <div className="flex gap-1.5"><Link to={`/clinica/conciliacao/${id}/glosas`} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-700">Detalhar</Link><Link to={`/clinica/conciliacao/${id}/recursos`} className="rounded-lg bg-[#0757f2] px-2.5 py-1.5 text-[10px] font-semibold text-white">Recurso</Link></div> : '—'} },
+          ]}
         />
-      )}
+      </section>      )}
     </ClinicPage>
   )
 }
