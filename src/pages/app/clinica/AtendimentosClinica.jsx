@@ -436,7 +436,7 @@ export default function AtendimentosClinica() {
 
         <main className="min-w-0 space-y-3">
           <div className="flex items-center justify-between gap-3 px-1">
-            <div className="text-xs text-slate-500">Atendimentos <span className="px-2 text-slate-300">›</span> <strong className="text-slate-700">{selecionado?.codigo_atendimento || 'Selecione um atendimento'}</strong></div>
+            <div className="text-xs text-slate-500">Atendimentos <span className="px-2 text-slate-300">›</span> <strong className="text-slate-700">{selecionado ? `#${selecionado.numero_atendimento || selecionado.codigo_atendimento}` : 'Selecione um atendimento'}</strong></div>
             <div className="flex items-center gap-2">
               <button className={clinicSecondaryButtonClass}>Mais ações <ChevronDown className="h-4 w-4" /></button>
               <button
@@ -477,7 +477,7 @@ export default function AtendimentosClinica() {
 
                   <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
                     <div className="mb-3 flex items-center justify-between">
-                      <p className="text-sm font-bold text-slate-900">Atendimento / Guia #{selecionado.numero_atendimento || selecionado.codigo_atendimento{'}'}</p>
+                      <p className="text-sm font-bold text-slate-900">Atendimento / Guia #{selecionado.numero_atendimento || selecionado.codigo_atendimento}</p>
                       <ClinicStatusBadge tone={statusTone[selecionado.status] || 'slate'}>{selecionado.status}</ClinicStatusBadge>
                     </div>
                     <div className="grid grid-cols-4 gap-3 text-[10px]">
