@@ -22,6 +22,7 @@ import { notify } from '../../../lib/notify'
 import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
   adicionarItemGuiaClinica,
+  atualizarDadosTissAtendimentoClinica,
   atualizarGuiaClinica,
   buscarProcedimentosTuss,
   avaliarPendenciasGuia,
@@ -81,7 +82,20 @@ export default function FaturamentoClinicaTiss() {
   const [busca, setBusca] = useState('')
   const [operadora, setOperadora] = useState('')
   const [status, setStatus] = useState('')
-  const [cab, setCab] = useState({ numeroGuiaPrestador: '', numeroGuiaOperadora: '', numeroLote: '', protocolo: '' })
+  const [cab, setCab] = useState({
+    numeroGuiaPrestador: '',
+    numeroGuiaOperadora: '',
+    numeroLote: '',
+    protocolo: '',
+    tissTipoAtendimento: '',
+    tissIndicadorAcidente: '',
+    tissTipoConsulta: '',
+    tissMotivoEncerramento: '',
+    tissCoberturaEspecial: '',
+    tissRegimeAtendimento: '',
+    tissSaudeOcupacional: '',
+    atendimentoRn: 'N',
+  })
   const [item, setItem] = useState({ codigoTabela: '22', codigoProcedimento: '', descricao: '', quantidade: '1', valorUnitario: '', profissionalId: '', cbo: '' })
 
   useEffect(() => {
@@ -184,7 +198,15 @@ export default function FaturamentoClinicaTiss() {
       numeroGuiaPrestador: selecionada.numero_guia_prestador || '',
       numeroGuiaOperadora: selecionada.numero_guia_operadora || '',
       numeroLote: selecionada.numero_lote || '',
-      protocolo: selecionada.protocolo || ''
+      protocolo: selecionada.protocolo || '',
+      tissTipoAtendimento: selecionada.tiss_tipo_atendimento || '',
+      tissIndicadorAcidente: selecionada.tiss_indicador_acidente || '',
+      tissTipoConsulta: selecionada.tiss_tipo_consulta || '',
+      tissMotivoEncerramento: selecionada.tiss_motivo_encerramento || '',
+      tissCoberturaEspecial: selecionada.tiss_cobertura_especial || '',
+      tissRegimeAtendimento: selecionada.tiss_regime_atendimento || '',
+      tissSaudeOcupacional: selecionada.tiss_saude_ocupacional || '',
+      atendimentoRn: selecionada.atendimento_rn ? 'S' : 'N',
     })
     void listarItensGuiaClinica({ tenantId: tenantAtual?.id, guiaId: selecionada.id })
       .then(setItens)
@@ -225,6 +247,14 @@ export default function FaturamentoClinicaTiss() {
     ...avaliarPendenciasGuia({
       ...selecionada,
       numero_guia_prestador: cab.numeroGuiaPrestador || selecionada.numero_guia_prestador,
+      tiss_tipo_atendimento: cab.tissTipoAtendimento,
+      tiss_indicador_acidente: cab.tissIndicadorAcidente,
+      tiss_tipo_consulta: cab.tissTipoConsulta,
+      tiss_motivo_encerramento: cab.tissMotivoEncerramento,
+      tiss_cobertura_especial: cab.tissCoberturaEspecial,
+      tiss_regime_atendimento: cab.tissRegimeAtendimento,
+      tiss_saude_ocupacional: cab.tissSaudeOcupacional,
+      atendimento_rn: cab.atendimentoRn === 'S',
       tem_itens: itens.length > 0,
     }),
     ...(itens.some((guiaItem) => ['pendente', 'negado', 'cancelado'].includes(guiaItem?.metadata?.autorizacao_status))
@@ -246,9 +276,16 @@ export default function FaturamentoClinicaTiss() {
   const salvarCabecalho = async () => {
     if (!selecionada) return
     try {
-      await atualizarGuiaClinica({ tenantId: tenantAtual.id, guiaId: selecionada.id, patch: cab })
+      await Promise.all([
+        atualizarGuiaClinica({ tenantId: tenantAtual.id, guiaId: selecionada.id, patch: cab }),
+        atualizarDadosTissAtendimentoClinica({
+          tenantId: tenantAtual.id,
+          atendimentoId: selecionada.atendimento_id,
+          dados: cab,
+        }),
+      ])
       await carregar()
-      notify.success('Cabeçalho da guia atualizado.')
+      notify.success('Dados da conta e da guia TISS atualizados.')
     } catch (error) {
       notify.error(error.message || 'Falha ao atualizar guia.')
     }
@@ -469,6 +506,62 @@ export default function FaturamentoClinicaTiss() {
                           <div><p className="text-[10px] text-slate-400">Beneficiário</p><p className="mt-1 font-semibold text-slate-800">{selecionada.paciente_nome}</p><p className="text-[9px] text-slate-400">{selecionada.numero_carteira || ''}</p></div>
                           <div><p className="text-[10px] text-slate-400">Profissional solicitante</p><p className="mt-1 font-semibold text-slate-800">{selecionada.profissional_nome || '—'}</p><p className="text-[9px] text-slate-400">CBO {selecionada.cbo || '—'}</p></div>
                           <div><p className="text-[10px] text-slate-400">Caráter</p><p className="mt-1 font-semibold text-slate-800">{selecionada.carater_atendimento || '—'}</p></div>
+                        </div>
+
+                        <div className="rounded-xl border border-violet-100 bg-violet-50/40 p-3">
+                          <p className="text-xs font-bold text-slate-900">Dados obrigatórios do faturamento TISS</p>
+                          <p className="mt-1 text-[10px] text-slate-500">Esses campos são gravados no atendimento e usados na geração automática do XML.</p>
+                          <div className="mt-3 grid gap-3 md:grid-cols-3">
+                            <label className="space-y-1">
+                              <span className="text-[10px] font-semibold text-slate-500">Indicador de acidente</span>
+                              <select className={clinicFieldClass} value={cab.tissIndicadorAcidente} onChange={(e) => setCab({ ...cab, tissIndicadorAcidente: e.target.value })}>
+                                <option value="">Selecione</option>
+                                <option value="0">0 · Trabalho</option>
+                                <option value="1">1 · Trânsito</option>
+                                <option value="2">2 · Outros acidentes</option>
+                                <option value="9">9 · Não acidente</option>
+                              </select>
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-[10px] font-semibold text-slate-500">Regime de atendimento</span>
+                              <select className={clinicFieldClass} value={cab.tissRegimeAtendimento} onChange={(e) => setCab({ ...cab, tissRegimeAtendimento: e.target.value })}>
+                                <option value="">Selecione</option>
+                                <option value="01">01 · Ambulatorial</option>
+                                <option value="02">02 · Domiciliar</option>
+                                <option value="04">04 · Pronto-socorro</option>
+                                <option value="05">05 · Telessaúde</option>
+                              </select>
+                            </label>
+                            {selecionada.tipo_guia === 'CONSULTA' && (
+                              <label className="space-y-1">
+                                <span className="text-[10px] font-semibold text-slate-500">Tipo de consulta</span>
+                                <select className={clinicFieldClass} value={cab.tissTipoConsulta} onChange={(e) => setCab({ ...cab, tissTipoConsulta: e.target.value })}>
+                                  <option value="">Selecione</option>
+                                  <option value="1">1 · Primeira</option>
+                                  <option value="2">2 · Seguimento</option>
+                                  <option value="3">3 · Pré-natal</option>
+                                  <option value="4">4 · Por encaminhamento</option>
+                                </select>
+                              </label>
+                            )}
+                            {selecionada.tipo_guia === 'SP_SADT' && (
+                              <label className="space-y-1">
+                                <span className="text-[10px] font-semibold text-slate-500">Tipo de atendimento TISS</span>
+                                <select className={clinicFieldClass} value={cab.tissTipoAtendimento} onChange={(e) => setCab({ ...cab, tissTipoAtendimento: e.target.value })}>
+                                  <option value="">Selecione</option>
+                                  <option value="01">01</option>
+                                  <option value="02">02</option>
+                                  <option value="03">03</option>
+                                  <option value="04">04</option>
+                                  <option value="08">08</option>
+                                  <option value="09">09</option>
+                                  <option value="10">10</option>
+                                  <option value="13">13</option>
+                                  <option value="23">23</option>
+                                </select>
+                              </label>
+                            )}
+                          </div>
                         </div>
                       </div>
                     )}
