@@ -16,7 +16,7 @@ const clinicRuntimeError = (error) => {
     || message.includes('clinica_')
     || message.includes('schema cache')
   ) {
-    return new Error('A interface da Clínica está disponível nesta preview, mas o banco clínico de desenvolvimento ainda não está conectado. O banco principal não será alterado.')
+    return new Error('A estrutura clínica ainda não está disponível nesta conexão ou o cache do banco ainda não foi atualizado. Atualize a página e tente novamente.')
   }
   return error
 }
@@ -30,7 +30,7 @@ export async function listarPacientesClinica({ tenantId, busca = '' }) {
   if (!tenantId) return []
   let query = supabase
     .from('clinica_pacientes')
-    .select('id,nome,nome_social,cpf,cns,data_nascimento,telefone,email,status,created_at,clinica_beneficiarios(id,convenio_id,numero_carteira,plano,validade_carteira,ativo,convenios(nome,registro_ans,codigo_ans))')
+    .select('id,nome,nome_social,cpf,cns,data_nascimento,sexo,telefone,email,status,created_at,clinica_beneficiarios(id,convenio_id,numero_carteira,plano,validade_carteira,ativo,convenios(nome,registro_ans,codigo_ans))')
     .eq('tenant_id', tenantId)
     .order('nome')
   if (busca.trim()) query = query.ilike('nome', `%${busca.trim()}%`)
@@ -516,6 +516,203 @@ export async function registrarEvolucaoClinica({ tenantId, atendimentoId, profis
       profissional_id: profissionalId || null,
       tipo,
       conteudo: String(conteudo).trim(),
+    })
+    .select('*')
+    .single()
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
+
+export async function listarSinaisVitaisClinica({ tenantId, atendimentoId }) {
+  if (!tenantId || !atendimentoId) return []
+  const { data, error } = await supabase
+    .from('clinica_sinais_vitais')
+    .select('*,clinica_profissionais(nome,cbo)')
+    .eq('tenant_id', tenantId)
+    .eq('atendimento_id', atendimentoId)
+    .order('aferido_em', { ascending: false })
+  if (error) throw clinicRuntimeError(error)
+  return data || []
+}
+
+export async function registrarSinaisVitaisClinica({ tenantId, atendimentoId, profissionalId = null, sinais = {} }) {
+  if (!tenantId || !atendimentoId) throw new Error('Atendimento inválido.')
+  const numeric = (value) => value === '' || value === null || value === undefined ? null : Number(value)
+  const { data, error } = await supabase
+    .from('clinica_sinais_vitais')
+    .insert({
+      tenant_id: tenantId,
+      atendimento_id: atendimentoId,
+      profissional_id: profissionalId || null,
+      aferido_em: sinais.aferidoEm || new Date().toISOString(),
+      pressao_sistolica: numeric(sinais.pressaoSistolica),
+      pressao_diastolica: numeric(sinais.pressaoDiastolica),
+      frequencia_cardiaca: numeric(sinais.frequenciaCardiaca),
+      frequencia_respiratoria: numeric(sinais.frequenciaRespiratoria),
+      temperatura: numeric(sinais.temperatura),
+      spo2: numeric(sinais.spo2),
+      peso_kg: numeric(sinais.pesoKg),
+      altura_cm: numeric(sinais.alturaCm),
+      glicemia_mg_dl: numeric(sinais.glicemiaMgDl),
+      escala_dor: numeric(sinais.escalaDor),
+      observacao: clean(sinais.observacao),
+    })
+    .select('*')
+    .single()
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
+export async function listarPrescricoesClinica({ tenantId, atendimentoId }) {
+  if (!tenantId || !atendimentoId) return []
+  const { data, error } = await supabase
+    .from('clinica_prescricoes')
+    .select('*,clinica_profissionais(nome,cbo),clinica_prescricao_itens(*)')
+    .eq('tenant_id', tenantId)
+    .eq('atendimento_id', atendimentoId)
+    .order('prescrita_em', { ascending: false })
+  if (error) throw clinicRuntimeError(error)
+  return data || []
+}
+
+export async function criarPrescricaoClinica({
+  tenantId,
+  atendimentoId,
+  profissionalId = null,
+  tipo = 'medicamento',
+  titulo = null,
+  observacoes = null,
+  validadeAte = null,
+  itens = [],
+}) {
+  if (!tenantId || !atendimentoId) throw new Error('Atendimento inválido.')
+  const normalizedItems = (itens || []).filter((item) => clean(item?.descricao))
+  if (!normalizedItems.length && !clean(observacoes)) {
+    throw new Error('Informe ao menos um item ou uma orientação para a prescrição.')
+  }
+
+  const { data: prescricao, error } = await supabase
+    .from('clinica_prescricoes')
+    .insert({
+      tenant_id: tenantId,
+      atendimento_id: atendimentoId,
+      profissional_id: profissionalId || null,
+      tipo,
+      titulo: clean(titulo),
+      observacoes: clean(observacoes),
+      validade_ate: validadeAte || null,
+      status: 'ativa',
+    })
+    .select('*')
+    .single()
+  if (error) throw clinicRuntimeError(error)
+
+  if (normalizedItems.length) {
+    const { error: itensError } = await supabase
+      .from('clinica_prescricao_itens')
+      .insert(normalizedItems.map((item, index) => ({
+        tenant_id: tenantId,
+        prescricao_id: prescricao.id,
+        descricao: clean(item.descricao),
+        dose: clean(item.dose),
+        unidade: clean(item.unidade),
+        via: clean(item.via),
+        frequencia: clean(item.frequencia),
+        duracao: clean(item.duracao),
+        quantidade: item.quantidade === '' || item.quantidade === null || item.quantidade === undefined
+          ? null
+          : Number(item.quantidade),
+        instrucoes: clean(item.instrucoes),
+        ordem: index + 1,
+      })))
+    if (itensError) {
+      await supabase.from('clinica_prescricoes').delete().eq('tenant_id', tenantId).eq('id', prescricao.id)
+      throw clinicRuntimeError(itensError)
+    }
+  }
+
+  return prescricao
+}
+
+export async function listarExamesClinica({ tenantId, atendimentoId }) {
+  if (!tenantId || !atendimentoId) return []
+  const { data, error } = await supabase
+    .from('clinica_exames')
+    .select('*,clinica_profissionais(nome,cbo)')
+    .eq('tenant_id', tenantId)
+    .eq('atendimento_id', atendimentoId)
+    .order('solicitado_em', { ascending: false })
+  if (error) throw clinicRuntimeError(error)
+  return data || []
+}
+
+export async function criarExameClinica({
+  tenantId,
+  atendimentoId,
+  profissionalId = null,
+  codigoTuss = null,
+  descricao,
+  justificativa = null,
+}) {
+  if (!clean(descricao)) throw new Error('Informe o exame solicitado.')
+  const { data, error } = await supabase
+    .from('clinica_exames')
+    .insert({
+      tenant_id: tenantId,
+      atendimento_id: atendimentoId,
+      profissional_id: profissionalId || null,
+      codigo_tuss: clean(codigoTuss),
+      descricao: clean(descricao),
+      justificativa: clean(justificativa),
+      status: 'solicitado',
+    })
+    .select('*')
+    .single()
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
+export async function listarAnexosClinica({ tenantId, atendimentoId = null, pacienteId = null }) {
+  if (!tenantId) return []
+  let query = supabase
+    .from('clinica_anexos')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .order('created_at', { ascending: false })
+  if (atendimentoId) query = query.eq('atendimento_id', atendimentoId)
+  if (pacienteId) query = query.eq('paciente_id', pacienteId)
+  const { data, error } = await query
+  if (error) throw clinicRuntimeError(error)
+  return data || []
+}
+
+export async function registrarAnexoClinicaMetadata({
+  tenantId,
+  atendimentoId = null,
+  pacienteId,
+  categoria = 'documento',
+  nomeArquivo,
+  mimeType = null,
+  storagePath,
+  tamanhoBytes = null,
+  descricao = null,
+}) {
+  if (!tenantId || !pacienteId || !clean(nomeArquivo) || !clean(storagePath)) {
+    throw new Error('Dados do anexo incompletos.')
+  }
+  const { data, error } = await supabase
+    .from('clinica_anexos')
+    .insert({
+      tenant_id: tenantId,
+      atendimento_id: atendimentoId || null,
+      paciente_id: pacienteId,
+      categoria,
+      nome_arquivo: clean(nomeArquivo),
+      mime_type: clean(mimeType),
+      storage_path: clean(storagePath),
+      tamanho_bytes: tamanhoBytes === null || tamanhoBytes === undefined ? null : Number(tamanhoBytes),
+      descricao: clean(descricao),
     })
     .select('*')
     .single()
