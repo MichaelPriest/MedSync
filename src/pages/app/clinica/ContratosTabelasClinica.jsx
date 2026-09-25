@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Calculator, FileSpreadsheet, Link2, Loader2, Plus, ReceiptText, Search, Settings2,
+  Calculator, FileSpreadsheet, Link2, Loader2, Plus, FileText, Search, Settings2,
   ShieldCheck, Stethoscope, Table2
 } from 'lucide-react'
 import {
@@ -335,13 +335,13 @@ export default function ContratosTabelasClinica() {
       <ClinicPageHeader
         title="Contratos e Tabelas"
         description="Motor de precificação ambulatorial por vigência, com AMB, CBHPM, tabelas próprias, referenciais licenciados, de-para TUSS e regras de cobrança auditáveis."
-        icon={ReceiptText}
+        icon={FileText}
         eyebrow="Clínica › Contratos e precificação"
       />
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ClinicMetricCard label="Tabelas" value={tabelas.length} hint="edições e vigências cadastradas" icon={Table2} tone="sky" />
-        <ClinicMetricCard label="Contratos" value={contratos.length} hint="convênios e condições comerciais" icon={ReceiptText} tone="violet" />
+        <ClinicMetricCard label="Contratos" value={contratos.length} hint="convênios e condições comerciais" icon={FileText} tone="violet" />
         <ClinicMetricCard label="AMB / CBHPM" value={tabelas.filter((t) => ['AMB90','AMB92','AMB96','AMB99','CBHPM'].includes(t.tipo)).length} hint="tabelas médicas estruturadas" icon={Stethoscope} tone="emerald" />
         <ClinicMetricCard label="Referenciais" value={tabelas.filter((t) => ['SIMPRO','BRASINDICE','PROPRIA'].includes(t.tipo)).length} hint="materiais, medicamentos e próprias" icon={FileSpreadsheet} tone="amber" />
       </section>
@@ -471,7 +471,7 @@ export default function ContratosTabelasClinica() {
           <ClinicPanel
             title="Contratos por convênio"
             description="Vigência, unidade e tabelas utilizadas para cada operadora."
-            icon={ReceiptText}
+            icon={FileText}
             action={<button type="button" className={clinicPrimaryButtonClass} onClick={() => { setContratoForm(contratoVazio); setModalContrato(true) }}><Plus className="h-4 w-4" />Novo contrato</button>}
           >
             <div className="space-y-2">
@@ -484,7 +484,7 @@ export default function ContratosTabelasClinica() {
                   <p className="mt-2 text-[10px] text-slate-500">{row.vigencia_inicio} a {row.vigencia_fim || 'vigência aberta'}</p>
                 </button>
               ))}
-              {!contratos.length && <ClinicEmptyState title="Nenhum contrato" description="Cadastre o contrato comercial do convênio." icon={ReceiptText} />}
+              {!contratos.length && <ClinicEmptyState title="Nenhum contrato" description="Cadastre o contrato comercial do convênio." icon={FileText} />}
             </div>
           </ClinicPanel>
 
@@ -493,7 +493,7 @@ export default function ContratosTabelasClinica() {
               <ClinicPanel
                 title={contratoSelecionado.nome}
                 description={`${contratoSelecionado.convenios?.nome || 'Convênio'} · ${contratoSelecionado.vigencia_inicio} a ${contratoSelecionado.vigencia_fim || 'aberta'}`}
-                icon={ReceiptText}
+                icon={FileText}
                 action={<div className="flex flex-wrap gap-2">
                   <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
                     setVinculoForm({ ...vinculoVazio, vigenciaInicio: contratoSelecionado.vigencia_inicio || hoje() })
@@ -544,7 +544,7 @@ export default function ContratosTabelasClinica() {
                 </div>
               </ClinicPanel>
             </div>
-          ) : <ClinicPanel><ClinicEmptyState title="Selecione um contrato" description="Escolha um contrato à esquerda para parametrizar as tabelas e valores." icon={ReceiptText} /></ClinicPanel>}
+          ) : <ClinicPanel><ClinicEmptyState title="Selecione um contrato" description="Escolha um contrato à esquerda para parametrizar as tabelas e valores." icon={FileText} /></ClinicPanel>}
         </div>
       )}
 
