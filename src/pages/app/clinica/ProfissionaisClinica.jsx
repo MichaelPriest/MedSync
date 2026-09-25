@@ -14,6 +14,7 @@ import {
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicModal } from '../../../components/clinica/ClinicOverlay'
 import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -344,73 +345,27 @@ export default function ProfissionaisClinica() {
           <ClinicSearch value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar profissional, CBO, especialidade ou conselho..." />
         </div>
 
-        {loading ? <ClinicLoading label="Carregando profissionais..." /> : filtrados.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] border-collapse text-left">
-              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <tr>
-                  <th className="px-4 py-3">Profissional</th>
-                  <th className="px-3 py-3">Especialidade / ocupação</th>
-                  <th className="px-3 py-3">CBO TUSS 24</th>
-                  <th className="px-3 py-3">Conselho TUSS 26</th>
-                  <th className="px-3 py-3">Contrato / remuneração</th>
-                  <th className="px-3 py-3">Código prestador</th>
-                  <th className="px-3 py-3">Status TISS</th>
-                  <th className="w-28 px-3 py-3 text-center">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filtrados.map((p) => (
-                  <tr key={p.id} className="bg-white transition hover:bg-blue-50/40">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><Stethoscope className="h-4 w-4" /></div>
-                        <div>
-                          <p className="text-sm font-semibold text-slate-900">{p.nome}</p>
-                          <p className="text-[10px] text-slate-400">{p.cpf || 'CPF não informado'} · {p.ativo === false ? 'Inativo' : 'Ativo'}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 text-xs text-slate-600">{p.especialidade || '—'}</td>
-                    <td className="px-3 py-3 text-xs font-semibold text-slate-800">{p.cbo || '—'}</td>
-                    <td className="px-3 py-3 text-xs text-slate-600">
-                      {p.codigo_conselho_ans ? `${p.codigo_conselho_ans} · ${p.conselho || 'Conselho'}` : (p.conselho || '—')}
-                      {p.numero_conselho ? <span className="block text-[10px] text-slate-400">{p.numero_conselho}{p.uf_conselho ? `/${p.uf_conselho}` : ''}</span> : null}
-                    </td>
-                    <td className="px-3 py-3 text-xs text-slate-600">
-                      {(() => {
-                        const contrato = (p.clinica_profissional_contratos || []).find((item) => item.status === 'ativo') || p.clinica_profissional_contratos?.[0]
-                        if (!contrato) return '—'
-                        const valor = contrato.forma_remuneracao === 'salario' && contrato.valor_salario != null
-                          ? Number(contrato.valor_salario).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-                          : contrato.forma_remuneracao === 'repasse_percentual' && contrato.percentual_repasse != null
-                            ? `${Number(contrato.percentual_repasse)}%`
-                            : contrato.forma_remuneracao
-                        return <><span className="font-semibold text-slate-800">{valor}</span><span className="block text-[10px] text-slate-400">{contrato.vigencia_inicio} a {contrato.vigencia_fim || 'vigente'}</span></>
-                      })()}
-                    </td>
-                    <td className="px-3 py-3 text-xs text-slate-600">{p.codigo_prestador || '—'}</td>
-                    <td className="px-3 py-3">
-                      <ClinicStatusBadge tone={p.habilitado_tiss ? 'emerald' : 'amber'}>
-                        {p.habilitado_tiss ? 'Pronto TISS' : 'Não habilitado'}
-                      </ClinicStatusBadge>
-                    </td>
-                    <td className="px-3 py-3">
-                      <div className="flex items-center justify-center gap-1">
-                        <button type="button" onClick={() => abrirEdicao(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0757f2]" title="Editar profissional">
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button type="button" onClick={() => abrirGestaoProfissional(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 transition hover:bg-violet-100" title="Contratos e documentos">
-                          <Briefcase className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <ClinicEmptyState title="Nenhum profissional encontrado" description="Cadastre um profissional ou ajuste a busca." icon={Stethoscope} />}
+        <ClinicDataTable
+          data={filtrados}
+          loading={loading}
+          loadingLabel="Carregando profissionais..."
+          emptyTitle="Nenhum profissional encontrado"
+          emptyDescription="Cadastre um profissional ou ajuste a busca."
+          emptyIcon={Stethoscope}
+          minWidth="920px"
+          pageSize={12}
+          initialSort={{ key:'nome', direction:'asc' }}
+          columns={[
+            { key:'nome', header:'Profissional', cell:(p)=><div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-[#0757f2]"><Stethoscope className="h-4 w-4"/></div><div><p className="text-sm font-semibold text-slate-900">{p.nome}</p><p className="text-[10px] text-slate-400">{p.cpf || 'CPF não informado'} · {p.ativo===false?'Inativo':'Ativo'}</p></div></div> },
+            { key:'especialidade', header:'Especialidade / ocupação', className:'text-xs text-slate-600', cell:(p)=>p.especialidade||'—' },
+            { key:'cbo', header:'CBO TUSS 24', className:'text-xs font-semibold text-slate-800', cell:(p)=>p.cbo||'—' },
+            { key:'conselho', header:'Conselho TUSS 26', sortValue:(p)=>p.codigo_conselho_ans || p.conselho || '', cell:(p)=><div className="text-xs text-slate-600">{p.codigo_conselho_ans?`${p.codigo_conselho_ans} · ${p.conselho || 'Conselho'}`:(p.conselho||'—')}{p.numero_conselho?<span className="block text-[10px] text-slate-400">{p.numero_conselho}{p.uf_conselho?`/${p.uf_conselho}`:''}</span>:null}</div> },
+            { key:'contrato', header:'Contrato / remuneração', sortValue:(p)=>{const contrato=(p.clinica_profissional_contratos||[]).find((item)=>item.status==='ativo')||p.clinica_profissional_contratos?.[0];return contrato?.valor_salario ?? contrato?.percentual_repasse ?? 0}, cell:(p)=>{const contrato=(p.clinica_profissional_contratos||[]).find((item)=>item.status==='ativo')||p.clinica_profissional_contratos?.[0];if(!contrato)return '—';const valor=contrato.forma_remuneracao==='salario'&&contrato.valor_salario!=null?Number(contrato.valor_salario).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):contrato.forma_remuneracao==='repasse_percentual'&&contrato.percentual_repasse!=null?`${Number(contrato.percentual_repasse)}%`:contrato.forma_remuneracao;return <div className="text-xs text-slate-600"><span className="font-semibold text-slate-800">{valor}</span><span className="block text-[10px] text-slate-400">{contrato.vigencia_inicio} a {contrato.vigencia_fim||'vigente'}</span></div>} },
+            { key:'codigo_prestador', header:'Código prestador', className:'text-xs text-slate-600', cell:(p)=>p.codigo_prestador||'—' },
+            { key:'habilitado_tiss', header:'Status TISS', sortValue:(p)=>p.habilitado_tiss?1:0, cell:(p)=><ClinicStatusBadge tone={p.habilitado_tiss?'emerald':'amber'}>{p.habilitado_tiss?'Pronto TISS':'Não habilitado'}</ClinicStatusBadge> },
+            { key:'acoes', header:'Ações', sortable:false, headerClassName:'text-center', className:'text-center', cell:(p)=><div className="flex items-center justify-center gap-1"><button type="button" onClick={()=>abrirEdicao(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0757f2]" title="Editar profissional"><Pencil className="h-4 w-4"/></button><button type="button" onClick={()=>abrirGestaoProfissional(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 transition hover:bg-violet-100" title="Contratos e documentos"><Briefcase className="h-4 w-4"/></button></div> },
+          ]}
+        />
       </section>
 
       <ClinicModal
