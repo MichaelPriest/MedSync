@@ -5,6 +5,7 @@ import {
   ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal } from '../../../components/clinica/ClinicOverlay'
+import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -117,7 +118,7 @@ export default function UnidadesClinica() {
           <input className={clinicFieldClass} placeholder="CNPJ" value={form.cnpj} onChange={(e)=>setForm({...form,cnpj:e.target.value})}/>
           <input inputMode="numeric" maxLength={7} className={clinicFieldClass} placeholder="CNES (7 dígitos)" value={form.cnes} onChange={(e)=>setForm({...form,cnes:e.target.value.replace(/\D/g,'').slice(0,7)})}/>
           <select className={clinicFieldClass} value={form.tipo} onChange={(e)=>setForm({...form,tipo:e.target.value})}><option value="clinica">Clínica</option><option value="hospital">Hospital</option><option value="laboratorio">Laboratório</option><option value="consultorio">Consultório</option><option value="outro">Outro</option></select>
-          <input className={clinicFieldClass} placeholder="CEP" value={form.cep} onChange={(e)=>setForm({...form,cep:e.target.value})}/>
+          <ClinicCepInput value={form.cep} onChange={(cep)=>setForm((current)=>({...current,cep}))} onAddress={(address)=>setForm((current)=>({...current,cep:address.cep,logradouro:address.logradouro||current.logradouro,bairro:address.bairro||current.bairro,cidade:address.cidade||current.cidade,uf:address.uf||current.uf}))}/>
           <input className={clinicFieldClass} placeholder="Logradouro" value={form.logradouro} onChange={(e)=>setForm({...form,logradouro:e.target.value})}/>
           <input className={clinicFieldClass} placeholder="Número" value={form.numero} onChange={(e)=>setForm({...form,numero:e.target.value})}/>
           <input className={clinicFieldClass} placeholder="Complemento" value={form.complemento} onChange={(e)=>setForm({...form,complemento:e.target.value})}/>

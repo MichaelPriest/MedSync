@@ -9,6 +9,7 @@ import {
   ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import ClinicCepInput from '../../../components/clinica/ClinicCepInput'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -493,7 +494,7 @@ export default function ConveniosClinica() {
                 <div className="rounded-xl border border-slate-200 p-4">
                   <p className="text-sm font-bold text-slate-900">Endereço e contato geral</p>
                   <div className="mt-3 grid gap-3 md:grid-cols-4">
-                    <input className={clinicFieldClass} placeholder="CEP" value={configForm.cep} onChange={(e) => setConfigForm({ ...configForm, cep: clinicMask.cep(e.target.value) })} />
+                    <ClinicCepInput value={configForm.cep} onChange={(cep) => setConfigForm((current) => ({ ...current, cep }))} onAddress={(address) => setConfigForm((current) => ({ ...current, cep: clinicMask.cep(address.cep), logradouro: address.logradouro || current.logradouro, bairro: address.bairro || current.bairro, cidade: address.cidade || current.cidade, uf: address.uf || current.uf }))} />
                     <input className={clinicFieldClass + ' md:col-span-2'} placeholder="Logradouro" value={configForm.logradouro} onChange={(e) => setConfigForm({ ...configForm, logradouro: e.target.value })} />
                     <input className={clinicFieldClass} placeholder="Número" value={configForm.numero} onChange={(e) => setConfigForm({ ...configForm, numero: e.target.value })} />
                     <input className={clinicFieldClass} placeholder="Complemento" value={configForm.complemento} onChange={(e) => setConfigForm({ ...configForm, complemento: e.target.value })} />
