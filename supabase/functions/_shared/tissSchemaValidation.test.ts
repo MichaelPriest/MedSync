@@ -1,3 +1,4 @@
+import { buildClinicalLotTissXml } from './tissClinicalLotRequest.ts'
 import { requestDemonstrative, requestStatusProtocol } from './tissRequests.ts'
 import {
   assertTissPayloadBeforeTransport,
@@ -85,6 +86,94 @@ Deno.test('TISS 4.01: versão do XML divergente da configuração é bloqueada',
     rejected = /incompatível com a integração configurada/i.test(String((error as Error)?.message || ''))
   }
   assert(rejected, 'Versão TISS divergente deveria ser rejeitada.')
+})
+
+Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XSD ANS', () => {
+  const generated = buildClinicalLotTissXml({
+    config: {
+      integration_provider: 'DIRECT',
+      versao_padrao: '4.01.00',
+      auth_type: 'NONE',
+      codigo_prestador_operadora: '123456',
+      nome_prestador: 'Clinica Teste',
+    },
+    operatorAns: '005711',
+    lot: {
+      numero_lote: '000000000001',
+      versao_tiss: '4.01.00',
+    },
+    channel: 'portal_xml',
+    guides: [{
+      guide: {
+        tipo_guia: 'SP_SADT',
+        numero_guia_prestador: '123456',
+        versao_tiss: '4.01.00',
+      },
+      attendance: {
+        atendimento_rn: false,
+        carater_atendimento: '1',
+        tiss_tipo_atendimento: '04',
+        tiss_indicador_acidente: '9',
+        tiss_regime_atendimento: '01',
+        data_entrada: '2026-09-25T12:00:00Z',
+      },
+      beneficiary: {
+        numero_carteira: '1234567890',
+      },
+      professional: {
+        nome: 'Medico Teste',
+        codigo_conselho_ans: '06',
+        numero_conselho: '12345',
+        uf_conselho: 'SP',
+        cbo: '225125',
+      },
+      authorization: null,
+      unit: {
+        nome: 'Clinica Teste',
+        cnes: '1234567',
+      },
+      items: [
+        {
+          sequencia: 1,
+          tipo_lancamento: 'procedimento',
+          codigo_tabela: '22',
+          codigo_procedimento: '10101012',
+          descricao: 'CONSULTA EM CONSULTORIO',
+          data_execucao: '2026-09-25T12:00:00Z',
+          quantidade: 1,
+          valor_unitario: 100,
+          valor_total: 100,
+          reducao_acrescimo: 1,
+        },
+        {
+          sequencia: 2,
+          tipo_lancamento: 'outra_despesa',
+          tipo_despesa: 'taxa_aluguel',
+          codigo_despesa: '07',
+          codigo_tabela: '18',
+          codigo_procedimento: '60023384',
+          descricao: 'TAXA POR USO DE SALA DE PROCEDIMENTO AMBULATORIAL',
+          data_execucao: '2026-09-25T12:10:00Z',
+          quantidade: 1,
+          unidade_medida: '036',
+          valor_unitario: 50,
+          valor_total: 50,
+          reducao_acrescimo: 1,
+        },
+      ],
+    }],
+  })
+
+  assert(generated.xml.includes('<tiss:procedimentosExecutados>'), 'Procedimento deveria estar no bloco de procedimentos executados.')
+  assert(generated.xml.includes('<tiss:outrasDespesas>'), 'Despesa deveria estar no bloco de outras despesas.')
+  assert(generated.xml.includes('<tiss:codigoDespesa>07</tiss:codigoDespesa>'), 'Código TISS 25 da taxa/aluguel deveria ser 07.')
+  assert(generated.xml.includes('<tiss:unidadeMedida>036</tiss:unidadeMedida>'), 'Unidade TISS 60 deveria ser preservada.')
+  assert(generated.xml.includes('<tiss:valorProcedimentos>100.00</tiss:valorProcedimentos>'), 'Total de procedimentos incorreto.')
+  assert(generated.xml.includes('<tiss:valorTaxasAlugueis>50.00</tiss:valorTaxasAlugueis>'), 'Total de taxas/alugueis incorreto.')
+  assert(generated.xml.includes('<tiss:valorTotalGeral>150.00</tiss:valorTotalGeral>'), 'Total geral da guia incorreto.')
+
+  const validation = validateTiss401Payload(generated.xml)
+  assert(validation.validated, 'SP/SADT com outras despesas deveria validar no XSD TISS 4.01.00.')
 })
 
 Deno.test('outras versões TISS continuam sem bloqueio por schema 4.01', () => {
