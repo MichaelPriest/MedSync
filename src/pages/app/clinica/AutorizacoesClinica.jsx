@@ -19,6 +19,7 @@ import { notify } from '../../../lib/notify'
 import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
   consultarAutorizacaoClinica,
+  registrarAutorizacaoManualClinica,
   listarGuiasAutorizacaoClinica,
   listarItensAutorizacaoClinica,
   listarItensGuiaClinica,
@@ -56,6 +57,15 @@ export default function AutorizacoesClinica() {
   const [itemForms, setItemForms] = useState({})
   const [loadingItens, setLoadingItens] = useState(false)
   const [salvandoItem, setSalvandoItem] = useState(null)
+  const [salvandoManual, setSalvandoManual] = useState(false)
+  const [manualForm, setManualForm] = useState({
+    status: 'autorizada',
+    numeroGuiaOperadora: '',
+    senhaAutorizacao: '',
+    validadeSenha: '',
+    protocolo: '',
+    observacao: '',
+  })
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -122,6 +132,18 @@ export default function AutorizacoesClinica() {
     void carregarItensSelecionada(selecionada)
   }, [carregarItensSelecionada, selecionada?.id, selecionada?.ultima_autorizacao?.id])
 
+  useEffect(() => {
+    const a = selecionada?.ultima_autorizacao
+    setManualForm({
+      status: a?.status && a.status !== 'nao_solicitada' ? a.status : 'autorizada',
+      numeroGuiaOperadora: a?.numero_guia_operadora || selecionada?.numero_guia_operadora || '',
+      senhaAutorizacao: a?.senha_autorizacao || '',
+      validadeSenha: a?.validade_senha || '',
+      protocolo: a?.resposta?.protocolo || selecionada?.protocolo || '',
+      observacao: a?.resposta?.observacao || '',
+    })
+  }, [selecionada?.id, selecionada?.ultima_autorizacao?.id])
+
   const atualizarItemForm = (guiaItemId, patch) => {
     setItemForms((current) => ({
       ...current,
@@ -132,7 +154,7 @@ export default function AutorizacoesClinica() {
   const salvarAutorizacaoItem = async (guiaItem) => {
     const autorizacao = selecionada?.ultima_autorizacao
     if (!autorizacao?.id) {
-      await clinicWarning('Autorização ainda não consultada', 'Consulte a operadora antes de registrar a autorização por procedimento.')
+      await clinicWarning('Autorização ainda não registrada', 'Consulte a operadora ou registre manualmente a autorização antes de informar os procedimentos.')
       return
     }
 
@@ -166,6 +188,40 @@ export default function AutorizacoesClinica() {
       notify.error(error.message || 'Falha ao salvar autorização do procedimento.')
     } finally {
       setSalvandoItem(null)
+    }
+  }
+
+  const salvarManual = async () => {
+    if (!selecionada?.id) return
+    setSalvandoManual(true)
+    try {
+      const resultado = await registrarAutorizacaoManualClinica({
+        tenantId: tenantAtual.id,
+        guia: selecionada,
+        ...manualForm,
+      })
+      const autorizacao = resultado?.autorizacao || null
+      await carregar()
+      setSelecionada((current) => current?.id === selecionada.id
+        ? {
+            ...current,
+            ultima_autorizacao: autorizacao,
+            numero_guia_operadora: autorizacao?.numero_guia_operadora || current.numero_guia_operadora,
+            protocolo: manualForm.protocolo || current.protocolo,
+          }
+        : current)
+      await carregarItensSelecionada({
+        ...selecionada,
+        ultima_autorizacao: autorizacao,
+      })
+      await clinicSuccess(
+        'Autorização manual registrada!',
+        'A autorização ficou vinculada à guia e os procedimentos já podem receber quantidades autorizadas.'
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao registrar autorização manual.')
+    } finally {
+      setSalvandoManual(false)
     }
   }
 
@@ -335,6 +391,65 @@ export default function AutorizacoesClinica() {
                 </div>
               </div>
 
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-extrabold text-slate-950">Lançamento manual</p>
+                    <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                      Use quando a autorização chegar por portal, telefone, e-mail ou outro canal. O webservice continua disponível, mas não é obrigatório.
+                    </p>
+                  </div>
+                  <ClinicStatusBadge tone="emerald">Contingência oficial</ClinicStatusBadge>
+                </div>
+
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <label className="text-[10px] font-semibold text-slate-500">
+                    Status
+                    <select
+                      className={clinicFieldClass + ' mt-1'}
+                      value={manualForm.status}
+                      onChange={(event) => setManualForm((current) => ({ ...current, status: event.target.value }))}
+                    >
+                      <option value="solicitada">Solicitada</option>
+                      <option value="autorizada">Autorizada</option>
+                      <option value="parcial">Parcial</option>
+                      <option value="negada">Negada</option>
+                      <option value="cancelada">Cancelada</option>
+                    </select>
+                  </label>
+                  <label className="text-[10px] font-semibold text-slate-500">
+                    Guia da operadora
+                    <input className={clinicFieldClass + ' mt-1'} value={manualForm.numeroGuiaOperadora} onChange={(event) => setManualForm((current) => ({ ...current, numeroGuiaOperadora: event.target.value }))} />
+                  </label>
+                  <label className="text-[10px] font-semibold text-slate-500">
+                    Senha / autorização
+                    <input className={clinicFieldClass + ' mt-1'} value={manualForm.senhaAutorizacao} onChange={(event) => setManualForm((current) => ({ ...current, senhaAutorizacao: event.target.value }))} />
+                  </label>
+                  <label className="text-[10px] font-semibold text-slate-500">
+                    Validade
+                    <input type="date" className={clinicFieldClass + ' mt-1'} value={manualForm.validadeSenha} onChange={(event) => setManualForm((current) => ({ ...current, validadeSenha: event.target.value }))} />
+                  </label>
+                  <label className="text-[10px] font-semibold text-slate-500 sm:col-span-2">
+                    Protocolo
+                    <input className={clinicFieldClass + ' mt-1'} value={manualForm.protocolo} onChange={(event) => setManualForm((current) => ({ ...current, protocolo: event.target.value }))} />
+                  </label>
+                  <label className="text-[10px] font-semibold text-slate-500 sm:col-span-2">
+                    Observação / canal de recebimento
+                    <textarea rows={2} className={clinicFieldClass + ' mt-1'} value={manualForm.observacao} onChange={(event) => setManualForm((current) => ({ ...current, observacao: event.target.value }))} placeholder="Ex.: autorização recebida no portal da operadora." />
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={salvandoManual}
+                  onClick={() => void salvarManual()}
+                  className={clinicPrimaryButtonClass + ' mt-3 w-full'}
+                >
+                  {salvandoManual ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                  Salvar autorização manual
+                </button>
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 {[
                   ['Guia prestador', selecionada.numero_guia_prestador || 'Pendente'],
@@ -367,7 +482,7 @@ export default function AutorizacoesClinica() {
                     </p>
                   </div>
                   <ClinicStatusBadge tone={a?.id ? 'sky' : 'amber'}>
-                    {a?.id ? String(itensGuia.length) + ' item(ns)' : 'Consulte a operadora'}
+                    {a?.id ? String(itensGuia.length) + ' item(ns)' : 'Consulte ou lance manualmente'}
                   </ClinicStatusBadge>
                 </div>
 
