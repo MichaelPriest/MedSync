@@ -1,14 +1,7 @@
 -- Workspace ambulatorial v2: triagem, anamnese, avaliações, documentos,
 -- laudos e prontidão antiglosa. Este arquivo NÃO cria fluxos hospitalares.
 
--- A Clínica aceita apenas guias compatíveis com o escopo ambulatorial.
-alter table public.clinica_atendimentos
-  drop constraint if exists clinica_atendimentos_tipo_guia_tiss_check;
-
-alter table public.clinica_atendimentos
-  add constraint clinica_atendimentos_tipo_guia_tiss_check
-  check (tipo_guia_tiss in ('CONSULTA','SP_SADT','HONORARIO_INDIVIDUAL'))
-  not valid;
+-- O guardrail ambulatorial é aplicado pela migration clinica_guardrail_ambulatorial.
 
 create table if not exists public.clinica_triagens (
   id uuid primary key default gen_random_uuid(),
