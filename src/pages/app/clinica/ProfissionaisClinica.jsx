@@ -20,7 +20,7 @@ import { listarDominioTussClinica } from '../../../services/clinicaCadastrosServ
 import { atualizarProfissionalClinica, criarProfissionalClinica, listarProfissionaisClinica } from '../../../services/clinicaTissRuntimeService'
 
 const vazio = {
-  nome: '', cpf: '', rg: '', orgaoEmissorRg: '', dataNascimento: '',
+  unidadeId: null, nome: '', cpf: '', rg: '', orgaoEmissorRg: '', dataNascimento: '',
   telefone: '', celular: '', email: '', cep: '', logradouro: '', numero: '',
   complemento: '', bairro: '', cidade: '', uf: '', chavePix: '', banco: '',
   agencia: '', conta: '', tipoConta: '', conselho: '', codigoConselhoAns: '',
@@ -29,7 +29,7 @@ const vazio = {
 }
 
 const contratoVazio = {
-  id: '', numeroContrato: '', tipoVinculo: 'prestacao_servico', formaRemuneracao: 'salario',
+  id: '', unidadeId: null, convenioId: '', numeroContrato: '', tipoVinculo: 'prestacao_servico', formaRemuneracao: 'salario',
   vigenciaInicio: '', vigenciaFim: '', valorSalario: '', percentualRepasse: '',
   valorHora: '', valorFixoProcedimento: '', cargaHorariaMensal: '',
   diaPagamento: '', status: 'ativo', observacoes: '',
@@ -116,6 +116,7 @@ export default function ProfissionaisClinica() {
 
     setEditandoId(profissional.id)
     setForm({
+      unidadeId: profissional.unidade_id ?? null,
       nome: profissional.nome || '',
       cpf: profissional.cpf || '',
       rg: profissional.rg || '',
@@ -148,6 +149,8 @@ export default function ProfissionaisClinica() {
     })
     setContratoForm(contrato ? {
       id: contrato.id,
+      unidadeId: contrato.unidade_id ?? null,
+      convenioId: contrato.convenio_id || '',
       numeroContrato: contrato.numero_contrato || '',
       tipoVinculo: contrato.tipo_vinculo || 'prestacao_servico',
       formaRemuneracao: contrato.forma_remuneracao || 'salario',
