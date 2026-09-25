@@ -25,6 +25,29 @@ const quantity = (value: unknown) => {
   return Number.isInteger(n) ? String(n) : String(n)
 }
 
+const formatAnsTissFileXml = (xml: string) => {
+  const normalized = xml
+    .replace(/xmlns:tiss=/g, 'xmlns:ans=')
+    .replace(/<(\/?)tiss:/g, '<$1ans:')
+    .replace(/>\s*</g, '><')
+    .replace(/></g, '>\n<')
+
+  let depth = 0
+  return normalized.split('\n').map((token) => {
+    const trimmed = token.trim()
+    const closing = /^<\//.test(trimmed)
+    const declaration = /^<\?/.test(trimmed)
+    const selfClosing = /\/>$/.test(trimmed)
+    const opensAndClosesSameLine = /^<[^!?/][^>]*>.*<\/[^>]+>$/.test(trimmed)
+    const opening = /^<[^!?/][^>]*>$/.test(trimmed) && !selfClosing && !opensAndClosesSameLine
+
+    if (closing) depth = Math.max(0, depth - 1)
+    const line = `${'  '.repeat(depth)}${trimmed}`
+    if (!closing && !declaration && opening) depth += 1
+    return line
+  }).join('\r\n')
+}
+
 const UF_CODES: Record<string, string> = {
   RO: '11', AC: '12', AM: '13', RR: '14', PA: '15', AP: '16', TO: '17',
   MA: '21', PI: '22', CE: '23', RN: '24', PB: '25', PE: '26', AL: '27',
@@ -498,8 +521,12 @@ export const buildClinicalLotTissXml = (input: ClinicalLotBuildInput) => {
     }
   }
 
+  const fileXml = formatAnsTissFileXml(
+    `<?xml version="1.0" encoding="ISO-8859-1"?><tiss:mensagemTISS xmlns:tiss="http://www.ans.gov.br/padroes/tiss/schemas" xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${header.xml}<tiss:prestadorParaOperadora><tiss:loteGuias>${loteBody}</tiss:loteGuias></tiss:prestadorParaOperadora><tiss:epilogo><tiss:hash>${hash}</tiss:hash></tiss:epilogo></tiss:mensagemTISS>`
+  )
+
   return {
-    xml: `<?xml version="1.0" encoding="ISO-8859-1"?><tiss:mensagemTISS xmlns:tiss="http://www.ans.gov.br/padroes/tiss/schemas" xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${header.xml}<tiss:prestadorParaOperadora><tiss:loteGuias>${loteBody}</tiss:loteGuias></tiss:prestadorParaOperadora><tiss:epilogo><tiss:hash>${hash}</tiss:hash></tiss:epilogo></tiss:mensagemTISS>`,
+    xml: fileXml,
     version,
     type: types[0],
     count: guides.length,
