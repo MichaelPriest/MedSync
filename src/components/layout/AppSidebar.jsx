@@ -15,6 +15,7 @@ import {
   Landmark,
   Layers3,
   FileSpreadsheet,
+  ReceiptText,
   FileText,
   Heart,
   Inbox,
