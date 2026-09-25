@@ -726,6 +726,13 @@ export async function enviarLoteWebserviceClinica({ lote, xmlContent = null }) {
   return integracaoTissService.enviarLoteClinica(lote.id, lote.convenio_id, xmlContent || null)
 }
 
+export async function importarRetornoPortalClinica({ lote, xmlContent }) {
+  if (!lote?.id || !lote?.convenio_id) throw new Error('Lote TISS inválido.')
+  const xml = clean(xmlContent)
+  if (!xml?.startsWith('<')) throw new Error('Selecione um XML de retorno TISS válido.')
+  return integracaoTissService.importarRetornoPortalClinica(lote.id, lote.convenio_id, xml)
+}
+
 
 const mapearStatusAutorizacao = (situacao) => {
   const texto = String(situacao || '').trim().toUpperCase()
