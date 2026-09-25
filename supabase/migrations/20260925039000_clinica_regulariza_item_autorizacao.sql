@@ -193,10 +193,7 @@ begin
 
     update public.clinica_autorizacao_itens
        set quantidade_utilizada = quantidade_utilizada + v_consumir,
-           status = case
-             when v_quantidade_autorizada - (quantidade_utilizada + v_consumir) > 0 then 'parcial'
-             else 'autorizado'
-           end,
+           status = 'autorizado',
            updated_at = now()
      where tenant_id = p_tenant_id
        and id = v_auth_item.id
@@ -208,6 +205,16 @@ begin
       v_quantidade_solicitada,
       v_saldo_antes
     );
+
+    update public.clinica_autorizacao_itens
+       set status = case
+             when v_quantidade_autorizada > 0 then 'parcial'
+             else v_status
+           end,
+           updated_at = now()
+     where tenant_id = p_tenant_id
+       and id = v_auth_item.id
+    returning * into v_auth_item;
   end if;
 
   v_saldo_depois := greatest(
