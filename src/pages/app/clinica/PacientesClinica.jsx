@@ -21,7 +21,10 @@ import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import { supabase } from '../../../lib/supabase/client'
-import { integracaoTissService } from '../../../services/integracaoTissService'
+import {
+  listarHistoricoElegibilidadeClinica,
+  verificarElegibilidadeBeneficiarioClinica,
+} from '../../../services/clinicaElegibilidadeService'
 import {
   criarPacienteClinica,
   listarAgendaClinica,
@@ -57,6 +60,22 @@ const sameDay = (a, b) => {
   return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate()
 }
 
+const elegibilidadeTone = {
+  ativa: 'emerald',
+  inativa: 'rose',
+  pendente: 'amber',
+  erro: 'rose',
+  nao_configurada: 'slate',
+}
+
+const elegibilidadeLabel = {
+  ativa: 'Elegível',
+  inativa: 'Não elegível',
+  pendente: 'Pendente',
+  erro: 'Erro',
+  nao_configurada: 'Não configurada',
+}
+
 export default function PacientesClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
   const [pacientes, setPacientes] = useState([])
@@ -67,6 +86,8 @@ export default function PacientesClinica() {
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
   const [checando, setChecando] = useState(null)
+  const [historicoElegibilidade, setHistoricoElegibilidade] = useState([])
+  const [loadingHistoricoElegibilidade, setLoadingHistoricoElegibilidade] = useState(false)
   const [novoOpen, setNovoOpen] = useState(false)
   const [step, setStep] = useState(0)
   const [drawerPaciente, setDrawerPaciente] = useState(null)
@@ -95,6 +116,35 @@ export default function PacientesClinica() {
   }, [tenantAtual?.id, unidadeAtual?.id])
 
   useEffect(() => { void carregar() }, [carregar])
+
+  const carregarHistoricoElegibilidade = useCallback(async (pacienteId) => {
+    if (!tenantAtual?.id || !pacienteId) {
+      setHistoricoElegibilidade([])
+      return
+    }
+
+    setLoadingHistoricoElegibilidade(true)
+    try {
+      const rows = await listarHistoricoElegibilidadeClinica({
+        tenantId: tenantAtual.id,
+        pacienteId,
+        limit: 80,
+      })
+      setHistoricoElegibilidade(rows)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar o histórico de elegibilidade.')
+    } finally {
+      setLoadingHistoricoElegibilidade(false)
+    }
+  }, [tenantAtual?.id])
+
+  useEffect(() => {
+    if (drawerPaciente?.id) {
+      void carregarHistoricoElegibilidade(drawerPaciente.id)
+    } else {
+      setHistoricoElegibilidade([])
+    }
+  }, [drawerPaciente?.id, carregarHistoricoElegibilidade])
 
   const agendaHoje = useMemo(
     () => agenda.filter((item) => sameDay(item.inicio, new Date())).sort((a, b) => new Date(a.inicio) - new Date(b.inicio)),
@@ -184,18 +234,48 @@ export default function PacientesClinica() {
   const verificarElegibilidade = async (paciente, beneficio) => {
     setChecando(beneficio.id)
     try {
-      const resposta = await integracaoTissService.verificarElegibilidade(
-        beneficio.convenio_id,
-        beneficio.numero_carteira,
-        {
-          unidade_id: unidadeAtual?.id || undefined,
-          nome_beneficiario: paciente.nome,
-        },
-      )
+      const resposta = await verificarElegibilidadeBeneficiarioClinica({
+        beneficiarioId: beneficio.id,
+        unidadeId: unidadeAtual?.id || null,
+      })
+
+      const novoStatus = resposta?.status_persistido || (resposta?.elegivel ? 'ativa' : 'inativa')
+      const novaMensagem = resposta?.motivo_negativa || resposta?.resposta || null
+
+      setDrawerPaciente((current) => {
+        if (!current || current.id !== paciente.id) return current
+        return {
+          ...current,
+          clinica_beneficiarios: (current.clinica_beneficiarios || []).map((item) => (
+            item.id === beneficio.id
+              ? {
+                  ...item,
+                  elegibilidade_status: novoStatus,
+                  elegibilidade_verificada_em: resposta?.consultado_em || new Date().toISOString(),
+                  elegibilidade_protocolo: resposta?.protocolo || null,
+                  elegibilidade_mensagem: novaMensagem,
+                  validade_carteira: resposta?.validade_carteira || item.validade_carteira,
+                }
+              : item
+          )),
+        }
+      })
+
+      await carregarHistoricoElegibilidade(paciente.id)
+      await carregar()
+
       if (resposta?.elegivel) {
-        await clinicSuccess('Elegibilidade confirmada!', 'Beneficiário elegível para atendimento na operadora.')
+        await clinicSuccess(
+          'Elegibilidade confirmada!',
+          resposta?.protocolo
+            ? `Beneficiário elegível. Protocolo ${resposta.protocolo}.`
+            : 'Beneficiário elegível para atendimento na operadora.',
+        )
       } else {
-        await clinicWarning('Elegibilidade não confirmada', resposta?.motivo_negativa || resposta?.resposta || 'A operadora não confirmou a elegibilidade deste beneficiário.')
+        await clinicWarning(
+          'Elegibilidade não confirmada',
+          resposta?.motivo_negativa || resposta?.resposta || 'A operadora não confirmou a elegibilidade deste beneficiário.',
+        )
       }
     } catch (error) {
       notify.error(error.message || 'Falha ao verificar elegibilidade TISS.')
@@ -503,19 +583,89 @@ export default function PacientesClinica() {
             <div className="rounded-xl border border-slate-200 p-4">
               <p className="text-sm font-bold text-slate-900">Convênio e elegibilidade</p>
               <div className="mt-3 space-y-3">
-                {drawerBeneficios.map((b) => (
-                  <div key={b.id}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-semibold text-slate-900">{b.convenios?.nome || 'Convênio'}</p>
-                        <p className="mt-0.5 text-[10px] text-slate-500">Carteira {b.numero_carteira}{b.plano ? ` · ${b.plano}` : ''}</p>
+                {drawerBeneficios.map((b) => {
+                  const historico = historicoElegibilidade
+                    .filter((item) => item.beneficiario_id === b.id)
+                    .slice(0, 4)
+                  const statusElegibilidade = b.elegibilidade_status || 'pendente'
+
+                  return (
+                    <div key={b.id} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-xs font-semibold text-slate-900">{b.convenios?.nome || 'Convênio'}</p>
+                            <ClinicStatusBadge tone={elegibilidadeTone[statusElegibilidade] || 'slate'}>
+                              {elegibilidadeLabel[statusElegibilidade] || statusElegibilidade}
+                            </ClinicStatusBadge>
+                          </div>
+                          <p className="mt-1 text-[10px] text-slate-500">
+                            Carteira {b.numero_carteira}{b.plano ? ` · ${b.plano}` : ''}
+                          </p>
+                          {b.validade_carteira && (
+                            <p className="mt-0.5 text-[10px] text-slate-400">
+                              Validade {new Date(`${b.validade_carteira}T00:00:00`).toLocaleDateString('pt-BR')}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={checando === b.id}
+                          onClick={() => verificarElegibilidade(drawerPaciente, b)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1.5 text-[10px] font-semibold text-emerald-700 disabled:opacity-60"
+                        >
+                          {checando === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+                          {checando === b.id ? 'Consultando' : 'Verificar'}
+                        </button>
                       </div>
-                      <button type="button" disabled={checando === b.id} onClick={() => verificarElegibilidade(drawerPaciente, b)} className="rounded-lg bg-emerald-50 px-2 py-1.5 text-[10px] font-semibold text-emerald-700">
-                        {checando === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Verificar'}
-                      </button>
+
+                      {b.elegibilidade_verificada_em && (
+                        <div className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Última verificação</p>
+                          <p className="mt-1 text-[10px] text-slate-600">
+                            {new Date(b.elegibilidade_verificada_em).toLocaleString('pt-BR')}
+                            {b.elegibilidade_protocolo ? ` · Protocolo ${b.elegibilidade_protocolo}` : ''}
+                          </p>
+                          {b.elegibilidade_mensagem && (
+                            <p className="mt-1 text-[10px] leading-4 text-slate-500">{b.elegibilidade_mensagem}</p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="mt-3 border-t border-slate-200 pt-3">
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Histórico de elegibilidade</p>
+                        {loadingHistoricoElegibilidade ? (
+                          <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-400">
+                            <Loader2 className="h-3 w-3 animate-spin" />Carregando histórico...
+                          </div>
+                        ) : historico.length ? (
+                          <div className="mt-2 space-y-2">
+                            {historico.map((item) => (
+                              <div key={item.id} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <ClinicStatusBadge tone={item.elegivel ? 'emerald' : item.status_resultado === 'erro' ? 'amber' : 'rose'}>
+                                    {item.elegivel ? 'Elegível' : item.status_resultado === 'erro' ? 'Erro' : 'Não elegível'}
+                                  </ClinicStatusBadge>
+                                  <span className="text-[9px] text-slate-400">{new Date(item.consultado_em).toLocaleString('pt-BR')}</span>
+                                </div>
+                                {(item.motivo_negativa || item.resposta) && (
+                                  <p className="mt-1.5 text-[10px] leading-4 text-slate-500">{item.motivo_negativa || item.resposta}</p>
+                                )}
+                                {item.dados_operacionais?.integracao_escopo && (
+                                  <p className="mt-1 text-[9px] text-slate-400">
+                                    Integração {item.dados_operacionais.integracao_escopo}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="mt-2 text-[10px] text-slate-400">Nenhuma consulta real registrada ainda.</p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
                 {!drawerBeneficios.length && <p className="text-xs text-slate-500">Nenhum convênio vinculado.</p>}
               </div>
             </div>
