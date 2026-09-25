@@ -334,6 +334,16 @@ export default function FaturamentoClinicaTiss() {
     }
   }, [guias])
 
+  const totaisLancamentos = useMemo(() => {
+    return itens.reduce((acc, itemAtual) => {
+      const valor = Number(itemAtual.valor_total || 0)
+      if (itemAtual.tipo_lancamento === 'outra_despesa') acc.outrasDespesas += valor
+      else acc.procedimentos += valor
+      acc.total += valor
+      return acc
+    }, { procedimentos: 0, outrasDespesas: 0, total: 0 })
+  }, [itens])
+
   const operadoras = useMemo(
     () => [...new Set(guias.map((g) => g.convenio_nome).filter(Boolean))].sort(),
     [guias]
@@ -756,7 +766,11 @@ export default function FaturamentoClinicaTiss() {
                           <div className="overflow-hidden rounded-lg border border-slate-200">
                             <div className="grid grid-cols-[90px_86px_minmax(120px,1fr)_50px_90px] gap-2 bg-slate-50 px-3 py-2 text-[9px] font-bold uppercase text-slate-400"><span>Código</span><span>Tipo</span><span>Descrição</span><span>Qtde.</span><span className="text-right">Valor</span></div>
                             {itens.map((i) => <div key={i.id} className="grid grid-cols-[90px_86px_minmax(120px,1fr)_50px_90px] gap-2 border-t border-slate-100 px-3 py-2 text-[10px]"><strong>{i.codigo_procedimento}</strong><span className={`font-semibold ${i.tipo_lancamento === 'outra_despesa' ? 'text-violet-700' : 'text-blue-700'}`}>{i.tipo_lancamento === 'outra_despesa' ? (i.tipo_despesa || 'Despesa') : 'Procedimento'}</span><span className="truncate text-slate-600">{i.descricao || 'Sem descrição'}</span><span>{Number(i.quantidade)}</span><strong className="text-right">{money(i.valor_total)}</strong></div>)}
-                            <div className="flex justify-end border-t border-slate-100 px-3 py-2 text-xs"><span className="mr-3 text-slate-500">Total da guia</span><strong className="text-sm">{money(selecionada.valor_total)}</strong></div>
+                            <div className="grid gap-2 border-t border-slate-100 bg-slate-50/60 px-3 py-3 text-xs sm:grid-cols-3">
+                              <div><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Procedimentos</p><p className="mt-1 font-bold text-blue-700">{money(totaisLancamentos.procedimentos)}</p></div>
+                              <div><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Outras despesas</p><p className="mt-1 font-bold text-violet-700">{money(totaisLancamentos.outrasDespesas)}</p></div>
+                              <div className="sm:text-right"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Total da guia</p><p className="mt-1 text-sm font-extrabold text-slate-950">{money(selecionada.valor_total)}</p></div>
+                            </div>
                           </div>
                         ) : <ClinicEmptyState title="Nenhum lançamento" description="Adicione procedimentos ou outras despesas com preço da tabela vigente." icon={Plus} />}
                       </div>
