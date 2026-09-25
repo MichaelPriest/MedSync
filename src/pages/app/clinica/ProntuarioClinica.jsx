@@ -32,7 +32,7 @@ import {
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
-import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
+import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
   criarExameClinica,
   criarPrescricaoClinica,
