@@ -151,9 +151,10 @@ export default function ProntuarioClinica() {
     [atendimentos, atendimentoId]
   )
 
-  const recarregarWorkspace = useCallback(async (atendimento = atendimentoSelecionado) => {
+  const carregarWorkspace = useCallback(async (atendimento) => {
     if (!tenantAtual?.id || !atendimento?.id) {
       setWorkspace(emptyWorkspace)
+      setLoadingWorkspace(false)
       return
     }
 
@@ -170,10 +171,21 @@ export default function ProntuarioClinica() {
     } finally {
       setLoadingWorkspace(false)
     }
-  }, [tenantAtual?.id, atendimentoSelecionado])
+  }, [tenantAtual?.id])
+
+  const recarregarWorkspace = useCallback(async () => {
+    await carregarWorkspace(atendimentoSelecionado)
+  }, [carregarWorkspace, atendimentoSelecionado])
 
   const carregarAtendimentos = useCallback(async () => {
-    if (!tenantAtual?.id) return
+    if (!tenantAtual?.id) {
+      setAtendimentos([])
+      setAtendimentoId('')
+      setWorkspace(emptyWorkspace)
+      setLoading(false)
+      return
+    }
+
     setLoading(true)
     try {
       const rows = await listarAtendimentosClinica({
@@ -181,29 +193,39 @@ export default function ProntuarioClinica() {
         unidadeId: unidadeAtual?.id || null,
       })
       setAtendimentos(rows)
+      setAtendimentoId((current) => (
+        rows.some((item) => item.id === current)
+          ? current
+          : rows[0]?.id || ''
+      ))
 
-      const atual = rows.find((item) => item.id === atendimentoId) || rows[0] || null
-      if (atual) {
-        setAtendimentoId(atual.id)
-        await recarregarWorkspace(atual)
-      } else {
-        setAtendimentoId('')
+      if (!rows.length) {
         setWorkspace(emptyWorkspace)
+        setLoadingWorkspace(false)
       }
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar atendimentos.')
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id, unidadeAtual?.id, atendimentoId, recarregarWorkspace])
+  }, [tenantAtual?.id, unidadeAtual?.id])
 
-  useEffect(() => { void carregarAtendimentos() }, [carregarAtendimentos])
+  useEffect(() => {
+    void carregarAtendimentos()
+  }, [carregarAtendimentos])
 
-  const abrirProntuario = async (id) => {
-    const atendimento = atendimentos.find((item) => item.id === id)
+  useEffect(() => {
+    if (!atendimentoSelecionado?.id) {
+      setWorkspace(emptyWorkspace)
+      setLoadingWorkspace(false)
+      return
+    }
+    void carregarWorkspace(atendimentoSelecionado)
+  }, [atendimentoSelecionado?.id, carregarWorkspace])
+
+  const abrirProntuario = (id) => {
     setAtendimentoId(id)
     setTab('resumo')
-    await recarregarWorkspace(atendimento)
   }
 
   const profissionalId = atendimentoSelecionado?.profissional_id || null
