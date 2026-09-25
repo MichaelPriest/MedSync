@@ -88,11 +88,11 @@ const honorariumProfessionalXml = (professional: any, values: unknown[]) => {
   const uf = required(normalizeUf(professional.uf_conselho), 'UF do conselho profissional')
   const cbo = required(professional.cbo, 'CBO do profissional')
   values.push(nome, conselho, numero, uf, cbo)
-  return `<tiss:nomeProfissional>${escapeXml(nome)}</tiss:nomeProfissional>` +
-    `<tiss:conselhoProfissional>${escapeXml(conselho)}</tiss:conselhoProfissional>` +
+  return `<tiss:nomeProf>${escapeXml(nome)}</tiss:nomeProf>` +
+    `<tiss:conselho>${escapeXml(conselho)}</tiss:conselho>` +
     `<tiss:numeroConselhoProfissional>${escapeXml(numero)}</tiss:numeroConselhoProfissional>` +
     `<tiss:UF>${escapeXml(uf)}</tiss:UF>` +
-    `<tiss:CBO>${escapeXml(cbo)}</tiss:CBO>`
+    `<tiss:CBOS>${escapeXml(cbo)}</tiss:CBOS>`
 }
 
 const guideHeaderXml = (operatorAns: string, guide: any, values: unknown[]) => {
@@ -344,7 +344,7 @@ const honorariumXml = ({
       `<tiss:procedimento>${procedure}</tiss:procedimento><tiss:quantidadeExecutada>${escapeXml(qty)}</tiss:quantidadeExecutada>` +
       `${via ? `<tiss:viaAcesso>${escapeXml(via)}</tiss:viaAcesso>` : ''}${technique ? `<tiss:tecnicaUtilizada>${escapeXml(technique)}</tiss:tecnicaUtilizada>` : ''}` +
       `<tiss:reducaoAcrescimo>${reduction}</tiss:reducaoAcrescimo><tiss:valorUnitario>${unitValue}</tiss:valorUnitario><tiss:valorTotal>${totalValue}</tiss:valorTotal>` +
-      `<tiss:profissionais><tiss:grauParticipacao>00</tiss:grauParticipacao><tiss:codProfissional>${code ? `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>` : `<tiss:cpfContratado>${cpf}</tiss:cpfContratado>`}</tiss:codProfissional>${teamProfessional}</tiss:profissionais></tiss:procedimentoRealizado>`
+      `<tiss:profissionais><tiss:grauPart>00</tiss:grauPart><tiss:codProfissional>${code ? `<tiss:codigoPrestadorNaOperadora>${escapeXml(code)}</tiss:codigoPrestadorNaOperadora>` : `<tiss:cpfContratado>${cpf}</tiss:cpfContratado>`}</tiss:codProfissional>${teamProfessional}</tiss:profissionais></tiss:procedimentoRealizado>`
   }).join('')
   parts.push(`<tiss:procedimentosRealizados>${procedures}</tiss:procedimentosRealizados>`)
   const total = money(guide.valor_total || items.reduce((sum: number, item: any) => sum + Number(item.valor_total || 0), 0))
