@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
   })
 
   try {
-    await requireActiveProfile(req, admin)
+    const { profile } = await requireActiveProfile(req, admin)
 
     const body = await req.json().catch(() => ({}))
     const tabela = clean(body?.tabela || '22')
@@ -114,12 +114,48 @@ Deno.serve(async (req: Request) => {
       throw new HttpError(400, 'Termo de busca muito longo.')
     }
 
+    const { data: localRows, error: localError } = await admin.rpc('clinica_buscar_tuss_22_local', {
+      p_tenant_id: profile.tenant_id,
+      p_busca: busca,
+      p_limit: 30,
+    })
+
+    if (localError) {
+      console.error('TUSS 22 local fallback error', {
+        message: localError.message,
+        tenant_id: profile.tenant_id,
+      })
+    } else if (Array.isArray(localRows) && localRows.length > 0) {
+      const itens = localRows.map((row: any) => ({
+        codigo: clean(row?.codigo),
+        descricao: clean(row?.descricao),
+        versao: clean(row?.versao) || null,
+        ativo: row?.ativo !== false,
+        fonte: clean(row?.fonte) || 'Tabela comercial vinculada à TUSS 22',
+      }))
+
+      return jsonResponse({
+        success: true,
+        data: {
+          tabela,
+          pagina: 1,
+          busca,
+          total: itens.length,
+          itens,
+          fonte: 'Base local do convênio com códigos TUSS 22',
+          fonte_url: 'https://www.gov.br/ans/pt-br/assuntos/prestadores/padrao-para-troca-de-informacao-de-saude-suplementar-2013-tiss/codigos-da-tuss',
+          atualizado_em: new Date().toISOString(),
+          origem_local: true,
+        },
+      }, 200, req)
+    }
+
     const url = new URL(`${OCL_BASE_URL}/concepts/tuss-${tabela}`)
     url.searchParams.set('page', String(pagina))
     url.searchParams.set('q', busca)
 
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 8000)
+    const timeout = setTimeout(() => controller.abort(), 18000)
 
     let upstream: Response
     try {
@@ -132,7 +168,20 @@ Deno.serve(async (req: Request) => {
       })
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new HttpError(504, 'A consulta à ANS/OCL excedeu o tempo limite.')
+        return jsonResponse({
+          success: true,
+          data: {
+            tabela,
+            pagina,
+            busca,
+            total: 0,
+            itens: [],
+            fonte: 'ANS/OCL',
+            fonte_url: 'https://www.gov.br/ans/pt-br/assuntos/prestadores/padrao-para-troca-de-informacao-de-saude-suplementar-2013-tiss/codigos-da-tuss',
+            atualizado_em: new Date().toISOString(),
+            aviso: 'A ANS/OCL está demorando para responder. Tente novamente em alguns instantes.',
+          },
+        }, 200, req)
       }
       throw error
     } finally {
@@ -149,10 +198,25 @@ Deno.serve(async (req: Request) => {
         busca_length: busca.length,
         body_preview: rawText.slice(0, 500),
       })
-      throw new HttpError(
-        upstream.status >= 500 ? 502 : 424,
-        `A ANS/OCL respondeu com status ${upstream.status}.`
-      )
+
+      if (upstream.status >= 500) {
+        return jsonResponse({
+          success: true,
+          data: {
+            tabela,
+            pagina,
+            busca,
+            total: 0,
+            itens: [],
+            fonte: 'ANS/OCL',
+            fonte_url: 'https://www.gov.br/ans/pt-br/assuntos/prestadores/padrao-para-troca-de-informacao-de-saude-suplementar-2013-tiss/codigos-da-tuss',
+            atualizado_em: new Date().toISOString(),
+            aviso: `A ANS/OCL está temporariamente indisponível (HTTP ${upstream.status}).`,
+          },
+        }, 200, req)
+      }
+
+      throw new HttpError(424, `A ANS/OCL respondeu com status ${upstream.status}.`)
     }
 
     let payload: any
