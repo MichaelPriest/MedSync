@@ -242,6 +242,102 @@ export async function atualizarPacienteClinica({
   return atualizado
 }
 
+export async function salvarBeneficiarioClinica({
+  tenantId,
+  pacienteId,
+  unidadeId = null,
+  beneficiario,
+}) {
+  if (!tenantId || !pacienteId) throw new Error('Paciente inválido.')
+  if (!beneficiario?.convenioId) throw new Error('Selecione o convênio.')
+  if (!clean(beneficiario?.numeroCarteira)) throw new Error('Informe o número da carteirinha.')
+
+  const payload = {
+    convenio_id: beneficiario.convenioId,
+    unidade_id: Object.prototype.hasOwnProperty.call(beneficiario, 'unidadeId')
+      ? (beneficiario.unidadeId || null)
+      : (unidadeId || null),
+    numero_carteira: clean(beneficiario.numeroCarteira),
+    plano: clean(beneficiario.plano),
+    validade_carteira: beneficiario.validadeCarteira || null,
+    registro_ans: clean(beneficiario.registroAns),
+    ativo: beneficiario.ativo !== false,
+    updated_at: new Date().toISOString(),
+  }
+
+  let query
+  if (clean(beneficiario.id)) {
+    query = supabase
+      .from('clinica_beneficiarios')
+      .update(payload)
+      .eq('tenant_id', tenantId)
+      .eq('paciente_id', pacienteId)
+      .eq('id', beneficiario.id)
+  } else {
+    query = supabase
+      .from('clinica_beneficiarios')
+      .insert({
+        tenant_id: tenantId,
+        paciente_id: pacienteId,
+        ...payload,
+      })
+  }
+
+  const { data, error } = await query.select('*,convenios(nome,registro_ans,codigo_ans)').single()
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
+export async function listarDocumentosPacienteClinica({ tenantId, pacienteId }) {
+  if (!tenantId || !pacienteId) return []
+  const { data, error } = await supabase
+    .from('clinica_paciente_documentos')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('paciente_id', pacienteId)
+    .order('created_at', { ascending: false })
+  if (error) throw clinicRuntimeError(error)
+  return data || []
+}
+
+export async function salvarDocumentoPacienteClinica({ tenantId, pacienteId, documento }) {
+  if (!tenantId || !pacienteId) throw new Error('Paciente inválido.')
+  if (!clean(documento?.tipo)) throw new Error('Informe o tipo do documento.')
+
+  const payload = {
+    tipo: clean(documento.tipo),
+    numero: clean(documento.numero),
+    orgao_emissor: clean(documento.orgaoEmissor),
+    emitido_em: documento.emitidoEm || null,
+    validade_ate: documento.validadeAte || null,
+    status: documento.status || 'valido',
+    observacoes: clean(documento.observacoes),
+    updated_at: new Date().toISOString(),
+  }
+
+  let query
+  if (clean(documento.id)) {
+    query = supabase
+      .from('clinica_paciente_documentos')
+      .update(payload)
+      .eq('tenant_id', tenantId)
+      .eq('paciente_id', pacienteId)
+      .eq('id', documento.id)
+  } else {
+    query = supabase
+      .from('clinica_paciente_documentos')
+      .insert({
+        tenant_id: tenantId,
+        paciente_id: pacienteId,
+        ...payload,
+      })
+  }
+
+  const { data, error } = await query.select('*').single()
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
 export async function listarBeneficiariosClinica({ tenantId, pacienteId = null }) {
   if (!tenantId) return []
   let query = supabase
@@ -475,6 +571,97 @@ export async function atualizarProfissionalClinica({
     if (documentError) throw clinicRuntimeError(documentError)
   }
 
+  return data
+}
+
+export async function salvarContratoProfissionalClinica({
+  tenantId,
+  profissionalId,
+  unidadeId = null,
+  contrato,
+}) {
+  if (!tenantId || !profissionalId) throw new Error('Profissional inválido.')
+  if (!contrato?.vigenciaInicio) throw new Error('Informe o início da vigência do contrato.')
+
+  const payload = {
+    unidade_id: Object.prototype.hasOwnProperty.call(contrato, 'unidadeId')
+      ? (contrato.unidadeId || null)
+      : (unidadeId || null),
+    convenio_id: contrato.convenioId || null,
+    numero_contrato: clean(contrato.numeroContrato),
+    tipo_vinculo: contrato.tipoVinculo || 'prestacao_servico',
+    forma_remuneracao: contrato.formaRemuneracao || 'salario',
+    vigencia_inicio: contrato.vigenciaInicio,
+    vigencia_fim: contrato.vigenciaFim || null,
+    valor_salario: contrato.valorSalario === '' ? null : Number(contrato.valorSalario),
+    percentual_repasse: contrato.percentualRepasse === '' ? null : Number(contrato.percentualRepasse),
+    valor_hora: contrato.valorHora === '' ? null : Number(contrato.valorHora),
+    valor_fixo_procedimento: contrato.valorFixoProcedimento === '' ? null : Number(contrato.valorFixoProcedimento),
+    carga_horaria_mensal: contrato.cargaHorariaMensal === '' ? null : Number(contrato.cargaHorariaMensal),
+    dia_pagamento: contrato.diaPagamento === '' ? null : Number(contrato.diaPagamento),
+    status: contrato.status || 'ativo',
+    observacoes: clean(contrato.observacoes),
+    updated_at: new Date().toISOString(),
+  }
+
+  let query
+  if (clean(contrato.id)) {
+    query = supabase
+      .from('clinica_profissional_contratos')
+      .update(payload)
+      .eq('tenant_id', tenantId)
+      .eq('profissional_id', profissionalId)
+      .eq('id', contrato.id)
+  } else {
+    query = supabase
+      .from('clinica_profissional_contratos')
+      .insert({
+        tenant_id: tenantId,
+        profissional_id: profissionalId,
+        ...payload,
+      })
+  }
+
+  const { data, error } = await query.select('*').single()
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
+export async function salvarDocumentoProfissionalClinica({ tenantId, profissionalId, documento }) {
+  if (!tenantId || !profissionalId) throw new Error('Profissional inválido.')
+  if (!clean(documento?.tipo)) throw new Error('Informe o tipo do documento.')
+
+  const payload = {
+    tipo: clean(documento.tipo),
+    numero: clean(documento.numero),
+    orgao_emissor: clean(documento.orgaoEmissor),
+    emitido_em: documento.emitidoEm || null,
+    validade_ate: documento.validadeAte || null,
+    status: documento.status || 'valido',
+    observacoes: clean(documento.observacoes),
+    updated_at: new Date().toISOString(),
+  }
+
+  let query
+  if (clean(documento.id)) {
+    query = supabase
+      .from('clinica_profissional_documentos')
+      .update(payload)
+      .eq('tenant_id', tenantId)
+      .eq('profissional_id', profissionalId)
+      .eq('id', documento.id)
+  } else {
+    query = supabase
+      .from('clinica_profissional_documentos')
+      .insert({
+        tenant_id: tenantId,
+        profissional_id: profissionalId,
+        ...payload,
+      })
+  }
+
+  const { data, error } = await query.select('*').single()
+  if (error) throw clinicRuntimeError(error)
   return data
 }
 
