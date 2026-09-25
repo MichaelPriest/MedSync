@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle, CalendarDays, CheckCircle2, FileText, Filter, Layers3,
+  AlertTriangle, CalendarDays, CheckCircle2, FileText, Filter, Layers3, Loader2,
   MoreVertical, Plus, Save, Search, Send, SlidersHorizontal
 } from 'lucide-react'
 import {
@@ -23,6 +23,7 @@ import { clinicConfirm, clinicSuccess, clinicWarning } from '../../../lib/clinic
 import {
   adicionarItemGuiaClinica,
   atualizarGuiaClinica,
+  buscarProcedimentosTuss,
   avaliarPendenciasGuia,
   listarGuiasClinica,
   listarItensGuiaClinica,
@@ -72,11 +73,80 @@ export default function FaturamentoClinicaTiss() {
   const [editorTab, setEditorTab] = useState('cabecalho')
   const [lotTab, setLotTab] = useState('elaboracao')
   const [itemModal, setItemModal] = useState(false)
+  const [tussBusca, setTussBusca] = useState('')
+  const [tussResultados, setTussResultados] = useState([])
+  const [tussLoading, setTussLoading] = useState(false)
+  const [tussErro, setTussErro] = useState('')
+  const [tussSelecionado, setTussSelecionado] = useState(null)
   const [busca, setBusca] = useState('')
   const [operadora, setOperadora] = useState('')
   const [status, setStatus] = useState('')
   const [cab, setCab] = useState({ numeroGuiaPrestador: '', numeroGuiaOperadora: '', numeroLote: '', protocolo: '' })
   const [item, setItem] = useState({ codigoTabela: '22', codigoProcedimento: '', descricao: '', quantidade: '1', valorUnitario: '', profissionalId: '', cbo: '' })
+
+  useEffect(() => {
+    if (!itemModal) return undefined
+
+    const termo = tussBusca.trim()
+    const selecionadoLabel = tussSelecionado
+      ? `${tussSelecionado.codigo} · ${tussSelecionado.descricao}`
+      : ''
+
+    if (termo.length < 2 || (selecionadoLabel && termo === selecionadoLabel)) {
+      setTussResultados([])
+      setTussErro('')
+      setTussLoading(false)
+      return undefined
+    }
+
+    let active = true
+    const timer = window.setTimeout(async () => {
+      setTussLoading(true)
+      setTussErro('')
+      try {
+        const resultado = await buscarProcedimentosTuss({ busca: termo, pagina: 1 })
+        if (!active) return
+        setTussResultados((resultado.itens || []).slice(0, 20))
+      } catch (error) {
+        if (!active) return
+        setTussResultados([])
+        setTussErro(error.message || 'Falha ao consultar a TUSS oficial.')
+      } finally {
+        if (active) setTussLoading(false)
+      }
+    }, 350)
+
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [itemModal, tussBusca, tussSelecionado])
+
+  const selecionarProcedimentoTuss = (procedimento) => {
+    setTussSelecionado(procedimento)
+    setTussBusca(`${procedimento.codigo} · ${procedimento.descricao}`)
+    setTussResultados([])
+    setTussErro('')
+    setItem((current) => ({
+      ...current,
+      codigoTabela: '22',
+      codigoProcedimento: procedimento.codigo,
+      descricao: procedimento.descricao,
+    }))
+  }
+
+  const limparSelecaoTuss = () => {
+    setTussSelecionado(null)
+    setTussBusca('')
+    setTussResultados([])
+    setTussErro('')
+    setItem((current) => ({
+      ...current,
+      codigoTabela: '22',
+      codigoProcedimento: '',
+      descricao: '',
+    }))
+  }
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -191,6 +261,10 @@ export default function FaturamentoClinicaTiss() {
         item: { ...item, cbo: item.cbo || prof?.cbo || '' }
       })
       setItem({ codigoTabela: '22', codigoProcedimento: '', descricao: '', quantidade: '1', valorUnitario: '', profissionalId: '', cbo: '' })
+      setTussBusca('')
+      setTussResultados([])
+      setTussErro('')
+      setTussSelecionado(null)
       setItens(await listarItensGuiaClinica({ tenantId: tenantAtual.id, guiaId: selecionada.id }))
       setItemModal(false)
       await carregar()
@@ -451,15 +525,102 @@ export default function FaturamentoClinicaTiss() {
 
       <ClinicModal
         open={itemModal}
-        onOpenChange={setItemModal}
+        onOpenChange={(open) => {
+          setItemModal(open)
+          if (!open) {
+            setTussBusca('')
+            setTussResultados([])
+            setTussErro('')
+            setTussSelecionado(null)
+          }
+        }}
         title="Adicionar procedimento TUSS"
         description={selecionada ? `${selecionada.paciente_nome} · ${selecionada.tipo_guia}` : 'Guia TISS'}
         size="lg"
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setItemModal(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-add-tuss-item" className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Adicionar item</button></div>}
       >
         <form id="clinic-add-tuss-item" onSubmit={adicionarItem} className="grid gap-3 md:grid-cols-2">
-          <input required className={clinicFieldClass} placeholder="Código TUSS *" value={item.codigoProcedimento} onChange={(e) => setItem({ ...item, codigoProcedimento: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Descrição" value={item.descricao} onChange={(e) => setItem({ ...item, descricao: e.target.value })} />
+          <div className="relative md:col-span-2">
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Buscar procedimento na TUSS 22 oficial
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                className={`${clinicFieldClass} pl-9 pr-10`}
+                placeholder="Digite código ou nome do procedimento..."
+                value={tussBusca}
+                onChange={(event) => {
+                  setTussSelecionado(null)
+                  setTussBusca(event.target.value)
+                }}
+                autoComplete="off"
+              />
+              {tussLoading && (
+                <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#0757f2]" />
+              )}
+            </div>
+
+            {tussResultados.length > 0 && (
+              <div className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                {tussResultados.map((procedimento) => (
+                  <button
+                    key={`${procedimento.codigo}-${procedimento.descricao}`}
+                    type="button"
+                    onClick={() => selecionarProcedimentoTuss(procedimento)}
+                    className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-blue-50"
+                  >
+                    <span className="mt-0.5 shrink-0 rounded-md bg-blue-50 px-2 py-1 text-[10px] font-extrabold text-[#0757f2]">
+                      {procedimento.codigo}
+                    </span>
+                    <span className="min-w-0 text-xs leading-5 text-slate-700">{procedimento.descricao}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {tussErro ? (
+              <p className="mt-1.5 text-[10px] font-medium text-rose-600">{tussErro}</p>
+            ) : (
+              <p className="mt-1.5 text-[10px] text-slate-400">
+                Fonte oficial ANS/OCL · Tabela 22 — Procedimentos em saúde
+              </p>
+            )}
+
+            {tussSelecionado && (
+              <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-700">Procedimento oficial selecionado</p>
+                  <p className="mt-0.5 truncate text-xs font-semibold text-emerald-900">
+                    {tussSelecionado.codigo} · {tussSelecionado.descricao}
+                  </p>
+                </div>
+                <button type="button" onClick={limparSelecaoTuss} className="shrink-0 text-[10px] font-bold text-emerald-700">
+                  Trocar
+                </button>
+              </div>
+            )}
+          </div>
+
+          <input
+            required
+            className={clinicFieldClass}
+            placeholder="Código TUSS *"
+            value={item.codigoProcedimento}
+            onChange={(e) => {
+              setTussSelecionado(null)
+              setItem({ ...item, codigoProcedimento: e.target.value })
+            }}
+          />
+          <input
+            className={clinicFieldClass}
+            placeholder="Descrição"
+            value={item.descricao}
+            onChange={(e) => {
+              setTussSelecionado(null)
+              setItem({ ...item, descricao: e.target.value })
+            }}
+          />
           <input type="number" min="0.0001" step="0.0001" className={clinicFieldClass} placeholder="Quantidade" value={item.quantidade} onChange={(e) => setItem({ ...item, quantidade: e.target.value })} />
           <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Valor unitário" value={item.valorUnitario} onChange={(e) => setItem({ ...item, valorUnitario: e.target.value })} />
           <select className={`${clinicFieldClass} md:col-span-2`} value={item.profissionalId} onChange={(e) => setItem({ ...item, profissionalId: e.target.value })}>
