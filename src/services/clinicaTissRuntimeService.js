@@ -60,7 +60,7 @@ export async function listarPacientesClinica({ tenantId, busca = '' }) {
   if (!tenantId) return []
   let query = supabase
     .from('clinica_pacientes')
-    .select('id,nome,nome_social,cpf,cns,data_nascimento,sexo,telefone,email,status,created_at,clinica_beneficiarios(id,convenio_id,unidade_id,numero_carteira,plano,validade_carteira,ativo,elegibilidade_status,elegibilidade_verificada_em,elegibilidade_protocolo,elegibilidade_mensagem,convenios(nome,registro_ans,codigo_ans))')
+    .select('*,clinica_beneficiarios(id,convenio_id,unidade_id,numero_carteira,plano,validade_carteira,ativo,elegibilidade_status,elegibilidade_verificada_em,elegibilidade_protocolo,elegibilidade_mensagem,convenios(nome,registro_ans,codigo_ans))')
     .eq('tenant_id', tenantId)
     .order('nome')
   if (busca.trim()) query = query.ilike('nome', `%${busca.trim()}%`)
@@ -84,7 +84,33 @@ export async function criarPacienteClinica({ tenantId, unidadeId = null, pacient
       data_nascimento: paciente.dataNascimento || null,
       sexo: clean(paciente.sexo),
       telefone: clean(paciente.telefone),
+      telefone_secundario: clean(paciente.telefoneSecundario),
       email: clean(paciente.email),
+      rg: clean(paciente.rg),
+      orgao_emissor_rg: clean(paciente.orgaoEmissorRg),
+      uf_rg: clean(paciente.ufRg)?.toUpperCase(),
+      data_emissao_rg: paciente.dataEmissaoRg || null,
+      nome_mae: clean(paciente.nomeMae),
+      nome_pai: clean(paciente.nomePai),
+      estado_civil: clean(paciente.estadoCivil),
+      nacionalidade: clean(paciente.nacionalidade),
+      naturalidade: clean(paciente.naturalidade),
+      profissao: clean(paciente.profissao),
+      cep: clean(paciente.cep),
+      logradouro: clean(paciente.logradouro),
+      numero: clean(paciente.numero),
+      complemento: clean(paciente.complemento),
+      bairro: clean(paciente.bairro),
+      cidade: clean(paciente.cidade),
+      uf: clean(paciente.uf)?.toUpperCase(),
+      contato_emergencia_nome: clean(paciente.contatoEmergenciaNome),
+      contato_emergencia_parentesco: clean(paciente.contatoEmergenciaParentesco),
+      contato_emergencia_telefone: clean(paciente.contatoEmergenciaTelefone),
+      responsavel_nome: clean(paciente.responsavelNome),
+      responsavel_cpf: clean(paciente.responsavelCpf),
+      responsavel_parentesco: clean(paciente.responsavelParentesco),
+      responsavel_telefone: clean(paciente.responsavelTelefone),
+      observacoes_cadastrais: clean(paciente.observacoesCadastrais),
     })
     .select('*')
     .single()
@@ -130,7 +156,7 @@ export async function listarProfissionaisClinica({ tenantId, unidadeId = null })
   if (!tenantId) return []
   let query = supabase
     .from('clinica_profissionais')
-    .select('*')
+    .select('*,clinica_profissional_contratos(id,tipo_vinculo,forma_remuneracao,vigencia_inicio,vigencia_fim,valor_salario,percentual_repasse,valor_hora,valor_fixo_procedimento,status),clinica_profissional_documentos(id,tipo,numero,validade_ate,status)')
     .eq('tenant_id', tenantId)
     .eq('ativo', true)
     .order('nome')
@@ -140,7 +166,13 @@ export async function listarProfissionaisClinica({ tenantId, unidadeId = null })
   return data || []
 }
 
-export async function criarProfissionalClinica({ tenantId, unidadeId = null, profissional }) {
+export async function criarProfissionalClinica({
+  tenantId,
+  unidadeId = null,
+  profissional,
+  contrato = null,
+  documento = null,
+}) {
   if (!clean(profissional?.nome)) throw new Error('Nome do profissional é obrigatório.')
   const { data, error } = await supabase
     .from('clinica_profissionais')
@@ -149,6 +181,24 @@ export async function criarProfissionalClinica({ tenantId, unidadeId = null, pro
       unidade_id: unidadeId || null,
       nome: clean(profissional.nome),
       cpf: clean(profissional.cpf),
+      rg: clean(profissional.rg),
+      orgao_emissor_rg: clean(profissional.orgaoEmissorRg),
+      data_nascimento: profissional.dataNascimento || null,
+      telefone: clean(profissional.telefone),
+      celular: clean(profissional.celular),
+      email: clean(profissional.email),
+      cep: clean(profissional.cep),
+      logradouro: clean(profissional.logradouro),
+      numero: clean(profissional.numero),
+      complemento: clean(profissional.complemento),
+      bairro: clean(profissional.bairro),
+      cidade: clean(profissional.cidade),
+      uf: clean(profissional.uf)?.toUpperCase(),
+      chave_pix: clean(profissional.chavePix),
+      banco: clean(profissional.banco),
+      agencia: clean(profissional.agencia),
+      conta: clean(profissional.conta),
+      tipo_conta: clean(profissional.tipoConta),
       conselho: clean(profissional.conselho),
       codigo_conselho_ans: clean(profissional.codigoConselhoAns),
       numero_conselho: clean(profissional.numeroConselho),
@@ -161,6 +211,54 @@ export async function criarProfissionalClinica({ tenantId, unidadeId = null, pro
     .select('*')
     .single()
   if (error) throw clinicRuntimeError(error)
+
+  try {
+    if (contrato?.vigenciaInicio) {
+      const { error: contractError } = await supabase
+        .from('clinica_profissional_contratos')
+        .insert({
+          tenant_id: tenantId,
+          profissional_id: data.id,
+          unidade_id: unidadeId || null,
+          convenio_id: contrato.convenioId || null,
+          numero_contrato: clean(contrato.numeroContrato),
+          tipo_vinculo: contrato.tipoVinculo || 'prestacao_servico',
+          forma_remuneracao: contrato.formaRemuneracao || 'salario',
+          vigencia_inicio: contrato.vigenciaInicio,
+          vigencia_fim: contrato.vigenciaFim || null,
+          valor_salario: contrato.valorSalario === '' ? null : Number(contrato.valorSalario),
+          percentual_repasse: contrato.percentualRepasse === '' ? null : Number(contrato.percentualRepasse),
+          valor_hora: contrato.valorHora === '' ? null : Number(contrato.valorHora),
+          valor_fixo_procedimento: contrato.valorFixoProcedimento === '' ? null : Number(contrato.valorFixoProcedimento),
+          carga_horaria_mensal: contrato.cargaHorariaMensal === '' ? null : Number(contrato.cargaHorariaMensal),
+          dia_pagamento: contrato.diaPagamento === '' ? null : Number(contrato.diaPagamento),
+          status: contrato.status || 'ativo',
+          observacoes: clean(contrato.observacoes),
+        })
+      if (contractError) throw contractError
+    }
+
+    if (documento && (clean(documento.tipo) || clean(documento.numero))) {
+      const { error: documentError } = await supabase
+        .from('clinica_profissional_documentos')
+        .insert({
+          tenant_id: tenantId,
+          profissional_id: data.id,
+          tipo: clean(documento.tipo) || 'documento',
+          numero: clean(documento.numero),
+          orgao_emissor: clean(documento.orgaoEmissor),
+          emitido_em: documento.emitidoEm || null,
+          validade_ate: documento.validadeAte || null,
+          status: documento.status || 'valido',
+          observacoes: clean(documento.observacoes),
+        })
+      if (documentError) throw documentError
+    }
+  } catch (detailError) {
+    await supabase.from('clinica_profissionais').delete().eq('tenant_id', tenantId).eq('id', data.id)
+    throw clinicRuntimeError(detailError)
+  }
+
   return data
 }
 
