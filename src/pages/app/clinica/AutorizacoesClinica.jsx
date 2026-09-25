@@ -14,6 +14,7 @@ import {
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { ClinicDrawer, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
@@ -305,57 +306,32 @@ export default function AutorizacoesClinica() {
           />
         </div>
 
-        {loading ? <ClinicLoading label="Carregando autorizações..." /> : filtradas.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] border-collapse text-left">
-              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <tr>
-                  <th className="px-4 py-3">Paciente</th>
-                  <th className="px-3 py-3">Operadora</th>
-                  <th className="px-3 py-3">Guia prestador</th>
-                  <th className="px-3 py-3">Guia operadora</th>
-                  <th className="px-3 py-3">Senha</th>
-                  <th className="px-3 py-3">Validade</th>
-                  <th className="px-3 py-3">Status</th>
-                  <th className="px-3 py-3 text-right">Ação</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filtradas.map((g) => {
-                  const a = g.ultima_autorizacao
-                  const status = a?.status || 'nao_solicitada'
-                  return (
-                    <tr key={g.id} onClick={() => setSelecionada(g)} className="cursor-pointer bg-white transition hover:bg-blue-50/40">
-                      <td className="px-4 py-3">
-                        <p className="text-xs font-semibold text-slate-900">{g.clinica_pacientes?.nome || 'Paciente'}</p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">{g.tipo_guia} · Carteira {g.clinica_beneficiarios?.numero_carteira || '—'}</p>
-                      </td>
-                      <td className="px-3 py-3 text-xs text-slate-600">{g.convenios?.nome || '—'}</td>
-                      <td className="px-3 py-3 text-xs text-slate-600">{g.numero_guia_prestador || 'Pendente'}</td>
-                      <td className="px-3 py-3 text-xs text-slate-600">{a?.numero_guia_operadora || g.numero_guia_operadora || '—'}</td>
-                      <td className="px-3 py-3 text-xs font-semibold text-violet-700">{a?.senha_autorizacao || '—'}</td>
-                      <td className="px-3 py-3 text-xs text-slate-600">{a?.validade_senha ? new Date(a.validade_senha + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}</td>
-                      <td className="px-3 py-3"><ClinicStatusBadge tone={statusTone[status] || 'slate'}>{statusLabel(status)}</ClinicStatusBadge></td>
-                      <td className="px-3 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); void consultar(g) }}
-                          disabled={consultando === g.id || !g.numero_guia_prestador}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 text-[10px] font-semibold text-[#0757f2] disabled:opacity-40"
-                        >
-                          {consultando === g.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-                          Consultar
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <ClinicEmptyState title="Nenhuma guia disponível" description="As guias clínicas aparecerão aqui quando estiverem aptas à consulta de autorização." icon={ShieldCheck} />
-        )}
+        <ClinicDataTable
+          data={filtradas}
+          loading={loading}
+          loadingLabel="Carregando autorizações..."
+          emptyTitle="Nenhuma guia disponível"
+          emptyDescription="As guias clínicas aparecerão aqui quando estiverem aptas à consulta de autorização."
+          emptyIcon={ShieldCheck}
+          minWidth="980px"
+          pageSize={10}
+          onRowClick={setSelecionada}
+          columns={[
+            {
+              key:'paciente',
+              header:'Paciente',
+              sortValue:(g)=>g.clinica_pacientes?.nome || '',
+              cell:(g)=><div><p className="text-xs font-semibold text-slate-900">{g.clinica_pacientes?.nome || 'Paciente'}</p><p className="mt-0.5 text-[10px] text-slate-400">{g.tipo_guia} · Carteira {g.clinica_beneficiarios?.numero_carteira || '—'}</p></div>
+            },
+            { key:'operadora', header:'Operadora', sortValue:(g)=>g.convenios?.nome || '', className:'text-xs text-slate-600', cell:(g)=>g.convenios?.nome || '—' },
+            { key:'numero_guia_prestador', header:'Guia prestador', className:'text-xs text-slate-600', cell:(g)=>g.numero_guia_prestador || 'Pendente' },
+            { key:'guia_operadora', header:'Guia operadora', sortValue:(g)=>g.ultima_autorizacao?.numero_guia_operadora || g.numero_guia_operadora || '', className:'text-xs text-slate-600', cell:(g)=>g.ultima_autorizacao?.numero_guia_operadora || g.numero_guia_operadora || '—' },
+            { key:'senha', header:'Senha', sortValue:(g)=>g.ultima_autorizacao?.senha_autorizacao || '', className:'text-xs font-semibold text-violet-700', cell:(g)=>g.ultima_autorizacao?.senha_autorizacao || '—' },
+            { key:'validade', header:'Validade', sortValue:(g)=>g.ultima_autorizacao?.validade_senha || '', className:'text-xs text-slate-600', cell:(g)=>g.ultima_autorizacao?.validade_senha ? new Date(g.ultima_autorizacao.validade_senha + 'T00:00:00').toLocaleDateString('pt-BR') : '—' },
+            { key:'status', header:'Status', sortValue:(g)=>g.ultima_autorizacao?.status || 'nao_solicitada', cell:(g)=>{ const value=g.ultima_autorizacao?.status || 'nao_solicitada'; return <ClinicStatusBadge tone={statusTone[value] || 'slate'}>{statusLabel(value)}</ClinicStatusBadge> } },
+            { key:'acao', header:'Ação', sortable:false, headerClassName:'text-right', className:'text-right', cell:(g)=><button type="button" onClick={(e)=>{e.stopPropagation();void consultar(g)}} disabled={consultando===g.id || !g.numero_guia_prestador} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 text-[10px] font-semibold text-[#0757f2] disabled:opacity-40">{consultando===g.id?<Loader2 className="h-3.5 w-3.5 animate-spin"/>:<ShieldCheck className="h-3.5 w-3.5"/>}Consultar</button> },
+          ]}
+        />
       </section>
 
       <ClinicDrawer
