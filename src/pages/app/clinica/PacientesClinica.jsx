@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  CalendarDays, CreditCard, Filter, Loader2, Mail, MoreHorizontal, Phone,
+  CalendarDays, CreditCard, Filter, Loader2, Mail, Pencil, Phone,
   Plus, ShieldCheck, Upload, UserRound, UsersRound
 } from 'lucide-react'
 import {
@@ -26,6 +26,7 @@ import {
   verificarElegibilidadeBeneficiarioClinica,
 } from '../../../services/clinicaElegibilidadeService'
 import {
+  atualizarPacienteClinica,
   criarPacienteClinica,
   listarAgendaClinica,
   listarPacientesClinica
@@ -39,7 +40,7 @@ const vazio = {
   complemento: '', bairro: '', cidade: '', uf: '', contatoEmergenciaNome: '',
   contatoEmergenciaParentesco: '', contatoEmergenciaTelefone: '', responsavelNome: '',
   responsavelCpf: '', responsavelParentesco: '', responsavelTelefone: '',
-  observacoesCadastrais: '', convenioId: '', numeroCarteira: '', plano: '', validadeCarteira: '',
+  observacoesCadastrais: '', status: 'ativo', beneficiarioId: '', convenioId: '', numeroCarteira: '', plano: '', validadeCarteira: '',
 }
 
 const steps = [
@@ -95,6 +96,7 @@ export default function PacientesClinica() {
   const [historicoElegibilidade, setHistoricoElegibilidade] = useState([])
   const [loadingHistoricoElegibilidade, setLoadingHistoricoElegibilidade] = useState(false)
   const [novoOpen, setNovoOpen] = useState(false)
+  const [editandoId, setEditandoId] = useState(null)
   const [step, setStep] = useState(0)
   const [drawerPaciente, setDrawerPaciente] = useState(null)
   const [tab, setTab] = useState('todos')
@@ -198,8 +200,61 @@ export default function PacientesClinica() {
   }, [pacientes, busca, tab, convenioFiltro, agendaByPaciente])
 
   const abrirNovo = () => {
+    setEditandoId(null)
     setForm(vazio)
     setStep(0)
+    setNovoOpen(true)
+  }
+
+  const abrirEdicao = (paciente) => {
+    const principal = paciente.clinica_beneficiarios?.find((item) => item.ativo !== false)
+      || paciente.clinica_beneficiarios?.[0]
+      || null
+    setEditandoId(paciente.id)
+    setForm({
+      nome: paciente.nome || '',
+      nomeSocial: paciente.nome_social || '',
+      cpf: paciente.cpf || '',
+      rg: paciente.rg || '',
+      orgaoEmissorRg: paciente.orgao_emissor_rg || '',
+      ufRg: paciente.uf_rg || '',
+      dataEmissaoRg: paciente.data_emissao_rg || '',
+      cns: paciente.cns || '',
+      dataNascimento: paciente.data_nascimento || '',
+      sexo: paciente.sexo || '',
+      nomeMae: paciente.nome_mae || '',
+      nomePai: paciente.nome_pai || '',
+      estadoCivil: paciente.estado_civil || '',
+      nacionalidade: paciente.nacionalidade || 'Brasileira',
+      naturalidade: paciente.naturalidade || '',
+      profissao: paciente.profissao || '',
+      telefone: paciente.telefone || '',
+      telefoneSecundario: paciente.telefone_secundario || '',
+      email: paciente.email || '',
+      cep: paciente.cep || '',
+      logradouro: paciente.logradouro || '',
+      numero: paciente.numero || '',
+      complemento: paciente.complemento || '',
+      bairro: paciente.bairro || '',
+      cidade: paciente.cidade || '',
+      uf: paciente.uf || '',
+      contatoEmergenciaNome: paciente.contato_emergencia_nome || '',
+      contatoEmergenciaParentesco: paciente.contato_emergencia_parentesco || '',
+      contatoEmergenciaTelefone: paciente.contato_emergencia_telefone || '',
+      responsavelNome: paciente.responsavel_nome || '',
+      responsavelCpf: paciente.responsavel_cpf || '',
+      responsavelParentesco: paciente.responsavel_parentesco || '',
+      responsavelTelefone: paciente.responsavel_telefone || '',
+      observacoesCadastrais: paciente.observacoes_cadastrais || '',
+      status: paciente.status || 'ativo',
+      beneficiarioId: principal?.id || '',
+      convenioId: principal?.convenio_id || '',
+      numeroCarteira: principal?.numero_carteira || '',
+      plano: principal?.plano || '',
+      validadeCarteira: principal?.validade_carteira || '',
+    })
+    setStep(0)
+    setDrawerPaciente(null)
     setNovoOpen(true)
   }
 
@@ -213,25 +268,33 @@ export default function PacientesClinica() {
     setSalvando(true)
     try {
       const convenio = convenios.find((item) => item.id === form.convenioId)
-      await criarPacienteClinica({
+      const beneficiario = (form.beneficiarioId || (form.convenioId && form.numeroCarteira)) ? {
+        id: form.beneficiarioId || null,
+        convenioId: form.convenioId || null,
+        numeroCarteira: form.numeroCarteira,
+        plano: form.plano,
+        validadeCarteira: form.validadeCarteira,
+        registroAns: convenio?.registro_ans || convenio?.codigo_ans || null,
+      } : null
+      const payload = {
         tenantId: tenantAtual.id,
         unidadeId: unidadeAtual?.id || null,
         paciente: form,
-        beneficiario: form.convenioId && form.numeroCarteira ? {
-          convenioId: form.convenioId,
-          numeroCarteira: form.numeroCarteira,
-          plano: form.plano,
-          validadeCarteira: form.validadeCarteira,
-          registroAns: convenio?.registro_ans || convenio?.codigo_ans || null,
-        } : null,
-      })
+        beneficiario,
+      }
+      if (editandoId) {
+        await atualizarPacienteClinica({ ...payload, pacienteId: editandoId })
+      } else {
+        await criarPacienteClinica(payload)
+      }
       setNovoOpen(false)
+      setEditandoId(null)
       setForm(vazio)
       setStep(0)
       await carregar()
-      notify.success('Paciente cadastrado com sucesso.')
+      notify.success(editandoId ? 'Paciente atualizado com sucesso.' : 'Paciente cadastrado com sucesso.')
     } catch (error) {
-      notify.error(error.message || 'Falha ao cadastrar paciente.')
+      notify.error(error.message || (editandoId ? 'Falha ao atualizar paciente.' : 'Falha ao cadastrar paciente.'))
     } finally {
       setSalvando(false)
     }
@@ -454,9 +517,9 @@ export default function PacientesClinica() {
 
       <ClinicModal
         open={novoOpen}
-        onOpenChange={setNovoOpen}
-        title="Cadastrar novo paciente"
-        description="Cadastro assistencial em etapas."
+        onOpenChange={(open) => { setNovoOpen(open); if (!open) { setEditandoId(null); setForm(vazio); setStep(0) } }}
+        title={editandoId ? "Editar paciente" : "Cadastrar novo paciente"}
+        description={editandoId ? "Atualize os dados cadastrais, contato e vínculo principal do convênio." : "Cadastro assistencial em etapas."}
         size="xl"
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -465,7 +528,7 @@ export default function PacientesClinica() {
             </button>
             <button type="submit" form="clinic-new-patient" disabled={salvando} className={clinicPrimaryButtonClass}>
               {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
-              {step < 3 ? 'Continuar →' : 'Cadastrar paciente'}
+              {step < 3 ? 'Continuar →' : (editandoId ? 'Salvar alterações' : 'Cadastrar paciente')}
             </button>
           </div>
         }
@@ -592,6 +655,13 @@ export default function PacientesClinica() {
                     <p className="mt-1 text-xs text-slate-500">{form.contatoEmergenciaTelefone || form.responsavelTelefone || 'Sem telefone adicional'}</p>
                   </div>
                   <textarea className={clinicFieldClass + ' md:col-span-2'} rows={3} placeholder="Observações cadastrais" value={form.observacoesCadastrais} onChange={(e) => setForm({ ...form, observacoesCadastrais: e.target.value })} />
+                   <label className="space-y-1.5 md:col-span-2">
+                     <span className="text-xs font-semibold text-slate-600">Status cadastral</span>
+                     <select className={clinicFieldClass} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                       <option value="ativo">Ativo</option>
+                       <option value="inativo">Inativo</option>
+                     </select>
+                   </label>
                 </div>
               </div>
             )}
@@ -618,7 +688,7 @@ export default function PacientesClinica() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-lg font-bold text-slate-950">{drawerPaciente.nome}</h3>
-                  <ClinicStatusBadge tone="emerald">Paciente ativo</ClinicStatusBadge>
+                  <ClinicStatusBadge tone={drawerPaciente.status === 'inativo' ? 'slate' : 'emerald'}>{drawerPaciente.status === 'inativo' ? 'Paciente inativo' : 'Paciente ativo'}</ClinicStatusBadge>
                 </div>
                 <p className="mt-1 text-xs text-slate-500">{ageFromDate(drawerPaciente.data_nascimento) !== null ? `${ageFromDate(drawerPaciente.data_nascimento)} anos` : 'Idade não informada'} · {drawerPaciente.data_nascimento || 'Data não informada'} · {drawerPaciente.sexo || '—'}</p>
                 <p className="mt-1 text-xs text-slate-500">CPF {drawerPaciente.cpf || 'não informado'}</p>
@@ -632,7 +702,7 @@ export default function PacientesClinica() {
             </div>
 
             <div className="rounded-xl border border-slate-200 p-4">
-              <div className="flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Contato</p><button className="text-[10px] font-semibold text-[#0757f2]">Editar</button></div>
+              <div className="flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Contato</p><button type="button" onClick={() => abrirEdicao(drawerPaciente)} className="min-h-10 touch-manipulation rounded-lg px-3 text-xs font-semibold text-[#0757f2] hover:bg-blue-50">Editar cadastro</button></div>
               <div className="mt-3 space-y-2 text-xs text-slate-600">
                 <p className="flex items-center gap-2"><Phone className="h-4 w-4 text-slate-400" />{drawerPaciente.telefone || 'Não informado'}</p>
                 <p className="flex items-center gap-2"><Mail className="h-4 w-4 text-slate-400" />{drawerPaciente.email || 'Não informado'}</p>
