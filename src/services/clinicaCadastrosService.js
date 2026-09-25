@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase/client'
+import { TISS_VERSOES_SUPORTADAS, normalizarVersaoTiss } from '../utils/tissVersionRegistry'
 
 const clean = (value) => {
   const text = String(value ?? '').trim()
@@ -59,18 +60,21 @@ export async function listarConveniosClinica({ tenantId }) {
     { data: configs, error: configsError },
     { data: contatos, error: contatosError },
     { data: planos, error: planosError },
+    { data: tissVigencias, error: tissVigenciasError },
   ] = await Promise.all([
     supabase.from('convenios').select('*').eq('tenant_id', tenantId).order('nome'),
     supabase.from('convenios_unidades').select('id,convenio_id,unidade_id,codigo_prestador').eq('tenant_id', tenantId),
     supabase.from('clinica_convenio_configuracoes').select('*').eq('tenant_id', tenantId),
     supabase.from('clinica_convenio_contatos').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('setor').order('nome'),
     supabase.from('clinica_convenio_planos').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('nome'),
+    supabase.from('clinica_convenio_tiss_vigencias').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('vigencia_inicio', { ascending: false }),
   ])
   if (error) throw error
   if (vinculosError) throw vinculosError
   if (configsError) throw configsError
   if (contatosError) throw contatosError
   if (planosError) throw planosError
+  if (tissVigenciasError) throw tissVigenciasError
 
   const group = (rows = []) => {
     const map = new Map()
@@ -84,6 +88,7 @@ export async function listarConveniosClinica({ tenantId }) {
   const byConvenio = group(vinculos)
   const contatosByConvenio = group(contatos)
   const planosByConvenio = group(planos)
+  const tissByConvenio = group(tissVigencias)
   const configByConvenio = new Map((configs || []).map((row) => [row.convenio_id, row]))
 
   return (convenios || []).map((convenio) => ({
@@ -92,6 +97,7 @@ export async function listarConveniosClinica({ tenantId }) {
     clinica_configuracao: configByConvenio.get(convenio.id) || null,
     clinica_contatos: contatosByConvenio.get(convenio.id) || [],
     clinica_planos: planosByConvenio.get(convenio.id) || [],
+    clinica_tiss_vigencias: tissByConvenio.get(convenio.id) || [],
   }))
 }
 
@@ -154,6 +160,9 @@ export async function salvarConfiguracaoOperacionalConvenioClinica({
     portal_autorizacao_url: clean(configuracao.portalAutorizacaoUrl),
     portal_recurso_glosa_url: clean(configuracao.portalRecursoGlosaUrl),
     portal_faturamento_url: clean(configuracao.portalFaturamentoUrl),
+    tiss_modo_envio: ['webservice', 'portal_xml'].includes(configuracao.tissModoEnvio) ? configuracao.tissModoEnvio : 'webservice',
+    tiss_importar_retorno_xml: configuracao.tissImportarRetornoXml !== false,
+    tiss_exigir_validacao_xml: configuracao.tissExigirValidacaoXml !== false,
     coordenador_tiss_nome: clean(configuracao.coordenadorTissNome),
     coordenador_tiss_email: clean(configuracao.coordenadorTissEmail),
     coordenador_tiss_telefone: clean(configuracao.coordenadorTissTelefone),
@@ -190,6 +199,45 @@ export async function salvarConfiguracaoOperacionalConvenioClinica({
 
   if (error) throw error
   return data
+}
+
+export async function salvarVigenciaTissConvenioClinica({
+  tenantId,
+  convenioId,
+  versaoTiss,
+  vigenciaInicio,
+  vigenciaFim = null,
+  observacoes = null,
+}) {
+  if (!tenantId || !convenioId) throw new Error('Convênio inválido.')
+  const versao = normalizarVersaoTiss(versaoTiss)
+  if (!versao || !TISS_VERSOES_SUPORTADAS.includes(versao)) {
+    throw new Error('Selecione uma versão TISS suportada.')
+  }
+  if (!vigenciaInicio) throw new Error('Informe o início da vigência TISS.')
+
+  const { data, error } = await supabase.rpc('clinica_configurar_versao_tiss_convenio', {
+    p_tenant_id: tenantId,
+    p_convenio_id: convenioId,
+    p_versao_tiss: versao,
+    p_vigencia_inicio: vigenciaInicio,
+    p_vigencia_fim: vigenciaFim || null,
+    p_observacoes: clean(observacoes),
+  })
+
+  if (error) throw error
+  return data
+}
+
+export async function resolverVersaoTissConvenioClinica({ tenantId, convenioId, dataReferencia = null }) {
+  if (!tenantId || !convenioId) return null
+  const { data, error } = await supabase.rpc('clinica_resolver_versao_tiss', {
+    p_tenant_id: tenantId,
+    p_convenio_id: convenioId,
+    p_data: dataReferencia || new Date().toISOString().slice(0, 10),
+  })
+  if (error) throw error
+  return data || null
 }
 
 export async function salvarContatoConvenioClinica({ tenantId, convenioId, contato }) {
