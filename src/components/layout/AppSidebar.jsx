@@ -48,6 +48,7 @@ export default function AppSidebar() {
   const { naoLidas: notificacoesNaoLidas } = useNotifications()
   const { hasFeature, planSlug } = useEntitlements()
   const location = useLocation()
+  const isClinicRoute = location.pathname.startsWith('/clinica')
 
   const [collapsed, setCollapsed] = useState(false)
   const [logoError, setLogoError] = useState(false)
@@ -218,6 +219,28 @@ export default function AppSidebar() {
     }
   ], [notificacoesNaoLidas])
 
+  const displayMenuGroups = useMemo(() => {
+    if (!isClinicRoute) return menuGroups
+    const clinic = menuGroups.find((group) => group.id === 'clinica')
+    const analysis = menuGroups.find((group) => group.id === 'analises-alertas')
+    return [
+      {
+        id: 'clinica-principal',
+        label: 'MedSync Clínica',
+        items: clinic?.items || [],
+      },
+      {
+        id: 'clinica-integracoes',
+        label: 'Integrações',
+        items: [
+          { href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, color: 'text-sky-200', description: 'Voltar ao produto financeiro', feature: 'dashboard' },
+          ...(analysis?.items || []).filter((item) => item.href === '/relatorios'),
+          { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, color: 'text-slate-300', description: 'Configurações do sistema', feature: 'configuracoes_sistema' },
+        ],
+      },
+    ]
+  }, [isClinicRoute, menuGroups])
+
   const userMenuItems = useMemo(() => [
     { href: '/configuracoes/conta', label: 'Meu Perfil', icon: User },
     { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema', roles: ['admin_grupo'] },
@@ -231,38 +254,41 @@ export default function AppSidebar() {
   }, [location.pathname])
 
   const sidebarClasses = useMemo(() => {
-    const base = 'bg-white border-r border-gray-100 flex flex-col transition-all duration-300 shadow-sm'
+    const base = isClinicRoute
+      ? 'bg-gradient-to-b from-slate-950 via-slate-900 to-[#0b1730] border-r border-slate-800 flex flex-col transition-all duration-300 shadow-xl shadow-slate-950/10 text-white'
+      : 'bg-white border-r border-gray-100 flex flex-col transition-all duration-300 shadow-sm'
     const width = isMobile ? 'w-[min(86vw,20rem)]' : collapsed ? 'w-20' : 'w-64'
     const mobile = isMobile ? 'fixed inset-y-0 left-0 z-50 transform transition-transform duration-300' : ''
     const transform = isMobile && !mobileOpen ? '-translate-x-full' : 'translate-x-0'
     return `${base} ${width} ${mobile} ${transform}`
-  }, [collapsed, isMobile, mobileOpen])
+  }, [collapsed, isMobile, mobileOpen, isClinicRoute])
 
   const renderContent = () => (
     <>
-      <div className={`shrink-0 border-b border-gray-100 p-4 ${collapsed ? 'px-2' : 'px-5'}`}>
+      <div className={`shrink-0 border-b p-4 ${collapsed ? 'px-2' : 'px-5'} ${isClinicRoute ? 'border-white/10' : 'border-gray-100'}`}>
         <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
           {tenantLogo && !logoError ? (
             <img src={tenantLogo} alt={tenantAtual?.nome || 'Logo'} className={`rounded-xl object-contain shadow-md ${collapsed ? 'h-10 w-10' : 'h-12 w-12'}`} onError={() => setLogoError(true)} loading="lazy" />
           ) : (
-            <div className={`flex items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 shadow-md ${collapsed ? 'h-10 w-10' : 'h-12 w-12'}`}>
-              <Shield className="h-6 w-6 text-white" />
+            <div className={`flex items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 shadow-lg shadow-sky-950/20 ${collapsed ? 'h-10 w-10' : 'h-12 w-12'}`}>
+              <Stethoscope className="h-6 w-6 text-white" />
             </div>
           )}
           {!collapsed && (
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1"><span className="truncate bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-xl font-bold text-transparent">MedSync</span><Sparkles className="h-3 w-3 shrink-0 text-amber-500" /></div>
+              <div className="flex items-center gap-1"><span className={`truncate text-xl font-bold ${isClinicRoute ? 'text-white' : 'bg-gradient-to-r from-sky-700 to-indigo-700 bg-clip-text text-transparent'}`}>MedSync</span><Sparkles className={`h-3 w-3 shrink-0 ${isClinicRoute ? 'text-sky-300' : 'text-amber-500'}`} /></div>
+              {isClinicRoute && <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-300">Clínica</p>}
               {tenantAtual?.plano && <span className={`mt-1 inline-flex items-center gap-1 rounded-full bg-gradient-to-r px-2 py-0.5 text-xs text-white shadow-sm ${getPlanColor}`}>{getPlanIcon}{(planSlug || tenantAtual.plano).toUpperCase()}</span>}
-              {tenantAtual?.nome && <p className="mt-0.5 truncate text-xs text-gray-500">{tenantAtual.nome}</p>}
+              {tenantAtual?.nome && <p className={`mt-0.5 truncate text-xs ${isClinicRoute ? 'text-slate-400' : 'text-gray-500'}`}>{tenantAtual.nome}</p>}
             </div>
           )}
         </div>
       </div>
 
-      <ProductSwitcher collapsed={collapsed} onNavigate={() => isMobile && setMobileOpen(false)} />
+      {!isClinicRoute && <ProductSwitcher collapsed={collapsed} onNavigate={() => isMobile && setMobileOpen(false)} />}
 
-      <nav className="scrollbar-thin scrollbar-thumb-gray-200 scrollbar-track-transparent flex-1 overflow-y-auto px-3 py-4">
-        {menuGroups.map((group) => {
+      <nav className={`scrollbar-thin flex-1 overflow-y-auto px-3 py-4 ${isClinicRoute ? 'scrollbar-thumb-slate-700 scrollbar-track-transparent' : 'scrollbar-thumb-gray-200 scrollbar-track-transparent'}`}>
+        {displayMenuGroups.map((group) => {
           const visibleItems = group.items.filter((item) => !item.feature || hasFeature(item.feature))
           if (!visibleItems.length) return null
 
@@ -277,7 +303,9 @@ export default function AppSidebar() {
                   onClick={() => toggleMenu(group.id, groupIsActive)}
                   aria-expanded={isExpanded}
                   aria-controls={`sidebar-group-${group.id}`}
-                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition ${groupIsActive ? 'border-sky-100 bg-sky-50 text-sky-800' : 'border-gray-100 bg-white text-gray-600 hover:bg-gray-50'}`}
+                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition ${isClinicRoute
+                    ? (groupIsActive ? 'border-sky-400/20 bg-sky-500/10 text-sky-200' : 'border-white/5 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06] hover:text-white')
+                    : (groupIsActive ? 'border-sky-100 bg-sky-50 text-sky-800' : 'border-gray-100 bg-white text-gray-600 hover:bg-gray-50')}`}
                 >
                   <span className="text-xs font-bold uppercase tracking-wider">{group.label}</span>
                   <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
@@ -285,13 +313,15 @@ export default function AppSidebar() {
               )}
 
               {isExpanded && (
-                <div id={`sidebar-group-${group.id}`} className={`${collapsed ? 'mt-1 space-y-1' : 'ml-2 mt-1 space-y-1 border-l border-gray-100 pl-2'}`}>
+                <div id={`sidebar-group-${group.id}`} className={`${collapsed ? 'mt-1 space-y-1' : `ml-2 mt-1 space-y-1 border-l pl-2 ${isClinicRoute ? 'border-white/10' : 'border-gray-100'}`}`}>
                   {visibleItems.map((item) => {
                     const Icon = item.icon
                     const active = isActive(item.href)
                     return (
-                      <NavLink key={item.href} to={item.href} title={collapsed ? item.label : ''} onClick={() => isMobile && setMobileOpen(false)} className={`group relative flex items-center rounded-xl px-3 py-2.5 transition-all duration-200 ${collapsed ? 'justify-center' : 'gap-3'} ${active ? 'bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-700 shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}>
-                        <div className={`rounded-lg p-1 transition-all ${collapsed ? '' : 'group-hover:scale-110'}`}><Icon className={`h-5 w-5 shrink-0 ${item.color}`} /></div>
+                      <NavLink key={item.href} to={item.href} title={collapsed ? item.label : ''} onClick={() => isMobile && setMobileOpen(false)} className={`group relative flex items-center rounded-xl px-3 py-2.5 transition-all duration-200 ${collapsed ? 'justify-center' : 'gap-3'} ${isClinicRoute
+                        ? (active ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/25' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white')
+                        : (active ? 'bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-700 shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900')}`}>
+                        <div className={`rounded-lg p-1 transition-all ${collapsed ? '' : 'group-hover:scale-110'}`}><Icon className={`h-5 w-5 shrink-0 ${isClinicRoute ? (active ? 'text-white' : 'text-slate-300') : item.color}`} /></div>
                         {!collapsed && <><span className="flex-1 text-sm font-medium">{item.label}</span>{item.badge && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${item.badge === 'NOVO' ? 'bg-emerald-500 text-white' : 'bg-rose-100 text-rose-700'}`}>{item.badge}</span>}</>}
                         {collapsed && item.badge && item.badge !== 'NOVO' && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{item.badge}</span>}
                       </NavLink>
@@ -304,7 +334,7 @@ export default function AppSidebar() {
         })}
       </nav>
 
-      <div className="shrink-0 border-t border-gray-100 p-3">
+      <div className={`shrink-0 border-t p-3 ${isClinicRoute ? 'border-white/10' : 'border-gray-100'}`}>
         {!collapsed && profile && (
           <div className="relative mb-3">
             <button type="button" onClick={() => setShowUserMenu((prev) => !prev)} className="group flex w-full items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-gray-50">
