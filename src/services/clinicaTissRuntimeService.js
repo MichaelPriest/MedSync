@@ -259,11 +259,35 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
 
   const tipoAtendimento = clean(payload?.tipoAtendimento) || 'ambulatorial'
   const tipoGuiaTiss = clean(payload?.tipoGuiaTiss) || 'SP_SADT'
+  const tissTipoAtendimento = clean(payload?.tissTipoAtendimento)
+  const tissIndicadorAcidente = clean(payload?.tissIndicadorAcidente)
+  const tissTipoConsulta = clean(payload?.tissTipoConsulta)
+  const tissMotivoEncerramento = clean(payload?.tissMotivoEncerramento)
+  const tissCoberturaEspecial = clean(payload?.tissCoberturaEspecial)
+  const tissRegimeAtendimento = clean(payload?.tissRegimeAtendimento)
+  const tissSaudeOcupacional = clean(payload?.tissSaudeOcupacional)
+  const atendimentoRn = clean(payload?.atendimentoRn)
+
   if (tipoAtendimento !== 'ambulatorial') {
     throw new Error('O MedSync Clínica aceita somente atendimentos ambulatoriais.')
   }
   if (!['CONSULTA', 'SP_SADT', 'HONORARIO_INDIVIDUAL'].includes(tipoGuiaTiss)) {
     throw new Error('Tipo de guia não permitido no produto Clínica.')
+  }
+  if (!['01','02','03','04','08','09','10','13','23'].includes(tissTipoAtendimento)) {
+    throw new Error('Selecione o Tipo de Atendimento TISS.')
+  }
+  if (!['0','1','2','9'].includes(tissIndicadorAcidente)) {
+    throw new Error('Selecione a Indicação de Acidente TISS.')
+  }
+  if (!['1','2','3','4'].includes(tissTipoConsulta)) {
+    throw new Error('Selecione o Tipo de Consulta TISS.')
+  }
+  if (!['01','02','04','05'].includes(tissRegimeAtendimento)) {
+    throw new Error('Selecione um Regime de Atendimento compatível com a Clínica ambulatorial.')
+  }
+  if (!['S','N'].includes(atendimentoRn)) {
+    throw new Error('Informe se o atendimento é para recém-nascido.')
   }
 
   const { data: beneficio, error: beneficioError } = await supabase
@@ -289,6 +313,14 @@ export async function abrirAtendimentoClinica({ tenantId, unidadeId = null, payl
       tipo_guia_tiss: tipoGuiaTiss,
       carater_atendimento: payload.caraterAtendimento || 'ELETIVO',
       indicacao_clinica: clean(payload.indicacaoClinica),
+      tiss_tipo_atendimento: tissTipoAtendimento,
+      tiss_indicador_acidente: tissIndicadorAcidente,
+      tiss_tipo_consulta: tissTipoConsulta,
+      tiss_motivo_encerramento: tissMotivoEncerramento,
+      tiss_cobertura_especial: tissCoberturaEspecial,
+      tiss_regime_atendimento: tissRegimeAtendimento,
+      tiss_saude_ocupacional: tissSaudeOcupacional,
+      atendimento_rn: atendimentoRn === 'S',
       status: 'aberto',
     })
     .select('*')
@@ -306,6 +338,37 @@ async function resolverVersaoTiss({ convenioId, unidadeId }) {
     console.warn('Não foi possível resolver a versão TISS configurada; usando a preferencial.', error)
     return TISS_VERSAO_PREFERENCIAL_ATUAL
   }
+}
+
+export async function atualizarDadosTissAtendimentoClinica({
+  tenantId,
+  atendimentoId,
+  dados = {},
+}) {
+  if (!tenantId || !atendimentoId) throw new Error('Atendimento inválido.')
+
+  const payload = {
+    tiss_tipo_atendimento: clean(dados.tissTipoAtendimento),
+    tiss_indicador_acidente: clean(dados.tissIndicadorAcidente),
+    tiss_tipo_consulta: clean(dados.tissTipoConsulta),
+    tiss_motivo_encerramento: clean(dados.tissMotivoEncerramento),
+    tiss_cobertura_especial: clean(dados.tissCoberturaEspecial),
+    tiss_regime_atendimento: clean(dados.tissRegimeAtendimento),
+    tiss_saude_ocupacional: clean(dados.tissSaudeOcupacional),
+    atendimento_rn: clean(dados.atendimentoRn) === 'S',
+    updated_at: new Date().toISOString(),
+  }
+
+  const { data, error } = await supabase
+    .from('clinica_atendimentos')
+    .update(payload)
+    .eq('tenant_id', tenantId)
+    .eq('id', atendimentoId)
+    .select('*')
+    .single()
+
+  if (error) throw clinicRuntimeError(error)
+  return data
 }
 
 export async function encerrarAtendimentoClinica({ tenantId, atendimentoId }) {
@@ -368,6 +431,14 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
           ...(existente.campos_tiss || {}),
           caraterAtendimento: atendimento.carater_atendimento,
           indicacaoClinica: atendimento.indicacao_clinica || null,
+          tipoAtendimento: atendimento.tiss_tipo_atendimento || null,
+          indicadorAcidente: atendimento.tiss_indicador_acidente || null,
+          tipoConsulta: atendimento.tiss_tipo_consulta || null,
+          motivoEncerramento: atendimento.tiss_motivo_encerramento || null,
+          coberturaEspecial: atendimento.tiss_cobertura_especial || null,
+          regimeAtendimento: atendimento.tiss_regime_atendimento || null,
+          saudeOcupacional: atendimento.tiss_saude_ocupacional || null,
+          atendimentoRN: atendimento.atendimento_rn ? 'S' : 'N',
         },
         updated_at: new Date().toISOString(),
       })
@@ -394,6 +465,14 @@ export async function gerarGuiaRascunhoClinica({ tenantId, atendimentoId }) {
         campos_tiss: {
           caraterAtendimento: atendimento.carater_atendimento,
           indicacaoClinica: atendimento.indicacao_clinica || null,
+          tipoAtendimento: atendimento.tiss_tipo_atendimento || null,
+          indicadorAcidente: atendimento.tiss_indicador_acidente || null,
+          tipoConsulta: atendimento.tiss_tipo_consulta || null,
+          motivoEncerramento: atendimento.tiss_motivo_encerramento || null,
+          coberturaEspecial: atendimento.tiss_cobertura_especial || null,
+          regimeAtendimento: atendimento.tiss_regime_atendimento || null,
+          saudeOcupacional: atendimento.tiss_saude_ocupacional || null,
+          atendimentoRN: atendimento.atendimento_rn ? 'S' : 'N',
         },
       })
       .select('*')
