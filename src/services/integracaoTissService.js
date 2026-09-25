@@ -54,6 +54,16 @@ class IntegracaoTissService {
     })
   }
 
+  async importarRetornoPortalClinica(loteId, convenioId, xmlContent) {
+    return invoke({
+      acao: 'importar_retorno_portal_clinica',
+      contexto: 'clinica',
+      clinica_lote_id: loteId,
+      convenio_id: convenioId,
+      xml_content: xmlContent,
+    })
+  }
+
   async consultarStatusProtocolo(convenioId, numeroProtocolo, unidadeId = null) {
     return invoke({ acao: 'consultar_status_protocolo', convenio_id: convenioId, numero_protocolo: numeroProtocolo, ...comUnidade(unidadeId) })
   }
