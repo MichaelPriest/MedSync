@@ -92,6 +92,8 @@ Deno.serve(async (req: Request) => {
       },
       body: JSON.stringify({
         acao: 'verificar_elegibilidade',
+        contexto: 'clinica',
+        clinica_beneficiario_id: beneficiario.id,
         convenio_id: beneficiario.convenio_id,
         unidade_id: unidadeId || undefined,
         numero_carteira: beneficiario.numero_carteira,
