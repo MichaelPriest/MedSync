@@ -315,6 +315,7 @@ export default function ContratosTabelasClinica() {
           timezone: 'America/Sao_Paulo',
           urgencia: simulador.urgencia,
           bilateral: simulador.bilateral,
+          feriado: simulador.feriado,
           via_acesso: simulador.viaAcesso || undefined,
           ordem_no_ato: simulador.ordemNoAto || undefined,
           incluir_anestesia: simulador.incluirAnestesia,
@@ -573,6 +574,7 @@ export default function ContratosTabelasClinica() {
                 {[
                   ['urgencia','Urgência'],
                   ['bilateral','Bilateral'],
+                  ['feriado','Feriado'],
                   ['incluirAnestesia','Anestesia'],
                 ].map(([key,label]) => (
                   <label key={key} className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-xs font-semibold text-slate-600">
@@ -688,6 +690,34 @@ export default function ContratosTabelasClinica() {
           <input type="time" className={clinicFieldClass} value={regraForm.horaInicio} onChange={(e) => setRegraForm({ ...regraForm, horaInicio: e.target.value })} />
           <input type="time" className={clinicFieldClass} value={regraForm.horaFim} onChange={(e) => setRegraForm({ ...regraForm, horaFim: e.target.value })} />
           <input className={clinicFieldClass} value={regraForm.viaAcesso} onChange={(e) => setRegraForm({ ...regraForm, viaAcesso: e.target.value })} placeholder="Via de acesso (opcional)" />
+          <select className={clinicFieldClass} value={regraForm.urgencia} onChange={(e) => setRegraForm({ ...regraForm, urgencia: e.target.value })}>
+            <option value="">Urgência: qualquer</option><option value="sim">Somente urgência/emergência</option><option value="nao">Somente eletivo</option>
+          </select>
+          <select className={clinicFieldClass} value={regraForm.bilateral} onChange={(e) => setRegraForm({ ...regraForm, bilateral: e.target.value })}>
+            <option value="">Bilateralidade: qualquer</option><option value="sim">Somente bilateral</option><option value="nao">Somente unilateral</option>
+          </select>
+          <input type="number" min="1" className={clinicFieldClass} value={regraForm.ordemNoAtoMin} onChange={(e) => setRegraForm({ ...regraForm, ordemNoAtoMin: e.target.value })} placeholder="Ordem no ato — mínima" />
+          <input type="number" min="1" className={clinicFieldClass} value={regraForm.ordemNoAtoMax} onChange={(e) => setRegraForm({ ...regraForm, ordemNoAtoMax: e.target.value })} placeholder="Ordem no ato — máxima" />
+          <div className="md:col-span-3">
+            <p className="mb-2 text-xs font-semibold text-slate-600">Dias da semana</p>
+            <div className="flex flex-wrap gap-2">
+              {[['0','Dom'],['1','Seg'],['2','Ter'],['3','Qua'],['4','Qui'],['5','Sex'],['6','Sáb']].map(([value,label]) => (
+                <label key={value} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={(regraForm.diasSemana || []).includes(value)}
+                    onChange={(e) => setRegraForm((current) => ({
+                      ...current,
+                      diasSemana: e.target.checked
+                        ? [...(current.diasSemana || []), value]
+                        : (current.diasSemana || []).filter((item) => item !== value),
+                    }))}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
           <div className="md:col-span-3">
             <p className="mb-2 text-xs font-semibold text-slate-600">Componentes afetados</p>
             <div className="flex flex-wrap gap-2">{COMPONENTES.map((c) => <label key={c} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-xs"><input type="checkbox" checked={regraForm.componentes.includes(c)} onChange={(e) => setRegraForm((current) => ({ ...current, componentes: e.target.checked ? [...current.componentes.filter((x) => x !== 'total' || c === 'total'), c] : current.componentes.filter((x) => x !== c) }))} />{c}</label>)}</div>
