@@ -12,6 +12,8 @@ const DEFAULT_ALLOWED_ORIGINS = new Set([
   'https://med-sync-gamma-self.vercel.app',
   'https://med-sync-michael-raimundos-projects.vercel.app',
   'https://med-sync-git-main-michael-raimundos-projects.vercel.app',
+  'https://medsync-clinica-dev.onrender.com',
+  'https://medsync-clinica-preview.onrender.com',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
 ])
