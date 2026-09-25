@@ -107,6 +107,13 @@ O repositório `MichaelPriest/FaturamentoTiss/tiss-faturamento` foi analisado so
 
 Não foi copiado o modelo hospitalar do projeto. Estruturas como internações, contas hospitalares e demais fluxos de hospital permanecem fora da Clínica. Também não foi adotada a lista fixa de versões 4.x daquele projeto: o MedSync Clínica preserva seu catálogo próprio desde TISS 3.05.00 até a versão atual suportada.
 
+Implementação incorporada a partir dessa análise:
+- lançamento de procedimento com verificação transacional de saldo autorizado;
+- regularização de autorização para item já lançado, sem dupla utilização;
+- metadata antiglosa no item da guia;
+- bloqueio de `pronta_envio` quando houver autorização explicitamente pendente, negada ou cancelada;
+- visualização e edição de quantidade solicitada, autorizada, utilizada, saldo, validade e status na Central de Autorizações.
+
 ## Itens do HIS-MEDSYNC explicitamente excluídos
 
 Não portar:
@@ -134,12 +141,12 @@ A funcionalidade de “alta médica ambulatorial” do HIS foi usada apenas como
 5. Adicionar templates por especialidade e autosave/versionamento de rascunho.
 
 ### P1 — TISS/TUSS e autorização
-1. Busca/autocomplete TUSS por procedimento.
-2. Persistir snapshot regulatório também na abertura/geração da guia.
-3. Elegibilidade real por beneficiário com histórico.
-4. Popular `clinica_autorizacao_itens` a partir das respostas reais das operadoras.
-5. Aplicar saldo autorizado ao lançamento/execução e ao pré-faturamento.
-6. Incorporar XSD oficiais e validar XML real para cada versão suportada.
+1. **Pendente:** busca/autocomplete TUSS por procedimento.
+2. **Pendente:** persistir snapshot regulatório também na abertura/geração da guia.
+3. **Pendente:** elegibilidade real por beneficiário com histórico.
+4. **Parcialmente concluído:** `clinica_autorizacao_itens` já controla item, quantidade solicitada/autorizada/utilizada, validade e saldo; a Central de Autorizações permite regularização por procedimento. Falta popular automaticamente esses itens quando o adapter da operadora devolver resposta estruturada por procedimento.
+5. **Concluído neste passe:** saldo autorizado é aplicado de forma transacional ao lançamento/execução. Lançamento sem autorização fica marcado como pendente; excesso de saldo é bloqueado; regularização posterior evita dupla contabilização; guia com item pendente/negado/cancelado não pode ser liberada para lote.
+6. **Pendente:** incorporar XSD oficiais e validar XML real para cada versão suportada.
 
 ### P2 — faturamento e conciliação
 1. Gerar/atualizar itens da guia a partir do que foi executado no atendimento.
