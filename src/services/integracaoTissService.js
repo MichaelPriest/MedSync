@@ -2,7 +2,21 @@ import { supabase } from '../lib/supabase/client'
 
 const invoke = async (body) => {
   const { data, error } = await supabase.functions.invoke('integracao-tiss', { body })
-  if (error) throw error
+
+  if (error) {
+    let message = error.message || 'Falha na integração TISS.'
+    const response = error?.context
+    if (response && typeof response.json === 'function') {
+      try {
+        const payload = await response.json()
+        message = payload?.error || payload?.message || message
+      } catch {
+        // Mantém a mensagem original quando a resposta não é JSON.
+      }
+    }
+    throw new Error(message)
+  }
+
   if (data?.success === false) throw new Error(data.error || 'Falha na integração TISS.')
   return data?.data ?? data
 }
