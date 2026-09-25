@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Activity, ChevronDown, ExternalLink, FilePlus2, FileText, HeartPulse, Loader2,
   MoreHorizontal, Paperclip, Plus, Search, Stethoscope, Upload, UserRound
@@ -92,6 +93,8 @@ const emptyForm = {
 
 export default function AtendimentosClinica() {
   const { tenantAtual, unidadeAtual } = useTenant()
+  const [searchParams] = useSearchParams()
+  const pacienteQuery = searchParams.get('paciente')
   const [pacientes, setPacientes] = useState([])
   const [beneficiarios, setBeneficiarios] = useState([])
   const [profissionais, setProfissionais] = useState([])
@@ -151,13 +154,19 @@ export default function AtendimentosClinica() {
       setBeneficiarios(b)
       setProfissionais(pr)
       setAtendimentos(a)
-      setSelecionadoId((current) => current || a?.[0]?.id || null)
+      setSelecionadoId((current) => {
+        if (pacienteQuery) {
+          const match = a.find((item) => item.paciente_id === pacienteQuery)
+          if (match) return match.id
+        }
+        return current || a?.[0]?.id || null
+      })
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar atendimentos.')
     } finally {
       setLoading(false)
     }
-  }, [tenantAtual?.id, unidadeAtual?.id])
+  }, [tenantAtual?.id, unidadeAtual?.id, pacienteQuery])
 
   useEffect(() => { void carregar() }, [carregar])
 
