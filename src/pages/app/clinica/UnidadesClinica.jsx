@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Building2, Loader2, MapPin, Plus, Search } from 'lucide-react'
+import { Building2, Loader2, MapPin, Pencil, Plus, Search } from 'lucide-react'
 import {
   ClinicEmptyState, ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader,
   ClinicStatusBadge, clinicFieldClass, clinicPrimaryButtonClass, clinicSecondaryButtonClass
@@ -23,6 +23,7 @@ export default function UnidadesClinica() {
   const [modal,setModal] = useState(false)
   const [salvando,setSalvando] = useState(false)
   const [form,setForm] = useState(emptyForm)
+  const [editandoId,setEditandoId] = useState(null)
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -39,13 +40,41 @@ export default function UnidadesClinica() {
     return rows.filter((row)=>!t || [row.nome,row.cnpj,row.cidade,row.uf].filter(Boolean).join(' ').toLowerCase().includes(t))
   },[rows,busca])
 
+  const abrirNova = () => {
+    setEditandoId(null)
+    setForm(emptyForm)
+    setModal(true)
+  }
+
+  const abrirEdicao = (unidade) => {
+    setEditandoId(unidade.id)
+    setForm({
+      id: unidade.id,
+      nome: unidade.nome || '',
+      cnpj: unidade.cnpj || '',
+      cnes: unidade.cnes || '',
+      tipo: unidade.tipo || 'clinica',
+      cep: unidade.cep || '',
+      logradouro: unidade.logradouro || '',
+      numero: unidade.numero || '',
+      complemento: unidade.complemento || '',
+      bairro: unidade.bairro || '',
+      cidade: unidade.cidade || '',
+      uf: unidade.uf || '',
+      telefone: unidade.telefone || '',
+      email: unidade.email || '',
+      status: unidade.status || 'ativo',
+    })
+    setModal(true)
+  }
+
   const salvar = async (event) => {
     event.preventDefault()
     setSalvando(true)
     try {
       await salvarUnidadeClinica({ tenantId:tenantAtual.id, unidade:form })
-      setModal(false); setForm(emptyForm); await carregar()
-      await clinicSuccess('Unidade salva!','O cadastro é compartilhado entre Clínica e Conciliação.')
+      setModal(false); setForm(emptyForm); setEditandoId(null); await carregar()
+      await clinicSuccess(editandoId ? 'Unidade atualizada!' : 'Unidade salva!','O cadastro é compartilhado entre Clínica e Conciliação.')
     } catch(error) { notify.error(error.message || 'Falha ao salvar unidade.') }
     finally { setSalvando(false) }
   }
@@ -53,7 +82,7 @@ export default function UnidadesClinica() {
   return (
     <ClinicPage>
       <ClinicPageHeader title="Unidades da Clínica" description="Gerencie as unidades assistenciais usando o mesmo cadastro corporativo do MedSync." icon={Building2} eyebrow="Clínica › Unidades"
-        actions={<button type="button" onClick={()=>{setForm(emptyForm);setModal(true)}} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4"/>Nova unidade</button>} />
+        actions={<button type="button" onClick={abrirNova} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4"/>Nova unidade</button>} />
 
       <section className="grid gap-3 sm:grid-cols-3">
         <ClinicMetricCard label="Unidades" value={rows.length} hint="cadastradas no tenant" icon={Building2} tone="sky"/>
@@ -67,7 +96,7 @@ export default function UnidadesClinica() {
         </div>
         {loading ? <ClinicLoading label="Carregando unidades..."/> : filtradas.length ? (
           <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-left">
-            <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-3">Unidade</th><th className="px-3 py-3">CNES</th><th className="px-3 py-3">CNPJ</th><th className="px-3 py-3">Localização</th><th className="px-3 py-3">TISS</th><th className="px-3 py-3">Status</th></tr></thead>
+            <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-3">Unidade</th><th className="px-3 py-3">CNES</th><th className="px-3 py-3">CNPJ</th><th className="px-3 py-3">Localização</th><th className="px-3 py-3">TISS</th><th className="px-3 py-3">Status</th><th className="px-3 py-3 text-center">Ações</th></tr></thead>
             <tbody className="divide-y divide-slate-100">{filtradas.map((u)=><tr key={u.id} className="hover:bg-blue-50/40">
               <td className="px-4 py-3"><p className="text-xs font-bold text-slate-900">{u.nome}</p><p className="text-[10px] text-slate-400">{u.logradouro || 'Endereço não informado'}</p></td>
               <td className="px-3 py-3 text-xs font-semibold text-slate-700">{u.cnes || '—'}</td>
@@ -75,13 +104,14 @@ export default function UnidadesClinica() {
               <td className="px-3 py-3 text-xs text-slate-600">{[u.cidade,u.uf].filter(Boolean).join(' / ') || '—'}</td>
               <td className="px-3 py-3"><ClinicStatusBadge tone={/^\d{7}$/.test(u.cnes||'')?'emerald':'amber'}>{/^\d{7}$/.test(u.cnes||'')?'CNES OK':'CNES pendente'}</ClinicStatusBadge></td>
               <td className="px-3 py-3"><ClinicStatusBadge tone={u.status==='inativo'?'slate':'emerald'}>{u.status || 'ativo'}</ClinicStatusBadge></td>
+              <td className="px-3 py-3 text-center"><button type="button" onClick={()=>abrirEdicao(u)} className="inline-flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#0757f2]" title="Editar unidade"><Pencil className="h-4 w-4"/></button></td>
             </tr>)}</tbody>
           </table></div>
         ) : <ClinicEmptyState title="Nenhuma unidade" description="Cadastre a primeira unidade assistencial." icon={Building2}/>}
       </section>
 
-      <ClinicModal open={modal} onOpenChange={setModal} title="Nova unidade" description="Esse cadastro será compartilhado com os demais módulos do MedSync." size="xl"
-        footer={<div className="flex justify-end gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setModal(false)}>Cancelar</button><button form="clinic-unit-form" type="submit" disabled={salvando} className={clinicPrimaryButtonClass}>{salvando?<Loader2 className="h-4 w-4 animate-spin"/>:<Plus className="h-4 w-4"/>}Salvar unidade</button></div>}>
+      <ClinicModal open={modal} onOpenChange={(open)=>{setModal(open);if(!open){setEditandoId(null);setForm(emptyForm)}}} title={editandoId ? "Editar unidade" : "Nova unidade"} description="Esse cadastro será compartilhado com os demais módulos do MedSync." size="xl"
+        footer={<div className="flex justify-end gap-2"><button type="button" className={clinicSecondaryButtonClass} onClick={()=>setModal(false)}>Cancelar</button><button form="clinic-unit-form" type="submit" disabled={salvando} className={clinicPrimaryButtonClass}>{salvando?<Loader2 className="h-4 w-4 animate-spin"/>:<Plus className="h-4 w-4"/>}{editandoId ? 'Salvar alterações' : 'Salvar unidade'}</button></div>}>
         <form id="clinic-unit-form" onSubmit={salvar} className="grid gap-3 md:grid-cols-2">
           <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Nome da unidade *" value={form.nome} onChange={(e)=>setForm({...form,nome:e.target.value})}/>
           <input className={clinicFieldClass} placeholder="CNPJ" value={form.cnpj} onChange={(e)=>setForm({...form,cnpj:e.target.value})}/>
@@ -96,6 +126,7 @@ export default function UnidadesClinica() {
           <input maxLength={2} className={clinicFieldClass} placeholder="UF" value={form.uf} onChange={(e)=>setForm({...form,uf:e.target.value.toUpperCase()})}/>
           <input className={clinicFieldClass} placeholder="Telefone" value={form.telefone} onChange={(e)=>setForm({...form,telefone:e.target.value})}/>
           <input type="email" className={clinicFieldClass} placeholder="E-mail" value={form.email} onChange={(e)=>setForm({...form,email:e.target.value})}/>
+          <select className={clinicFieldClass} value={form.status} onChange={(e)=>setForm({...form,status:e.target.value})}><option value="ativo">Ativa</option><option value="inativo">Inativa</option></select>
         </form>
       </ClinicModal>
     </ClinicPage>
