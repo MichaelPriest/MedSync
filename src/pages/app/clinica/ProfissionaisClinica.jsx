@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BadgeCheck, Loader2, Pencil, Plus, ShieldCheck, Stethoscope, UserCog } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, BriefcaseBusiness, FileText, Loader2, Pencil, Plus, ShieldCheck, Stethoscope, UserCog } from 'lucide-react'
 import {
   ClinicEmptyState,
   ClinicLoading,
@@ -12,12 +12,12 @@ import {
   clinicPrimaryButtonClass,
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
-import { ClinicModal } from '../../../components/clinica/ClinicOverlay'
+import { ClinicDrawer, ClinicModal } from '../../../components/clinica/ClinicOverlay'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import { listarDominioTussClinica } from '../../../services/clinicaCadastrosService'
-import { atualizarProfissionalClinica, criarProfissionalClinica, listarProfissionaisClinica } from '../../../services/clinicaTissRuntimeService'
+import { atualizarProfissionalClinica, criarProfissionalClinica, listarProfissionaisClinica, salvarContratoProfissionalClinica, salvarDocumentoProfissionalClinica } from '../../../services/clinicaTissRuntimeService'
 
 const vazio = {
   unidadeId: null, nome: '', cpf: '', rg: '', orgaoEmissorRg: '', dataNascimento: '',
@@ -61,6 +61,10 @@ export default function ProfissionaisClinica() {
   const [salvando, setSalvando] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [editandoId, setEditandoId] = useState(null)
+  const [gestaoProfissional, setGestaoProfissional] = useState(null)
+  const [contratoModalOpen, setContratoModalOpen] = useState(false)
+  const [documentoModalOpen, setDocumentoModalOpen] = useState(false)
+  const [salvandoDetalhe, setSalvandoDetalhe] = useState(false)
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
@@ -74,6 +78,7 @@ export default function ProfissionaisClinica() {
       setLista(profissionais)
       setCbos(tuss24)
       setConselhos(tuss26)
+      return profissionais
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar profissionais.')
     } finally {
