@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, FileCode2, Search, ShieldCheck, Table2 } from 'lucide-react'
 import {
-  ClinicEmptyState, ClinicLoading, ClinicMetricCard, ClinicPage, ClinicPageHeader,
-  ClinicStatusBadge
+  ClinicMetricCard, ClinicPage, ClinicPageHeader, ClinicStatusBadge
 } from '../../../components/clinica/ClinicUI'
 import { ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { notify } from '../../../lib/notify'
 import { listarDiariasTaxasTussClinica, listarGlosasAnsClinica } from '../../../services/clinicaCadastrosService'
 import {
@@ -89,22 +89,50 @@ export default function TabelasClinica() {
             </div>
             <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3"><Search className="h-4 w-4 text-slate-400"/><input value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar código ou descrição TUSS..." className="min-w-0 flex-1 bg-transparent text-xs outline-none"/></label>
           </div>
-          {loading?<ClinicLoading label="Carregando diárias e taxas TUSS..."/>:diariasTaxas.length?(
-            <div className="max-h-[620px] overflow-auto"><table className="w-full min-w-[760px] text-left">
-              <thead className="sticky top-0 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-3">Tabela</th><th className="px-3 py-3">Código</th><th className="px-3 py-3">Descrição</th><th className="px-3 py-3">Fonte</th></tr></thead>
-              <tbody className="divide-y divide-slate-100">{diariasTaxas.map((item)=><tr key={item.id} className="hover:bg-blue-50/30"><td className="px-4 py-3"><ClinicStatusBadge tone="sky">{item.tabela_tuss}</ClinicStatusBadge></td><td className="px-3 py-3 text-xs font-bold text-slate-900">{item.codigo}</td><td className="px-3 py-3 text-xs text-slate-600">{item.descricao}</td><td className="px-3 py-3 text-[10px] text-slate-500">{item.fonte_documento||'Catálogo TUSS'}</td></tr>)}</tbody>
-            </table></div>
-          ):<ClinicEmptyState title="Nenhum código encontrado" description="Ajuste a busca no catálogo de diárias e taxas TUSS." icon={Table2}/>}
+          <ClinicDataTable
+            data={diariasTaxas}
+            loading={loading}
+            loadingLabel="Carregando diárias e taxas TUSS..."
+            emptyTitle="Nenhum código encontrado"
+            emptyDescription="Ajuste a busca no catálogo de diárias e taxas TUSS."
+            emptyIcon={Table2}
+            minWidth="760px"
+            maxHeight="620px"
+            stickyHeader
+            pageSize={25}
+            pageSizeOptions={[25, 50, 100]}
+            initialSort={{ key:'codigo', direction:'asc' }}
+            columns={[
+              { key:'tabela_tuss', header:'Tabela', cell:(item)=><ClinicStatusBadge tone="sky">{item.tabela_tuss}</ClinicStatusBadge> },
+              { key:'codigo', header:'Código', className:'text-xs font-bold text-slate-900' },
+              { key:'descricao', header:'Descrição', className:'text-xs text-slate-600' },
+              { key:'fonte_documento', header:'Fonte', className:'text-[10px] text-slate-500', cell:(item)=>item.fonte_documento||'Catálogo TUSS' },
+            ]}
+          />
         </div>
       ):(
         <div>
           <div className="border-b border-slate-100 p-4"><label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3"><Search className="h-4 w-4 text-slate-400"/><input value={busca} onChange={(e)=>setBusca(e.target.value)} placeholder="Buscar código ou descrição de glosa..." className="min-w-0 flex-1 bg-transparent text-xs outline-none"/></label></div>
-          {loading?<ClinicLoading label="Carregando tabela ANS..."/>:glosas.length?(
-            <div className="max-h-[620px] overflow-auto"><table className="w-full min-w-[760px] text-left">
-              <thead className="sticky top-0 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-3">Código</th><th className="px-3 py-3">Descrição</th><th className="px-3 py-3">Início vigência</th><th className="px-3 py-3">Fim vigência</th></tr></thead>
-              <tbody className="divide-y divide-slate-100">{glosas.map((g)=><tr key={g.id} className="hover:bg-blue-50/30"><td className="px-4 py-3 text-xs font-bold text-slate-900">{g.codigo}</td><td className="px-3 py-3 text-xs text-slate-600">{g.descricao}</td><td className="px-3 py-3 text-xs text-slate-500">{g.data_inicio_vigencia||'—'}</td><td className="px-3 py-3 text-xs text-slate-500">{g.data_fim_vigencia||'—'}</td></tr>)}</tbody>
-            </table></div>
-          ):<ClinicEmptyState title="Nenhum código encontrado" description="Ajuste a busca na tabela de glosas ANS." icon={Table2}/>}
+          <ClinicDataTable
+            data={glosas}
+            loading={loading}
+            loadingLabel="Carregando tabela ANS..."
+            emptyTitle="Nenhum código encontrado"
+            emptyDescription="Ajuste a busca na tabela de glosas ANS."
+            emptyIcon={Table2}
+            minWidth="760px"
+            maxHeight="620px"
+            stickyHeader
+            pageSize={25}
+            pageSizeOptions={[25, 50, 100]}
+            initialSort={{ key:'codigo', direction:'asc' }}
+            columns={[
+              { key:'codigo', header:'Código', className:'text-xs font-bold text-slate-900' },
+              { key:'descricao', header:'Descrição', className:'text-xs text-slate-600' },
+              { key:'data_inicio_vigencia', header:'Início vigência', className:'text-xs text-slate-500', cell:(g)=>g.data_inicio_vigencia||'—' },
+              { key:'data_fim_vigencia', header:'Fim vigência', className:'text-xs text-slate-500', cell:(g)=>g.data_fim_vigencia||'—' },
+            ]}
+          />
         </div>
       )}
     </section>
