@@ -34,6 +34,15 @@ class IntegracaoTissService {
     return invoke({ acao: 'enviar_lote', conciliacao_id: conciliacaoId, convenio_id: convenioId, xml_content: xmlContent })
   }
 
+  async gerarXmlLoteClinica(loteId, convenioId) {
+    return invoke({
+      acao: 'gerar_xml_lote_clinica',
+      contexto: 'clinica',
+      clinica_lote_id: loteId,
+      convenio_id: convenioId,
+    })
+  },
+
   async registrarXmlLoteClinica(loteId, convenioId, xmlContent) {
     return invoke({
       acao: 'registrar_xml_lote_clinica',
