@@ -174,7 +174,7 @@ export default function GlosasRecursosClinica() {
             { key:'acoes', header:'Ações', sortable:false, cell:(item)=>{const id=item.conciliacao?.id; return id ? <div className="flex gap-1.5"><Link to={`/clinica/conciliacao/${id}/glosas`} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-700">Detalhar</Link><Link to={`/clinica/conciliacao/${id}/recursos`} className="rounded-lg bg-[#0757f2] px-2.5 py-1.5 text-[10px] font-semibold text-white">Recurso</Link></div> : '—'} },
           ]}
         />
-      </section>      )}
+      </section>
     </ClinicPage>
   )
 }
