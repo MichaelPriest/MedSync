@@ -48,7 +48,7 @@ const regraVazia = {
   nome: '', descricao: '', origem: 'manual', documentoReferencia: '',
   paginaReferencia: '', prioridade: '100', tipoRegra: 'acrescimo_percentual',
   percentual: '', multiplicador: '', valorFixo: '', componentes: ['total'],
-  categoria: '', horaInicio: '', horaFim: '', urgencia: '', bilateral: '',
+  categoria: '', horaInicio: '', horaFim: '', urgencia: '', bilateral: '', feriado: '',
   viaAcesso: '', idadeMin: '', idadeMax: '', ordemNoAtoMin: '', ordemNoAtoMax: '',
   vigenciaInicio: hoje(), vigenciaFim: '',
 }
@@ -695,6 +695,9 @@ export default function ContratosTabelasClinica() {
           </select>
           <select className={clinicFieldClass} value={regraForm.bilateral} onChange={(e) => setRegraForm({ ...regraForm, bilateral: e.target.value })}>
             <option value="">Bilateralidade: qualquer</option><option value="sim">Somente bilateral</option><option value="nao">Somente unilateral</option>
+          </select>
+          <select className={clinicFieldClass} value={regraForm.feriado} onChange={(e) => setRegraForm({ ...regraForm, feriado: e.target.value })}>
+            <option value="">Feriado: qualquer</option><option value="sim">Somente feriado</option><option value="nao">Somente dia não feriado</option>
           </select>
           <input type="number" min="1" className={clinicFieldClass} value={regraForm.ordemNoAtoMin} onChange={(e) => setRegraForm({ ...regraForm, ordemNoAtoMin: e.target.value })} placeholder="Ordem no ato — mínima" />
           <input type="number" min="1" className={clinicFieldClass} value={regraForm.ordemNoAtoMax} onChange={(e) => setRegraForm({ ...regraForm, ordemNoAtoMax: e.target.value })} placeholder="Ordem no ato — máxima" />
