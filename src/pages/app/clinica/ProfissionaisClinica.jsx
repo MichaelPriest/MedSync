@@ -557,6 +557,144 @@ export default function ProfissionaisClinica() {
           </div>
         </form>
       </ClinicModal>
+
+      <ClinicDrawer
+        open={Boolean(gestaoProfissional)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setGestaoProfissional(null)
+            setContratoForm(contratoVazio)
+            setDocumentoForm(documentoVazio)
+          }
+        }}
+        title="Contratos e documentos"
+        description="Histórico cadastral e financeiro do profissional."
+        width="max-w-[520px]"
+      >
+        {gestaoProfissional && (
+          <div className="space-y-5">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-100 text-[#0757f2]"><Stethoscope className="h-5 w-5" /></div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-slate-900">{gestaoProfissional.nome}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">{gestaoProfissional.especialidade || 'Especialidade não informada'}{gestaoProfissional.numero_conselho ? ' · ' + (gestaoProfissional.conselho || '') + ' ' + gestaoProfissional.numero_conselho : ''}</p>
+                </div>
+                <ClinicStatusBadge tone={gestaoProfissional.ativo === false ? 'slate' : 'emerald'}>{gestaoProfissional.ativo === false ? 'Inativo' : 'Ativo'}</ClinicStatusBadge>
+              </div>
+            </div>
+
+            <section className="rounded-xl border border-violet-200 bg-violet-50/20 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-bold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-violet-600" />Contratos e remuneração</p>
+                  <p className="mt-1 text-[10px] text-slate-500">Cada vigência permanece separada para preservar o histórico.</p>
+                </div>
+                <button type="button" onClick={() => abrirContratoProfissional()} className="inline-flex min-h-10 touch-manipulation items-center gap-1 rounded-lg border border-violet-200 bg-white px-3 text-xs font-semibold text-violet-700">
+                  <Plus className="h-3.5 w-3.5" />Novo
+                </button>
+              </div>
+              <div className="mt-3 space-y-2">
+                {(gestaoProfissional.clinica_profissional_contratos || []).length ? (
+                  (gestaoProfissional.clinica_profissional_contratos || []).map((contrato) => (
+                    <button key={contrato.id} type="button" onClick={() => abrirContratoProfissional(contrato)} className="flex w-full min-h-14 touch-manipulation items-center justify-between gap-3 rounded-lg border border-violet-100 bg-white px-3 py-2.5 text-left">
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-bold text-slate-800">{contrato.numero_contrato || 'Contrato sem número'} · {contrato.tipo_vinculo || 'vínculo'}</span>
+                        <span className="mt-0.5 block text-[10px] text-slate-500">
+                          {contrato.forma_remuneracao === 'salario' && contrato.valor_salario != null
+                            ? Number(contrato.valor_salario).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+                            : contrato.forma_remuneracao === 'repasse_percentual' && contrato.percentual_repasse != null
+                              ? Number(contrato.percentual_repasse) + '%'
+                              : contrato.forma_remuneracao || 'Remuneração não informada'}
+                          {' · '}{contrato.vigencia_inicio || 'sem início'} até {contrato.vigencia_fim || 'vigente'}
+                        </span>
+                      </span>
+                      <ClinicStatusBadge tone={contrato.status === 'ativo' ? 'emerald' : contrato.status === 'suspenso' ? 'amber' : 'slate'}>{contrato.status}</ClinicStatusBadge>
+                    </button>
+                  ))
+                ) : <p className="py-3 text-xs text-slate-500">Nenhum contrato cadastrado.</p>}
+              </div>
+            </section>
+
+            <section className="rounded-xl border border-amber-200 bg-amber-50/20 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-bold text-slate-900"><FileText className="h-4 w-4 text-amber-600" />Documentos profissionais</p>
+                  <p className="mt-1 text-[10px] text-slate-500">Conselho, diploma, certificados, contratos assinados e demais documentos.</p>
+                </div>
+                <button type="button" onClick={() => abrirDocumentoProfissional()} className="inline-flex min-h-10 touch-manipulation items-center gap-1 rounded-lg border border-amber-200 bg-white px-3 text-xs font-semibold text-amber-700">
+                  <Plus className="h-3.5 w-3.5" />Novo
+                </button>
+              </div>
+              <div className="mt-3 space-y-2">
+                {(gestaoProfissional.clinica_profissional_documentos || []).length ? (
+                  (gestaoProfissional.clinica_profissional_documentos || []).map((documento) => (
+                    <button key={documento.id} type="button" onClick={() => abrirDocumentoProfissional(documento)} className="flex w-full min-h-14 touch-manipulation items-center justify-between gap-3 rounded-lg border border-amber-100 bg-white px-3 py-2.5 text-left">
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-bold text-slate-800">{documento.tipo || 'Documento'}</span>
+                        <span className="mt-0.5 block truncate text-[10px] text-slate-500">{documento.numero || 'Sem número'}{documento.validade_ate ? ' · validade ' + documento.validade_ate : ''}</span>
+                      </span>
+                      <ClinicStatusBadge tone={documento.status === 'valido' ? 'emerald' : documento.status === 'vencido' ? 'rose' : 'amber'}>{documento.status}</ClinicStatusBadge>
+                    </button>
+                  ))
+                ) : <p className="py-3 text-xs text-slate-500">Nenhum documento profissional cadastrado.</p>}
+              </div>
+            </section>
+          </div>
+        )}
+      </ClinicDrawer>
+
+      <ClinicModal
+        open={contratoModalOpen}
+        onOpenChange={(open) => { setContratoModalOpen(open); if (!open) setContratoForm(contratoVazio) }}
+        title={contratoForm.id ? "Editar contrato" : "Novo contrato"}
+        description="Vigência e condição de remuneração do profissional."
+        size="lg"
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setContratoModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-professional-contract-form" disabled={salvandoDetalhe} className={clinicPrimaryButtonClass}>{salvandoDetalhe ? <Loader2 className="h-4 w-4 animate-spin" /> : <BriefcaseBusiness className="h-4 w-4" />}Salvar contrato</button></div>}
+      >
+        <form id="clinic-professional-contract-form" onSubmit={salvarContratoDetalhe} className="grid gap-3 md:grid-cols-3">
+          <input className={clinicFieldClass} placeholder="Número do contrato" value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} />
+          <select className={clinicFieldClass} value={contratoForm.tipoVinculo} onChange={(e) => setContratoForm({ ...contratoForm, tipoVinculo: e.target.value })}>
+            <option value="clt">CLT</option><option value="pj">PJ</option><option value="autonomo">Autônomo</option><option value="prestacao_servico">Prestação de serviço</option><option value="cooperado">Cooperado</option><option value="outro">Outro</option>
+          </select>
+          <select className={clinicFieldClass} value={contratoForm.formaRemuneracao} onChange={(e) => setContratoForm({ ...contratoForm, formaRemuneracao: e.target.value })}>
+            <option value="salario">Salário</option><option value="repasse_percentual">Repasse percentual</option><option value="valor_procedimento">Valor por procedimento</option><option value="hora">Valor/hora</option><option value="misto">Misto</option>
+          </select>
+          <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Início da vigência *</span><input required type="date" className={clinicFieldClass} value={contratoForm.vigenciaInicio} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaInicio: e.target.value })} /></label>
+          <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Fim da vigência</span><input type="date" className={clinicFieldClass} value={contratoForm.vigenciaFim} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaFim: e.target.value })} /></label>
+          <select className={clinicFieldClass} value={contratoForm.status} onChange={(e) => setContratoForm({ ...contratoForm, status: e.target.value })}>
+            <option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="suspenso">Suspenso</option><option value="encerrado">Encerrado</option>
+          </select>
+          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Salário R$" value={contratoForm.valorSalario} onChange={(e) => setContratoForm({ ...contratoForm, valorSalario: e.target.value })} />
+          <input type="number" min="0" max="100" step="0.01" className={clinicFieldClass} placeholder="Repasse %" value={contratoForm.percentualRepasse} onChange={(e) => setContratoForm({ ...contratoForm, percentualRepasse: e.target.value })} />
+          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Valor/hora R$" value={contratoForm.valorHora} onChange={(e) => setContratoForm({ ...contratoForm, valorHora: e.target.value })} />
+          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Valor/procedimento R$" value={contratoForm.valorFixoProcedimento} onChange={(e) => setContratoForm({ ...contratoForm, valorFixoProcedimento: e.target.value })} />
+          <input type="number" min="0" step="0.01" className={clinicFieldClass} placeholder="Carga horária mensal" value={contratoForm.cargaHorariaMensal} onChange={(e) => setContratoForm({ ...contratoForm, cargaHorariaMensal: e.target.value })} />
+          <input type="number" min="1" max="31" className={clinicFieldClass} placeholder="Dia de pagamento" value={contratoForm.diaPagamento} onChange={(e) => setContratoForm({ ...contratoForm, diaPagamento: e.target.value })} />
+          <textarea rows={3} className="md:col-span-3 min-h-24 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" placeholder="Observações do contrato" value={contratoForm.observacoes} onChange={(e) => setContratoForm({ ...contratoForm, observacoes: e.target.value })} />
+        </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={documentoModalOpen}
+        onOpenChange={(open) => { setDocumentoModalOpen(open); if (!open) setDocumentoForm(documentoVazio) }}
+        title={documentoForm.id ? "Editar documento profissional" : "Novo documento profissional"}
+        description="Documento cadastral ou regulatório do profissional."
+        size="md"
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setDocumentoModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-professional-document-form" disabled={salvandoDetalhe} className={clinicPrimaryButtonClass}>{salvandoDetalhe ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}Salvar documento</button></div>}
+      >
+        <form id="clinic-professional-document-form" onSubmit={salvarDocumentoDetalhe} className="grid gap-3 md:grid-cols-2">
+          <input required className={clinicFieldClass} placeholder="Tipo do documento *" value={documentoForm.tipo} onChange={(e) => setDocumentoForm({ ...documentoForm, tipo: e.target.value })} />
+          <input className={clinicFieldClass} placeholder="Número" value={documentoForm.numero} onChange={(e) => setDocumentoForm({ ...documentoForm, numero: e.target.value })} />
+          <input className={clinicFieldClass} placeholder="Órgão emissor" value={documentoForm.orgaoEmissor} onChange={(e) => setDocumentoForm({ ...documentoForm, orgaoEmissor: e.target.value })} />
+          <select className={clinicFieldClass} value={documentoForm.status} onChange={(e) => setDocumentoForm({ ...documentoForm, status: e.target.value })}>
+            <option value="valido">Válido</option><option value="pendente">Pendente</option><option value="vencido">Vencido</option><option value="substituido">Substituído</option>
+          </select>
+          <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Emissão</span><input type="date" className={clinicFieldClass} value={documentoForm.emitidoEm} onChange={(e) => setDocumentoForm({ ...documentoForm, emitidoEm: e.target.value })} /></label>
+          <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">Validade</span><input type="date" className={clinicFieldClass} value={documentoForm.validadeAte} onChange={(e) => setDocumentoForm({ ...documentoForm, validadeAte: e.target.value })} /></label>
+          <textarea rows={3} className="md:col-span-2 min-h-24 w-full touch-manipulation rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" placeholder="Observações" value={documentoForm.observacoes} onChange={(e) => setDocumentoForm({ ...documentoForm, observacoes: e.target.value })} />
+        </form>
+      </ClinicModal>
     </ClinicPage>
   )
 }
