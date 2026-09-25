@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Loader2, Save, Settings, ShieldCheck } from 'lucide-react'
 import {
   ClinicLoading,
   ClinicPage,
@@ -12,6 +12,7 @@ import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
+  listarProntidaoTissClinica,
   obterConfiguracaoClinica,
   salvarConfiguracaoClinica,
 } from '../../../services/clinicaCadastrosService'
@@ -36,15 +37,20 @@ export default function ConfiguracoesClinica() {
   const [form, setForm] = useState(defaults)
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
+  const [prontidao, setProntidao] = useState([])
 
   const carregar = useCallback(async () => {
     if (!tenantAtual?.id) return
     setLoading(true)
     try {
-      const data = await obterConfiguracaoClinica({
-        tenantId: tenantAtual.id,
-        unidadeId: unidadeAtual?.id || null,
-      })
+      const [data, readiness] = await Promise.all([
+        obterConfiguracaoClinica({
+          tenantId: tenantAtual.id,
+          unidadeId: unidadeAtual?.id || null,
+        }),
+        listarProntidaoTissClinica({ tenantId: tenantAtual.id }),
+      ])
+      setProntidao(readiness)
       if (data) {
         setForm({
           versaoTissPadrao: data.versao_tiss_padrao || TISS_VERSAO_PREFERENCIAL_ATUAL,
@@ -84,6 +90,8 @@ export default function ConfiguracoesClinica() {
   }
 
   const definition = obterDefinicaoVersaoTiss(form.versaoTissPadrao)
+  const pendencias = prontidao.filter((item) => !item.pronto_tiss)
+  const prontas = prontidao.filter((item) => item.pronto_tiss)
 
   return (
     <ClinicPage>
@@ -148,6 +156,35 @@ export default function ConfiguracoesClinica() {
                 <p><strong>Pacote ANS:</strong> {definition?.ansCommunicationCode}</p>
                 <p><strong>Schema efetivo:</strong> {definition?.schemaVersion}</p>
                 <p><strong>Token XSD:</strong> {definition?.schemaToken}</p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Prontidão cadastral TISS</p>
+                  <p className="mt-1 text-[11px] text-slate-500">Corrija o dado na origem antes de liberar guia ou lote.</p>
+                </div>
+                <ClinicStatusBadge tone={pendencias.length ? 'amber' : 'emerald'}>{pendencias.length ? `${pendencias.length} pendência(s)` : 'Pronto'}</ClinicStatusBadge>
+              </div>
+              <div className="mt-3 space-y-2">
+                {pendencias.slice(0,8).map((item) => (
+                  <div key={`${item.tipo}-${item.entidade_id}`} className="rounded-lg border border-amber-100 bg-amber-50 p-3">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-900">{item.entidade_nome}</p>
+                        <p className="mt-0.5 text-[10px] uppercase tracking-wide text-amber-700">{item.tipo}</p>
+                        <p className="mt-1 text-[10px] leading-4 text-slate-600">{(item.pendencias || []).join(' · ')}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {!pendencias.length && (
+                  <div className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-xs font-semibold text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4" />{prontas.length} cadastro(s) verificados para TISS.
+                  </div>
+                )}
               </div>
             </div>
 
