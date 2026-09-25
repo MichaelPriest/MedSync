@@ -21,6 +21,7 @@ import { clinicSuccess, clinicWarning } from '../../../lib/clinicFeedback'
 import {
   criarLoteClinica,
   enviarLoteWebserviceClinica,
+  importarRetornoPortalClinica,
   listarGuiasClinica,
   listarLotesClinica,
   registrarEnvioPortalLoteClinica,
@@ -183,6 +184,30 @@ export default function LotesClinicaTiss() {
       await clinicSuccess('XML TISS registrado!', 'O arquivo foi conferido contra a versão do lote e está pronto para o canal configurado no convênio.')
     } catch (error) {
       notify.error(error.message || 'Falha ao validar/registrar XML TISS.')
+    } finally {
+      setTransmitindo(false)
+    }
+  }
+
+  const importarRetornoPortal = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !loteSelecionado) return
+
+    setTransmitindo(true)
+    try {
+      const xml = await file.text()
+      const resposta = await importarRetornoPortalClinica({ lote: loteSelecionado, xmlContent: xml })
+      await carregar()
+      const status = resposta?.mensagem?.status_processamento || resposta?.processamento
+      await clinicSuccess(
+        'Retorno TISS importado!',
+        status === 'pendente'
+          ? 'O XML foi preservado e entrou na fila de processamento TISS.'
+          : 'O XML de retorno foi preservado para auditoria e processamento conforme a classificação recebida.',
+      )
+    } catch (error) {
+      notify.error(error.message || 'Falha ao importar o XML de retorno do portal.')
     } finally {
       setTransmitindo(false)
     }
@@ -376,6 +401,19 @@ export default function LotesClinicaTiss() {
                         >
                           <CheckCircle2 className="h-4 w-4" />Registrar protocolo do portal
                         </button>
+                        {canal.importarRetornoXml && loteSelecionado.protocolo && (
+                          <label className={`${clinicSecondaryButtonClass} w-full cursor-pointer`}>
+                            {transmitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                            Importar XML de retorno do portal
+                            <input
+                              disabled={transmitindo}
+                              type="file"
+                              accept=".xml,text/xml,application/xml"
+                              onChange={importarRetornoPortal}
+                              className="hidden"
+                            />
+                          </label>
+                        )}
                       </>
                     ) : (
                       <button
