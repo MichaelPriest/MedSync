@@ -56,14 +56,14 @@ export const TISS_SCHEMA_DEFINITIONS = {
   },
   '4.03.00': {
     communicationPackage: '040300',
-    schemaVersion: '4.02.00',
-    schemaToken: 'V4_02_00',
-    simpleTypes: 'tissSimpleTypesV4_02_00.xsd',
-    complexTypes: 'tissComplexTypesV4_02_00.xsd',
-    guias: 'tissGuiasV4_02_00.xsd',
-    root: 'tissV4_02_00.xsd',
-    webServices: 'tissWebServicesV4_02_00.xsd',
-    wsdlToken: 'V4_02_00',
+    schemaVersion: '4.03.00',
+    schemaToken: 'V4_03_00',
+    simpleTypes: 'tissSimpleTypesV4_03_00.xsd',
+    complexTypes: 'tissComplexTypesV4_03_00.xsd',
+    guias: 'tissGuiasV4_03_00.xsd',
+    root: 'tissV4_03_00.xsd',
+    webServices: 'tissWebServicesV4_03_00.xsd',
+    wsdlToken: 'V4_03_00',
   },
 } as const
 
