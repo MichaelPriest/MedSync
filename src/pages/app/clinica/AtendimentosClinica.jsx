@@ -14,6 +14,7 @@ import {
   clinicSecondaryButtonClass,
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -115,6 +116,7 @@ export default function AtendimentosClinica() {
   const [prescricaoOpen, setPrescricaoOpen] = useState(false)
   const [exameOpen, setExameOpen] = useState(false)
   const [encerrarOpen, setEncerrarOpen] = useState(false)
+  const [acoesOpen, setAcoesOpen] = useState(false)
   const [encerrando, setEncerrando] = useState(false)
   const [encerramentoForm, setEncerramentoForm] = useState({
     desfecho: 'conclusao',
@@ -475,10 +477,20 @@ export default function AtendimentosClinica() {
           <div className="flex items-center justify-between gap-3 px-1">
             <div className="text-xs text-slate-500">Atendimentos <span className="px-2 text-slate-300">›</span> <strong className="text-slate-700">{selecionado ? `#${selecionado.numero_atendimento || selecionado.codigo_atendimento}` : 'Selecione um atendimento'}</strong></div>
             <div className="flex items-center gap-2">
-              <button className={clinicSecondaryButtonClass}>Mais ações <ChevronDown className="h-4 w-4" /></button>
+              <div className="relative">
+                <button type="button" disabled={!selecionado} onClick={() => setAcoesOpen((value) => !value)} className={clinicSecondaryButtonClass}>Mais ações <ChevronDown className="h-4 w-4" /></button>
+                {acoesOpen && selecionado && (
+                  <div className="absolute right-0 top-11 z-40 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                    <button type="button" disabled={gerando === selecionado.id} onClick={() => { setAcoesOpen(false); void gerarGuia() }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-blue-50 disabled:opacity-50"><FilePlus2 className="h-4 w-4 text-[#0757f2]" />Gerar/atualizar guia TISS</button>
+                    <button type="button" onClick={() => { setTab('anexos'); setAcoesOpen(false) }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-blue-50"><Paperclip className="h-4 w-4 text-[#0757f2]" />Abrir anexos</button>
+                    <button type="button" onClick={() => { setTab('historico'); setAcoesOpen(false) }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-blue-50"><Activity className="h-4 w-4 text-[#0757f2]" />Histórico completo</button>
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => {
+                  setAcoesOpen(false)
                   setEncerramentoForm((current) => ({
                     ...current,
                     tissMotivoEncerramento: selecionado?.tiss_motivo_encerramento || current.tissMotivoEncerramento || '',
@@ -490,7 +502,7 @@ export default function AtendimentosClinica() {
               >
                 Encerrar atendimento <ChevronDown className="h-4 w-4" />
               </button>
-              <button className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500"><MoreHorizontal className="h-4 w-4" /></button>
+              <button type="button" disabled={!selecionado} onClick={() => setAcoesOpen((value) => !value)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 disabled:opacity-40"><MoreHorizontal className="h-4 w-4" /></button>
             </div>
           </div>
 
@@ -564,67 +576,98 @@ export default function AtendimentosClinica() {
                 <div className="grid gap-3 p-3 xl:grid-cols-[170px_minmax(0,1fr)_270px]">
                   <aside className="space-y-1 rounded-xl border border-slate-100 bg-slate-50/50 p-2">
                     {[
-                      ['Linha do tempo', Activity],
-                      ['Anamnese', FileText],
-                      ['Evolução clínica', FileText],
-                      ['Conduta', Stethoscope],
-                      ['Prescrições e exames', FileText],
-                      ['Sinais vitais', HeartPulse],
-                      ['Anexos', Paperclip],
-                      ['Histórico completo', FileText],
-                    ].map(([label,Icon],index) => (
-                      <button key={label} className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-medium ${index===0 ? 'bg-blue-50 text-[#0757f2]' : 'text-slate-600 hover:bg-white'}`}>
+                      ['Prontuário', FileText, 'prontuario'],
+                      ['Sinais vitais', HeartPulse, 'sinais'],
+                      ['Prescrições e exames', FileText, 'prescricoes'],
+                      ['Anexos', Paperclip, 'anexos'],
+                      ['Guias TISS', FilePlus2, 'guias'],
+                      ['Histórico completo', Activity, 'historico'],
+                    ].map(([label,Icon,target]) => (
+                      <button key={target} type="button" onClick={() => setTab(target)} className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-medium ${tab===target ? 'bg-blue-50 text-[#0757f2]' : 'text-slate-600 hover:bg-white'}`}>
                         <Icon className="h-3.5 w-3.5" />{label}
                       </button>
                     ))}
                   </aside>
 
                   <section className="min-w-0">
-                    <div className="mb-3 flex items-center justify-between">
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-900">Linha do tempo clínica</h3>
-                        <p className="mt-0.5 text-[10px] text-slate-500">Histórico completo do atendimento e evoluções.</p>
-                      </div>
-                      <span className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] text-slate-500">Todos os registros</span>
-                    </div>
-
-                    <div className="relative space-y-2 pl-16 before:absolute before:left-[52px] before:top-2 before:h-[calc(100%-16px)] before:w-px before:bg-slate-200">
-                      <div className="relative rounded-xl border border-blue-100 bg-blue-50/60 p-3">
-                        <span className="absolute -left-[18px] top-5 h-3 w-3 rounded-full bg-[#0757f2] ring-4 ring-white" />
-                        <span className="absolute -left-16 top-4 text-[10px] font-bold text-slate-600">{new Date(selecionado.data_entrada).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
-                        <p className="text-xs font-bold text-slate-900">Abertura de atendimento</p>
-                        <p className="mt-1 text-[10px] text-slate-500">{selecionado.clinica_profissionais?.nome || 'Equipe clínica'}</p>
-                      </div>
-
-                      {evolucoes.map((e) => (
-                        <div key={e.id} className="relative rounded-xl border border-slate-200 bg-white p-3">
-                          <span className="absolute -left-[18px] top-5 h-3 w-3 rounded-full bg-emerald-500 ring-4 ring-white" />
-                          <span className="absolute -left-16 top-4 text-[10px] font-bold text-slate-600">{new Date(e.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs font-bold capitalize text-slate-900">{e.tipo?.replaceAll('_',' ') || 'Evolução clínica'}</p>
-                            <span className="text-[10px] text-slate-400">{e.clinica_profissionais?.nome || 'Equipe clínica'}</span>
+                    {['prontuario','historico'].includes(tab) && (
+                      <>
+                        <div className="mb-3 flex items-center justify-between">
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-900">{tab === 'historico' ? 'Histórico completo' : 'Linha do tempo clínica'}</h3>
+                            <p className="mt-0.5 text-[10px] text-slate-500">Abertura do episódio e registros clínicos em ordem cronológica.</p>
                           </div>
-                          <p className="mt-1 line-clamp-3 text-[11px] leading-5 text-slate-600">{e.conteudo}</p>
+                          <span className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] text-slate-500">{evolucoes.length + 1} registro(s)</span>
                         </div>
-                      ))}
+                        <div className="relative space-y-2 pl-16 before:absolute before:left-[52px] before:top-2 before:h-[calc(100%-16px)] before:w-px before:bg-slate-200">
+                          <div className="relative rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+                            <span className="absolute -left-[18px] top-5 h-3 w-3 rounded-full bg-[#0757f2] ring-4 ring-white" />
+                            <span className="absolute -left-16 top-4 text-[10px] font-bold text-slate-600">{new Date(selecionado.data_entrada).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
+                            <p className="text-xs font-bold text-slate-900">Abertura de atendimento</p>
+                            <p className="mt-1 text-[10px] text-slate-500">{selecionado.clinica_profissionais?.nome || 'Equipe clínica'}</p>
+                          </div>
+                          {evolucoes.map((e) => (
+                            <div key={e.id} className="relative rounded-xl border border-slate-200 bg-white p-3">
+                              <span className="absolute -left-[18px] top-5 h-3 w-3 rounded-full bg-emerald-500 ring-4 ring-white" />
+                              <span className="absolute -left-16 top-4 text-[10px] font-bold text-slate-600">{new Date(e.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
+                              <div className="flex items-start justify-between gap-2"><p className="text-xs font-bold capitalize text-slate-900">{e.tipo?.replaceAll('_',' ') || 'Evolução clínica'}</p><span className="text-[10px] text-slate-400">{e.clinica_profissionais?.nome || 'Equipe clínica'}</span></div>
+                              <p className={`mt-1 text-[11px] leading-5 text-slate-600 ${tab === 'historico' ? 'whitespace-pre-wrap' : 'line-clamp-3'}`}>{e.conteudo}</p>
+                            </div>
+                          ))}
+                          {!evolucoes.length && <div className="relative rounded-xl border border-dashed border-slate-200 bg-white p-4 text-center text-[11px] text-slate-500">Nenhuma evolução registrada neste atendimento.</div>}
+                        </div>
+                      </>
+                    )}
 
-                      {!evolucoes.length && (
-                        <div className="relative rounded-xl border border-dashed border-slate-200 bg-white p-4 text-center text-[11px] text-slate-500">
-                          Nenhuma evolução registrada neste atendimento.
+                    {tab === 'sinais' && (
+                      <div>
+                        <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900">Sinais vitais</h3><p className="mt-0.5 text-[10px] text-slate-500">Aferições seriadas do episódio ambulatorial.</p></div><button type="button" onClick={() => setVitalOpen(true)} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4"/>Registrar</button></div>
+                        <ClinicDataTable
+                          data={sinais}
+                          emptyTitle="Sem sinais vitais"
+                          emptyDescription="Registre a primeira aferição deste atendimento."
+                          emptyIcon={HeartPulse}
+                          minWidth="760px"
+                          pageSize={10}
+                          initialSort={{ key:'aferido_em', direction:'desc' }}
+                          columns={[
+                            { key:'aferido_em', header:'Data', cell:(item)=>new Date(item.aferido_em).toLocaleString('pt-BR') },
+                            { key:'pa', header:'PA', sortValue:(item)=>item.pressao_sistolica||0, cell:(item)=>item.pressao_sistolica&&item.pressao_diastolica?`${item.pressao_sistolica}/${item.pressao_diastolica}`:'—' },
+                            { key:'frequencia_cardiaca', header:'FC', cell:(item)=>item.frequencia_cardiaca||'—' },
+                            { key:'frequencia_respiratoria', header:'FR', cell:(item)=>item.frequencia_respiratoria||'—' },
+                            { key:'spo2', header:'SpO₂', cell:(item)=>item.spo2?`${item.spo2}%`:'—' },
+                            { key:'temperatura', header:'Temp.', cell:(item)=>item.temperatura?`${item.temperatura}°C`:'—' },
+                            { key:'escala_dor', header:'Dor', cell:(item)=>item.escala_dor ?? '—' },
+                          ]}
+                        />
+                      </div>
+                    )}
+
+                    {tab === 'prescricoes' && (
+                      <div className="grid gap-3 lg:grid-cols-2">
+                        <div className="rounded-xl border border-slate-200 p-3">
+                          <div className="mb-3 flex items-center justify-between"><div><h3 className="text-sm font-bold text-slate-900">Prescrições</h3><p className="text-[10px] text-slate-500">{prescricoes.length} registro(s)</p></div><button type="button" onClick={() => setPrescricaoOpen(true)} className="text-[10px] font-semibold text-[#0757f2]">Nova</button></div>
+                          {prescricoes.length ? <div className="space-y-2">{prescricoes.map((p)=><div key={p.id} className="rounded-lg bg-slate-50 p-3"><p className="text-xs font-bold text-slate-900">{p.titulo || p.tipo}</p><p className="mt-1 text-[10px] text-slate-500">{new Date(p.prescrita_em).toLocaleString('pt-BR')}</p></div>)}</div> : <p className="py-6 text-center text-[10px] text-slate-400">Nenhuma prescrição.</p>}
                         </div>
-                      )}
-                    </div>
+                        <div className="rounded-xl border border-slate-200 p-3">
+                          <div className="mb-3 flex items-center justify-between"><div><h3 className="text-sm font-bold text-slate-900">Exames</h3><p className="text-[10px] text-slate-500">{exames.length} solicitação(ões)</p></div><button type="button" onClick={() => setExameOpen(true)} className="text-[10px] font-semibold text-[#0757f2]">Solicitar</button></div>
+                          {exames.length ? <div className="space-y-2">{exames.map((e)=><div key={e.id} className="rounded-lg bg-slate-50 p-3"><div className="flex items-start justify-between gap-2"><p className="text-xs font-bold text-slate-900">{e.descricao}</p><ClinicStatusBadge tone={e.status==='laudado'||e.status==='realizado'?'emerald':'sky'}>{e.status}</ClinicStatusBadge></div><p className="mt-1 text-[10px] text-slate-500">{e.codigo_tuss ? `TUSS ${e.codigo_tuss} · ` : ''}{new Date(e.solicitado_em).toLocaleDateString('pt-BR')}</p></div>)}</div> : <p className="py-6 text-center text-[10px] text-slate-400">Nenhum exame solicitado.</p>}
+                        </div>
+                      </div>
+                    )}
+
+                    {tab === 'anexos' && (
+                      <div>
+                        <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900">Anexos privados</h3><p className="mt-0.5 text-[10px] text-slate-500">{anexos.length} arquivo(s) vinculados ao atendimento.</p></div><button type="button" disabled={anexoLoading} onClick={() => anexoInputRef.current?.click()} className={clinicPrimaryButtonClass}>{anexoLoading?<Loader2 className="h-4 w-4 animate-spin"/>:<Upload className="h-4 w-4"/>}Anexar</button></div>
+                        {anexos.length ? <div className="space-y-2">{anexos.map((anexo)=><button key={anexo.id} type="button" onClick={() => abrirAnexo(anexo)} className="group flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition hover:border-blue-200 hover:bg-blue-50"><Paperclip className="h-4 w-4 text-slate-400"/><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-slate-800">{anexo.nome_arquivo}</p><p className="mt-1 text-[10px] text-slate-500">{anexo.categoria || 'documento'}{anexo.tamanho_bytes?` · ${(Number(anexo.tamanho_bytes)/1024).toFixed(1)} KB`:''}</p></div><ExternalLink className="h-4 w-4 text-slate-300 group-hover:text-blue-600"/></button>)}</div> : <ClinicEmptyState title="Nenhum anexo" description="Envie documentos, imagens ou arquivos do atendimento." icon={Paperclip}/>}
+                      </div>
+                    )}
 
                     {tab === 'guias' && (
-                      <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50/50 p-4">
+                      <div className="rounded-xl border border-violet-100 bg-violet-50/50 p-4">
                         <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-bold text-slate-900">Guia TISS do atendimento</p>
-                            <p className="mt-1 text-[11px] text-slate-500">{selecionado.tipo_guia_tiss} · {selecionado.carater_atendimento}</p>
-                          </div>
-                          <button onClick={gerarGuia} disabled={gerando === selecionado.id} className={clinicPrimaryButtonClass}>
-                            {gerando === selecionado.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />}Gerar guia
-                          </button>
+                          <div><p className="text-sm font-bold text-slate-900">Guia TISS do atendimento</p><p className="mt-1 text-[11px] text-slate-500">{selecionado.tipo_guia_tiss} · {selecionado.carater_atendimento}</p></div>
+                          <button type="button" onClick={gerarGuia} disabled={gerando === selecionado.id} className={clinicPrimaryButtonClass}>{gerando === selecionado.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />}Gerar/atualizar guia</button>
                         </div>
                       </div>
                     )}
