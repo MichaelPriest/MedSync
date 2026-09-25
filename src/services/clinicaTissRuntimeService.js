@@ -789,25 +789,33 @@ export async function listarAgendaClinica({ tenantId, unidadeId = null }) {
 }
 
 export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payload }) {
-  if (!payload?.pacienteId || !payload?.inicio) throw new Error('Paciente e data/hora são obrigatórios.')
-  const { data, error } = await supabase
-    .from('clinica_agenda')
-    .insert({
-      tenant_id: tenantId,
-      unidade_id: unidadeId || null,
-      paciente_id: payload.pacienteId,
-      beneficiario_id: payload.beneficiarioId || null,
-      profissional_id: payload.profissionalId || null,
-      convenio_id: payload.convenioId || null,
-      inicio: payload.inicio,
-      fim: payload.fim || null,
-      tipo: payload.tipo || 'consulta',
-      status: 'agendado',
-      observacao: clean(payload.observacao),
-    })
-    .select('*')
-    .single()
-  if (error) throw clinicRuntimeError(error)
+  if (!tenantId || !payload?.pacienteId || !payload?.inicio) {
+    throw new Error('Paciente e data/hora são obrigatórios.')
+  }
+
+  const { data, error } = await supabase.rpc('clinica_criar_agendamento', {
+    p_tenant_id: tenantId,
+    p_unidade_id: unidadeId || null,
+    p_paciente_id: payload.pacienteId,
+    p_beneficiario_id: payload.beneficiarioId || null,
+    p_profissional_id: payload.profissionalId || null,
+    p_convenio_id: payload.convenioId || null,
+    p_inicio: payload.inicio,
+    p_fim: payload.fim || null,
+    p_tipo: payload.tipo || 'consulta',
+    p_observacao: clean(payload.observacao),
+  })
+
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('CONFLITO_AGENDA_PROFISSIONAL')) {
+      throw new Error('Conflito de agenda: o profissional já possui outro agendamento nesse horário.')
+    }
+    if (message.includes('CONFLITO_AGENDA_PACIENTE')) {
+      throw new Error('Conflito de agenda: o paciente já possui outro agendamento nesse horário.')
+    }
+    throw clinicRuntimeError(error)
+  }
   return data
 }
 
