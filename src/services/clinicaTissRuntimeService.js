@@ -170,12 +170,30 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
   return data
 }
 
-export async function atualizarStatusAgendaClinica({ tenantId, id, status }) {
+export async function atualizarStatusAgendaClinica({ tenantId, id, status, motivoCancelamento = null }) {
+  const statusPermitidos = new Set(['agendado', 'confirmado', 'presente', 'atendido', 'cancelado', 'faltou'])
+  if (!statusPermitidos.has(status)) throw new Error('Status de agenda inválido.')
+
+  const agora = new Date().toISOString()
+  const patch = {
+    status,
+    updated_at: agora,
+  }
+
+  if (status === 'confirmado') patch.confirmado_em = agora
+  if (status === 'presente') patch.checkin_em = agora
+  if (status === 'atendido') patch.atendido_em = agora
+  if (status === 'cancelado') {
+    patch.cancelado_em = agora
+    patch.motivo_cancelamento = clean(motivoCancelamento)
+  }
+
   const { error } = await supabase
     .from('clinica_agenda')
-    .update({ status, updated_at: new Date().toISOString() })
+    .update(patch)
     .eq('id', id)
     .eq('tenant_id', tenantId)
+
   if (error) throw clinicRuntimeError(error)
 }
 
