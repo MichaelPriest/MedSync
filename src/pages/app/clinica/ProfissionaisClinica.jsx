@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BadgeCheck, BriefcaseBusiness, FileText, Loader2, Pencil, Plus, ShieldCheck, Stethoscope, UserCog } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, Briefcase, FileText, Loader2, Pencil, Plus, ShieldCheck, Stethoscope, UserCog } from 'lucide-react'
 import {
   ClinicEmptyState,
   ClinicLoading,
@@ -399,7 +399,7 @@ export default function ProfissionaisClinica() {
                           <Pencil className="h-4 w-4" />
                         </button>
                         <button type="button" onClick={() => abrirGestaoProfissional(p)} className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 transition hover:bg-violet-100" title="Contratos e documentos">
-                          <BriefcaseBusiness className="h-4 w-4" />
+                          <Briefcase className="h-4 w-4" />
                         </button>
                       </div>
                     </td>
@@ -587,7 +587,7 @@ export default function ProfissionaisClinica() {
             <section className="rounded-xl border border-violet-200 bg-violet-50/20 p-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="flex items-center gap-2 text-sm font-bold text-slate-900"><BriefcaseBusiness className="h-4 w-4 text-violet-600" />Contratos e remuneração</p>
+                  <p className="flex items-center gap-2 text-sm font-bold text-slate-900"><Briefcase className="h-4 w-4 text-violet-600" />Contratos e remuneração</p>
                   <p className="mt-1 text-[10px] text-slate-500">Cada vigência permanece separada para preservar o histórico.</p>
                 </div>
                 <button type="button" onClick={() => abrirContratoProfissional()} className="inline-flex min-h-10 touch-manipulation items-center gap-1 rounded-lg border border-violet-200 bg-white px-3 text-xs font-semibold text-violet-700">
@@ -650,7 +650,7 @@ export default function ProfissionaisClinica() {
         title={contratoForm.id ? "Editar contrato" : "Novo contrato"}
         description="Vigência e condição de remuneração do profissional."
         size="lg"
-        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setContratoModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-professional-contract-form" disabled={salvandoDetalhe} className={clinicPrimaryButtonClass}>{salvandoDetalhe ? <Loader2 className="h-4 w-4 animate-spin" /> : <BriefcaseBusiness className="h-4 w-4" />}Salvar contrato</button></div>}
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setContratoModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-professional-contract-form" disabled={salvandoDetalhe} className={clinicPrimaryButtonClass}>{salvandoDetalhe ? <Loader2 className="h-4 w-4 animate-spin" /> : <Briefcase className="h-4 w-4" />}Salvar contrato</button></div>}
       >
         <form id="clinic-professional-contract-form" onSubmit={salvarContratoDetalhe} className="grid gap-3 md:grid-cols-3">
           <input className={clinicFieldClass} placeholder="Número do contrato" value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} />
