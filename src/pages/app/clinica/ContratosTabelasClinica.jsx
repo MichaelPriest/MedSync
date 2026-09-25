@@ -1,0 +1,739 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Calculator, FileSpreadsheet, Link2, Loader2, Plus, ReceiptText, Search, Settings2,
+  ShieldCheck, Stethoscope, Table2
+} from 'lucide-react'
+import {
+  ClinicCombobox, ClinicEmptyState, ClinicLoading, ClinicMetricCard, ClinicPage,
+  ClinicPageHeader, ClinicPanel, ClinicStatusBadge, clinicFieldClass,
+  clinicPrimaryButtonClass, clinicSecondaryButtonClass
+} from '../../../components/clinica/ClinicUI'
+import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
+import { useTenant } from '../../../contexts/TenantContext'
+import { notify } from '../../../lib/notify'
+import { clinicSuccess } from '../../../lib/clinicFeedback'
+import { listarConveniosClinica, listarUnidadesClinica } from '../../../services/clinicaCadastrosService'
+import {
+  METODO_POR_TIPO_TABELA,
+  calcularValorProcedimentoClinica,
+  listarContratosPrecificacaoClinica,
+  listarItensTabelaPrecificacaoClinica,
+  listarRegrasPrecificacaoClinica,
+  listarTabelasPrecificacaoClinica,
+  salvarContratoPrecificacaoClinica,
+  salvarItemTabelaPrecificacaoClinica,
+  salvarReferenciaContratoClinica,
+  salvarRegraPrecificacaoClinica,
+  salvarTabelaPrecificacaoClinica,
+  vincularTabelaContratoClinica,
+} from '../../../services/clinicaContratosService'
+
+const hoje = () => new Date().toISOString().slice(0, 10)
+
+const tabelaVazia = {
+  nome: '', tipo: 'AMB90', edicao: '', metodoCalculo: 'ch_sadt_filme',
+  vigenciaInicio: hoje(), vigenciaFim: '', fonte: 'manual',
+  documentoReferencia: '', licencaReferencia: '', status: 'ativo',
+}
+
+const itemVazio = {
+  codigoOrigem: '', descricao: '', categoria: 'consulta', unidadeCobranca: '',
+  quantidadeCh: '', quantidadeSadt: '', quantidadeFilme: '', porte: '',
+  porteAnestesico: '', quantidadeUco: '', valorBase: '', multiplicadorPadrao: '1',
+  tussTabela: '22', tussCodigo: '', vigenciaInicio: hoje(), vigenciaFim: '',
+  origemDepara: 'manual',
+}
+
+const regraVazia = {
+  nome: '', descricao: '', origem: 'manual', documentoReferencia: '',
+  paginaReferencia: '', prioridade: '100', tipoRegra: 'acrescimo_percentual',
+  percentual: '', multiplicador: '', valorFixo: '', componentes: ['total'],
+  categoria: '', horaInicio: '', horaFim: '', urgencia: '', bilateral: '',
+  viaAcesso: '', idadeMin: '', idadeMax: '', ordemNoAtoMin: '', ordemNoAtoMax: '',
+  vigenciaInicio: hoje(), vigenciaFim: '',
+}
+
+const contratoVazio = {
+  convenioId: '', unidadeId: '', nome: '', numeroContrato: '',
+  vigenciaInicio: hoje(), vigenciaFim: '', status: 'ativo', observacoes: '',
+}
+
+const vinculoVazio = {
+  tabelaId: '', escopoCategoria: 'todos', prioridade: '100',
+  ajustePercentual: '0', vigenciaInicio: hoje(), vigenciaFim: '',
+}
+
+const referenciaVazia = {
+  componente: 'CH', codigo: '', valor: '', vigenciaInicio: hoje(), vigenciaFim: '',
+}
+
+const simuladorVazio = {
+  convenioId: '', tabelaTuss: '22', codigoTuss: '', quantidade: '1',
+  dataHora: new Date().toISOString().slice(0, 16), urgencia: false,
+  bilateral: false, viaAcesso: '', ordemNoAto: '', incluirAnestesia: false,
+}
+
+const TIPOS_TABELA = [
+  ['AMB90', 'AMB 90 — CH + SADT + filme'],
+  ['AMB92', 'AMB 92 — CH + SADT + filme'],
+  ['AMB96', 'AMB 96 — valores em reais'],
+  ['AMB99', 'AMB 99 — valores em reais'],
+  ['CBHPM', 'CBHPM — porte + UCO + componentes'],
+  ['PROPRIA', 'Tabela própria'],
+  ['SIMPRO', 'SIMPRO — referencial licenciado'],
+  ['BRASINDICE', 'BRASÍNDICE — referencial licenciado'],
+]
+
+const CATEGORIAS = [
+  'consulta','honorario','cirurgia','sadt','terapia','anestesia','taxa',
+  'material','medicamento','opme','filme','hemoterapia','pacote','outro'
+]
+
+const COMPONENTES = ['total','honorario','sadt','filme','uco','anestesia','outros']
+
+const money = (value) => Number(value || 0).toLocaleString('pt-BR', {
+  style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4
+})
+
+export default function ContratosTabelasClinica() {
+  const { tenantAtual, unidadeAtual } = useTenant()
+  const [tab, setTab] = useState('tabelas')
+  const [loading, setLoading] = useState(true)
+  const [tabelas, setTabelas] = useState([])
+  const [contratos, setContratos] = useState([])
+  const [convenios, setConvenios] = useState([])
+  const [unidades, setUnidades] = useState([])
+  const [tabelaSelecionada, setTabelaSelecionada] = useState(null)
+  const [contratoSelecionado, setContratoSelecionado] = useState(null)
+  const [itens, setItens] = useState([])
+  const [regrasTabela, setRegrasTabela] = useState([])
+  const [modalTabela, setModalTabela] = useState(false)
+  const [modalItem, setModalItem] = useState(false)
+  const [modalRegra, setModalRegra] = useState(false)
+  const [modalContrato, setModalContrato] = useState(false)
+  const [modalVinculo, setModalVinculo] = useState(false)
+  const [modalReferencia, setModalReferencia] = useState(false)
+  const [tabelaForm, setTabelaForm] = useState(tabelaVazia)
+  const [itemForm, setItemForm] = useState(itemVazio)
+  const [regraForm, setRegraForm] = useState(regraVazia)
+  const [contratoForm, setContratoForm] = useState(contratoVazio)
+  const [vinculoForm, setVinculoForm] = useState(vinculoVazio)
+  const [referenciaForm, setReferenciaForm] = useState(referenciaVazia)
+  const [salvando, setSalvando] = useState(false)
+  const [simulador, setSimulador] = useState(simuladorVazio)
+  const [calculando, setCalculando] = useState(false)
+  const [calculo, setCalculo] = useState(null)
+  const [buscaTabela, setBuscaTabela] = useState('')
+
+  const carregar = useCallback(async () => {
+    if (!tenantAtual?.id) return
+    setLoading(true)
+    try {
+      const [tabelasRows, contratosRows, conveniosRows, unidadesRows] = await Promise.all([
+        listarTabelasPrecificacaoClinica({ tenantId: tenantAtual.id }),
+        listarContratosPrecificacaoClinica({ tenantId: tenantAtual.id }),
+        listarConveniosClinica({ tenantId: tenantAtual.id }),
+        listarUnidadesClinica({ tenantId: tenantAtual.id }),
+      ])
+      setTabelas(tabelasRows)
+      setContratos(contratosRows)
+      setConvenios(conveniosRows)
+      setUnidades(unidadesRows)
+      setTabelaSelecionada((current) => current
+        ? tabelasRows.find((row) => row.id === current.id) || null
+        : null)
+      setContratoSelecionado((current) => current
+        ? contratosRows.find((row) => row.id === current.id) || null
+        : null)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar contratos e tabelas.')
+    } finally {
+      setLoading(false)
+    }
+  }, [tenantAtual?.id])
+
+  useEffect(() => { void carregar() }, [carregar])
+
+  const carregarTabelaDetalhe = useCallback(async (tabela) => {
+    if (!tenantAtual?.id || !tabela?.id) {
+      setItens([])
+      setRegrasTabela([])
+      return
+    }
+    try {
+      const [itensRows, regrasRows] = await Promise.all([
+        listarItensTabelaPrecificacaoClinica({ tenantId: tenantAtual.id, tabelaId: tabela.id }),
+        listarRegrasPrecificacaoClinica({ tenantId: tenantAtual.id, tabelaId: tabela.id }),
+      ])
+      setItens(itensRows)
+      setRegrasTabela(regrasRows)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar itens e regras da tabela.')
+    }
+  }, [tenantAtual?.id])
+
+  useEffect(() => { void carregarTabelaDetalhe(tabelaSelecionada) }, [carregarTabelaDetalhe, tabelaSelecionada?.id])
+
+  const tabelasFiltradas = useMemo(() => {
+    const termo = buscaTabela.trim().toLowerCase()
+    if (!termo) return tabelas
+    return tabelas.filter((row) => [row.nome, row.tipo, row.edicao, row.metodo_calculo]
+      .filter(Boolean).join(' ').toLowerCase().includes(termo))
+  }, [tabelas, buscaTabela])
+
+  const salvarTabela = async (event) => {
+    event.preventDefault()
+    setSalvando(true)
+    try {
+      const row = await salvarTabelaPrecificacaoClinica({ tenantId: tenantAtual.id, tabela: tabelaForm })
+      setModalTabela(false)
+      setTabelaForm(tabelaVazia)
+      await carregar()
+      setTabelaSelecionada(row)
+      await clinicSuccess('Tabela salva!', 'A edição e a vigência já podem receber itens, de-para TUSS e regras de cobrança.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar tabela.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const salvarItem = async (event) => {
+    event.preventDefault()
+    setSalvando(true)
+    try {
+      await salvarItemTabelaPrecificacaoClinica({
+        tenantId: tenantAtual.id,
+        tabelaId: tabelaSelecionada.id,
+        item: itemForm,
+      })
+      setModalItem(false)
+      setItemForm({ ...itemVazio, vigenciaInicio: tabelaSelecionada.vigencia_inicio || hoje() })
+      await carregarTabelaDetalhe(tabelaSelecionada)
+      await carregar()
+      await clinicSuccess('Item cadastrado!', 'O item já está vinculado ao código TUSS informado.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar item da tabela.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const salvarRegra = async (event) => {
+    event.preventDefault()
+    setSalvando(true)
+    try {
+      await salvarRegraPrecificacaoClinica({
+        tenantId: tenantAtual.id,
+        tabelaId: tabelaSelecionada?.id || null,
+        contratoId: tabelaSelecionada ? null : contratoSelecionado?.id || null,
+        regra: regraForm,
+      })
+      setModalRegra(false)
+      setRegraForm(regraVazia)
+      if (tabelaSelecionada) await carregarTabelaDetalhe(tabelaSelecionada)
+      await carregar()
+      await clinicSuccess('Regra salva!', 'A regra ficará disponível ao motor durante sua vigência.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar regra de cobrança.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const salvarContrato = async (event) => {
+    event.preventDefault()
+    setSalvando(true)
+    try {
+      const row = await salvarContratoPrecificacaoClinica({ tenantId: tenantAtual.id, contrato: contratoForm })
+      setModalContrato(false)
+      setContratoForm(contratoVazio)
+      await carregar()
+      setContratoSelecionado(row)
+      await clinicSuccess('Contrato salvo!', 'Agora vincule as tabelas e os valores de referência negociados.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar contrato.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const salvarVinculo = async (event) => {
+    event.preventDefault()
+    setSalvando(true)
+    try {
+      await vincularTabelaContratoClinica({
+        tenantId: tenantAtual.id,
+        contratoId: contratoSelecionado.id,
+        vinculo: vinculoForm,
+      })
+      setModalVinculo(false)
+      setVinculoForm(vinculoVazio)
+      await carregar()
+      await clinicSuccess('Tabela vinculada!', 'A prioridade e o escopo serão usados para resolver o preço.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao vincular tabela ao contrato.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const salvarReferencia = async (event) => {
+    event.preventDefault()
+    setSalvando(true)
+    try {
+      await salvarReferenciaContratoClinica({
+        tenantId: tenantAtual.id,
+        contratoId: contratoSelecionado.id,
+        referencia: referenciaForm,
+      })
+      setModalReferencia(false)
+      setReferenciaForm(referenciaVazia)
+      await carregar()
+      await clinicSuccess('Valor de referência salvo!', 'O componente está vigente para o cálculo contratual.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar valor de referência.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const simular = async (event) => {
+    event.preventDefault()
+    setCalculando(true)
+    setCalculo(null)
+    try {
+      const result = await calcularValorProcedimentoClinica({
+        tenantId: tenantAtual.id,
+        convenioId: simulador.convenioId,
+        unidadeId: unidadeAtual?.id || null,
+        dataHora: simulador.dataHora ? new Date(simulador.dataHora).toISOString() : new Date().toISOString(),
+        tabelaTuss: simulador.tabelaTuss,
+        codigoTuss: simulador.codigoTuss,
+        quantidade: simulador.quantidade,
+        contexto: {
+          timezone: 'America/Sao_Paulo',
+          urgencia: simulador.urgencia,
+          bilateral: simulador.bilateral,
+          via_acesso: simulador.viaAcesso || undefined,
+          ordem_no_ato: simulador.ordemNoAto || undefined,
+          incluir_anestesia: simulador.incluirAnestesia,
+        },
+      })
+      setCalculo(result)
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível calcular o procedimento.')
+    } finally {
+      setCalculando(false)
+    }
+  }
+
+  if (loading) return <ClinicPage><ClinicLoading label="Carregando contratos e tabelas..." /></ClinicPage>
+
+  return (
+    <ClinicPage>
+      <ClinicPageHeader
+        title="Contratos e Tabelas"
+        description="Motor de precificação ambulatorial por vigência, com AMB, CBHPM, tabelas próprias, referenciais licenciados, de-para TUSS e regras de cobrança auditáveis."
+        icon={ReceiptText}
+        eyebrow="Clínica › Contratos e precificação"
+      />
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ClinicMetricCard label="Tabelas" value={tabelas.length} hint="edições e vigências cadastradas" icon={Table2} tone="sky" />
+        <ClinicMetricCard label="Contratos" value={contratos.length} hint="convênios e condições comerciais" icon={ReceiptText} tone="violet" />
+        <ClinicMetricCard label="AMB / CBHPM" value={tabelas.filter((t) => ['AMB90','AMB92','AMB96','AMB99','CBHPM'].includes(t.tipo)).length} hint="tabelas médicas estruturadas" icon={Stethoscope} tone="emerald" />
+        <ClinicMetricCard label="Referenciais" value={tabelas.filter((t) => ['SIMPRO','BRASINDICE','PROPRIA'].includes(t.tipo)).length} hint="materiais, medicamentos e próprias" icon={FileSpreadsheet} tone="amber" />
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.035)]">
+        <ClinicTabs value={tab} onChange={setTab} items={[
+          { value: 'tabelas', label: 'Tabelas e regras' },
+          { value: 'contratos', label: 'Contratos' },
+          { value: 'simulador', label: 'Simulador' },
+        ]} />
+      </section>
+
+      {tab === 'tabelas' && (
+        <div className="grid gap-4 xl:grid-cols-[390px_minmax(0,1fr)]">
+          <ClinicPanel
+            title="Tabelas comerciais"
+            description="Cada edição mantém sua própria vigência e regras documentais."
+            icon={Table2}
+            action={<button type="button" className={clinicPrimaryButtonClass} onClick={() => { setTabelaForm(tabelaVazia); setModalTabela(true) }}><Plus className="h-4 w-4" />Nova tabela</button>}
+          >
+            <label className="mb-3 flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3">
+              <Search className="h-4 w-4 text-slate-400" />
+              <input value={buscaTabela} onChange={(e) => setBuscaTabela(e.target.value)} placeholder="Buscar tabela ou edição..." className="min-w-0 flex-1 bg-transparent text-xs outline-none" />
+            </label>
+            <div className="space-y-2">
+              {tabelasFiltradas.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() => setTabelaSelecionada(row)}
+                  className={`w-full rounded-xl border p-3 text-left transition ${tabelaSelecionada?.id === row.id ? 'border-blue-300 bg-blue-50/70' : 'border-slate-200 hover:border-blue-200'}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-900">{row.nome}</p>
+                      <p className="mt-1 text-[10px] text-slate-500">{row.tipo}{row.edicao ? ` · ${row.edicao}` : ''} · {row.metodo_calculo}</p>
+                    </div>
+                    <ClinicStatusBadge tone={row.status === 'ativo' ? 'emerald' : 'slate'}>{row.status}</ClinicStatusBadge>
+                  </div>
+                  <div className="mt-3 flex gap-3 text-[10px] text-slate-500">
+                    <span>{row.total_itens} item(ns)</span><span>{row.total_regras} regra(s)</span>
+                  </div>
+                </button>
+              ))}
+              {!tabelasFiltradas.length && <ClinicEmptyState title="Nenhuma tabela cadastrada" description="Cadastre a edição da tabela para começar." icon={Table2} />}
+            </div>
+          </ClinicPanel>
+
+          {tabelaSelecionada ? (
+            <div className="space-y-4">
+              <ClinicPanel
+                title={tabelaSelecionada.nome}
+                description={`${tabelaSelecionada.tipo}${tabelaSelecionada.edicao ? ` · ${tabelaSelecionada.edicao}` : ''} · vigência ${tabelaSelecionada.vigencia_inicio} a ${tabelaSelecionada.vigencia_fim || 'aberta'}`}
+                icon={FileSpreadsheet}
+                action={
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
+                      setItemForm({ ...itemVazio, vigenciaInicio: tabelaSelecionada.vigencia_inicio || hoje() })
+                      setModalItem(true)
+                    }}><Plus className="h-4 w-4" />Item / de-para</button>
+                    <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
+                      setRegraForm({ ...regraVazia, origem: 'documento_tabela', vigenciaInicio: tabelaSelecionada.vigencia_inicio || hoje() })
+                      setModalRegra(true)
+                    }}><Settings2 className="h-4 w-4" />Regra</button>
+                  </div>
+                }
+              >
+                <div className="grid gap-3 md:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Método</p><p className="mt-1 text-xs font-bold text-slate-900">{tabelaSelecionada.metodo_calculo}</p></div>
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Fonte</p><p className="mt-1 text-xs font-bold text-slate-900">{tabelaSelecionada.fonte}</p></div>
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Itens</p><p className="mt-1 text-xs font-bold text-slate-900">{itens.length}</p></div>
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Regras</p><p className="mt-1 text-xs font-bold text-slate-900">{regrasTabela.length}</p></div>
+                </div>
+                {tabelaSelecionada.documento_referencia && <p className="mt-3 text-xs text-slate-500">Documento: {tabelaSelecionada.documento_referencia}</p>}
+              </ClinicPanel>
+
+              <ClinicPanel title="Itens e de-para TUSS" description="Inclui procedimentos, cirurgias, SADT, terapias, taxas, materiais, medicamentos e demais itens faturáveis." icon={Link2}>
+                {itens.length ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[980px] text-left">
+                      <thead className="text-[10px] uppercase tracking-wider text-slate-400"><tr>
+                        <th className="pb-2">Origem</th><th className="pb-2">Descrição</th><th className="pb-2">Categoria</th>
+                        <th className="pb-2">TUSS</th><th className="pb-2">CH/SADT/Filme</th><th className="pb-2">Porte/UCO</th><th className="pb-2">Valor</th>
+                      </tr></thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {itens.map((item) => {
+                          const depara = item.deparas_tuss?.[0]
+                          return <tr key={item.id}>
+                            <td className="py-3 text-xs font-bold text-slate-900">{item.codigo_origem}</td>
+                            <td className="py-3 pr-4 text-xs text-slate-600">{item.descricao}</td>
+                            <td className="py-3"><ClinicStatusBadge tone="sky">{item.categoria}</ClinicStatusBadge></td>
+                            <td className="py-3 text-xs text-slate-600">{depara ? `${depara.tabela_tuss} · ${depara.codigo_tuss}` : '—'}</td>
+                            <td className="py-3 text-xs text-slate-600">{Number(item.quantidade_ch || 0)} / {Number(item.quantidade_sadt || 0)} / {Number(item.quantidade_filme || 0)}</td>
+                            <td className="py-3 text-xs text-slate-600">{item.porte || '—'} / {Number(item.quantidade_uco || 0)}</td>
+                            <td className="py-3 text-xs font-semibold text-slate-800">{item.valor_base == null ? '—' : money(item.valor_base)}</td>
+                          </tr>
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <ClinicEmptyState title="Sem itens" description="Cadastre os itens desta edição e seus códigos TUSS correspondentes." icon={Link2} />}
+              </ClinicPanel>
+
+              <ClinicPanel title="Regras da própria tabela" description="Regras extraídas do documento da edição e regras manuais complementares. São aplicadas antes das exceções do contrato." icon={Settings2}>
+                {regrasTabela.length ? (
+                  <div className="space-y-2">
+                    {regrasTabela.map((regra) => (
+                      <div key={regra.id} className="rounded-xl border border-slate-200 p-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div><p className="text-xs font-bold text-slate-900">{regra.nome}</p><p className="mt-1 text-[10px] text-slate-500">{regra.descricao || 'Sem descrição'} · prioridade {regra.prioridade}</p></div>
+                          <div className="flex gap-2"><ClinicStatusBadge tone={regra.origem === 'documento_tabela' ? 'emerald' : 'amber'}>{regra.origem}</ClinicStatusBadge><ClinicStatusBadge tone="sky">{regra.tipo_regra}</ClinicStatusBadge></div>
+                        </div>
+                        <p className="mt-2 text-[10px] text-slate-500">Componentes: {(regra.aplica_componentes || []).join(', ')} · Condições: {JSON.stringify(regra.condicoes || {})}</p>
+                        {(regra.documento_referencia || regra.pagina_referencia) && <p className="mt-1 text-[10px] text-slate-400">Fonte: {regra.documento_referencia || 'documento'}{regra.pagina_referencia ? ` · pág. ${regra.pagina_referencia}` : ''}</p>}
+                      </div>
+                    ))}
+                  </div>
+                ) : <ClinicEmptyState title="Sem regras cadastradas" description="Cadastre as regras constantes no documento da tabela e, quando necessário, regras manuais." icon={Settings2} />}
+              </ClinicPanel>
+            </div>
+          ) : <ClinicPanel><ClinicEmptyState title="Selecione uma tabela" description="Escolha uma tabela à esquerda para gerenciar itens, TUSS e regras." icon={Table2} /></ClinicPanel>}
+        </div>
+      )}
+
+      {tab === 'contratos' && (
+        <div className="grid gap-4 xl:grid-cols-[390px_minmax(0,1fr)]">
+          <ClinicPanel
+            title="Contratos por convênio"
+            description="Vigência, unidade e tabelas utilizadas para cada operadora."
+            icon={ReceiptText}
+            action={<button type="button" className={clinicPrimaryButtonClass} onClick={() => { setContratoForm(contratoVazio); setModalContrato(true) }}><Plus className="h-4 w-4" />Novo contrato</button>}
+          >
+            <div className="space-y-2">
+              {contratos.map((row) => (
+                <button key={row.id} type="button" onClick={() => setContratoSelecionado(row)} className={`w-full rounded-xl border p-3 text-left transition ${contratoSelecionado?.id === row.id ? 'border-blue-300 bg-blue-50/70' : 'border-slate-200 hover:border-blue-200'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0"><p className="truncate text-sm font-bold text-slate-900">{row.nome}</p><p className="mt-1 text-[10px] text-slate-500">{row.convenios?.nome || 'Convênio'} · {row.unidades?.nome || 'Todas as unidades'}</p></div>
+                    <ClinicStatusBadge tone={row.status === 'ativo' ? 'emerald' : 'slate'}>{row.status}</ClinicStatusBadge>
+                  </div>
+                  <p className="mt-2 text-[10px] text-slate-500">{row.vigencia_inicio} a {row.vigencia_fim || 'vigência aberta'}</p>
+                </button>
+              ))}
+              {!contratos.length && <ClinicEmptyState title="Nenhum contrato" description="Cadastre o contrato comercial do convênio." icon={ReceiptText} />}
+            </div>
+          </ClinicPanel>
+
+          {contratoSelecionado ? (
+            <div className="space-y-4">
+              <ClinicPanel
+                title={contratoSelecionado.nome}
+                description={`${contratoSelecionado.convenios?.nome || 'Convênio'} · ${contratoSelecionado.vigencia_inicio} a ${contratoSelecionado.vigencia_fim || 'aberta'}`}
+                icon={ReceiptText}
+                action={<div className="flex flex-wrap gap-2">
+                  <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
+                    setVinculoForm({ ...vinculoVazio, vigenciaInicio: contratoSelecionado.vigencia_inicio || hoje() })
+                    setModalVinculo(true)
+                  }}><Link2 className="h-4 w-4" />Vincular tabela</button>
+                  <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
+                    setReferenciaForm({ ...referenciaVazia, vigenciaInicio: contratoSelecionado.vigencia_inicio || hoje() })
+                    setModalReferencia(true)
+                  }}><Plus className="h-4 w-4" />CH/UCO/Porte</button>
+                  <button type="button" className={clinicSecondaryButtonClass} onClick={() => {
+                    setTabelaSelecionada(null)
+                    setRegraForm({ ...regraVazia, origem: 'contratual', vigenciaInicio: contratoSelecionado.vigencia_inicio || hoje() })
+                    setModalRegra(true)
+                  }}><Settings2 className="h-4 w-4" />Exceção</button>
+                </div>}
+              >
+                <div className="grid gap-3 md:grid-cols-3">
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Tabelas vinculadas</p><p className="mt-1 text-xl font-extrabold text-slate-900">{contratoSelecionado.clinica_contrato_tabelas_precificacao?.length || 0}</p></div>
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Referências</p><p className="mt-1 text-xl font-extrabold text-slate-900">{contratoSelecionado.clinica_contrato_referencias_precificacao?.length || 0}</p></div>
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Exceções</p><p className="mt-1 text-xl font-extrabold text-slate-900">{contratoSelecionado.clinica_regras_precificacao?.length || 0}</p></div>
+                </div>
+              </ClinicPanel>
+
+              <ClinicPanel title="Tabelas do contrato" description="Defina prioridade, categoria e ajuste negociado." icon={Table2}>
+                <div className="space-y-2">
+                  {(contratoSelecionado.clinica_contrato_tabelas_precificacao || []).map((v) => (
+                    <div key={v.id} className="rounded-xl border border-slate-200 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div><p className="text-xs font-bold text-slate-900">{v.clinica_tabelas_precificacao?.nome || 'Tabela'}</p><p className="mt-1 text-[10px] text-slate-500">{v.clinica_tabelas_precificacao?.tipo} · {v.escopo_categoria} · prioridade {v.prioridade}</p></div>
+                        <ClinicStatusBadge tone={Number(v.ajuste_percentual || 0) === 0 ? 'slate' : 'amber'}>{Number(v.ajuste_percentual || 0)}%</ClinicStatusBadge>
+                      </div>
+                    </div>
+                  ))}
+                  {!contratoSelecionado.clinica_contrato_tabelas_precificacao?.length && <p className="text-xs text-slate-500">Nenhuma tabela vinculada.</p>}
+                </div>
+              </ClinicPanel>
+
+              <ClinicPanel title="Valores de referência" description="CH, SADT, filme, UCO e portes negociados por vigência." icon={Calculator}>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {(contratoSelecionado.clinica_contrato_referencias_precificacao || []).map((r) => (
+                    <div key={r.id} className="rounded-xl border border-slate-200 p-3">
+                      <p className="text-[10px] uppercase text-slate-400">{r.componente}{r.codigo ? ` · ${r.codigo}` : ''}</p>
+                      <p className="mt-1 text-base font-extrabold text-slate-900">{money(r.valor)}</p>
+                      <p className="mt-1 text-[10px] text-slate-500">{r.vigencia_inicio} a {r.vigencia_fim || 'aberta'}</p>
+                    </div>
+                  ))}
+                  {!contratoSelecionado.clinica_contrato_referencias_precificacao?.length && <p className="text-xs text-slate-500">Nenhum valor de referência cadastrado.</p>}
+                </div>
+              </ClinicPanel>
+            </div>
+          ) : <ClinicPanel><ClinicEmptyState title="Selecione um contrato" description="Escolha um contrato à esquerda para parametrizar as tabelas e valores." icon={ReceiptText} /></ClinicPanel>}
+        </div>
+      )}
+
+      {tab === 'simulador' && (
+        <div className="grid gap-4 xl:grid-cols-[430px_minmax(0,1fr)]">
+          <ClinicPanel title="Simular cálculo" description="Executa exatamente o mesmo motor que será usado no faturamento." icon={Calculator}>
+            <form onSubmit={simular} className="space-y-3">
+              <ClinicCombobox
+                value={simulador.convenioId}
+                onChange={(value) => setSimulador((c) => ({ ...c, convenioId: value }))}
+                options={convenios.map((c) => ({ value: c.id, label: c.nome, description: c.registro_ans }))}
+                placeholder="Convênio *"
+                required
+              />
+              <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2">
+                <input className={clinicFieldClass} value={simulador.tabelaTuss} onChange={(e) => setSimulador({ ...simulador, tabelaTuss: e.target.value })} placeholder="Tabela TUSS" />
+                <input required className={clinicFieldClass} value={simulador.codigoTuss} onChange={(e) => setSimulador({ ...simulador, codigoTuss: e.target.value })} placeholder="Código TUSS *" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input type="number" min="0.0001" step="0.0001" required className={clinicFieldClass} value={simulador.quantidade} onChange={(e) => setSimulador({ ...simulador, quantidade: e.target.value })} placeholder="Quantidade" />
+                <input type="datetime-local" required className={clinicFieldClass} value={simulador.dataHora} onChange={(e) => setSimulador({ ...simulador, dataHora: e.target.value })} />
+              </div>
+              <input className={clinicFieldClass} value={simulador.viaAcesso} onChange={(e) => setSimulador({ ...simulador, viaAcesso: e.target.value })} placeholder="Via de acesso (quando aplicável)" />
+              <input type="number" min="1" className={clinicFieldClass} value={simulador.ordemNoAto} onChange={(e) => setSimulador({ ...simulador, ordemNoAto: e.target.value })} placeholder="Ordem do procedimento no mesmo ato" />
+              <div className="grid gap-2 sm:grid-cols-3">
+                {[
+                  ['urgencia','Urgência'],
+                  ['bilateral','Bilateral'],
+                  ['incluirAnestesia','Anestesia'],
+                ].map(([key,label]) => (
+                  <label key={key} className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-xs font-semibold text-slate-600">
+                    <input type="checkbox" checked={Boolean(simulador[key])} onChange={(e) => setSimulador({ ...simulador, [key]: e.target.checked })} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              <button disabled={calculando} className={clinicPrimaryButtonClass + ' w-full'} type="submit">
+                {calculando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
+                Calcular
+              </button>
+            </form>
+          </ClinicPanel>
+
+          <ClinicPanel title="Memória de cálculo" description="Mostra tabela, contrato, componentes e regras que produziram o valor." icon={ShieldCheck}>
+            {calculo ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Valor total</p>
+                  <p className="mt-2 text-3xl font-extrabold text-slate-950">{money(calculo.valor_total)}</p>
+                  <p className="mt-1 text-xs text-slate-600">{calculo.quantidade} × {money(calculo.valor_unitario)}</p>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 p-4">
+                    <p className="text-[10px] uppercase text-slate-400">Contrato</p>
+                    <p className="mt-1 text-sm font-bold text-slate-900">{calculo.contrato?.nome}</p>
+                    <p className="mt-1 text-xs text-slate-500">{calculo.contrato?.vigencia_inicio} a {calculo.contrato?.vigencia_fim || 'aberta'}</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-4">
+                    <p className="text-[10px] uppercase text-slate-400">Tabela</p>
+                    <p className="mt-1 text-sm font-bold text-slate-900">{calculo.tabela?.nome}</p>
+                    <p className="mt-1 text-xs text-slate-500">{calculo.tabela?.tipo} · {calculo.tabela?.metodo_calculo}</p>
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {Object.entries(calculo.componentes_unitarios || {}).map(([key,value]) => (
+                    <div key={key} className="rounded-xl bg-slate-50 p-3">
+                      <p className="text-[10px] uppercase text-slate-400">{key}</p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">{money(value)}</p>
+                    </div>
+                  ))}
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-900">Regras aplicadas</p>
+                  <div className="mt-2 space-y-2">
+                    {(calculo.regras_aplicadas || []).map((r) => (
+                      <div key={r.id} className="rounded-xl border border-blue-100 bg-blue-50/50 p-3">
+                        <div className="flex flex-wrap gap-2"><ClinicStatusBadge tone="sky">{r.tipo}</ClinicStatusBadge><ClinicStatusBadge tone={r.origem === 'documento_tabela' ? 'emerald' : 'amber'}>{r.origem}</ClinicStatusBadge></div>
+                        <p className="mt-2 text-xs font-bold text-slate-900">{r.nome}</p>
+                        <p className="mt-1 text-[10px] text-slate-500">Componentes: {(r.componentes || []).join(', ')}</p>
+                      </div>
+                    ))}
+                    {!calculo.regras_aplicadas?.length && <p className="text-xs text-slate-500">Nenhuma regra adicional foi aplicada.</p>}
+                  </div>
+                </div>
+              </div>
+            ) : <ClinicEmptyState title="Faça uma simulação" description="O resultado mostrará a memória completa do cálculo." icon={Calculator} />}
+          </ClinicPanel>
+        </div>
+      )}
+
+      <ClinicModal open={modalTabela} onOpenChange={setModalTabela} title="Nova tabela comercial" description="Cadastre a edição e a vigência da tabela." size="lg">
+        <form onSubmit={salvarTabela} className="grid gap-3 md:grid-cols-2">
+          <input required className={clinicFieldClass + ' md:col-span-2'} value={tabelaForm.nome} onChange={(e) => setTabelaForm({ ...tabelaForm, nome: e.target.value })} placeholder="Nome da tabela *" />
+          <select className={clinicFieldClass} value={tabelaForm.tipo} onChange={(e) => {
+            const tipo = e.target.value
+            setTabelaForm({ ...tabelaForm, tipo, metodoCalculo: METODO_POR_TIPO_TABELA[tipo] })
+          }}>{TIPOS_TABELA.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <input className={clinicFieldClass} value={tabelaForm.edicao} onChange={(e) => setTabelaForm({ ...tabelaForm, edicao: e.target.value })} placeholder="Edição / ano" />
+          <input type="date" required className={clinicFieldClass} value={tabelaForm.vigenciaInicio} onChange={(e) => setTabelaForm({ ...tabelaForm, vigenciaInicio: e.target.value })} />
+          <input type="date" className={clinicFieldClass} value={tabelaForm.vigenciaFim} onChange={(e) => setTabelaForm({ ...tabelaForm, vigenciaFim: e.target.value })} />
+          <select className={clinicFieldClass} value={tabelaForm.fonte} onChange={(e) => setTabelaForm({ ...tabelaForm, fonte: e.target.value })}>
+            <option value="documento_tabela">Documento da tabela</option><option value="licenciada">Base licenciada</option><option value="manual">Manual</option><option value="importacao">Importação</option>
+          </select>
+          <input className={clinicFieldClass} value={tabelaForm.documentoReferencia} onChange={(e) => setTabelaForm({ ...tabelaForm, documentoReferencia: e.target.value })} placeholder="Documento / referência da edição" />
+          <input className={clinicFieldClass + ' md:col-span-2'} value={tabelaForm.licencaReferencia} onChange={(e) => setTabelaForm({ ...tabelaForm, licencaReferencia: e.target.value })} placeholder="Referência de licença (SIMPRO/BRASÍNDICE quando aplicável)" />
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' md:col-span-2'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar tabela</button>
+        </form>
+      </ClinicModal>
+
+      <ClinicModal open={modalItem} onOpenChange={setModalItem} title="Item da tabela e de-para TUSS" description="Cadastre todos os componentes necessários ao método de cálculo da edição." size="xl">
+        <form onSubmit={salvarItem} className="grid gap-3 md:grid-cols-3">
+          <input required className={clinicFieldClass} value={itemForm.codigoOrigem} onChange={(e) => setItemForm({ ...itemForm, codigoOrigem: e.target.value })} placeholder="Código origem *" />
+          <input required className={clinicFieldClass + ' md:col-span-2'} value={itemForm.descricao} onChange={(e) => setItemForm({ ...itemForm, descricao: e.target.value })} placeholder="Descrição *" />
+          <select className={clinicFieldClass} value={itemForm.categoria} onChange={(e) => setItemForm({ ...itemForm, categoria: e.target.value })}>{CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          <input className={clinicFieldClass} value={itemForm.unidadeCobranca} onChange={(e) => setItemForm({ ...itemForm, unidadeCobranca: e.target.value })} placeholder="Unidade de cobrança" />
+          <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.valorBase} onChange={(e) => setItemForm({ ...itemForm, valorBase: e.target.value })} placeholder="Valor base em R$" />
+          <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.quantidadeCh} onChange={(e) => setItemForm({ ...itemForm, quantidadeCh: e.target.value })} placeholder="Quantidade CH" />
+          <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.quantidadeSadt} onChange={(e) => setItemForm({ ...itemForm, quantidadeSadt: e.target.value })} placeholder="Quantidade SADT" />
+          <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.quantidadeFilme} onChange={(e) => setItemForm({ ...itemForm, quantidadeFilme: e.target.value })} placeholder="Quantidade filme" />
+          <input className={clinicFieldClass} value={itemForm.porte} onChange={(e) => setItemForm({ ...itemForm, porte: e.target.value })} placeholder="Porte CBHPM" />
+          <input className={clinicFieldClass} value={itemForm.porteAnestesico} onChange={(e) => setItemForm({ ...itemForm, porteAnestesico: e.target.value })} placeholder="Porte anestésico" />
+          <input type="number" step="0.0001" className={clinicFieldClass} value={itemForm.quantidadeUco} onChange={(e) => setItemForm({ ...itemForm, quantidadeUco: e.target.value })} placeholder="Quantidade UCO" />
+          <input className={clinicFieldClass} value={itemForm.tussTabela} onChange={(e) => setItemForm({ ...itemForm, tussTabela: e.target.value })} placeholder="Tabela TUSS (22/19/20...)" />
+          <input required className={clinicFieldClass} value={itemForm.tussCodigo} onChange={(e) => setItemForm({ ...itemForm, tussCodigo: e.target.value })} placeholder="Código TUSS *" />
+          <input type="date" required className={clinicFieldClass} value={itemForm.vigenciaInicio} onChange={(e) => setItemForm({ ...itemForm, vigenciaInicio: e.target.value })} />
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' md:col-span-3'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar item e de-para</button>
+        </form>
+      </ClinicModal>
+
+      <ClinicModal open={modalRegra} onOpenChange={setModalRegra} title={tabelaSelecionada ? 'Regra da tabela' : 'Exceção contratual'} description="Cadastre regras do documento ou regras manuais com vigência e condições." size="xl">
+        <form onSubmit={salvarRegra} className="grid gap-3 md:grid-cols-3">
+          <input required className={clinicFieldClass + ' md:col-span-2'} value={regraForm.nome} onChange={(e) => setRegraForm({ ...regraForm, nome: e.target.value })} placeholder="Nome da regra *" />
+          <select className={clinicFieldClass} value={regraForm.origem} onChange={(e) => setRegraForm({ ...regraForm, origem: e.target.value })}><option value="documento_tabela">Documento da tabela</option><option value="manual">Manual</option><option value="contratual">Contratual</option><option value="importacao">Importação</option></select>
+          <textarea className={clinicFieldClass + ' md:col-span-3'} value={regraForm.descricao} onChange={(e) => setRegraForm({ ...regraForm, descricao: e.target.value })} placeholder="Descrição da regra" rows={2} />
+          <select className={clinicFieldClass} value={regraForm.tipoRegra} onChange={(e) => setRegraForm({ ...regraForm, tipoRegra: e.target.value })}><option value="acrescimo_percentual">Acréscimo percentual</option><option value="redutor_percentual">Redutor percentual</option><option value="multiplicador">Multiplicador</option><option value="valor_fixo">Valor fixo</option></select>
+          <input type="number" step="0.0001" className={clinicFieldClass} value={regraForm.percentual} onChange={(e) => setRegraForm({ ...regraForm, percentual: e.target.value })} placeholder="Percentual" />
+          <input type="number" min="0" className={clinicFieldClass} value={regraForm.prioridade} onChange={(e) => setRegraForm({ ...regraForm, prioridade: e.target.value })} placeholder="Prioridade" />
+          <input className={clinicFieldClass} value={regraForm.documentoReferencia} onChange={(e) => setRegraForm({ ...regraForm, documentoReferencia: e.target.value })} placeholder="Documento referência" />
+          <input className={clinicFieldClass} value={regraForm.paginaReferencia} onChange={(e) => setRegraForm({ ...regraForm, paginaReferencia: e.target.value })} placeholder="Página / seção" />
+          <select className={clinicFieldClass} value={regraForm.categoria} onChange={(e) => setRegraForm({ ...regraForm, categoria: e.target.value })}><option value="">Todas as categorias</option>{CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          <input type="time" className={clinicFieldClass} value={regraForm.horaInicio} onChange={(e) => setRegraForm({ ...regraForm, horaInicio: e.target.value })} />
+          <input type="time" className={clinicFieldClass} value={regraForm.horaFim} onChange={(e) => setRegraForm({ ...regraForm, horaFim: e.target.value })} />
+          <input className={clinicFieldClass} value={regraForm.viaAcesso} onChange={(e) => setRegraForm({ ...regraForm, viaAcesso: e.target.value })} placeholder="Via de acesso (opcional)" />
+          <div className="md:col-span-3">
+            <p className="mb-2 text-xs font-semibold text-slate-600">Componentes afetados</p>
+            <div className="flex flex-wrap gap-2">{COMPONENTES.map((c) => <label key={c} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-xs"><input type="checkbox" checked={regraForm.componentes.includes(c)} onChange={(e) => setRegraForm((current) => ({ ...current, componentes: e.target.checked ? [...current.componentes.filter((x) => x !== 'total' || c === 'total'), c] : current.componentes.filter((x) => x !== c) }))} />{c}</label>)}</div>
+          </div>
+          <input type="date" required className={clinicFieldClass} value={regraForm.vigenciaInicio} onChange={(e) => setRegraForm({ ...regraForm, vigenciaInicio: e.target.value })} />
+          <input type="date" className={clinicFieldClass} value={regraForm.vigenciaFim} onChange={(e) => setRegraForm({ ...regraForm, vigenciaFim: e.target.value })} />
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' md:col-span-3'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar regra</button>
+        </form>
+      </ClinicModal>
+
+      <ClinicModal open={modalContrato} onOpenChange={setModalContrato} title="Novo contrato" description="Cadastre vigência e convênio; depois vincule tabelas e referências." size="lg">
+        <form onSubmit={salvarContrato} className="grid gap-3 md:grid-cols-2">
+          <ClinicCombobox value={contratoForm.convenioId} onChange={(value) => setContratoForm({ ...contratoForm, convenioId: value })} options={convenios.map((c) => ({ value:c.id,label:c.nome,description:c.registro_ans }))} placeholder="Convênio *" required />
+          <ClinicCombobox value={contratoForm.unidadeId} onChange={(value) => setContratoForm({ ...contratoForm, unidadeId: value })} options={[{ value:'',label:'Todas as unidades' },...unidades.map((u) => ({ value:u.id,label:u.nome }))]} placeholder="Unidade" />
+          <input required className={clinicFieldClass + ' md:col-span-2'} value={contratoForm.nome} onChange={(e) => setContratoForm({ ...contratoForm, nome: e.target.value })} placeholder="Nome do contrato *" />
+          <input className={clinicFieldClass} value={contratoForm.numeroContrato} onChange={(e) => setContratoForm({ ...contratoForm, numeroContrato: e.target.value })} placeholder="Número do contrato" />
+          <select className={clinicFieldClass} value={contratoForm.status} onChange={(e) => setContratoForm({ ...contratoForm, status: e.target.value })}><option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="suspenso">Suspenso</option><option value="encerrado">Encerrado</option></select>
+          <input type="date" required className={clinicFieldClass} value={contratoForm.vigenciaInicio} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaInicio: e.target.value })} />
+          <input type="date" className={clinicFieldClass} value={contratoForm.vigenciaFim} onChange={(e) => setContratoForm({ ...contratoForm, vigenciaFim: e.target.value })} />
+          <textarea rows={3} className={clinicFieldClass + ' md:col-span-2'} value={contratoForm.observacoes} onChange={(e) => setContratoForm({ ...contratoForm, observacoes: e.target.value })} placeholder="Observações / condições comerciais" />
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' md:col-span-2'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar contrato</button>
+        </form>
+      </ClinicModal>
+
+      <ClinicModal open={modalVinculo} onOpenChange={setModalVinculo} title="Vincular tabela ao contrato" description="Escolha a tabela, o escopo e a prioridade." size="lg">
+        <form onSubmit={salvarVinculo} className="grid gap-3 md:grid-cols-2">
+          <ClinicCombobox value={vinculoForm.tabelaId} onChange={(value) => setVinculoForm({ ...vinculoForm, tabelaId: value })} options={tabelas.map((t) => ({ value:t.id,label:t.nome,description:`${t.tipo} · ${t.edicao || ''}` }))} placeholder="Tabela *" required className="md:col-span-2" />
+          <select className={clinicFieldClass} value={vinculoForm.escopoCategoria} onChange={(e) => setVinculoForm({ ...vinculoForm, escopoCategoria: e.target.value })}><option value="todos">Todos os itens</option>{CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          <input type="number" min="0" className={clinicFieldClass} value={vinculoForm.prioridade} onChange={(e) => setVinculoForm({ ...vinculoForm, prioridade: e.target.value })} placeholder="Prioridade" />
+          <input type="number" step="0.0001" className={clinicFieldClass} value={vinculoForm.ajustePercentual} onChange={(e) => setVinculoForm({ ...vinculoForm, ajustePercentual: e.target.value })} placeholder="Ajuste % negociado" />
+          <input type="date" required className={clinicFieldClass} value={vinculoForm.vigenciaInicio} onChange={(e) => setVinculoForm({ ...vinculoForm, vigenciaInicio: e.target.value })} />
+          <input type="date" className={clinicFieldClass} value={vinculoForm.vigenciaFim} onChange={(e) => setVinculoForm({ ...vinculoForm, vigenciaFim: e.target.value })} />
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' md:col-span-2'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Vincular tabela</button>
+        </form>
+      </ClinicModal>
+
+      <ClinicModal open={modalReferencia} onOpenChange={setModalReferencia} title="Valor de referência" description="Valores negociados usados pelos cálculos AMB e CBHPM." size="lg">
+        <form onSubmit={salvarReferencia} className="grid gap-3 md:grid-cols-2">
+          <select className={clinicFieldClass} value={referenciaForm.componente} onChange={(e) => setReferenciaForm({ ...referenciaForm, componente: e.target.value })}>{['CH','SADT','FILME','UCO','PORTE','PORTE_ANESTESICO','OUTRO'].map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          <input className={clinicFieldClass} value={referenciaForm.codigo} onChange={(e) => setReferenciaForm({ ...referenciaForm, codigo: e.target.value })} placeholder="Código do porte (quando aplicável)" />
+          <input required type="number" min="0" step="0.0001" className={clinicFieldClass} value={referenciaForm.valor} onChange={(e) => setReferenciaForm({ ...referenciaForm, valor: e.target.value })} placeholder="Valor em R$ *" />
+          <input type="date" required className={clinicFieldClass} value={referenciaForm.vigenciaInicio} onChange={(e) => setReferenciaForm({ ...referenciaForm, vigenciaInicio: e.target.value })} />
+          <input type="date" className={clinicFieldClass} value={referenciaForm.vigenciaFim} onChange={(e) => setReferenciaForm({ ...referenciaForm, vigenciaFim: e.target.value })} />
+          <button disabled={salvando} className={clinicPrimaryButtonClass + ' md:col-span-2'} type="submit">{salvando && <Loader2 className="h-4 w-4 animate-spin" />}Salvar referência</button>
+        </form>
+      </ClinicModal>
+    </ClinicPage>
+  )
+}
