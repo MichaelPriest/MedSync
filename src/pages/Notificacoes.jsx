@@ -8,7 +8,7 @@ import {
   Settings, ChevronRight, Filter, Search, X, RefreshCw,
   Eye, EyeOff, Calendar, Clock, Star, TrendingUp, DollarSign,
   Activity, Award, Target, Users, BarChart3, PieChart, 
-  Mail, MailOpen, Inbox, Zap, Shield, Sparkles, Menu
+  Mail, MailOpen, Inbox, Zap, Shield, Sparkles, Menu, Stethoscope
 } from 'lucide-react'
 
 export default function Notificacoes() {
@@ -112,6 +112,7 @@ export default function Notificacoes() {
       case 'warning': return <AlertCircle className="w-5 h-5 text-amber-600" />
       case 'error': return <AlertCircle className="w-5 h-5 text-rose-600" />
       case 'info': return <Bell className="w-5 h-5 text-sky-600" />
+      case 'clinica': return <Stethoscope className="w-5 h-5 text-cyan-600" />
       default: return <Settings className="w-5 h-5 text-purple-600" />
     }
   }
@@ -153,7 +154,8 @@ export default function Notificacoes() {
     { value: 'success', label: 'Sucesso', icon: CheckCircle },
     { value: 'warning', label: 'Aviso', icon: AlertCircle },
     { value: 'error', label: 'Erro', icon: AlertCircle },
-    { value: 'info', label: 'Informação', icon: Bell }
+    { value: 'info', label: 'Informação', icon: Bell },
+    { value: 'clinica', label: 'Clínica', icon: Stethoscope }
   ]
 
   const prioridades = [

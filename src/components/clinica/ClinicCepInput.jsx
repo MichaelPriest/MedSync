@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Loader2, MapPin, Search } from 'lucide-react'
 import { buscarEnderecoPorCep } from '../../services/clinicAddressService'
 import { clinicMask } from '../../utils/clinicMasks'
@@ -17,7 +17,7 @@ export default function ClinicCepInput({
   const [error, setError] = useState('')
   const lastLookupRef = useRef('')
 
-  const lookup = async (rawValue = value) => {
+  const lookup = useCallback(async (rawValue) => {
     const digits = String(rawValue || '').replace(/\D/g, '')
     if (digits.length !== 8 || loading || lastLookupRef.current === digits) return
 
@@ -35,7 +35,7 @@ export default function ClinicCepInput({
     } finally {
       setLoading(false)
     }
-  }
+  }, [loading, onAddress])
 
   useEffect(() => {
     if (!autoSearch) return undefined
@@ -43,7 +43,7 @@ export default function ClinicCepInput({
     if (digits.length !== 8 || digits === lastLookupRef.current) return undefined
     const timer = window.setTimeout(() => void lookup(value), 450)
     return () => window.clearTimeout(timer)
-  }, [value, autoSearch])
+  }, [value, autoSearch, lookup])
 
   return (
     <div className={`relative ${className}`}>

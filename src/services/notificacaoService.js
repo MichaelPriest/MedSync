@@ -392,6 +392,17 @@ export const notificacaoService = {
     })
   },
 
+  async notificarClinica(tenantId, userId, { titulo, mensagem, link = '/clinica', prioridade = 'normal', metadata = {} }) {
+    return await this.criarNotificacao(tenantId, userId, {
+      titulo,
+      mensagem,
+      tipo: 'clinica',
+      prioridade,
+      link,
+      metadata: { produto: 'clinica', ...metadata }
+    })
+  },
+
   async notificarXMLProcessado(tenantId, userId, conciliacaoId, totalGuias, numeroLote) {
     return await this.criarNotificacao(tenantId, userId, {
       titulo: 'XML Processado',
