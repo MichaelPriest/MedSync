@@ -34,6 +34,26 @@ class IntegracaoTissService {
     return invoke({ acao: 'enviar_lote', conciliacao_id: conciliacaoId, convenio_id: convenioId, xml_content: xmlContent })
   }
 
+  async registrarXmlLoteClinica(loteId, convenioId, xmlContent) {
+    return invoke({
+      acao: 'registrar_xml_lote_clinica',
+      contexto: 'clinica',
+      clinica_lote_id: loteId,
+      convenio_id: convenioId,
+      xml_content: xmlContent,
+    })
+  }
+
+  async enviarLoteClinica(loteId, convenioId, xmlContent = null) {
+    return invoke({
+      acao: 'enviar_lote_clinica',
+      contexto: 'clinica',
+      clinica_lote_id: loteId,
+      convenio_id: convenioId,
+      ...(xmlContent ? { xml_content: xmlContent } : {}),
+    })
+  }
+
   async consultarStatusProtocolo(convenioId, numeroProtocolo, unidadeId = null) {
     return invoke({ acao: 'consultar_status_protocolo', convenio_id: convenioId, numero_protocolo: numeroProtocolo, ...comUnidade(unidadeId) })
   }
