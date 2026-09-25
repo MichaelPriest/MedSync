@@ -33,7 +33,7 @@ O HIS-MEDSYNC trouxe boas referências para:
 | --- | --- | --- | --- | --- |
 | Paciente/beneficiário | Cadastro, carteirinha, convênio, CNS/CPF e prontidão TISS | Responsáveis, consentimentos, alertas, elegibilidade e regras anti-glosa | Alertas e campos de elegibilidade adicionados | Responsáveis/consentimentos e fluxo real de elegibilidade |
 | Profissionais/CBO | Cadastro próprio, conselho, CBO, especialidade, prontidão TISS | Domínios regulatórios, busca operacional, prontidão | Mantido | Busca CBO/TISS assistida e regras por convênio |
-| Agenda | Agendamento básico e confirmação | Agenda operacional e check-in | Lifecycle corrigido e check-in transacional/idempotente abrindo o atendimento ambulatorial | Conflito de agenda, disponibilidade e recorrência |
+| Agenda | Agendamento básico e confirmação | Agenda operacional e check-in | Lifecycle corrigido, check-in transacional/idempotente, DataTable, bloqueio transacional de conflito e recorrência semanal/quinzenal atômica | Disponibilidade por grade/horário de trabalho e exceções de agenda |
 | Atendimento | Episódio ambulatorial com status e tipo de guia | Admissão transacional e snapshots TISS | Handoff de encerramento para `pronto_faturar` | Snapshot TISS completo na abertura e regras de retorno |
 | Prontuário | Evolução textual simples | SOAP, múltiplas avaliações, assinatura, histórico | Workspace integrado com triagem, anamnese, SOAP, avaliações interprofissionais, documentos, laudos, histórico longitudinal e assinatura imutável | Templates por especialidade, autosave e versionamento de rascunho |
 | Sinais vitais | Tabela e formulário no atendimento | Triagem estruturada | Integrado ao prontuário e à triagem ambulatorial | Curvas/histórico e alertas de valores fora de faixa configuráveis |
@@ -41,13 +41,13 @@ O HIS-MEDSYNC trouxe boas referências para:
 | Diagnósticos | Não havia estrutura clínica própria | Avaliação clínica estruturada | `clinica_diagnosticos` criada, CID/CIAP preparado | Pesquisa por catálogo CID/CIAP e vínculo com TISS quando aplicável |
 | Prescrições | Estrutura e criação simples | Prescrição e documentos médicos longitudinais | Integrada ao prontuário; documentos clínicos podem ser vinculados à prescrição | Múltiplos itens avançados, impressão e regras regulatórias específicas |
 | Exames | Solicitação e resultado básico | Solicitações + laudos liberados/GED | Solicitação, resultado, laudo e assinatura imutável integrados ao prontuário | Anexos privados e ligação automática com autorização/TUSS |
-| Anexos | Metadados de anexos privados | GED e laudos liberados | Leitura integrada no prontuário | Upload/download privado, categorias, assinatura e auditoria |
+| Anexos | Metadados de anexos privados | GED e laudos liberados | Upload privado em bucket `anexos`, metadata em `clinica_anexos`, leitura por URL assinada em Atendimentos/Prontuário | Categorias avançadas, assinatura documental e auditoria específica por arquivo |
 | Encerramento | Status manual do atendimento | Fechamento transacional do episódio | Encerramento ambulatorial próprio com snapshot antiglosa e handoff para `pronto_faturar` | Checklist configurável e criação/atualização automática da guia |
 | Elegibilidade | Integração TISS existente, sem estado longitudinal da carteira | Estado/protocolo/mensagem por convênio do paciente | Campos adicionados em beneficiário | Ação de consultar elegibilidade, histórico/auditoria e bloqueios configuráveis |
 | Autorizações | Central TISS e consulta | Auditoria unificada e autorização detalhada | Base por item criada com quantidade solicitada/autorizada/utilizada e validação de saldo | Alimentar itens a partir da resposta real da operadora, validade, auditoria e anexos |
-| TUSS | Itens de guia e código de procedimento | Busca TUSS e de/para contratual | Parcial | Autocomplete TUSS em atendimento/exame/procedimento e de/para por convênio |
+| TUSS | Itens de guia e código de procedimento | Busca TUSS e de/para contratual | Busca TUSS 22 local + ANS/OCL, TUSS 18/19/20 para outras despesas e de-para/precificação contratual | Expandir autocomplete para solicitações de exames e demais pontos clínicos que ainda aceitam código livre |
 | TISS | Catálogo 3.05.00+, runtime, pacote→schema, lotes e integração | Validador, snapshots e críticas de guia | Base atual preservada; prontidão antiglosa valida prestador, beneficiário, guia e dados clínicos | XSD oficial real e builder/validação por versão e tipo de guia |
-| Faturamento | Guias, itens, lotes e ponte Conciliação | Conta/lançamentos/validações transacionais | Base atual preservada | Montagem automática a partir do atendimento e validação de prontidão |
+| Faturamento | Guias, itens, lotes e ponte Conciliação | Conta/lançamentos/validações transacionais | Guia materializada no encerramento, lançamentos separados em Procedimentos/Outras despesas, preço autoritativo no backend e DataTable | Completar montagem automática dos itens executados a partir do atendimento quando houver fonte assistencial estruturada |
 | Glosas | Integração com Conciliação existente | Recurso/retorno e trilha | Compartilhamento preservado | Exibir vínculo da guia Clínica com glosa/recurso sem duplicar motor da Conciliação |
 | Configurações/tabelas | Configurações clínicas e tabelas auxiliares já iniciadas | Regras de convênio, catálogo e máscaras | Base atual preservada | Máscaras de carteirinha, exigências por plano, tabelas/preços/de-para |
 
@@ -135,8 +135,8 @@ A funcionalidade de “alta médica ambulatorial” do HIS foi usada apenas como
 
 ### P0 — completar fluxo assistencial
 1. Validar visualmente o workspace completo no preview com o tenant de teste.
-2. Implementar conflito de agenda, disponibilidade e recorrência.
-3. Completar upload/download privado de anexos.
+2. **Parcialmente concluído:** conflito e recorrência semanal/quinzenal já estão transacionais; falta disponibilidade por grade/horário de trabalho e exceções.
+3. **Concluído:** upload privado e abertura por URL assinada em Atendimentos e Prontuário.
 4. Melhorar prescrição para múltiplos itens avançados, impressão e assinatura quando aplicável.
 5. Adicionar templates por especialidade e autosave/versionamento de rascunho.
 
@@ -150,8 +150,8 @@ A funcionalidade de “alta médica ambulatorial” do HIS foi usada apenas como
 
 ### P2 — faturamento e conciliação
 1. Gerar/atualizar itens da guia a partir do que foi executado no atendimento.
-2. Aplicar tabela/preço/de-para do convênio.
-3. Montar lotes por operadora, versão TISS e tipo de guia.
+2. **Concluído:** lançamento usa `clinica_calcular_valor_procedimento` como autoridade, sem valor manual; bloqueia item sem preço vigente e grava snapshot da precificação.
+3. **Concluído na base atual:** lotes validam operadora, versão TISS, competência e estado das guias; transmissão mantém XML por versão vigente.
 4. Expor protocolo/retorno/glosa da Conciliação dentro da Clínica sem duplicar o motor financeiro.
 5. Honorários somente quando aplicáveis ao ambulatório.
 
