@@ -1197,9 +1197,6 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
       p_descricao: clean(item.descricao),
       p_data_execucao: item.dataExecucao || null,
       p_quantidade: quantidade,
-      // A assinatura legada ainda recebe o parâmetro, mas o backend ignora
-      // qualquer valor do cliente e recalcula pelo contrato/tabela vigente.
-      p_valor_unitario: 0,
       p_profissional_id: item.profissionalId || null,
       p_cbo: clean(item.cbo),
     }))
