@@ -31,6 +31,12 @@ begin
   if tg_op = 'UPDATE'
      and old.status not in ('rascunho','pendencia')
      and old.snapshot_regulatorio <> '{}'::jsonb then
+    if new.status in ('rascunho','pendencia') then
+      raise exception 'GUIA_TISS_NAO_PODE_REABRIR_REGULATORIO' using
+        errcode='23514',
+        hint='Uma guia já liberada mantém o snapshot regulatório congelado e não pode retornar ao estado de elaboração.';
+    end if;
+
     if new.unidade_id is distinct from old.unidade_id
        or new.atendimento_id is distinct from old.atendimento_id
        or new.paciente_id is distinct from old.paciente_id
@@ -38,17 +44,13 @@ begin
        or new.convenio_id is distinct from old.convenio_id
        or new.profissional_id is distinct from old.profissional_id
        or new.tipo_guia is distinct from old.tipo_guia
+       or new.numero_guia_prestador is distinct from old.numero_guia_prestador
+       or new.numero_guia_operadora is distinct from old.numero_guia_operadora
        or new.versao_tiss is distinct from old.versao_tiss
        or new.campos_tiss is distinct from old.campos_tiss then
       raise exception 'GUIA_TISS_REGULATORIA_IMUTAVEL' using
         errcode='23514',
         hint='Dados regulatórios da guia não podem ser alterados após a liberação.';
-    end if;
-
-    if new.snapshot_regulatorio is distinct from old.snapshot_regulatorio
-       or new.snapshot_regulatorio_em is distinct from old.snapshot_regulatorio_em
-       or new.snapshot_regulatorio_hash is distinct from old.snapshot_regulatorio_hash then
-      raise exception 'SNAPSHOT_REGULATORIO_GUIA_IMUTAVEL' using errcode='23514';
     end if;
 
     return new;
@@ -223,15 +225,35 @@ update public.clinica_guias_tiss
 set status=status
 where snapshot_regulatorio='{}'::jsonb;
 
+create or replace function public.clinica_proteger_snapshot_regulatorio_guia()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public, pg_catalog
+as $
+begin
+  if new.snapshot_regulatorio is distinct from old.snapshot_regulatorio
+     or new.snapshot_regulatorio_em is distinct from old.snapshot_regulatorio_em
+     or new.snapshot_regulatorio_hash is distinct from old.snapshot_regulatorio_hash then
+    raise exception 'SNAPSHOT_REGULATORIO_GUIA_IMUTAVEL' using
+      errcode='23514',
+      hint='O snapshot é mantido exclusivamente pelos triggers regulatórios da guia.';
+  end if;
+  return new;
+end
+$;
+
 drop trigger if exists clinica_guias_snapshot_regulatorio_proteger on public.clinica_guias_tiss;
 create trigger clinica_guias_snapshot_regulatorio_proteger
 before update of snapshot_regulatorio, snapshot_regulatorio_em, snapshot_regulatorio_hash
 on public.clinica_guias_tiss
 for each row
-when (old.status not in ('rascunho','pendencia'))
-execute function public.clinica_capturar_snapshot_regulatorio_guia();
+execute function public.clinica_proteger_snapshot_regulatorio_guia();
 
 revoke all on function public.clinica_capturar_snapshot_regulatorio_guia()
+from public, anon, authenticated;
+
+revoke all on function public.clinica_proteger_snapshot_regulatorio_guia()
 from public, anon, authenticated;
 
 comment on column public.clinica_guias_tiss.snapshot_regulatorio is
@@ -239,4 +261,7 @@ comment on column public.clinica_guias_tiss.snapshot_regulatorio is
 comment on column public.clinica_guias_tiss.snapshot_regulatorio_hash is
   'Hash MD5 do JSONB canônico do snapshot regulatório para detecção de alteração.';
 comment on function public.clinica_capturar_snapshot_regulatorio_guia() is
-  'Trigger interno que captura contexto TISS/TUSS por tenant e impede alteração regulatória após a guia sair de rascunho/pendência.';
+  'Trigger interno que captura contexto TISS/TUSS por tenant e impede reabertura ou alteração regulatória após a guia sair de rascunho/pendência.';
+
+comment on function public.clinica_proteger_snapshot_regulatorio_guia() is
+  'Trigger interno que impede alteração direta do snapshot regulatório em qualquer status da guia.';
