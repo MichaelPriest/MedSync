@@ -451,6 +451,22 @@ export async function configurarProximoNumeroClinica({ tenantId, tipo, proximoNu
   return data
 }
 
+export async function listarDiariasTaxasTussClinica({ busca = '', limit = 1000 } = {}) {
+  let query = supabase
+    .from('clinica_tuss_diarias_taxas_catalogo')
+    .select('id,tabela_tuss,codigo,descricao,fonte_documento,registro_ans_fonte,metadata')
+    .eq('ativo', true)
+    .order('codigo')
+    .limit(Math.min(Math.max(Number(limit) || 1000, 1), 1000))
+
+  const termo = busca.trim()
+  if (termo) query = query.or(`codigo.ilike.%${termo}%,descricao.ilike.%${termo}%`)
+
+  const { data, error } = await query
+  if (error) throw error
+  return data || []
+}
+
 export async function listarGlosasAnsClinica({ busca = '', limit = 200 } = {}) {
   let query = supabase
     .from('glosas_ans')
