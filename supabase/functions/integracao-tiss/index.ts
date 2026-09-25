@@ -594,6 +594,43 @@ async function loadClinicalLotGenerationData(admin: any, tenantId: string, lote:
   const beneficiaryIds = uniqueIds(orderedGuides, 'beneficiario_id')
   const professionalIds = uniqueIds(orderedGuides, 'profissional_id')
   const authorizationIds = uniqueIds(orderedGuides, 'autorizacao_id')
+  const guideUnitIds = uniqueIds(orderedGuides, 'unidade_id')
+
+  let effectiveUnitId = trim(lote.unidade_id)
+  let providerCode = ''
+
+  if (!effectiveUnitId && guideUnitIds.length === 1) {
+    effectiveUnitId = guideUnitIds[0]
+  }
+
+  if (!effectiveUnitId) {
+    const { data: mappings, error: mappingError } = await admin
+      .from('convenios_unidades')
+      .select('unidade_id,codigo_prestador')
+      .eq('tenant_id', tenantId)
+      .eq('convenio_id', lote.convenio_id)
+    if (mappingError) throw mappingError
+
+    const validMappings = (mappings || []).filter((item: any) => trim(item?.unidade_id))
+    if (validMappings.length === 1) {
+      effectiveUnitId = trim(validMappings[0].unidade_id)
+      providerCode = trim(validMappings[0].codigo_prestador)
+    } else if (validMappings.length > 1) {
+      throw new HttpError(409, 'O lote não possui unidade definida e o convênio está vinculado a mais de uma unidade. Defina a unidade da conta antes de gerar o XML TISS.')
+    }
+  }
+
+  if (effectiveUnitId && !providerCode) {
+    const { data: mapping, error: mappingError } = await admin
+      .from('convenios_unidades')
+      .select('codigo_prestador')
+      .eq('tenant_id', tenantId)
+      .eq('convenio_id', lote.convenio_id)
+      .eq('unidade_id', effectiveUnitId)
+      .maybeSingle()
+    if (mappingError) throw mappingError
+    providerCode = trim(mapping?.codigo_prestador)
+  }
 
   const [attResult, benResult, profResult, authResult, itemResult, unitResult] = await Promise.all([
     attendanceIds.length
@@ -609,8 +646,8 @@ async function loadClinicalLotGenerationData(admin: any, tenantId: string, lote:
       ? admin.from('clinica_autorizacoes_tiss').select('*').eq('tenant_id', tenantId).in('id', authorizationIds)
       : Promise.resolve({ data: [], error: null }),
     admin.from('clinica_guia_itens').select('*').eq('tenant_id', tenantId).in('guia_id', guideIds).order('sequencia'),
-    trim(lote.unidade_id)
-      ? admin.from('unidades').select('id,tenant_id,nome,cnpj,cnes').eq('tenant_id', tenantId).eq('id', lote.unidade_id).maybeSingle()
+    effectiveUnitId
+      ? admin.from('unidades').select('id,tenant_id,nome,cnpj,cnes').eq('tenant_id', tenantId).eq('id', effectiveUnitId).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ])
 
@@ -632,6 +669,8 @@ async function loadClinicalLotGenerationData(admin: any, tenantId: string, lote:
 
   return {
     unit: unitResult.data || null,
+    effectiveUnitId: effectiveUnitId || null,
+    providerCode: providerCode || null,
     guides: orderedGuides.map((guide: any) => ({
       guide,
       attendance: attendanceById.get(String(guide.atendimento_id || '')) || null,
@@ -644,14 +683,17 @@ async function loadClinicalLotGenerationData(admin: any, tenantId: string, lote:
   }
 }
 
-async function resolveClinicalGenerationConfig(admin: any, tenantId: string, convenioId: string, lote: any, unit: any, channel: any) {
+async function resolveClinicalGenerationConfig(admin: any, tenantId: string, convenioId: string, lote: any, generationData: any, channel: any) {
+  const unit = generationData?.unit || null
+  const effectiveUnitId = trim(generationData?.effectiveUnitId)
+  const providerCode = trim(generationData?.providerCode)
   const version = assertTissVersion(lote.versao_tiss)
   if (channel.tiss_modo_envio === 'webservice') {
     const loaded = assertConfigActive(await loadOperationalConfig(
       admin,
       tenantId,
       convenioId,
-      trim(lote.unidade_id),
+      effectiveUnitId,
       'Geração do lote clínico',
     ))
     return applyClinicalTissVersion(admin, tenantId, convenioId, loaded, {
@@ -669,6 +711,7 @@ async function resolveClinicalGenerationConfig(admin: any, tenantId: string, con
     versoes_aceitas: [version],
     cnpj_prestador: trim(inherited?.cnpj_prestador) || digits(unit?.cnpj),
     nome_prestador: trim(inherited?.nome_prestador) || trim(unit?.nome),
+    _codigo_prestador_resolvido: trim(inherited?._codigo_prestador_resolvido) || providerCode,
   }
 }
 
@@ -792,7 +835,7 @@ Deno.serve(async (req: Request) => {
         profile.tenant_id,
         convenioId,
         lote,
-        generationData.unit,
+        generationData,
         channel,
       )
 
@@ -836,6 +879,7 @@ Deno.serve(async (req: Request) => {
           xml_enviado: generated.xml,
           xml_gerado_em: generatedAt,
           modo_envio: channel.tiss_modo_envio,
+          unidade_id: generationData.effectiveUnitId || lote.unidade_id || null,
           metadata,
           updated_at: generatedAt,
         })
