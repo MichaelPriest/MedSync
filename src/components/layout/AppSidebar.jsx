@@ -252,6 +252,10 @@ export default function AppSidebar() {
     { href: '/clinica/autorizacoes', label: 'Autorizações', icon: Shield, feature: 'clinica_autorizacoes' },
     { href: '/clinica/faturamento-tiss', label: 'Faturamento TISS', icon: FileText, feature: 'clinica_faturamento_tiss' },
     { href: '/clinica/lotes-tiss', label: 'Lotes TISS', icon: Layers3, feature: 'clinica_lotes_tiss' },
+    { href: '/clinica/unidades', label: 'Unidades', icon: Building2, feature: 'clinica_unidades' },
+    { href: '/clinica/convenios', label: 'Convênios', icon: Shield, feature: 'clinica_convenios' },
+    { href: '/clinica/tabelas', label: 'Tabelas TISS', icon: FileSpreadsheet, feature: 'clinica_tabelas' },
+    { href: '/clinica/configuracoes', label: 'Configurações', icon: Settings, feature: 'clinica_configuracoes' },
     { href: '/dashboard', label: 'Conciliação', icon: CircleDollarSign, feature: 'dashboard' },
     { href: '/relatorios', label: 'Relatórios', icon: BarChart3, feature: 'relatorios' },
     { href: '/configuracoes/sistema', label: 'Configurações', icon: Settings, feature: 'configuracoes_sistema' },
@@ -336,7 +340,7 @@ export default function AppSidebar() {
                 <p className="mt-0.5 text-[10px] leading-4 text-slate-600">Recursos completos para sua clínica.</p>
               </div>
             </div>
-            <NavLink to="/configuracoes/sistema" className="mt-3 flex h-8 items-center justify-center rounded-lg bg-white text-[11px] font-bold text-[#0b56e8] shadow-sm ring-1 ring-blue-100">
+            <NavLink to="/clinica/configuracoes" className="mt-3 flex h-8 items-center justify-center rounded-lg bg-white text-[11px] font-bold text-[#0b56e8] shadow-sm ring-1 ring-blue-100">
               Ver plano
             </NavLink>
           </div>
