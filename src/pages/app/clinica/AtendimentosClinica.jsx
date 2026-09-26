@@ -16,6 +16,7 @@ import {
 } from '../../../components/clinica/ClinicUI'
 import { ClinicModal, ClinicTabs } from '../../../components/clinica/ClinicOverlay'
 import ClinicDataTable from '../../../components/clinica/ClinicDataTable'
+import ClinicTussProcedureAutocomplete from '../../../components/clinica/ClinicTussProcedureAutocomplete'
 import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
@@ -1152,8 +1153,22 @@ export default function AtendimentosClinica() {
         footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setExameOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-exam" disabled={salvandoAssistencial} className={clinicPrimaryButtonClass}>{salvandoAssistencial && <Loader2 className="h-4 w-4 animate-spin" />}Solicitar exame</button></div>}
       >
         <form id="clinic-exam" onSubmit={salvarExame} className="space-y-3">
-          <input className={clinicFieldClass} placeholder="Código TUSS (opcional)" value={exameForm.codigoTuss} onChange={(e)=>setExameForm({...exameForm,codigoTuss:e.target.value})} />
-          <input required className={clinicFieldClass} placeholder="Exame solicitado *" value={exameForm.descricao} onChange={(e)=>setExameForm({...exameForm,descricao:e.target.value})} />
+          <ClinicTussProcedureAutocomplete
+            codigo={exameForm.codigoTuss}
+            descricao={exameForm.descricao}
+            label="Buscar exame/procedimento na TUSS 22"
+            placeholder="Digite código TUSS ou nome do exame..."
+            onSelect={(item) => setExameForm((current) => ({
+              ...current,
+              codigoTuss: item.codigo,
+              descricao: item.descricao,
+            }))}
+          />
+          {!exameForm.codigoTuss && (
+            <p className="rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-[10px] leading-4 text-amber-800">
+              Selecione o exame no catálogo TUSS para preencher código e descrição oficial juntos.
+            </p>
+          )}
           <textarea className={clinicFieldClass} rows={4} placeholder="Justificativa clínica" value={exameForm.justificativa} onChange={(e)=>setExameForm({...exameForm,justificativa:e.target.value})} />
         </form>
       </ClinicModal>
