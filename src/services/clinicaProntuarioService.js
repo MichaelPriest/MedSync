@@ -470,7 +470,7 @@ export async function carregarProntuarioLongitudinalClinica({ tenantId, paciente
 
   const [
     evolucoes, sinaisVitais, prescricoes, exames, anexos, diagnosticos,
-    triagens, anamneses, avaliacoes, documentos, procedimentos,
+    triagens, anamneses, avaliacoes, documentos, procedimentos, adendos,
     encerramentos, guias, autorizacoes,
   ] = await Promise.all([
     inAtendimentos('clinica_prontuario_evolucoes').order('created_at', { ascending: false }),
@@ -484,6 +484,7 @@ export async function carregarProntuarioLongitudinalClinica({ tenantId, paciente
     inAtendimentos('clinica_avaliacoes_interprofissionais').order('solicitada_em', { ascending: false }),
     inAtendimentos('clinica_documentos_clinicos').order('emitido_em', { ascending: false }),
     inAtendimentos('clinica_procedimentos_executados').order('executado_em', { ascending: false }),
+    inAtendimentos('clinica_prontuario_adendos', '*,clinica_profissionais(nome,cbo,especialidade,conselho,numero_conselho,uf_conselho)').order('created_at', { ascending: false }),
     inAtendimentos('clinica_atendimento_encerramentos').order('encerrado_em', { ascending: false }),
     inAtendimentos('clinica_guias_tiss').order('created_at', { ascending: false }),
     inAtendimentos('clinica_autorizacoes_tiss').order('created_at', { ascending: false }),
@@ -491,7 +492,7 @@ export async function carregarProntuarioLongitudinalClinica({ tenantId, paciente
 
   const results = [
     evolucoes, sinaisVitais, prescricoes, exames, anexos, diagnosticos,
-    triagens, anamneses, avaliacoes, documentos, procedimentos,
+    triagens, anamneses, avaliacoes, documentos, procedimentos, adendos,
     encerramentos, guias, autorizacoes,
   ]
   const firstError = results.find((result) => result?.error)?.error
@@ -527,6 +528,18 @@ export async function carregarProntuarioLongitudinalClinica({ tenantId, paciente
       tone: item.assinado_em ? 'emerald' : 'amber',
       signed: Boolean(item.assinado_em),
       registroOrigemId: item.registro_origem_id || null,
+    })),
+    ...(adendos.data || []).map((item) => withEpisode(item, {
+      id: `adendo-prontuario-${item.id}`,
+      date: item.assinado_em || item.created_at,
+      kind: 'Adendo',
+      title: item.titulo || (item.tipo_registro === 'triagem' ? 'Adendo da triagem' : 'Adendo da avaliação interprofissional'),
+      detail: item.conteudo,
+      tone: item.assinado_em ? 'emerald' : 'amber',
+      signed: Boolean(item.assinado_em),
+      registroOrigemId: item.registro_origem_id || null,
+      tipoRegistroOrigem: item.tipo_registro || null,
+      profissionalNome: item.clinica_profissionais?.nome || episodioMeta(item.atendimento_id).profissionalNome,
     })),
     ...(sinaisVitais.data || []).map((item) => withEpisode(item, {
       id: `vital-${item.id}`,
