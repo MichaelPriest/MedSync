@@ -533,7 +533,7 @@ export async function carregarProntuarioLongitudinalClinica({ tenantId, paciente
       id: `adendo-prontuario-${item.id}`,
       date: item.assinado_em || item.created_at,
       kind: 'Adendo',
-      title: item.titulo || (item.tipo_registro === 'triagem' ? 'Adendo da triagem' : 'Adendo da avaliação interprofissional'),
+      title: item.titulo || (item.tipo_registro === 'triagem' ? 'Adendo da triagem' : item.tipo_registro === 'encerramento' ? 'Adendo do encerramento' : 'Adendo da avaliação interprofissional'),
       detail: item.conteudo,
       tone: item.assinado_em ? 'emerald' : 'amber',
       signed: Boolean(item.assinado_em),
