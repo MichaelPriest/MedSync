@@ -101,7 +101,12 @@ export async function excluirRascunhoProntuarioClinica({
   if (error) throw clinicError(error)
 }
 
-export async function listarTemplatesProntuarioClinica({ tenantId, tipoRegistro }) {
+export async function listarTemplatesProntuarioClinica({
+  tenantId,
+  tipoRegistro,
+  especialidade = null,
+  tipoAtendimento = null,
+}) {
   if (!tenantId || !tipoRegistro) return []
   const { data, error } = await supabase
     .from('clinica_prontuario_templates')
@@ -111,7 +116,16 @@ export async function listarTemplatesProntuarioClinica({ tenantId, tipoRegistro 
     .eq('ativo', true)
     .order('nome')
   if (error) throw clinicError(error)
-  return data || []
+
+  const especialidadeNormalizada = clean(especialidade)?.toLowerCase() || null
+  const tipoAtendimentoNormalizado = clean(tipoAtendimento)?.toLowerCase() || null
+  return (data || []).filter((template) => {
+    const templateEspecialidade = clean(template.especialidade)?.toLowerCase() || null
+    const templateTipoAtendimento = clean(template.tipo_atendimento)?.toLowerCase() || null
+    const especialidadeOk = !templateEspecialidade || templateEspecialidade === especialidadeNormalizada
+    const tipoAtendimentoOk = !templateTipoAtendimento || templateTipoAtendimento === tipoAtendimentoNormalizado
+    return especialidadeOk && tipoAtendimentoOk
+  })
 }
 
 export async function salvarTemplateProntuarioClinica({
@@ -120,6 +134,8 @@ export async function salvarTemplateProntuarioClinica({
   nome,
   formato = null,
   escopo = 'pessoal',
+  especialidade = null,
+  tipoAtendimento = null,
   payload = {},
 }) {
   if (!tenantId || !tipoRegistro || !clean(nome)) throw new Error('Informe o nome do modelo.')
@@ -132,6 +148,8 @@ export async function salvarTemplateProntuarioClinica({
       nome: clean(nome),
       formato: clean(formato),
       escopo: escopo === 'tenant' ? 'tenant' : 'pessoal',
+      especialidade: clean(especialidade),
+      tipo_atendimento: clean(tipoAtendimento),
       payload: payload || {},
       created_by: userId,
     })
@@ -305,6 +323,277 @@ export async function carregarProntuarioAmbulatorial({ tenantId, atendimentoId, 
   }
 }
 
+export async function carregarProntuarioLongitudinalClinica({ tenantId, pacienteId }) {
+  const vazio = {
+    paciente: null,
+    atendimentos: [],
+    timeline: [],
+    alertas: [],
+    alertasAtivos: [],
+  }
+  if (!tenantId || !pacienteId) return vazio
+
+  const [pacienteResult, atendimentosResult, alertasResult] = await Promise.all([
+    supabase
+      .from('clinica_pacientes')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('id', pacienteId)
+      .maybeSingle(),
+    supabase
+      .from('clinica_atendimentos')
+      .select('*,clinica_profissionais(nome,cbo,conselho,numero_conselho,uf_conselho,especialidade),convenios(nome)')
+      .eq('tenant_id', tenantId)
+      .eq('paciente_id', pacienteId)
+      .order('data_entrada', { ascending: false }),
+    supabase
+      .from('clinica_paciente_alertas')
+      .select('*,clinica_profissionais(nome,cbo)')
+      .eq('tenant_id', tenantId)
+      .eq('paciente_id', pacienteId)
+      .order('inicio_em', { ascending: false }),
+  ])
+
+  const initialError = [pacienteResult, atendimentosResult, alertasResult]
+    .find((result) => result?.error)?.error
+  if (initialError) throw clinicError(initialError)
+
+  const atendimentos = atendimentosResult.data || []
+  const ids = atendimentos.map((item) => item.id)
+  const alertas = alertasResult.data || []
+
+  const labelLongitudinal = (tipo) => ({
+    alergia: 'Alergia',
+    comorbidade: 'Comorbidade',
+    medicacao_continua: 'Medicação contínua',
+    antecedente: 'Antecedente',
+    informacao_permanente: 'Informação permanente',
+    gestacao: 'Gestação',
+    assistencial: 'Alerta assistencial',
+    operacional: 'Alerta operacional',
+  }[tipo] || 'Informação longitudinal')
+
+  const eventosLongitudinais = alertas.map((item) => ({
+    id: `alerta-${item.id}`,
+    atendimentoId: item.atendimento_id || null,
+    date: item.inicio_em || item.created_at,
+    kind: item.ativo ? 'Informação longitudinal' : 'Informação longitudinal encerrada',
+    title: labelLongitudinal(item.tipo),
+    detail: item.descricao,
+    tone: item.ativo ? (['alta', 'critica'].includes(item.severidade) ? 'rose' : 'amber') : 'slate',
+    longitudinal: true,
+  }))
+
+  if (!ids.length) {
+    return {
+      ...vazio,
+      paciente: pacienteResult.data || null,
+      alertas,
+      alertasAtivos: alertas.filter((item) => item.ativo),
+      timeline: eventosLongitudinais.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)),
+    }
+  }
+
+  const byAtendimento = new Map(atendimentos.map((item) => [item.id, item]))
+  const episodioMeta = (atendimentoId) => {
+    const episodio = byAtendimento.get(atendimentoId)
+    return {
+      episodioCodigo: episodio?.codigo_atendimento || episodio?.numero_atendimento?.toString() || null,
+      episodioData: episodio?.data_entrada || episodio?.created_at || null,
+      profissionalNome: episodio?.clinica_profissionais?.nome || null,
+      convenioNome: episodio?.convenios?.nome || null,
+    }
+  }
+  const inAtendimentos = (table, select = '*') => supabase
+    .from(table)
+    .select(select)
+    .eq('tenant_id', tenantId)
+    .in('atendimento_id', ids)
+
+  const [
+    evolucoes, sinaisVitais, prescricoes, exames, anexos, diagnosticos,
+    triagens, anamneses, avaliacoes, documentos, procedimentos,
+    encerramentos, guias, autorizacoes,
+  ] = await Promise.all([
+    inAtendimentos('clinica_prontuario_evolucoes').order('created_at', { ascending: false }),
+    inAtendimentos('clinica_sinais_vitais').order('aferido_em', { ascending: false }),
+    inAtendimentos('clinica_prescricoes', '*,clinica_prescricao_itens(*)').order('prescrita_em', { ascending: false }),
+    inAtendimentos('clinica_exames').order('solicitado_em', { ascending: false }),
+    inAtendimentos('clinica_anexos').order('created_at', { ascending: false }),
+    inAtendimentos('clinica_diagnosticos').order('observado_em', { ascending: false }),
+    inAtendimentos('clinica_triagens').order('concluida_em', { ascending: false }),
+    inAtendimentos('clinica_anamneses').order('created_at', { ascending: false }),
+    inAtendimentos('clinica_avaliacoes_interprofissionais').order('solicitada_em', { ascending: false }),
+    inAtendimentos('clinica_documentos_clinicos').order('emitido_em', { ascending: false }),
+    inAtendimentos('clinica_procedimentos_executados').order('executado_em', { ascending: false }),
+    inAtendimentos('clinica_atendimento_encerramentos').order('encerrado_em', { ascending: false }),
+    inAtendimentos('clinica_guias_tiss').order('created_at', { ascending: false }),
+    inAtendimentos('clinica_autorizacoes_tiss').order('created_at', { ascending: false }),
+  ])
+
+  const results = [
+    evolucoes, sinaisVitais, prescricoes, exames, anexos, diagnosticos,
+    triagens, anamneses, avaliacoes, documentos, procedimentos,
+    encerramentos, guias, autorizacoes,
+  ]
+  const firstError = results.find((result) => result?.error)?.error
+  if (firstError) throw clinicError(firstError)
+
+  const withEpisode = (item, extra = {}) => ({
+    ...extra,
+    atendimentoId: item.atendimento_id || null,
+    ...episodioMeta(item.atendimento_id),
+  })
+
+  const timeline = [
+    ...atendimentos.map((item) => ({
+      id: `episodio-${item.id}`,
+      atendimentoId: item.id,
+      date: item.data_entrada || item.created_at,
+      kind: 'Atendimento',
+      title: `Episódio ${item.codigo_atendimento || item.numero_atendimento || ''}`.trim(),
+      detail: [item.clinica_profissionais?.nome, item.convenios?.nome, item.status].filter(Boolean).join(' · '),
+      tone: ['encerrado', 'pronto_faturar'].includes(item.status) ? 'emerald' : 'sky',
+      ...episodioMeta(item.id),
+    })),
+    ...eventosLongitudinais.map((item) => ({
+      ...item,
+      ...(item.atendimentoId ? episodioMeta(item.atendimentoId) : {}),
+    })),
+    ...(evolucoes.data || []).map((item) => withEpisode(item, {
+      id: `evolucao-${item.id}`,
+      date: item.created_at,
+      kind: item.natureza === 'adendo' || item.tipo === 'adendo' ? 'Adendo' : 'Registro clínico',
+      title: item.titulo || item.tipo || 'Evolução',
+      detail: item.conteudo,
+      tone: item.assinado_em ? 'emerald' : 'amber',
+      signed: Boolean(item.assinado_em),
+      registroOrigemId: item.registro_origem_id || null,
+    })),
+    ...(sinaisVitais.data || []).map((item) => withEpisode(item, {
+      id: `vital-${item.id}`,
+      date: item.aferido_em || item.created_at,
+      kind: 'Sinais vitais',
+      title: 'Aferição clínica',
+      detail: [
+        item.pressao_sistolica && item.pressao_diastolica ? `PA ${item.pressao_sistolica}/${item.pressao_diastolica}` : null,
+        item.frequencia_cardiaca ? `FC ${item.frequencia_cardiaca}` : null,
+        item.spo2 ? `SpO₂ ${item.spo2}%` : null,
+        item.temperatura ? `${item.temperatura} °C` : null,
+      ].filter(Boolean).join(' · '),
+      tone: 'violet',
+    })),
+    ...(prescricoes.data || []).map((item) => withEpisode(item, {
+      id: `prescricao-${item.id}`,
+      date: item.prescrita_em || item.created_at,
+      kind: 'Prescrição',
+      title: item.titulo || item.tipo || 'Prescrição clínica',
+      detail: item.clinica_prescricao_itens?.[0]?.descricao || item.observacoes || null,
+      tone: item.assinado_em ? 'emerald' : 'sky',
+      signed: Boolean(item.assinado_em),
+    })),
+    ...(exames.data || []).map((item) => withEpisode(item, {
+      id: `exame-${item.id}`,
+      date: item.solicitado_em || item.created_at,
+      kind: item.laudado_em ? 'Laudo / exame' : 'Exame',
+      title: item.descricao || 'Exame',
+      detail: [item.codigo_tuss ? `TUSS ${item.codigo_tuss}` : null, item.status].filter(Boolean).join(' · '),
+      tone: item.laudado_em ? 'emerald' : 'amber',
+    })),
+    ...(diagnosticos.data || []).map((item) => withEpisode(item, {
+      id: `diagnostico-${item.id}`,
+      date: item.observado_em || item.created_at,
+      kind: 'Diagnóstico',
+      title: item.descricao,
+      detail: [item.codigo ? `${item.sistema_codigo} ${item.codigo}` : item.sistema_codigo, item.status].filter(Boolean).join(' · '),
+      tone: item.status === 'confirmado' ? 'emerald' : item.status === 'descartado' ? 'slate' : 'amber',
+    })),
+    ...(triagens.data || []).map((item) => withEpisode(item, {
+      id: `triagem-${item.id}`,
+      date: item.concluida_em || item.created_at,
+      kind: 'Triagem',
+      title: item.queixa_principal || 'Triagem ambulatorial',
+      detail: item.observacoes || item.prioridade_assistencial,
+      tone: item.prioridade_assistencial === 'prioritaria' ? 'rose' : 'sky',
+    })),
+    ...(anamneses.data || []).map((item) => withEpisode(item, {
+      id: `anamnese-${item.id}`,
+      date: item.created_at,
+      kind: 'Anamnese',
+      title: item.queixa_principal || 'Anamnese',
+      detail: item.historia_doenca_atual || item.hipotese_diagnostica || null,
+      tone: item.assinado_em ? 'emerald' : 'amber',
+      signed: Boolean(item.assinado_em),
+    })),
+    ...(avaliacoes.data || []).map((item) => withEpisode(item, {
+      id: `avaliacao-${item.id}`,
+      date: item.respondida_em || item.solicitada_em || item.created_at,
+      kind: 'Avaliação interprofissional',
+      title: item.especialidade || 'Avaliação interprofissional',
+      detail: item.parecer || item.motivo,
+      tone: item.status === 'concluida' ? 'emerald' : 'violet',
+    })),
+    ...(documentos.data || []).map((item) => withEpisode(item, {
+      id: `documento-${item.id}`,
+      date: item.emitido_em || item.created_at,
+      kind: 'Documento clínico',
+      title: item.titulo || item.tipo_documento || 'Documento',
+      detail: item.conteudo,
+      tone: item.assinado_em ? 'emerald' : 'slate',
+      signed: Boolean(item.assinado_em),
+    })),
+    ...(procedimentos.data || []).map((item) => withEpisode(item, {
+      id: `procedimento-${item.id}`,
+      date: item.executado_em || item.created_at,
+      kind: 'Procedimento',
+      title: item.descricao || item.codigo_tuss || 'Procedimento executado',
+      detail: item.codigo_tuss ? `TUSS ${item.codigo_tuss}` : null,
+      tone: item.cancelado_em ? 'slate' : 'violet',
+    })),
+    ...(guias.data || []).map((item) => withEpisode(item, {
+      id: `guia-${item.id}`,
+      date: item.updated_at || item.created_at,
+      kind: 'Guia TISS',
+      title: item.numero_guia_prestador ? `Guia ${item.numero_guia_prestador}` : item.tipo_guia || 'Guia TISS',
+      detail: [item.tipo_guia, item.status, item.versao_tiss].filter(Boolean).join(' · '),
+      tone: ['enviada', 'aceita', 'processada'].includes(item.status) ? 'emerald' : 'sky',
+    })),
+    ...(autorizacoes.data || []).map((item) => withEpisode(item, {
+      id: `autorizacao-${item.id}`,
+      date: item.updated_at || item.created_at,
+      kind: 'Autorização',
+      title: item.senha_autorizacao ? `Senha ${item.senha_autorizacao}` : 'Autorização TISS',
+      detail: [item.status, item.protocolo].filter(Boolean).join(' · '),
+      tone: ['autorizada', 'aprovada'].includes(item.status) ? 'emerald' : 'amber',
+    })),
+    ...(anexos.data || []).map((item) => withEpisode(item, {
+      id: `anexo-${item.id}`,
+      date: item.created_at,
+      kind: 'Anexo',
+      title: item.nome_arquivo || 'Documento anexado',
+      detail: item.descricao || item.categoria || null,
+      tone: 'slate',
+    })),
+    ...(encerramentos.data || []).map((item) => withEpisode(item, {
+      id: `encerramento-${item.id}`,
+      date: item.encerrado_em || item.created_at,
+      kind: 'Encerramento',
+      title: 'Atendimento encerrado',
+      detail: [item.desfecho, item.orientacoes].filter(Boolean).join(' · '),
+      tone: 'emerald',
+    })),
+  ].filter((item) => item.date)
+    .sort((a, b) => new Date(b.date) - new Date(a.date))
+
+  return {
+    paciente: pacienteResult.data || null,
+    atendimentos,
+    timeline,
+    alertas,
+    alertasAtivos: alertas.filter((item) => item.ativo),
+  }
+}
+
 export async function registrarEvolucaoEstruturadaClinica({
   tenantId,
   atendimentoId,
@@ -348,6 +637,31 @@ export async function registrarEvolucaoEstruturadaClinica({
     .select('*')
     .single()
 
+  if (error) throw clinicError(error)
+  return data
+}
+
+export async function criarAdendoEvolucaoClinica({
+  tenantId,
+  registroOrigemId,
+  atendimentoId,
+  profissionalId = null,
+  titulo = null,
+  conteudo,
+}) {
+  if (!tenantId || !registroOrigemId || !atendimentoId) {
+    throw new Error('Contexto do adendo inválido.')
+  }
+  if (!clean(conteudo)) throw new Error('Descreva a correção ou complementação do adendo.')
+
+  const { data, error } = await supabase.rpc('clinica_criar_adendo_evolucao', {
+    p_tenant_id: tenantId,
+    p_registro_origem_id: registroOrigemId,
+    p_atendimento_id: atendimentoId,
+    p_profissional_id: profissionalId || null,
+    p_titulo: clean(titulo),
+    p_conteudo: clean(conteudo),
+  })
   if (error) throw clinicError(error)
   return data
 }
