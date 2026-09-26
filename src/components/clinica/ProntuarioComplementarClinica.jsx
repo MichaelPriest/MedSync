@@ -32,10 +32,13 @@ import ClinicTussProcedureAutocomplete from './ClinicTussProcedureAutocomplete'
 import { notify } from '../../lib/notify'
 import { clinicConfirm, clinicSuccess } from '../../lib/clinicFeedback'
 import {
+  assinarAdendoRegistroClinicoClinica,
   assinarAnamneseClinica,
   assinarDocumentoClinicoClinica,
+  atualizarAdendoRegistroClinicoClinica,
   atualizarAnamneseRascunhoClinica,
   carregarComplementoProntuarioClinica,
+  criarAdendoRegistroClinicoClinica,
   criarAvaliacaoInterprofissionalClinica,
   cancelarProcedimentoExecutadoClinica,
   criarDocumentoClinicoClinica,
@@ -69,6 +72,7 @@ const emptyAnamnese = {
 }
 const emptyAvaliacao = { profissionalResponsavelId: '', especialidade: '', motivo: '', prioridade: 'rotina' }
 const emptyParecer = { avaliacaoId: '', profissionalResponsavelId: '', parecer: '' }
+const emptyAdendo = { id: '', tipoRegistro: '', registroOrigemId: '', titulo: '', conteudo: '', assinar: true }
 const emptyDocumento = { tipoDocumento: 'orientacao', titulo: '', conteudo: '', prescricaoId: '' }
 const emptyLaudo = { exameId: '', resultadoResumo: '', laudoTexto: '', assinar: true }
 
@@ -123,6 +127,7 @@ export default function ProntuarioComplementarClinica({
     avaliacoes: [],
     documentos: [],
     procedimentosExecutados: [],
+    adendos: [],
     profissionais: [],
     historico: [],
     prontidao: null,
@@ -140,6 +145,7 @@ export default function ProntuarioComplementarClinica({
   const [anamneseHistorico, setAnamneseHistorico] = useState(null)
   const [avaliacaoForm, setAvaliacaoForm] = useState(emptyAvaliacao)
   const [parecerForm, setParecerForm] = useState(emptyParecer)
+  const [adendoForm, setAdendoForm] = useState(emptyAdendo)
   const [documentoForm, setDocumentoForm] = useState(emptyDocumento)
   const [laudoForm, setLaudoForm] = useState(emptyLaudo)
   const [procedimentoForm, setProcedimentoForm] = useState(() => criarProcedimentoVazio())
@@ -505,6 +511,114 @@ export default function ProntuarioComplementarClinica({
     }, 'Parecer concluído!', 'A avaliação foi finalizada dentro do atendimento atual.')
   }
 
+  const abrirAdendoRegistro = ({ tipoRegistro, registroOrigemId, tituloBase }) => {
+    setAdendoForm({
+      ...emptyAdendo,
+      tipoRegistro,
+      registroOrigemId,
+      titulo: `Adendo — ${tituloBase || 'registro clínico'}`,
+      assinar: true,
+    })
+    setModal('adendo-registro')
+  }
+
+  const editarAdendoRegistro = (item) => {
+    if (!item?.id || item.assinado_em) return
+    setAdendoForm({
+      id: item.id,
+      tipoRegistro: item.tipo_registro,
+      registroOrigemId: item.registro_origem_id,
+      titulo: item.titulo || '',
+      conteudo: item.conteudo || '',
+      assinar: false,
+    })
+    setModal('adendo-registro')
+  }
+
+  const salvarAdendoRegistro = async (event) => {
+    event.preventDefault()
+    await run(async () => {
+      const adendo = adendoForm.id
+        ? await atualizarAdendoRegistroClinicoClinica({
+            tenantId,
+            adendoId: adendoForm.id,
+            titulo: adendoForm.titulo,
+            conteudo: adendoForm.conteudo,
+          })
+        : await criarAdendoRegistroClinicoClinica({
+            tenantId,
+            atendimentoId: atendimento.id,
+            pacienteId,
+            profissionalId,
+            tipoRegistro: adendoForm.tipoRegistro,
+            registroOrigemId: adendoForm.registroOrigemId,
+            titulo: adendoForm.titulo,
+            conteudo: adendoForm.conteudo,
+          })
+
+      if (adendoForm.assinar) {
+        await assinarAdendoRegistroClinicoClinica({
+          tenantId,
+          adendoId: adendo.id,
+        })
+      }
+      setAdendoForm(emptyAdendo)
+    }, adendoForm.assinar ? 'Adendo assinado!' : 'Adendo salvo!', adendoForm.assinar
+      ? 'O registro original foi preservado e o adendo agora é imutável.'
+      : 'O adendo foi salvo como rascunho e pode ser revisado antes da assinatura.')
+  }
+
+  const assinarAdendoRegistro = async (item) => {
+    await run(
+      () => assinarAdendoRegistroClinicoClinica({ tenantId, adendoId: item.id }),
+      'Adendo assinado!',
+      'O adendo foi fechado, recebeu hash SHA-256 e agora é imutável.',
+    )
+  }
+
+  const adendosDoRegistro = (tipoRegistro, registroOrigemId) => (
+    (data.adendos || []).filter((item) => (
+      item.tipo_registro === tipoRegistro && item.registro_origem_id === registroOrigemId
+    ))
+  )
+
+  const renderAdendosRegistro = (tipoRegistro, registroOrigemId) => {
+    const itens = adendosDoRegistro(tipoRegistro, registroOrigemId)
+    if (!itens.length) return null
+    return (
+      <div className="mt-4 space-y-2">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Adendos do registro original</p>
+        {itens.map((item) => (
+          <div key={item.id} className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ClinicStatusBadge tone={item.assinado_em ? 'emerald' : 'amber'}>
+                    {item.assinado_em ? 'Adendo assinado' : 'Adendo em rascunho'}
+                  </ClinicStatusBadge>
+                  <span className="text-[10px] text-slate-400">{fmt(item.assinado_em || item.created_at)}</span>
+                </div>
+                <p className="mt-2 text-xs font-bold text-slate-900">{item.titulo || 'Adendo clínico'}</p>
+              </div>
+              {!item.assinado_em && (
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => editarAdendoRegistro(item)} className={clinicSecondaryButtonClass}>
+                    <Pencil className="h-4 w-4" />Editar
+                  </button>
+                  <button type="button" disabled={saving} onClick={() => void assinarAdendoRegistro(item)} className={clinicSecondaryButtonClass}>
+                    <LockKeyhole className="h-4 w-4" />Assinar
+                  </button>
+                </div>
+              )}
+            </div>
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{item.conteudo}</p>
+            <p className="mt-2 text-[10px] text-slate-400">{item.clinica_profissionais?.nome || 'Equipe clínica'}</p>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
   const salvarDocumento = async (event) => {
     event.preventDefault()
     await run(async () => {
@@ -598,6 +712,20 @@ export default function ProntuarioComplementarClinica({
                   <p className="mt-2 text-sm leading-6 text-slate-800">{latestTriagem.queixa_principal || 'Não informada'}</p>
                 </div>
                 {latestTriagem.observacoes && <p className="rounded-2xl border border-slate-100 p-4 text-sm leading-6 text-slate-600">{latestTriagem.observacoes}</p>}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => abrirAdendoRegistro({
+                      tipoRegistro: 'triagem',
+                      registroOrigemId: latestTriagem.id,
+                      tituloBase: 'triagem ambulatorial',
+                    })}
+                    className={clinicSecondaryButtonClass}
+                  >
+                    <Plus className="h-4 w-4" />Adicionar adendo
+                  </button>
+                </div>
+                {renderAdendosRegistro('triagem', latestTriagem.id)}
               </div>
             ) : <ClinicEmptyState title="Triagem ainda não registrada" description="Registre a avaliação inicial ambulatorial deste episódio." icon={ClipboardList} />}
           </ClinicPanel>
@@ -778,11 +906,26 @@ export default function ProntuarioComplementarClinica({
                         <p className="mt-2 font-bold text-slate-950">{item.especialidade || responsavel?.especialidade || 'Avaliação interprofissional'}</p>
                         <p className="mt-1 text-xs text-slate-500">Solicitante: {solicitante?.nome || 'Equipe clínica'} · {fmt(item.solicitada_em)}</p>
                       </div>
-                      {!['concluida', 'cancelada'].includes(item.status) && !fechado && (
-                        <button type="button" onClick={() => abrirParecer(item)} className={clinicSecondaryButtonClass}>
-                          <FileCheck2 className="h-4 w-4" />Responder
-                        </button>
-                      )}
+                      <div className="flex flex-wrap gap-2">
+                        {!['concluida', 'cancelada'].includes(item.status) && !fechado && (
+                          <button type="button" onClick={() => abrirParecer(item)} className={clinicSecondaryButtonClass}>
+                            <FileCheck2 className="h-4 w-4" />Responder
+                          </button>
+                        )}
+                        {['concluida', 'cancelada'].includes(item.status) && (
+                          <button
+                            type="button"
+                            onClick={() => abrirAdendoRegistro({
+                              tipoRegistro: 'avaliacao_interprofissional',
+                              registroOrigemId: item.id,
+                              tituloBase: item.especialidade || 'avaliação interprofissional',
+                            })}
+                            className={clinicSecondaryButtonClass}
+                          >
+                            <Plus className="h-4 w-4" />Adendo
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <p className="mt-3 text-sm leading-6 text-slate-700">{item.motivo}</p>
                     {item.parecer && (
@@ -791,6 +934,7 @@ export default function ProntuarioComplementarClinica({
                         <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-emerald-950">{item.parecer}</p>
                       </div>
                     )}
+                    {renderAdendosRegistro('avaliacao_interprofissional', item.id)}
                   </article>
                 )
               })}
@@ -1116,6 +1260,40 @@ export default function ProntuarioComplementarClinica({
             {data.profissionais.map((item) => <option key={item.id} value={item.id}>{item.nome} · {item.especialidade || item.cbo || 'Equipe clínica'}</option>)}
           </select>
           <textarea required rows={9} className={clinicFieldClass} placeholder="Parecer clínico *" value={parecerForm.parecer} onChange={(e) => setParecerForm({ ...parecerForm, parecer: e.target.value })} />
+        </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={modal === 'adendo-registro'}
+        onOpenChange={(open) => { if (!open) { setModal(null); setAdendoForm(emptyAdendo) } }}
+        title={adendoForm.id ? 'Editar adendo clínico' : 'Novo adendo clínico'}
+        description="O registro original permanece intacto. O adendo vira uma nova entrada auditável do mesmo episódio."
+        size="lg"
+        footer={footer('clinic-addendum-form', adendoForm.assinar ? 'Salvar e assinar adendo' : 'Salvar adendo')}
+      >
+        <form id="clinic-addendum-form" onSubmit={salvarAdendoRegistro} className="space-y-3">
+          <input
+            className={clinicFieldClass}
+            placeholder="Título do adendo"
+            value={adendoForm.titulo}
+            onChange={(e) => setAdendoForm({ ...adendoForm, titulo: e.target.value })}
+          />
+          <textarea
+            required
+            rows={10}
+            className={clinicFieldClass}
+            placeholder="Descreva a correção, complementação ou informação posterior sem reescrever o registro original."
+            value={adendoForm.conteudo}
+            onChange={(e) => setAdendoForm({ ...adendoForm, conteudo: e.target.value })}
+          />
+          <label className="flex items-center gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 text-sm font-semibold text-indigo-900">
+            <input
+              type="checkbox"
+              checked={adendoForm.assinar}
+              onChange={(e) => setAdendoForm({ ...adendoForm, assinar: e.target.checked })}
+            />
+            Assinar agora e tornar o adendo imutável
+          </label>
         </form>
       </ClinicModal>
 
