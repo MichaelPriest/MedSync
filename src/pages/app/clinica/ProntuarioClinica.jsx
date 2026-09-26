@@ -497,7 +497,8 @@ export default function ProntuarioClinica() {
   }
 
   const editarEvolucao = async (item) => {
-    if (!item?.id || item.assinado_em || fechado) return
+    const ehAdendo = item?.natureza === 'adendo' || item?.tipo === 'adendo'
+    if (!item?.id || item.assinado_em || (fechado && !ehAdendo)) return
     const formato = item.subjetivo || item.objetivo || item.avaliacao || item.plano ? 'soap' : 'livre'
     const base = {
       tipo: item.tipo || 'evolucao',
@@ -707,7 +708,9 @@ export default function ProntuarioClinica() {
       setEvolucaoOrigemId(null)
       setAutosaveEvolucao('idle')
       setEvolucaoForm(emptyEvolucao)
-    }, 'Registro salvo!', 'A evolução foi adicionada ao prontuário e pode ser assinada após conferência.')
+    }, evolucaoOrigemId ? 'Adendo salvo!' : 'Registro salvo!', evolucaoOrigemId
+      ? 'O registro original foi preservado. Confira e assine o adendo para torná-lo imutável.'
+      : 'A evolução foi adicionada ao prontuário e pode ser assinada após conferência.')
   }
 
   const assinar = async (evolucao) => {
@@ -1195,7 +1198,7 @@ export default function ProntuarioClinica() {
                                       <Plus className="h-4 w-4" />Adendo
                                     </button>
                                   )}
-                                  {!item.assinado_em && !fechado && (
+                                  {!item.assinado_em && (!fechado || item.natureza === 'adendo' || item.tipo === 'adendo') && (
                                     <>
                                       <button type="button" onClick={() => void editarEvolucao(item)} className={clinicSecondaryButtonClass}>
                                         <Pencil className="h-4 w-4" />Editar
