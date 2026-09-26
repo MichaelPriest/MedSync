@@ -18,6 +18,8 @@ import {
   Paperclip,
   Pill,
   Plus,
+  Printer,
+  Trash2,
   ShieldAlert,
   Stethoscope,
   Upload,
@@ -43,6 +45,7 @@ import { useTenant } from '../../../contexts/TenantContext'
 import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import {
+  assinarPrescricaoClinica,
   criarExameClinica,
   criarPrescricaoClinica,
   criarUrlAssinadaAnexoClinica,
@@ -65,6 +68,7 @@ import {
   salvarRascunhoProntuarioClinica,
   salvarTemplateProntuarioClinica,
 } from '../../../services/clinicaProntuarioService'
+import { gerarPrescricaoPdfClinica } from '../../../services/clinicaPrescriptionPrintService'
 
 const emptyWorkspace = {
   evolucoes: [],
@@ -102,9 +106,7 @@ const emptyVital = {
   observacao: '',
 }
 
-const emptyPrescricao = {
-  tipo: 'medicamento',
-  titulo: '',
+const emptyPrescricaoItem = {
   descricao: '',
   dose: '',
   unidade: '',
@@ -113,8 +115,15 @@ const emptyPrescricao = {
   duracao: '',
   quantidade: '',
   instrucoes: '',
-  observacoes: '',
 }
+
+const criarPrescricaoVazia = () => ({
+  tipo: 'medicamento',
+  titulo: '',
+  validadeAte: '',
+  observacoes: '',
+  itens: [{ ...emptyPrescricaoItem }],
+})
 
 const emptyExame = { codigoTuss: '', descricao: '', justificativa: '' }
 const emptyDiagnostico = { sistemaCodigo: 'CID10', codigo: '', descricao: '', tipo: 'principal', status: 'suspeito' }
@@ -167,7 +176,7 @@ export default function ProntuarioClinica() {
   const [versoesEvolucao, setVersoesEvolucao] = useState([])
   const [evolucaoHistorico, setEvolucaoHistorico] = useState(null)
   const [vitalForm, setVitalForm] = useState(emptyVital)
-  const [prescricaoForm, setPrescricaoForm] = useState(emptyPrescricao)
+  const [prescricaoForm, setPrescricaoForm] = useState(() => criarPrescricaoVazia())
   const [exameForm, setExameForm] = useState(emptyExame)
   const [diagnosticoForm, setDiagnosticoForm] = useState(emptyDiagnostico)
   const [alertaForm, setAlertaForm] = useState(emptyAlerta)
@@ -593,6 +602,34 @@ export default function ProntuarioClinica() {
     }, 'Sinais vitais registrados!', 'A aferição foi adicionada ao episódio ambulatorial.')
   }
 
+  const abrirNovaPrescricao = () => {
+    setPrescricaoForm(criarPrescricaoVazia())
+    setModal('prescricao')
+  }
+
+  const adicionarItemPrescricao = () => {
+    setPrescricaoForm((current) => ({
+      ...current,
+      itens: [...current.itens, { ...emptyPrescricaoItem }],
+    }))
+  }
+
+  const atualizarItemPrescricao = (index, patch) => {
+    setPrescricaoForm((current) => ({
+      ...current,
+      itens: current.itens.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item),
+    }))
+  }
+
+  const removerItemPrescricao = (index) => {
+    setPrescricaoForm((current) => ({
+      ...current,
+      itens: current.itens.length === 1
+        ? [{ ...emptyPrescricaoItem }]
+        : current.itens.filter((_, itemIndex) => itemIndex !== index),
+    }))
+  }
+
   const salvarPrescricao = async (event) => {
     event.preventDefault()
     await executar(async () => {
@@ -602,20 +639,50 @@ export default function ProntuarioClinica() {
         profissionalId,
         tipo: prescricaoForm.tipo,
         titulo: prescricaoForm.titulo,
+        validadeAte: prescricaoForm.validadeAte || null,
         observacoes: prescricaoForm.observacoes,
-        itens: [{
-          descricao: prescricaoForm.descricao,
-          dose: prescricaoForm.dose,
-          unidade: prescricaoForm.unidade,
-          via: prescricaoForm.via,
-          frequencia: prescricaoForm.frequencia,
-          duracao: prescricaoForm.duracao,
-          quantidade: prescricaoForm.quantidade,
-          instrucoes: prescricaoForm.instrucoes,
-        }],
+        itens: prescricaoForm.itens,
       })
-      setPrescricaoForm(emptyPrescricao)
-    }, 'Prescrição criada!', 'A prescrição foi vinculada ao atendimento atual.')
+      setPrescricaoForm(criarPrescricaoVazia())
+    }, 'Prescrição criada!', 'Todos os itens foram registrados atomicamente e já podem ser conferidos e assinados.')
+  }
+
+  const assinarPrescricao = async (prescricao) => {
+    setSaving(true)
+    try {
+      await assinarPrescricaoClinica({
+        tenantId: tenantAtual.id,
+        prescricaoId: prescricao.id,
+      })
+      await recarregarWorkspace()
+      await clinicSuccess('Prescrição assinada!', 'Cabeçalho e itens foram congelados com assinatura SHA-256.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao assinar a prescrição.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const imprimirPrescricao = async (prescricao) => {
+    const janela = window.open('', '_blank')
+    if (janela) {
+      janela.document.write('<title>Preparando prescrição...</title><p style="font-family:Arial,sans-serif;padding:24px">Preparando prescrição para impressão...</p>')
+    }
+
+    try {
+      const resultado = await gerarPrescricaoPdfClinica({
+        tenantId: tenantAtual.id,
+        prescricaoId: prescricao.id,
+        modo: 'imprimir',
+        janela,
+      })
+      if (resultado?.popupBloqueado) {
+        notify.success('O navegador bloqueou a janela. O PDF foi baixado automaticamente.')
+      }
+    } catch (error) {
+      if (janela && !janela.closed) janela.close()
+      notify.error(error.message || 'Não foi possível gerar a prescrição para impressão.')
+    }
   }
 
   const salvarExame = async (event) => {
@@ -982,24 +1049,43 @@ export default function ProntuarioClinica() {
                   )}
 
                   {tab === 'prescricoes' && (
-                    <ClinicPanel title="Prescrições" description="Medicamentos, orientações, terapias e demais prescrições ambulatoriais." icon={Pill} action={!fechado && <button type="button" onClick={() => setModal('prescricao')} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Nova prescrição</button>}>
+                    <ClinicPanel title="Prescrições" description="Medicamentos, orientações, terapias e demais prescrições ambulatoriais." icon={Pill} action={!fechado && <button type="button" onClick={abrirNovaPrescricao} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Nova prescrição</button>}>
                       {workspace.prescricoes.length ? (
                         <div className="grid gap-3 lg:grid-cols-2">
                           {workspace.prescricoes.map((item) => (
                             <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4">
-                              <div className="flex items-center justify-between gap-2">
-                                <ClinicStatusBadge tone={item.status === 'ativa' ? 'emerald' : 'slate'}>{item.status}</ClinicStatusBadge>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap gap-2">
+                                  <ClinicStatusBadge tone={item.status === 'ativa' ? 'emerald' : 'slate'}>{item.status}</ClinicStatusBadge>
+                                  <ClinicStatusBadge tone={item.assinado_em ? 'emerald' : 'amber'}>{item.assinado_em ? 'Assinada' : 'Não assinada'}</ClinicStatusBadge>
+                                </div>
                                 <span className="text-[11px] text-slate-400">{formatDate(item.prescrita_em)}</span>
                               </div>
                               <h3 className="mt-3 font-bold text-slate-950">{item.titulo || item.tipo}</h3>
+                              {item.validade_ate && <p className="mt-1 text-[11px] text-slate-500">Válida até {formatDate(item.validade_ate, false)}</p>}
                               <div className="mt-3 space-y-2">
-                                {(item.clinica_prescricao_itens || []).map((rx) => (
+                                {(item.clinica_prescricao_itens || []).map((rx, index) => (
                                   <div key={rx.id} className="rounded-xl bg-slate-50 p-3">
-                                    <p className="text-sm font-semibold text-slate-800">{rx.descricao}</p>
-                                    <p className="mt-1 text-xs text-slate-500">{[rx.dose, rx.unidade, rx.via, rx.frequencia, rx.duracao].filter(Boolean).join(' · ') || 'Sem posologia estruturada'}</p>
+                                    <p className="text-sm font-semibold text-slate-800">{index + 1}. {rx.descricao}</p>
+                                    <p className="mt-1 text-xs text-slate-500">{[rx.dose, rx.unidade, rx.via, rx.frequencia, rx.duracao, rx.quantidade ? `Qtde. ${rx.quantidade}` : null].filter(Boolean).join(' · ') || 'Sem posologia estruturada'}</p>
+                                    {rx.instrucoes && <p className="mt-1 text-xs text-slate-600">{rx.instrucoes}</p>}
                                   </div>
                                 ))}
                               </div>
+                              {item.observacoes && <p className="mt-3 rounded-xl border border-slate-100 p-3 text-xs leading-5 text-slate-600">{item.observacoes}</p>}
+                              <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                                <button type="button" onClick={() => void imprimirPrescricao(item)} className={clinicSecondaryButtonClass}>
+                                  <Printer className="h-4 w-4" />Imprimir
+                                </button>
+                                {!item.assinado_em && !fechado && (
+                                  <button type="button" disabled={saving} onClick={() => void assinarPrescricao(item)} className={clinicPrimaryButtonClass}>
+                                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockKeyhole className="h-4 w-4" />}Assinar
+                                  </button>
+                                )}
+                              </div>
+                              {item.assinado_em && item.assinatura_hash && (
+                                <p className="mt-2 break-all text-[9px] text-slate-400">SHA-256 {item.assinatura_hash}</p>
+                              )}
                             </article>
                           ))}
                         </div>
@@ -1215,21 +1301,67 @@ export default function ProntuarioClinica() {
         </form>
       </ClinicModal>
 
-      <ClinicModal open={modal === 'prescricao'} onOpenChange={(open) => !open && setModal(null)} title="Nova prescrição" description={atendimentoSelecionado?.clinica_pacientes?.nome || 'Atendimento'} size="lg" footer={modalFooter('clinic-prescription-form', 'Salvar prescrição')}>
-        <form id="clinic-prescription-form" onSubmit={salvarPrescricao} className="grid gap-3 md:grid-cols-2">
-          <select className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, tipo: e.target.value })}>
-            <option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option>
-          </select>
-          <input className={clinicFieldClass} placeholder="Título" value={prescricaoForm.titulo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, titulo: e.target.value })} />
-          <input required className={`${clinicFieldClass} md:col-span-2`} placeholder="Medicamento / item prescrito *" value={prescricaoForm.descricao} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, descricao: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Dose" value={prescricaoForm.dose} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, dose: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Unidade" value={prescricaoForm.unidade} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, unidade: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Via" value={prescricaoForm.via} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, via: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Frequência" value={prescricaoForm.frequencia} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, frequencia: e.target.value })} />
-          <input className={clinicFieldClass} placeholder="Duração" value={prescricaoForm.duracao} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, duracao: e.target.value })} />
-          <input type="number" step="0.001" className={clinicFieldClass} placeholder="Quantidade" value={prescricaoForm.quantidade} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, quantidade: e.target.value })} />
-          <textarea className={clinicFieldClass} rows={3} placeholder="Instruções" value={prescricaoForm.instrucoes} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, instrucoes: e.target.value })} />
-          <textarea className={clinicFieldClass} rows={3} placeholder="Observações gerais" value={prescricaoForm.observacoes} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, observacoes: e.target.value })} />
+      <ClinicModal
+        open={modal === 'prescricao'}
+        onOpenChange={(open) => { if (!open) { setModal(null); setPrescricaoForm(criarPrescricaoVazia()) } }}
+        title="Nova prescrição"
+        description={atendimentoSelecionado?.clinica_pacientes?.nome || 'Atendimento'}
+        size="xl"
+        footer={modalFooter('clinic-prescription-form', 'Salvar prescrição')}
+      >
+        <form id="clinic-prescription-form" onSubmit={salvarPrescricao} className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-3">
+            <label className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tipo</span>
+              <select className={clinicFieldClass} value={prescricaoForm.tipo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, tipo: e.target.value })}>
+                <option value="medicamento">Medicamento</option><option value="orientacao">Orientação</option><option value="terapia">Terapia</option><option value="dieta">Dieta</option><option value="outro">Outro</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Título</span>
+              <input className={clinicFieldClass} placeholder="Ex.: Prescrição de alta" value={prescricaoForm.titulo} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, titulo: e.target.value })} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Validade</span>
+              <input type="date" className={clinicFieldClass} value={prescricaoForm.validadeAte} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, validadeAte: e.target.value })} />
+            </label>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold text-slate-900">Itens prescritos</p>
+                <p className="mt-0.5 text-[10px] text-slate-500">Adicione todos os medicamentos, terapias ou orientações desta prescrição.</p>
+              </div>
+              <button type="button" onClick={adicionarItemPrescricao} className={clinicSecondaryButtonClass}><Plus className="h-4 w-4" />Adicionar item</button>
+            </div>
+
+            <div className="mt-3 space-y-3">
+              {prescricaoForm.itens.map((item, index) => (
+                <div key={index} className="rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-700">Item {index + 1}</p>
+                    <button type="button" aria-label="Remover item" onClick={() => removerItemPrescricao(index)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                    <input required className={`${clinicFieldClass} md:col-span-2 xl:col-span-4`} placeholder="Medicamento / item prescrito *" value={item.descricao} onChange={(e) => atualizarItemPrescricao(index, { descricao: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Dose" value={item.dose} onChange={(e) => atualizarItemPrescricao(index, { dose: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Unidade" value={item.unidade} onChange={(e) => atualizarItemPrescricao(index, { unidade: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Via" value={item.via} onChange={(e) => atualizarItemPrescricao(index, { via: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Frequência" value={item.frequencia} onChange={(e) => atualizarItemPrescricao(index, { frequencia: e.target.value })} />
+                    <input className={clinicFieldClass} placeholder="Duração" value={item.duracao} onChange={(e) => atualizarItemPrescricao(index, { duracao: e.target.value })} />
+                    <input type="number" min="0.001" step="0.001" className={clinicFieldClass} placeholder="Quantidade" value={item.quantidade} onChange={(e) => atualizarItemPrescricao(index, { quantidade: e.target.value })} />
+                    <textarea className={`${clinicFieldClass} md:col-span-2`} rows={2} placeholder="Instruções específicas do item" value={item.instrucoes} onChange={(e) => atualizarItemPrescricao(index, { instrucoes: e.target.value })} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <label className="block space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Observações gerais</span>
+            <textarea className={clinicFieldClass} rows={4} placeholder="Orientações gerais ao paciente" value={prescricaoForm.observacoes} onChange={(e) => setPrescricaoForm({ ...prescricaoForm, observacoes: e.target.value })} />
+          </label>
         </form>
       </ClinicModal>
 
