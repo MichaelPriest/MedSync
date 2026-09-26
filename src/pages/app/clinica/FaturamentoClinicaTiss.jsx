@@ -523,17 +523,23 @@ export default function FaturamentoClinicaTiss() {
 
   const imprimirGuiaSelecionada = async () => {
     if (!selecionada?.id || !tenantAtual?.id) return
+    const janela = window.open('', '_blank')
+    if (janela) {
+      janela.document.write('<title>Preparando guia TISS...</title><p style="font-family:Arial,sans-serif;padding:24px">Preparando guia TISS para impressão...</p>')
+    }
     setImprimindoGuia(true)
     try {
       const resultado = await gerarGuiaTissPdfClinica({
         tenantId: tenantAtual.id,
         guiaId: selecionada.id,
         modo: 'imprimir',
+        janela,
       })
       if (resultado?.popupBloqueado) {
         notify.success('O navegador bloqueou a janela de impressão. O PDF da guia foi baixado automaticamente.')
       }
     } catch (error) {
+      if (janela && !janela.closed) janela.close()
       notify.error(error.message || 'Não foi possível gerar a guia TISS para impressão.')
     } finally {
       setImprimindoGuia(false)
