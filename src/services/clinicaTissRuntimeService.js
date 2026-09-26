@@ -1074,7 +1074,7 @@ export async function listarAtendimentosClinica({ tenantId, unidadeId = null }) 
   if (!tenantId) return []
   let query = supabase
     .from('clinica_atendimentos')
-    .select('*,clinica_pacientes(nome),clinica_beneficiarios(numero_carteira,plano),clinica_profissionais(nome,cbo,conselho,numero_conselho),convenios(nome)')
+    .select('*,clinica_pacientes(nome,numero_prontuario),clinica_beneficiarios(numero_carteira,plano),clinica_profissionais(nome,cbo,conselho,numero_conselho,especialidade),convenios(nome)')
     .eq('tenant_id', tenantId)
     .order('data_entrada', { ascending: false })
   if (unidadeId) query = query.eq('unidade_id', unidadeId)
