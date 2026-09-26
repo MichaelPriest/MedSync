@@ -365,6 +365,10 @@ export default function AtendimentosClinica() {
   const salvarExame = async (event) => {
     event.preventDefault()
     if (!selecionado) return
+    if (!exameForm.codigoTuss || !exameForm.descricao) {
+      notify.error('Selecione o exame no catálogo TUSS 22 antes de solicitar.')
+      return
+    }
     setSalvandoAssistencial(true)
     try {
       await criarExameClinica({
