@@ -144,6 +144,9 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
           valor_unitario: 100,
           valor_total: 100,
           reducao_acrescimo: 1,
+          via_acesso: '1',
+          tecnica_utilizada: '1',
+          metadata: { hora_final: '12:05' },
         },
         {
           sequencia: 2,
@@ -159,6 +162,12 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
           valor_unitario: 50,
           valor_total: 50,
           reducao_acrescimo: 1,
+          metadata: {
+            hora_final: '12:20',
+            registro_anvisa: '123456789012345',
+            referencia_fabricante: 'REF-FAB-001',
+            autorizacao_funcionamento: 'AFE-001',
+          },
         },
       ],
     }],
@@ -168,6 +177,13 @@ Deno.test('TISS 4.01: SP/SADT separa procedimento e outra despesa e valida no XS
   assert(generated.xml.includes('<ans:outrasDespesas>'), 'Despesa deveria estar no bloco de outras despesas.')
   assert(generated.xml.includes('<ans:codigoDespesa>07</ans:codigoDespesa>'), 'Código TISS 25 da taxa/aluguel deveria ser 07.')
   assert(generated.xml.includes('<ans:unidadeMedida>036</ans:unidadeMedida>'), 'Unidade TISS 60 deveria ser preservada.')
+  assert(generated.xml.includes('<ans:horaFinal>12:05</ans:horaFinal>'), 'Hora final do procedimento deveria ser serializada.')
+  assert(generated.xml.includes('<ans:viaAcesso>1</ans:viaAcesso>'), 'Via de acesso do procedimento deveria ser serializada.')
+  assert(generated.xml.includes('<ans:tecnicaUtilizada>1</ans:tecnicaUtilizada>'), 'Técnica utilizada deveria ser serializada.')
+  assert(generated.xml.includes('<ans:horaFinal>12:20</ans:horaFinal>'), 'Hora final da outra despesa deveria ser serializada.')
+  assert(generated.xml.includes('<ans:registroANVISA>123456789012345</ans:registroANVISA>'), 'Registro ANVISA deveria ser serializado.')
+  assert(generated.xml.includes('<ans:codigoRefFabricante>REF-FAB-001</ans:codigoRefFabricante>'), 'Referência do fabricante deveria ser serializada.')
+  assert(generated.xml.includes('<ans:autorizacaoFuncionamento>AFE-001</ans:autorizacaoFuncionamento>'), 'Autorização de funcionamento deveria ser serializada.')
   assert(generated.xml.includes('<ans:valorProcedimentos>100.00</ans:valorProcedimentos>'), 'Total de procedimentos incorreto.')
   assert(generated.xml.includes('<ans:valorTaxasAlugueis>50.00</ans:valorTaxasAlugueis>'), 'Total de taxas/alugueis incorreto.')
   assert(generated.xml.includes('<ans:valorTotalGeral>150.00</ans:valorTotalGeral>'), 'Total geral da guia incorreto.')
