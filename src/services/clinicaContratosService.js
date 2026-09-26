@@ -203,6 +203,20 @@ export async function salvarItemTabelaPrecificacaoClinica({ tenantId, tabelaId, 
   return { ...row, depara_tuss: deparaResult.data }
 }
 
+export async function listarInstrucoesTabelaClinica({ tenantId, tabelaId }) {
+  if (!tenantId || !tabelaId) return []
+  const { data, error } = await supabase
+    .from('clinica_tabela_instrucoes')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('tabela_id', tabelaId)
+    .eq('ativo', true)
+    .order('ordem')
+    .order('created_at')
+  if (error) throw error
+  return data || []
+}
+
 export async function listarRegrasPrecificacaoClinica({ tenantId, tabelaId = null, contratoId = null }) {
   if (!tenantId) return []
   let query = supabase
