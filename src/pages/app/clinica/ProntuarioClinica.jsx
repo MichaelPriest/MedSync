@@ -10,8 +10,11 @@ import {
   FileText,
   FlaskConical,
   HeartPulse,
+  History,
   Loader2,
   LockKeyhole,
+  Pencil,
+  Save,
   Paperclip,
   Pill,
   Plus,
@@ -48,11 +51,18 @@ import {
 } from '../../../services/clinicaTissRuntimeService'
 import {
   assinarEvolucaoClinica,
+  atualizarEvolucaoRascunhoClinica,
   carregarProntuarioAmbulatorial,
+  carregarRascunhoProntuarioClinica,
   criarAlertaPacienteClinica,
   criarDiagnosticoClinica,
   encerrarAtendimentoAmbulatorialClinica,
+  excluirRascunhoProntuarioClinica,
+  listarTemplatesProntuarioClinica,
+  listarVersoesEvolucaoClinica,
   registrarEvolucaoEstruturadaClinica,
+  salvarRascunhoProntuarioClinica,
+  salvarTemplateProntuarioClinica,
 } from '../../../services/clinicaProntuarioService'
 
 const emptyWorkspace = {
@@ -149,6 +159,12 @@ export default function ProntuarioClinica() {
   const [modal, setModal] = useState(null)
 
   const [evolucaoForm, setEvolucaoForm] = useState(emptyEvolucao)
+  const [evolucaoEditandoId, setEvolucaoEditandoId] = useState(null)
+  const [evolucaoTemplates, setEvolucaoTemplates] = useState([])
+  const [templateEvolucaoNome, setTemplateEvolucaoNome] = useState('')
+  const [autosaveEvolucao, setAutosaveEvolucao] = useState('idle')
+  const [versoesEvolucao, setVersoesEvolucao] = useState([])
+  const [evolucaoHistorico, setEvolucaoHistorico] = useState(null)
   const [vitalForm, setVitalForm] = useState(emptyVital)
   const [prescricaoForm, setPrescricaoForm] = useState(emptyPrescricao)
   const [exameForm, setExameForm] = useState(emptyExame)
@@ -348,21 +364,204 @@ export default function ProntuarioClinica() {
     }
   }
 
+  const chaveRascunhoEvolucao = evolucaoEditandoId ? `editar:${evolucaoEditandoId}` : 'novo'
+
+  const carregarTemplatesEvolucao = useCallback(async () => {
+    if (!tenantAtual?.id) return
+    try {
+      setEvolucaoTemplates(await listarTemplatesProntuarioClinica({
+        tenantId: tenantAtual.id,
+        tipoRegistro: 'evolucao',
+      }))
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar modelos de evolução.')
+    }
+  }, [tenantAtual?.id])
+
+  useEffect(() => {
+    void carregarTemplatesEvolucao()
+  }, [carregarTemplatesEvolucao])
+
+  const abrirNovaEvolucao = async () => {
+    if (!tenantAtual?.id || !atendimentoId) return
+    setEvolucaoEditandoId(null)
+    setTemplateEvolucaoNome('')
+    setAutosaveEvolucao('idle')
+    setEvolucaoForm(emptyEvolucao)
+    setModal('evolucao')
+    try {
+      const draft = await carregarRascunhoProntuarioClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId,
+        tipoRegistro: 'evolucao',
+        chave: 'novo',
+      })
+      if (draft?.payload) {
+        setEvolucaoForm({ ...emptyEvolucao, ...draft.payload })
+        setAutosaveEvolucao('restored')
+      }
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível recuperar o rascunho automático.')
+    }
+  }
+
+  const editarEvolucao = async (item) => {
+    if (!item?.id || item.assinado_em || fechado) return
+    const formato = item.subjetivo || item.objetivo || item.avaliacao || item.plano ? 'soap' : 'livre'
+    const base = {
+      tipo: item.tipo || 'evolucao',
+      titulo: item.titulo || '',
+      formato,
+      conteudo: formato === 'livre' ? (item.conteudo || '') : '',
+      subjetivo: item.subjetivo || '',
+      objetivo: item.objetivo || '',
+      avaliacao: item.avaliacao || '',
+      plano: item.plano || '',
+    }
+    setEvolucaoEditandoId(item.id)
+    setTemplateEvolucaoNome('')
+    setAutosaveEvolucao('idle')
+    setEvolucaoForm(base)
+    setModal('evolucao')
+    try {
+      const draft = await carregarRascunhoProntuarioClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId,
+        tipoRegistro: 'evolucao',
+        chave: `editar:${item.id}`,
+      })
+      if (draft?.payload) {
+        setEvolucaoForm({ ...base, ...draft.payload })
+        setAutosaveEvolucao('restored')
+      }
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível recuperar a edição automática.')
+    }
+  }
+
+  useEffect(() => {
+    if (modal !== 'evolucao' || !tenantAtual?.id || !atendimentoId || fechado) return undefined
+    const hasContent = [
+      evolucaoForm.titulo,
+      evolucaoForm.conteudo,
+      evolucaoForm.subjetivo,
+      evolucaoForm.objetivo,
+      evolucaoForm.avaliacao,
+      evolucaoForm.plano,
+    ].some((value) => String(value || '').trim())
+    if (!hasContent) return undefined
+
+    setAutosaveEvolucao('pending')
+    const timer = window.setTimeout(async () => {
+      try {
+        await salvarRascunhoProntuarioClinica({
+          tenantId: tenantAtual.id,
+          atendimentoId,
+          pacienteId,
+          profissionalId,
+          tipoRegistro: 'evolucao',
+          chave: chaveRascunhoEvolucao,
+          formato: evolucaoForm.formato,
+          payload: evolucaoForm,
+        })
+        setAutosaveEvolucao('saved')
+      } catch (error) {
+        setAutosaveEvolucao('error')
+      }
+    }, 1200)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    modal,
+    tenantAtual?.id,
+    atendimentoId,
+    pacienteId,
+    profissionalId,
+    fechado,
+    chaveRascunhoEvolucao,
+    evolucaoForm,
+  ])
+
+  const aplicarTemplateEvolucao = (templateId) => {
+    const template = evolucaoTemplates.find((item) => item.id === templateId)
+    if (!template) return
+    setEvolucaoForm((current) => ({
+      ...current,
+      ...template.payload,
+      formato: template.formato || template.payload?.formato || current.formato,
+    }))
+  }
+
+  const salvarModeloEvolucao = async () => {
+    if (!templateEvolucaoNome.trim()) {
+      notify.error('Informe um nome para o modelo.')
+      return
+    }
+    try {
+      await salvarTemplateProntuarioClinica({
+        tenantId: tenantAtual.id,
+        tipoRegistro: 'evolucao',
+        nome: templateEvolucaoNome,
+        formato: evolucaoForm.formato,
+        escopo: 'pessoal',
+        payload: evolucaoForm,
+      })
+      setTemplateEvolucaoNome('')
+      await carregarTemplatesEvolucao()
+      notify.success('Modelo de evolução salvo.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar modelo.')
+    }
+  }
+
+  const abrirHistoricoEvolucao = async (item) => {
+    setEvolucaoHistorico(item)
+    setVersoesEvolucao([])
+    setModal('historico-evolucao')
+    try {
+      setVersoesEvolucao(await listarVersoesEvolucaoClinica({
+        tenantId: tenantAtual.id,
+        evolucaoId: item.id,
+      }))
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar versões do registro.')
+    }
+  }
+
   const salvarEvolucao = async (event) => {
     event.preventDefault()
     await executar(async () => {
-      await registrarEvolucaoEstruturadaClinica({
+      const common = {
         tenantId: tenantAtual.id,
-        atendimentoId,
-        profissionalId,
         tipo: evolucaoForm.tipo,
         titulo: evolucaoForm.titulo,
+        formato: evolucaoForm.formato,
         conteudo: evolucaoForm.formato === 'livre' ? evolucaoForm.conteudo : null,
         subjetivo: evolucaoForm.formato === 'soap' ? evolucaoForm.subjetivo : null,
         objetivo: evolucaoForm.formato === 'soap' ? evolucaoForm.objetivo : null,
         avaliacao: evolucaoForm.formato === 'soap' ? evolucaoForm.avaliacao : null,
         plano: evolucaoForm.formato === 'soap' ? evolucaoForm.plano : null,
+      }
+      if (evolucaoEditandoId) {
+        await atualizarEvolucaoRascunhoClinica({
+          ...common,
+          evolucaoId: evolucaoEditandoId,
+        })
+      } else {
+        await registrarEvolucaoEstruturadaClinica({
+          ...common,
+          atendimentoId,
+          profissionalId,
+        })
+      }
+      await excluirRascunhoProntuarioClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId,
+        tipoRegistro: 'evolucao',
+        chave: chaveRascunhoEvolucao,
       })
+      setEvolucaoEditandoId(null)
+      setAutosaveEvolucao('idle')
       setEvolucaoForm(emptyEvolucao)
     }, 'Registro salvo!', 'A evolução foi adicionada ao prontuário e pode ser assinada após conferência.')
   }
@@ -496,7 +695,7 @@ export default function ProntuarioClinica() {
             <button type="button" disabled={!atendimentoId || fechado} onClick={() => setModal('alerta')} className={clinicSecondaryButtonClass}>
               <ShieldAlert className="h-4 w-4" />Novo alerta
             </button>
-            <button type="button" disabled={!atendimentoId || fechado} onClick={() => setModal('evolucao')} className={clinicPrimaryButtonClass}>
+            <button type="button" disabled={!atendimentoId || fechado} onClick={() => void abrirNovaEvolucao()} className={clinicPrimaryButtonClass}>
               <Plus className="h-4 w-4" />Novo registro
             </button>
           </div>
@@ -694,7 +893,7 @@ export default function ProntuarioClinica() {
                       title="Evoluções e registros"
                       description="Anamnese, evolução, conduta e SOAP com assinatura e imutabilidade."
                       icon={FileText}
-                      action={!fechado && <button type="button" onClick={() => setModal('evolucao')} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Novo registro</button>}
+                      action={!fechado && <button type="button" onClick={() => void abrirNovaEvolucao()} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Novo registro</button>}
                     >
                       {workspace.evolucoes.length ? (
                         <div className="space-y-3">
@@ -705,15 +904,28 @@ export default function ProntuarioClinica() {
                                   <div className="flex flex-wrap items-center gap-2">
                                     <ClinicStatusBadge tone={item.assinado_em ? 'emerald' : 'amber'}>{item.assinado_em ? 'Assinado' : 'Rascunho clínico'}</ClinicStatusBadge>
                                     <ClinicStatusBadge tone="violet">{item.tipo}</ClinicStatusBadge>
+                                    <ClinicStatusBadge tone="slate">v{item.versao || 1}</ClinicStatusBadge>
                                   </div>
                                   <h3 className="mt-2 font-bold text-slate-950">{item.titulo || 'Registro clínico'}</h3>
-                                  <p className="mt-1 text-xs text-slate-400">{formatDate(item.created_at)} · {item.clinica_profissionais?.nome || 'Equipe clínica'}</p>
+                                  <p className="mt-1 text-xs text-slate-400">{formatDate(item.updated_at || item.created_at)} · {item.clinica_profissionais?.nome || 'Equipe clínica'}</p>
                                 </div>
-                                {!item.assinado_em && !fechado && (
-                                  <button type="button" disabled={saving} onClick={() => assinar(item)} className={clinicSecondaryButtonClass}>
-                                    <LockKeyhole className="h-4 w-4" />Assinar
-                                  </button>
-                                )}
+                                <div className="flex flex-wrap gap-2">
+                                  {(item.versao || 1) > 1 && (
+                                    <button type="button" onClick={() => void abrirHistoricoEvolucao(item)} className={clinicSecondaryButtonClass}>
+                                      <History className="h-4 w-4" />Versões
+                                    </button>
+                                  )}
+                                  {!item.assinado_em && !fechado && (
+                                    <>
+                                      <button type="button" onClick={() => void editarEvolucao(item)} className={clinicSecondaryButtonClass}>
+                                        <Pencil className="h-4 w-4" />Editar
+                                      </button>
+                                      <button type="button" disabled={saving} onClick={() => assinar(item)} className={clinicSecondaryButtonClass}>
+                                        <LockKeyhole className="h-4 w-4" />Assinar
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
                               </div>
 
                               {(item.subjetivo || item.objetivo || item.avaliacao || item.plano) ? (
@@ -901,12 +1113,23 @@ export default function ProntuarioClinica() {
       <ClinicModal
         open={modal === 'evolucao'}
         onOpenChange={(open) => !open && setModal(null)}
-        title="Novo registro clínico"
+        title={evolucaoEditandoId ? 'Editar registro clínico' : 'Novo registro clínico'}
         description={atendimentoSelecionado ? `${atendimentoSelecionado.clinica_pacientes?.nome} · ${atendimentoSelecionado.codigo_atendimento}` : 'Prontuário'}
         size="xl"
-        footer={modalFooter('clinic-evolution-form', 'Salvar registro')}
+        footer={modalFooter('clinic-evolution-form', evolucaoEditandoId ? 'Salvar nova versão' : 'Salvar registro')}
       >
         <form id="clinic-evolution-form" onSubmit={salvarEvolucao} className="space-y-4">
+          <div className="grid gap-3 rounded-xl border border-sky-100 bg-sky-50/50 p-3 md:grid-cols-[minmax(0,1fr)_auto]">
+            <select className={clinicFieldClass} defaultValue="" onChange={(e) => { aplicarTemplateEvolucao(e.target.value); e.target.value = '' }}>
+              <option value="">Aplicar modelo...</option>
+              {evolucaoTemplates.map((template) => <option key={template.id} value={template.id}>{template.nome}</option>)}
+            </select>
+            <div className="flex min-w-0 gap-2">
+              <input className={clinicFieldClass} placeholder="Nome para salvar como modelo" value={templateEvolucaoNome} onChange={(e) => setTemplateEvolucaoNome(e.target.value)} />
+              <button type="button" onClick={() => void salvarModeloEvolucao()} className={clinicSecondaryButtonClass}><Save className="h-4 w-4" />Modelo</button>
+            </div>
+          </div>
+
           <div className="grid gap-3 md:grid-cols-3">
             <select className={clinicFieldClass} value={evolucaoForm.tipo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, tipo: e.target.value })}>
               <option value="evolucao">Evolução</option>
@@ -931,10 +1154,44 @@ export default function ProntuarioClinica() {
             <textarea required rows={12} className={clinicFieldClass} placeholder="Descreva o registro clínico..." value={evolucaoForm.conteudo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, conteudo: e.target.value })} />
           )}
 
-          <div className="rounded-2xl border border-amber-100 bg-amber-50/70 p-4 text-xs leading-5 text-amber-900">
-            O registro é salvo inicialmente para conferência. Após assinar, o conteúdo passa a ser imutável.
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-100 bg-amber-50/70 p-4 text-xs leading-5 text-amber-900">
+            <span>O registro fica editável e versionado até a assinatura. Após assinar, torna-se imutável.</span>
+            <span className="font-semibold">
+              {autosaveEvolucao === 'pending' && 'Salvando rascunho...'}
+              {autosaveEvolucao === 'saved' && 'Rascunho salvo automaticamente'}
+              {autosaveEvolucao === 'restored' && 'Rascunho automático recuperado'}
+              {autosaveEvolucao === 'error' && 'Falha no autosave'}
+            </span>
           </div>
         </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={modal === 'historico-evolucao'}
+        onOpenChange={(open) => { if (!open) { setModal(null); setEvolucaoHistorico(null); setVersoesEvolucao([]) } }}
+        title="Histórico de versões"
+        description={evolucaoHistorico ? `${evolucaoHistorico.titulo || 'Registro clínico'} · versão atual ${evolucaoHistorico.versao || 1}` : 'Registro clínico'}
+        size="lg"
+      >
+        <div className="space-y-3">
+          {versoesEvolucao.length ? versoesEvolucao.map((version) => (
+            <article key={version.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <ClinicStatusBadge tone="slate">Versão {version.versao}</ClinicStatusBadge>
+                <span className="text-[10px] text-slate-400">{formatDate(version.created_at)}</span>
+              </div>
+              <p className="mt-3 text-xs font-bold text-slate-800">{version.snapshot?.titulo || version.snapshot?.tipo || 'Registro clínico'}</p>
+              {version.snapshot?.subjetivo || version.snapshot?.objetivo || version.snapshot?.avaliacao || version.snapshot?.plano ? (
+                <div className="mt-3 space-y-2 text-xs text-slate-600">
+                  {version.snapshot?.subjetivo && <p><strong>S:</strong> {version.snapshot.subjetivo}</p>}
+                  {version.snapshot?.objetivo && <p><strong>O:</strong> {version.snapshot.objetivo}</p>}
+                  {version.snapshot?.avaliacao && <p><strong>A:</strong> {version.snapshot.avaliacao}</p>}
+                  {version.snapshot?.plano && <p><strong>P:</strong> {version.snapshot.plano}</p>}
+                </div>
+              ) : <p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-slate-600">{version.snapshot?.conteudo || 'Sem conteúdo.'}</p>}
+            </article>
+          )) : <ClinicEmptyState title="Sem versões anteriores" description="Este registro ainda não possui revisão anterior." icon={History} />}
+        </div>
       </ClinicModal>
 
       <ClinicModal open={modal === 'vital'} onOpenChange={(open) => !open && setModal(null)} title="Registrar sinais vitais" description={atendimentoSelecionado?.clinica_pacientes?.nome || 'Atendimento'} size="lg" footer={modalFooter('clinic-vitals-form', 'Salvar aferição')}>
