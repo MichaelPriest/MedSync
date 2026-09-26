@@ -165,7 +165,7 @@ export async function carregarHistoricoLongitudinalClinica({ tenantId, pacienteI
     ...(adendos.data || []).map((item) => wrap(
       item,
       'adendo',
-      item.titulo || (item.tipo_registro === 'triagem' ? 'Adendo da triagem' : 'Adendo da avaliação'),
+      item.titulo || (item.tipo_registro === 'triagem' ? 'Adendo da triagem' : item.tipo_registro === 'encerramento' ? 'Adendo do encerramento' : 'Adendo da avaliação'),
       item.conteudo,
       item.assinado_em || item.created_at,
     )),
@@ -525,7 +525,7 @@ export async function criarAdendoRegistroClinicoClinica({
   if (!tenantId || !atendimentoId || !pacienteId || !registroOrigemId) {
     throw new Error('Contexto do adendo clínico inválido.')
   }
-  if (!['triagem', 'avaliacao_interprofissional'].includes(tipoRegistro)) {
+  if (!['triagem', 'avaliacao_interprofissional', 'encerramento'].includes(tipoRegistro)) {
     throw new Error('Tipo de registro original inválido para adendo.')
   }
   if (!clean(conteudo)) throw new Error('Informe o conteúdo do adendo.')
