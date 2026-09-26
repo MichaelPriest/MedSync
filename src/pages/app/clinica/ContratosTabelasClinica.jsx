@@ -19,6 +19,7 @@ import {
   calcularValorProcedimentoClinica,
   listarContratosPrecificacaoClinica,
   listarItensTabelaPrecificacaoClinica,
+  listarInstrucoesTabelaClinica,
   listarRegrasPrecificacaoClinica,
   listarTabelasPrecificacaoClinica,
   salvarContratoPrecificacaoClinica,
@@ -108,6 +109,7 @@ export default function ContratosTabelasClinica() {
   const [contratoSelecionado, setContratoSelecionado] = useState(null)
   const [itens, setItens] = useState([])
   const [regrasTabela, setRegrasTabela] = useState([])
+  const [instrucoesTabela, setInstrucoesTabela] = useState([])
   const [modalTabela, setModalTabela] = useState(false)
   const [modalItem, setModalItem] = useState(false)
   const [modalRegra, setModalRegra] = useState(false)
@@ -159,15 +161,18 @@ export default function ContratosTabelasClinica() {
     if (!tenantAtual?.id || !tabela?.id) {
       setItens([])
       setRegrasTabela([])
+      setInstrucoesTabela([])
       return
     }
     try {
-      const [itensRows, regrasRows] = await Promise.all([
+      const [itensRows, regrasRows, instrucoesRows] = await Promise.all([
         listarItensTabelaPrecificacaoClinica({ tenantId: tenantAtual.id, tabelaId: tabela.id }),
         listarRegrasPrecificacaoClinica({ tenantId: tenantAtual.id, tabelaId: tabela.id }),
+        listarInstrucoesTabelaClinica({ tenantId: tenantAtual.id, tabelaId: tabela.id }),
       ])
       setItens(itensRows)
       setRegrasTabela(regrasRows)
+      setInstrucoesTabela(instrucoesRows)
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar itens e regras da tabela.')
     }
@@ -415,7 +420,7 @@ export default function ContratosTabelasClinica() {
                   <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Método</p><p className="mt-1 text-xs font-bold text-slate-900">{tabelaSelecionada.metodo_calculo}</p></div>
                   <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Fonte</p><p className="mt-1 text-xs font-bold text-slate-900">{tabelaSelecionada.fonte}</p></div>
                   <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Itens</p><p className="mt-1 text-xs font-bold text-slate-900">{itens.length}</p></div>
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Regras</p><p className="mt-1 text-xs font-bold text-slate-900">{regrasTabela.length}</p></div>
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] uppercase text-slate-400">Instruções / regras</p><p className="mt-1 text-xs font-bold text-slate-900">{instrucoesTabela.length} / {regrasTabela.length}</p></div>
                 </div>
                 {tabelaSelecionada.documento_referencia && <p className="mt-3 text-xs text-slate-500">Documento: {tabelaSelecionada.documento_referencia}</p>}
               </ClinicPanel>
@@ -439,6 +444,28 @@ export default function ContratosTabelasClinica() {
                     { key:'valor_base', header:'Valor', className:'text-xs font-semibold text-slate-800', cell:(item)=>item.valor_base==null?'—':money(item.valor_base) },
                   ]}
                 />
+              </ClinicPanel>
+
+              <ClinicPanel title="Instruções documentais da tabela" description="Regras e orientações extraídas do documento oficial da edição, com vigência, página e nível de automação." icon={FileText}>
+                {instrucoesTabela.length ? (
+                  <ClinicDataTable
+                    data={instrucoesTabela}
+                    emptyTitle="Sem instruções documentais"
+                    emptyDescription="Nenhum documento de instruções foi associado a esta edição."
+                    emptyIcon={FileText}
+                    minWidth="1040px"
+                    pageSize={10}
+                    initialSort={{ key:'ordem', direction:'asc' }}
+                    columns={[
+                      { key:'secao', header:'Seção', className:'text-xs font-semibold text-slate-800' },
+                      { key:'titulo', header:'Instrução', className:'text-xs font-bold text-slate-900' },
+                      { key:'resumo', header:'Aplicação', className:'text-xs text-slate-600' },
+                      { key:'aplicabilidade', header:'Automação', cell:(item)=><ClinicStatusBadge tone={item.aplicabilidade === 'automatica' ? 'emerald' : item.aplicabilidade === 'assistida' ? 'amber' : item.aplicabilidade === 'fora_escopo_clinica' ? 'slate' : 'sky'}>{item.aplicabilidade.replaceAll('_',' ')}</ClinicStatusBadge> },
+                      { key:'pagina_referencia', header:'Página', className:'text-xs text-slate-500', cell:(item)=>item.pagina_referencia || '—' },
+                      { key:'documento_referencia', header:'Documento', className:'text-xs text-slate-500' },
+                    ]}
+                  />
+                ) : <ClinicEmptyState title="Sem instruções documentais" description="Associe as instruções da edição para manter as regras auditáveis." icon={FileText} />}
               </ClinicPanel>
 
               <ClinicPanel title="Regras da própria tabela" description="Regras extraídas do documento da edição e regras manuais complementares. São aplicadas antes das exceções do contrato." icon={Settings2}>
