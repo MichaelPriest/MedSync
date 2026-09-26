@@ -620,6 +620,10 @@ export default function ProntuarioClinica() {
 
   const salvarExame = async (event) => {
     event.preventDefault()
+    if (!exameForm.codigoTuss || !exameForm.descricao) {
+      notify.error('Selecione o exame no catálogo TUSS 22 antes de solicitar.')
+      return
+    }
     await executar(async () => {
       await criarExameClinica({
         tenantId: tenantAtual.id,
