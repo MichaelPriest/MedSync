@@ -33,8 +33,11 @@ import {
   atualizarPacienteClinica,
   criarPacienteClinica,
   listarAgendaClinica,
+  listarConsentimentosPacienteClinica,
   listarDocumentosPacienteClinica,
   listarPacientesClinica,
+  registrarConsentimentoPacienteClinica,
+  revogarConsentimentoPacienteClinica,
   salvarBeneficiarioClinica,
   salvarDocumentoPacienteClinica
 } from '../../../services/clinicaTissRuntimeService'
@@ -58,6 +61,27 @@ const beneficiarioVazio = {
 const documentoPacienteVazio = {
   id: '', tipo: '', numero: '', orgaoEmissor: '', emitidoEm: '', validadeAte: '',
   status: 'valido', observacoes: '',
+}
+
+const localDateTimeInput = (value = new Date()) => {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (part) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+const consentimentoVazio = {
+  tipo: 'tratamento_dados_pessoais',
+  versaoTermo: '1.0',
+  titulo: 'Consentimento para tratamento de dados pessoais',
+  canal: 'presencial',
+  concedidoEm: localDateTimeInput(),
+  representanteNome: '',
+  representanteDocumento: '',
+  evidenciaTipo: '',
+  evidenciaReferencia: '',
+  evidenciaHashSha256: '',
+  observacoes: '',
 }
 
 const steps = [
@@ -159,6 +183,15 @@ export default function PacientesClinica() {
   const [documentoOpen, setDocumentoOpen] = useState(false)
   const [documentoForm, setDocumentoForm] = useState(documentoPacienteVazio)
   const [salvandoDocumento, setSalvandoDocumento] = useState(false)
+  const [consentimentosPaciente, setConsentimentosPaciente] = useState([])
+  const [eventosConsentimento, setEventosConsentimento] = useState([])
+  const [loadingConsentimentosPaciente, setLoadingConsentimentosPaciente] = useState(false)
+  const [consentimentoOpen, setConsentimentoOpen] = useState(false)
+  const [consentimentoForm, setConsentimentoForm] = useState(consentimentoVazio)
+  const [revogacaoOpen, setRevogacaoOpen] = useState(false)
+  const [consentimentoRevogar, setConsentimentoRevogar] = useState(null)
+  const [revogacaoMotivo, setRevogacaoMotivo] = useState('')
+  const [salvandoConsentimento, setSalvandoConsentimento] = useState(false)
   const [importando, setImportando] = useState(false)
   const [agendaDia, setAgendaDia] = useState(() => localDateKey(new Date()))
   const importInputRef = useRef(null)
@@ -201,6 +234,27 @@ export default function PacientesClinica() {
     }
   }, [tenantAtual?.id])
 
+  const carregarConsentimentosPaciente = useCallback(async (pacienteId) => {
+    if (!tenantAtual?.id || !pacienteId) {
+      setConsentimentosPaciente([])
+      setEventosConsentimento([])
+      return
+    }
+    setLoadingConsentimentosPaciente(true)
+    try {
+      const resultado = await listarConsentimentosPacienteClinica({
+        tenantId: tenantAtual.id,
+        pacienteId,
+      })
+      setConsentimentosPaciente(resultado.consentimentos || [])
+      setEventosConsentimento(resultado.eventos || [])
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar consentimentos do paciente.')
+    } finally {
+      setLoadingConsentimentosPaciente(false)
+    }
+  }, [tenantAtual?.id])
+
   const carregarHistoricoElegibilidade = useCallback(async (pacienteId) => {
     if (!tenantAtual?.id || !pacienteId) {
       setHistoricoElegibilidade([])
@@ -226,11 +280,73 @@ export default function PacientesClinica() {
     if (drawerPaciente?.id) {
       void carregarHistoricoElegibilidade(drawerPaciente.id)
       void carregarDocumentosPaciente(drawerPaciente.id)
+      void carregarConsentimentosPaciente(drawerPaciente.id)
     } else {
       setHistoricoElegibilidade([])
       setDocumentosPaciente([])
+      setConsentimentosPaciente([])
+      setEventosConsentimento([])
     }
-  }, [drawerPaciente?.id, carregarHistoricoElegibilidade, carregarDocumentosPaciente])
+  }, [drawerPaciente?.id, carregarHistoricoElegibilidade, carregarDocumentosPaciente, carregarConsentimentosPaciente])
+
+  const abrirConsentimentoPaciente = () => {
+    setConsentimentoForm({
+      ...consentimentoVazio,
+      concedidoEm: localDateTimeInput(),
+      representanteNome: drawerPaciente?.responsavel_nome || '',
+      representanteDocumento: drawerPaciente?.responsavel_cpf || '',
+    })
+    setConsentimentoOpen(true)
+  }
+
+  const registrarConsentimento = async (event) => {
+    event.preventDefault()
+    if (!drawerPaciente?.id) return
+    setSalvandoConsentimento(true)
+    try {
+      await registrarConsentimentoPacienteClinica({
+        tenantId: tenantAtual.id,
+        pacienteId: drawerPaciente.id,
+        consentimento: consentimentoForm,
+      })
+      setConsentimentoOpen(false)
+      setConsentimentoForm(consentimentoVazio)
+      await carregarConsentimentosPaciente(drawerPaciente.id)
+      await clinicSuccess('Consentimento registrado!', 'O termo e sua versão foram preservados na trilha de auditoria.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao registrar consentimento.')
+    } finally {
+      setSalvandoConsentimento(false)
+    }
+  }
+
+  const abrirRevogacaoConsentimento = (consentimento) => {
+    setConsentimentoRevogar(consentimento)
+    setRevogacaoMotivo('')
+    setRevogacaoOpen(true)
+  }
+
+  const revogarConsentimento = async (event) => {
+    event.preventDefault()
+    if (!drawerPaciente?.id || !consentimentoRevogar?.id) return
+    setSalvandoConsentimento(true)
+    try {
+      await revogarConsentimentoPacienteClinica({
+        tenantId: tenantAtual.id,
+        consentimentoId: consentimentoRevogar.id,
+        motivo: revogacaoMotivo,
+      })
+      setRevogacaoOpen(false)
+      setConsentimentoRevogar(null)
+      setRevogacaoMotivo('')
+      await carregarConsentimentosPaciente(drawerPaciente.id)
+      await clinicSuccess('Consentimento revogado!', 'A revogação foi registrada sem apagar a concessão original.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao revogar consentimento.')
+    } finally {
+      setSalvandoConsentimento(false)
+    }
+  }
 
   const agendaSelecionada = useMemo(
     () => agenda.filter((item) => localDateKey(item.inicio) === agendaDia).sort((a, b) => new Date(a.inicio) - new Date(b.inicio)),
@@ -899,7 +1015,7 @@ export default function PacientesClinica() {
         onOpenChange={(open) => !open && setDrawerPaciente(null)}
         title="Detalhes do paciente"
         description="Visão geral do cadastro e do vínculo assistencial."
-        width="max-w-[370px]"
+        width="max-w-[520px]"
         footer={
           <button type="button" className={`${clinicPrimaryButtonClass} w-full`} onClick={() => { setDrawerPaciente(null); window.location.href = '/clinica/agenda' }}>
             <CalendarDays className="h-4 w-4" />Novo agendamento
@@ -1063,6 +1179,61 @@ export default function PacientesClinica() {
               </div>
             </div>
 
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/20 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-bold text-slate-900"><ShieldCheck className="h-4 w-4 text-emerald-600" />Consentimentos e privacidade</p>
+                  <p className="mt-0.5 text-[10px] text-slate-500">Termos versionados, concessões, revogações e evidências preservadas em auditoria.</p>
+                </div>
+                <button type="button" onClick={abrirConsentimentoPaciente} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-emerald-700">
+                  <Plus className="h-3.5 w-3.5" />Registrar
+                </button>
+              </div>
+
+              <div className="mt-3 space-y-2">
+                {loadingConsentimentosPaciente ? (
+                  <div className="flex items-center gap-2 py-3 text-xs text-slate-400"><Loader2 className="h-4 w-4 animate-spin" />Carregando consentimentos...</div>
+                ) : consentimentosPaciente.length ? consentimentosPaciente.map((consentimento) => (
+                  <div key={consentimento.id} className="rounded-lg border border-emerald-100 bg-white p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900">{consentimento.titulo}</p>
+                        <p className="mt-1 text-[10px] text-slate-500">{consentimento.tipo} · versão {consentimento.versao_termo} · {consentimento.canal}</p>
+                        <p className="mt-1 text-[10px] text-slate-400">Concedido em {new Date(consentimento.concedido_em).toLocaleString('pt-BR')}</p>
+                        {consentimento.representante_nome && <p className="mt-1 text-[10px] text-slate-500">Representante: {consentimento.representante_nome}</p>}
+                        {consentimento.evidencia_tipo && <p className="mt-1 text-[10px] text-slate-500">Evidência: {consentimento.evidencia_tipo}{consentimento.evidencia_referencia ? ` · ${consentimento.evidencia_referencia}` : ''}</p>}
+                        {consentimento.status === 'revogado' && (
+                          <p className="mt-1 text-[10px] text-rose-600">Revogado em {new Date(consentimento.revogado_em).toLocaleString('pt-BR')}{consentimento.motivo_revogacao ? ` · ${consentimento.motivo_revogacao}` : ''}</p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-2">
+                        <ClinicStatusBadge tone={consentimento.status === 'concedido' ? 'emerald' : 'rose'}>{consentimento.status}</ClinicStatusBadge>
+                        {consentimento.status === 'concedido' && (
+                          <button type="button" onClick={() => abrirRevogacaoConsentimento(consentimento)} className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-semibold text-rose-700">Revogar</button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )) : (
+                  <p className="py-2 text-xs text-slate-500">Nenhum consentimento registrado.</p>
+                )}
+              </div>
+
+              {eventosConsentimento.length > 0 && (
+                <div className="mt-3 border-t border-emerald-100 pt-3">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-700">Trilha de auditoria</p>
+                  <div className="mt-2 space-y-1.5">
+                    {eventosConsentimento.slice(0, 6).map((evento) => (
+                      <div key={evento.id} className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                        <span>{evento.evento === 'concedido' ? 'Consentimento concedido' : 'Consentimento revogado'} · {evento.snapshot?.titulo || evento.snapshot?.tipo || 'termo'}</span>
+                        <span className="shrink-0 text-slate-400">{new Date(evento.ocorrido_em).toLocaleString('pt-BR')}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="rounded-xl border border-slate-200 p-4">
               <div className="flex items-center justify-between"><p className="text-sm font-bold text-slate-900">Últimos atendimentos</p><a href="/clinica/atendimentos" className="text-[10px] font-semibold text-[#0757f2]">Ver todos ›</a></div>
               <div className="mt-3 space-y-3">
@@ -1080,6 +1251,72 @@ export default function PacientesClinica() {
           </div>
         )}
       </ClinicDrawer>
+
+      <ClinicModal
+        open={consentimentoOpen}
+        onOpenChange={(open) => { setConsentimentoOpen(open); if (!open) setConsentimentoForm(consentimentoVazio) }}
+        title="Registrar consentimento"
+        description="O registro fica versionado e não poderá ser reescrito depois da concessão."
+        size="lg"
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setConsentimentoOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-consent-form" disabled={salvandoConsentimento} className={clinicPrimaryButtonClass}>{salvandoConsentimento ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Registrar consentimento</button></div>}
+      >
+        <form id="clinic-consent-form" onSubmit={registrarConsentimento} className="grid gap-3 md:grid-cols-2">
+          <label className="space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Tipo *</span>
+            <select className={clinicFieldClass} value={consentimentoForm.tipo} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, tipo: e.target.value })}>
+              <option value="tratamento_dados_pessoais">Tratamento de dados pessoais</option>
+              <option value="comunicacao">Comunicações</option>
+              <option value="teleatendimento">Teleatendimento</option>
+              <option value="imagem_voz">Uso de imagem/voz</option>
+              <option value="pesquisa">Pesquisa</option>
+              <option value="outro">Outro</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Versão do termo *</span>
+            <input required className={clinicFieldClass} value={consentimentoForm.versaoTermo} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, versaoTermo: e.target.value })} placeholder="Ex.: 1.0 / 2026-09" />
+          </label>
+          <label className="space-y-1 md:col-span-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Título do termo *</span>
+            <input required className={clinicFieldClass} value={consentimentoForm.titulo} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, titulo: e.target.value })} />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Canal</span>
+            <select className={clinicFieldClass} value={consentimentoForm.canal} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, canal: e.target.value })}>
+              <option value="presencial">Presencial</option><option value="digital">Digital</option><option value="portal">Portal</option><option value="email">E-mail</option><option value="telefone">Telefone</option><option value="outro">Outro</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Concedido em</span>
+            <input type="datetime-local" className={clinicFieldClass} value={consentimentoForm.concedidoEm} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, concedidoEm: e.target.value })} />
+          </label>
+          <input className={clinicFieldClass} placeholder="Representante / responsável" value={consentimentoForm.representanteNome} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, representanteNome: e.target.value })} />
+          <input className={clinicFieldClass} placeholder="Documento do representante" value={consentimentoForm.representanteDocumento} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, representanteDocumento: e.target.value })} />
+          <label className="space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Tipo de evidência</span>
+            <select className={clinicFieldClass} value={consentimentoForm.evidenciaTipo} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, evidenciaTipo: e.target.value })}>
+              <option value="">Sem evidência vinculada</option><option value="assinatura_digital">Assinatura digital</option><option value="documento_assinado">Documento assinado</option><option value="checkbox">Aceite eletrônico</option><option value="gravacao">Gravação</option><option value="outro">Outro</option>
+            </select>
+          </label>
+          <input className={clinicFieldClass} placeholder="Referência/arquivo/protocolo da evidência" value={consentimentoForm.evidenciaReferencia} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, evidenciaReferencia: e.target.value })} />
+          <input className="md:col-span-2 min-h-11 rounded-lg border border-slate-200 px-3 text-sm outline-none" placeholder="Hash SHA-256 da evidência (opcional)" value={consentimentoForm.evidenciaHashSha256} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, evidenciaHashSha256: e.target.value })} />
+          <textarea rows={3} className="md:col-span-2 min-h-24 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" placeholder="Observações" value={consentimentoForm.observacoes} onChange={(e) => setConsentimentoForm({ ...consentimentoForm, observacoes: e.target.value })} />
+        </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={revogacaoOpen}
+        onOpenChange={(open) => { setRevogacaoOpen(open); if (!open) { setConsentimentoRevogar(null); setRevogacaoMotivo('') } }}
+        title="Revogar consentimento"
+        description={consentimentoRevogar ? `${consentimentoRevogar.titulo} · versão ${consentimentoRevogar.versao_termo}` : 'Consentimento'}
+        size="sm"
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setRevogacaoOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-revoke-consent-form" disabled={salvandoConsentimento} className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{salvandoConsentimento && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar revogação</button></div>}
+      >
+        <form id="clinic-revoke-consent-form" onSubmit={revogarConsentimento} className="space-y-3">
+          <p className="text-xs leading-5 text-slate-500">A concessão original continuará no histórico; será criado um evento de revogação.</p>
+          <textarea rows={4} className="min-h-28 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" placeholder="Motivo da revogação (opcional)" value={revogacaoMotivo} onChange={(e) => setRevogacaoMotivo(e.target.value)} />
+        </form>
+      </ClinicModal>
 
       <ClinicModal
         open={beneficiarioOpen}
