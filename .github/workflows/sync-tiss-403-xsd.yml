@@ -1,0 +1,222 @@
+name: Sync TISS 4.03.00 XSD
+
+on:
+  push:
+    branches:
+      - feat/clinica-tiss-core
+    paths:
+      - .github/workflows/sync-tiss-403-xsd.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: feat/clinica-tiss-core
+          fetch-depth: 0
+
+      - name: Download official ANS Communication 04.03.00 package
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL='https://www.gov.br/ans/pt-br/assuntos/prestadores/padrao-para-troca-de-informacao-de-saude-suplementar-2013-tiss/PadroTISSComunicao_202511.zip'
+          curl --fail --location --retry 3 --retry-delay 2 \
+            --user-agent 'MedSync-TISS-Schema-Sync/1.0' \
+            "$URL" -o /tmp/tiss-communication.zip
+          test -s /tmp/tiss-communication.zip
+          unzip -tq /tmp/tiss-communication.zip >/dev/null
+
+      - name: Extract official TISS 4.03.00 schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/tiss-403-unpack
+          mkdir -p /tmp/tiss-403-unpack
+
+          python - <<'PY'
+          from pathlib import Path
+          import zipfile
+
+          source = Path('/tmp/tiss-communication.zip')
+          root = Path('/tmp/tiss-403-unpack')
+          queue = [(source, root / 'root')]
+          seen = set()
+
+          while queue:
+              archive, destination = queue.pop(0)
+              key = str(archive.resolve())
+              if key in seen:
+                  continue
+              seen.add(key)
+              destination.mkdir(parents=True, exist_ok=True)
+              with zipfile.ZipFile(archive) as zf:
+                  zf.extractall(destination)
+              for nested in destination.rglob('*.zip'):
+                  queue.append((nested, nested.parent / (nested.stem + '_unpacked')))
+          PY
+
+          TARGET='schemas/tiss/4.03.00'
+          rm -rf "$TARGET"
+          mkdir -p "$TARGET"
+
+          required=(
+            'tissV4_03_00.xsd'
+            'tissSimpleTypesV4_03_00.xsd'
+            'tissComplexTypesV4_03_00.xsd'
+            'tissGuiasV4_03_00.xsd'
+            'tissWebServicesV4_03_00.xsd'
+            'xmldsig-core-schema.xsd'
+          )
+
+          for file in "${required[@]}"; do
+            source_file="$(find /tmp/tiss-403-unpack -type f -name "$file" -print -quit)"
+            if [ -z "$source_file" ]; then
+              echo "Schema obrigatório não encontrado no pacote oficial ANS 04.03.00: $file" >&2
+              find /tmp/tiss-403-unpack -maxdepth 6 -type f -print >&2
+              exit 1
+            fi
+            cp "$source_file" "$TARGET/$file"
+          done
+
+          assinatura="$(find /tmp/tiss-403-unpack -type f -name 'tissAssinaturaDigital*.xsd' -print -quit)"
+          if [ -z "$assinatura" ]; then
+            echo 'Schema de assinatura digital não encontrado no pacote oficial ANS.' >&2
+            exit 1
+          fi
+          cp "$assinatura" "$TARGET/$(basename "$assinatura")"
+
+          grep -q 'tissSimpleTypesV4_03_00.xsd' "$TARGET/tissV4_03_00.xsd"
+          grep -q 'tissComplexTypesV4_03_00.xsd' "$TARGET/tissV4_03_00.xsd"
+          grep -q 'tissGuiasV4_03_00.xsd' "$TARGET/tissV4_03_00.xsd"
+          grep -q 'xmldsig-core-schema.xsd' "$TARGET/tissV4_03_00.xsd"
+
+          (
+            cd "$TARGET"
+            find . -maxdepth 1 -type f -name '*.xsd' -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+          )
+
+          cat > "$TARGET/README.md" <<'EOF'
+          # TISS Comunicação 4.03.00 — XSD
+
+          Schemas preservados diretamente do pacote oficial do Componente de Comunicação do Padrão TISS publicado pela ANS.
+
+          Fonte normativa:
+          - Agência Nacional de Saúde Suplementar — Padrão TISS, Componente de Comunicação `04.03.00`;
+          - pacote oficial `PadroTISSComunicao_202511.zip`.
+
+          Arquivos-base versionados:
+          - `tissV4_03_00.xsd` — schema principal das mensagens TISS;
+          - `tissSimpleTypesV4_03_00.xsd` — tipos simples e domínios;
+          - `tissComplexTypesV4_03_00.xsd` — tipos complexos;
+          - `tissGuiasV4_03_00.xsd` — estruturas das guias;
+          - `tissWebServicesV4_03_00.xsd` — estruturas dos webservices;
+          - `tissAssinaturaDigital_v1.01.xsd` — assinatura digital;
+          - `xmldsig-core-schema.xsd` — XML Digital Signature.
+
+          Os XSDs são mantidos nos bytes fornecidos pela ANS. Não devem ser reformatados ou convertidos.
+          `SHA256SUMS` registra a integridade do conjunto versionado.
+          EOF
+
+      - name: Generate deterministic runtime bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import base64, gzip, hashlib
+
+          root = Path('schemas/tiss/4.03.00')
+          target = Path('supabase/functions/_shared/tissSchemas403.generated.ts')
+          files = [
+              'tissV4_03_00.xsd',
+              'tissSimpleTypesV4_03_00.xsd',
+              'tissComplexTypesV4_03_00.xsd',
+              'tissGuiasV4_03_00.xsd',
+              'tissWebServicesV4_03_00.xsd',
+              'tissAssinaturaDigital_v1.01.xsd',
+              'xmldsig-core-schema.xsd',
+          ]
+
+          missing = [name for name in files if not (root / name).is_file()]
+          if missing:
+              raise SystemExit(f'XSDs 4.03.00 ausentes: {missing}')
+
+          bundle = {}
+          hashes = {}
+          for name in files:
+              raw = (root / name).read_bytes()
+              compressed = gzip.compress(raw, compresslevel=9, mtime=0)
+              bundle[name] = base64.b64encode(compressed).decode('ascii')
+              hashes[name] = hashlib.sha256(raw).hexdigest()
+
+          source_manifest = (root / 'SHA256SUMS').read_bytes()
+          source_manifest_sha = hashlib.sha256(source_manifest).hexdigest()
+          chunk_size = 1800
+
+          lines = [
+              '// GENERATED FILE — DO NOT EDIT BY HAND.',
+              '// Source: schemas/tiss/4.03.00, verified by SHA256SUMS.',
+              '// Payloads are deterministic gzip(base64), split into chunks for Edge deployment.',
+              '',
+              "export const TISS_XSD_403_VERSION = '4.03.00' as const",
+              "export const TISS_XSD_403_MAIN = 'tissWebServicesV4_03_00.xsd' as const",
+              f"export const TISS_XSD_403_SOURCE_MANIFEST_SHA256 = '{source_manifest_sha}' as const",
+              '',
+              'export const TISS_XSD_403_GZIP_BASE64_CHUNKS = Object.freeze({',
+          ]
+          for name in files:
+              lines.append(f"  {name!r}: [")
+              value = bundle[name]
+              for index in range(0, len(value), chunk_size):
+                  lines.append(f"    {value[index:index + chunk_size]!r},")
+              lines.append('  ],')
+          lines += [
+              '} as const)',
+              '',
+              'export const TISS_XSD_403_SHA256 = Object.freeze({',
+          ]
+          for name in files:
+              lines.append(f"  {name!r}: {hashes[name]!r},")
+          lines += [
+              '} as const)',
+              '',
+              'export type TissXsd403Filename = keyof typeof TISS_XSD_403_GZIP_BASE64_CHUNKS',
+              '',
+          ]
+
+          target.write_text('\n'.join(lines), encoding='utf-8', newline='\n')
+          PY
+
+      - name: Verify schemas and bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd schemas/tiss/4.03.00
+          sha256sum --check SHA256SUMS
+          cd ../../..
+          test -s supabase/functions/_shared/tissSchemas403.generated.ts
+          grep -q "TISS_XSD_403_VERSION = '4.03.00'" supabase/functions/_shared/tissSchemas403.generated.ts
+          grep -q 'tissWebServicesV4_03_00.xsd' supabase/functions/_shared/tissSchemas403.generated.ts
+
+      - name: Commit official schemas and runtime bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain -- schemas/tiss/4.03.00 supabase/functions/_shared/tissSchemas403.generated.ts)" ]; then
+            echo 'Schemas e bundle runtime 4.03.00 já estão sincronizados.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add schemas/tiss/4.03.00 supabase/functions/_shared/tissSchemas403.generated.ts
+          git commit -m 'chore(tiss): adicionar XSD oficial 4.03.00 da ANS'
+          git push origin HEAD:feat/clinica-tiss-core
