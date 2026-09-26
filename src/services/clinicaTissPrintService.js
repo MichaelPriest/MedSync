@@ -41,13 +41,14 @@ export async function carregarGuiaImpressaoClinica({ tenantId, guiaId }) {
   }
 }
 
-const PAGE_W = 210
 const MARGIN = 8
+const pageWidth = (doc) => doc.internal.pageSize.getWidth()
+const contentWidth = (doc) => pageWidth(doc) - MARGIN * 2
 
 function section(doc, title, y, h = 6) {
   doc.setFillColor(235)
   doc.setDrawColor(0)
-  doc.rect(MARGIN, y, PAGE_W - MARGIN * 2, h, 'FD')
+  doc.rect(MARGIN, y, contentWidth(doc), h, 'FD')
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(7)
   doc.text(title, MARGIN + 1.5, y + 4)
@@ -66,11 +67,23 @@ function field(doc, x, y, w, h, label, value, options = {}) {
   doc.text(lines.slice(0, options.maxLines || 2), x + 1, y + (options.valueOffset || 5.6))
 }
 
-function signature(doc, x, y, w, label) {
+function signature(doc, x, y, w, label, h = 16) {
   doc.setDrawColor(0)
-  doc.rect(x, y, w, 16)
+  doc.rect(x, y, w, h)
   doc.setFontSize(5)
   doc.text(label, x + 1, y + 2.5)
+}
+
+function landscapeField(doc, x, y, w, h, label, value, options = {}) {
+  const scale = contentWidth(doc) / 194
+  const mappedX = MARGIN + (x - MARGIN) * scale
+  field(doc, mappedX, y, w * scale, h, label, value, options)
+}
+
+function landscapeSignature(doc, x, y, w, label, h = 14) {
+  const scale = contentWidth(doc) / 194
+  const mappedX = MARGIN + (x - MARGIN) * scale
+  signature(doc, mappedX, y, w * scale, label, h)
 }
 
 async function logoPretoBranco(url) {
@@ -124,15 +137,15 @@ async function header(doc, dados, title, subtitle = '') {
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(11)
-  doc.text(title, PAGE_W / 2, 11, { align: 'center' })
+  doc.text(title, pageWidth(doc) / 2, 11, { align: 'center' })
   if (subtitle) {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(6)
-    doc.text(subtitle, PAGE_W / 2, 15, { align: 'center' })
+    doc.text(subtitle, pageWidth(doc) / 2, 15, { align: 'center' })
   }
-  field(doc, 165, 7, 37, 16, 'N.º Guia no Prestador', guia.numero_guia_prestador, { bold: true, valueSize: 10, valueOffset: 9 })
+  field(doc, pageWidth(doc) - MARGIN - 37, 7, 37, 16, 'N.º Guia no Prestador', guia.numero_guia_prestador, { bold: true, valueSize: 10, valueOffset: 9 })
   doc.setLineWidth(0.4)
-  doc.line(MARGIN, 25, PAGE_W - MARGIN, 25)
+  doc.line(MARGIN, 25, pageWidth(doc) - MARGIN, 25)
 }
 
 function codigoPrestador(dados) {
@@ -231,103 +244,104 @@ async function renderSadt(doc, dados) {
   await header(doc, dados, 'GUIA DE SERVIÇO PROFISSIONAL / SERVIÇO AUXILIAR DE DIAGNÓSTICO E TERAPIA - SP/SADT')
   const { beneficiario: b = {}, paciente: p = {}, profissional: pr = {}, atendimento: a = {}, autorizacao: au = {}, itens = [] } = dados
   const proc = itens.filter((row) => row.tipo_lancamento !== 'outra_despesa')
+  const rowH = 9
   let y = 28
 
-  field(doc, 8, y, 32, 11, '1 - Registro ANS', registroAns(dados))
-  field(doc, 40, y, 42, 11, '3 - Guia Principal', dados.guia?.campos_tiss?.numeroGuiaPrincipal)
-  field(doc, 82, y, 34, 11, '4 - Data Autorização', dateBr(au.respondido_em || au.solicitado_em))
-  field(doc, 116, y, 48, 11, '5 - Senha', senhaAutorizacao(dados))
-  field(doc, 164, y, 38, 11, '6 - Validade Senha', dateBr(au.validade_senha)); y += 11
-  field(doc, 8, y, 194, 11, '7 - Número da Guia Atribuído pela Operadora', numeroGuiaOperadora(dados)); y += 11
+  landscapeField(doc, 8, y, 32, rowH, '1 - Registro ANS', registroAns(dados))
+  landscapeField(doc, 40, y, 42, rowH, '3 - Guia Principal', dados.guia?.campos_tiss?.numeroGuiaPrincipal)
+  landscapeField(doc, 82, y, 34, rowH, '4 - Data Autorização', dateBr(au.respondido_em || au.solicitado_em))
+  landscapeField(doc, 116, y, 48, rowH, '5 - Senha', senhaAutorizacao(dados))
+  landscapeField(doc, 164, y, 38, rowH, '6 - Validade Senha', dateBr(au.validade_senha)); y += rowH
+  landscapeField(doc, 8, y, 194, rowH, '7 - Número da Guia Atribuído pela Operadora', numeroGuiaOperadora(dados)); y += rowH
 
-  y = section(doc, 'Dados do Beneficiário', y)
-  field(doc, 8, y, 90, 11, '8 - Número da Carteira', b.numero_carteira)
-  field(doc, 98, y, 40, 11, '9 - Validade', dateBr(b.validade_carteira))
-  field(doc, 138, y, 64, 11, '89 - Nome Social', p.nome_social); y += 11
-  field(doc, 8, y, 170, 11, '10 - Nome', p.nome)
-  field(doc, 178, y, 24, 11, '12 - RN', b.atendimento_rn || a.atendimento_rn ? 'S' : 'N'); y += 11
+  y = section(doc, 'Dados do Beneficiário', y, 5)
+  landscapeField(doc, 8, y, 90, rowH, '8 - Número da Carteira', b.numero_carteira)
+  landscapeField(doc, 98, y, 40, rowH, '9 - Validade', dateBr(b.validade_carteira))
+  landscapeField(doc, 138, y, 64, rowH, '89 - Nome Social', p.nome_social); y += rowH
+  landscapeField(doc, 8, y, 170, rowH, '10 - Nome', p.nome)
+  landscapeField(doc, 178, y, 24, rowH, '12 - RN', b.atendimento_rn || a.atendimento_rn ? 'S' : 'N'); y += rowH
 
-  y = section(doc, 'Dados do Solicitante', y)
-  field(doc, 8, y, 52, 11, '13 - Código na Operadora', codigoPrestador(dados))
-  field(doc, 60, y, 62, 11, '14 - Nome do Contratado', nomeContratado(dados))
-  field(doc, 122, y, 80, 11, '15 - Profissional Solicitante', pr.nome); y += 11
-  field(doc, 8, y, 35, 11, '16 - Conselho', firstNonEmpty(pr.codigo_conselho_ans, pr.conselho))
-  field(doc, 43, y, 55, 11, '17 - Número no Conselho', pr.numero_conselho)
-  field(doc, 98, y, 20, 11, '18 - UF', pr.uf_conselho)
-  field(doc, 118, y, 38, 11, '19 - CBO', pr.cbo)
-  field(doc, 156, y, 46, 11, '20 - Assinatura do Solicitante', ''); y += 11
+  y = section(doc, 'Dados do Solicitante', y, 5)
+  landscapeField(doc, 8, y, 52, rowH, '13 - Código na Operadora', codigoPrestador(dados))
+  landscapeField(doc, 60, y, 62, rowH, '14 - Nome do Contratado', nomeContratado(dados))
+  landscapeField(doc, 122, y, 80, rowH, '15 - Profissional Solicitante', pr.nome); y += rowH
+  landscapeField(doc, 8, y, 35, rowH, '16 - Conselho', firstNonEmpty(pr.codigo_conselho_ans, pr.conselho))
+  landscapeField(doc, 43, y, 55, rowH, '17 - Número no Conselho', pr.numero_conselho)
+  landscapeField(doc, 98, y, 20, rowH, '18 - UF', pr.uf_conselho)
+  landscapeField(doc, 118, y, 38, rowH, '19 - CBO', pr.cbo)
+  landscapeField(doc, 156, y, 46, rowH, '20 - Assinatura do Solicitante', ''); y += rowH
 
-  y = section(doc, 'Dados da Solicitação / Procedimentos ou Itens Assistenciais Solicitados', y)
-  field(doc, 8, y, 42, 11, '21 - Caráter', a.carater_atendimento)
-  field(doc, 50, y, 44, 11, '22 - Data Solicitação', dateBr(a.data_entrada))
-  field(doc, 94, y, 108, 11, '23 - Indicação Clínica', a.indicacao_clinica); y += 12
+  y = section(doc, 'Dados da Solicitação / Procedimentos ou Itens Assistenciais Solicitados', y, 5)
+  landscapeField(doc, 8, y, 42, rowH, '21 - Caráter', a.carater_atendimento)
+  landscapeField(doc, 50, y, 44, rowH, '22 - Data Solicitação', dateBr(a.data_entrada))
+  landscapeField(doc, 94, y, 108, rowH, '23 - Indicação Clínica', a.indicacao_clinica); y += rowH + 1
 
   autoTable(doc, {
     startY: y,
-    margin: { left: 8, right: 8 },
+    margin: { left: MARGIN, right: MARGIN },
     head: [['24 Tabela', '25 Código', '26 Descrição', '27 Qtde. Solic.', '28 Qtde. Aut.']],
     body: proc.slice(0, 5).map((i) => [i.codigo_tabela || '22', i.codigo_procedimento || '', i.descricao || '', i.quantidade || '', i.metadata?.quantidade_autorizada ?? i.quantidade ?? '']),
-    styles: { fontSize: 5.5, cellPadding: 1, lineColor: 0, lineWidth: 0.1, textColor: 0 },
+    styles: { fontSize: 5.5, cellPadding: 0.8, lineColor: 0, lineWidth: 0.1, textColor: 0 },
     headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
     theme: 'grid',
   })
-  y = doc.lastAutoTable.finalY + 2
+  y = doc.lastAutoTable.finalY + 1.5
 
-  y = section(doc, 'Dados do Contratado Executante / Atendimento', y)
-  field(doc, 8, y, 52, 11, '29 - Código na Operadora', codigoPrestador(dados))
-  field(doc, 60, y, 112, 11, '30 - Nome do Contratado', nomeContratado(dados))
-  field(doc, 172, y, 30, 11, '31 - CNES', cnes(dados)); y += 11
-  field(doc, 8, y, 48, 11, '32 - Tipo Atendimento', a.tiss_tipo_atendimento)
-  field(doc, 56, y, 48, 11, '33 - Indicação Acidente', a.tiss_indicador_acidente)
-  field(doc, 104, y, 48, 11, '34 - Tipo Consulta', a.tiss_tipo_consulta)
-  field(doc, 152, y, 50, 11, '91 - Regime Atendimento', a.tiss_regime_atendimento); y += 12
+  y = section(doc, 'Dados do Contratado Executante / Atendimento', y, 5)
+  landscapeField(doc, 8, y, 52, rowH, '29 - Código na Operadora', codigoPrestador(dados))
+  landscapeField(doc, 60, y, 112, rowH, '30 - Nome do Contratado', nomeContratado(dados))
+  landscapeField(doc, 172, y, 30, rowH, '31 - CNES', cnes(dados)); y += rowH
+  landscapeField(doc, 8, y, 48, rowH, '32 - Tipo Atendimento', a.tiss_tipo_atendimento)
+  landscapeField(doc, 56, y, 48, rowH, '33 - Indicação Acidente', a.tiss_indicador_acidente)
+  landscapeField(doc, 104, y, 48, rowH, '34 - Tipo Consulta', a.tiss_tipo_consulta)
+  landscapeField(doc, 152, y, 50, rowH, '91 - Regime Atendimento', a.tiss_regime_atendimento); y += rowH + 1
 
-  y = section(doc, 'Dados da Execução / Procedimentos e Exames Realizados', y)
+  y = section(doc, 'Dados da Execução / Procedimentos e Exames Realizados', y, 5)
   autoTable(doc, {
     startY: y,
-    margin: { left: 8, right: 8 },
+    margin: { left: MARGIN, right: MARGIN },
     head: [['36 Data', '37 Início', '38 Fim', '39 Tab.', '40 Código', '41 Descrição', '42 Qtde.', '46 Unitário', '47 Total']],
     body: proc.map((i) => [
       dateBr(i.data_execucao || a.data_entrada), timeBr(i.data_execucao || a.data_entrada), '',
       i.codigo_tabela || '22', i.codigo_procedimento || '', i.descricao || '', i.quantidade || '',
       money(i.valor_unitario), money(i.valor_total),
     ]),
-    styles: { fontSize: 5, cellPadding: 0.8, lineColor: 0, lineWidth: 0.1, textColor: 0 },
+    styles: { fontSize: 5, cellPadding: 0.7, lineColor: 0, lineWidth: 0.1, textColor: 0 },
     headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
     theme: 'grid',
   })
-  y = doc.lastAutoTable.finalY + 2
+  y = doc.lastAutoTable.finalY + 1.5
   const t = totalsSadt(itens)
 
-  y = section(doc, 'Totais', y)
+  y = section(doc, 'Totais', y, 5)
   const totalFields = [
     ['59 Procedimentos', t.procedimentos], ['60 Taxas/Aluguéis', t.taxas], ['61 Materiais', t.materiais],
     ['62 OPME', t.opme], ['63 Medicamentos', t.medicamentos], ['64 Gases', t.gases], ['65 Total Geral', t.geral],
   ]
-  totalFields.forEach(([label, value], index) => field(doc, 8 + index * (194 / 7), y, 194 / 7, 12, label, money(value), { valueSize: 6 }))
-  y += 14
-  signature(doc, 8, y, 64.5, '66 - Responsável pela Autorização')
-  signature(doc, 72.5, y, 64.5, '67 - Beneficiário ou Responsável')
-  signature(doc, 137, y, 65, '68 - Contratado')
+  totalFields.forEach(([label, value], index) => landscapeField(doc, 8 + index * (194 / 7), y, 194 / 7, 10, label, money(value), { valueSize: 6 }))
+  y += 11.5
+  landscapeSignature(doc, 8, y, 64.5, '66 - Responsável pela Autorização', 12)
+  landscapeSignature(doc, 72.5, y, 64.5, '67 - Beneficiário ou Responsável', 12)
+  landscapeSignature(doc, 137, y, 65, '68 - Contratado', 12)
 }
 
 async function renderOutrasDespesas(doc, dados) {
   const despesas = dados.itens.filter((row) => row.tipo_lancamento === 'outra_despesa')
   if (!despesas.length) return
-  doc.addPage()
+  doc.addPage('a4', 'landscape')
   await header(doc, dados, 'ANEXO DE OUTRAS DESPESAS', 'Vinculado à Guia SP/SADT')
   let y = 28
-  field(doc, 8, y, 42, 12, '1 - Registro ANS', registroAns(dados))
-  field(doc, 50, y, 152, 12, '2 - Número da Guia Referenciada', dados.guia.numero_guia_prestador); y += 12
-  y = section(doc, 'Dados do Contratado Executante', y)
-  field(doc, 8, y, 62, 12, '3 - Código na Operadora', codigoPrestador(dados))
-  field(doc, 70, y, 102, 12, '4 - Nome do Contratado', nomeContratado(dados))
-  field(doc, 172, y, 30, 12, '5 - Código CNES', cnes(dados)); y += 14
-  y = section(doc, 'Despesas Realizadas', y)
+  landscapeField(doc, 8, y, 42, 10, '1 - Registro ANS', registroAns(dados))
+  landscapeField(doc, 50, y, 152, 10, '2 - Número da Guia Referenciada', dados.guia.numero_guia_prestador); y += 10
+  y = section(doc, 'Dados do Contratado Executante', y, 5)
+  landscapeField(doc, 8, y, 62, 10, '3 - Código na Operadora', codigoPrestador(dados))
+  landscapeField(doc, 70, y, 102, 10, '4 - Nome do Contratado', nomeContratado(dados))
+  landscapeField(doc, 172, y, 30, 10, '5 - Código CNES', cnes(dados)); y += 11
+  y = section(doc, 'Despesas Realizadas', y, 5)
 
   autoTable(doc, {
     startY: y,
-    margin: { left: 8, right: 8 },
+    margin: { left: MARGIN, right: MARGIN },
     head: [['6 CD', '7 Data', '8 Início', '9 Fim', '10 Tab.', '11 Código', '12 Qtde.', '13 Unid.', '14 Fator', '15 Unitário', '16 Total', '20 Descrição']],
     body: despesas.map((i) => [
       i.codigo_despesa || '', dateBr(i.data_execucao || dados.atendimento?.data_entrada), timeBr(i.data_execucao || dados.atendimento?.data_entrada), '',
@@ -344,7 +358,7 @@ async function renderOutrasDespesas(doc, dados) {
     ['21 Gases', t.gases], ['22 Medicamentos', t.medicamentos], ['23 Materiais', t.materiais],
     ['24 OPME', t.opme], ['25 Taxas/Aluguéis', t.taxas], ['26 Diárias', t.diarias], ['27 Total Geral', t.geral],
   ]
-  totals.forEach(([label, value], index) => field(doc, 8 + index * (194 / 7), y, 194 / 7, 13, label, money(value), { valueSize: 6 }))
+  totals.forEach(([label, value], index) => landscapeField(doc, 8 + index * (194 / 7), y, 194 / 7, 11, label, money(value), { valueSize: 6 }))
 }
 
 async function renderHonorario(doc, dados) {
@@ -404,7 +418,8 @@ async function renderHonorario(doc, dados) {
 
 export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprimir', janela = null }) {
   const dados = await carregarGuiaImpressaoClinica({ tenantId, guiaId })
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  const orientation = dados.guia.tipo_guia === 'SP_SADT' ? 'landscape' : 'portrait'
+  const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4' })
   doc.setProperties({
     title: `Guia TISS ${clean(dados.guia.numero_guia_prestador) || dados.guia.id}`,
     subject: `${dados.guia.tipo_guia} · ${clean(dados.convenio?.nome)}`,
