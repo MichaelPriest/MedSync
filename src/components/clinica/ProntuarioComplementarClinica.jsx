@@ -53,6 +53,7 @@ import {
   carregarRascunhoProntuarioClinica,
   excluirRascunhoProntuarioClinica,
   listarTemplatesProntuarioClinica,
+  listarVersoesRascunhoProntuarioClinica,
   salvarRascunhoProntuarioClinica,
   salvarTemplateProntuarioClinica,
 } from '../../services/clinicaProntuarioService'
@@ -143,6 +144,7 @@ export default function ProntuarioComplementarClinica({
   const [autosaveAnamnese, setAutosaveAnamnese] = useState('idle')
   const [versoesAnamnese, setVersoesAnamnese] = useState([])
   const [anamneseHistorico, setAnamneseHistorico] = useState(null)
+  const [versoesRascunhoAnamnese, setVersoesRascunhoAnamnese] = useState([])
   const [avaliacaoForm, setAvaliacaoForm] = useState(emptyAvaliacao)
   const [parecerForm, setParecerForm] = useState(emptyParecer)
   const [adendoForm, setAdendoForm] = useState(emptyAdendo)
@@ -430,6 +432,50 @@ export default function ProntuarioComplementarClinica({
       }))
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar versões da anamnese.')
+    }
+  }
+
+  const abrirHistoricoRascunhoAnamnese = async () => {
+    if (!tenantId || !atendimento?.id) return
+    setVersoesRascunhoAnamnese([])
+    setModal('historico-rascunho-anamnese')
+    try {
+      const versoes = await listarVersoesRascunhoProntuarioClinica({
+        tenantId,
+        atendimentoId: atendimento.id,
+        tipoRegistro: 'anamnese',
+        chave: chaveRascunhoAnamnese,
+      })
+      setVersoesRascunhoAnamnese(versoes)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar versões do rascunho da anamnese.')
+    }
+  }
+
+  const restaurarVersaoRascunhoAnamnese = async (version) => {
+    if (!tenantId || !atendimento?.id || !version?.payload) return
+    setSaving(true)
+    try {
+      const payload = { ...emptyAnamnese, ...version.payload }
+      await salvarRascunhoProntuarioClinica({
+        tenantId,
+        atendimentoId: atendimento.id,
+        pacienteId,
+        profissionalId,
+        tipoRegistro: 'anamnese',
+        chave: chaveRascunhoAnamnese,
+        formato: 'estruturada',
+        payload,
+      })
+      setAnamneseForm(payload)
+      setAutosaveAnamnese('restored')
+      setVersoesRascunhoAnamnese([])
+      setModal('anamnese')
+      notify.success(`Versão ${version.versao || 1} restaurada como novo estado do rascunho da anamnese.`)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao restaurar a versão do rascunho da anamnese.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -1186,16 +1232,78 @@ export default function ProntuarioComplementarClinica({
           <textarea rows={5} className={clinicFieldClass} placeholder="Exame físico geral" value={anamneseForm.exameFisicoGeral} onChange={(e) => setAnamneseForm({ ...anamneseForm, exameFisicoGeral: e.target.value })} />
           <textarea rows={5} className={clinicFieldClass} placeholder="Hipótese diagnóstica" value={anamneseForm.hipoteseDiagnostica} onChange={(e) => setAnamneseForm({ ...anamneseForm, hipoteseDiagnostica: e.target.value })} />
           <textarea rows={5} className={clinicFieldClass} placeholder="Conduta inicial" value={anamneseForm.condutaInicial} onChange={(e) => setAnamneseForm({ ...anamneseForm, condutaInicial: e.target.value })} />
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-100 bg-amber-50/70 p-3 text-xs text-amber-900 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-100 bg-amber-50/70 p-3 text-xs text-amber-900 md:col-span-2">
             <span>A anamnese fica editável e versionada até a assinatura; depois torna-se imutável.</span>
-            <span className="font-semibold">
-              {autosaveAnamnese === 'pending' && 'Salvando rascunho...'}
-              {autosaveAnamnese === 'saved' && 'Rascunho salvo automaticamente'}
-              {autosaveAnamnese === 'restored' && 'Rascunho automático recuperado'}
-              {autosaveAnamnese === 'error' && 'Falha no autosave'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">
+                {autosaveAnamnese === 'pending' && 'Salvando rascunho...'}
+                {autosaveAnamnese === 'saved' && 'Rascunho salvo automaticamente'}
+                {autosaveAnamnese === 'restored' && 'Rascunho automático recuperado'}
+                {autosaveAnamnese === 'error' && 'Falha no autosave'}
+              </span>
+              {['saved', 'restored'].includes(autosaveAnamnese) && (
+                <button type="button" onClick={() => void abrirHistoricoRascunhoAnamnese()} className={clinicSecondaryButtonClass}>
+                  <History className="h-4 w-4" />Versões do rascunho
+                </button>
+              )}
+            </div>
           </div>
         </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={modal === 'historico-rascunho-anamnese'}
+        onOpenChange={(open) => {
+          if (!open) {
+            setVersoesRascunhoAnamnese([])
+            setModal('anamnese')
+          }
+        }}
+        title="Versões do rascunho da anamnese"
+        description="Snapshots privados do autosave. A restauração cria um novo estado e preserva as versões anteriores."
+        size="lg"
+      >
+        <div className="space-y-3">
+          {versoesRascunhoAnamnese.length ? versoesRascunhoAnamnese.map((version) => (
+            <article key={version.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ClinicStatusBadge tone={version.atual ? 'sky' : 'slate'}>Versão {version.versao || 1}</ClinicStatusBadge>
+                  {version.atual && <ClinicStatusBadge tone="emerald">Atual</ClinicStatusBadge>}
+                </div>
+                <span className="text-[10px] text-slate-400">{fmt(version.dataVersao || version.snapshot_em || version.updated_at)}</span>
+              </div>
+              <div className="mt-3 grid gap-2 md:grid-cols-2">
+                {[
+                  ['Queixa principal', version.payload?.queixaPrincipal],
+                  ['História da doença atual', version.payload?.historiaDoencaAtual],
+                  ['Antecedentes pessoais', version.payload?.antecedentesPessoais],
+                  ['Antecedentes familiares', version.payload?.antecedentesFamiliares],
+                  ['Hábitos de vida', version.payload?.habitosVida],
+                  ['Medicações em uso', version.payload?.medicacoesUso],
+                  ['Revisão de sistemas', version.payload?.revisaoSistemas],
+                  ['Exame físico geral', version.payload?.exameFisicoGeral],
+                  ['Hipótese diagnóstica', version.payload?.hipoteseDiagnostica],
+                  ['Conduta inicial', version.payload?.condutaInicial],
+                ].filter(([, value]) => value).map(([label, value]) => (
+                  <div key={label} className="rounded-lg border border-slate-100 bg-white p-3">
+                    <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">{label}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-slate-600">{value}</p>
+                  </div>
+                ))}
+              </div>
+              {!version.atual && (
+                <div className="mt-4 flex justify-end">
+                  <button type="button" disabled={saving} onClick={() => void restaurarVersaoRascunhoAnamnese(version)} className={clinicSecondaryButtonClass}>
+                    <History className="h-4 w-4" />Restaurar esta versão
+                  </button>
+                </div>
+              )}
+            </article>
+          )) : (
+            <ClinicEmptyState title="Sem versões anteriores" description="Continue editando: o autosave preservará o estado anterior a cada alteração." icon={History} />
+          )}
+        </div>
       </ClinicModal>
 
       <ClinicModal
