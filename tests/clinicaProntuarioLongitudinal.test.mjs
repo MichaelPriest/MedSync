@@ -3,9 +3,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const page = fs.readFileSync('src/pages/app/clinica/ProntuarioClinica.jsx', 'utf8')
+const complementar = fs.readFileSync('src/components/clinica/ProntuarioComplementarClinica.jsx', 'utf8')
 const service = fs.readFileSync('src/services/clinicaProntuarioService.js', 'utf8')
+const workspaceService = fs.readFileSync('src/services/clinicaWorkspaceService.js', 'utf8')
 const runtime = fs.readFileSync('src/services/clinicaTissRuntimeService.js', 'utf8')
 const migration = fs.readFileSync('supabase/migrations/20260926205000_clinica_prontuario_unico_longitudinal.sql', 'utf8')
+const finalizadosMigration = fs.readFileSync('supabase/migrations/20260926213500_clinica_prontuario_finalizados_imutaveis.sql', 'utf8')
 
 test('prontuario e agrupado por paciente e atendimentos sao episodios', () => {
   assert.match(page, /const prontuarios = useMemo/)
@@ -65,4 +68,18 @@ test('historico do autosave pode ser consultado e restaurado sem apagar versoes 
   assert.match(page, /Restaurar esta versão/)
   assert.match(page, /restaurada como novo estado do rascunho/)
   assert.match(page, /salvarRascunhoProntuarioClinica\(\{/)
+})
+
+
+test('triagem concluida e avaliacao finalizada nao podem ser sobrescritas', () => {
+  assert.match(finalizadosMigration, /TRIAGEM_CONCLUIDA_IMUTAVEL/)
+  assert.match(finalizadosMigration, /AVALIACAO_FINALIZADA_IMUTAVEL/)
+  assert.match(finalizadosMigration, /before update or delete on public\.clinica_triagens/)
+  assert.match(finalizadosMigration, /old\.status in \('concluida','cancelada'\)/)
+  assert.match(workspaceService, /\.from\('clinica_triagens'\)\s*\.insert\(/)
+  assert.match(workspaceService, /A triagem deste episódio já foi concluída e não pode ser sobrescrita/)
+  assert.match(workspaceService, /\.in\('status', \['solicitada', 'em_avaliacao'\]\)/)
+  assert.match(complementar, /!fechado && !latestTriagem/)
+  assert.match(complementar, /Concluída · imutável/)
+  assert.match(complementar, /!\['concluida', 'cancelada'\]\.includes\(item\.status\)/)
 })
