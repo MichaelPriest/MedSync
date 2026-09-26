@@ -241,7 +241,7 @@ export async function carregarProntuarioAmbulatorial({ tenantId, atendimentoId, 
       .order('aferido_em', { ascending: false }),
     supabase
       .from('clinica_prescricoes')
-      .select('*,clinica_profissionais(nome,cbo),clinica_prescricao_itens(*)')
+      .select('*,clinica_profissionais(nome,cbo,conselho,numero_conselho,uf_conselho,especialidade),clinica_prescricao_itens(*)')
       .eq('tenant_id', tenantId)
       .eq('atendimento_id', atendimentoId)
       .order('prescrita_em', { ascending: false }),
