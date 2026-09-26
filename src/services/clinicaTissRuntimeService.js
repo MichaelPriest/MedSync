@@ -1229,6 +1229,18 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
     throw new Error('Informe uma quantidade maior que zero.')
   }
 
+  const fator = Number(item.reducaoAcrescimo || 1)
+  if (!Number.isFinite(fator) || fator <= 0) {
+    throw new Error('Informe um fator de redução/acréscimo maior que zero.')
+  }
+
+  let dataExecucao = null
+  if (item.dataExecucao) {
+    const parsed = new Date(item.dataExecucao)
+    if (Number.isNaN(parsed.getTime())) throw new Error('Data/hora de execução inválida.')
+    dataExecucao = parsed.toISOString()
+  }
+
   const codigoTabela = clean(item.codigoTabela) || '22'
   let data
   let error
@@ -1238,28 +1250,38 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
     if (!clean(item.codigoDespesa)) throw new Error('Selecione a categoria TISS da outra despesa.')
     if (!unidadeMedida) throw new Error('Selecione a unidade de medida TISS da despesa.')
 
-    ;({ data, error } = await supabase.rpc('clinica_lancar_outra_despesa_guia_tuss', {
+    ;({ data, error } = await supabase.rpc('clinica_lancar_outra_despesa_guia_tiss_completa', {
       p_tenant_id: tenantId,
       p_guia_id: guiaId,
       p_tabela_tuss: Number(codigoTabela),
       p_codigo_tuss: clean(item.codigoProcedimento),
       p_codigo_despesa: clean(item.codigoDespesa),
       p_descricao: clean(item.descricao),
-      p_data_execucao: item.dataExecucao || null,
+      p_data_execucao: dataExecucao,
       p_quantidade: quantidade,
       p_unidade_medida: unidadeMedida,
+      p_reducao_acrescimo: fator,
+      p_hora_final: clean(item.horaFinal) || null,
+      p_registro_anvisa: clean(item.registroAnvisa) || null,
+      p_referencia_fabricante: clean(item.referenciaFabricante) || null,
+      p_autorizacao_funcionamento: clean(item.autorizacaoFuncionamento) || null,
     }))
   } else {
-    ;({ data, error } = await supabase.rpc('clinica_lancar_item_guia_com_autorizacao', {
+    ;({ data, error } = await supabase.rpc('clinica_lancar_item_guia_tiss_completo', {
       p_tenant_id: tenantId,
       p_guia_id: guiaId,
       p_codigo_tabela: codigoTabela,
       p_codigo_procedimento: clean(item.codigoProcedimento),
       p_descricao: clean(item.descricao),
-      p_data_execucao: item.dataExecucao || null,
+      p_data_execucao: dataExecucao,
       p_quantidade: quantidade,
       p_profissional_id: item.profissionalId || null,
       p_cbo: clean(item.cbo),
+      p_via_acesso: clean(item.viaAcesso) || null,
+      p_tecnica_utilizada: clean(item.tecnicaUtilizada) || null,
+      p_reducao_acrescimo: fator,
+      p_hora_final: clean(item.horaFinal) || null,
+      p_grau_participacao: clean(item.grauParticipacao) || null,
     }))
   }
 
@@ -1273,6 +1295,12 @@ export async function adicionarItemGuiaClinica({ tenantId, guiaId, item }) {
     }
     if (message.includes('UNIDADE_MEDIDA_TISS60_INVALIDA')) {
       throw new Error('Unidade de medida TISS inválida.')
+    }
+    if (message.includes('FATOR_REDUCAO_ACRESCIMO_INVALIDO')) {
+      throw new Error('Fator de redução/acréscimo TISS inválido.')
+    }
+    if (message.includes('HORA_FINAL_TISS_INVALIDA')) {
+      throw new Error('Hora final inválida. Use HH:MM.')
     }
     throw clinicRuntimeError(error)
   }
