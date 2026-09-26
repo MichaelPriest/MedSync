@@ -33,6 +33,12 @@ test('correcao de registro assinado usa adendo sem sobrescrever original', () =>
   assert.match(service, /clinica_criar_adendo_evolucao/)
 })
 
+test('adendo pode ser concluido mesmo quando o episodio original ja esta encerrado', () => {
+  assert.match(page, /const ehAdendo = item\?\.natureza === 'adendo' \|\| item\?\.tipo === 'adendo'/)
+  assert.match(page, /!fechado \|\| item\.natureza === 'adendo' \|\| item\.tipo === 'adendo'/)
+  assert.match(page, /Confira e assine o adendo para torná-lo imutável/)
+})
+
 test('autosave possui historico versionado privado por usuario', () => {
   assert.match(migration, /clinica_prontuario_rascunho_versoes/)
   assert.match(migration, /new\.versao:=greatest\(old\.versao,1\)\+1/)
