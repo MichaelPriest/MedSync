@@ -215,12 +215,14 @@ const sadtProcedureXml = (item: any, values: unknown[]) => {
   const seq = required(item?.sequencia, 'sequencial do item')
   const date = required(isoDate(item?.data_execucao), 'data de execução do procedimento')
   const start = isoTime(item?.data_execucao)
+  const end = trim(item?.metadata?.hora_final)
   const qty = required(quantity(item?.quantidade), 'quantidade executada')
   const reduction = Number(item?.reducao_acrescimo ?? 1).toFixed(2)
   const unit = money(item?.valor_unitario)
   const total = money(item?.valor_total)
   values.push(seq, date)
   if (start) values.push(start)
+  if (end) values.push(end)
   const procedureValues: unknown[] = []
   const procedure = procedureDataXml(item, procedureValues)
   values.push(...procedureValues, qty)
@@ -233,6 +235,7 @@ const sadtProcedureXml = (item: any, values: unknown[]) => {
     `<tiss:sequencialItem>${escapeXml(seq)}</tiss:sequencialItem>` +
     `<tiss:dataExecucao>${date}</tiss:dataExecucao>` +
     `${start ? `<tiss:horaInicial>${start}</tiss:horaInicial>` : ''}` +
+    `${end ? `<tiss:horaFinal>${escapeXml(end)}</tiss:horaFinal>` : ''}` +
     `<tiss:procedimento>${procedure}</tiss:procedimento>` +
     `<tiss:quantidadeExecutada>${escapeXml(qty)}</tiss:quantidadeExecutada>` +
     `${via ? `<tiss:viaAcesso>${escapeXml(via)}</tiss:viaAcesso>` : ''}` +
@@ -261,6 +264,7 @@ const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
   )
   const date = required(isoDate(item?.data_execucao), 'data de execução da outra despesa')
   const start = isoTime(item?.data_execucao)
+  const end = trim(item?.metadata?.hora_final)
   const table = required(item?.codigo_tabela, 'tabela TUSS da outra despesa')
   const code = required(item?.codigo_procedimento, 'código TUSS da outra despesa')
   const qty = required(quantity(item?.quantidade), 'quantidade da outra despesa')
@@ -269,10 +273,17 @@ const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
   const unitValue = money(item?.valor_unitario)
   const totalValue = money(item?.valor_total)
   const description = required(item?.descricao, 'descrição da outra despesa')
+  const anvisa = trim(item?.metadata?.registro_anvisa)
+  const manufacturerRef = trim(item?.metadata?.referencia_fabricante)
+  const operatingAuthorization = trim(item?.metadata?.autorizacao_funcionamento)
 
   values.push(seq, expenseCode, date)
   if (start) values.push(start)
+  if (end) values.push(end)
   values.push(table, code, qty, measure, reduction, unitValue, totalValue, description)
+  if (anvisa) values.push(anvisa)
+  if (manufacturerRef) values.push(manufacturerRef)
+  if (operatingAuthorization) values.push(operatingAuthorization)
 
   return `<tiss:despesa>` +
     `<tiss:sequencialItem>${escapeXml(seq)}</tiss:sequencialItem>` +
@@ -280,6 +291,7 @@ const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
     `<tiss:servicosExecutados>` +
       `<tiss:dataExecucao>${date}</tiss:dataExecucao>` +
       `${start ? `<tiss:horaInicial>${start}</tiss:horaInicial>` : ''}` +
+      `${end ? `<tiss:horaFinal>${escapeXml(end)}</tiss:horaFinal>` : ''}` +
       `<tiss:codigoTabela>${escapeXml(table)}</tiss:codigoTabela>` +
       `<tiss:codigoProcedimento>${escapeXml(code)}</tiss:codigoProcedimento>` +
       `<tiss:quantidadeExecutada>${escapeXml(qty)}</tiss:quantidadeExecutada>` +
@@ -288,6 +300,9 @@ const sadtOtherExpenseXml = (item: any, values: unknown[]) => {
       `<tiss:valorUnitario>${unitValue}</tiss:valorUnitario>` +
       `<tiss:valorTotal>${totalValue}</tiss:valorTotal>` +
       `<tiss:descricaoProcedimento>${escapeXml(description)}</tiss:descricaoProcedimento>` +
+      `${anvisa ? `<tiss:registroANVISA>${escapeXml(anvisa)}</tiss:registroANVISA>` : ''}` +
+      `${manufacturerRef ? `<tiss:codigoRefFabricante>${escapeXml(manufacturerRef)}</tiss:codigoRefFabricante>` : ''}` +
+      `${operatingAuthorization ? `<tiss:autorizacaoFuncionamento>${escapeXml(operatingAuthorization)}</tiss:autorizacaoFuncionamento>` : ''}` +
     `</tiss:servicosExecutados>` +
   `</tiss:despesa>`
 }
