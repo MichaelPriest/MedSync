@@ -1856,7 +1856,7 @@ export async function listarPrescricoesClinica({ tenantId, atendimentoId }) {
   if (!tenantId || !atendimentoId) return []
   const { data, error } = await supabase
     .from('clinica_prescricoes')
-    .select('*,clinica_profissionais(nome,cbo),clinica_prescricao_itens(*)')
+    .select('*,clinica_profissionais(nome,cbo,conselho,numero_conselho,uf_conselho,especialidade),clinica_prescricao_itens(*)')
     .eq('tenant_id', tenantId)
     .eq('atendimento_id', atendimentoId)
     .order('prescrita_em', { ascending: false })
@@ -1875,52 +1875,62 @@ export async function criarPrescricaoClinica({
   itens = [],
 }) {
   if (!tenantId || !atendimentoId) throw new Error('Atendimento inválido.')
-  const normalizedItems = (itens || []).filter((item) => clean(item?.descricao))
+
+  const normalizedItems = (itens || [])
+    .map((item) => ({
+      descricao: clean(item?.descricao),
+      dose: clean(item?.dose),
+      unidade: clean(item?.unidade),
+      via: clean(item?.via),
+      frequencia: clean(item?.frequencia),
+      duracao: clean(item?.duracao),
+      quantidade: item?.quantidade === '' || item?.quantidade === null || item?.quantidade === undefined
+        ? null
+        : Number(item.quantidade),
+      instrucoes: clean(item?.instrucoes),
+      metadata: item?.metadata || {},
+    }))
+    .filter((item) => item.descricao)
+
   if (!normalizedItems.length && !clean(observacoes)) {
     throw new Error('Informe ao menos um item ou uma orientação para a prescrição.')
   }
 
-  const { data: prescricao, error } = await supabase
-    .from('clinica_prescricoes')
-    .insert({
-      tenant_id: tenantId,
-      atendimento_id: atendimentoId,
-      profissional_id: profissionalId || null,
-      tipo,
-      titulo: clean(titulo),
-      observacoes: clean(observacoes),
-      validade_ate: validadeAte || null,
-      status: 'ativa',
-    })
-    .select('*')
-    .single()
+  const invalidQuantity = normalizedItems.find((item) => item.quantidade !== null && (!Number.isFinite(item.quantidade) || item.quantidade <= 0))
+  if (invalidQuantity) throw new Error('A quantidade dos itens deve ser maior que zero.')
+
+  const { data, error } = await supabase.rpc('clinica_criar_prescricao_com_itens', {
+    p_tenant_id: tenantId,
+    p_atendimento_id: atendimentoId,
+    p_profissional_id: profissionalId || null,
+    p_tipo: tipo,
+    p_titulo: clean(titulo),
+    p_observacoes: clean(observacoes),
+    p_validade_ate: validadeAte || null,
+    p_itens: normalizedItems,
+  })
+
   if (error) throw clinicRuntimeError(error)
-
-  if (normalizedItems.length) {
-    const { error: itensError } = await supabase
-      .from('clinica_prescricao_itens')
-      .insert(normalizedItems.map((item, index) => ({
-        tenant_id: tenantId,
-        prescricao_id: prescricao.id,
-        descricao: clean(item.descricao),
-        dose: clean(item.dose),
-        unidade: clean(item.unidade),
-        via: clean(item.via),
-        frequencia: clean(item.frequencia),
-        duracao: clean(item.duracao),
-        quantidade: item.quantidade === '' || item.quantidade === null || item.quantidade === undefined
-          ? null
-          : Number(item.quantidade),
-        instrucoes: clean(item.instrucoes),
-        ordem: index + 1,
-      })))
-    if (itensError) {
-      await supabase.from('clinica_prescricoes').delete().eq('tenant_id', tenantId).eq('id', prescricao.id)
-      throw clinicRuntimeError(itensError)
-    }
+  return {
+    ...(data?.prescricao || {}),
+    clinica_prescricao_itens: data?.itens || [],
   }
+}
 
-  return prescricao
+export async function assinarPrescricaoClinica({ tenantId, prescricaoId }) {
+  if (!tenantId || !prescricaoId) throw new Error('Prescrição inválida.')
+  const { data, error } = await supabase.rpc('clinica_assinar_prescricao', {
+    p_tenant_id: tenantId,
+    p_prescricao_id: prescricaoId,
+  })
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('PRESCRICAO_ASSINADA_IMUTAVEL')) {
+      throw new Error('A prescrição já foi assinada e não pode mais ser alterada.')
+    }
+    throw clinicRuntimeError(error)
+  }
+  return data
 }
 
 export async function listarExamesClinica({ tenantId, atendimentoId }) {
