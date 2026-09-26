@@ -28,18 +28,21 @@ import {
   clinicSecondaryButtonClass,
 } from './ClinicUI'
 import { ClinicModal } from './ClinicOverlay'
+import ClinicTussProcedureAutocomplete from './ClinicTussProcedureAutocomplete'
 import { notify } from '../../lib/notify'
-import { clinicSuccess } from '../../lib/clinicFeedback'
+import { clinicConfirm, clinicSuccess } from '../../lib/clinicFeedback'
 import {
   assinarAnamneseClinica,
   assinarDocumentoClinicoClinica,
   atualizarAnamneseRascunhoClinica,
   carregarComplementoProntuarioClinica,
   criarAvaliacaoInterprofissionalClinica,
+  cancelarProcedimentoExecutadoClinica,
   criarDocumentoClinicoClinica,
   listarVersoesAnamneseClinica,
   registrarAnamneseClinica,
   registrarLaudoExameClinica,
+  registrarProcedimentoExecutadoClinica,
   registrarTriagemClinica,
   responderAvaliacaoInterprofissionalClinica,
 } from '../../services/clinicaWorkspaceService'
@@ -68,6 +71,26 @@ const emptyAvaliacao = { profissionalResponsavelId: '', especialidade: '', motiv
 const emptyParecer = { avaliacaoId: '', profissionalResponsavelId: '', parecer: '' }
 const emptyDocumento = { tipoDocumento: 'orientacao', titulo: '', conteudo: '', prescricaoId: '' }
 const emptyLaudo = { exameId: '', resultadoResumo: '', laudoTexto: '', assinar: true }
+
+const localDateTimeInput = (value = new Date()) => {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (part) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+const criarProcedimentoVazio = () => ({
+  codigoTuss: '',
+  descricao: '',
+  executadoEm: localDateTimeInput(),
+  fimEm: '',
+  quantidade: '1',
+  profissionalId: '',
+  viaAcesso: '',
+  tecnicaUtilizada: '',
+  reducaoAcrescimo: '1',
+  grauParticipacao: '',
+})
 
 const fmt = (value) => {
   if (!value) return '—'
@@ -99,6 +122,7 @@ export default function ProntuarioComplementarClinica({
     anamneses: [],
     avaliacoes: [],
     documentos: [],
+    procedimentosExecutados: [],
     profissionais: [],
     historico: [],
     prontidao: null,
@@ -118,6 +142,7 @@ export default function ProntuarioComplementarClinica({
   const [parecerForm, setParecerForm] = useState(emptyParecer)
   const [documentoForm, setDocumentoForm] = useState(emptyDocumento)
   const [laudoForm, setLaudoForm] = useState(emptyLaudo)
+  const [procedimentoForm, setProcedimentoForm] = useState(() => criarProcedimentoVazio())
 
   const pacienteId = atendimento?.paciente_id || null
   const profissionalId = atendimento?.profissional_id || null
@@ -173,6 +198,64 @@ export default function ProntuarioComplementarClinica({
       </button>
     </div>
   )
+
+  const abrirProcedimentoExecutado = () => {
+    setProcedimentoForm({
+      ...criarProcedimentoVazio(),
+      profissionalId: profissionalId || '',
+    })
+    setModal('procedimento-executado')
+  }
+
+  const salvarProcedimentoExecutado = async (event) => {
+    event.preventDefault()
+    await run(async () => {
+      await registrarProcedimentoExecutadoClinica({
+        tenantId,
+        atendimentoId: atendimento.id,
+        codigoTuss: procedimentoForm.codigoTuss,
+        descricao: procedimentoForm.descricao,
+        executadoEm: procedimentoForm.executadoEm,
+        fimEm: procedimentoForm.fimEm || null,
+        quantidade: procedimentoForm.quantidade,
+        profissionalId: procedimentoForm.profissionalId || profissionalId || null,
+        viaAcesso: procedimentoForm.viaAcesso,
+        tecnicaUtilizada: procedimentoForm.tecnicaUtilizada,
+        reducaoAcrescimo: procedimentoForm.reducaoAcrescimo,
+        grauParticipacao: procedimentoForm.grauParticipacao,
+      })
+      setProcedimentoForm(criarProcedimentoVazio())
+    }, 'Procedimento registrado!', 'O ato executado será materializado automaticamente na guia TISS ao gerar ou encerrar o atendimento.')
+  }
+
+  const cancelarProcedimentoExecutado = async (item) => {
+    if (!item?.id || item.guia_item_id) return
+    const confirmed = await clinicConfirm({
+      title: 'Cancelar procedimento executado?',
+      text: 'O registro ficará preservado como cancelado e não será enviado para a guia TISS.',
+      confirmText: 'Cancelar procedimento',
+      cancelText: 'Voltar',
+      danger: true,
+      icon: 'warning',
+    })
+    if (!confirmed) return
+
+    setSaving(true)
+    try {
+      await cancelarProcedimentoExecutadoClinica({
+        tenantId,
+        procedimentoId: item.id,
+        motivo: 'Cancelado no prontuário antes da materialização TISS.',
+      })
+      await carregar()
+      await onChanged?.()
+      await clinicSuccess('Procedimento cancelado!', 'O item não será materializado no faturamento.')
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível cancelar o procedimento.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const salvarTriagem = async (event) => {
     event.preventDefault()
@@ -538,6 +621,75 @@ export default function ProntuarioComplementarClinica({
         </div>
       )}
 
+      {tab === 'procedimentos' && (
+        <ClinicPanel
+          title="Procedimentos executados"
+          description="Fonte assistencial dos atos efetivamente realizados. O faturamento é materializado automaticamente na guia TISS usando preço contratual e saldo de autorização."
+          icon={Stethoscope}
+          action={!fechado && <button type="button" onClick={abrirProcedimentoExecutado} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Registrar procedimento</button>}
+        >
+          {data.procedimentosExecutados.length ? (
+            <div className="space-y-3">
+              {data.procedimentosExecutados.map((item) => {
+                const materializado = Boolean(item.guia_item_id)
+                const comErro = Boolean(item.materializacao_erro)
+                const cancelado = item.status === 'cancelado'
+                return (
+                  <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <ClinicStatusBadge tone={cancelado ? 'rose' : materializado ? 'emerald' : comErro ? 'amber' : 'sky'}>
+                            {cancelado ? 'Cancelado' : materializado ? 'Materializado na guia' : comErro ? 'Pendência de faturamento' : 'Aguardando guia'}
+                          </ClinicStatusBadge>
+                          <ClinicStatusBadge tone="violet">TUSS {item.codigo_tuss}</ClinicStatusBadge>
+                          {Number(item.reducao_acrescimo || 1) !== 1 && <ClinicStatusBadge tone="amber">Fator {Number(item.reducao_acrescimo || 1).toFixed(2)}</ClinicStatusBadge>}
+                        </div>
+                        <p className="mt-2 font-bold text-slate-950">{item.descricao}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {fmt(item.executado_em)}
+                          {item.fim_em ? ` até ${fmt(item.fim_em)}` : ''}
+                          {' · '}Qtd. {item.quantidade}
+                          {' · '}{item.clinica_profissionais?.nome || 'Executante do atendimento'}
+                        </p>
+                        {(item.via_acesso || item.tecnica_utilizada || item.grau_participacao) && (
+                          <p className="mt-2 text-xs text-slate-500">
+                            {[
+                              item.via_acesso && `Via ${item.via_acesso}`,
+                              item.tecnica_utilizada && `Técnica ${item.tecnica_utilizada}`,
+                              item.grau_participacao && `Grau ${item.grau_participacao}`,
+                            ].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                      {!fechado && !materializado && !cancelado && (
+                        <button type="button" disabled={saving} onClick={() => void cancelarProcedimentoExecutado(item)} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[10px] font-semibold text-rose-700 disabled:opacity-50">
+                          Cancelar
+                        </button>
+                      )}
+                    </div>
+
+                    {comErro && !cancelado && (
+                      <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Não foi possível materializar na guia</p>
+                        <p className="mt-1 text-xs leading-5 text-amber-900">{item.materializacao_erro}</p>
+                        <p className="mt-1 text-[10px] text-amber-700">O ato clínico permanece preservado. Corrija a precificação/autorização e gere a guia novamente.</p>
+                      </div>
+                    )}
+
+                    {materializado && (
+                      <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs text-emerald-900">
+                        Vinculado ao item TISS {String(item.guia_item_id).slice(0, 8)}… sem duplicar o procedimento assistencial.
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          ) : <ClinicEmptyState title="Nenhum procedimento executado" description="Registre somente atos efetivamente realizados neste atendimento. Solicitações e autorizações não são tratadas como execução." icon={Stethoscope} />}
+        </ClinicPanel>
+      )}
+
       {tab === 'anamnese' && (
         <ClinicPanel
           title="Anamnese estruturada"
@@ -782,6 +934,75 @@ export default function ProntuarioComplementarClinica({
           </ClinicPanel>
         </div>
       )}
+
+      <ClinicModal
+        open={modal === 'procedimento-executado'}
+        onOpenChange={(open) => { if (!open) { setModal(null); setProcedimentoForm(criarProcedimentoVazio()) } }}
+        title="Registrar procedimento executado"
+        description="Registre o ato realizado. O valor não é informado aqui: será calculado pela tabela/contrato vigente no faturamento."
+        size="xl"
+        footer={footer('clinic-performed-procedure-form', 'Registrar procedimento')}
+      >
+        <form id="clinic-performed-procedure-form" onSubmit={salvarProcedimentoExecutado} className="space-y-4">
+          <ClinicTussProcedureAutocomplete
+            codigo={procedimentoForm.codigoTuss}
+            descricao={procedimentoForm.descricao}
+            onSelect={(selected) => setProcedimentoForm((current) => ({
+              ...current,
+              codigoTuss: selected.codigo || '',
+              descricao: selected.descricao || '',
+            }))}
+            label="Procedimento realizado — TUSS 22"
+            placeholder="Digite código ou descrição do procedimento executado..."
+          />
+
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <label className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Início *</span>
+              <input type="datetime-local" required className={clinicFieldClass} value={procedimentoForm.executadoEm} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, executadoEm: e.target.value })} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Fim</span>
+              <input type="datetime-local" className={clinicFieldClass} value={procedimentoForm.fimEm} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, fimEm: e.target.value })} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Quantidade *</span>
+              <input type="number" min="0.0001" step="0.0001" required className={clinicFieldClass} value={procedimentoForm.quantidade} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, quantidade: e.target.value })} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Fator TISS</span>
+              <input type="number" min="0.0001" step="0.01" className={clinicFieldClass} value={procedimentoForm.reducaoAcrescimo} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, reducaoAcrescimo: e.target.value })} />
+            </label>
+          </div>
+
+          <label className="space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Profissional executante</span>
+            <select className={clinicFieldClass} value={procedimentoForm.profissionalId} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, profissionalId: e.target.value })}>
+              <option value="">Executante principal do atendimento</option>
+              {data.profissionais.map((item) => <option key={item.id} value={item.id}>{item.nome} · CBO {item.cbo || 'pendente'}</option>)}
+            </select>
+          </label>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            <label className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Via de acesso</span>
+              <input className={clinicFieldClass} value={procedimentoForm.viaAcesso} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, viaAcesso: e.target.value })} placeholder="Código TISS, quando aplicável" />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Técnica utilizada</span>
+              <input className={clinicFieldClass} value={procedimentoForm.tecnicaUtilizada} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, tecnicaUtilizada: e.target.value })} placeholder="Código TISS, quando aplicável" />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Grau de participação</span>
+              <input className={clinicFieldClass} value={procedimentoForm.grauParticipacao} onChange={(e) => setProcedimentoForm({ ...procedimentoForm, grauParticipacao: e.target.value })} placeholder="Código TISS, quando aplicável" />
+            </label>
+          </div>
+
+          <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-xs leading-5 text-sky-900">
+            Este registro comprova a execução assistencial. Ao gerar ou encerrar o atendimento, o MedSync cria o item da guia com a precificação contratual vigente, valida saldo de autorização e preserva o vínculo sem faturar duas vezes.
+          </div>
+        </form>
+      </ClinicModal>
 
       <ClinicModal open={modal === 'triagem'} onOpenChange={(open) => !open && setModal(null)} title="Triagem ambulatorial" description={atendimento?.clinica_pacientes?.nome || 'Paciente'} size="lg" footer={footer('clinic-triage-form', 'Salvar triagem')}>
         <form id="clinic-triage-form" onSubmit={salvarTriagem} className="space-y-3">
