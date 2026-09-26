@@ -9,6 +9,7 @@ const workspaceService = fs.readFileSync('src/services/clinicaWorkspaceService.j
 const runtime = fs.readFileSync('src/services/clinicaTissRuntimeService.js', 'utf8')
 const migration = fs.readFileSync('supabase/migrations/20260926205000_clinica_prontuario_unico_longitudinal.sql', 'utf8')
 const finalizadosMigration = fs.readFileSync('supabase/migrations/20260926213500_clinica_prontuario_finalizados_imutaveis.sql', 'utf8')
+const adendosMigration = fs.readFileSync('supabase/migrations/20260926214500_clinica_prontuario_adendos_finalizados.sql', 'utf8')
 
 test('prontuario e agrupado por paciente e atendimentos sao episodios', () => {
   assert.match(page, /const prontuarios = useMemo/)
@@ -82,4 +83,22 @@ test('triagem concluida e avaliacao finalizada nao podem ser sobrescritas', () =
   assert.match(complementar, /!fechado && !latestTriagem/)
   assert.match(complementar, /Concluída · imutável/)
   assert.match(complementar, /!\['concluida', 'cancelada'\]\.includes\(item\.status\)/)
+})
+
+
+test('triagem e avaliacao finalizadas aceitam somente correcao por adendo auditavel', () => {
+  assert.match(adendosMigration, /create table if not exists public\.clinica_prontuario_adendos/)
+  assert.match(adendosMigration, /tipo_registro in \('triagem','avaliacao_interprofissional'\)/)
+  assert.match(adendosMigration, /REGISTRO_ORIGINAL_NAO_FINALIZADO_OU_NAO_LOCALIZADO/)
+  assert.match(adendosMigration, /ADENDO_DEVE_PERTENCER_AO_MESMO_EPISODIO_E_PACIENTE/)
+  assert.match(adendosMigration, /ADENDO_PRONTUARIO_ASSINADO_IMUTAVEL/)
+  assert.match(adendosMigration, /extensions\.digest/)
+  assert.match(adendosMigration, /security invoker/)
+  assert.match(workspaceService, /criarAdendoRegistroClinicoClinica/)
+  assert.match(workspaceService, /assinarAdendoRegistroClinicoClinica/)
+  assert.match(service, /clinica_prontuario_adendos/)
+  assert.match(complementar, /Adicionar adendo/)
+  assert.match(complementar, /Salvar e assinar adendo/)
+  assert.match(complementar, /renderAdendosRegistro\('triagem'/)
+  assert.match(complementar, /renderAdendosRegistro\('avaliacao_interprofissional'/)
 })
