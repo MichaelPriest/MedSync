@@ -54,3 +54,15 @@ test('camada longitudinal e templates aceitam contexto sem duplicar prontuario',
   assert.match(service, /template\.especialidade/)
   assert.match(service, /template\.tipo_atendimento/)
 })
+
+
+test('historico do autosave pode ser consultado e restaurado sem apagar versoes antigas', () => {
+  assert.match(service, /listarVersoesRascunhoProntuarioClinica/)
+  assert.match(service, /clinica_prontuario_rascunho_versoes/)
+  assert.match(service, /dataVersao: item\.snapshot_em/)
+  assert.match(page, /Versões do rascunho/)
+  assert.match(page, /restaurarVersaoRascunhoEvolucao/)
+  assert.match(page, /Restaurar esta versão/)
+  assert.match(page, /restaurada como novo estado do rascunho/)
+  assert.match(page, /salvarRascunhoProntuarioClinica\(\{/)
+})
