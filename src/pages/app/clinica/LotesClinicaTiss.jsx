@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   CalendarDays, CheckCircle2, CircleDollarSign, Download, ExternalLink, FileCheck2, Layers3, Loader2,
   PackagePlus, Plus, Send, Upload
@@ -60,6 +61,22 @@ const statusTone = {
   processado: 'emerald',
   rejeitado: 'rose',
   cancelado: 'slate',
+}
+
+const conciliacaoTone = {
+  pendente: 'slate',
+  aguardando_processamento: 'violet',
+  com_glosa: 'amber',
+  conciliada_com_glosa: 'amber',
+  conciliada: 'emerald',
+  processada: 'sky',
+}
+
+const dateBr = (value) => {
+  if (!value) return '—'
+  const raw = String(value).slice(0, 10)
+  const [ano, mes, dia] = raw.split('-')
+  return ano && mes && dia ? `${dia}/${mes}/${ano}` : String(value)
 }
 
 const steps = [
@@ -156,6 +173,10 @@ export default function LotesClinicaTiss() {
     () => lotes.reduce((sum, l) => sum + Number(l.valor_total || 0), 0),
     [lotes]
   )
+
+  const retornoConciliacao = loteSelecionado?.resposta_tiss?.conciliacao || null
+  const resumoGuiasConciliacao = retornoConciliacao?.guias || {}
+  const resumoAnaliseConciliacao = retornoConciliacao?.resumo_analise || {}
 
   const lotesVisiveis = useMemo(() => lotes.filter((l) => {
     if (tab === 'enviados') return ['enviado', 'protocolado', 'processado'].includes(l.status)
@@ -455,6 +476,58 @@ export default function LotesClinicaTiss() {
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Guias</p><p className="mt-1 text-xs font-bold text-slate-800">{loteSelecionado.quantidade_guias || loteSelecionado.clinica_lote_guias?.length || 0}</p></div>
                 <div className="rounded-lg border border-slate-200 p-3"><p className="text-[10px] text-slate-400">Valor total</p><p className="mt-1 text-xs font-bold text-slate-800">{money(loteSelecionado.valor_total)}</p></div>
               </div>
+
+              {retornoConciliacao && (
+                <div className="overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 px-3 py-2.5">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Retorno TISS integrado</p>
+                      <p className="mt-0.5 text-[11px] text-slate-600">Conciliação e Clínica sincronizadas automaticamente.</p>
+                    </div>
+                    <ClinicStatusBadge tone={conciliacaoTone[retornoConciliacao.status] || 'slate'}>
+                      {retornoConciliacao.status || 'processado'}
+                    </ClinicStatusBadge>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-px bg-emerald-100 sm:grid-cols-3">
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Cobrado</p><p className="mt-1 text-xs font-extrabold text-slate-800">{money(retornoConciliacao.valor_cobrado ?? loteSelecionado.valor_total)}</p></div>
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Processado</p><p className="mt-1 text-xs font-extrabold text-slate-800">{money(resumoGuiasConciliacao.valor_processado ?? resumoAnaliseConciliacao.valor_processado)}</p></div>
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Liberado</p><p className="mt-1 text-xs font-extrabold text-emerald-700">{money(resumoGuiasConciliacao.valor_liberado ?? resumoAnaliseConciliacao.valor_liberado)}</p></div>
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Glosa</p><p className="mt-1 text-xs font-extrabold text-amber-700">{money(retornoConciliacao.valor_glosa ?? resumoGuiasConciliacao.valor_glosa)}</p></div>
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Pago</p><p className="mt-1 text-xs font-extrabold text-emerald-700">{money(retornoConciliacao.valor_pago ?? resumoGuiasConciliacao.valor_pago)}</p></div>
+                    <div className="bg-white/90 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-400">Data pagamento</p><p className="mt-1 text-xs font-extrabold text-slate-800">{dateBr(retornoConciliacao.data_pagamento)}</p></div>
+                  </div>
+
+                  {(Number(retornoConciliacao.valor_recurso || 0) > 0
+                    || Number(retornoConciliacao.valor_recurso_deferido || 0) > 0
+                    || Number(retornoConciliacao.valor_recurso_indeferido || 0) > 0
+                    || Number(retornoConciliacao.valor_recurso_em_aberto || 0) > 0) && (
+                    <div className="grid grid-cols-2 gap-2 border-t border-emerald-100 p-3">
+                      <div><p className="text-[9px] text-slate-400">Recurso em aberto</p><p className="text-xs font-bold text-slate-800">{money(retornoConciliacao.valor_recurso_em_aberto)}</p></div>
+                      <div><p className="text-[9px] text-slate-400">Recurso deferido</p><p className="text-xs font-bold text-emerald-700">{money(retornoConciliacao.valor_recurso_deferido)}</p></div>
+                      <div><p className="text-[9px] text-slate-400">Recurso indeferido</p><p className="text-xs font-bold text-rose-700">{money(retornoConciliacao.valor_recurso_indeferido)}</p></div>
+                      <div><p className="text-[9px] text-slate-400">Total recursado</p><p className="text-xs font-bold text-slate-800">{money(retornoConciliacao.valor_recurso)}</p></div>
+                    </div>
+                  )}
+
+                  {retornoConciliacao.conciliacao_id && (
+                    <div className="flex flex-wrap gap-2 border-t border-emerald-100 p-3">
+                      <Link
+                        to={`/clinica/conciliacao/${retornoConciliacao.conciliacao_id}/glosas`}
+                        className={clinicSecondaryButtonClass}
+                      >
+                        Ver glosas
+                      </Link>
+                      <Link
+                        to={`/clinica/conciliacao/${retornoConciliacao.conciliacao_id}/recursos`}
+                        className={clinicSecondaryButtonClass}
+                      >
+                        Ver recursos
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              )}
               {(() => {
                 const canal = configTransmissao(loteSelecionado)
                 const portal = canal.modo === 'portal_xml'
