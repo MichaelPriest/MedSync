@@ -2,6 +2,9 @@
 -- Mantém os domínios comercialmente independentes e integra as guias quando
 -- ambos os fluxos existem para o mesmo tenant.
 
+create schema if not exists medsync_core;
+revoke all on schema medsync_core from public, anon;
+
 create table if not exists medsync_core.clinica_conciliacao_bridge (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete cascade,
@@ -9,7 +12,7 @@ create table if not exists medsync_core.clinica_conciliacao_bridge (
   conciliacao_guia_id uuid not null references public.guias_tiss(id) on delete cascade,
   conciliacao_id uuid references public.conciliacoes(id) on delete set null,
   vinculo_por text not null default 'numero_guia_prestador'
-    check (vinculo_por in ('numero_guia_prestador','manual','protocolo')),
+    check (vinculo_por in ('lote_clinica','numero_guia_prestador','manual','protocolo')),
   status text not null default 'vinculado'
     check (status in ('vinculado','conciliado','desvinculado')),
   metadata jsonb not null default '{}'::jsonb,
