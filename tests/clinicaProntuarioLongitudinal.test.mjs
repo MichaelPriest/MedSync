@@ -102,3 +102,14 @@ test('triagem e avaliacao finalizadas aceitam somente correcao por adendo audita
   assert.match(complementar, /renderAdendosRegistro\('triagem'/)
   assert.match(complementar, /renderAdendosRegistro\('avaliacao_interprofissional'/)
 })
+
+
+test('anamnese pode consultar e restaurar snapshots do autosave', () => {
+  assert.match(complementar, /listarVersoesRascunhoProntuarioClinica/)
+  assert.match(complementar, /abrirHistoricoRascunhoAnamnese/)
+  assert.match(complementar, /restaurarVersaoRascunhoAnamnese/)
+  assert.match(complementar, /Versões do rascunho da anamnese/)
+  assert.match(complementar, /Restaurar esta versão/)
+  assert.match(complementar, /restaurada como novo estado do rascunho da anamnese/)
+  assert.match(complementar, /salvarRascunhoProntuarioClinica\(\{/)
+})
