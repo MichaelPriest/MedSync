@@ -66,6 +66,7 @@ import {
   excluirRascunhoProntuarioClinica,
   listarTemplatesProntuarioClinica,
   listarVersoesEvolucaoClinica,
+  listarVersoesRascunhoProntuarioClinica,
   registrarEvolucaoEstruturadaClinica,
   salvarRascunhoProntuarioClinica,
   salvarTemplateProntuarioClinica,
@@ -188,6 +189,7 @@ export default function ProntuarioClinica() {
   const [autosaveEvolucao, setAutosaveEvolucao] = useState('idle')
   const [versoesEvolucao, setVersoesEvolucao] = useState([])
   const [evolucaoHistorico, setEvolucaoHistorico] = useState(null)
+  const [versoesRascunhoEvolucao, setVersoesRascunhoEvolucao] = useState([])
   const [vitalForm, setVitalForm] = useState(emptyVital)
   const [prescricaoForm, setPrescricaoForm] = useState(() => criarPrescricaoVazia())
   const [exameForm, setExameForm] = useState(emptyExame)
@@ -652,6 +654,54 @@ export default function ProntuarioClinica() {
       }))
     } catch (error) {
       notify.error(error.message || 'Falha ao carregar versões do registro.')
+    }
+  }
+
+  const abrirHistoricoRascunhoEvolucao = async () => {
+    if (!tenantAtual?.id || !atendimentoId) return
+    setVersoesRascunhoEvolucao([])
+    setModal('historico-rascunho-evolucao')
+    try {
+      const versoes = await listarVersoesRascunhoProntuarioClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId,
+        tipoRegistro: 'evolucao',
+        chave: chaveRascunhoEvolucao,
+      })
+      setVersoesRascunhoEvolucao(versoes)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar versões do rascunho.')
+    }
+  }
+
+  const restaurarVersaoRascunhoEvolucao = async (version) => {
+    if (!tenantAtual?.id || !atendimentoId || !version?.payload) return
+    setSaving(true)
+    try {
+      const payload = {
+        ...emptyEvolucao,
+        ...version.payload,
+        ...(evolucaoOrigemId ? { tipo: 'adendo', formato: 'livre' } : {}),
+      }
+      await salvarRascunhoProntuarioClinica({
+        tenantId: tenantAtual.id,
+        atendimentoId,
+        pacienteId,
+        profissionalId,
+        tipoRegistro: 'evolucao',
+        chave: chaveRascunhoEvolucao,
+        formato: payload.formato,
+        payload,
+      })
+      setEvolucaoForm(payload)
+      setAutosaveEvolucao('restored')
+      setVersoesRascunhoEvolucao([])
+      setModal('evolucao')
+      notify.success(`Versão ${version.versao || 1} restaurada como novo estado do rascunho.`)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao restaurar a versão do rascunho.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -1457,16 +1507,70 @@ export default function ProntuarioClinica() {
             <textarea required rows={12} className={clinicFieldClass} placeholder="Descreva o registro clínico..." value={evolucaoForm.conteudo} onChange={(e) => setEvolucaoForm({ ...evolucaoForm, conteudo: e.target.value })} />
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-100 bg-amber-50/70 p-4 text-xs leading-5 text-amber-900">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-100 bg-amber-50/70 p-4 text-xs leading-5 text-amber-900">
             <span>{evolucaoOrigemId ? 'O adendo preserva o registro assinado original e cria uma nova entrada auditável.' : 'O registro fica editável e versionado até a assinatura. Após assinar, torna-se imutável.'}</span>
-            <span className="font-semibold">
-              {autosaveEvolucao === 'pending' && 'Salvando rascunho...'}
-              {autosaveEvolucao === 'saved' && 'Rascunho salvo automaticamente'}
-              {autosaveEvolucao === 'restored' && 'Rascunho automático recuperado'}
-              {autosaveEvolucao === 'error' && 'Falha no autosave'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">
+                {autosaveEvolucao === 'pending' && 'Salvando rascunho...'}
+                {autosaveEvolucao === 'saved' && 'Rascunho salvo automaticamente'}
+                {autosaveEvolucao === 'restored' && 'Rascunho automático recuperado'}
+                {autosaveEvolucao === 'error' && 'Falha no autosave'}
+              </span>
+              {['saved', 'restored'].includes(autosaveEvolucao) && (
+                <button type="button" onClick={() => void abrirHistoricoRascunhoEvolucao()} className={clinicSecondaryButtonClass}>
+                  <History className="h-4 w-4" />Versões do rascunho
+                </button>
+              )}
+            </div>
           </div>
         </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={modal === 'historico-rascunho-evolucao'}
+        onOpenChange={(open) => {
+          if (!open) {
+            setVersoesRascunhoEvolucao([])
+            setModal('evolucao')
+          }
+        }}
+        title="Versões do rascunho"
+        description="Snapshots privados do autosave. Restaurar uma versão cria um novo estado e mantém as versões anteriores para auditoria."
+        size="lg"
+      >
+        <div className="space-y-3">
+          {versoesRascunhoEvolucao.length ? versoesRascunhoEvolucao.map((version) => (
+            <article key={version.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ClinicStatusBadge tone={version.atual ? 'sky' : 'slate'}>Versão {version.versao || 1}</ClinicStatusBadge>
+                  {version.atual && <ClinicStatusBadge tone="emerald">Atual</ClinicStatusBadge>}
+                </div>
+                <span className="text-[10px] text-slate-400">{formatDate(version.dataVersao || version.snapshot_em || version.updated_at)}</span>
+              </div>
+              <p className="mt-3 text-xs font-bold text-slate-800">{version.payload?.titulo || version.payload?.tipo || 'Rascunho clínico'}</p>
+              {version.payload?.subjetivo || version.payload?.objetivo || version.payload?.avaliacao || version.payload?.plano ? (
+                <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
+                  {version.payload?.subjetivo && <p><strong>S:</strong> {version.payload.subjetivo}</p>}
+                  {version.payload?.objetivo && <p><strong>O:</strong> {version.payload.objetivo}</p>}
+                  {version.payload?.avaliacao && <p><strong>A:</strong> {version.payload.avaliacao}</p>}
+                  {version.payload?.plano && <p><strong>P:</strong> {version.payload.plano}</p>}
+                </div>
+              ) : (
+                <p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-slate-600">{version.payload?.conteudo || 'Sem conteúdo.'}</p>
+              )}
+              {!version.atual && (
+                <div className="mt-4 flex justify-end">
+                  <button type="button" disabled={saving} onClick={() => void restaurarVersaoRascunhoEvolucao(version)} className={clinicSecondaryButtonClass}>
+                    <History className="h-4 w-4" />Restaurar esta versão
+                  </button>
+                </div>
+              )}
+            </article>
+          )) : (
+            <ClinicEmptyState title="Sem versões anteriores" description="Continue editando: cada alteração salva pelo autosave preservará a versão anterior." icon={History} />
+          )}
+        </div>
       </ClinicModal>
 
       <ClinicModal
