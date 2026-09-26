@@ -437,7 +437,7 @@ async function renderHonorario(doc, dados) {
   signature(doc, 103, y, 99, '40 - Assinatura do Profissional Executante')
 }
 
-export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprimir' }) {
+export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprimir', janela = null }) {
   const dados = await carregarGuiaImpressaoClinica({ tenantId, guiaId })
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
   doc.setProperties({
@@ -465,10 +465,17 @@ export async function gerarGuiaTissPdfClinica({ tenantId, guiaId, modo = 'imprim
 
   doc.autoPrint()
   const url = doc.output('bloburl')
-  const popup = window.open(url, '_blank', 'noopener,noreferrer')
+  if (janela && !janela.closed) {
+    janela.location.href = url
+    try { janela.opener = null } catch { /* navegador pode impedir alteração */ }
+    return { fileName, dados }
+  }
+
+  const popup = window.open(url, '_blank')
   if (!popup) {
     doc.save(fileName)
     return { fileName, dados, popupBloqueado: true }
   }
+  try { popup.opener = null } catch { /* navegador pode impedir alteração */ }
   return { fileName, dados }
 }
