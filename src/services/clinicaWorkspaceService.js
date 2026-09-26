@@ -319,7 +319,7 @@ export async function registrarTriagemClinica({
 
   const { data, error } = await supabase
     .from('clinica_triagens')
-    .upsert({
+    .insert({
       tenant_id: tenantId,
       atendimento_id: atendimentoId,
       paciente_id: pacienteId,
@@ -329,10 +329,13 @@ export async function registrarTriagemClinica({
       observacoes: clean(observacoes),
       concluida_em: new Date().toISOString(),
       updated_at: new Date().toISOString(),
-    }, { onConflict: 'atendimento_id' })
+    })
     .select('*')
     .single()
 
+  if (error?.code === '23505') {
+    throw new Error('A triagem deste episódio já foi concluída e não pode ser sobrescrita.')
+  }
   if (error) throw workspaceError(error)
   return data
 }
@@ -478,10 +481,12 @@ export async function responderAvaliacaoInterprofissionalClinica({
     })
     .eq('tenant_id', tenantId)
     .eq('id', avaliacaoId)
+    .in('status', ['solicitada', 'em_avaliacao'])
     .select('*')
-    .single()
+    .maybeSingle()
 
   if (error) throw workspaceError(error)
+  if (!data) throw new Error('A avaliação já foi finalizada e não pode ser sobrescrita.')
   return data
 }
 
