@@ -269,6 +269,57 @@ export async function registrarAnamneseClinica({ tenantId, atendimentoId, pacien
   return data
 }
 
+export async function listarVersoesAnamneseClinica({ tenantId, anamneseId }) {
+  if (!tenantId || !anamneseId) return []
+  const { data, error } = await supabase
+    .from('clinica_anamnese_versoes')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('anamnese_id', anamneseId)
+    .order('versao', { ascending: false })
+  if (error) throw workspaceError(error)
+  return data || []
+}
+
+export async function atualizarAnamneseRascunhoClinica({
+  tenantId,
+  anamneseId,
+  form,
+}) {
+  if (!tenantId || !anamneseId) throw new Error('Anamnese inválida.')
+
+  const payload = {
+    queixa_principal: clean(form?.queixaPrincipal),
+    historia_doenca_atual: clean(form?.historiaDoencaAtual),
+    antecedentes_pessoais: clean(form?.antecedentesPessoais),
+    antecedentes_familiares: clean(form?.antecedentesFamiliares),
+    habitos_vida: clean(form?.habitosVida),
+    medicacoes_uso: clean(form?.medicacoesUso),
+    revisao_sistemas: clean(form?.revisaoSistemas),
+    exame_fisico_geral: clean(form?.exameFisicoGeral),
+    hipotese_diagnostica: clean(form?.hipoteseDiagnostica),
+    conduta_inicial: clean(form?.condutaInicial),
+    updated_at: new Date().toISOString(),
+  }
+
+  if (!Object.values(payload).some((value) => value && value !== payload.updated_at)) {
+    throw new Error('Preencha ao menos um campo da anamnese.')
+  }
+
+  const { data, error } = await supabase
+    .from('clinica_anamneses')
+    .update(payload)
+    .eq('tenant_id', tenantId)
+    .eq('id', anamneseId)
+    .is('assinado_em', null)
+    .select('*')
+    .maybeSingle()
+
+  if (error) throw workspaceError(error)
+  if (!data) throw new Error('A anamnese já foi assinada ou não está mais disponível para edição.')
+  return data
+}
+
 export async function assinarAnamneseClinica({ tenantId, anamneseId }) {
   const { data, error } = await supabase.rpc('clinica_assinar_anamnese', {
     p_tenant_id: tenantId,
