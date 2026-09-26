@@ -416,7 +416,7 @@ async function renderOutrasDespesas(doc, dados) {
     margin: { left: MARGIN, right: MARGIN },
     head: [['6 CD', '7 Data', '8 Início', '9 Fim', '10 Tab.', '11 Código', '12 Qtde.', '13 Unid.', '14 Fator', '15 Unitário', '16 Total', '17 ANVISA', '18 Ref. Fabricante', '19 Aut. Funcionamento', '20 Descrição']],
     body: despesas.map((i) => [
-      i.codigo_despesa || '', dateBr(i.data_execucao || dados.atendimento?.data_entrada), timeBr(i.data_execucao || dados.atendimento?.data_entrada), '',
+      i.codigo_despesa || '', dateBr(i.data_execucao || dados.atendimento?.data_entrada), timeBr(i.data_execucao || dados.atendimento?.data_entrada), i.metadata?.hora_final || '',
       i.codigo_tabela || '', i.codigo_procedimento || '', i.quantidade || '', i.unidade_medida || '', i.reducao_acrescimo ?? '1,00',
       money(i.valor_unitario), money(i.valor_total),
       i.metadata?.registro_anvisa || '', i.metadata?.referencia_fabricante || '', i.metadata?.autorizacao_funcionamento || '',
@@ -466,7 +466,7 @@ async function renderHonorario(doc, dados) {
     margin: { left: 8, right: 8 },
     head: [['17 Data', '18 Início', '19 Fim', '20 Tab.', '21 Código', '22 Descrição', '23 Qtde.', '24 Via', '25 Tec.', '26 Fator', '27 Unit.', '28 Total']],
     body: proc.map((i) => [
-      dateBr(i.data_execucao || a.data_entrada), timeBr(i.data_execucao || a.data_entrada), '', i.codigo_tabela || '22',
+      dateBr(i.data_execucao || a.data_entrada), timeBr(i.data_execucao || a.data_entrada), i.metadata?.hora_final || '', i.codigo_tabela || '22',
       i.codigo_procedimento || '', i.descricao || '', i.quantidade || '', i.via_acesso || '', i.tecnica_utilizada || '',
       i.reducao_acrescimo ?? '1,00', money(i.valor_unitario), money(i.valor_total),
     ]),
