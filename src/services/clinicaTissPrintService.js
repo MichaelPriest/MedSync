@@ -17,62 +17,27 @@ const timeBr = (value) => {
 }
 const firstNonEmpty = (...values) => values.find((value) => clean(value)) || ''
 
-async function maybeOne(table, tenantId, id) {
-  if (!id) return null
-  const { data, error } = await supabase.from(table).select('*').eq('tenant_id', tenantId).eq('id', id).maybeSingle()
-  if (error) throw error
-  return data || null
-}
-
 export async function carregarGuiaImpressaoClinica({ tenantId, guiaId }) {
   if (!tenantId || !guiaId) throw new Error('Guia TISS inválida.')
 
-  const { data: guia, error } = await supabase
-    .from('clinica_guias_tiss')
-    .select('*')
-    .eq('tenant_id', tenantId)
-    .eq('id', guiaId)
-    .single()
+  const { data, error } = await supabase.rpc('clinica_obter_guia_impressao_tiss', {
+    p_tenant_id: tenantId,
+    p_guia_id: guiaId,
+  })
   if (error) throw error
-
-  const [
-    atendimento,
-    paciente,
-    beneficiario,
-    convenio,
-    profissional,
-    unidade,
-    autorizacao,
-    itensResult,
-    configResult,
-  ] = await Promise.all([
-    maybeOne('clinica_atendimentos', tenantId, guia.atendimento_id),
-    maybeOne('clinica_pacientes', tenantId, guia.paciente_id),
-    maybeOne('clinica_beneficiarios', tenantId, guia.beneficiario_id),
-    maybeOne('convenios', tenantId, guia.convenio_id),
-    maybeOne('clinica_profissionais', tenantId, guia.profissional_id),
-    maybeOne('unidades', tenantId, guia.unidade_id),
-    maybeOne('clinica_autorizacoes_tiss', tenantId, guia.autorizacao_id),
-    supabase.from('clinica_guia_itens').select('*').eq('tenant_id', tenantId).eq('guia_id', guiaId).order('sequencia'),
-    guia.unidade_id
-      ? supabase.from('convenio_unidade_config').select('*').eq('tenant_id', tenantId).eq('convenio_id', guia.convenio_id).eq('unidade_id', guia.unidade_id).maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-  ])
-
-  if (itensResult.error) throw itensResult.error
-  if (configResult.error) throw configResult.error
+  if (!data?.guia) throw new Error('Guia TISS não localizada para impressão.')
 
   return {
-    guia,
-    atendimento,
-    paciente,
-    beneficiario,
-    convenio,
-    profissional,
-    unidade,
-    autorizacao,
-    itens: itensResult.data || [],
-    convenioUnidade: configResult.data || null,
+    guia: data.guia,
+    atendimento: data.atendimento || null,
+    paciente: data.paciente || null,
+    beneficiario: data.beneficiario || null,
+    convenio: data.convenio || null,
+    profissional: data.profissional || null,
+    unidade: data.unidade || null,
+    autorizacao: data.autorizacao || null,
+    itens: Array.isArray(data.itens) ? data.itens : [],
+    convenioUnidade: data.convenioUnidade || null,
   }
 }
 
