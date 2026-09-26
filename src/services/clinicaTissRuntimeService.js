@@ -486,13 +486,108 @@ export async function listarProfissionaisClinica({ tenantId, unidadeId = null })
   if (!tenantId) return []
   let query = supabase
     .from('clinica_profissionais')
-    .select('*,clinica_profissional_contratos(id,unidade_id,convenio_id,numero_contrato,tipo_vinculo,forma_remuneracao,vigencia_inicio,vigencia_fim,valor_salario,percentual_repasse,valor_hora,valor_fixo_procedimento,carga_horaria_mensal,dia_pagamento,status,observacoes),clinica_profissional_documentos(id,tipo,numero,orgao_emissor,emitido_em,validade_ate,status,observacoes)')
+    .select('*,clinica_profissional_contratos(id,unidade_id,convenio_id,numero_contrato,tipo_vinculo,forma_remuneracao,vigencia_inicio,vigencia_fim,valor_salario,percentual_repasse,valor_hora,valor_fixo_procedimento,carga_horaria_mensal,dia_pagamento,status,observacoes),clinica_profissional_documentos(id,tipo,numero,orgao_emissor,emitido_em,validade_ate,status,observacoes),clinica_profissional_horarios(id,unidade_id,dia_semana,hora_inicio,hora_fim,intervalo_minutos,ativo),clinica_profissional_excecoes_agenda(id,unidade_id,tipo,inicio,fim,motivo,ativo)')
     .eq('tenant_id', tenantId)
     .order('nome')
   if (unidadeId) query = query.or(`unidade_id.eq.${unidadeId},unidade_id.is.null`)
   const { data, error } = await query
   if (error) throw clinicRuntimeError(error)
   return data || []
+}
+
+export async function salvarHorariosProfissionalClinica({
+  tenantId,
+  profissionalId,
+  unidadeId = null,
+  horarios = [],
+}) {
+  if (!tenantId || !profissionalId) throw new Error('Profissional inválido.')
+
+  const normalizados = (horarios || []).map((horario) => ({
+    dia_semana: Number(horario.diaSemana),
+    hora_inicio: clean(horario.horaInicio),
+    hora_fim: clean(horario.horaFim),
+    intervalo_minutos: Number(horario.intervaloMinutos || 30),
+    ativo: horario.ativo !== false,
+  }))
+
+  for (const horario of normalizados) {
+    if (!Number.isInteger(horario.dia_semana) || horario.dia_semana < 1 || horario.dia_semana > 7) {
+      throw new Error('Dia da semana inválido na escala.')
+    }
+    if (!/^\d{2}:\d{2}$/.test(horario.hora_inicio) || !/^\d{2}:\d{2}$/.test(horario.hora_fim)) {
+      throw new Error('Informe início e fim válidos para todos os períodos da escala.')
+    }
+    if (horario.hora_fim <= horario.hora_inicio) {
+      throw new Error('O horário final da escala deve ser posterior ao início.')
+    }
+  }
+
+  const { data, error } = await supabase.rpc('clinica_substituir_horarios_profissional', {
+    p_tenant_id: tenantId,
+    p_profissional_id: profissionalId,
+    p_unidade_id: unidadeId || null,
+    p_horarios: normalizados,
+  })
+
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('ESCALA_PROFISSIONAL_SOBREPOSTA')) {
+      throw new Error('Existem períodos sobrepostos na escala do mesmo dia.')
+    }
+    throw clinicRuntimeError(error)
+  }
+  return data
+}
+
+export async function salvarExcecaoAgendaProfissionalClinica({
+  tenantId,
+  profissionalId,
+  unidadeId = null,
+  excecao,
+}) {
+  if (!tenantId || !profissionalId) throw new Error('Profissional inválido.')
+  if (!excecao?.inicio || !excecao?.fim) throw new Error('Informe início e fim da exceção.')
+
+  const inicio = new Date(excecao.inicio)
+  const fim = new Date(excecao.fim)
+  if (Number.isNaN(inicio.getTime()) || Number.isNaN(fim.getTime()) || fim <= inicio) {
+    throw new Error('Período da exceção inválido.')
+  }
+
+  const tipos = new Set(['bloqueio','ferias','folga','reuniao','disponivel','outro'])
+  const tipo = tipos.has(excecao.tipo) ? excecao.tipo : 'bloqueio'
+  const payload = {
+    tenant_id: tenantId,
+    profissional_id: profissionalId,
+    unidade_id: unidadeId || null,
+    tipo,
+    inicio: inicio.toISOString(),
+    fim: fim.toISOString(),
+    motivo: clean(excecao.motivo),
+    ativo: excecao.ativo !== false,
+    updated_at: new Date().toISOString(),
+  }
+
+  const query = excecao.id
+    ? supabase.from('clinica_profissional_excecoes_agenda').update(payload)
+        .eq('tenant_id', tenantId).eq('profissional_id', profissionalId).eq('id', excecao.id)
+    : supabase.from('clinica_profissional_excecoes_agenda').insert(payload)
+
+  const { data, error } = await query.select('*').single()
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
+export async function excluirExcecaoAgendaProfissionalClinica({ tenantId, profissionalId, excecaoId }) {
+  if (!tenantId || !profissionalId || !excecaoId) throw new Error('Exceção inválida.')
+  const { error } = await supabase
+    .from('clinica_profissional_excecoes_agenda')
+    .delete()
+    .eq('tenant_id', tenantId)
+    .eq('profissional_id', profissionalId)
+    .eq('id', excecaoId)
+  if (error) throw clinicRuntimeError(error)
 }
 
 export async function criarProfissionalClinica({
@@ -848,6 +943,12 @@ export async function criarAgendamentoClinica({ tenantId, unidadeId = null, payl
     }
     if (message.includes('CONFLITO_AGENDA_PACIENTE')) {
       throw new Error('Conflito de agenda: o paciente já possui outro agendamento em uma das datas solicitadas.')
+    }
+    if (message.includes('PROFISSIONAL_INDISPONIVEL_EXCECAO')) {
+      throw new Error('O profissional está indisponível nesse período por bloqueio, férias, folga ou outra exceção da agenda.')
+    }
+    if (message.includes('PROFISSIONAL_FORA_DA_ESCALA')) {
+      throw new Error('O horário solicitado está fora da escala cadastrada para o profissional.')
     }
     if (message.includes('REPETICOES_AGENDA_INVALIDAS') || message.includes('INTERVALO_RECORRENCIA_INVALIDO')) {
       throw new Error('Configuração de recorrência inválida.')
