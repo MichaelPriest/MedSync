@@ -19,6 +19,190 @@ const clinicError = (error) => {
   return error
 }
 
+const currentUserId = async () => {
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw error
+  const userId = data?.session?.user?.id
+  if (!userId) throw new Error('Usuário não autenticado.')
+  return userId
+}
+
+export async function carregarRascunhoProntuarioClinica({
+  tenantId,
+  atendimentoId,
+  tipoRegistro,
+  chave = 'novo',
+}) {
+  if (!tenantId || !atendimentoId || !tipoRegistro) return null
+  const userId = await currentUserId()
+  const { data, error } = await supabase
+    .from('clinica_prontuario_rascunhos')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('atendimento_id', atendimentoId)
+    .eq('usuario_id', userId)
+    .eq('tipo_registro', tipoRegistro)
+    .eq('chave', chave)
+    .maybeSingle()
+  if (error) throw clinicError(error)
+  return data || null
+}
+
+export async function salvarRascunhoProntuarioClinica({
+  tenantId,
+  atendimentoId,
+  pacienteId = null,
+  profissionalId = null,
+  tipoRegistro,
+  chave = 'novo',
+  formato = null,
+  payload = {},
+}) {
+  if (!tenantId || !atendimentoId || !tipoRegistro) throw new Error('Contexto do rascunho inválido.')
+  const userId = await currentUserId()
+  const { data, error } = await supabase
+    .from('clinica_prontuario_rascunhos')
+    .upsert({
+      tenant_id: tenantId,
+      atendimento_id: atendimentoId,
+      paciente_id: pacienteId || null,
+      profissional_id: profissionalId || null,
+      usuario_id: userId,
+      tipo_registro: tipoRegistro,
+      chave,
+      formato: clean(formato),
+      payload: payload || {},
+      updated_at: new Date().toISOString(),
+    }, {
+      onConflict: 'tenant_id,atendimento_id,usuario_id,tipo_registro,chave',
+    })
+    .select('*')
+    .single()
+  if (error) throw clinicError(error)
+  return data
+}
+
+export async function excluirRascunhoProntuarioClinica({
+  tenantId,
+  atendimentoId,
+  tipoRegistro,
+  chave = 'novo',
+}) {
+  if (!tenantId || !atendimentoId || !tipoRegistro) return
+  const userId = await currentUserId()
+  const { error } = await supabase
+    .from('clinica_prontuario_rascunhos')
+    .delete()
+    .eq('tenant_id', tenantId)
+    .eq('atendimento_id', atendimentoId)
+    .eq('usuario_id', userId)
+    .eq('tipo_registro', tipoRegistro)
+    .eq('chave', chave)
+  if (error) throw clinicError(error)
+}
+
+export async function listarTemplatesProntuarioClinica({ tenantId, tipoRegistro }) {
+  if (!tenantId || !tipoRegistro) return []
+  const { data, error } = await supabase
+    .from('clinica_prontuario_templates')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('tipo_registro', tipoRegistro)
+    .eq('ativo', true)
+    .order('nome')
+  if (error) throw clinicError(error)
+  return data || []
+}
+
+export async function salvarTemplateProntuarioClinica({
+  tenantId,
+  tipoRegistro,
+  nome,
+  formato = null,
+  escopo = 'pessoal',
+  payload = {},
+}) {
+  if (!tenantId || !tipoRegistro || !clean(nome)) throw new Error('Informe o nome do modelo.')
+  const userId = await currentUserId()
+  const { data, error } = await supabase
+    .from('clinica_prontuario_templates')
+    .insert({
+      tenant_id: tenantId,
+      tipo_registro: tipoRegistro,
+      nome: clean(nome),
+      formato: clean(formato),
+      escopo: escopo === 'tenant' ? 'tenant' : 'pessoal',
+      payload: payload || {},
+      created_by: userId,
+    })
+    .select('*')
+    .single()
+  if (error) throw clinicError(error)
+  return data
+}
+
+export async function listarVersoesEvolucaoClinica({ tenantId, evolucaoId }) {
+  if (!tenantId || !evolucaoId) return []
+  const { data, error } = await supabase
+    .from('clinica_prontuario_evolucao_versoes')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('evolucao_id', evolucaoId)
+    .order('versao', { ascending: false })
+  if (error) throw clinicError(error)
+  return data || []
+}
+
+export async function atualizarEvolucaoRascunhoClinica({
+  tenantId,
+  evolucaoId,
+  tipo = 'evolucao',
+  titulo = null,
+  formato = 'soap',
+  conteudo = null,
+  subjetivo = null,
+  objetivo = null,
+  avaliacao = null,
+  plano = null,
+}) {
+  if (!tenantId || !evolucaoId) throw new Error('Registro clínico inválido.')
+  const campos = [conteudo, subjetivo, objetivo, avaliacao, plano].map((value) => clean(value))
+  if (!campos.some(Boolean)) throw new Error('Preencha ao menos um campo do registro clínico.')
+
+  const textoComposto = clean(conteudo) || [
+    clean(subjetivo) && `S: ${clean(subjetivo)}`,
+    clean(objetivo) && `O: ${clean(objetivo)}`,
+    clean(avaliacao) && `A: ${clean(avaliacao)}`,
+    clean(plano) && `P: ${clean(plano)}`,
+  ].filter(Boolean).join('\n\n')
+
+  const { data, error } = await supabase
+    .from('clinica_prontuario_evolucoes')
+    .update({
+      tipo,
+      titulo: clean(titulo),
+      conteudo: textoComposto,
+      subjetivo: formato === 'soap' ? clean(subjetivo) : null,
+      objetivo: formato === 'soap' ? clean(objetivo) : null,
+      avaliacao: formato === 'soap' ? clean(avaliacao) : null,
+      plano: formato === 'soap' ? clean(plano) : null,
+      conteudo_estruturado: {
+        formato: formato === 'soap' ? 'SOAP' : 'texto_livre',
+        versao: 1,
+      },
+      updated_at: new Date().toISOString(),
+    })
+    .eq('tenant_id', tenantId)
+    .eq('id', evolucaoId)
+    .is('assinado_em', null)
+    .select('*')
+    .maybeSingle()
+
+  if (error) throw clinicError(error)
+  if (!data) throw new Error('O registro já foi assinado ou não está mais disponível para edição.')
+  return data
+}
+
 export async function carregarProntuarioAmbulatorial({ tenantId, atendimentoId, pacienteId }) {
   if (!tenantId || !atendimentoId) {
     return {
