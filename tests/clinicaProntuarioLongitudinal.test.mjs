@@ -10,6 +10,7 @@ const runtime = fs.readFileSync('src/services/clinicaTissRuntimeService.js', 'ut
 const migration = fs.readFileSync('supabase/migrations/20260926205000_clinica_prontuario_unico_longitudinal.sql', 'utf8')
 const finalizadosMigration = fs.readFileSync('supabase/migrations/20260926213500_clinica_prontuario_finalizados_imutaveis.sql', 'utf8')
 const adendosMigration = fs.readFileSync('supabase/migrations/20260926214500_clinica_prontuario_adendos_finalizados.sql', 'utf8')
+const encerramentoMigration = fs.readFileSync('supabase/migrations/20260926220500_clinica_encerramento_imutavel_adendo.sql', 'utf8')
 
 test('prontuario e agrupado por paciente e atendimentos sao episodios', () => {
   assert.match(page, /const prontuarios = useMemo/)
@@ -112,4 +113,17 @@ test('anamnese pode consultar e restaurar snapshots do autosave', () => {
   assert.match(complementar, /Restaurar esta versão/)
   assert.match(complementar, /restaurada como novo estado do rascunho da anamnese/)
   assert.match(complementar, /salvarRascunhoProntuarioClinica\(\{/)
+})
+
+
+test('encerramento finalizado e imutavel e correcoes usam adendo', () => {
+  assert.match(encerramentoMigration, /ENCERRAMENTO_AMBULATORIAL_IMUTAVEL/)
+  assert.match(encerramentoMigration, /before update or delete on public\.clinica_atendimento_encerramentos/)
+  assert.match(encerramentoMigration, /'triagem','avaliacao_interprofissional','encerramento'/)
+  assert.match(encerramentoMigration, /new\.tipo_registro='encerramento'/)
+  assert.match(workspaceService, /'triagem', 'avaliacao_interprofissional', 'encerramento'/)
+  assert.match(service, /Adendo do encerramento/)
+  assert.match(complementar, /Atendimento concluído · imutável/)
+  assert.match(complementar, /tipoRegistro: 'encerramento'/)
+  assert.match(complementar, /renderAdendosRegistro\('encerramento'/)
 })
