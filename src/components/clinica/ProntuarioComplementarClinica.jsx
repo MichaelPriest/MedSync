@@ -1107,10 +1107,25 @@ export default function ProntuarioComplementarClinica({
           <ClinicPanel title="Encerramento ambulatorial" description="Conclui o episódio e prepara o handoff para faturamento." icon={Stethoscope}>
             {encerramento ? (
               <div className="space-y-3">
-                <ClinicStatusBadge tone="emerald">Atendimento concluído</ClinicStatusBadge>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <ClinicStatusBadge tone="emerald">Atendimento concluído · imutável</ClinicStatusBadge>
+                  <button
+                    type="button"
+                    onClick={() => abrirAdendoRegistro({
+                      tipoRegistro: 'encerramento',
+                      registroOrigemId: encerramento.id,
+                      tituloBase: 'encerramento ambulatorial',
+                    })}
+                    className={clinicSecondaryButtonClass}
+                  >
+                    <Plus className="h-4 w-4" />Adicionar adendo
+                  </button>
+                </div>
                 <p className="text-sm font-bold text-slate-900">{encerramento.desfecho}</p>
                 <p className="text-sm leading-6 text-slate-600">{encerramento.orientacoes}</p>
                 {encerramento.retorno_em && <p className="text-xs text-slate-500">Retorno: {new Date(encerramento.retorno_em).toLocaleDateString('pt-BR')}</p>}
+                {encerramento.destino_encaminhamento && <p className="text-xs text-slate-500">Encaminhamento: {encerramento.destino_encaminhamento}</p>}
+                {renderAdendosRegistro('encerramento', encerramento.id)}
               </div>
             ) : (
               <div className="space-y-3">
