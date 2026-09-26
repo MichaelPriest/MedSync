@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, FileText, FilterX,
-  History, Layers3, Loader2, MoreVertical, Paperclip, Plus, Save, Search, Send,
+  History, Layers3, Loader2, MoreVertical, Paperclip, Plus, Printer, Save, Search, Send,
   Settings2, SlidersHorizontal, XCircle
 } from 'lucide-react'
 import {
@@ -38,6 +38,7 @@ import {
   listarProfissionaisClinica,
   precificarLancamentoClinica
 } from '../../../services/clinicaTissRuntimeService'
+import { gerarGuiaTissPdfClinica } from '../../../services/clinicaTissPrintService'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -86,6 +87,7 @@ export default function FaturamentoClinicaTiss() {
   const [editorTab, setEditorTab] = useState('cabecalho')
   const [lotTab, setLotTab] = useState('elaboracao')
   const [itemModal, setItemModal] = useState(false)
+  const [imprimindoGuia, setImprimindoGuia] = useState(false)
   const [lancamentosTab, setLancamentosTab] = useState('procedimento')
   const [tussBusca, setTussBusca] = useState('')
   const [tussResultados, setTussResultados] = useState([])
@@ -519,6 +521,25 @@ export default function FaturamentoClinicaTiss() {
     }
   }
 
+  const imprimirGuiaSelecionada = async () => {
+    if (!selecionada?.id || !tenantAtual?.id) return
+    setImprimindoGuia(true)
+    try {
+      const resultado = await gerarGuiaTissPdfClinica({
+        tenantId: tenantAtual.id,
+        guiaId: selecionada.id,
+        modo: 'imprimir',
+      })
+      if (resultado?.popupBloqueado) {
+        notify.success('O navegador bloqueou a janela de impressão. O PDF da guia foi baixado automaticamente.')
+      }
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível gerar a guia TISS para impressão.')
+    } finally {
+      setImprimindoGuia(false)
+    }
+  }
+
   const marcarPronta = async () => {
     if (!selecionada) return
     if (pendenciasSelecionada.length) {
@@ -820,7 +841,11 @@ export default function FaturamentoClinicaTiss() {
                       ) : <ClinicEmptyState title="Sem eventos registrados" description="As próximas alterações relevantes da guia serão registradas nesta linha do tempo." icon={History} />
                     )}
 
-                    <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
+                    <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
+                      <button type="button" onClick={imprimirGuiaSelecionada} disabled={imprimindoGuia} className={clinicSecondaryButtonClass}>
+                        {imprimindoGuia ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+                        Imprimir guia TISS
+                      </button>
                       <button type="button" onClick={marcarPronta} disabled={selecionada.status === 'pronta_envio'} className={clinicSuccessButtonClass}>
                         <CheckCircle2 className="h-4 w-4" />{selecionada.status === 'pronta_envio' ? 'Liberada para lote' : 'Liberar para lote'}
                       </button>
