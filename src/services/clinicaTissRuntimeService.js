@@ -418,6 +418,79 @@ export async function salvarBeneficiarioClinica({
   return data
 }
 
+export async function listarConsentimentosPacienteClinica({ tenantId, pacienteId }) {
+  if (!tenantId || !pacienteId) return { consentimentos: [], eventos: [] }
+
+  const [consentimentosResult, eventosResult] = await Promise.all([
+    supabase
+      .from('clinica_consentimentos_paciente')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('paciente_id', pacienteId)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('clinica_consentimento_eventos')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('paciente_id', pacienteId)
+      .order('ocorrido_em', { ascending: false }),
+  ])
+
+  if (consentimentosResult.error) throw clinicRuntimeError(consentimentosResult.error)
+  if (eventosResult.error) throw clinicRuntimeError(eventosResult.error)
+
+  return {
+    consentimentos: consentimentosResult.data || [],
+    eventos: eventosResult.data || [],
+  }
+}
+
+export async function registrarConsentimentoPacienteClinica({ tenantId, pacienteId, consentimento }) {
+  if (!tenantId || !pacienteId) throw new Error('Paciente inválido.')
+  if (!clean(consentimento?.tipo)) throw new Error('Informe o tipo do consentimento.')
+  if (!clean(consentimento?.versaoTermo)) throw new Error('Informe a versão do termo.')
+  if (!clean(consentimento?.titulo)) throw new Error('Informe o título do termo.')
+
+  const { data, error } = await supabase.rpc('clinica_registrar_consentimento_paciente', {
+    p_tenant_id: tenantId,
+    p_paciente_id: pacienteId,
+    p_tipo: clean(consentimento.tipo),
+    p_versao_termo: clean(consentimento.versaoTermo),
+    p_titulo: clean(consentimento.titulo),
+    p_canal: consentimento.canal || 'presencial',
+    p_concedido_em: consentimento.concedidoEm ? new Date(consentimento.concedidoEm).toISOString() : null,
+    p_representante_nome: clean(consentimento.representanteNome),
+    p_representante_documento: clean(consentimento.representanteDocumento),
+    p_evidencia_tipo: clean(consentimento.evidenciaTipo),
+    p_evidencia_referencia: clean(consentimento.evidenciaReferencia),
+    p_evidencia_hash_sha256: clean(consentimento.evidenciaHashSha256),
+    p_observacoes: clean(consentimento.observacoes),
+  })
+
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('CONSENTIMENTO_ATIVO_DESTA_VERSAO_JA_EXISTE')) {
+      throw new Error('Este paciente já possui consentimento ativo para o mesmo tipo e versão do termo.')
+    }
+    throw clinicRuntimeError(error)
+  }
+  return data
+}
+
+export async function revogarConsentimentoPacienteClinica({ tenantId, consentimentoId, motivo = '', revogadoEm = null }) {
+  if (!tenantId || !consentimentoId) throw new Error('Consentimento inválido.')
+
+  const { data, error } = await supabase.rpc('clinica_revogar_consentimento_paciente', {
+    p_tenant_id: tenantId,
+    p_consentimento_id: consentimentoId,
+    p_motivo: clean(motivo),
+    p_revogado_em: revogadoEm ? new Date(revogadoEm).toISOString() : null,
+  })
+
+  if (error) throw clinicRuntimeError(error)
+  return data
+}
+
 export async function listarDocumentosPacienteClinica({ tenantId, pacienteId }) {
   if (!tenantId || !pacienteId) return []
   const { data, error } = await supabase
