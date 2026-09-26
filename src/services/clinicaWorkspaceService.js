@@ -34,7 +34,7 @@ export async function carregarHistoricoLongitudinalClinica({ tenantId, pacienteI
   const ids = (atendimentos || []).map((item) => item.id)
   if (!ids.length) return []
 
-  const [evolucoes, anamneses, exames, prescricoes, documentos, diagnosticos, procedimentos] = await Promise.all([
+  const [evolucoes, anamneses, exames, prescricoes, documentos, diagnosticos, procedimentos, adendos] = await Promise.all([
     supabase
       .from('clinica_prontuario_evolucoes')
       .select('id,atendimento_id,tipo,titulo,conteudo,created_at')
@@ -84,9 +84,16 @@ export async function carregarHistoricoLongitudinalClinica({ tenantId, pacienteI
       .in('atendimento_id', ids)
       .order('executado_em', { ascending: false })
       .limit(120),
+    supabase
+      .from('clinica_prontuario_adendos')
+      .select('id,atendimento_id,tipo_registro,registro_origem_id,titulo,conteudo,assinado_em,created_at')
+      .eq('tenant_id', tenantId)
+      .in('atendimento_id', ids)
+      .order('created_at', { ascending: false })
+      .limit(120),
   ])
 
-  const firstError = [evolucoes, anamneses, exames, prescricoes, documentos, diagnosticos, procedimentos]
+  const firstError = [evolucoes, anamneses, exames, prescricoes, documentos, diagnosticos, procedimentos, adendos]
     .find((result) => result?.error)?.error
   if (firstError) throw workspaceError(firstError)
 
@@ -155,6 +162,13 @@ export async function carregarHistoricoLongitudinalClinica({ tenantId, pacienteI
       ].filter(Boolean).join(' · '),
       item.executado_em,
     )),
+    ...(adendos.data || []).map((item) => wrap(
+      item,
+      'adendo',
+      item.titulo || (item.tipo_registro === 'triagem' ? 'Adendo da triagem' : 'Adendo da avaliação'),
+      item.conteudo,
+      item.assinado_em || item.created_at,
+    )),
   ].sort((a, b) => new Date(b.data || 0) - new Date(a.data || 0))
 }
 
@@ -166,13 +180,14 @@ export async function carregarComplementoProntuarioClinica({ tenantId, atendimen
       avaliacoes: [],
       documentos: [],
       procedimentosExecutados: [],
+      adendos: [],
       profissionais: [],
       historico: [],
       prontidao: null,
     }
   }
 
-  const [triagens, anamneses, avaliacoes, documentos, procedimentosExecutados, profissionais, prontidao, historico] = await Promise.all([
+  const [triagens, anamneses, avaliacoes, documentos, procedimentosExecutados, adendos, profissionais, prontidao, historico] = await Promise.all([
     supabase
       .from('clinica_triagens')
       .select('*,clinica_profissionais(nome,cbo,especialidade)')
@@ -204,6 +219,12 @@ export async function carregarComplementoProntuarioClinica({ tenantId, atendimen
       .eq('atendimento_id', atendimentoId)
       .order('executado_em', { ascending: false }),
     supabase
+      .from('clinica_prontuario_adendos')
+      .select('*,clinica_profissionais(nome,cbo,especialidade,conselho,numero_conselho,uf_conselho)')
+      .eq('tenant_id', tenantId)
+      .eq('atendimento_id', atendimentoId)
+      .order('created_at', { ascending: false }),
+    supabase
       .from('clinica_profissionais')
       .select('id,nome,cbo,especialidade,conselho,numero_conselho,uf_conselho,habilitado_tiss')
       .eq('tenant_id', tenantId)
@@ -216,7 +237,7 @@ export async function carregarComplementoProntuarioClinica({ tenantId, atendimen
     carregarHistoricoLongitudinalClinica({ tenantId, pacienteId }),
   ])
 
-  const firstError = [triagens, anamneses, avaliacoes, documentos, procedimentosExecutados, profissionais, prontidao]
+  const firstError = [triagens, anamneses, avaliacoes, documentos, procedimentosExecutados, adendos, profissionais, prontidao]
     .find((result) => result?.error)?.error
   if (firstError) throw workspaceError(firstError)
 
@@ -226,6 +247,7 @@ export async function carregarComplementoProntuarioClinica({ tenantId, atendimen
     avaliacoes: avaliacoes.data || [],
     documentos: documentos.data || [],
     procedimentosExecutados: procedimentosExecutados.data || [],
+    adendos: adendos.data || [],
     profissionais: profissionais.data || [],
     historico: historico || [],
     prontidao: prontidao.data || null,
@@ -487,6 +509,80 @@ export async function responderAvaliacaoInterprofissionalClinica({
 
   if (error) throw workspaceError(error)
   if (!data) throw new Error('A avaliação já foi finalizada e não pode ser sobrescrita.')
+  return data
+}
+
+export async function criarAdendoRegistroClinicoClinica({
+  tenantId,
+  atendimentoId,
+  pacienteId,
+  profissionalId = null,
+  tipoRegistro,
+  registroOrigemId,
+  titulo = null,
+  conteudo,
+}) {
+  if (!tenantId || !atendimentoId || !pacienteId || !registroOrigemId) {
+    throw new Error('Contexto do adendo clínico inválido.')
+  }
+  if (!['triagem', 'avaliacao_interprofissional'].includes(tipoRegistro)) {
+    throw new Error('Tipo de registro original inválido para adendo.')
+  }
+  if (!clean(conteudo)) throw new Error('Informe o conteúdo do adendo.')
+
+  const { data, error } = await supabase
+    .from('clinica_prontuario_adendos')
+    .insert({
+      tenant_id: tenantId,
+      atendimento_id: atendimentoId,
+      paciente_id: pacienteId,
+      profissional_id: profissionalId || null,
+      tipo_registro: tipoRegistro,
+      registro_origem_id: registroOrigemId,
+      titulo: clean(titulo),
+      conteudo: clean(conteudo),
+    })
+    .select('*')
+    .single()
+
+  if (error) throw workspaceError(error)
+  return data
+}
+
+export async function atualizarAdendoRegistroClinicoClinica({
+  tenantId,
+  adendoId,
+  titulo = null,
+  conteudo,
+}) {
+  if (!tenantId || !adendoId) throw new Error('Adendo clínico inválido.')
+  if (!clean(conteudo)) throw new Error('Informe o conteúdo do adendo.')
+
+  const { data, error } = await supabase
+    .from('clinica_prontuario_adendos')
+    .update({
+      titulo: clean(titulo),
+      conteudo: clean(conteudo),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('tenant_id', tenantId)
+    .eq('id', adendoId)
+    .is('assinado_em', null)
+    .select('*')
+    .maybeSingle()
+
+  if (error) throw workspaceError(error)
+  if (!data) throw new Error('O adendo já foi assinado ou não está mais disponível para edição.')
+  return data
+}
+
+export async function assinarAdendoRegistroClinicoClinica({ tenantId, adendoId }) {
+  if (!tenantId || !adendoId) throw new Error('Adendo clínico inválido.')
+  const { data, error } = await supabase.rpc('clinica_assinar_adendo_prontuario', {
+    p_tenant_id: tenantId,
+    p_adendo_id: adendoId,
+  })
+  if (error) throw workspaceError(error)
   return data
 }
 
