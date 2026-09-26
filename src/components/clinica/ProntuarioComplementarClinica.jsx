@@ -584,12 +584,13 @@ export default function ProntuarioComplementarClinica({
             title="Triagem ambulatorial"
             description="Queixa principal, prioridade assistencial e observações do acolhimento."
             icon={ClipboardList}
-            action={!fechado && <button type="button" onClick={() => setModal('triagem')} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Registrar triagem</button>}
+            action={!fechado && !latestTriagem && <button type="button" onClick={() => setModal('triagem')} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Registrar triagem</button>}
           >
             {latestTriagem ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap gap-2">
                   <ClinicStatusBadge tone={priorityTone[latestTriagem.prioridade_assistencial] || 'sky'}>{latestTriagem.prioridade_assistencial}</ClinicStatusBadge>
+                  <ClinicStatusBadge tone="emerald">Concluída · imutável</ClinicStatusBadge>
                   <ClinicStatusBadge tone="slate">{fmt(latestTriagem.concluida_em)}</ClinicStatusBadge>
                 </div>
                 <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
@@ -777,7 +778,7 @@ export default function ProntuarioComplementarClinica({
                         <p className="mt-2 font-bold text-slate-950">{item.especialidade || responsavel?.especialidade || 'Avaliação interprofissional'}</p>
                         <p className="mt-1 text-xs text-slate-500">Solicitante: {solicitante?.nome || 'Equipe clínica'} · {fmt(item.solicitada_em)}</p>
                       </div>
-                      {item.status !== 'concluida' && !fechado && (
+                      {!['concluida', 'cancelada'].includes(item.status) && !fechado && (
                         <button type="button" onClick={() => abrirParecer(item)} className={clinicSecondaryButtonClass}>
                           <FileCheck2 className="h-4 w-4" />Responder
                         </button>
