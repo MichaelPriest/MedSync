@@ -11,7 +11,9 @@ import {
   History,
   Loader2,
   LockKeyhole,
+  Pencil,
   Plus,
+  Save,
   ShieldCheck,
   Stethoscope,
   UsersRound,
@@ -31,14 +33,23 @@ import { clinicSuccess } from '../../lib/clinicFeedback'
 import {
   assinarAnamneseClinica,
   assinarDocumentoClinicoClinica,
+  atualizarAnamneseRascunhoClinica,
   carregarComplementoProntuarioClinica,
   criarAvaliacaoInterprofissionalClinica,
   criarDocumentoClinicoClinica,
+  listarVersoesAnamneseClinica,
   registrarAnamneseClinica,
   registrarLaudoExameClinica,
   registrarTriagemClinica,
   responderAvaliacaoInterprofissionalClinica,
 } from '../../services/clinicaWorkspaceService'
+import {
+  carregarRascunhoProntuarioClinica,
+  excluirRascunhoProntuarioClinica,
+  listarTemplatesProntuarioClinica,
+  salvarRascunhoProntuarioClinica,
+  salvarTemplateProntuarioClinica,
+} from '../../services/clinicaProntuarioService'
 
 const emptyTriagem = { queixaPrincipal: '', prioridadeAssistencial: 'rotina', observacoes: '' }
 const emptyAnamnese = {
@@ -97,6 +108,12 @@ export default function ProntuarioComplementarClinica({
   const [modal, setModal] = useState(null)
   const [triagemForm, setTriagemForm] = useState(emptyTriagem)
   const [anamneseForm, setAnamneseForm] = useState(emptyAnamnese)
+  const [anamneseEditandoId, setAnamneseEditandoId] = useState(null)
+  const [anamneseTemplates, setAnamneseTemplates] = useState([])
+  const [templateAnamneseNome, setTemplateAnamneseNome] = useState('')
+  const [autosaveAnamnese, setAutosaveAnamnese] = useState('idle')
+  const [versoesAnamnese, setVersoesAnamnese] = useState([])
+  const [anamneseHistorico, setAnamneseHistorico] = useState(null)
   const [avaliacaoForm, setAvaliacaoForm] = useState(emptyAvaliacao)
   const [parecerForm, setParecerForm] = useState(emptyParecer)
   const [documentoForm, setDocumentoForm] = useState(emptyDocumento)
@@ -171,16 +188,188 @@ export default function ProntuarioComplementarClinica({
     }, 'Triagem registrada!', 'A triagem ambulatorial foi vinculada ao atendimento.')
   }
 
+  const chaveRascunhoAnamnese = anamneseEditandoId ? `editar:${anamneseEditandoId}` : 'novo'
+
+  const carregarTemplatesAnamnese = useCallback(async () => {
+    if (!tenantId) return
+    try {
+      setAnamneseTemplates(await listarTemplatesProntuarioClinica({
+        tenantId,
+        tipoRegistro: 'anamnese',
+      }))
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar modelos de anamnese.')
+    }
+  }, [tenantId])
+
+  useEffect(() => {
+    void carregarTemplatesAnamnese()
+  }, [carregarTemplatesAnamnese])
+
+  const abrirNovaAnamnese = async () => {
+    if (!tenantId || !atendimento?.id) return
+    setAnamneseEditandoId(null)
+    setTemplateAnamneseNome('')
+    setAutosaveAnamnese('idle')
+    setAnamneseForm(emptyAnamnese)
+    setModal('anamnese')
+    try {
+      const draft = await carregarRascunhoProntuarioClinica({
+        tenantId,
+        atendimentoId: atendimento.id,
+        tipoRegistro: 'anamnese',
+        chave: 'novo',
+      })
+      if (draft?.payload) {
+        setAnamneseForm({ ...emptyAnamnese, ...draft.payload })
+        setAutosaveAnamnese('restored')
+      }
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível recuperar o rascunho automático da anamnese.')
+    }
+  }
+
+  const editarAnamnese = async (item) => {
+    if (!item?.id || item.assinado_em || fechado) return
+    const base = {
+      queixaPrincipal: item.queixa_principal || '',
+      historiaDoencaAtual: item.historia_doenca_atual || '',
+      antecedentesPessoais: item.antecedentes_pessoais || '',
+      antecedentesFamiliares: item.antecedentes_familiares || '',
+      habitosVida: item.habitos_vida || '',
+      medicacoesUso: item.medicacoes_uso || '',
+      revisaoSistemas: item.revisao_sistemas || '',
+      exameFisicoGeral: item.exame_fisico_geral || '',
+      hipoteseDiagnostica: item.hipotese_diagnostica || '',
+      condutaInicial: item.conduta_inicial || '',
+    }
+
+    setAnamneseEditandoId(item.id)
+    setTemplateAnamneseNome('')
+    setAutosaveAnamnese('idle')
+    setAnamneseForm(base)
+    setModal('anamnese')
+
+    try {
+      const draft = await carregarRascunhoProntuarioClinica({
+        tenantId,
+        atendimentoId: atendimento.id,
+        tipoRegistro: 'anamnese',
+        chave: `editar:${item.id}`,
+      })
+      if (draft?.payload) {
+        setAnamneseForm({ ...base, ...draft.payload })
+        setAutosaveAnamnese('restored')
+      }
+    } catch (error) {
+      notify.error(error.message || 'Não foi possível recuperar a edição automática da anamnese.')
+    }
+  }
+
+  useEffect(() => {
+    if (modal !== 'anamnese' || !tenantId || !atendimento?.id || fechado) return undefined
+    const hasContent = Object.values(anamneseForm).some((value) => String(value || '').trim())
+    if (!hasContent) return undefined
+
+    setAutosaveAnamnese('pending')
+    const timer = window.setTimeout(async () => {
+      try {
+        await salvarRascunhoProntuarioClinica({
+          tenantId,
+          atendimentoId: atendimento.id,
+          pacienteId,
+          profissionalId,
+          tipoRegistro: 'anamnese',
+          chave: chaveRascunhoAnamnese,
+          formato: 'estruturada',
+          payload: anamneseForm,
+        })
+        setAutosaveAnamnese('saved')
+      } catch {
+        setAutosaveAnamnese('error')
+      }
+    }, 1200)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    modal,
+    tenantId,
+    atendimento?.id,
+    pacienteId,
+    profissionalId,
+    fechado,
+    chaveRascunhoAnamnese,
+    anamneseForm,
+  ])
+
+  const aplicarTemplateAnamnese = (templateId) => {
+    const template = anamneseTemplates.find((item) => item.id === templateId)
+    if (!template) return
+    setAnamneseForm((current) => ({ ...current, ...(template.payload || {}) }))
+  }
+
+  const salvarModeloAnamnese = async () => {
+    if (!templateAnamneseNome.trim()) {
+      notify.error('Informe um nome para o modelo.')
+      return
+    }
+    try {
+      await salvarTemplateProntuarioClinica({
+        tenantId,
+        tipoRegistro: 'anamnese',
+        nome: templateAnamneseNome,
+        formato: 'estruturada',
+        escopo: 'pessoal',
+        payload: anamneseForm,
+      })
+      setTemplateAnamneseNome('')
+      await carregarTemplatesAnamnese()
+      notify.success('Modelo de anamnese salvo.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar modelo de anamnese.')
+    }
+  }
+
+  const abrirHistoricoAnamnese = async (item) => {
+    setAnamneseHistorico(item)
+    setVersoesAnamnese([])
+    setModal('historico-anamnese')
+    try {
+      setVersoesAnamnese(await listarVersoesAnamneseClinica({
+        tenantId,
+        anamneseId: item.id,
+      }))
+    } catch (error) {
+      notify.error(error.message || 'Falha ao carregar versões da anamnese.')
+    }
+  }
+
   const salvarAnamnese = async (event) => {
     event.preventDefault()
     await run(async () => {
-      await registrarAnamneseClinica({
+      if (anamneseEditandoId) {
+        await atualizarAnamneseRascunhoClinica({
+          tenantId,
+          anamneseId: anamneseEditandoId,
+          form: anamneseForm,
+        })
+      } else {
+        await registrarAnamneseClinica({
+          tenantId,
+          atendimentoId: atendimento.id,
+          pacienteId,
+          profissionalId,
+          form: anamneseForm,
+        })
+      }
+      await excluirRascunhoProntuarioClinica({
         tenantId,
         atendimentoId: atendimento.id,
-        pacienteId,
-        profissionalId,
-        form: anamneseForm,
+        tipoRegistro: 'anamnese',
+        chave: chaveRascunhoAnamnese,
       })
+      setAnamneseEditandoId(null)
+      setAutosaveAnamnese('idle')
       setAnamneseForm(emptyAnamnese)
     }, 'Anamnese salva!', 'O registro pode ser revisado antes da assinatura.')
   }
@@ -354,7 +543,7 @@ export default function ProntuarioComplementarClinica({
           title="Anamnese estruturada"
           description="História clínica, antecedentes, hábitos, exame físico, hipótese e conduta inicial."
           icon={BookOpenCheck}
-          action={!fechado && <button type="button" onClick={() => setModal('anamnese')} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Nova anamnese</button>}
+          action={!fechado && <button type="button" onClick={() => void abrirNovaAnamnese()} className={clinicPrimaryButtonClass}><Plus className="h-4 w-4" />Nova anamnese</button>}
         >
           {data.anamneses.length ? (
             <div className="space-y-3">
@@ -362,18 +551,31 @@ export default function ProntuarioComplementarClinica({
                 <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <ClinicStatusBadge tone={item.assinado_em ? 'emerald' : 'amber'}>{item.assinado_em ? 'Assinada' : 'Rascunho'}</ClinicStatusBadge>
                         <ClinicStatusBadge tone="violet">{item.clinica_profissionais?.especialidade || 'Avaliação clínica'}</ClinicStatusBadge>
+                        <ClinicStatusBadge tone="slate">v{item.versao || 1}</ClinicStatusBadge>
                       </div>
                       <p className="mt-2 font-bold text-slate-950">{item.queixa_principal || 'Anamnese clínica'}</p>
-                      <p className="mt-1 text-xs text-slate-500">{fmt(item.created_at)} · {item.clinica_profissionais?.nome || 'Equipe clínica'}</p>
+                      <p className="mt-1 text-xs text-slate-500">{fmt(item.updated_at || item.created_at)} · {item.clinica_profissionais?.nome || 'Equipe clínica'}</p>
                     </div>
-                    {!item.assinado_em && !fechado && (
-                      <button type="button" onClick={() => assinarAnamnese(item)} disabled={saving} className={clinicSecondaryButtonClass}>
-                        <LockKeyhole className="h-4 w-4" />Assinar
-                      </button>
-                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {(item.versao || 1) > 1 && (
+                        <button type="button" onClick={() => void abrirHistoricoAnamnese(item)} className={clinicSecondaryButtonClass}>
+                          <History className="h-4 w-4" />Versões
+                        </button>
+                      )}
+                      {!item.assinado_em && !fechado && (
+                        <>
+                          <button type="button" onClick={() => void editarAnamnese(item)} className={clinicSecondaryButtonClass}>
+                            <Pencil className="h-4 w-4" />Editar
+                          </button>
+                          <button type="button" onClick={() => assinarAnamnese(item)} disabled={saving} className={clinicSecondaryButtonClass}>
+                            <LockKeyhole className="h-4 w-4" />Assinar
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                   <div className="mt-4 grid gap-3 md:grid-cols-2">
                     {[
@@ -591,8 +793,23 @@ export default function ProntuarioComplementarClinica({
         </form>
       </ClinicModal>
 
-      <ClinicModal open={modal === 'anamnese'} onOpenChange={(open) => !open && setModal(null)} title="Nova anamnese" description="Registro clínico estruturado do episódio ambulatorial." size="xl" footer={footer('clinic-anamnesis-form', 'Salvar anamnese')}>
+      <ClinicModal
+        open={modal === 'anamnese'}
+        onOpenChange={(open) => !open && setModal(null)}
+        title={anamneseEditandoId ? 'Editar anamnese' : 'Nova anamnese'}
+        description="Registro clínico estruturado do episódio ambulatorial."
+        size="xl"
+        footer={footer('clinic-anamnesis-form', anamneseEditandoId ? 'Salvar nova versão' : 'Salvar anamnese')}
+      >
         <form id="clinic-anamnesis-form" onSubmit={salvarAnamnese} className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 rounded-xl border border-sky-100 bg-sky-50/50 p-3 md:col-span-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <select className={clinicFieldClass} defaultValue="" onChange={(e) => { aplicarTemplateAnamnese(e.target.value); e.target.value = '' }}>
+              <option value="">Aplicar modelo...</option>
+              {anamneseTemplates.map((template) => <option key={template.id} value={template.id}>{template.nome}</option>)}
+            </select>
+            <input className={clinicFieldClass} placeholder="Nome para salvar como modelo" value={templateAnamneseNome} onChange={(e) => setTemplateAnamneseNome(e.target.value)} />
+            <button type="button" onClick={() => void salvarModeloAnamnese()} className={clinicSecondaryButtonClass}><Save className="h-4 w-4" />Modelo</button>
+          </div>
           <textarea rows={4} className={clinicFieldClass + ' md:col-span-2'} placeholder="Queixa principal" value={anamneseForm.queixaPrincipal} onChange={(e) => setAnamneseForm({ ...anamneseForm, queixaPrincipal: e.target.value })} />
           <textarea rows={5} className={clinicFieldClass} placeholder="História da doença atual" value={anamneseForm.historiaDoencaAtual} onChange={(e) => setAnamneseForm({ ...anamneseForm, historiaDoencaAtual: e.target.value })} />
           <textarea rows={5} className={clinicFieldClass} placeholder="Antecedentes pessoais" value={anamneseForm.antecedentesPessoais} onChange={(e) => setAnamneseForm({ ...anamneseForm, antecedentesPessoais: e.target.value })} />
@@ -603,7 +820,54 @@ export default function ProntuarioComplementarClinica({
           <textarea rows={5} className={clinicFieldClass} placeholder="Exame físico geral" value={anamneseForm.exameFisicoGeral} onChange={(e) => setAnamneseForm({ ...anamneseForm, exameFisicoGeral: e.target.value })} />
           <textarea rows={5} className={clinicFieldClass} placeholder="Hipótese diagnóstica" value={anamneseForm.hipoteseDiagnostica} onChange={(e) => setAnamneseForm({ ...anamneseForm, hipoteseDiagnostica: e.target.value })} />
           <textarea rows={5} className={clinicFieldClass} placeholder="Conduta inicial" value={anamneseForm.condutaInicial} onChange={(e) => setAnamneseForm({ ...anamneseForm, condutaInicial: e.target.value })} />
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-100 bg-amber-50/70 p-3 text-xs text-amber-900 md:col-span-2">
+            <span>A anamnese fica editável e versionada até a assinatura; depois torna-se imutável.</span>
+            <span className="font-semibold">
+              {autosaveAnamnese === 'pending' && 'Salvando rascunho...'}
+              {autosaveAnamnese === 'saved' && 'Rascunho salvo automaticamente'}
+              {autosaveAnamnese === 'restored' && 'Rascunho automático recuperado'}
+              {autosaveAnamnese === 'error' && 'Falha no autosave'}
+            </span>
+          </div>
         </form>
+      </ClinicModal>
+
+      <ClinicModal
+        open={modal === 'historico-anamnese'}
+        onOpenChange={(open) => { if (!open) { setModal(null); setAnamneseHistorico(null); setVersoesAnamnese([]) } }}
+        title="Histórico da anamnese"
+        description={anamneseHistorico ? `Versão atual ${anamneseHistorico.versao || 1} · ${anamneseHistorico.queixa_principal || 'Anamnese clínica'}` : 'Anamnese'}
+        size="lg"
+      >
+        <div className="space-y-3">
+          {versoesAnamnese.length ? versoesAnamnese.map((version) => (
+            <article key={version.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <ClinicStatusBadge tone="slate">Versão {version.versao}</ClinicStatusBadge>
+                <span className="text-[10px] text-slate-400">{fmt(version.created_at)}</span>
+              </div>
+              <div className="mt-3 grid gap-2 md:grid-cols-2">
+                {[
+                  ['Queixa principal', version.snapshot?.queixa_principal],
+                  ['História da doença atual', version.snapshot?.historia_doenca_atual],
+                  ['Antecedentes pessoais', version.snapshot?.antecedentes_pessoais],
+                  ['Antecedentes familiares', version.snapshot?.antecedentes_familiares],
+                  ['Hábitos de vida', version.snapshot?.habitos_vida],
+                  ['Medicações em uso', version.snapshot?.medicacoes_uso],
+                  ['Revisão de sistemas', version.snapshot?.revisao_sistemas],
+                  ['Exame físico geral', version.snapshot?.exame_fisico_geral],
+                  ['Hipótese diagnóstica', version.snapshot?.hipotese_diagnostica],
+                  ['Conduta inicial', version.snapshot?.conduta_inicial],
+                ].filter(([, value]) => value).map(([label, value]) => (
+                  <div key={label} className="rounded-lg border border-slate-100 bg-white p-3">
+                    <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">{label}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-slate-600">{value}</p>
+                  </div>
+                ))}
+              </div>
+            </article>
+          )) : <ClinicEmptyState title="Sem versões anteriores" description="Esta anamnese ainda não possui revisão anterior." icon={History} />}
+        </div>
       </ClinicModal>
 
       <ClinicModal open={modal === 'avaliacao'} onOpenChange={(open) => !open && setModal(null)} title="Solicitar avaliação" description="Interconsulta/parecer dentro do mesmo atendimento ambulatorial." size="lg" footer={footer('clinic-evaluation-form', 'Solicitar avaliação')}>
