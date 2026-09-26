@@ -265,6 +265,7 @@ export default function FaturamentoClinicaTiss() {
           tabelaTuss: Number(item.codigoTabela),
           codigoTuss: item.codigoProcedimento,
           quantidade,
+          dataHora: item.dataExecucao ? new Date(item.dataExecucao).toISOString() : null,
         })
         if (!active) return
         setPrecificacao(calculo)
@@ -287,6 +288,7 @@ export default function FaturamentoClinicaTiss() {
     item.codigoTabela,
     item.codigoProcedimento,
     item.quantidade,
+    item.dataExecucao,
     selecionada?.convenio_id,
     selecionada?.unidade_id,
     tenantAtual?.id,
