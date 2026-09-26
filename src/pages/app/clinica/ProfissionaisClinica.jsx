@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BadgeCheck, Briefcase, FileText, Loader2, Pencil, Plus, ShieldCheck, Stethoscope, UserCog } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, Briefcase, CalendarDays, Clock3, FileText, Loader2, Pencil, Plus, ShieldCheck, Stethoscope, Trash2, UserCog } from 'lucide-react'
 import {
   ClinicEmptyState,
   ClinicLoading,
@@ -20,7 +20,16 @@ import { notify } from '../../../lib/notify'
 import { clinicSuccess } from '../../../lib/clinicFeedback'
 import { clinicMask } from '../../../utils/clinicMasks'
 import { listarDominioTussClinica } from '../../../services/clinicaCadastrosService'
-import { atualizarProfissionalClinica, criarProfissionalClinica, listarProfissionaisClinica, salvarContratoProfissionalClinica, salvarDocumentoProfissionalClinica } from '../../../services/clinicaTissRuntimeService'
+import {
+  atualizarProfissionalClinica,
+  criarProfissionalClinica,
+  excluirExcecaoAgendaProfissionalClinica,
+  listarProfissionaisClinica,
+  salvarContratoProfissionalClinica,
+  salvarDocumentoProfissionalClinica,
+  salvarExcecaoAgendaProfissionalClinica,
+  salvarHorariosProfissionalClinica,
+} from '../../../services/clinicaTissRuntimeService'
 
 const vazio = {
   unidadeId: null, nome: '', cpf: '', rg: '', orgaoEmissorRg: '', dataNascimento: '',
@@ -41,6 +50,27 @@ const contratoVazio = {
 const documentoVazio = {
   id: '', tipo: '', numero: '', orgaoEmissor: '', emitidoEm: '', validadeAte: '',
   status: 'valido', observacoes: '',
+}
+
+const horarioVazio = { diaSemana: 1, horaInicio: '08:00', horaFim: '12:00', intervaloMinutos: 30, ativo: true }
+const excecaoVazia = { id: '', tipo: 'bloqueio', inicio: '', fim: '', motivo: '', ativo: true }
+
+const DIAS_SEMANA = {
+  1: 'Segunda-feira',
+  2: 'Terça-feira',
+  3: 'Quarta-feira',
+  4: 'Quinta-feira',
+  5: 'Sexta-feira',
+  6: 'Sábado',
+  7: 'Domingo',
+}
+
+const toLocalDateTimeInput = (value) => {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (part) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 const CONSELHO_SIGLA = {
@@ -67,6 +97,9 @@ export default function ProfissionaisClinica() {
   const [gestaoProfissional, setGestaoProfissional] = useState(null)
   const [contratoModalOpen, setContratoModalOpen] = useState(false)
   const [documentoModalOpen, setDocumentoModalOpen] = useState(false)
+  const [excecaoModalOpen, setExcecaoModalOpen] = useState(false)
+  const [horariosForm, setHorariosForm] = useState([])
+  const [excecaoForm, setExcecaoForm] = useState(excecaoVazia)
   const [salvandoDetalhe, setSalvandoDetalhe] = useState(false)
 
   const carregar = useCallback(async () => {
@@ -187,7 +220,114 @@ export default function ProfissionaisClinica() {
   }
 
   const abrirGestaoProfissional = (profissional) => {
+    const unidadeEscalaId = unidadeAtual?.id || profissional.unidade_id || null
+    const horarios = (profissional.clinica_profissional_horarios || [])
+      .filter((item) => (item.unidade_id || null) === unidadeEscalaId)
+      .sort((a, b) => Number(a.dia_semana) - Number(b.dia_semana) || String(a.hora_inicio).localeCompare(String(b.hora_inicio)))
+      .map((item) => ({
+        id: item.id,
+        diaSemana: Number(item.dia_semana),
+        horaInicio: String(item.hora_inicio || '').slice(0, 5),
+        horaFim: String(item.hora_fim || '').slice(0, 5),
+        intervaloMinutos: Number(item.intervalo_minutos || 30),
+        ativo: item.ativo !== false,
+      }))
+    setHorariosForm(horarios)
+    setExcecaoForm(excecaoVazia)
     setGestaoProfissional(profissional)
+  }
+
+  const adicionarHorarioProfissional = () => {
+    setHorariosForm((current) => [...current, { ...horarioVazio }])
+  }
+
+  const atualizarHorarioProfissional = (index, patch) => {
+    setHorariosForm((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item))
+  }
+
+  const removerHorarioProfissional = (index) => {
+    setHorariosForm((current) => current.filter((_, itemIndex) => itemIndex !== index))
+  }
+
+  const salvarEscalaProfissional = async () => {
+    if (!gestaoProfissional?.id) return
+    setSalvandoDetalhe(true)
+    try {
+      const unidadeEscalaId = unidadeAtual?.id || gestaoProfissional.unidade_id || null
+      await salvarHorariosProfissionalClinica({
+        tenantId: tenantAtual.id,
+        profissionalId: gestaoProfissional.id,
+        unidadeId: unidadeEscalaId,
+        horarios: horariosForm,
+      })
+      const profissionalId = gestaoProfissional.id
+      const profissionais = await carregar()
+      const atualizado = profissionais?.find((item) => item.id === profissionalId)
+      if (atualizado) abrirGestaoProfissional(atualizado)
+      await clinicSuccess('Escala salva!', 'A agenda já passou a validar esses horários no servidor.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar a escala do profissional.')
+    } finally {
+      setSalvandoDetalhe(false)
+    }
+  }
+
+  const abrirExcecaoProfissional = (excecao = null) => {
+    setExcecaoForm(excecao ? {
+      id: excecao.id || '',
+      tipo: excecao.tipo || 'bloqueio',
+      inicio: toLocalDateTimeInput(excecao.inicio),
+      fim: toLocalDateTimeInput(excecao.fim),
+      motivo: excecao.motivo || '',
+      ativo: excecao.ativo !== false,
+    } : excecaoVazia)
+    setExcecaoModalOpen(true)
+  }
+
+  const salvarExcecaoProfissional = async (event) => {
+    event.preventDefault()
+    if (!gestaoProfissional?.id) return
+    setSalvandoDetalhe(true)
+    try {
+      const unidadeEscalaId = unidadeAtual?.id || gestaoProfissional.unidade_id || null
+      await salvarExcecaoAgendaProfissionalClinica({
+        tenantId: tenantAtual.id,
+        profissionalId: gestaoProfissional.id,
+        unidadeId: unidadeEscalaId,
+        excecao: excecaoForm,
+      })
+      const profissionalId = gestaoProfissional.id
+      setExcecaoModalOpen(false)
+      setExcecaoForm(excecaoVazia)
+      const profissionais = await carregar()
+      const atualizado = profissionais?.find((item) => item.id === profissionalId)
+      if (atualizado) abrirGestaoProfissional(atualizado)
+      await clinicSuccess('Exceção salva!', 'O período já será respeitado nos próximos agendamentos.')
+    } catch (error) {
+      notify.error(error.message || 'Falha ao salvar exceção da agenda.')
+    } finally {
+      setSalvandoDetalhe(false)
+    }
+  }
+
+  const excluirExcecaoProfissional = async (excecaoId) => {
+    if (!gestaoProfissional?.id || !excecaoId) return
+    setSalvandoDetalhe(true)
+    try {
+      await excluirExcecaoAgendaProfissionalClinica({
+        tenantId: tenantAtual.id,
+        profissionalId: gestaoProfissional.id,
+        excecaoId,
+      })
+      const profissionalId = gestaoProfissional.id
+      const profissionais = await carregar()
+      const atualizado = profissionais?.find((item) => item.id === profissionalId)
+      if (atualizado) abrirGestaoProfissional(atualizado)
+    } catch (error) {
+      notify.error(error.message || 'Falha ao excluir exceção da agenda.')
+    } finally {
+      setSalvandoDetalhe(false)
+    }
   }
 
   const abrirContratoProfissional = (contrato = null) => {
@@ -522,10 +662,13 @@ export default function ProfissionaisClinica() {
             setGestaoProfissional(null)
             setContratoForm(contratoVazio)
             setDocumentoForm(documentoVazio)
+            setHorariosForm([])
+            setExcecaoForm(excecaoVazia)
+            setExcecaoModalOpen(false)
           }
         }}
-        title="Contratos e documentos"
-        description="Histórico cadastral e financeiro do profissional."
+        title="Gestão do profissional"
+        description="Cadastro, contratos, documentos, escala semanal e exceções de agenda."
         width="max-w-[520px]"
       >
         {gestaoProfissional && (
@@ -540,6 +683,89 @@ export default function ProfissionaisClinica() {
                 <ClinicStatusBadge tone={gestaoProfissional.ativo === false ? 'slate' : 'emerald'}>{gestaoProfissional.ativo === false ? 'Inativo' : 'Ativo'}</ClinicStatusBadge>
               </div>
             </div>
+
+            <section className="rounded-xl border border-sky-200 bg-sky-50/20 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-bold text-slate-900"><Clock3 className="h-4 w-4 text-sky-600" />Escala semanal</p>
+                  <p className="mt-1 text-[10px] text-slate-500">Horários da unidade atual. Quando houver escala cadastrada, a Agenda bloqueia automaticamente horários fora dela.</p>
+                </div>
+                <button type="button" onClick={adicionarHorarioProfissional} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-sky-200 bg-white px-3 text-xs font-semibold text-sky-700">
+                  <Plus className="h-3.5 w-3.5" />Período
+                </button>
+              </div>
+
+              <div className="mt-3 space-y-2">
+                {horariosForm.length ? horariosForm.map((horario, index) => (
+                  <div key={horario.id || `${horario.diaSemana}-${index}`} className="grid grid-cols-[minmax(120px,1.2fr)_92px_92px_76px_34px] items-end gap-2 rounded-lg border border-sky-100 bg-white p-2.5">
+                    <label className="space-y-1">
+                      <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Dia</span>
+                      <select className={clinicFieldClass} value={horario.diaSemana} onChange={(e) => atualizarHorarioProfissional(index, { diaSemana: Number(e.target.value) })}>
+                        {Object.entries(DIAS_SEMANA).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Início</span>
+                      <input type="time" className={clinicFieldClass} value={horario.horaInicio} onChange={(e) => atualizarHorarioProfissional(index, { horaInicio: e.target.value })} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Fim</span>
+                      <input type="time" className={clinicFieldClass} value={horario.horaFim} onChange={(e) => atualizarHorarioProfissional(index, { horaFim: e.target.value })} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Slot</span>
+                      <select className={clinicFieldClass} value={horario.intervaloMinutos} onChange={(e) => atualizarHorarioProfissional(index, { intervaloMinutos: Number(e.target.value) })}>
+                        <option value={15}>15 min</option><option value={20}>20 min</option><option value={30}>30 min</option><option value={40}>40 min</option><option value={45}>45 min</option><option value={60}>60 min</option>
+                      </select>
+                    </label>
+                    <button type="button" aria-label="Remover período" onClick={() => removerHorarioProfissional(index)} className="mb-0.5 flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )) : (
+                  <div className="rounded-lg border border-dashed border-sky-200 bg-white/60 px-3 py-4 text-center text-xs text-slate-500">
+                    Sem escala restritiva. A agenda continua livre até você cadastrar ao menos um período.
+                  </div>
+                )}
+              </div>
+
+              <button type="button" disabled={salvandoDetalhe} onClick={salvarEscalaProfissional} className={`${clinicPrimaryButtonClass} mt-3 w-full`}>
+                {salvandoDetalhe ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clock3 className="h-4 w-4" />}Salvar escala
+              </button>
+            </section>
+
+            <section className="rounded-xl border border-rose-200 bg-rose-50/20 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-bold text-slate-900"><CalendarDays className="h-4 w-4 text-rose-600" />Exceções da agenda</p>
+                  <p className="mt-1 text-[10px] text-slate-500">Bloqueios, férias, folgas, reuniões ou disponibilidade extraordinária.</p>
+                </div>
+                <button type="button" onClick={() => abrirExcecaoProfissional()} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700">
+                  <Plus className="h-3.5 w-3.5" />Exceção
+                </button>
+              </div>
+              <div className="mt-3 space-y-2">
+                {(gestaoProfissional.clinica_profissional_excecoes_agenda || []).length ? (
+                  (gestaoProfissional.clinica_profissional_excecoes_agenda || [])
+                    .filter((item) => !unidadeAtual?.id || item.unidade_id === unidadeAtual.id || item.unidade_id == null)
+                    .sort((a, b) => new Date(a.inicio) - new Date(b.inicio))
+                    .map((excecao) => (
+                      <div key={excecao.id} className="flex items-center justify-between gap-3 rounded-lg border border-rose-100 bg-white px-3 py-2.5">
+                        <button type="button" onClick={() => abrirExcecaoProfissional(excecao)} className="min-w-0 flex-1 text-left">
+                          <span className="block text-xs font-bold text-slate-800">{excecao.tipo === 'disponivel' ? 'Disponibilidade extraordinária' : excecao.tipo}</span>
+                          <span className="mt-0.5 block text-[10px] text-slate-500">
+                            {new Date(excecao.inicio).toLocaleString('pt-BR')} até {new Date(excecao.fim).toLocaleString('pt-BR')}
+                          </span>
+                          {excecao.motivo && <span className="mt-0.5 block truncate text-[10px] text-slate-400">{excecao.motivo}</span>}
+                        </button>
+                        <button type="button" aria-label="Excluir exceção" disabled={salvandoDetalhe} onClick={() => excluirExcecaoProfissional(excecao.id)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 disabled:opacity-50">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))
+                ) : <p className="py-3 text-xs text-slate-500">Nenhuma exceção cadastrada.</p>}
+              </div>
+            </section>
 
             <section className="rounded-xl border border-violet-200 bg-violet-50/20 p-4">
               <div className="flex items-center justify-between gap-2">
@@ -600,6 +826,41 @@ export default function ProfissionaisClinica() {
           </div>
         )}
       </ClinicDrawer>
+
+      <ClinicModal
+        open={excecaoModalOpen}
+        onOpenChange={(open) => { setExcecaoModalOpen(open); if (!open) setExcecaoForm(excecaoVazia) }}
+        title={excecaoForm.id ? 'Editar exceção de agenda' : 'Nova exceção de agenda'}
+        description="O período será validado pelo servidor antes de qualquer novo agendamento."
+        size="md"
+        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setExcecaoModalOpen(false)} className={clinicSecondaryButtonClass}>Cancelar</button><button type="submit" form="clinic-professional-exception-form" disabled={salvandoDetalhe} className={clinicPrimaryButtonClass}>{salvandoDetalhe ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarDays className="h-4 w-4" />}Salvar exceção</button></div>}
+      >
+        <form id="clinic-professional-exception-form" onSubmit={salvarExcecaoProfissional} className="grid gap-3 md:grid-cols-2">
+          <label className="space-y-1 md:col-span-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Tipo</span>
+            <select className={clinicFieldClass} value={excecaoForm.tipo} onChange={(e) => setExcecaoForm({ ...excecaoForm, tipo: e.target.value })}>
+              <option value="bloqueio">Bloqueio</option>
+              <option value="ferias">Férias</option>
+              <option value="folga">Folga</option>
+              <option value="reuniao">Reunião</option>
+              <option value="disponivel">Disponibilidade extraordinária</option>
+              <option value="outro">Outro</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Início</span>
+            <input required type="datetime-local" className={clinicFieldClass} value={excecaoForm.inicio} onChange={(e) => setExcecaoForm({ ...excecaoForm, inicio: e.target.value })} />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Fim</span>
+            <input required type="datetime-local" className={clinicFieldClass} value={excecaoForm.fim} onChange={(e) => setExcecaoForm({ ...excecaoForm, fim: e.target.value })} />
+          </label>
+          <label className="space-y-1 md:col-span-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Motivo / observação</span>
+            <textarea rows={3} className="min-h-24 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none" value={excecaoForm.motivo} onChange={(e) => setExcecaoForm({ ...excecaoForm, motivo: e.target.value })} placeholder="Ex.: férias, congresso, reunião interna..." />
+          </label>
+        </form>
+      </ClinicModal>
 
       <ClinicModal
         open={contratoModalOpen}
