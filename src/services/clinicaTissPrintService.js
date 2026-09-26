@@ -37,6 +37,7 @@ export async function carregarGuiaImpressaoClinica({ tenantId, guiaId }) {
     unidade: data.unidade || null,
     autorizacao: data.autorizacao || null,
     itens: Array.isArray(data.itens) ? data.itens : [],
+    profissionaisExecutantes: Array.isArray(data.profissionaisExecutantes) ? data.profissionaisExecutantes : [],
     convenioUnidade: data.convenioUnidade || null,
   }
 }
@@ -242,87 +243,158 @@ function totalsSadt(itens) {
 
 async function renderSadt(doc, dados) {
   await header(doc, dados, 'GUIA DE SERVIÇO PROFISSIONAL / SERVIÇO AUXILIAR DE DIAGNÓSTICO E TERAPIA - SP/SADT')
-  const { beneficiario: b = {}, paciente: p = {}, profissional: pr = {}, atendimento: a = {}, autorizacao: au = {}, itens = [] } = dados
+  const {
+    beneficiario: b = {},
+    paciente: p = {},
+    profissional: pr = {},
+    atendimento: a = {},
+    autorizacao: au = {},
+    itens = [],
+    profissionaisExecutantes = [],
+  } = dados
   const proc = itens.filter((row) => row.tipo_lancamento !== 'outra_despesa')
-  const rowH = 9
-  let y = 28
+  const executantes = profissionaisExecutantes.length ? profissionaisExecutantes : (pr?.id ? [{ ...pr, primeira_sequencia: 1 }] : [])
+  const rowH = 7
+  let y = 27
 
-  landscapeField(doc, 8, y, 32, rowH, '1 - Registro ANS', registroAns(dados))
-  landscapeField(doc, 40, y, 42, rowH, '3 - Guia Principal', dados.guia?.campos_tiss?.numeroGuiaPrincipal)
-  landscapeField(doc, 82, y, 34, rowH, '4 - Data Autorização', dateBr(au.respondido_em || au.solicitado_em))
-  landscapeField(doc, 116, y, 48, rowH, '5 - Senha', senhaAutorizacao(dados))
-  landscapeField(doc, 164, y, 38, rowH, '6 - Validade Senha', dateBr(au.validade_senha)); y += rowH
-  landscapeField(doc, 8, y, 194, rowH, '7 - Número da Guia Atribuído pela Operadora', numeroGuiaOperadora(dados)); y += rowH
+  landscapeField(doc, 8, y, 32, rowH, '1 - Registro ANS', registroAns(dados), { valueSize: 6 })
+  landscapeField(doc, 40, y, 42, rowH, '3 - Guia Principal', dados.guia?.campos_tiss?.numeroGuiaPrincipal, { valueSize: 6 })
+  landscapeField(doc, 82, y, 34, rowH, '4 - Data Autorização', dateBr(au.respondido_em || au.solicitado_em), { valueSize: 6 })
+  landscapeField(doc, 116, y, 48, rowH, '5 - Senha', senhaAutorizacao(dados), { valueSize: 6 })
+  landscapeField(doc, 164, y, 38, rowH, '6 - Validade Senha', dateBr(au.validade_senha), { valueSize: 6 }); y += rowH
+  landscapeField(doc, 8, y, 194, rowH, '7 - Número da Guia Atribuído pela Operadora', numeroGuiaOperadora(dados), { valueSize: 6 }); y += rowH
 
-  y = section(doc, 'Dados do Beneficiário', y, 5)
-  landscapeField(doc, 8, y, 90, rowH, '8 - Número da Carteira', b.numero_carteira)
-  landscapeField(doc, 98, y, 40, rowH, '9 - Validade', dateBr(b.validade_carteira))
-  landscapeField(doc, 138, y, 64, rowH, '89 - Nome Social', p.nome_social); y += rowH
-  landscapeField(doc, 8, y, 170, rowH, '10 - Nome', p.nome)
-  landscapeField(doc, 178, y, 24, rowH, '12 - RN', b.atendimento_rn || a.atendimento_rn ? 'S' : 'N'); y += rowH
+  y = section(doc, 'Dados do Beneficiário', y, 4)
+  landscapeField(doc, 8, y, 90, rowH, '8 - Número da Carteira', b.numero_carteira, { valueSize: 6 })
+  landscapeField(doc, 98, y, 40, rowH, '9 - Validade', dateBr(b.validade_carteira), { valueSize: 6 })
+  landscapeField(doc, 138, y, 64, rowH, '89 - Nome Social', p.nome_social, { valueSize: 6 }); y += rowH
+  landscapeField(doc, 8, y, 170, rowH, '10 - Nome', p.nome, { valueSize: 6 })
+  landscapeField(doc, 178, y, 24, rowH, '12 - RN', b.atendimento_rn || a.atendimento_rn ? 'S' : 'N', { valueSize: 6 }); y += rowH
 
-  y = section(doc, 'Dados do Solicitante', y, 5)
-  landscapeField(doc, 8, y, 52, rowH, '13 - Código na Operadora', codigoPrestador(dados))
-  landscapeField(doc, 60, y, 62, rowH, '14 - Nome do Contratado', nomeContratado(dados))
-  landscapeField(doc, 122, y, 80, rowH, '15 - Profissional Solicitante', pr.nome); y += rowH
-  landscapeField(doc, 8, y, 35, rowH, '16 - Conselho', firstNonEmpty(pr.codigo_conselho_ans, pr.conselho))
-  landscapeField(doc, 43, y, 55, rowH, '17 - Número no Conselho', pr.numero_conselho)
-  landscapeField(doc, 98, y, 20, rowH, '18 - UF', pr.uf_conselho)
-  landscapeField(doc, 118, y, 38, rowH, '19 - CBO', pr.cbo)
-  landscapeField(doc, 156, y, 46, rowH, '20 - Assinatura do Solicitante', ''); y += rowH
+  y = section(doc, 'Dados do Solicitante', y, 4)
+  landscapeField(doc, 8, y, 52, rowH, '13 - Código na Operadora', codigoPrestador(dados), { valueSize: 6 })
+  landscapeField(doc, 60, y, 62, rowH, '14 - Nome do Contratado', nomeContratado(dados), { valueSize: 6 })
+  landscapeField(doc, 122, y, 80, rowH, '15 - Profissional Solicitante', pr.nome, { valueSize: 6 }); y += rowH
+  landscapeField(doc, 8, y, 35, rowH, '16 - Conselho', firstNonEmpty(pr.codigo_conselho_ans, pr.conselho), { valueSize: 6 })
+  landscapeField(doc, 43, y, 55, rowH, '17 - Número no Conselho', pr.numero_conselho, { valueSize: 6 })
+  landscapeField(doc, 98, y, 20, rowH, '18 - UF', pr.uf_conselho, { valueSize: 6 })
+  landscapeField(doc, 118, y, 38, rowH, '19 - CBO', pr.cbo, { valueSize: 6 })
+  landscapeField(doc, 156, y, 46, rowH, '20 - Assinatura do Solicitante', '', { valueSize: 6 }); y += rowH
 
-  y = section(doc, 'Dados da Solicitação / Procedimentos ou Itens Assistenciais Solicitados', y, 5)
-  landscapeField(doc, 8, y, 42, rowH, '21 - Caráter', a.carater_atendimento)
-  landscapeField(doc, 50, y, 44, rowH, '22 - Data Solicitação', dateBr(a.data_entrada))
-  landscapeField(doc, 94, y, 108, rowH, '23 - Indicação Clínica', a.indicacao_clinica); y += rowH + 1
+  y = section(doc, 'Dados da Solicitação/Procedimentos ou Itens Assistenciais Solicitados', y, 4)
+  landscapeField(doc, 8, y, 42, rowH, '21 - Caráter', a.carater_atendimento, { valueSize: 6 })
+  landscapeField(doc, 50, y, 44, rowH, '22 - Data Solicitação', dateBr(a.data_entrada), { valueSize: 6 })
+  landscapeField(doc, 94, y, 108, rowH, '23 - Indicação Clínica', a.indicacao_clinica, { valueSize: 6 }); y += rowH
 
   autoTable(doc, {
     startY: y,
     margin: { left: MARGIN, right: MARGIN },
     head: [['24 Tabela', '25 Código', '26 Descrição', '27 Qtde. Solic.', '28 Qtde. Aut.']],
-    body: proc.slice(0, 5).map((i) => [i.codigo_tabela || '22', i.codigo_procedimento || '', i.descricao || '', i.quantidade || '', i.metadata?.quantidade_autorizada ?? i.quantidade ?? '']),
-    styles: { fontSize: 5.5, cellPadding: 0.8, lineColor: 0, lineWidth: 0.1, textColor: 0 },
+    body: proc.slice(0, 5).map((i) => [
+      i.codigo_tabela || '22',
+      i.codigo_procedimento || '',
+      i.descricao || '',
+      i.quantidade || '',
+      i.metadata?.quantidade_autorizada ?? i.quantidade ?? '',
+    ]),
+    styles: { fontSize: 4.4, cellPadding: 0.45, lineColor: 0, lineWidth: 0.1, textColor: 0, minCellHeight: 4 },
     headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
     theme: 'grid',
   })
-  y = doc.lastAutoTable.finalY + 1.5
+  y = doc.lastAutoTable.finalY + 1
 
-  y = section(doc, 'Dados do Contratado Executante / Atendimento', y, 5)
-  landscapeField(doc, 8, y, 52, rowH, '29 - Código na Operadora', codigoPrestador(dados))
-  landscapeField(doc, 60, y, 112, rowH, '30 - Nome do Contratado', nomeContratado(dados))
-  landscapeField(doc, 172, y, 30, rowH, '31 - CNES', cnes(dados)); y += rowH
-  landscapeField(doc, 8, y, 48, rowH, '32 - Tipo Atendimento', a.tiss_tipo_atendimento)
-  landscapeField(doc, 56, y, 48, rowH, '33 - Indicação Acidente', a.tiss_indicador_acidente)
-  landscapeField(doc, 104, y, 48, rowH, '34 - Tipo Consulta', a.tiss_tipo_consulta)
-  landscapeField(doc, 152, y, 50, rowH, '91 - Regime Atendimento', a.tiss_regime_atendimento); y += rowH + 1
+  y = section(doc, 'Dados do Contratado Executante', y, 4)
+  landscapeField(doc, 8, y, 52, rowH, '29 - Código na Operadora', codigoPrestador(dados), { valueSize: 6 })
+  landscapeField(doc, 60, y, 112, rowH, '30 - Nome do Contratado', nomeContratado(dados), { valueSize: 6 })
+  landscapeField(doc, 172, y, 30, rowH, '31 - CNES', cnes(dados), { valueSize: 6 }); y += rowH
 
-  y = section(doc, 'Dados da Execução / Procedimentos e Exames Realizados', y, 5)
+  y = section(doc, 'Dados do Atendimento', y, 4)
+  const atendimentoFields = [
+    ['32 - Tipo Atendimento', a.tiss_tipo_atendimento, 27],
+    ['33 - Indicação Acidente', a.tiss_indicador_acidente, 30],
+    ['34 - Tipo Consulta', a.tiss_tipo_consulta, 24],
+    ['35 - Motivo Encerramento', a.tiss_motivo_encerramento, 31],
+    ['90 - Cobertura Especial', a.tiss_cobertura_especial, 27],
+    ['91 - Regime Atendimento', a.tiss_regime_atendimento, 28],
+    ['92 - Saúde Ocupacional', a.tiss_saude_ocupacional, 27],
+  ]
+  let atendimentoX = 8
+  atendimentoFields.forEach(([label, value, width]) => {
+    landscapeField(doc, atendimentoX, y, width, rowH, label, value, { labelSize: 4.2, valueSize: 5.6 })
+    atendimentoX += width
+  })
+  y += rowH
+
+  y = section(doc, 'Dados da Execução/Procedimentos e Exames Realizados', y, 4)
   autoTable(doc, {
     startY: y,
     margin: { left: MARGIN, right: MARGIN },
-    head: [['36 Data', '37 Início', '38 Fim', '39 Tab.', '40 Código', '41 Descrição', '42 Qtde.', '46 Unitário', '47 Total']],
-    body: proc.map((i) => [
-      dateBr(i.data_execucao || a.data_entrada), timeBr(i.data_execucao || a.data_entrada), '',
-      i.codigo_tabela || '22', i.codigo_procedimento || '', i.descricao || '', i.quantidade || '',
-      money(i.valor_unitario), money(i.valor_total),
+    head: [['36 Data', '37 Início', '38 Fim', '39 Tab.', '40 Código', '41 Descrição', '42 Qtde.', '43 Via', '44 Tec.', '45 Fator', '46 Unitário', '47 Total']],
+    body: proc.slice(0, 5).map((i) => [
+      dateBr(i.data_execucao || a.data_entrada),
+      timeBr(i.data_execucao || a.data_entrada),
+      i.metadata?.hora_final || '',
+      i.codigo_tabela || '22',
+      i.codigo_procedimento || '',
+      i.descricao || '',
+      i.quantidade || '',
+      i.via_acesso || '',
+      i.tecnica_utilizada || '',
+      i.reducao_acrescimo ?? '',
+      money(i.valor_unitario),
+      money(i.valor_total),
     ]),
-    styles: { fontSize: 5, cellPadding: 0.7, lineColor: 0, lineWidth: 0.1, textColor: 0 },
+    styles: { fontSize: 3.8, cellPadding: 0.35, lineColor: 0, lineWidth: 0.1, textColor: 0, minCellHeight: 4 },
     headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
     theme: 'grid',
   })
-  y = doc.lastAutoTable.finalY + 1.5
-  const t = totalsSadt(itens)
+  y = doc.lastAutoTable.finalY + 1
 
-  y = section(doc, 'Totais', y, 5)
+  y = section(doc, 'Identificação do(s) Profissional(is) Executante(s)', y, 4)
+  autoTable(doc, {
+    startY: y,
+    margin: { left: MARGIN, right: MARGIN },
+    head: [['48 Seq. Ref.', '49 Grau Part.', '50 Código na Operadora/CPF', '51 Nome do Profissional', '52 Conselho', '53 Número', '54 UF', '55 CBO']],
+    body: executantes.slice(0, 5).map((exec) => [
+      exec.primeira_sequencia || '',
+      exec.grau_participacao || '',
+      firstNonEmpty(exec.codigo_prestador, exec.cpf),
+      exec.nome || '',
+      firstNonEmpty(exec.codigo_conselho_ans, exec.conselho),
+      exec.numero_conselho || '',
+      exec.uf_conselho || '',
+      exec.cbo || '',
+    ]),
+    styles: { fontSize: 3.8, cellPadding: 0.35, lineColor: 0, lineWidth: 0.1, textColor: 0, minCellHeight: 4 },
+    headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
+    theme: 'grid',
+  })
+  y = doc.lastAutoTable.finalY + 1
+
+  const series = Array.isArray(a.metadata?.procedimentos_serie) ? a.metadata.procedimentos_serie.slice(0, 10) : []
+  y = section(doc, 'Procedimentos em Série', y, 4)
+  landscapeField(
+    doc, 8, y, 194, 7,
+    '56 - Data de Realização de Procedimentos em Série / 57 - Assinatura do Beneficiário ou Responsável',
+    series.map((item) => dateBr(item?.data || item)).filter(Boolean).join('   |   '),
+    { labelSize: 4.2, valueSize: 5.2 }
+  )
+  y += 7
+
+  landscapeField(doc, 8, y, 194, 9, '58 - Observações/Justificativa', observacao(dados), { labelSize: 4.2, valueSize: 5.2, maxLines: 2 })
+  y += 9
+
+  const t = totalsSadt(itens)
+  y = section(doc, 'Totais', y, 4)
   const totalFields = [
     ['59 Procedimentos', t.procedimentos], ['60 Taxas/Aluguéis', t.taxas], ['61 Materiais', t.materiais],
     ['62 OPME', t.opme], ['63 Medicamentos', t.medicamentos], ['64 Gases', t.gases], ['65 Total Geral', t.geral],
   ]
-  totalFields.forEach(([label, value], index) => landscapeField(doc, 8 + index * (194 / 7), y, 194 / 7, 10, label, money(value), { valueSize: 6 }))
-  y += 11.5
-  landscapeSignature(doc, 8, y, 64.5, '66 - Responsável pela Autorização', 12)
-  landscapeSignature(doc, 72.5, y, 64.5, '67 - Beneficiário ou Responsável', 12)
-  landscapeSignature(doc, 137, y, 65, '68 - Contratado', 12)
+  totalFields.forEach(([label, value], index) => landscapeField(doc, 8 + index * (194 / 7), y, 194 / 7, 8, label, money(value), { labelSize: 4, valueSize: 5.6 }))
+  y += 9
+  landscapeSignature(doc, 8, y, 64.5, '66 - Responsável pela Autorização', 9)
+  landscapeSignature(doc, 72.5, y, 64.5, '67 - Beneficiário ou Responsável', 9)
+  landscapeSignature(doc, 137, y, 65, '68 - Contratado', 9)
 }
 
 async function renderOutrasDespesas(doc, dados) {
@@ -342,13 +414,15 @@ async function renderOutrasDespesas(doc, dados) {
   autoTable(doc, {
     startY: y,
     margin: { left: MARGIN, right: MARGIN },
-    head: [['6 CD', '7 Data', '8 Início', '9 Fim', '10 Tab.', '11 Código', '12 Qtde.', '13 Unid.', '14 Fator', '15 Unitário', '16 Total', '20 Descrição']],
+    head: [['6 CD', '7 Data', '8 Início', '9 Fim', '10 Tab.', '11 Código', '12 Qtde.', '13 Unid.', '14 Fator', '15 Unitário', '16 Total', '17 ANVISA', '18 Ref. Fabricante', '19 Aut. Funcionamento', '20 Descrição']],
     body: despesas.map((i) => [
       i.codigo_despesa || '', dateBr(i.data_execucao || dados.atendimento?.data_entrada), timeBr(i.data_execucao || dados.atendimento?.data_entrada), '',
-      i.codigo_tabela || '', i.codigo_procedimento || '', i.quantidade || '', i.unidade_medida || '', i.fator_reducao_acrescimo || '1,00',
-      money(i.valor_unitario), money(i.valor_total), i.descricao || '',
+      i.codigo_tabela || '', i.codigo_procedimento || '', i.quantidade || '', i.unidade_medida || '', i.reducao_acrescimo ?? '1,00',
+      money(i.valor_unitario), money(i.valor_total),
+      i.metadata?.registro_anvisa || '', i.metadata?.referencia_fabricante || '', i.metadata?.autorizacao_funcionamento || '',
+      i.descricao || '',
     ]),
-    styles: { fontSize: 4.5, cellPadding: 0.7, lineColor: 0, lineWidth: 0.1, textColor: 0 },
+    styles: { fontSize: 3.4, cellPadding: 0.45, lineColor: 0, lineWidth: 0.1, textColor: 0 },
     headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
     theme: 'grid',
   })
@@ -393,8 +467,8 @@ async function renderHonorario(doc, dados) {
     head: [['17 Data', '18 Início', '19 Fim', '20 Tab.', '21 Código', '22 Descrição', '23 Qtde.', '24 Via', '25 Tec.', '26 Fator', '27 Unit.', '28 Total']],
     body: proc.map((i) => [
       dateBr(i.data_execucao || a.data_entrada), timeBr(i.data_execucao || a.data_entrada), '', i.codigo_tabela || '22',
-      i.codigo_procedimento || '', i.descricao || '', i.quantidade || '', i.via_acesso || '', i.tecnica || '',
-      i.fator_reducao_acrescimo || '1,00', money(i.valor_unitario), money(i.valor_total),
+      i.codigo_procedimento || '', i.descricao || '', i.quantidade || '', i.via_acesso || '', i.tecnica_utilizada || '',
+      i.reducao_acrescimo ?? '1,00', money(i.valor_unitario), money(i.valor_total),
     ]),
     styles: { fontSize: 4.5, cellPadding: 0.7, lineColor: 0, lineWidth: 0.1, textColor: 0 },
     headStyles: { fillColor: 235, textColor: 0, fontStyle: 'bold' },
