@@ -101,6 +101,64 @@ export async function excluirRascunhoProntuarioClinica({
   if (error) throw clinicError(error)
 }
 
+export async function listarVersoesRascunhoProntuarioClinica({
+  tenantId,
+  atendimentoId,
+  tipoRegistro,
+  chave = 'novo',
+}) {
+  if (!tenantId || !atendimentoId || !tipoRegistro) return []
+  const userId = await currentUserId()
+
+  const [rascunhoAtual, versoes] = await Promise.all([
+    supabase
+      .from('clinica_prontuario_rascunhos')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('atendimento_id', atendimentoId)
+      .eq('usuario_id', userId)
+      .eq('tipo_registro', tipoRegistro)
+      .eq('chave', chave)
+      .maybeSingle(),
+    supabase
+      .from('clinica_prontuario_rascunho_versoes')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('atendimento_id', atendimentoId)
+      .eq('usuario_id', userId)
+      .eq('tipo_registro', tipoRegistro)
+      .eq('chave', chave)
+      .order('versao', { ascending: false }),
+  ])
+
+  const error = rascunhoAtual.error || versoes.error
+  if (error) throw clinicError(error)
+
+  const historico = (versoes.data || []).map((item) => ({
+    ...item,
+    atual: false,
+    payload: item.payload || {},
+    dataVersao: item.snapshot_em || null,
+  }))
+
+  if (rascunhoAtual.data) {
+    historico.push({
+      ...rascunhoAtual.data,
+      id: `atual-${rascunhoAtual.data.id}`,
+      rascunho_id: rascunhoAtual.data.id,
+      atual: true,
+      payload: rascunhoAtual.data.payload || {},
+      dataVersao: rascunhoAtual.data.updated_at || rascunhoAtual.data.created_at || null,
+    })
+  }
+
+  return historico.sort((a, b) => {
+    const versaoDiff = Number(b.versao || 1) - Number(a.versao || 1)
+    if (versaoDiff) return versaoDiff
+    return new Date(b.dataVersao || 0) - new Date(a.dataVersao || 0)
+  })
+}
+
 export async function listarTemplatesProntuarioClinica({
   tenantId,
   tipoRegistro,
