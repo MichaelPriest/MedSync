@@ -881,6 +881,7 @@ export default function ProntuarioClinica() {
                   { value: 'alertas', label: 'Alertas', count: workspace.alertas.length },
                   { value: 'triagem', label: 'Triagem' },
                   { value: 'anamnese', label: 'Anamnese' },
+                  { value: 'procedimentos', label: 'Procedimentos' },
                   { value: 'evolucoes', label: 'Evoluções', count: workspace.evolucoes.length },
                   { value: 'vitais', label: 'Sinais vitais', count: workspace.sinaisVitais.length },
                   { value: 'avaliacoes', label: 'Avaliações' },
@@ -1179,7 +1180,7 @@ export default function ProntuarioClinica() {
                     </ClinicPanel>
                   )}
 
-                  {['alertas', 'triagem', 'anamnese', 'avaliacoes', 'laudos', 'documentos', 'historico', 'encerramento'].includes(tab) && (
+                  {['alertas', 'triagem', 'anamnese', 'procedimentos', 'avaliacoes', 'laudos', 'documentos', 'historico', 'encerramento'].includes(tab) && (
                     <ProntuarioComplementarClinica
                       tab={tab}
                       tenantId={tenantAtual.id}
