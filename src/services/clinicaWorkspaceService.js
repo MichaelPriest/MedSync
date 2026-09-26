@@ -34,7 +34,7 @@ export async function carregarHistoricoLongitudinalClinica({ tenantId, pacienteI
   const ids = (atendimentos || []).map((item) => item.id)
   if (!ids.length) return []
 
-  const [evolucoes, anamneses, exames, prescricoes, documentos, diagnosticos] = await Promise.all([
+  const [evolucoes, anamneses, exames, prescricoes, documentos, diagnosticos, procedimentos] = await Promise.all([
     supabase
       .from('clinica_prontuario_evolucoes')
       .select('id,atendimento_id,tipo,titulo,conteudo,created_at')
@@ -77,9 +77,16 @@ export async function carregarHistoricoLongitudinalClinica({ tenantId, pacienteI
       .in('atendimento_id', ids)
       .order('observado_em', { ascending: false })
       .limit(120),
+    supabase
+      .from('clinica_procedimentos_executados')
+      .select('id,atendimento_id,codigo_tuss,descricao,quantidade,status,executado_em,materializado_em,materializacao_erro')
+      .eq('tenant_id', tenantId)
+      .in('atendimento_id', ids)
+      .order('executado_em', { ascending: false })
+      .limit(120),
   ])
 
-  const firstError = [evolucoes, anamneses, exames, prescricoes, documentos, diagnosticos]
+  const firstError = [evolucoes, anamneses, exames, prescricoes, documentos, diagnosticos, procedimentos]
     .find((result) => result?.error)?.error
   if (firstError) throw workspaceError(firstError)
 
@@ -136,6 +143,18 @@ export async function carregarHistoricoLongitudinalClinica({ tenantId, pacienteI
       [item.codigo && `${item.sistema_codigo} ${item.codigo}`, item.status].filter(Boolean).join(' · '),
       item.observado_em,
     )),
+    ...(procedimentos.data || []).map((item) => wrap(
+      item,
+      'procedimento',
+      item.descricao || 'Procedimento executado',
+      [
+        item.codigo_tuss && `TUSS ${item.codigo_tuss}`,
+        item.quantidade && `Qtd. ${item.quantidade}`,
+        item.status,
+        item.materializado_em ? 'materializado na guia' : item.materializacao_erro ? 'pendência de faturamento' : 'aguardando guia',
+      ].filter(Boolean).join(' · '),
+      item.executado_em,
+    )),
   ].sort((a, b) => new Date(b.data || 0) - new Date(a.data || 0))
 }
 
@@ -146,13 +165,14 @@ export async function carregarComplementoProntuarioClinica({ tenantId, atendimen
       anamneses: [],
       avaliacoes: [],
       documentos: [],
+      procedimentosExecutados: [],
       profissionais: [],
       historico: [],
       prontidao: null,
     }
   }
 
-  const [triagens, anamneses, avaliacoes, documentos, profissionais, prontidao, historico] = await Promise.all([
+  const [triagens, anamneses, avaliacoes, documentos, procedimentosExecutados, profissionais, prontidao, historico] = await Promise.all([
     supabase
       .from('clinica_triagens')
       .select('*,clinica_profissionais(nome,cbo,especialidade)')
@@ -178,6 +198,12 @@ export async function carregarComplementoProntuarioClinica({ tenantId, atendimen
       .eq('atendimento_id', atendimentoId)
       .order('emitido_em', { ascending: false }),
     supabase
+      .from('clinica_procedimentos_executados')
+      .select('*,clinica_profissionais(nome,cbo,especialidade)')
+      .eq('tenant_id', tenantId)
+      .eq('atendimento_id', atendimentoId)
+      .order('executado_em', { ascending: false }),
+    supabase
       .from('clinica_profissionais')
       .select('id,nome,cbo,especialidade,conselho,numero_conselho,uf_conselho,habilitado_tiss')
       .eq('tenant_id', tenantId)
@@ -190,7 +216,7 @@ export async function carregarComplementoProntuarioClinica({ tenantId, atendimen
     carregarHistoricoLongitudinalClinica({ tenantId, pacienteId }),
   ])
 
-  const firstError = [triagens, anamneses, avaliacoes, documentos, profissionais, prontidao]
+  const firstError = [triagens, anamneses, avaliacoes, documentos, procedimentosExecutados, profissionais, prontidao]
     .find((result) => result?.error)?.error
   if (firstError) throw workspaceError(firstError)
 
@@ -199,10 +225,83 @@ export async function carregarComplementoProntuarioClinica({ tenantId, atendimen
     anamneses: anamneses.data || [],
     avaliacoes: avaliacoes.data || [],
     documentos: documentos.data || [],
+    procedimentosExecutados: procedimentosExecutados.data || [],
     profissionais: profissionais.data || [],
     historico: historico || [],
     prontidao: prontidao.data || null,
   }
+}
+
+export async function registrarProcedimentoExecutadoClinica({
+  tenantId,
+  atendimentoId,
+  codigoTuss,
+  descricao,
+  executadoEm,
+  fimEm = null,
+  quantidade = 1,
+  profissionalId = null,
+  viaAcesso = null,
+  tecnicaUtilizada = null,
+  reducaoAcrescimo = 1,
+  grauParticipacao = null,
+}) {
+  if (!tenantId || !atendimentoId) throw new Error('Atendimento inválido.')
+  if (!clean(codigoTuss) || !clean(descricao)) throw new Error('Selecione um procedimento TUSS 22.')
+  const qtd = Number(quantidade || 0)
+  const fator = Number(reducaoAcrescimo || 1)
+  if (!Number.isFinite(qtd) || qtd <= 0) throw new Error('Informe uma quantidade maior que zero.')
+  if (!Number.isFinite(fator) || fator <= 0) throw new Error('Informe um fator de redução/acréscimo maior que zero.')
+
+  const inicio = executadoEm ? new Date(executadoEm) : new Date()
+  if (Number.isNaN(inicio.getTime())) throw new Error('Data/hora de execução inválida.')
+
+  let fim = null
+  if (fimEm) {
+    fim = new Date(fimEm)
+    if (Number.isNaN(fim.getTime()) || fim <= inicio) {
+      throw new Error('O horário final deve ser posterior ao início do procedimento.')
+    }
+  }
+
+  const { data, error } = await supabase.rpc('clinica_registrar_procedimento_executado', {
+    p_tenant_id: tenantId,
+    p_atendimento_id: atendimentoId,
+    p_codigo_tuss: clean(codigoTuss),
+    p_descricao: clean(descricao),
+    p_executado_em: inicio.toISOString(),
+    p_fim_em: fim ? fim.toISOString() : null,
+    p_quantidade: qtd,
+    p_profissional_id: profissionalId || null,
+    p_via_acesso: clean(viaAcesso),
+    p_tecnica_utilizada: clean(tecnicaUtilizada),
+    p_reducao_acrescimo: fator,
+    p_grau_participacao: clean(grauParticipacao),
+  })
+
+  if (error) throw workspaceError(error)
+  return data
+}
+
+export async function cancelarProcedimentoExecutadoClinica({
+  tenantId,
+  procedimentoId,
+  motivo = null,
+}) {
+  if (!tenantId || !procedimentoId) throw new Error('Procedimento executado inválido.')
+  const { data, error } = await supabase.rpc('clinica_cancelar_procedimento_executado', {
+    p_tenant_id: tenantId,
+    p_procedimento_id: procedimentoId,
+    p_motivo: clean(motivo),
+  })
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('PROCEDIMENTO_NAO_LOCALIZADO_OU_JA_FATURADO')) {
+      throw new Error('O procedimento já foi materializado na guia e não pode ser cancelado pelo prontuário.')
+    }
+    throw workspaceError(error)
+  }
+  return data
 }
 
 export async function registrarTriagemClinica({
