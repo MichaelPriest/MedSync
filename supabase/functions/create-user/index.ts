@@ -28,10 +28,13 @@ serve(async (req) => {
 
     const body = await req.json()
     const { email, password, nome_completo, cargo, telefone } = body
+    const avatarUrl = body?.avatar_url == null ? null : String(body.avatar_url).trim()
     const role = ALLOWED_ROLES.includes(body?.role) ? body.role : 'usuario'
 
     if (!email || !password) throw new HttpError(400, 'Email e senha são obrigatórios.')
     if (String(password).length < 8) throw new HttpError(400, 'A senha deve ter pelo menos 8 caracteres.')
+    if (avatarUrl && !/^data:image\/(?:jpeg|png|webp);base64,/i.test(avatarUrl)) throw new HttpError(400, 'Formato de foto inválido.')
+    if (avatarUrl && avatarUrl.length > 1500000) throw new HttpError(400, 'A foto do usuário é muito grande.')
 
     const normalizedEmail = String(email).trim().toLowerCase()
     const tenantId = requester.tenant_id
@@ -71,6 +74,7 @@ serve(async (req) => {
         nome_completo: nome_completo || '',
         cargo: cargo || '',
         telefone: telefone || '',
+        avatar_url: avatarUrl,
         role,
         status: 'ativo',
         tenant_id: tenantId,
