@@ -42,6 +42,7 @@ const novoSalvar = `  const handleSalvar = async (e) => {
           nome_completo: formData.nome_completo,
           cargo: formData.cargo,
           telefone: formData.telefone,
+          avatar_url: formData.avatar_url,
           role: formData.role,
           status: formData.status
         })
@@ -62,6 +63,7 @@ const novoSalvar = `  const handleSalvar = async (e) => {
           nome_completo: formData.nome_completo,
           cargo: formData.cargo,
           telefone: formData.telefone,
+          avatar_url: formData.avatar_url,
           role: formData.role
         })
         if (formData.status === 'inativo' && resultado?.user_id) {
