@@ -38,7 +38,10 @@ const platformItems = [
 
 export default function SaasSidebar() {
   const [collapsed, setCollapsed] = useState(false)
-  const { signOut, isPlatformAdmin } = useAuth()
+  const [avatarError, setAvatarError] = useState(false)
+  const { signOut, isPlatformAdmin, profile } = useAuth()
+
+  useEffect(() => setAvatarError(false), [profile?.avatar_url])
 
   useEffect(() => {
     const savedState = localStorage.getItem('saas_sidebar_collapsed')
@@ -102,6 +105,31 @@ export default function SaasSidebar() {
       </nav>
 
       <div className="p-4 border-t border-gray-700/50 space-y-2">
+        {profile && (
+          <NavLink
+            to="/configuracoes/conta"
+            className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'} rounded-xl px-3 py-2 text-gray-300 transition hover:bg-gray-700/50 hover:text-white`}
+            title={profile.nome_completo || profile.nome || 'Minha Conta'}
+          >
+            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 font-semibold text-white ring-2 ring-gray-700">
+              {(profile.nome_completo || profile.nome)?.[0]?.toUpperCase() || 'U'}
+              {profile.avatar_url && !avatarError && (
+                <img
+                  src={profile.avatar_url}
+                  alt="Foto do usuário"
+                  className="absolute inset-0 h-full w-full object-cover"
+                  onError={() => setAvatarError(true)}
+                />
+              )}
+            </div>
+            {!collapsed && (
+              <div className="min-w-0 text-left">
+                <p className="truncate text-sm font-medium">{profile.nome_completo || profile.nome || 'Usuário'}</p>
+                <p className="truncate text-xs text-gray-500">{profile.email || ''}</p>
+              </div>
+            )}
+          </NavLink>
+        )}
         <button type="button" onClick={signOut} className={`w-full flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} px-3 py-2 text-gray-400 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all`} title="Sair">
           <LogOut className="w-5 h-5" />
           {!collapsed && <span className="text-sm">Sair</span>}
