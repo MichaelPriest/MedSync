@@ -23,7 +23,7 @@ const replaceRequired = (search, replacement, label) => {
 if (!tail.includes('const invokeAdminUser = async')) {
   replaceRequired(
     "  const [showPassword, setShowPassword] = useState(false)\n",
-    "  const [showPassword, setShowPassword] = useState(false)\n\n  const invokeAdminUser = async (functionName, body) => {\n    const { data, error } = await supabase.functions.invoke(functionName, { body })\n    if (error) throw error\n    if (!data?.success) throw new Error(data?.error || `Falha ao executar ${functionName}.`)\n    return data\n  }\n",
+    "  const [showPassword, setShowPassword] = useState(false)\n\n  const invokeAdminUser = async (functionName, body) => {\n    const { data, error } = await supabase.functions.invoke(functionName, { body })\n\n    if (error) {\n      let message = error?.message || `Falha ao executar ${functionName}.`\n      const response = error?.context\n\n      if (response && typeof response.clone === 'function') {\n        try {\n          const payload = await response.clone().json()\n          message = payload?.error || payload?.message || message\n        } catch {\n          try {\n            const responseText = await response.clone().text()\n            if (responseText) message = responseText\n          } catch {}\n        }\n      }\n\n      if (/already.*registered|already exists|user.*already/i.test(message)) {\n        message = 'Já existe um usuário com este email.'\n      }\n\n      throw new Error(message)\n    }\n\n    if (!data?.success) throw new Error(data?.error || `Falha ao executar ${functionName}.`)\n    return data\n  }\n",
     'helper Edge Function'
   )
 }
@@ -47,8 +47,17 @@ const novoSalvar = `  const handleSalvar = async (e) => {
         })
         setShowSuccess('Usuário atualizado com segurança!')
       } else {
+        const normalizedEmail = formData.email.trim().toLowerCase()
+        const duplicateInTenant = usuarios.some(
+          (usuario) => String(usuario.email || '').trim().toLowerCase() === normalizedEmail
+        )
+
+        if (duplicateInTenant) {
+          throw new Error('Já existe um usuário com este email nesta organização.')
+        }
+
         const resultado = await invokeAdminUser('create-user', {
-          email: formData.email,
+          email: normalizedEmail,
           password: senha,
           nome_completo: formData.nome_completo,
           cargo: formData.cargo,
@@ -115,6 +124,11 @@ tail = tail.slice(0, statusInicio) + novoStatus + tail.slice(statusFim)
 tail = tail.replace(
   'type={showPassword ? "text" : "password"} className="w-full px-3 py-2 border rounded-lg" value={senha}',
   'type={showPassword ? "text" : "password"} minLength={8} autoComplete="new-password" className="w-full px-3 py-2 border rounded-lg" value={senha}'
+)
+
+tail = tail.replace(
+  '<input type="email" className="w-full px-3 py-2 border rounded-lg" value={formData.email}',
+  '<input type="email" autoComplete="off" spellCheck={false} className="w-full px-3 py-2 border rounded-lg" value={formData.email}'
 )
 
 source = before + tail
