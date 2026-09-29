@@ -1021,7 +1021,32 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
 
   const invokeAdminUser = async (functionName, body) => {
     const { data, error } = await supabase.functions.invoke(functionName, { body })
-    if (error) throw error
+
+    if (error) {
+      let message = error?.message || `Falha ao executar ${functionName}.`
+      const response = error?.context
+
+      if (response && typeof response.clone === 'function') {
+        try {
+          const payload = await response.clone().json()
+          message = payload?.error || payload?.message || message
+        } catch {
+          try {
+            const responseText = await response.clone().text()
+            if (responseText) message = responseText
+          } catch {
+            // Mantém a mensagem original quando o corpo da resposta não puder ser lido.
+          }
+        }
+      }
+
+      if (/already.*registered|already exists|user.*already/i.test(message)) {
+        message = 'Já existe um usuário com este email.'
+      }
+
+      throw new Error(message)
+    }
+
     if (!data?.success) throw new Error(data?.error || `Falha ao executar ${functionName}.`)
     return data
   }
@@ -1065,8 +1090,17 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
         })
         setShowSuccess('Usuário atualizado com segurança!')
       } else {
+        const normalizedEmail = formData.email.trim().toLowerCase()
+        const duplicateInTenant = usuarios.some(
+          (usuario) => String(usuario.email || '').trim().toLowerCase() === normalizedEmail
+        )
+
+        if (duplicateInTenant) {
+          throw new Error('Já existe um usuário com este email nesta organização.')
+        }
+
         const resultado = await invokeAdminUser('create-user', {
-          email: formData.email,
+          email: normalizedEmail,
           password: senha,
           nome_completo: formData.nome_completo,
           cargo: formData.cargo,
@@ -1334,7 +1368,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
               {!editando && (
                 <div>
                   <label className="block text-sm font-medium mb-1">Email *</label>
-                  <input type="email" className="w-full px-3 py-2 border rounded-lg" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} required />
+                  <input type="email" autoComplete="off" spellCheck={false} className="w-full px-3 py-2 border rounded-lg" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} required />
                 </div>
               )}
               <div>
