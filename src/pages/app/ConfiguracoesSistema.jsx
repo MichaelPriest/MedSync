@@ -760,7 +760,7 @@ const ConveniosTab = ({ tenant, setShowSuccess }) => {
 // =============================================
 // COMPONENTE: Perfil Tab (COM BASE64)
 // =============================================
-const PerfilTab = ({ profile, setShowSuccess }) => {
+const PerfilTab = ({ profile, setShowSuccess, refreshProfile }) => {
   const [formData, setFormData] = useState({ 
     nome_completo: '', 
     cargo: '', 
@@ -829,6 +829,7 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
       
       if (updateError) throw updateError
       
+      await refreshProfile?.()
       setShowSuccess('Foto de perfil atualizada com sucesso!')
       
     } catch (error) {
@@ -856,6 +857,7 @@ const PerfilTab = ({ profile, setShowSuccess }) => {
 
       if (error) throw error
       
+      await refreshProfile?.()
       setShowSuccess('Perfil atualizado com sucesso!')
     } catch (error) {
       console.error('Erro ao atualizar perfil:', error)
@@ -1014,10 +1016,60 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
     cargo: '',
     telefone: '',
     role: 'usuario',
-    status: 'ativo'
+    status: 'ativo',
+    avatar_url: ''
   })
   const [senha, setSenha] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [processingAvatar, setProcessingAvatar] = useState(false)
+
+  const prepareAvatar = async (file) => {
+    if (!file) return ''
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      throw new Error('Use uma foto JPG, PNG ou WebP.')
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      throw new Error('A foto deve ter no máximo 2 MB.')
+    }
+
+    const imageUrl = URL.createObjectURL(file)
+    try {
+      const image = await new Promise((resolve, reject) => {
+        const img = new Image()
+        img.onload = () => resolve(img)
+        img.onerror = () => reject(new Error('Não foi possível processar a foto selecionada.'))
+        img.src = imageUrl
+      })
+
+      const maxSize = 512
+      const scale = Math.min(1, maxSize / Math.max(image.width, image.height))
+      const width = Math.max(1, Math.round(image.width * scale))
+      const height = Math.max(1, Math.round(image.height * scale))
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+      context.drawImage(image, 0, 0, width, height)
+      return canvas.toDataURL('image/jpeg', 0.84)
+    } finally {
+      URL.revokeObjectURL(imageUrl)
+    }
+  }
+
+  const handleUserAvatarUpload = async (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setProcessingAvatar(true)
+    try {
+      const avatarUrl = await prepareAvatar(file)
+      setFormData((current) => ({ ...current, avatar_url: avatarUrl }))
+    } catch (error) {
+      void swalInfo('Aviso', error?.message || 'Erro ao processar a foto.')
+    } finally {
+      setProcessingAvatar(false)
+      event.target.value = ''
+    }
+  }
 
   const invokeAdminUser = async (functionName, body) => {
     const { data, error } = await supabase.functions.invoke(functionName, { body })
@@ -1085,6 +1137,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
           nome_completo: formData.nome_completo,
           cargo: formData.cargo,
           telefone: formData.telefone,
+          avatar_url: formData.avatar_url,
           role: formData.role,
           status: formData.status
         })
@@ -1105,6 +1158,7 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
           nome_completo: formData.nome_completo,
           cargo: formData.cargo,
           telefone: formData.telefone,
+          avatar_url: formData.avatar_url,
           role: formData.role
         })
         if (formData.status === 'inativo' && resultado?.user_id) {
@@ -1132,9 +1186,11 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
       cargo: '',
       telefone: '',
       role: 'usuario',
-      status: 'ativo'
+      status: 'ativo',
+      avatar_url: ''
     })
     setSenha('')
+    setProcessingAvatar(false)
   }
 
   const handleEditar = (usuario) => {
@@ -1145,7 +1201,8 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
       cargo: usuario.cargo || '',
       telefone: usuario.telefone || '',
       role: usuario.role || 'usuario',
-      status: usuario.status || 'ativo'
+      status: usuario.status || 'ativo',
+      avatar_url: usuario.avatar_url || ''
     })
     setShowModal(true)
   }
@@ -1316,8 +1373,17 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
                     <tr key={usuario.id} className="hover:bg-gray-50">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center">
+                          <div className="relative w-9 h-9 overflow-hidden bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center ring-2 ring-white shadow-sm">
                             <User className="w-4 h-4 text-white" />
+                            {usuario.avatar_url && (
+                              <img
+                                src={usuario.avatar_url}
+                                alt={`Foto de ${usuario.nome_completo || usuario.email || 'usuário'}`}
+                                className="absolute inset-0 h-full w-full object-cover"
+                                loading="lazy"
+                                onError={(event) => { event.currentTarget.style.display = 'none' }}
+                              />
+                            )}
                           </div>
                           <span className="font-medium">{usuario.nome_completo || '—'}</span>
                         </div>
@@ -1365,6 +1431,39 @@ const UsuariosTab = ({ tenant, setShowSuccess }) => {
               </button>
             </div>
             <form onSubmit={handleSalvar} className="p-6 space-y-4">
+              <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-200 bg-gray-50 p-4">
+                <div className="relative h-24 w-24 overflow-hidden rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 shadow-sm ring-4 ring-white">
+                  <div className="flex h-full w-full items-center justify-center">
+                    <User className="h-9 w-9 text-white" />
+                  </div>
+                  {formData.avatar_url && (
+                    <img
+                      src={formData.avatar_url}
+                      alt="Foto do usuário"
+                      className="absolute inset-0 h-full w-full object-cover"
+                      onError={(event) => { event.currentTarget.style.display = 'none' }}
+                    />
+                  )}
+                  {processingAvatar && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-white/75">
+                      <RefreshCw className="h-6 w-6 animate-spin text-blue-600" />
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+                    <Camera className="h-4 w-4" />
+                    {formData.avatar_url ? 'Trocar foto' : 'Adicionar foto'}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleUserAvatarUpload} disabled={processingAvatar} />
+                  </label>
+                  {formData.avatar_url && (
+                    <button type="button" onClick={() => setFormData((current) => ({ ...current, avatar_url: '' }))} className="rounded-lg border px-3 py-2 text-sm text-gray-600 hover:bg-white">
+                      Remover
+                    </button>
+                  )}
+                </div>
+                <p className="text-center text-xs text-gray-500">JPG, PNG ou WebP • até 2 MB. A foto aparecerá na sidebar e na lista de usuários.</p>
+              </div>
               {!editando && (
                 <div>
                   <label className="block text-sm font-medium mb-1">Email *</label>
@@ -1726,7 +1825,7 @@ const IntegracoesTab = ({ setShowSuccess }) => {
 // COMPONENTE PRINCIPAL
 // =============================================
 export default function ConfiguracoesSistema() {
-  const { profile } = useAuth()
+  const { profile, refreshProfile } = useAuth()
   const { tenantAtual } = useTenant()
   const [activeTab, setActiveTab] = useState('empresa')
   const [loading, setLoading] = useState(false)
@@ -1740,7 +1839,7 @@ export default function ConfiguracoesSistema() {
         {activeTab === 'empresa' && <EmpresaTab tenant={tenantAtual} loading={loading} setShowSuccess={setShowSuccess} />}
         {activeTab === 'unidades' && <UnidadesTab tenant={tenantAtual} setShowSuccess={setShowSuccess} />}
         {activeTab === 'convenios' && <ConveniosTab tenant={tenantAtual} setShowSuccess={setShowSuccess} />}
-        {activeTab === 'perfil' && <PerfilTab profile={profile} setShowSuccess={setShowSuccess} />}
+        {activeTab === 'perfil' && <PerfilTab profile={profile} refreshProfile={refreshProfile} setShowSuccess={setShowSuccess} />}
         {activeTab === 'usuarios' && <UsuariosTab tenant={tenantAtual} setShowSuccess={setShowSuccess} />}
         {activeTab === 'seguranca' && <SegurancaTab setShowSuccess={setShowSuccess} />}
         {activeTab === 'notificacoes' && <NotificacoesTab setShowSuccess={setShowSuccess} />}
