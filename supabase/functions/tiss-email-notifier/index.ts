@@ -53,6 +53,7 @@ const TISS_PROTOCOL_STATUS_LABELS: Record<string, string> = {
 }
 
 const TYPE_LABELS: Record<string, string> = {
+  MULTIPLOS: 'Atualizações TISS aplicadas',
   STATUS_PROTOCOLO: 'Status do protocolo atualizado',
   DEMONSTRATIVO_ANALISE_CONTA: 'Análise de contas atualizada',
   DEMONSTRATIVO_PAGAMENTO: 'Pagamento atualizado',
@@ -214,12 +215,21 @@ Deno.serve(async (req: Request) => {
     if (claimError) throw claimError
     if (!event) return json({ success: true, status: 'em_processamento', idempotente: true }, 202)
 
-    const { data: message, error: messageError } = await admin.from('tiss_mensagens_recebidas')
+    const sourceMessageIds = [...new Set(
+      (asArray(event.tiss_mensagem_ids).length ? asArray(event.tiss_mensagem_ids) : [event.tiss_mensagem_id])
+        .map(trim)
+        .filter(uuid),
+    )]
+    const { data: messages, error: messageError } = await admin.from('tiss_mensagens_recebidas')
       .select('id, tenant_id, tipo_mensagem, numero_demonstrativo, numero_protocolo, status_processamento, metadata')
-      .eq('id', event.tiss_mensagem_id).eq('tenant_id', event.tenant_id).maybeSingle()
+      .eq('tenant_id', event.tenant_id)
+      .in('id', sourceMessageIds)
     if (messageError) throw messageError
-    if (!message || message.status_processamento !== 'processado' || String(message.metadata?.coleta_automatica || '') !== 'true') {
-      await admin.from('tiss_email_notificacoes').update({ status: 'erro', ultimo_erro: 'Mensagem TISS automática ainda não está processada.', proxima_tentativa_em: retryAt(5), updated_at: nowIso() }).eq('id', event.id)
+    const automaticProcessed = (messages || []).filter((item: any) =>
+      item.status_processamento === 'processado' && String(item.metadata?.coleta_automatica || '') === 'true'
+    )
+    if (!sourceMessageIds.length || automaticProcessed.length !== sourceMessageIds.length) {
+      await admin.from('tiss_email_notificacoes').update({ status: 'erro', ultimo_erro: 'Uma ou mais mensagens TISS agregadas ainda não estão processadas.', proxima_tentativa_em: retryAt(5), updated_at: nowIso() }).eq('id', event.id)
       return json({ success: true, status: 'adiado' }, 202)
     }
 
@@ -287,8 +297,10 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, status: 'sem_destinatarios' })
     }
 
-    const typeLabel = TYPE_LABELS[trim(message.tipo_mensagem)] || 'Conciliação atualizada'
-    const application = asObject(message.metadata?.aplicacao)
+    const typeLabel = TYPE_LABELS[trim(event.tipo_mensagem)] || 'Conciliação atualizada'
+    const application = {
+      aplicacoes: automaticProcessed.map((item: any) => asObject(item.metadata?.aplicacao)),
+    }
     const sentMap = { ...asObject(event.provider_message_ids) }
     const failures: string[] = []
 
@@ -296,7 +308,7 @@ Deno.serve(async (req: Request) => {
       if (sentMap[recipient.id]) continue
       const rendered = renderEmail({
         recipientName: trim(recipient.nome_completo), tenantName, typeLabel,
-        demonstrative: trim(message.numero_demonstrativo), conciliations,
+        demonstrative: trim(event.numero_demonstrativo), conciliations,
         convenioNames, unidadeNames, guideStats, resourceStats, application,
       })
       try {
