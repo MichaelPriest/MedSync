@@ -39,9 +39,15 @@ serve(async (req) => {
     if (body?.nome_completo !== undefined) updateData.nome_completo = String(body.nome_completo || '').trim()
     if (body?.cargo !== undefined) updateData.cargo = String(body.cargo || '').trim()
     if (body?.telefone !== undefined) updateData.telefone = String(body.telefone || '').trim()
+    if (body?.avatar_url !== undefined) {
+      const avatarUrl = body.avatar_url == null ? '' : String(body.avatar_url).trim()
+      if (avatarUrl && !/^data:image\/(?:jpeg|png|webp);base64,/i.test(avatarUrl)) throw new HttpError(400, 'Formato de foto inválido.')
+      if (avatarUrl && avatarUrl.length > 1500000) throw new HttpError(400, 'A foto do usuário é muito grande.')
+      updateData.avatar_url = avatarUrl || null
+    }
     if (requestedRole !== undefined) updateData.role = requestedRole
     if (requestedStatus !== undefined) updateData.status = requestedStatus
-    const { data: updatedProfile, error: updateError } = await supabaseAdmin.from('profiles').update(updateData).eq('id', userId).eq('tenant_id', requester.tenant_id).select('id, tenant_id, email, nome_completo, cargo, telefone, role, status, updated_at').single()
+    const { data: updatedProfile, error: updateError } = await supabaseAdmin.from('profiles').update(updateData).eq('id', userId).eq('tenant_id', requester.tenant_id).select('id, tenant_id, email, nome_completo, cargo, telefone, avatar_url, role, status, updated_at').single()
     if (updateError) throw updateError
     const { error: authUpdateError } = await supabaseAdmin.auth.admin.updateUserById(userId, { app_metadata: { tenant_id: requester.tenant_id, role: requestedRole ?? targetProfile.role } })
     if (authUpdateError) throw authUpdateError
