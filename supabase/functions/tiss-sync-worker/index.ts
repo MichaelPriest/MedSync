@@ -320,10 +320,17 @@ async function paymentTargets(admin: any, config: any, convenio: any, unidadeId:
     const rawCode = trim(row.codigo_prestador_operadora)
     const code = providerKey(rawCode) ? (canonicalByKey.get(providerKey(rawCode)) || rawCode) : ''
     if (!code && mappings.length > 1) { semCodigo += 1; continue }
-    const competence = competenceFromDate(row.data_pagamento) || competenceFromDate(row.data_competencia)
-    if (!competence) continue
+    const rowCompetence = competenceFromDate(row.data_pagamento) || competenceFromDate(row.data_competencia)
+    const periods = requestedDates.length
+      ? requestedDates.map((value) => `D:${value}`)
+      : requestedCompetencies.length
+        ? requestedCompetencies.map((value) => `C:${value}`)
+        : rowCompetence
+          ? [`C:${rowCompetence}`]
+          : []
+    if (!periods.length) continue
     const set = grouped.get(code) || new Set<string>()
-    set.add(competence)
+    for (const period of periods) set.add(period)
     grouped.set(code, set)
   }
   if (!grouped.size) {
@@ -350,7 +357,7 @@ async function syncPayments(admin: any, config: any, convenio: any, unidadeId: s
       const request = requestDemonstrative(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), {
         tipo: paymentKind,
         tipo_demonstrativo: paymentType,
-        ...(paymentDate ? { data_pagamento: paymentDate } : { competencia }),
+        ...(paymentDate ? { data_pagamento: paymentDate } : { competencia: competence }),
       })
       const endpoint = endpointFor(scopedConfig, 'solicitacao_demonstrativo')
       const response = await fetchTiss(endpoint, scopedConfig, request.xml)
