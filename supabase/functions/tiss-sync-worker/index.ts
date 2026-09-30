@@ -81,12 +81,16 @@ async function processQueuedReturn(
 }
 
 const configForCode = (config: any, code: string) => code ? withProviderCode(config, code) : config
-const paymentEvidence = (row: any) => Boolean(
-  trim(row?.data_pagamento_realizada) ||
-  asArray(row?.historico_pagamentos).length ||
-  asArray(row?.metadata?.historico_pagamentos).length ||
-  asArray(row?.metadata?.demonstrativos_pagamento).length,
-)
+const paymentEvidence = (row: any) => {
+  const provisional = Boolean(row?.metadata?.pagamento_confirmado_usuario?.aguardando_demonstrativo)
+  if (provisional) return false
+  return Boolean(
+    trim(row?.data_pagamento_realizada) ||
+    asArray(row?.historico_pagamentos).length ||
+    asArray(row?.metadata?.historico_pagamentos).length ||
+    asArray(row?.metadata?.demonstrativos_pagamento).length
+  )
+}
 
 const autoMetadata = (result: any, unidadeId: string) => ({
   coleta_automatica: true,
