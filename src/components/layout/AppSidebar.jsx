@@ -53,6 +53,7 @@ export default function AppSidebar() {
 
   const [collapsed, setCollapsed] = useState(false)
   const [logoError, setLogoError] = useState(false)
+  const [avatarError, setAvatarError] = useState(false)
   const [tenantLogo, setTenantLogo] = useState(null)
   const [expandedMenus, setExpandedMenus] = useState({})
   const [showUserMenu, setShowUserMenu] = useState(false)
@@ -126,6 +127,7 @@ export default function AppSidebar() {
   }, [tenantAtual])
 
   useEffect(() => setLogoError(false), [tenantLogo])
+  useEffect(() => setAvatarError(false), [profile?.avatar_url])
 
   const toggleMenu = useCallback((menuKey, defaultExpanded = false) => {
     setExpandedMenus((prev) => ({
@@ -424,24 +426,54 @@ export default function AppSidebar() {
       </nav>
 
       <div className={`shrink-0 border-t p-3 ${isClinicRoute ? 'border-white/10' : 'border-gray-100'}`}>
-        {!collapsed && profile && (
-          <div className="relative mb-3">
-            <button type="button" onClick={() => setShowUserMenu((prev) => !prev)} className="group flex w-full items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-gray-50">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 font-bold text-white shadow-md">{(profile.nome_completo || profile.nome)?.[0]?.toUpperCase() || 'U'}</div>
-              <div className="min-w-0 flex-1 text-left"><p className="truncate text-sm font-medium text-gray-900">{profile.nome_completo || profile.nome || 'Usuário'}</p><p className="truncate text-xs text-gray-500">{profile.email || ''}</p></div>
-              <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${showUserMenu ? 'rotate-180' : ''}`} />
-            </button>
-            {showUserMenu && (
-              <div className="absolute bottom-full left-0 right-0 z-50 mb-2 rounded-xl border border-gray-100 bg-white py-2 shadow-lg">
-                {userMenuItems.filter((item) => (!item.feature || hasFeature(item.feature)) && (!item.roles || item.roles.includes(profile?.role))).map((item) => {
-                  const Icon = item.icon
-                  return <NavLink key={item.href} to={item.href} onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 transition hover:bg-gray-50"><Icon className="h-4 w-4 text-gray-400" />{item.label}</NavLink>
-                })}
-                <div className="my-1 border-t border-gray-100" />
-                <button type="button" onClick={signOut} className="flex w-full items-center gap-3 px-4 py-2 text-sm text-rose-600 transition hover:bg-rose-50"><LogOut className="h-4 w-4" />Sair</button>
+        {profile && (
+          collapsed ? (
+            <NavLink
+              to="/configuracoes/conta"
+              className="mb-3 flex w-full justify-center rounded-xl p-2 transition hover:bg-gray-50"
+              title={profile.nome_completo || profile.nome || 'Meu Perfil'}
+            >
+              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 font-bold text-white shadow-md ring-2 ring-white">
+                {(profile.nome_completo || profile.nome)?.[0]?.toUpperCase() || 'U'}
+                {profile.avatar_url && !avatarError && (
+                  <img
+                    src={profile.avatar_url}
+                    alt="Foto do usuário"
+                    className="absolute inset-0 h-full w-full object-cover"
+                    onError={() => setAvatarError(true)}
+                  />
+                )}
               </div>
-            )}
-          </div>
+            </NavLink>
+          ) : (
+            <div className="relative mb-3">
+              <button type="button" onClick={() => setShowUserMenu((prev) => !prev)} className="group flex w-full items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-gray-50">
+                <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 font-bold text-white shadow-md ring-2 ring-white">
+                  {(profile.nome_completo || profile.nome)?.[0]?.toUpperCase() || 'U'}
+                  {profile.avatar_url && !avatarError && (
+                    <img
+                      src={profile.avatar_url}
+                      alt="Foto do usuário"
+                      className="absolute inset-0 h-full w-full object-cover"
+                      onError={() => setAvatarError(true)}
+                    />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 text-left"><p className="truncate text-sm font-medium text-gray-900">{profile.nome_completo || profile.nome || 'Usuário'}</p><p className="truncate text-xs text-gray-500">{profile.email || ''}</p></div>
+                <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${showUserMenu ? 'rotate-180' : ''}`} />
+              </button>
+              {showUserMenu && (
+                <div className="absolute bottom-full left-0 right-0 z-50 mb-2 rounded-xl border border-gray-100 bg-white py-2 shadow-lg">
+                  {userMenuItems.filter((item) => (!item.feature || hasFeature(item.feature)) && (!item.roles || item.roles.includes(profile?.role))).map((item) => {
+                    const Icon = item.icon
+                    return <NavLink key={item.href} to={item.href} onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 transition hover:bg-gray-50"><Icon className="h-4 w-4 text-gray-400" />{item.label}</NavLink>
+                  })}
+                  <div className="my-1 border-t border-gray-100" />
+                  <button type="button" onClick={signOut} className="flex w-full items-center gap-3 px-4 py-2 text-sm text-rose-600 transition hover:bg-rose-50"><LogOut className="h-4 w-4" />Sair</button>
+                </div>
+              )}
+            </div>
+          )
         )}
 
         <div className="mb-3 flex items-center gap-2">
