@@ -7,7 +7,7 @@ import {
   withProviderCode,
 } from '../_shared/tiss.ts'
 import { endpointFor, fetchTiss } from '../_shared/tissTransport.ts'
-import { requestDemonstrative, requestStatusResource } from '../_shared/tissRequests.ts'
+import { requestDemonstrative, requestStatusProtocol, requestStatusResource } from '../_shared/tissRequests.ts'
 import { persistIncomingXml } from '../_shared/tissQueue.ts'
 import { ensureAutoConciliationsFromXml } from '../_shared/tissAutoConciliation.ts'
 import { loadEffectiveIntegrationConfig } from '../_shared/tissCredentials.ts'
@@ -104,6 +104,64 @@ const safeAutoConciliation = async (admin: any, convenio: any, config: any, unid
     })
   } catch (error) {
     return { conciliacoes: [], criadas: 0, existentes: 0, revisao: [{ motivo: error instanceof Error ? error.message : `Falha ao preparar conciliação automática da unidade ${unidadeId}.` }] }
+  }
+}
+
+async function diagnoseStatusProtocols(admin: any, config: any, convenio: any, unidadeId: string) {
+  const requestedProtocols = [...new Set(asArray(config?._requested_protocols).map(trim).filter(Boolean))].slice(0, 30)
+  if (!requestedProtocols.length) throw new HttpError(400, 'Informe ao menos um protocolo para o diagnóstico de status.')
+
+  const { data, error } = await admin.from('conciliacoes')
+    .select('protocolo, codigo_prestador_operadora')
+    .eq('tenant_id', convenio.tenant_id)
+    .eq('convenio_id', convenio.id)
+    .eq('unidade_id', unidadeId)
+    .in('protocolo', requestedProtocols)
+    .limit(30)
+  if (error) throw error
+
+  const mappings = configuredProviderCodes(config)
+  const canonicalByKey = new Map(mappings.map((item) => [providerKey(item.codigo), item.codigo]))
+  const results: any[] = []
+  for (const row of data || []) {
+    const protocol = trim(row.protocolo)
+    if (!protocol) continue
+    const rawCode = trim(row.codigo_prestador_operadora)
+    const code = providerKey(rawCode) ? (canonicalByKey.get(providerKey(rawCode)) || rawCode) : (mappings.length === 1 ? mappings[0].codigo : '')
+    const scopedConfig = configForCode(config, code)
+    const endpoint = endpointFor(scopedConfig, 'status_protocolo')
+    const xml = requestStatusProtocol(scopedConfig, digits(convenio.registro_ans || convenio.codigo_ans), protocol)
+    const response = await fetchTiss(endpoint, scopedConfig, xml)
+    const text = await response.text()
+    requireSoap(response, text)
+    const queued = await persistIncomingXml({
+      admin,
+      tenantId: convenio.tenant_id,
+      convenioId: convenio.id,
+      requestProtocol: protocol,
+      expectedType: 'STATUS_PROTOCOLO',
+      endpoint,
+      httpStatus: response.status,
+      requestedVersion: scopedConfig.versao_padrao || TISS_DEFAULT_VERSION,
+      xml: text,
+      origem: 'webservice',
+      metadataExtra: {
+        registro_teste: true,
+        diagnostico_status_protocolo: true,
+        unidade_id: unidadeId,
+      },
+    })
+    results.push({
+      protocolo: protocol,
+      http_status: response.status,
+      mensagem_id: queued?.id || null,
+      duplicada: Boolean(queued?.duplicate),
+    })
+  }
+  return {
+    unidade_id: unidadeId,
+    protocolos_solicitados: requestedProtocols,
+    respostas: results,
   }
 }
 
@@ -343,6 +401,7 @@ Deno.serve(async (req: Request) => {
     const requestedUnidades = [...new Set(asArray(body?.unidade_ids).map(trim).filter(validUuid))].slice(0, 30)
     const requestedProtocols = [...new Set(asArray(body?.protocolos).map(trim).filter(Boolean))].slice(0, 30)
     const scopedForce = body?.force === true && requestedConvenios.length > 0
+    const protocolStatusDiagnostic = scopedForce && body?.diagnostico_status_protocolo === true
     const allowedScopedTypes = new Set(['ANALISE_CONTA', 'PAGAMENTO', 'PAGAMENTO_ODONTOLOGICO', 'RETORNO_RECURSO_GLOSA'])
     const requestedTypes = [...new Set(asArray(body?.tipos_demonstrativos).map((value) => trim(value).toUpperCase()).filter((value) => allowedScopedTypes.has(value)))]
     const requestedPaymentType = trim(body?.tipo_demonstrativo_pagamento_auto)
@@ -382,7 +441,17 @@ Deno.serve(async (req: Request) => {
     const results: any[] = []
     for (const candidate of candidates.slice(0, 100)) {
       try {
-        results.push(await runConfig(admin, candidate.config, candidate.convenio, candidate.unidadeId, runtime))
+        if (protocolStatusDiagnostic) {
+          results.push({
+            convenio_id: candidate.convenio.id,
+            unidade_id: candidate.unidadeId,
+            nome: candidate.convenio.nome,
+            status: 'diagnostico',
+            detalhes: await diagnoseStatusProtocols(admin, candidate.config, candidate.convenio, candidate.unidadeId),
+          })
+        } else {
+          results.push(await runConfig(admin, candidate.config, candidate.convenio, candidate.unidadeId, runtime))
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Falha desconhecida na sincronização.'
         try {
@@ -406,6 +475,7 @@ Deno.serve(async (req: Request) => {
       tipo_pagamento_solicitado: scopedForce ? (requestedPaymentType || null) : null,
       unidades_solicitadas: requestedUnidades,
       protocolos_solicitados: scopedForce ? requestedProtocols : [],
+      diagnostico_status_protocolo: protocolStatusDiagnostic,
       elegiveis: candidates.length,
       processados: results.length,
       resultados: results,
